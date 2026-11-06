@@ -80,6 +80,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   // Additional fields
   const [orderFields, setOrderFields] = useState<OrderField[]>(settings.orderFields || initialOrderFields);
+  const [expandedOrderFieldId, setExpandedOrderFieldId] = useState<string | null>(null);
 
   // Payment methods
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodsConfig>(
@@ -937,91 +938,217 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div>
               <h2 className="text-xl font-bold text-slate-900">Campos adicionales</h2>
               <p className="text-xs text-slate-500 mt-1">
-                Solicitá a tus clientes más información al momento de realizar el pedido. Por ejemplo: Forma de pago.
+                Configura los campos que tus clientes completarán en la tienda. Tu panel es la fuente de verdad.
               </p>
             </div>
             <button
               onClick={triggerSaveNotification}
-              className="px-5 py-2 text-xs font-bold text-white bg-[#8ea89d] hover:bg-[#1b4d3e] rounded-md transition-colors shadow-2xs cursor-pointer"
+              className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer"
             >
-              Guardar
+              Guardar cambios
             </button>
           </div>
 
-          <div className="space-y-2.5">
-            {orderFields.map((field, idx) => (
-              <div
-                key={field.id}
-                className="bg-[#edf2f7] rounded-lg p-3 border border-slate-200/60 flex items-center justify-between hover:border-slate-300 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <IoReorderTwoOutline className="w-4 h-4 text-slate-400 cursor-grab" />
-                  <div>
-                    <span className="font-bold text-slate-900">{field.name}</span>
-                    {field.description && (
-                      <p className="text-[11px] text-slate-500 mt-0.5">{field.description}</p>
-                    )}
+          <div className="space-y-3">
+            {orderFields.map((field, idx) => {
+              const isExpanded = expandedOrderFieldId === field.id;
+              const isProtected = field.name === 'Forma de pago';
+
+              return (
+                <div
+                  key={field.id}
+                  className="bg-[#edf2f7] rounded-xl p-3.5 border border-slate-200/70 transition-all hover:border-slate-300"
+                >
+                  <div className="flex items-center justify-between">
+                    <div 
+                      onClick={() => setExpandedOrderFieldId(isExpanded ? null : field.id)}
+                      className="flex items-center gap-3 cursor-pointer flex-1"
+                    >
+                      <IoReorderTwoOutline className="w-4 h-4 text-slate-400 cursor-grab shrink-0" />
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-slate-900">{field.name}</span>
+                          {field.isRequired && (
+                            <span className="text-[10px] px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded font-semibold">
+                              Obligatorio
+                            </span>
+                          )}
+                          {!field.isActive && (
+                            <span className="text-[10px] px-1.5 py-0.2 bg-slate-200 text-slate-600 rounded font-semibold">
+                              Inactivo
+                            </span>
+                          )}
+                        </div>
+                        {field.description && (
+                          <p className="text-[11px] text-slate-500 mt-0.5">{field.description}</p>
+                        )}
+                        {field.options && field.options.length > 0 && (
+                          <p className="text-[10px] text-slate-400 mt-0.5">
+                            Opciones: {field.options.join(', ')}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0 ml-4">
+                      {!isProtected && (
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={field.isActive}
+                            onChange={(e) => {
+                              const updated = [...orderFields];
+                              updated[idx].isActive = e.target.checked;
+                              setOrderFields(updated);
+                            }}
+                            className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e]"
+                          />
+                          <span className="text-[11px] text-slate-600 font-medium">Activar</span>
+                        </label>
+                      )}
+
+                      {!isProtected && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] text-slate-600">Requerido</span>
+                          <label className="relative inline-flex items-center cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={field.isRequired}
+                              onChange={(e) => {
+                                const updated = [...orderFields];
+                                updated[idx].isRequired = e.target.checked;
+                                setOrderFields(updated);
+                              }}
+                              className="sr-only peer"
+                            />
+                            <div className="w-7 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
+                          </label>
+                        </div>
+                      )}
+
+                      <button
+                        onClick={() => setExpandedOrderFieldId(isExpanded ? null : field.id)}
+                        className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                        title={isExpanded ? 'Contraer' : 'Editar campo'}
+                      >
+                        <IoChevronDownOutline className={`w-4 h-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                      </button>
+                    </div>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-4">
-                  {field.name !== 'Forma de pago' && (
-                    <label className="flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={field.isActive}
-                        onChange={(e) => {
-                          const updated = [...orderFields];
-                          updated[idx].isActive = e.target.checked;
-                          setOrderFields(updated);
-                        }}
-                        className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e]"
-                      />
-                      <span className="text-[11px] text-slate-600">Activar</span>
-                    </label>
-                  )}
+                  {/* Expandable Field Editor */}
+                  {isExpanded && (
+                    <div className="mt-3.5 pt-3.5 border-t border-slate-300/60 space-y-3 animate-fade-in text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">Nombre del campo</label>
+                          <input
+                            type="text"
+                            value={field.name}
+                            onChange={(e) => {
+                              const updated = [...orderFields];
+                              updated[idx].name = e.target.value;
+                              setOrderFields(updated);
+                            }}
+                            className="w-full px-3 py-1.5 bg-white rounded border border-slate-300 text-xs outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">Tipo de campo</label>
+                          <select
+                            value={field.type || (field.options && field.options.length > 0 ? 'radio' : 'text')}
+                            onChange={(e) => {
+                              const updated = [...orderFields];
+                              updated[idx].type = e.target.value as any;
+                              setOrderFields(updated);
+                            }}
+                            className="w-full px-3 py-1.5 bg-white rounded border border-slate-300 text-xs outline-none cursor-pointer"
+                          >
+                            <option value="text">Texto corto (una línea)</option>
+                            <option value="textarea">Texto largo (aclaraciones)</option>
+                            <option value="radio">Opciones a seleccionar (radio)</option>
+                          </select>
+                        </div>
+                      </div>
 
-                  {field.name !== 'Forma de pago' && (
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-slate-600">Obligatorio</span>
-                      <label className="relative inline-flex items-center cursor-pointer">
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">Descripción / Subtítulo</label>
                         <input
-                          type="checkbox"
-                          checked={field.isRequired}
+                          type="text"
+                          value={field.description || ''}
                           onChange={(e) => {
                             const updated = [...orderFields];
-                            updated[idx].isRequired = e.target.checked;
+                            updated[idx].description = e.target.value;
                             setOrderFields(updated);
                           }}
-                          className="sr-only peer"
+                          placeholder="Ej: 1ra opción para punto de encuentro"
+                          className="w-full px-3 py-1.5 bg-white rounded border border-slate-300 text-xs outline-none"
                         />
-                        <div className="w-7 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-                      </label>
+                      </div>
+
+                      {(field.type === 'radio' || (field.options && field.options.length > 0)) && (
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            Opciones (separadas por comas)
+                          </label>
+                          <input
+                            type="text"
+                            value={(field.options || []).join(', ')}
+                            onChange={(e) => {
+                              const opts = e.target.value.split(',').map((s) => s.trim()).filter(Boolean);
+                              const updated = [...orderFields];
+                              updated[idx].options = opts;
+                              setOrderFields(updated);
+                            }}
+                            placeholder="Ej: Nahuel, Romina, Jorge"
+                            className="w-full px-3 py-1.5 bg-white rounded border border-slate-300 text-xs outline-none"
+                          />
+                          <p className="text-[10px] text-slate-500 mt-1">
+                            Estas opciones se mostrarán como botones de selección rápida en el checkout.
+                          </p>
+                        </div>
+                      )}
+
+                      {!isProtected && !['Nombre completo', 'Método de entrega'].includes(field.name) && (
+                        <div className="pt-2 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOrderFields(orderFields.filter((f) => f.id !== field.id));
+                            }}
+                            className="text-rose-600 hover:text-rose-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <IoTrashOutline className="w-3.5 h-3.5" />
+                            <span>Eliminar este campo</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
-
-                  <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
             <button
               type="button"
               onClick={() => {
+                const newId = `f-${Date.now()}`;
                 setOrderFields([
                   ...orderFields,
                   {
-                    id: `f-${Date.now()}`,
-                    name: 'Nuevo campo',
+                    id: newId,
+                    name: 'Campo personalizado',
                     isActive: true,
                     isRequired: false,
+                    type: 'text',
                   },
                 ]);
+                setExpandedOrderFieldId(newId);
               }}
-              className="w-full py-3 border-2 border-dashed border-[#1b4d3e] text-[#1b4d3e] font-bold rounded-lg hover:bg-emerald-50 transition-colors flex items-center justify-center gap-2 cursor-pointer mt-4"
+              className="w-full py-3 border-2 border-dashed border-[#1b4d3e] text-[#1b4d3e] font-bold rounded-xl hover:bg-emerald-50 transition-colors flex items-center justify-center gap-2 cursor-pointer mt-4"
             >
               <IoAddOutline className="w-4 h-4" />
-              <span>Agregar campo</span>
+              <span>Agregar campo nuevo</span>
             </button>
           </div>
         </div>

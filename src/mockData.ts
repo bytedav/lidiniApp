@@ -1,11 +1,12 @@
 import { Product, StoreSettings, OrderField, Coupon, PaymentMethodsConfig, MinimumOrderConfig } from './types';
 
 export const initialOrderFields: OrderField[] = [
-  { id: 'f1', name: 'Nombre completo', isActive: true, isRequired: true },
+  { id: 'f1', name: 'Nombre completo', isActive: true, isRequired: true, type: 'text' },
   { id: 'f2', name: 'Forma de pago', isActive: true, isRequired: true, description: 'Esta opción podrás modificarla desde - métodos de pago -.' },
-  { id: 'f3', name: 'Método de entrega', isActive: true, isRequired: true },
-  { id: 'f4', name: 'Dirección de envío', isActive: true, isRequired: false },
-  { id: 'f5', name: 'Aclaraciones del pedido', isActive: true, isRequired: false },
+  { id: 'f3', name: 'Método de entrega', isActive: true, isRequired: true, description: '1ra opcion para punto de encuentro' },
+  { id: 'f4', name: 'Vendedor con el que te contactaste', isActive: true, isRequired: true, type: 'radio', options: ['Nahuel', 'Romina', 'Jorge'] },
+  { id: 'f5', name: 'Dirección de envío', isActive: true, isRequired: false, type: 'text', description: 'Calle, número y departamento' },
+  { id: 'f6', name: 'Aclaraciones del pedido', isActive: true, isRequired: false, type: 'textarea' },
 ];
 
 export const initialCoupons: Coupon[] = [

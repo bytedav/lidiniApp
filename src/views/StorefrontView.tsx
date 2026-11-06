@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Product, StoreSettings, OrderField } from '../types';
 import { 
   IoArrowBackOutline, 
@@ -12,15 +12,10 @@ import {
   IoTimeOutline, 
   IoPricetagOutline, 
   IoLogoWhatsapp,
-  IoLogoFacebook,
-  IoLogoInstagram,
-  IoLogoTwitter,
-  IoLogoTiktok,
   IoMoonOutline,
   IoSunnyOutline,
   IoChevronDownOutline,
-  IoChevronUpOutline,
-  IoChevronForwardOutline
+  IoChevronUpOutline
 } from 'react-icons/io5';
 
 interface StorefrontViewProps {
@@ -57,19 +52,16 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   const [activeCheckoutScreen, setActiveCheckoutScreen] = useState<CheckoutScreen>('none');
   const [showStoreInfoModal, setShowStoreInfoModal] = useState(false);
 
-  // Product Detail Drawer (as seen in image_60e7c155.png)
+  // Product Detail Drawer
   const [activeProductDrawer, setActiveProductDrawer] = useState<Product | null>(null);
   const [selectedVariantOption, setSelectedVariantOption] = useState<string>('');
   const [productDrawerQty, setProductDrawerQty] = useState(1);
 
-  // Form Data (minimalist fields like in image_3a6a45eb.png)
-  const [fullName, setFullName] = useState('');
+  // Dynamic Form Data (STRICTLY keyed by field ID from settings.orderFields)
+  const [formValues, setFormValues] = useState<{ [fieldId: string]: string }>({});
   const [deliveryMethod, setDeliveryMethod] = useState<'comercio' | 'domicilio'>('domicilio');
-  const [deliveryAddress, setDeliveryAddress] = useState('');
-  const [selectedPayment, setSelectedPayment] = useState<string>('efectivo');
-  const [additionalNotes, setAdditionalNotes] = useState('');
-  const [customFieldValues, setCustomFieldValues] = useState<{ [key: string]: string }>({});
-  const [formErrors, setFormErrors] = useState<{ [key: string]: boolean }>({});
+  const [selectedPayment, setSelectedPayment] = useState<string>('');
+  const [formErrors, setFormErrors] = useState<{ [fieldId: string]: boolean }>({});
 
   // Coupon (subtle dropdown)
   const [showCouponInput, setShowCouponInput] = useState(false);
@@ -82,6 +74,33 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
   // Primary color & formatting
   const themePrimary = settings.primaryColor || '#1e5144';
+
+  // Only consider fields actively enabled in the Admin Panel
+  const activeOrderFields = (settings.orderFields || []).filter((f) => f.isActive);
+
+  // Active payment methods enabled in the Admin Panel
+  const pm = settings.paymentMethods || {
+    cash: { isActive: true },
+    transfer: { isActive: true },
+    yapePlin: { isActive: true },
+    mercadoPago: { isActive: true },
+    coordinate: { isActive: true },
+  };
+
+  const activePaymentMethods = [
+    pm.mercadoPago?.isActive && { id: 'mercadopago', label: 'Link de Pago' },
+    pm.cash?.isActive && { id: 'efectivo', label: 'Efectivo' },
+    pm.transfer?.isActive && { id: 'transferencia', label: 'Transferencia' },
+    pm.yapePlin?.isActive && { id: 'yape', label: 'Yape / Plin' },
+    pm.coordinate?.isActive && { id: 'coordinar', label: 'A coordinar' },
+  ].filter(Boolean) as { id: string; label: string }[];
+
+  // Set default payment method on load if not set
+  useEffect(() => {
+    if (!selectedPayment && activePaymentMethods.length > 0) {
+      setSelectedPayment(activePaymentMethods[0].label);
+    }
+  }, [activePaymentMethods, selectedPayment]);
 
   const formatPrice = (price: number) => {
     if (settings.hideDecimals) {
@@ -112,7 +131,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     }));
   };
 
-  // Open product drawer for any product to view cleanly before adding
+  // Open product drawer
   const handleOpenProductDrawer = (product: Product) => {
     setActiveProductDrawer(product);
     setProductDrawerQty(1);
@@ -192,11 +211,13 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     }
   }
 
-  const deliveryCost = deliveryMethod === 'domicilio' ? (settings.deliveryCost ?? 10) : 0;
+  // Delivery fee is only applied if 'Método de entrega' is an active field and customer selected domicilio
+  const hasDeliveryField = activeOrderFields.some((f) => f.name.toLowerCase().includes('entrega'));
+  const deliveryCost = hasDeliveryField && deliveryMethod === 'domicilio' ? (settings.deliveryCost ?? 10) : 0;
   const totalAmount = Math.max(0, subtotal - discountAmount + deliveryCost);
 
   // Minimum order validation
-  const minRequired = deliveryMethod === 'domicilio'
+  const minRequired = (hasDeliveryField && deliveryMethod === 'domicilio')
     ? (settings.minOrder?.delivery || settings.minOrder?.general || 0)
     : (settings.minOrder?.pickup || settings.minOrder?.general || 0);
 
@@ -226,27 +247,32 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     setCouponCode('');
   };
 
-  // Form Validation & Proceed to Confirmation
+  // STRICT VALIDATION: Validates ONLY active fields marked as isRequired in the Admin Panel
   const handleValidateAndProceedToConfirm = () => {
-    const errors: { [key: string]: boolean } = {};
+    const errors: { [fieldId: string]: boolean } = {};
 
-    // Validate active fields configured in admin
-    const activeFields = (settings.orderFields || []).filter((f) => f.isActive);
-    const nameField = activeFields.find((f) => f.name.toLowerCase().includes('nombre'));
-    if (nameField?.isRequired && !fullName.trim()) {
-      errors['name'] = true;
-    }
+    activeOrderFields.forEach((field) => {
+      if (!field.isRequired) return;
 
-    const addressField = activeFields.find((f) => f.name.toLowerCase().includes('dirección') || f.name.toLowerCase().includes('direccion'));
-    if (deliveryMethod === 'domicilio' && addressField?.isRequired && !deliveryAddress.trim()) {
-      errors['address'] = true;
-    }
+      const lowerName = field.name.toLowerCase();
 
-    // Custom fields
-    activeFields.forEach((field) => {
-      const isStandard = ['nombre completo', 'dirección de envío', 'direccion de envio', 'forma de pago', 'método de entrega', 'metodo de entrega', 'aclaraciones del pedido'].includes(field.name.toLowerCase());
-      if (!isStandard && field.isRequired && !customFieldValues[field.name]?.trim()) {
-        errors[field.name] = true;
+      if (lowerName === 'forma de pago') {
+        if (!selectedPayment) errors[field.id] = true;
+      } else if (lowerName.includes('entrega')) {
+        if (!deliveryMethod) errors[field.id] = true;
+      } else if (lowerName.includes('dirección') || lowerName.includes('direccion')) {
+        // Address only required if deliveryMethod is domicilio
+        if (hasDeliveryField && deliveryMethod === 'comercio') {
+          return;
+        }
+        if (!formValues[field.id]?.trim()) {
+          errors[field.id] = true;
+        }
+      } else {
+        // Any other standard or custom field configured in Admin
+        if (!formValues[field.id]?.trim()) {
+          errors[field.id] = true;
+        }
       }
     });
 
@@ -259,7 +285,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     setActiveCheckoutScreen('confirmation');
   };
 
-  // Send WhatsApp
+  // WhatsApp Order construction: ONLY includes fields configured and active in the Admin Panel
   const handleCompleteWhatsAppOrder = () => {
     const orderId = `LID-${Math.floor(10000 + Math.random() * 90000)}`;
     setConfirmedOrderId(orderId);
@@ -267,20 +293,25 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     const cleanPhone = settings.whatsappNumber.replace(/[^0-9]/g, '') || '51963793190';
     let msg = `🛍️ *PEDIDO #${orderId} - ${settings.businessName?.toUpperCase() || 'DEMON1'}*\n\n`;
 
-    if (fullName) {
-      msg += `👤 *Cliente:* ${fullName}\n`;
-    }
-    msg += `🚚 *Método:* ${deliveryMethod === 'domicilio' ? 'Envío a domicilio' : 'Retiro en el comercio'}\n`;
-    if (deliveryMethod === 'domicilio' && deliveryAddress) {
-      msg += `📍 *Dirección:* ${deliveryAddress}\n`;
-    }
+    // Add ONLY active fields from Admin that were filled
+    activeOrderFields.forEach((field) => {
+      const lowerName = field.name.toLowerCase();
 
-    // Active payment method label
-    msg += `💳 *Forma de pago:* ${selectedPayment}\n`;
-
-    if (additionalNotes) {
-      msg += `📝 *Aclaraciones:* ${additionalNotes}\n`;
-    }
+      if (lowerName === 'forma de pago') {
+        msg += `💳 *Forma de pago:* ${selectedPayment}\n`;
+      } else if (lowerName.includes('entrega')) {
+        msg += `🚚 *Método de entrega:* ${deliveryMethod === 'domicilio' ? 'Envío a domicilio' : 'Retiro en el comercio'}\n`;
+      } else if (lowerName.includes('dirección') || lowerName.includes('direccion')) {
+        if (deliveryMethod === 'domicilio' && formValues[field.id]) {
+          msg += `📍 *Dirección de envío:* ${formValues[field.id].trim()}\n`;
+        }
+      } else {
+        const val = formValues[field.id];
+        if (val && val.trim()) {
+          msg += `📋 *${field.name}:* ${val.trim()}\n`;
+        }
+      }
+    });
 
     msg += `\n📦 *PRODUCTOS:*\n`;
     cart.forEach((item) => {
@@ -291,7 +322,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     if (appliedCoupon) {
       msg += `🎟️ *Cupón (${appliedCoupon.code}):* -${formatPrice(discountAmount)}\n`;
     }
-    if (deliveryMethod === 'domicilio' && deliveryCost > 0) {
+    if (hasDeliveryField && deliveryMethod === 'domicilio' && deliveryCost > 0) {
       msg += `🛵 *Envío:* ${formatPrice(deliveryCost)}\n`;
     }
     msg += `💰 *TOTAL ESTIMADO: ${formatPrice(totalAmount)}*\n\n`;
@@ -311,20 +342,11 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     .substring(0, 2)
     .toUpperCase();
 
-  // Active payment methods helper
-  const pm = settings.paymentMethods || {
-    cash: { isActive: true },
-    transfer: { isActive: true },
-    yapePlin: { isActive: true },
-    mercadoPago: { isActive: true },
-    coordinate: { isActive: true },
-  };
-
   return (
     <div className={`min-h-screen transition-colors ${
       isStoreDarkMode ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f8fafc] text-slate-900'
     } pb-28`}>
-      {/* Top Bar for Admin Return & Quick Dark Mode */}
+      {/* Top Bar for Admin Return & Theme Switch */}
       <aside className="bg-slate-900 text-white text-xs px-4 py-2.5 flex items-center justify-between sticky top-0 z-40 border-b border-slate-800">
         <button
           onClick={onBackToDashboard}
@@ -553,7 +575,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         </div>
       </div>
 
-      {/* Floating Bottom Cart Bar (Minimalist like delivery apps) */}
+      {/* Floating Bottom Cart Bar */}
       {cart.length > 0 && activeCheckoutScreen === 'none' && !activeProductDrawer && (
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-full max-w-sm px-4 animate-fade-in">
           <button
@@ -575,14 +597,13 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       )}
 
       {/* ========================================================
-          1. PRODUCT DETAIL DRAWER (matching image_60e7c155.png)
+          1. PRODUCT DETAIL DRAWER (minimalist image_60e7c155.png)
           ======================================================== */}
       {activeProductDrawer && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center animate-fade-in">
           <div className={`w-full max-w-md max-h-[90vh] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col justify-between transition-colors ${
             isStoreDarkMode ? 'bg-[#0f172a] text-slate-100' : 'bg-white text-slate-900'
           }`}>
-            {/* Top Back/Close */}
             <div className="relative">
               <div className="w-full h-56 bg-slate-950 flex items-center justify-center overflow-hidden">
                 {activeProductDrawer.imageUrl ? (
@@ -601,7 +622,6 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               </button>
             </div>
 
-            {/* Product Body */}
             <div className="p-5 space-y-4 overflow-y-auto">
               <div>
                 <h2 className="text-lg font-black tracking-tight leading-snug">
@@ -614,7 +634,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 )}
               </div>
 
-              {/* Variants Selection if any */}
+              {/* Variants */}
               {activeProductDrawer.variants && activeProductDrawer.variants.length > 0 && (
                 <div className="space-y-2 pt-2 border-t border-slate-200/40">
                   <span className="text-xs font-bold text-slate-400 block">
@@ -649,7 +669,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 </div>
               )}
 
-              {/* Cantidad Selector (matching image_60e7c155.png) */}
+              {/* Quantity */}
               <div className="flex items-center justify-between pt-2">
                 <span className="text-sm font-bold">Cantidad</span>
                 <div className="flex items-center gap-3">
@@ -671,7 +691,6 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               </div>
             </div>
 
-            {/* Bottom Add Bar (matching image_60e7c155.png) */}
             <div className="p-4 border-t border-slate-200/40">
               <button
                 onClick={handleConfirmAddToCart}
@@ -689,15 +708,13 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       )}
 
       {/* ========================================================
-          2. SCREEN: TU PEDIDO (matching image_f33bcac2.png)
+          2. SCREEN: TU PEDIDO (minimalist image_f33bcac2.png)
           ======================================================== */}
       {activeCheckoutScreen === 'cart' && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end animate-fade-in">
           <div className={`w-full max-w-md h-full shadow-2xl flex flex-col justify-between p-6 transition-colors ${
             isStoreDarkMode ? 'bg-[#0f172a] text-slate-100' : 'bg-white text-slate-900'
           }`}>
-            
-            {/* Header: Title + Close X */}
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-slate-200/40">
                 <h2 className="text-xl font-bold tracking-tight">
@@ -711,7 +728,6 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 </button>
               </div>
 
-              {/* Items List (Minimalist matching image_f33bcac2.png) */}
               {cart.length === 0 ? (
                 <div className="text-center py-16 text-slate-400 text-xs">
                   Tu pedido está vacío.
@@ -727,7 +743,6 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Quantity stepper [-] N [+] */}
                       <div className="flex items-center gap-2.5">
                         <button
                           onClick={() => updateQuantity(item.id, -1)}
@@ -749,7 +764,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 </div>
               )}
 
-              {/* Minimalist Coupon Dropdown (subtle line, no clutter) */}
+              {/* Minimalist Coupon Dropdown */}
               <div className="pt-4 border-t border-slate-200/40">
                 {!appliedCoupon ? (
                   <div>
@@ -796,7 +811,6 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 )}
               </div>
 
-              {/* Minimum Order Alert if under limit */}
               {!isMinOrderMet && cart.length > 0 && (
                 <div className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs">
                   Monto mínimo requerido: <strong>{formatPrice(minRequired)}</strong>. Te faltan {formatPrice(remainingForMin)}.
@@ -804,7 +818,6 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               )}
             </div>
 
-            {/* Bottom Bar: Total + Iniciar Compra (matching image_f33bcac2.png) */}
             <div className="pt-4 border-t border-slate-200/40 space-y-3">
               <div className="flex items-center justify-between text-sm font-bold">
                 <span>Total estimado</span>
@@ -828,7 +841,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       )}
 
       {/* ========================================================
-          3. SCREEN: COMPLETA TU PEDIDO (matching image_3a6a45eb.png & image_07e9367c.png)
+          3. SCREEN: COMPLETA TU PEDIDO (STRICTLY FROM ADMIN PANEL)
           ======================================================== */}
       {activeCheckoutScreen === 'checkout' && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end animate-fade-in">
@@ -857,185 +870,204 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 Completa tu pedido
               </h2>
 
-              {/* Minimalist Form Elements (matching image_07e9367c.png) */}
+              {/* Renders ONLY fields from settings.orderFields where isActive === true */}
               <div className="space-y-6">
-                
-                {/* Nombre completo */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-300 block">
-                    Nombre completo <span className="text-emerald-500 font-bold">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={fullName}
-                    maxLength={70}
-                    onChange={(e) => {
-                      setFullName(e.target.value);
-                      if (formErrors['name']) setFormErrors({ ...formErrors, name: false });
-                    }}
-                    placeholder="Tu nombre y apellido"
-                    className={`w-full py-2 bg-transparent border-b outline-none text-sm transition-colors ${
-                      formErrors['name'] 
-                        ? 'border-rose-500' 
-                        : isStoreDarkMode ? 'border-slate-700 focus:border-emerald-500' : 'border-slate-300 focus:border-emerald-600'
-                    }`}
-                  />
-                  <div className="flex justify-between items-center text-[10px] text-slate-500 pt-0.5">
-                    {formErrors['name'] ? <span className="text-rose-500 font-bold">Campo obligatorio</span> : <span />}
-                    <span>{fullName.length}/70</span>
-                  </div>
-                </div>
+                {activeOrderFields.map((field) => {
+                  const lowerName = field.name.toLowerCase();
+                  const isError = formErrors[field.id];
 
-                {/* Forma de pago (radio options matching image_07e9367c.png) */}
-                <div className="space-y-2.5">
-                  <span className="text-xs font-bold text-slate-300 block">
-                    Forma de pago
-                  </span>
+                  // 1. FORMA DE PAGO: Renders strictly if active in Admin
+                  if (lowerName === 'forma de pago') {
+                    return (
+                      <div key={field.id} className="space-y-2.5">
+                        <span className="text-xs font-bold text-slate-300 block">
+                          {field.name} {field.isRequired && <span className="text-emerald-500">*</span>}
+                        </span>
 
-                  <div className="space-y-2 text-xs">
-                    {pm.cash?.isActive && (
-                      <label className="flex items-center gap-3 cursor-pointer py-1">
+                        <div className="space-y-2 text-xs">
+                          {activePaymentMethods.map((method) => (
+                            <label key={method.id} className="flex items-center gap-3 cursor-pointer py-1">
+                              <input
+                                type="radio"
+                                name="activePaymentRadio"
+                                checked={selectedPayment === method.label}
+                                onChange={() => {
+                                  setSelectedPayment(method.label);
+                                  if (formErrors[field.id]) setFormErrors({ ...formErrors, [field.id]: false });
+                                }}
+                                className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                              />
+                              <span className="font-medium">{method.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // 2. MÉTODO DE ENTREGA: Renders strictly if active in Admin
+                  if (lowerName.includes('entrega')) {
+                    return (
+                      <div key={field.id} className="space-y-2.5">
+                        <span className="text-xs font-bold text-slate-300 flex items-center">
+                          {field.name}
+                          {field.isRequired && (
+                            <span className="inline-flex items-center justify-center w-3.5 h-3.5 bg-emerald-600 text-white rounded text-[10px] font-bold ml-1.5">
+                              *
+                            </span>
+                          )}
+                        </span>
+
+                        <div className="space-y-2 text-xs">
+                          <label className="flex items-center gap-3 cursor-pointer py-1">
+                            <input
+                              type="radio"
+                              name="activeDeliveryRadio"
+                              checked={deliveryMethod === 'comercio'}
+                              onChange={() => setDeliveryMethod('comercio')}
+                              className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                            />
+                            <span className="font-medium">Retiro en el comercio</span>
+                          </label>
+
+                          <label className="flex items-center gap-3 cursor-pointer py-1">
+                            <input
+                              type="radio"
+                              name="activeDeliveryRadio"
+                              checked={deliveryMethod === 'domicilio'}
+                              onChange={() => setDeliveryMethod('domicilio')}
+                              className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                            />
+                            <span className="font-medium">
+                              Envío a domicilio {settings.deliveryCost ? `(+${formatPrice(settings.deliveryCost)})` : ''}
+                            </span>
+                          </label>
+                        </div>
+                        {field.description && (
+                          <p className="text-[11px] text-slate-400 mt-1">{field.description}</p>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  // 3. RADIO CUSTOM FIELDS FROM ADMIN (e.g. Vendedor con el que te contactaste)
+                  if (field.type === 'radio' || (field.options && field.options.length > 0)) {
+                    return (
+                      <div key={field.id} className="space-y-2.5">
+                        <span className="text-xs font-bold text-slate-300 flex items-center">
+                          {field.name}
+                          {field.isRequired && (
+                            <span className="inline-flex items-center justify-center w-3.5 h-3.5 bg-emerald-600 text-white rounded text-[10px] font-bold ml-1.5">
+                              *
+                            </span>
+                          )}
+                        </span>
+                        {field.description && (
+                          <p className="text-[11px] text-slate-400">{field.description}</p>
+                        )}
+                        <div className="space-y-2 text-xs">
+                          {field.options?.map((opt) => (
+                            <label key={opt} className="flex items-center gap-3 cursor-pointer py-1">
+                              <input
+                                type="radio"
+                                name={`opt_${field.id}`}
+                                checked={formValues[field.id] === opt}
+                                onChange={() => {
+                                  setFormValues({ ...formValues, [field.id]: opt });
+                                  if (formErrors[field.id]) setFormErrors({ ...formErrors, [field.id]: false });
+                                }}
+                                className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                              />
+                              <span className="font-medium">{opt}</span>
+                            </label>
+                          ))}
+                        </div>
+                        {isError && (
+                          <p className="text-[10px] text-rose-500 font-bold">Por favor selecciona una opción</p>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  // 4. DIRECCIÓN DE ENVÍO: Only renders if active in Admin (and only when domicilio selected)
+                  if (lowerName.includes('dirección') || lowerName.includes('direccion')) {
+                    if (hasDeliveryField && deliveryMethod === 'comercio') {
+                      return null;
+                    }
+
+                    return (
+                      <div key={field.id} className="space-y-1 animate-fade-in">
+                        <label className="text-xs font-bold text-slate-300 flex items-center">
+                          {field.name}
+                          {field.isRequired && (
+                            <span className="inline-flex items-center justify-center w-3.5 h-3.5 bg-emerald-600 text-white rounded text-[10px] font-bold ml-1.5">
+                              *
+                            </span>
+                          )}
+                        </label>
                         <input
-                          type="radio"
-                          name="paymentRadio"
-                          checked={selectedPayment === 'Efectivo'}
-                          onChange={() => setSelectedPayment('Efectivo')}
-                          className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                          type="text"
+                          maxLength={70}
+                          value={formValues[field.id] || ''}
+                          onChange={(e) => {
+                            setFormValues({ ...formValues, [field.id]: e.target.value });
+                            if (formErrors[field.id]) setFormErrors({ ...formErrors, [field.id]: false });
+                          }}
+                          placeholder={field.description || 'Calle, número, depto o referencia'}
+                          className={`w-full py-2 bg-transparent border-b outline-none text-sm transition-colors ${
+                            isError
+                              ? 'border-rose-500'
+                              : isStoreDarkMode ? 'border-slate-700 focus:border-teal-400' : 'border-slate-300 focus:border-emerald-600'
+                          }`}
                         />
-                        <span className="font-medium">Efectivo contra entrega</span>
+                        <div className="flex justify-between items-center text-[10px] pt-1">
+                          {isError ? <span className="text-rose-500 font-bold">Campo obligatorio</span> : <span />}
+                          <span className="text-teal-400 font-mono">{(formValues[field.id] || '').length}/70</span>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // 5. ANY OTHER STANDARD OR CUSTOM ACTIVE FIELD FROM ADMIN (e.g. Nombre completo, Aclaraciones)
+                  const isLongText = field.type === 'textarea' || lowerName.includes('aclaracion') || lowerName.includes('comentario');
+                  const maxChars = isLongText ? 150 : 70;
+
+                  return (
+                    <div key={field.id} className="space-y-1">
+                      <label className="text-xs font-bold text-slate-300 flex items-center">
+                        {field.name}
+                        {field.isRequired && (
+                          <span className="inline-flex items-center justify-center w-3.5 h-3.5 bg-emerald-600 text-white rounded text-[10px] font-bold ml-1.5">
+                            *
+                          </span>
+                        )}
                       </label>
-                    )}
-
-                    {pm.transfer?.isActive && (
-                      <label className="flex items-center gap-3 cursor-pointer py-1">
-                        <input
-                          type="radio"
-                          name="paymentRadio"
-                          checked={selectedPayment === 'Transferencia'}
-                          onChange={() => setSelectedPayment('Transferencia')}
-                          className="w-4 h-4 accent-emerald-600 cursor-pointer"
-                        />
-                        <span className="font-medium">Transferencia ({settings.paymentMethods?.transfer?.bankName || 'Bancaria'})</span>
-                      </label>
-                    )}
-
-                    {pm.yapePlin?.isActive && (
-                      <label className="flex items-center gap-3 cursor-pointer py-1">
-                        <input
-                          type="radio"
-                          name="paymentRadio"
-                          checked={selectedPayment === 'Yape / Plin'}
-                          onChange={() => setSelectedPayment('Yape / Plin')}
-                          className="w-4 h-4 accent-emerald-600 cursor-pointer"
-                        />
-                        <span className="font-medium">Yape / Plin</span>
-                      </label>
-                    )}
-
-                    {pm.mercadoPago?.isActive && (
-                      <label className="flex items-center gap-3 cursor-pointer py-1">
-                        <input
-                          type="radio"
-                          name="paymentRadio"
-                          checked={selectedPayment === 'Link de Pago'}
-                          onChange={() => setSelectedPayment('Link de Pago')}
-                          className="w-4 h-4 accent-emerald-600 cursor-pointer"
-                        />
-                        <span className="font-medium">Link de Pago (Tarjetas)</span>
-                      </label>
-                    )}
-
-                    {pm.coordinate?.isActive && (
-                      <label className="flex items-center gap-3 cursor-pointer py-1">
-                        <input
-                          type="radio"
-                          name="paymentRadio"
-                          checked={selectedPayment === 'A coordinar'}
-                          onChange={() => setSelectedPayment('A coordinar')}
-                          className="w-4 h-4 accent-emerald-600 cursor-pointer"
-                        />
-                        <span className="font-medium">A coordinar por WhatsApp</span>
-                      </label>
-                    )}
-                  </div>
-                </div>
-
-                {/* Método de entrega (radio options matching image_3a6a45eb.png) */}
-                <div className="space-y-2.5">
-                  <span className="text-xs font-bold text-slate-300 block">
-                    Método de entrega
-                  </span>
-
-                  <div className="space-y-2 text-xs">
-                    <label className="flex items-center gap-3 cursor-pointer py-1">
                       <input
-                        type="radio"
-                        name="deliveryRadio"
-                        checked={deliveryMethod === 'comercio'}
-                        onChange={() => setDeliveryMethod('comercio')}
-                        className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                        type="text"
+                        maxLength={maxChars}
+                        value={formValues[field.id] || ''}
+                        onChange={(e) => {
+                          setFormValues({ ...formValues, [field.id]: e.target.value });
+                          if (formErrors[field.id]) setFormErrors({ ...formErrors, [field.id]: false });
+                        }}
+                        placeholder={field.description || ''}
+                        className={`w-full py-2 bg-transparent border-b outline-none text-sm transition-colors ${
+                          isError 
+                            ? 'border-rose-500' 
+                            : isStoreDarkMode ? 'border-slate-700 focus:border-teal-400' : 'border-slate-300 focus:border-emerald-600'
+                        }`}
                       />
-                      <span className="font-medium">Retiro en el comercio (Gratis)</span>
-                    </label>
-
-                    <label className="flex items-center gap-3 cursor-pointer py-1">
-                      <input
-                        type="radio"
-                        name="deliveryRadio"
-                        checked={deliveryMethod === 'domicilio'}
-                        onChange={() => setDeliveryMethod('domicilio')}
-                        className="w-4 h-4 accent-emerald-600 cursor-pointer"
-                      />
-                      <span className="font-medium">
-                        Envío a domicilio {deliveryCost > 0 ? `(+${formatPrice(deliveryCost)})` : ''}
-                      </span>
-                    </label>
-                  </div>
-                </div>
-
-                {/* Dirección de envío if domicilio selected */}
-                {deliveryMethod === 'domicilio' && (
-                  <div className="space-y-1 animate-fade-in">
-                    <label className="text-xs font-bold text-slate-300 block">
-                      Dirección de envío <span className="text-emerald-500 font-bold">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={deliveryAddress}
-                      onChange={(e) => {
-                        setDeliveryAddress(e.target.value);
-                        if (formErrors['address']) setFormErrors({ ...formErrors, address: false });
-                      }}
-                      placeholder="Calle, número, depto o referencia"
-                      className={`w-full py-2 bg-transparent border-b outline-none text-sm ${
-                        formErrors['address'] 
-                          ? 'border-rose-500' 
-                          : isStoreDarkMode ? 'border-slate-700 focus:border-emerald-500' : 'border-slate-300 focus:border-emerald-600'
-                      }`}
-                    />
-                    {formErrors['address'] && (
-                      <p className="text-[10px] text-rose-500 font-bold">Por favor ingresa la dirección de entrega</p>
-                    )}
-                  </div>
-                )}
-
-                {/* Aclaraciones del pedido */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-300 block">
-                    Aclaraciones del pedido
-                  </label>
-                  <input
-                    type="text"
-                    value={additionalNotes}
-                    onChange={(e) => setAdditionalNotes(e.target.value)}
-                    placeholder="Notas para el comercio o el repartidor"
-                    className="w-full py-2 bg-transparent border-b border-slate-700 focus:border-emerald-500 outline-none text-sm"
-                  />
-                </div>
+                      <div className="flex justify-between items-center text-[10px] pt-1">
+                        {isError ? <span className="text-rose-500 font-bold">Campo obligatorio</span> : <span />}
+                        <span className="text-teal-400 font-mono">{(formValues[field.id] || '').length}/{maxChars}</span>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Bottom Bar: Total + Realizar compra (matching image_3a6a45eb.png) */}
+            {/* Bottom Bar: Total + Realizar compra */}
             <div className="pt-6 border-t border-slate-200/40 space-y-3">
               <div className="flex items-center justify-between text-sm font-bold">
                 <span>Total estimado</span>
@@ -1054,7 +1086,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       )}
 
       {/* ========================================================
-          4. SCREEN: DETALLE DE TU COMPRA (matching image_c5694d7a.png)
+          4. SCREEN: DETALLE DE TU COMPRA (CONFIRMATION)
           ======================================================== */}
       {activeCheckoutScreen === 'confirmation' && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end animate-fade-in">
@@ -1083,7 +1115,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 Detalle de tu compra
               </h2>
 
-              {/* Estado del pago badge (matching image_c5694d7a.png) */}
+              {/* Estado del pago badge */}
               <div className="flex items-center justify-between py-3 border-b border-slate-200/40 text-xs">
                 <span className="font-bold">Estado del pago:</span>
                 <span className="px-3 py-1 rounded bg-emerald-500/20 text-emerald-400 font-bold text-[11px]">
@@ -1091,9 +1123,9 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 </span>
               </div>
 
-              {/* Items List (matching image_c5694d7a.png) */}
+              {/* Items List */}
               <div className="divide-y divide-slate-200/40 max-h-[40vh] overflow-y-auto py-2">
-                {cart.map((item, idx) => (
+                {cart.map((item) => (
                   <div key={item.id} className="py-3 flex items-start justify-between text-xs">
                     <div className="flex items-start gap-2.5">
                       <span className="w-5 h-5 rounded bg-slate-800 text-white font-mono font-bold flex items-center justify-center text-[10px] shrink-0 mt-0.5">
@@ -1113,22 +1145,48 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 ))}
               </div>
 
-              {/* Delivery & Payment details summary */}
+              {/* ONLY lists fields actively enabled in Admin that contain data */}
               <div className="pt-3 border-t border-slate-200/40 text-xs space-y-1.5 text-slate-400">
-                <div className="flex justify-between">
-                  <span>Entrega:</span>
-                  <span className="text-slate-200 font-semibold">{deliveryMethod === 'domicilio' ? 'Envío a domicilio' : 'Retiro en el comercio'}</span>
-                </div>
-                {deliveryMethod === 'domicilio' && deliveryAddress && (
-                  <div className="flex justify-between">
-                    <span>Dirección:</span>
-                    <span className="text-slate-200 font-semibold truncate max-w-[200px]">{deliveryAddress}</span>
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span>Pago:</span>
-                  <span className="text-slate-200 font-semibold">{selectedPayment}</span>
-                </div>
+                {activeOrderFields.map((field) => {
+                  const lower = field.name.toLowerCase();
+                  if (lower === 'forma de pago') {
+                    return (
+                      <div key={field.id} className="flex justify-between">
+                        <span>Pago:</span>
+                        <span className="text-slate-200 font-semibold">{selectedPayment}</span>
+                      </div>
+                    );
+                  }
+                  if (lower.includes('entrega')) {
+                    return (
+                      <div key={field.id} className="flex justify-between">
+                        <span>Entrega:</span>
+                        <span className="text-slate-200 font-semibold">{deliveryMethod === 'domicilio' ? 'Envío a domicilio' : 'Retiro en el comercio'}</span>
+                      </div>
+                    );
+                  }
+                  if (lower.includes('dirección') || lower.includes('direccion')) {
+                    if (deliveryMethod === 'domicilio' && formValues[field.id]) {
+                      return (
+                        <div key={field.id} className="flex justify-between">
+                          <span>Dirección:</span>
+                          <span className="text-slate-200 font-semibold truncate max-w-[200px]">{formValues[field.id]}</span>
+                        </div>
+                      );
+                    }
+                    return null;
+                  }
+                  
+                  const val = formValues[field.id];
+                  if (!val || !val.trim()) return null;
+                  return (
+                    <div key={field.id} className="flex justify-between">
+                      <span>{field.name}:</span>
+                      <span className="text-slate-200 font-semibold truncate max-w-[200px]">{val}</span>
+                    </div>
+                  );
+                })}
+
                 {appliedCoupon && (
                   <div className="flex justify-between text-emerald-400">
                     <span>Descuento cupón:</span>
@@ -1138,7 +1196,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               </div>
             </div>
 
-            {/* Bottom Bar: Total + Completar pedido en WhatsApp (matching image_c5694d7a.png) */}
+            {/* Bottom Bar: Total + WhatsApp Button */}
             <div className="pt-6 border-t border-slate-200/40 space-y-3">
               <div className="flex items-center justify-between text-sm font-bold">
                 <span>Total estimado</span>

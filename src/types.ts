@@ -75,6 +75,8 @@ export interface OrderField {
   isActive: boolean;
   isRequired: boolean;
   description?: string;
+  type?: 'text' | 'radio' | 'textarea';
+  options?: string[];
 }
 
 export interface Coupon {
