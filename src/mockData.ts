@@ -4,76 +4,51 @@ export const initialOrderFields: OrderField[] = [
   { 
     id: 'f1', 
     name: 'Nombre completo', 
-    isActive: true, 
-    isRequired: true, 
+    isActive: false, 
+    isRequired: false, 
     type: 'text', 
-    description: 'Permite a tus clientes escribir su nombre en el pedido',
-    clientNote: '' 
+    description: '',
   },
   { 
     id: 'f2', 
     name: 'Forma de pago', 
     isActive: true, 
     isRequired: true, 
-    description: 'Esta opción podrás modificarla desde - métodos de pago -.' 
+    description: 'Esta opción podrás modificarla desde - métodos de pago -.',
   },
   { 
     id: 'f3', 
     name: 'Método de entrega', 
-    isActive: true, 
-    isRequired: true, 
-    description: '1ra opcion para punto de encuentro',
-    shippingService: 'sin-cargo',
-    clientNote: ''
+    isActive: false, 
+    isRequired: false, 
+    description: '',
   },
   { 
     id: 'f4', 
-    name: 'Vendedor con el que te contactaste', 
-    isActive: true, 
-    isRequired: true, 
-    type: 'radio', 
-    options: ['Nahuel', 'Romina', 'Jorge'],
-    clientNote: ''
+    name: 'Dirección de envío', 
+    isActive: false, 
+    isRequired: false, 
+    type: 'text', 
+    description: '',
   },
   { 
     id: 'f5', 
-    name: 'Dirección de envío', 
-    isActive: true, 
-    isRequired: false, 
-    type: 'text', 
-    description: 'Permite a tus clientes indicar donde desean recibir el pedido',
-    clientNote: ''
-  },
-  { 
-    id: 'f6', 
     name: 'Aclaraciones del pedido', 
-    isActive: true, 
+    isActive: false, 
     isRequired: false, 
     type: 'textarea',
-    description: 'Permite a tus clientes escribir alguna aclaración en su pedido',
-    clientNote: ''
+    description: '',
   },
 ];
 
 export const initialCoupons: Coupon[] = [
   { 
     id: 'c1', 
-    code: 'BIENVENIDA10',
-    title: 'Descuento de bienvenida',
-    description: 'Descuento especial para nuevos clientes', 
-    type: 'percentage', 
-    value: 50, 
-    minPurchase: 0, 
-    expirationDate: '2026-12-31',
-    isActive: true 
-  },
-  { 
-    id: 'c2', 
     code: 'DEEDE',
     title: 'de',
-    description: 'Descuento de temporada', 
+    description: 'dsds', 
     type: 'percentage', 
-    value: 10, 
+    value: 50, 
     minPurchase: 0, 
     expirationDate: '',
     isActive: true 
@@ -83,8 +58,8 @@ export const initialCoupons: Coupon[] = [
 export const initialPaymentMethods: PaymentMethodsConfig = {
   mercadoPago: {
     isActive: true,
-    publicKey: 'APP_USR-xxxx-xxxx-xxxx',
-    accessToken: 'APP_USR-xxxx-xxxx-xxxx',
+    publicKey: '',
+    accessToken: '',
     adjustment: {
       type: 'none',
       value: 0,
@@ -153,32 +128,32 @@ export const initialPaymentMethods: PaymentMethodsConfig = {
 
 export const initialMinOrder: MinimumOrderConfig = {
   general: 0,
-  pickup: 0,
-  delivery: 0,
+  pickup: undefined,
+  delivery: undefined,
 };
 
 export const initialSettings: StoreSettings = {
-  businessName: 'demon1',
+  businessName: 'demon11',
   username: 'demon1',
-  description: 'Armá tu tienda y recibí los pedidos vía WhatsApp con LIDINI',
+  description: 'Armá tu tienda y recibí los pedidos via WhatsApp',
   category: 'Moda y accesorios',
   whatsappNumber: '+51963793190',
   personalPhone: '+51963793190',
   country: 'Perú',
   email: 'asoranaperu@gmail.com',
-  address: 'Av. Eduardo Madero 470, Lima',
+  address: 'Av. Eduardo Madero 470',
   highlightMessage: 'Despachamos pedidos de lunes a viernes entre las 9 y las 18hs',
-  keywords: 'lidini, tienda, online, whatsapp, pedidos',
-  hasBusinessHours: true,
-  facebookPage: 'lidiniapp',
-  instagramUser: 'lidiniapp',
-  twitterUser: 'lidiniapp',
-  tiktokUser: '@lidiniapp',
-  primaryColor: '#1e5144',
+  keywords: 'pency, tienda, online, whatsapp, pedidos',
+  hasBusinessHours: false,
+  facebookPage: 'pencyapp',
+  instagramUser: 'pencyapp',
+  twitterUser: 'pencyapp',
+  tiktokUser: 'pencyapp',
+  primaryColor: '#2a9d8f',
   isDarkMode: false,
   hideDecimals: false,
-  groupingMode: 'fluida',
-  layoutBlock: 'vertical',
+  groupingMode: 'colapsada',
+  layoutBlock: 'horizontal',
   bannerUrl: '',
   mobileBannerUrl: '',
   logoUrl: '',
@@ -189,23 +164,21 @@ export const initialSettings: StoreSettings = {
   deliveryCost: 10,
   links: [
     { id: 'l1', title: 'Mi sitio web', url: 'https://pency.app/demon1' },
-    { id: 'l2', title: 'Instagram Oficial', url: 'https://instagram.com/lidiniapp' }
+    { id: 'l2', title: 'Instagram Oficial', url: 'https://instagram.com/pencyapp' }
   ],
 };
 
 export const colorPalette = [
-  { name: 'Verde Pino (Lidini)', hex: '#1e5144' },
-  { name: 'Ocre', hex: '#ca8a04' },
-  { name: 'Azul Real', hex: '#2563eb' },
-  { name: 'Celeste', hex: '#00b4d8' },
-  { name: 'Gris azulado', hex: '#64748b' },
-  { name: 'Naranja', hex: '#ea580c' },
-  { name: 'Violeta', hex: '#8b5cf6' },
-  { name: 'Rojo', hex: '#e11d48' },
-  { name: 'Fucsia', hex: '#db2777' },
-  { name: 'Turquesa', hex: '#14b8a6' },
-  { name: 'Verde Esmeralda', hex: '#22c55e' },
-  { name: 'Negro Elegante', hex: '#0f172a' },
+  { name: 'Ocre / Mostaza', hex: '#d99b26' },
+  { name: 'Azul', hex: '#3182ce' },
+  { name: 'Celeste / Cyan', hex: '#00b4d8' },
+  { name: 'Gris Pizarra', hex: '#64748b' },
+  { name: 'Naranja', hex: '#e76f24' },
+  { name: 'Púrpura', hex: '#805ad5' },
+  { name: 'Rojo', hex: '#e53e3e' },
+  { name: 'Magenta', hex: '#d53f8c' },
+  { name: 'Verde Azulado', hex: '#2a9d8f' },
+  { name: 'Verde Esmeralda', hex: '#2f855a' },
 ];
 
 export const initialProducts: Product[] = [

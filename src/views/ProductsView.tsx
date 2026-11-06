@@ -187,7 +187,75 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         
         {/* Left filters: Category dropdown & search input */}
-        <div className="flex items-center gap-2.5 flex-1 min-w-[240px]">
+        {/* Mobile Toolbar (matching image_128931a6.png) */}
+        <div className="flex md:hidden items-center justify-between gap-2 w-full">
+          <div className="flex items-center gap-1.5 flex-1 min-w-0">
+            <select
+              value={selectedCategoryFilter}
+              onChange={(e) => setSelectedCategoryFilter(e.target.value)}
+              className="px-2 py-1.5 bg-transparent border-none text-xs font-semibold text-slate-800 outline-none cursor-pointer shrink-0"
+            >
+              <option value="Categorías">Categoría:</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+
+            <div className="flex items-center bg-transparent px-1 flex-1 min-w-0">
+              <IoSearchOutline className="w-3.5 h-3.5 text-slate-400 mr-1 shrink-0" />
+              <input
+                type="text"
+                placeholder="Buscar..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="text-xs bg-transparent text-slate-800 outline-none w-full"
+              />
+            </div>
+          </div>
+
+          {/* 2x2 Action Buttons on mobile (matching image_128931a6.png) */}
+          <div className="grid grid-cols-2 gap-1 shrink-0">
+            {/* Edit */}
+            <button
+              type="button"
+              onClick={() => setShowPriceModal(true)}
+              className="w-8 h-8 rounded border border-slate-300 bg-white text-slate-700 flex items-center justify-center cursor-pointer hover:bg-slate-50"
+              title="Editar precios"
+            >
+              <IoPencilOutline className="w-4 h-4 text-slate-700" />
+            </button>
+            {/* Upload/Export */}
+            <button
+              type="button"
+              onClick={() => setShowImportCatalogModal(true)}
+              className="w-8 h-8 rounded border border-slate-300 bg-white text-slate-700 flex items-center justify-center cursor-pointer hover:bg-slate-50"
+              title="Carga inicial"
+            >
+              <IoCloudUploadOutline className="w-4 h-4 text-slate-700" />
+            </button>
+            {/* Sort */}
+            <button
+              type="button"
+              onClick={handleSortAlphabetically}
+              className="w-8 h-8 rounded border border-slate-300 bg-white text-slate-700 flex items-center justify-center cursor-pointer hover:bg-slate-50"
+              title="Ordenar alfabéticamente"
+            >
+              <IoSwapVerticalOutline className="w-4 h-4 text-slate-700" />
+            </button>
+            {/* Add product button (+) */}
+            <button
+              type="button"
+              onClick={() => setIsDrawerOpen(true)}
+              className="w-8 h-8 rounded bg-[#1b4d3e] text-white flex items-center justify-center cursor-pointer hover:bg-[#164034]"
+              title="Agregar producto"
+            >
+              <IoAddOutline className="w-5 h-5 text-white" />
+            </button>
+          </div>
+        </div>
+
+        {/* Desktop Toolbar */}
+        <div className="hidden md:flex items-center gap-2.5 flex-1 min-w-[240px]">
           <select
             value={selectedCategoryFilter}
             onChange={(e) => setSelectedCategoryFilter(e.target.value)}
@@ -211,9 +279,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </div>
         </div>
 
-        {/* Right utility buttons with responsive wrapping */}
-        <div className="flex flex-wrap items-center gap-2">
-          
+        {/* Desktop right utility buttons */}
+        <div className="hidden md:flex flex-wrap items-center gap-2">
           {/* Carga de dimensiones */}
           <button
             type="button"
@@ -222,7 +289,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
           >
             <IoPencilOutline className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Carga de dimensiones</span>
+            <span>Carga de dimensiones</span>
           </button>
 
           {/* Carga inicial */}
@@ -233,10 +300,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
           >
             <IoCloudUploadOutline className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Carga inicial</span>
+            <span>Carga inicial</span>
           </button>
 
-          {/* Editar dropdown menu (image_7ef5ef76.png) */}
+          {/* Editar dropdown menu */}
           <div className="relative">
             <button
               type="button"
@@ -282,7 +349,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
           >
             <IoDocumentTextOutline className="w-3.5 h-3.5 text-emerald-700" />
-            <span className="hidden sm:inline">Editar por planilla</span>
+            <span>Editar por planilla</span>
           </button>
 
           {/* Ordenar alfabéticamente */}
@@ -293,7 +360,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
           >
             <IoSwapVerticalOutline className="w-3.5 h-3.5 text-emerald-700" />
-            <span className="hidden md:inline">Ordenar alfabéticamente</span>
+            <span>Ordenar alfabéticamente</span>
           </button>
 
           {/* + Agregar */}

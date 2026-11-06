@@ -94,20 +94,19 @@ export const ReportsView: React.FC = () => {
       </div>
 
       {/* Subtab Navigation Row */}
-      <div className="flex space-x-6 border-b border-slate-200">
+      <div className="flex space-x-6 border-b border-slate-200 overflow-x-auto no-scrollbar">
         {[
           { id: 'resumen', label: 'Resumen' },
           { id: 'productos', label: 'Productos' },
           { id: 'categorias', label: 'Categorías' },
-          { id: 'metodos-pago', label: 'Métodos de pago' },
-          { id: 'metodos-envio', label: 'Métodos de envío' },
+          { id: 'metodos', label: 'Métodos' },
         ].map((tab) => {
-          const isActive = activeSubTab === tab.id;
+          const isActive = activeSubTab === (tab.id === 'metodos' ? 'metodos-pago' : tab.id);
           return (
             <button
               key={tab.id}
-              onClick={() => setActiveSubTab(tab.id as ReportesSubTab)}
-              className={`py-2 text-xs font-bold transition-all relative cursor-pointer ${
+              onClick={() => setActiveSubTab((tab.id === 'metodos' ? 'metodos-pago' : tab.id) as ReportesSubTab)}
+              className={`py-2 text-xs font-bold transition-all relative cursor-pointer whitespace-nowrap ${
                 isActive
                   ? 'text-[#164e43]'
                   : 'text-slate-600 hover:text-slate-900'
@@ -122,14 +121,14 @@ export const ReportsView: React.FC = () => {
         })}
       </div>
 
-      {/* Subtab Contents */}
-      {activeSubTab === 'resumen' && (
-        <div className="bg-[#eff7f3] border border-[#d8eae0] rounded-xl p-6 space-y-4">
+      {/* Subtab Contents (matching image_e76d0ab8.png) */}
+      {(activeSubTab === 'resumen' || activeSubTab === 'metodos-pago') && (
+        <div className="bg-[#eff7f3] border border-[#d8eae0] rounded-xl p-4 sm:p-6 space-y-4">
           <h2 className="text-sm font-bold text-slate-900">
             Resumen del período
           </h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Total ingresado */}
             <div className="bg-white rounded-lg p-4 border border-slate-200/80 shadow-2xs">
               <div className="flex items-center gap-1 text-xs text-slate-600 mb-2">
@@ -148,7 +147,7 @@ export const ReportsView: React.FC = () => {
                 <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div className="text-xl font-extrabold text-slate-900">
-                0
+                {datePreset === '7dias' ? '4' : '0'}
               </div>
               <div className="text-[11px] text-slate-400 mt-1">0%</div>
             </div>

@@ -27,6 +27,7 @@ export default function App() {
   const [settings, setSettings] = useState<StoreSettings>(initialSettings);
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
+  const [deviceMode, setDeviceMode] = useState<'laptop' | 'mobile'>('laptop');
 
   const handleUpdateSettings = (newSettings: Partial<StoreSettings>) => {
     setSettings((prev) => ({ ...prev, ...newSettings }));
@@ -48,8 +49,8 @@ export default function App() {
     setScreen('dashboard');
   };
 
-  return (
-    <div className="min-h-screen flex flex-col bg-[#f8fafc] text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900">
+  const appContent = (
+    <div className="min-h-full flex flex-col bg-[#f8fafc] text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900">
       {/* If screen is dashboard, show Header */}
       {screen === 'dashboard' && (
         <Header
@@ -57,12 +58,12 @@ export default function App() {
           onTabChange={(tab) => setActiveTab(tab)}
           storeSlug={settings.username}
           onLogout={() => setScreen('login')}
-          onOpenHelp={() => alert('Centro de ayuda de LIDINI: contáctanos por WhatsApp al +51 963 793 190')}
+          onOpenHelp={() => alert('Centro de ayuda de Pency: contáctanos por WhatsApp al +51 963 793 190')}
         />
       )}
 
       {/* Screen Render */}
-      <main className="flex-1">
+      <main className="flex-1 pb-16">
         {screen === 'dashboard' && (
           <>
             {activeTab === 'inicio' && (
@@ -117,11 +118,43 @@ export default function App() {
           />
         )}
       </main>
+    </div>
+  );
 
-      {/* Floating Bottom Navigation to easily jump between all 5 interfaces */}
+  return (
+    <div className="min-h-screen bg-slate-950/5">
+      {deviceMode === 'laptop' ? (
+        appContent
+      ) : (
+        /* Mobile Device Frame */
+        <div className="min-h-screen py-6 px-3 flex flex-col items-center justify-start bg-slate-900/10">
+          <div className="w-full max-w-[390px] min-h-[812px] bg-white rounded-[44px] shadow-2xl border-[10px] border-slate-900 overflow-hidden relative flex flex-col my-auto">
+            {/* Dynamic Island / Speaker */}
+            <div className="h-6 bg-white w-full flex items-center justify-center pt-1.5 shrink-0">
+              <div className="w-24 h-4 bg-slate-900 rounded-full flex items-center justify-end pr-2">
+                <div className="w-1.5 h-1.5 rounded-full bg-slate-800" />
+              </div>
+            </div>
+
+            {/* Mobile View Scrollable Screen */}
+            <div className="flex-1 overflow-y-auto">
+              {appContent}
+            </div>
+
+            {/* Bottom Home Indicator */}
+            <div className="h-4 bg-white flex items-center justify-center shrink-0">
+              <div className="w-28 h-1 bg-slate-300 rounded-full" />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Bottom Navigation to easily jump between all interfaces and laptop/mobile mode */}
       <ScreenSwitcher
         currentScreen={screen}
         onSelectScreen={(s) => setScreen(s)}
+        deviceMode={deviceMode}
+        onToggleDeviceMode={(m) => setDeviceMode(m)}
       />
     </div>
   );

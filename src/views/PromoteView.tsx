@@ -38,11 +38,11 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
 
   // Links page list
   const [customLinks, setCustomLinks] = useState([
-    { id: 'l1', title: 'Mi sitio web', url: `https://lidini.app/${settings.username || 'demon1'}` },
+    { id: 'l1', title: 'Mi sitio web', url: `https://pency.app/${settings.username || 'demon1'}` },
   ]);
 
-  const storeUrl = `https://lidini.app/${settings.username || 'demon1'}`;
-  const linksUrl = `https://links.lidini.app/${settings.username || 'demon1'}`;
+  const storeUrl = `https://pency.app/${settings.username || 'demon1'}`;
+  const linksUrl = `https://links.pency.app/${settings.username || 'demon1'}`;
 
   const handleCopy = (text: string, type: 'store' | 'bio' | 'links') => {
     navigator.clipboard?.writeText(text);
@@ -396,9 +396,33 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
             </p>
           </div>
 
+          {/* Mobile Top Tabs (matching image_405166ed.png) */}
+          <div className="grid grid-cols-2 md:hidden border-b border-slate-200 bg-white">
+            <button
+              onClick={() => setPrintedFormat('menu')}
+              className={`flex items-center justify-center py-4 cursor-pointer transition-colors ${
+                printedFormat === 'menu'
+                  ? 'text-[#1b4d3e] border-b-2 border-b-[#1b4d3e]'
+                  : 'text-slate-400 hover:text-slate-600'
+              }`}
+            >
+              <IoDocumentTextOutline className="w-6 h-6" />
+            </button>
+            <button
+              onClick={() => setPrintedFormat('tienda')}
+              className={`flex items-center justify-center py-4 cursor-pointer transition-colors ${
+                printedFormat === 'tienda'
+                  ? 'text-[#1b4d3e] border-b-2 border-b-[#1b4d3e]'
+                  : 'text-slate-400 hover:text-slate-600'
+              }`}
+            >
+              <IoBagHandleOutline className="w-6 h-6" />
+            </button>
+          </div>
+
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs grid grid-cols-1 md:grid-cols-12 min-h-[420px]">
-            {/* Left sidebar tabs */}
-            <div className="md:col-span-4 border-r border-slate-200 p-4 space-y-2 bg-[#f8fafc]/50">
+            {/* Desktop Left sidebar tabs */}
+            <div className="hidden md:block md:col-span-4 border-r border-slate-200 p-4 space-y-2 bg-[#f8fafc]/50">
               <button
                 onClick={() => setPrintedFormat('menu')}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-xs font-bold text-left transition-colors cursor-pointer ${
@@ -425,8 +449,11 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
             </div>
 
             {/* Right preview flyer card */}
-            <div className="md:col-span-8 p-8 flex flex-col items-center justify-between space-y-6">
-              <div className="relative flex items-center justify-center">
+            <div className="col-span-1 md:col-span-8 p-4 sm:p-8 flex flex-col items-center justify-between space-y-6">
+              <div className="w-full text-left md:hidden font-bold text-sm text-slate-900">
+                {printedFormat === 'menu' ? 'Menú Digital' : 'Tienda Online'}
+              </div>
+              <div className="relative flex items-center justify-center w-full">
                 {/* Flyer banner horizontal preview */}
                 <div className="w-80 bg-[#d8f3dc] border-2 border-emerald-400/80 rounded-xl p-4 shadow-md text-slate-900 space-y-3">
                   <div className="text-center font-extrabold text-xs uppercase tracking-wider text-slate-900">

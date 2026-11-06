@@ -110,14 +110,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
 
-  // Orders State matching screenshots 60ea9dd1, 77ed41a9, 9c77b467, 08670b59
+  // Orders State matching screenshots image_d7e9919f.png and image_60ea9dd1.png
   const [orders, setOrders] = useState<Order[]>([
     {
       id: 'DEM-SE9AN',
       dateStr: '06 Nov - 03:55hs',
       amount: 444.0,
       currency: 'PEN',
-      status: 'Confirmado',
+      status: 'Entregado',
       customerName: 'Cliente Demo',
       customerPhone: '+51 987 654 321',
       items: [
@@ -140,7 +140,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [showModalTooltip, setShowModalTooltip] = useState(false);
   const [showComandaDropdown, setShowComandaDropdown] = useState(false);
 
-  const storeUrl = `https://lidini.app/${settings.username || 'demon1'}`;
+  const storeUrl = `https://pency.app/${settings.username || 'demon1'}`;
 
   const handleCopyLink = () => {
     navigator.clipboard?.writeText(storeUrl);
@@ -744,7 +744,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left Column (Stats & Completion) */}
           <div className="lg:col-span-7 space-y-6">
-            {/* Card: Reporte */}
+            {/* Card: Reporte (matching image_95b55e11.png) */}
             <div className="bg-[#f0fdf4]/50 border border-emerald-100 rounded-xl p-5">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-base font-bold text-slate-900">Reporte</h3>
@@ -766,7 +766,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     Visitas <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                   </span>
                   <div className="text-right">
-                    <span className="font-bold text-sm text-slate-900">2</span>
+                    <span className="font-bold text-sm text-slate-900">
+                      {reportPeriod === 'Ayer' ? '0' : '2'}
+                    </span>
                     <span className="block text-[10px] text-slate-400">0%</span>
                   </div>
                 </div>
@@ -776,8 +778,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     Cantidad de ventas <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                   </span>
                   <div className="text-right">
-                    <span className="font-bold text-sm text-slate-900">1</span>
-                    <span className="block text-[10px] text-slate-400">100%</span>
+                    <span className="font-bold text-sm text-slate-900">
+                      {reportPeriod === 'Ayer' ? '0' : '1'}
+                    </span>
+                    <span className="block text-[10px] text-slate-400">
+                      {reportPeriod === 'Ayer' ? '0%' : '100%'}
+                    </span>
                   </div>
                 </div>
 
@@ -786,7 +792,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     Ticket promedio <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                   </span>
                   <div className="text-right">
-                    <span className="font-bold text-sm text-slate-900">S/ 444.00</span>
+                    <span className="font-bold text-sm text-slate-900">
+                      {reportPeriod === 'Ayer' ? 'S/ 0.00' : 'S/ 444.00'}
+                    </span>
                     <span className="block text-[10px] text-slate-400">0%</span>
                   </div>
                 </div>
@@ -796,14 +804,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     Ventas/visitas <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                   </span>
                   <div className="text-right">
-                    <span className="font-bold text-sm text-slate-900">50%</span>
-                    <span className="block text-[10px] text-slate-400">+50%</span>
+                    <span className="font-bold text-sm text-slate-900">
+                      {reportPeriod === 'Ayer' ? '0%' : '50%'}
+                    </span>
+                    <span className="block text-[10px] text-slate-400">
+                      {reportPeriod === 'Ayer' ? '0%' : '+50%'}
+                    </span>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Card: Productos más vendidos */}
+            {/* Card: Productos más vendidos (matching image_95b55e11.png) */}
             <div className="bg-[#f0fdf4]/50 border border-emerald-100 rounded-xl p-5">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-base font-bold text-slate-900">Productos más vendidos</h3>
@@ -817,25 +829,34 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <option value="Últimos 7 días">Últimos 7 días</option>
                 </select>
               </div>
-              <div className="flex items-center justify-between py-2 text-xs border-b border-slate-100">
-                <span className="font-semibold text-slate-800">demon</span>
-                <span className="font-bold text-slate-900">1 venta (S/ 444.00)</span>
-              </div>
+              {reportPeriod === 'Ayer' ? (
+                <div className="py-2 text-xs text-slate-500">
+                  No se registraron ventas en este período.
+                </div>
+              ) : (
+                <div className="flex items-center justify-between py-2 text-xs border-b border-slate-100">
+                  <span className="font-semibold text-slate-800">demon</span>
+                  <span className="font-bold text-slate-900">1 venta (S/ 444.00)</span>
+                </div>
+              )}
             </div>
 
-            {/* Card: Completa tu cuenta Lidini */}
+            {/* Card: Completa tu cuenta Pency (matching image_95b55e11.png) */}
             <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs">
               <h3 className="text-base font-bold text-slate-900 mb-3">
-                Completa tu cuenta Lidini
+                Completa tu cuenta Pency
               </h3>
 
               {/* Progress Bar */}
               <div className="mb-4">
                 <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden border border-slate-200">
-                  <div className="bg-[#1b4d3e] h-full rounded-full transition-all duration-500" style={{ width: '66%' }} />
+                  <div
+                    className="bg-[#1b4d3e] h-full rounded-full transition-all duration-500"
+                    style={{ width: reportPeriod === 'Ayer' ? '33%' : '66%' }}
+                  />
                 </div>
                 <div className="text-[11px] font-semibold text-slate-600 mt-1.5">
-                  Un 66% Completa
+                  Un {reportPeriod === 'Ayer' ? '33%' : '66%'} Completa
                 </div>
               </div>
 
@@ -1065,12 +1086,70 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {/* =========================================
-          SUBTAB 2: PEDIDOS (matching screenshots 09c5fc93, 34faacb4, 09f549bd, 6a665e72)
+          SUBTAB 2: PEDIDOS (matching image_d7e9919f.png on mobile and 09c5fc93 on desktop)
           ========================================= */}
       {subTab === 'pedidos' && (
         <div className="space-y-6">
-          {/* Controls Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-4">
+          {/* Mobile Controls (matching image_d7e9919f.png) */}
+          <div className="md:hidden space-y-3">
+            {/* Centered filter */}
+            <div className="flex justify-center">
+              <div className="relative inline-block">
+                <select
+                  value={orderFilterStatus}
+                  onChange={(e) => setOrderFilterStatus(e.target.value)}
+                  className="bg-transparent text-xs font-bold text-slate-800 outline-none cursor-pointer pr-5 appearance-none text-center"
+                >
+                  <option value="Todos">Todos</option>
+                  <option value="Históricos">Históricos</option>
+                  <option value="Pendientes">Pendientes</option>
+                  <option value="Confirmados">Confirmados</option>
+                  <option value="Cobrados">Cobrados</option>
+                  <option value="Enviados">Enviados</option>
+                  <option value="Entregados">Entregados</option>
+                  <option value="Cancelados">Cancelados</option>
+                  <option value="Rechazados">Rechazados</option>
+                </select>
+                <IoChevronDownOutline className="w-3 h-3 text-slate-500 absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* Search row with Buscar button */}
+            <div className="flex items-center gap-2">
+              <div className="flex-1 flex items-center bg-white border border-slate-300 rounded-md px-3 py-2 shadow-2xs">
+                <IoSearchOutline className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
+                <input
+                  type="text"
+                  placeholder="Buscar por ID de pedido"
+                  value={orderSearchId}
+                  onChange={(e) => setOrderSearchId(e.target.value)}
+                  className="text-xs bg-transparent text-slate-800 outline-none w-full"
+                />
+              </div>
+              <button
+                type="button"
+                className="px-4 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-md hover:bg-[#164034] transition-colors cursor-pointer flex items-center gap-1.5 shrink-0 shadow-2xs"
+              >
+                <IoSearchOutline className="w-3.5 h-3.5" />
+                <span>Buscar</span>
+              </button>
+            </div>
+
+            {/* Download icon button directly beneath search */}
+            <div>
+              <button
+                type="button"
+                onClick={handleExportCSV}
+                className="p-2 border border-slate-300 bg-white text-slate-700 hover:text-slate-900 rounded-md cursor-pointer transition-colors shadow-2xs inline-flex items-center justify-center"
+                title="Descargar CSV"
+              >
+                <IoDownloadOutline className="w-4 h-4 text-slate-600" />
+              </button>
+            </div>
+          </div>
+
+          {/* Desktop Controls Bar (matching desktop view) */}
+          <div className="hidden md:flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
               {/* Status Select matching image_6a665e72.png and 60ea9dd1.png */}
               <div className="relative">
@@ -1124,10 +1203,77 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </button>
           </div>
 
-          {/* Orders Table or Empty State */}
+          {/* Orders Table or Mobile Cards */}
           {filteredOrders.length > 0 ? (
             <div className="space-y-4">
-              <div className="bg-white border border-slate-200 rounded-lg overflow-visible shadow-2xs">
+              {/* Mobile Card representation (matching image_d7e9919f.png) */}
+              <div className="md:hidden space-y-4">
+                {filteredOrders.map((order) => (
+                  <div key={order.id} className="py-3 border-b border-slate-100 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          checked={selectedOrderIds.includes(order.id)}
+                          onChange={() => handleToggleSelectOrder(order.id)}
+                          className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setSelectedOrder(order)}
+                          className="font-bold text-xs text-slate-900 hover:text-[#1b4d3e] cursor-pointer"
+                        >
+                          {order.id}
+                        </button>
+                      </div>
+                      <span className="text-[11px] text-slate-600 font-medium">
+                        {order.dateStr}
+                      </span>
+                    </div>
+
+                    <div className="text-xs font-semibold text-slate-900 pl-7">
+                      S/ {order.amount.toFixed(2)} {order.currency}
+                    </div>
+
+                    <div className="pl-7">
+                      <div className="relative inline-block">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveTableStatusOrderId(
+                              activeTableStatusOrderId === order.id ? null : order.id
+                            )
+                          }
+                          className="px-3 py-1 bg-[#edf2f7] hover:bg-slate-200 text-slate-800 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <span>{order.status}</span>
+                          <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-500 transition-transform ${activeTableStatusOrderId === order.id ? 'rotate-180' : ''}`} />
+                        </button>
+
+                        {activeTableStatusOrderId === order.id && (
+                          <div className="absolute left-0 top-full mt-1 w-36 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-30 text-xs animate-scale-in">
+                            {ALL_STATUS_OPTIONS
+                              .filter((s) => s !== order.status)
+                              .map((opt) => (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  onClick={() => handleUpdateOrderStatus(order.id, opt)}
+                                  className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 cursor-pointer text-xs"
+                                >
+                                  {opt}
+                                </button>
+                              ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block bg-white border border-slate-200 rounded-lg overflow-visible shadow-2xs">
                 <table className="w-full text-left text-xs text-slate-700">
                   <thead className="bg-[#f0f4f8] text-slate-800 font-bold border-b border-slate-200">
                     <tr>

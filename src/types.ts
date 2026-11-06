@@ -165,8 +165,8 @@ export interface PaymentMethodsConfig {
 
 export interface MinimumOrderConfig {
   general: number;
-  pickup: number;
-  delivery: number;
+  pickup?: number;
+  delivery?: number;
 }
 
 export interface CustomLink {
