@@ -1,15 +1,11 @@
 import React from 'react';
 import { 
-  IoHomeOutline, 
-  IoCubeOutline, 
-  IoBarChartOutline, 
-  IoSettingsOutline, 
-  IoShareSocialOutline, 
   IoHelpCircleOutline, 
   IoLogOutOutline, 
   IoOpenOutline
 } from 'react-icons/io5';
 import { MainTab } from '../types';
+import { MainTabsNav } from './MainTabsNav';
 
 interface HeaderProps {
   activeTab: MainTab;
@@ -60,14 +56,6 @@ export const Header: React.FC<HeaderProps> = ({
   onLogout,
   onOpenHelp,
 }) => {
-  const tabs: { id: MainTab; label: string; icon: React.ReactNode; hideLabelOnMobile?: boolean }[] = [
-    { id: 'inicio', label: 'Inicio', icon: <IoHomeOutline className="w-4 h-4" /> },
-    { id: 'productos', label: 'Productos', icon: <IoCubeOutline className="w-4 h-4" /> },
-    { id: 'reportes', label: 'Reportes', icon: <IoBarChartOutline className="w-4 h-4" /> },
-    { id: 'configuracion', label: 'Configuración', icon: <IoSettingsOutline className="w-4 h-4" />, hideLabelOnMobile: true },
-    { id: 'promocionar', label: 'Promocionar', icon: <IoShareSocialOutline className="w-4 h-4" /> },
-  ];
-
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
       {/* Top utility row */}
@@ -106,34 +94,8 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Main navigation tabs bar */}
-      <div className="bg-[#f0fdf4]/50 border-t border-slate-100">
-        <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8">
-          <nav className="flex space-x-1 sm:space-x-3 overflow-x-auto no-scrollbar py-1">
-            {tabs.map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => onTabChange(tab.id)}
-                  className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 text-base font-semibold rounded-t-lg transition-all whitespace-nowrap cursor-pointer shrink-0 ${
-                    isActive
-                      ? 'bg-white text-[#164e43] border-t-2 border-r border-l border-slate-200 border-t-[#164e43] shadow-[0_1px_0_0_#ffffff]'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                  }`}
-                >
-                  <span className={isActive ? 'text-[#164e43]' : 'text-slate-500'}>
-                    {tab.icon}
-                  </span>
-                  <span className={tab.hideLabelOnMobile ? 'hidden md:inline' : 'inline'}>
-                    {tab.label}
-                  </span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-      </div>
+      {/* Main navigation tabs bar - extracted into standalone MainTabsNav component */}
+      <MainTabsNav activeTab={activeTab} onTabChange={onTabChange} />
     </header>
   );
 };
