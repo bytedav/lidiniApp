@@ -88,9 +88,6 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <IoWalletOutline className="w-4 h-4 text-emerald-700 group-hover:scale-110 transition-transform shrink-0" />
             <span className="font-black tracking-wider text-[11px] sm:text-xs text-emerald-800">SALDO</span>
-            <span className="text-[11px] sm:text-xs font-extrabold text-slate-900 bg-white/90 px-1.5 py-0.5 rounded border border-emerald-200/60 shadow-2xs">
-              S/ {balance.toFixed(2)}
-            </span>
           </button>
 
           <button

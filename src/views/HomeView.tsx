@@ -1942,7 +1942,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
+                <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1 text-slate-600">
                     Ticket promedio <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                   </span>
@@ -1951,20 +1951,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       {reportPeriod === 'Ayer' ? 'S/ 0.00' : 'S/ 444.00'}
                     </span>
                     <span className="block text-[10px] text-slate-400">0%</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1 text-slate-600">
-                    Ventas/visitas <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
-                  </span>
-                  <div className="text-right">
-                    <span className="font-bold text-sm text-slate-900">
-                      {reportPeriod === 'Ayer' ? '0%' : '50%'}
-                    </span>
-                    <span className="block text-[10px] text-slate-400">
-                      {reportPeriod === 'Ayer' ? '0%' : '+50%'}
-                    </span>
                   </div>
                 </div>
               </div>
@@ -2100,26 +2086,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <div className="flex items-center justify-between text-xs font-bold text-[#1b4d3e] group-hover:underline">
                 <span>Ver estadísticas</span>
                 <IoArrowForwardOutline className="w-3.5 h-3.5" />
-              </div>
-            </div>
-
-            {/* Promo Card: Habilita métodos de pago */}
-            <div 
-              onClick={() => onNavigateToTab('configuracion', 'metodos-pago')}
-              className="bg-gradient-to-r from-rose-500 to-rose-600 rounded-xl p-5 text-white shadow-xs cursor-pointer hover:opacity-95 transition-opacity"
-            >
-              <div className="inline-block bg-white/20 text-white text-[10px] font-bold px-2 py-0.5 rounded-full mb-2">
-                ¡Nueva herramienta!
-              </div>
-              <h4 className="text-base font-extrabold leading-tight mb-2">
-                Habilita métodos de pago en tu tienda
-              </h4>
-              <p className="text-xs text-white/90 mb-3">
-                Acepta pagos con transferencias bancarias, Yape/Plin y efectivo contra entrega.
-              </p>
-              <div className="flex items-center gap-2 text-xs font-bold underline">
-                <span>Configurar métodos</span>
-                <IoChevronForwardOutline className="w-4 h-4" />
               </div>
             </div>
           </div>

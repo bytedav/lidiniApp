@@ -35,7 +35,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
   const [activeTab, setActiveTab] = useState<'resumen' | 'recargar'>('resumen');
   const [rechargeMethod, setRechargeMethod] = useState<'yape' | 'transferencia'>('yape');
   const [rechargeAmount, setRechargeAmount] = useState<number>(50);
-  const [customAmount, setCustomAmount] = useState<string>('');
+  const [customAmount, setCustomAmount] = useState<string>('50');
   const [operationCode, setOperationCode] = useState<string>('');
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
@@ -69,7 +69,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
     }
   };
 
-  const currentRechargeTotal = customAmount ? parseFloat(customAmount) || 0 : rechargeAmount;
+  const currentRechargeTotal = parseFloat(customAmount) || 0;
 
   const handleSubmitRecharge = (e: React.FormEvent) => {
     e.preventDefault();
@@ -124,9 +124,6 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               <h3 className="text-lg font-bold text-slate-900 leading-tight">
                 Control de Saldo y Recargas
               </h3>
-              <p className="text-xs text-slate-500">
-                Administra tus pagos y recargas sin comisiones
-              </p>
             </div>
           </div>
           <button
@@ -307,7 +304,6 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                     <IoQrCodeOutline className="w-5 h-5 text-purple-700 shrink-0" />
                     <div>
                       <div className="text-xs font-bold">Yape / Plin</div>
-                      <div className="text-[10px] text-slate-500">QR o N° celular</div>
                     </div>
                   </button>
 
@@ -323,7 +319,6 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                     <IoWalletOutline className="w-5 h-5 text-blue-700 shrink-0" />
                     <div>
                       <div className="text-xs font-bold">Transferencia</div>
-                      <div className="text-[10px] text-slate-500">BCP / Interbank</div>
                     </div>
                   </button>
                 </div>
@@ -334,32 +329,13 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                 <label className="block text-xs font-bold text-slate-800 mb-1.5">
                   2. Monto a recargar en Soles (PEN)
                 </label>
-                <div className="grid grid-cols-4 gap-2 mb-2">
-                  {[20, 50, 100, 200].map((amt) => (
-                    <button
-                      key={amt}
-                      type="button"
-                      onClick={() => {
-                        setRechargeAmount(amt);
-                        setCustomAmount('');
-                      }}
-                      className={`py-2 px-1 text-center rounded-lg border text-xs font-bold transition-all cursor-pointer ${
-                        !customAmount && rechargeAmount === amt
-                          ? 'border-[#1b4d3e] bg-[#1b4d3e] text-white shadow-xs'
-                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      S/ {amt}
-                    </button>
-                  ))}
-                </div>
                 <div className="relative">
                   <span className="absolute left-3 top-2 text-xs font-bold text-slate-500">S/</span>
                   <input
                     type="number"
                     step="0.01"
                     min="1"
-                    placeholder="Otro monto personalizado..."
+                    placeholder="Ingresa el monto a recargar (Ej: 50.00)"
                     value={customAmount}
                     onChange={(e) => setCustomAmount(e.target.value)}
                     className="w-full pl-8 pr-3 py-2 text-xs bg-white rounded-lg border border-slate-200 focus:border-[#1b4d3e] outline-none font-semibold text-slate-900"
