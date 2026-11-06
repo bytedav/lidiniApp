@@ -4,8 +4,7 @@ export type MainTab =
   | 'reportes' 
   | 'configuracion' 
   | 'promocionar' 
-  | 'invita-y-gana' 
-  | 'chatbot';
+  | 'invita-y-gana';
 
 export type AppScreen = 
   | 'dashboard' 
@@ -29,15 +28,13 @@ export type ConfiguracionSubTab =
   | 'personalizacion' 
   | 'campos-adicionales' 
   | 'metodos-pago' 
-  | 'facebook-shops' 
   | 'cupones';
 
 export type PromocionarSubTab = 
   | 'compartir' 
   | 'pagina-links' 
   | 'disenos-digitales' 
-  | 'disenos-impresos' 
-  | 'marketing';
+  | 'disenos-impresos';
 
 export interface ProductVariantOption {
   id: string;

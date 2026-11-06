@@ -21,7 +21,9 @@ import {
   IoLogoTwitter,
   IoLogoTiktok,
   IoCallOutline,
-  IoCartOutline
+  IoCartOutline,
+  IoFilterOutline,
+  IoFilter
 } from 'react-icons/io5';
 
 interface StorefrontViewProps {
@@ -57,6 +59,9 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   const [cart, setCart] = useState<CartItem[]>([]);
   const [activeCheckoutScreen, setActiveCheckoutScreen] = useState<CheckoutScreen>('none');
   const [showStoreInfoModal, setShowStoreInfoModal] = useState(false);
+  const [showFilterModal, setShowFilterModal] = useState(false);
+  const [sortBy, setSortBy] = useState<'default' | 'price-asc' | 'price-desc' | 'name-asc'>('default');
+  const [onlyInStock, setOnlyInStock] = useState(false);
 
   // Product Detail Drawer
   const [activeProductDrawer, setActiveProductDrawer] = useState<Product | null>(null);
@@ -120,14 +125,24 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   const allCategories = ['Todos', ...productCategories];
 
   // Filtered products
-  const filteredProducts = products.filter((product) => {
-    const matchesSearch = 
-      product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (product.description && product.description.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      product.category.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesCategory = selectedCategory === 'Todos' || product.category === selectedCategory;
-    return matchesSearch && matchesCategory;
-  });
+  const filteredProducts = products
+    .filter((product) => {
+      const matchesSearch = 
+        product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (product.description && product.description.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        product.category.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesCategory = selectedCategory === 'Todos' || product.category === selectedCategory;
+      const matchesStock = !onlyInStock || (product.hasStock && product.isAvailable);
+      return matchesSearch && matchesCategory && matchesStock;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'price-asc') return a.price - b.price;
+      if (sortBy === 'price-desc') return b.price - a.price;
+      if (sortBy === 'name-asc') return a.name.localeCompare(b.name);
+      return 0;
+    });
+
+  const hasActiveFilters = selectedCategory !== 'Todos' || sortBy !== 'default' || onlyInStock;
 
   // Toggle category in colapsada mode
   const toggleCategoryCollapse = (cat: string) => {
@@ -405,17 +420,8 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
           {/* Floating Top App Bar */}
           <div className="absolute top-3 sm:top-5 left-3 sm:left-6 right-3 sm:right-6 flex items-center justify-between gap-3 z-20">
-            <button
-              onClick={onBackToDashboard}
-              title="Volver al administrador"
-              className="h-10 px-3 sm:px-4 rounded-full bg-white/95 text-slate-800 shadow-md flex items-center gap-1.5 shrink-0 hover:bg-white cursor-pointer font-bold text-xs backdrop-blur-xs transition-transform active:scale-95"
-            >
-              <IoArrowBackOutline className="w-4 h-4 stroke-[2.5]" />
-              <span className="hidden sm:inline">Administrador</span>
-            </button>
-
             {/* Search Input */}
-            <div className="flex-1 max-w-xs sm:max-w-md md:max-w-lg bg-white/95 backdrop-blur-xs rounded-full px-4 py-2.5 flex items-center justify-between shadow-md transition-all focus-within:ring-2 focus-within:ring-emerald-500">
+            <div className="flex-1 max-w-xl bg-white/95 backdrop-blur-xs rounded-full px-4 py-2.5 flex items-center justify-between shadow-md transition-all focus-within:ring-2 focus-within:ring-emerald-500">
               <input
                 type="text"
                 placeholder={`Buscar en ${settings.businessName || 'demon1'}...`}
@@ -426,7 +432,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               <IoSearchOutline className="w-4 h-4 text-slate-700 shrink-0 ml-2" />
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 shrink-0">
               {cart.length > 0 && (
                 <button
                   onClick={() => setActiveCheckoutScreen('cart')}
@@ -440,13 +446,16 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 </button>
               )}
 
-              {/* 3-dots info */}
+              {/* Filter Button (replacing 3-dots) */}
               <button
-                onClick={() => setShowStoreInfoModal(true)}
-                title="Información"
-                className="w-10 h-10 rounded-full bg-white/95 text-slate-800 shadow-md flex items-center justify-center shrink-0 hover:bg-white cursor-pointer"
+                onClick={() => setShowFilterModal(true)}
+                title="Filtros y orden"
+                className="w-10 h-10 rounded-full bg-white/95 text-slate-800 shadow-md flex items-center justify-center shrink-0 hover:bg-white cursor-pointer relative transition-transform active:scale-95"
               >
-                <IoEllipsisVertical className="w-5 h-5" />
+                <IoFilterOutline className="w-5 h-5 text-slate-700" />
+                {hasActiveFilters && (
+                  <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+                )}
               </button>
             </div>
           </div>
@@ -1308,7 +1317,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         </div>
       )}
 
-      {/* Store Info Modal (3-dots) */}
+      {/* Store Info Modal */}
       {showStoreInfoModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
           <div className={`rounded-3xl max-w-sm w-full p-6 space-y-4 relative border shadow-2xl ${
@@ -1342,6 +1351,125 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             >
               Cerrar
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Filter Modal */}
+      {showFilterModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className={`rounded-3xl max-w-md w-full p-6 space-y-5 relative border shadow-2xl transition-colors ${
+            isStoreDarkMode ? 'bg-[#0f172a] border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+          }`}>
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200/40">
+              <div className="flex items-center gap-2">
+                <IoFilterOutline className="w-5 h-5 text-emerald-500" />
+                <h3 className="text-base font-bold">Filtros y orden</h3>
+              </div>
+              <button
+                onClick={() => setShowFilterModal(false)}
+                className="text-slate-400 hover:text-slate-200 p-1 cursor-pointer"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Ordenar por */}
+            <div className="space-y-2">
+              <span className="text-xs font-bold text-slate-400 block uppercase tracking-wider">
+                Ordenar productos
+              </span>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                {[
+                  { id: 'default', label: 'Predeterminado' },
+                  { id: 'price-asc', label: 'Menor precio' },
+                  { id: 'price-desc', label: 'Mayor precio' },
+                  { id: 'name-asc', label: 'Nombre (A-Z)' },
+                ].map((s) => (
+                  <button
+                    key={s.id}
+                    onClick={() => setSortBy(s.id as any)}
+                    className={`py-2 px-3 rounded-xl border text-left font-medium transition-all cursor-pointer ${
+                      sortBy === s.id
+                        ? 'border-emerald-600 bg-emerald-500/10 text-emerald-500 font-bold'
+                        : isStoreDarkMode
+                          ? 'border-slate-800 hover:bg-slate-800 text-slate-300'
+                          : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Categorías */}
+            <div className="space-y-2">
+              <span className="text-xs font-bold text-slate-400 block uppercase tracking-wider">
+                Categoría
+              </span>
+              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
+                {allCategories.map((cat) => {
+                  const isSelected = selectedCategory === cat;
+                  const count = cat === 'Todos' ? products.length : products.filter((p) => p.category === cat).length;
+
+                  return (
+                    <button
+                      key={cat}
+                      onClick={() => setSelectedCategory(cat)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+                        isSelected
+                          ? 'text-white shadow-xs'
+                          : isStoreDarkMode
+                            ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                      style={isSelected ? { backgroundColor: themePrimary } : {}}
+                    >
+                      <span>{cat}</span>
+                      <span className="text-[10px] opacity-70">({count})</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Disponibilidad */}
+            <div className="pt-2 border-t border-slate-200/40">
+              <label className="flex items-center justify-between cursor-pointer py-1 text-xs">
+                <div>
+                  <span className="font-bold block">Solo con stock disponible</span>
+                  <span className="text-[11px] text-slate-400">Ocultar productos agotados</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={onlyInStock}
+                  onChange={(e) => setOnlyInStock(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                />
+              </label>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="pt-3 border-t border-slate-200/40 flex items-center gap-3">
+              <button
+                onClick={() => {
+                  setSelectedCategory('Todos');
+                  setSortBy('default');
+                  setOnlyInStock(false);
+                }}
+                className="flex-1 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+              >
+                Limpiar filtros
+              </button>
+              <button
+                onClick={() => setShowFilterModal(false)}
+                className="flex-1 py-2.5 rounded-xl text-white text-xs font-bold shadow-md cursor-pointer transition-transform active:scale-95"
+                style={{ backgroundColor: themePrimary }}
+              >
+                Aplicar filtros
+              </button>
+            </div>
           </div>
         </div>
       )}

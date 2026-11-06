@@ -6,7 +6,6 @@ import {
   IoSettingsOutline, 
   IoShareSocialOutline, 
   IoGiftOutline, 
-  IoChatbubbleEllipsesOutline, 
   IoHelpCircleOutline, 
   IoLogOutOutline, 
   IoOpenOutline 
@@ -69,7 +68,6 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'configuracion', label: 'Configuración', icon: <IoSettingsOutline className="w-4 h-4" /> },
     { id: 'promocionar', label: 'Promocionar', icon: <IoShareSocialOutline className="w-4 h-4" /> },
     { id: 'invita-y-gana', label: 'Invita y gana', icon: <IoGiftOutline className="w-4 h-4" /> },
-    { id: 'chatbot', label: 'Chatbot', icon: <IoChatbubbleEllipsesOutline className="w-4 h-4" /> },
   ];
 
   return (

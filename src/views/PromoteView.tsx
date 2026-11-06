@@ -67,7 +67,6 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
           { id: 'pagina-links', label: 'Página de links' },
           { id: 'disenos-digitales', label: 'Diseños digitales' },
           { id: 'disenos-impresos', label: 'Diseños impresos' },
-          { id: 'marketing', label: 'Marketing' },
         ].map((tab) => {
           const isActive = activeSubTab === tab.id;
           return (
@@ -507,25 +506,6 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
         </div>
       )}
 
-      {/* ===================================================
-          SUBTAB 5: MARKETING
-          =================================================== */}
-      {activeSubTab === 'marketing' && (
-        <div className="max-w-2xl bg-white border border-slate-200 rounded-xl p-8 space-y-4 text-xs text-slate-700">
-          <h2 className="text-base font-bold text-slate-900">
-            Estrategias de Marketing con Lidini
-          </h2>
-          <p className="leading-relaxed">
-            Potencia tu tienda configurando campañas en Meta Ads, Google Ads y TikTok Ads dirigidas directamente a tu catálogo digital o WhatsApp.
-          </p>
-          <div className="p-4 bg-[#eff7f3] border border-emerald-200 rounded-lg space-y-2">
-            <span className="font-bold text-emerald-950 block">Pixel de seguimiento</span>
-            <p className="text-[11px] text-emerald-900">
-              Registra visitas y eventos de compra para optimizar tus anuncios.
-            </p>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

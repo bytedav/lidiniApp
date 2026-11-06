@@ -181,7 +181,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             { id: 'personalizacion', label: 'Personalización' },
             { id: 'campos-adicionales', label: 'Campos adicionales' },
             { id: 'metodos-pago', label: 'Métodos de pago' },
-            { id: 'facebook-shops', label: 'Facebook Shops' },
             { id: 'cupones', label: 'Cupones y monto mínimo por pedido' },
           ].map((tab) => {
             const isActive = activeSubTab === tab.id;
@@ -1519,9 +1518,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       {/* ========================================================
-          SUBTAB 6 & 7: CUPONES Y MONTO MÍNIMO (screenshot 33)
+          SUBTAB 6: CUPONES Y MONTO MÍNIMO (screenshot 33)
           ======================================================== */}
-      {(activeSubTab === 'facebook-shops' || activeSubTab === 'cupones') && (
+      {activeSubTab === 'cupones' && (
         <div className="space-y-8 text-xs text-slate-800">
           <div className="flex items-center justify-between">
             <div>
