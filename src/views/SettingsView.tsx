@@ -128,7 +128,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [category, setCategory] = useState(settings.category);
   const [keywords, setKeywords] = useState(settings.keywords);
   const [country, setCountry] = useState(settings.country);
-  const [hasBusinessHours, setHasBusinessHours] = useState(settings.hasBusinessHours ?? true);
+  const [hasBusinessHours, setHasBusinessHours] = useState(settings.hasBusinessHours ?? false);
   const [businessHoursTimezone, setBusinessHoursTimezone] = useState(
     settings.businessHoursTimezone || 'America/Lima'
   );

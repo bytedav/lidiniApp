@@ -194,7 +194,7 @@ export const initialSettings: StoreSettings = {
   address: 'Av. Eduardo Madero 470',
   highlightMessage: 'Despachamos pedidos de lunes a viernes entre las 9 y las 18hs',
   keywords: 'lidini, tienda, online, whatsapp, pedidos',
-  hasBusinessHours: true,
+  hasBusinessHours: false,
   businessHoursTimezone: 'America/Lima',
   businessHoursSchedule: initialSchedule,
   facebookPage: 'lidini',

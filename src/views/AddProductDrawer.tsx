@@ -28,18 +28,18 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   existingCategories = ['denu', 'Chaquetas', 'Accesorios'],
   initialProduct,
 }) => {
-  const [name, setName] = useState('Chaqueta de cuero vegetal');
-  const [description, setDescription] = useState('Chaqueta de cuero vegetal con apliques');
-  const [price, setPrice] = useState('5000');
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [price, setPrice] = useState('');
   const [previousPrice, setPreviousPrice] = useState('');
-  const [category, setCategory] = useState('denu');
+  const [category, setCategory] = useState(existingCategories[0] || 'General');
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
   const [isAvailable, setIsAvailable] = useState('Disponible:');
   const [hasStock, setHasStock] = useState(false);
   const [stockQuantity, setStockQuantity] = useState('');
   const [isFeatured, setIsFeatured] = useState(false);
-  const [selectedBadges, setSelectedBadges] = useState<string[]>(['Nuevo']);
-  const [showDimensions, setShowDimensions] = useState(true);
+  const [selectedBadges, setSelectedBadges] = useState<string[]>([]);
+  const [showDimensions, setShowDimensions] = useState(false);
 
   // Dimensions state
   const [weight, setWeight] = useState('');
@@ -48,37 +48,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const [width, setWidth] = useState('');
 
   // Multi-image state
-  const [images, setImages] = useState<string[]>([
-    'https://images.unsplash.com/photo-1551028719-00167b16eac5?w=500&auto=format&fit=crop&q=80',
-  ]);
+  const [images, setImages] = useState<string[]>([]);
   
   // Variants state
-  const [variants, setVariants] = useState<ProductVariant[]>([
-    {
-      id: 'v-1',
-      title: 'Adicionales',
-      isRequired: false,
-      selectionType: 'una',
-      options: [
-        { 
-          id: 'opt-1', 
-          name: 'Queso cheddar', 
-          price: 0, 
-          hasStock: true, 
-          stockQuantity: 0, 
-          visible: true 
-        },
-        { 
-          id: 'opt-2', 
-          name: 'Bacon crujiente', 
-          price: 5, 
-          hasStock: false, 
-          stockQuantity: 0, 
-          visible: true 
-        },
-      ],
-    },
-  ]);
+  const [variants, setVariants] = useState<ProductVariant[]>([]);
 
   // Dirty state tracking for close confirmation modal
   const [isDirty, setIsDirty] = useState(false);
@@ -91,7 +64,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setDescription(initialProduct.description || '');
       setPrice(initialProduct.price !== undefined ? initialProduct.price.toString() : '');
       setPreviousPrice(initialProduct.previousPrice !== undefined ? initialProduct.previousPrice.toString() : '');
-      setCategory(initialProduct.category || 'General');
+      setCategory(initialProduct.category || existingCategories[0] || 'General');
       setIsAvailable(initialProduct.productType || (initialProduct.isAvailable ? 'Disponible:' : 'Sin stock:'));
       setHasStock(initialProduct.hasStock || false);
       setStockQuantity(initialProduct.stockQuantity !== undefined ? initialProduct.stockQuantity.toString() : '');
@@ -101,6 +74,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setDepth(initialProduct.depth || '');
       setHeight(initialProduct.height || '');
       setWidth(initialProduct.width || '');
+      setShowDimensions(Boolean(initialProduct.weight || initialProduct.depth || initialProduct.height || initialProduct.width));
       if (initialProduct.images && initialProduct.images.length > 0) {
         setImages(initialProduct.images);
       } else if (initialProduct.imageUrl) {
@@ -115,7 +89,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       }
       setIsDirty(false);
     } else {
-      // Default creation state
+      // Default creation state: all deactivated, collapsed, or empty
       setName('');
       setDescription('');
       setPrice('');
@@ -126,13 +100,12 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setStockQuantity('');
       setIsFeatured(false);
       setSelectedBadges([]);
+      setShowDimensions(false);
       setWeight('');
       setDepth('');
       setHeight('');
       setWidth('');
-      setImages([
-        'https://images.unsplash.com/photo-1551028719-00167b16eac5?w=500&auto=format&fit=crop&q=80',
-      ]);
+      setImages([]);
       setVariants([]);
       setIsDirty(false);
     }
