@@ -7,10 +7,13 @@ import {
   PaymentMethodsConfig, 
   MinimumOrderConfig,
   PaymentAdjustmentOption,
-  PaymentAdjustmentUnit 
+  PaymentAdjustmentUnit,
+  DaySchedule,
+  DayScheduleMode,
+  TimeRange
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
-import { colorPalette, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder } from '../mockData';
+import { colorPalette, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialSchedule } from '../mockData';
 import { 
   IoCheckmarkOutline, 
   IoAddOutline, 
@@ -126,7 +129,74 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [category, setCategory] = useState(settings.category);
   const [keywords, setKeywords] = useState(settings.keywords);
   const [country, setCountry] = useState(settings.country);
-  const [hasBusinessHours, setHasBusinessHours] = useState(settings.hasBusinessHours);
+  const [hasBusinessHours, setHasBusinessHours] = useState(settings.hasBusinessHours ?? true);
+  const [businessHoursTimezone, setBusinessHoursTimezone] = useState(
+    settings.businessHoursTimezone || 'America/Lima'
+  );
+  const [businessHoursSchedule, setBusinessHoursSchedule] = useState<DaySchedule[]>(
+    settings.businessHoursSchedule || initialSchedule
+  );
+
+  const handleDayModeChange = (dayName: string, mode: DayScheduleMode) => {
+    setBusinessHoursSchedule((prev) =>
+      prev.map((d) => (d.day === dayName ? { ...d, mode } : d))
+    );
+  };
+
+  const handleRangeChange = (
+    dayName: string,
+    rangeId: string,
+    field: 'open' | 'close',
+    value: string
+  ) => {
+    setBusinessHoursSchedule((prev) =>
+      prev.map((d) => {
+        if (d.day !== dayName) return d;
+        return {
+          ...d,
+          ranges: d.ranges.map((r) =>
+            r.id === rangeId ? { ...r, [field]: value } : r
+          ),
+        };
+      })
+    );
+  };
+
+  const handleAddRange = (dayName: string) => {
+    setBusinessHoursSchedule((prev) =>
+      prev.map((d) => {
+        if (d.day !== dayName) return d;
+        const newRange: TimeRange = {
+          id: `r-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          open: '09:00',
+          close: '18:00',
+        };
+        return {
+          ...d,
+          ranges: [...d.ranges, newRange],
+        };
+      })
+    );
+  };
+
+  const handleRemoveRange = (dayName: string, rangeId: string) => {
+    setBusinessHoursSchedule((prev) =>
+      prev.map((d) => {
+        if (d.day !== dayName) return d;
+        if (d.ranges.length <= 1) {
+          return {
+            ...d,
+            ranges: [{ id: `r-${Date.now()}`, open: '09:00', close: '18:00' }],
+          };
+        }
+        return {
+          ...d,
+          ranges: d.ranges.filter((r) => r.id !== rangeId),
+        };
+      })
+    );
+  };
+
   const [facebookPage, setFacebookPage] = useState(settings.facebookPage);
   const [instagramUser, setInstagramUser] = useState(settings.instagramUser);
   const [twitterUser, setTwitterUser] = useState(settings.twitterUser);
@@ -297,6 +367,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       keywords,
       country,
       hasBusinessHours,
+      businessHoursTimezone,
+      businessHoursSchedule,
       facebookPage,
       instagramUser,
       twitterUser,
@@ -594,24 +666,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
 
-              {/* Section: Horario de atención */}
+              {/* Section: Horario de atención (image.png, image (1).png, image (2).png) */}
               <div className="pt-6 border-t border-slate-200 space-y-4">
-                <h3 className="text-base font-bold text-slate-900">
-                  Horario de atención
-                </h3>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Configura los horarios en que tu tienda recibe pedidos. Puedes añadir varios rangos por día para horarios partidos.
-                </p>
-
-                <div className="flex items-center justify-between py-2">
-                  <div>
-                    <span className="block font-bold text-slate-800">
-                      Mi tienda tiene horario de atención
-                    </span>
-                    <span className="block text-[11px] text-slate-500 mt-0.5">
-                      Si lo desactivas, tu tienda estará disponible a toda hora. Los días que no configures quedarán abiertos las 24 horas.
-                    </span>
-                  </div>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-bold text-slate-900">
+                    Mi tienda tiene horario de atención
+                  </h3>
                   <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-4">
                     <input
                       type="checkbox"
@@ -619,9 +679,150 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onChange={(e) => setHasBusinessHours(e.target.checked)}
                       className="sr-only peer"
                     />
-                    <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
+                    <div className="w-12 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#2563eb]"></div>
                   </label>
                 </div>
+
+                <p className="text-xs sm:text-sm text-slate-500 leading-relaxed -mt-2">
+                  Si lo desactivas, tu tienda estará disponible a toda hora. Los días que no configures quedarán abiertos las 24 horas.
+                </p>
+
+                {hasBusinessHours && (
+                  <div className="pt-2 space-y-3">
+                    <div className="text-xs sm:text-sm font-normal text-slate-600">
+                      Zona horaria: <span className="font-semibold text-slate-800">{businessHoursTimezone}</span>
+                    </div>
+
+                    <div className="space-y-3">
+                      {businessHoursSchedule.map((dayItem) => {
+                        const isConHorarios = dayItem.mode === 'con-horarios';
+                        const isAbierto24h = dayItem.mode === 'abierto-24h';
+                        const isCerrado = dayItem.mode === 'cerrado';
+
+                        return (
+                          <div
+                            key={dayItem.day}
+                            className="bg-white rounded-lg border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs space-y-3 transition-all"
+                          >
+                            {/* Day Header & Segmented control */}
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <span className="font-bold text-slate-900 text-sm sm:text-base">
+                                {dayItem.day}
+                              </span>
+
+                              {/* Segmented control matching image.png */}
+                              <div className="inline-flex rounded-md border border-slate-200 overflow-hidden bg-white text-xs sm:text-sm font-semibold shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDayModeChange(dayItem.day, 'con-horarios')}
+                                  className={`px-3 py-1.5 transition-colors cursor-pointer border-r border-slate-200 ${
+                                    isConHorarios
+                                      ? 'bg-[#1b4d3e] text-white'
+                                      : 'text-slate-800 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  Con horarios
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDayModeChange(dayItem.day, 'abierto-24h')}
+                                  className={`px-3 py-1.5 transition-colors cursor-pointer border-r border-slate-200 ${
+                                    isAbierto24h
+                                      ? 'bg-[#1b4d3e] text-white'
+                                      : 'text-slate-800 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  Abierto 24 h
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDayModeChange(dayItem.day, 'cerrado')}
+                                  className={`px-3 py-1.5 transition-colors cursor-pointer ${
+                                    isCerrado
+                                      ? 'bg-[#1b4d3e] text-white'
+                                      : 'text-slate-800 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  Cerrado
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* When Con horarios is selected, show time ranges and add button (image (1).png) */}
+                            {isConHorarios && (
+                              <div className="pt-2 space-y-2.5">
+                                {/* Labels */}
+                                <div className="grid grid-cols-2 gap-3 max-w-[280px] sm:max-w-[320px]">
+                                  <span className="text-xs font-bold text-slate-900">
+                                    Apertura
+                                  </span>
+                                  <span className="text-xs font-bold text-slate-900">
+                                    Cierre
+                                  </span>
+                                </div>
+
+                                {/* Ranges */}
+                                <div className="space-y-2">
+                                  {dayItem.ranges.map((range) => (
+                                    <div
+                                      key={range.id}
+                                      className="flex items-center gap-2 max-w-[340px] sm:max-w-[380px]"
+                                    >
+                                      {/* Apertura input */}
+                                      <div className="flex-1 flex items-center justify-between bg-[#f1f5f9] hover:bg-slate-200/60 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#1b4d3e]/20 rounded-md px-3 py-2 transition-all">
+                                        <input
+                                          type="time"
+                                          value={range.open}
+                                          onChange={(e) =>
+                                            handleRangeChange(dayItem.day, range.id, 'open', e.target.value)
+                                          }
+                                          className="w-full bg-transparent text-sm font-semibold text-slate-900 outline-none cursor-pointer"
+                                        />
+                                        <IoTimeOutline className="w-4 h-4 text-slate-800 pointer-events-none shrink-0 ml-1" />
+                                      </div>
+
+                                      {/* Cierre input */}
+                                      <div className="flex-1 flex items-center justify-between bg-[#f1f5f9] hover:bg-slate-200/60 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#1b4d3e]/20 rounded-md px-3 py-2 transition-all">
+                                        <input
+                                          type="time"
+                                          value={range.close}
+                                          onChange={(e) =>
+                                            handleRangeChange(dayItem.day, range.id, 'close', e.target.value)
+                                          }
+                                          className="w-full bg-transparent text-sm font-semibold text-slate-900 outline-none cursor-pointer"
+                                        />
+                                        <IoTimeOutline className="w-4 h-4 text-slate-800 pointer-events-none shrink-0 ml-1" />
+                                      </div>
+
+                                      {/* Trash remove range button */}
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveRange(dayItem.day, range.id)}
+                                        className="p-1.5 text-slate-400 hover:text-red-500 rounded transition-colors cursor-pointer shrink-0 ml-1"
+                                        title="Eliminar rango"
+                                      >
+                                        <IoTrashOutline className="w-4 h-4" />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+
+                                {/* Button + Añadir rango */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleAddRange(dayItem.day)}
+                                  className="w-full py-2 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 rounded-md text-center text-xs sm:text-sm font-bold text-slate-900 transition-colors cursor-pointer mt-1"
+                                >
+                                  + Añadir rango
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Section: Redes Sociales */}

@@ -1,4 +1,42 @@
-import { Product, StoreSettings, OrderField, Coupon, PaymentMethodsConfig, MinimumOrderConfig } from './types';
+import { Product, StoreSettings, OrderField, Coupon, PaymentMethodsConfig, MinimumOrderConfig, DaySchedule } from './types';
+
+export const initialSchedule: DaySchedule[] = [
+  {
+    day: 'Lunes',
+    mode: 'con-horarios',
+    ranges: [{ id: 'r-lunes-1', open: '09:00', close: '18:00' }],
+  },
+  {
+    day: 'Martes',
+    mode: 'abierto-24h',
+    ranges: [{ id: 'r-martes-1', open: '09:00', close: '18:00' }],
+  },
+  {
+    day: 'Miércoles',
+    mode: 'abierto-24h',
+    ranges: [{ id: 'r-miercoles-1', open: '09:00', close: '18:00' }],
+  },
+  {
+    day: 'Jueves',
+    mode: 'abierto-24h',
+    ranges: [{ id: 'r-jueves-1', open: '09:00', close: '18:00' }],
+  },
+  {
+    day: 'Viernes',
+    mode: 'abierto-24h',
+    ranges: [{ id: 'r-viernes-1', open: '09:00', close: '18:00' }],
+  },
+  {
+    day: 'Sábado',
+    mode: 'abierto-24h',
+    ranges: [{ id: 'r-sabado-1', open: '09:00', close: '18:00' }],
+  },
+  {
+    day: 'Domingo',
+    mode: 'abierto-24h',
+    ranges: [{ id: 'r-domingo-1', open: '09:00', close: '18:00' }],
+  },
+];
 
 export const initialOrderFields: OrderField[] = [
   { 
@@ -144,7 +182,9 @@ export const initialSettings: StoreSettings = {
   address: 'Av. Eduardo Madero 470',
   highlightMessage: 'Despachamos pedidos de lunes a viernes entre las 9 y las 18hs',
   keywords: 'lidini, tienda, online, whatsapp, pedidos',
-  hasBusinessHours: false,
+  hasBusinessHours: true,
+  businessHoursTimezone: 'America/Lima',
+  businessHoursSchedule: initialSchedule,
   facebookPage: 'lidini',
   instagramUser: 'lidini',
   twitterUser: 'lidini',

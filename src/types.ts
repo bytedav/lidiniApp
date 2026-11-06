@@ -169,6 +169,22 @@ export interface CustomLink {
   url: string;
 }
 
+export type DayScheduleMode = 'con-horarios' | 'abierto-24h' | 'cerrado';
+
+export interface TimeRange {
+  id: string;
+  open: string;
+  close: string;
+}
+
+export type DayOfWeek = 'Lunes' | 'Martes' | 'Miércoles' | 'Jueves' | 'Viernes' | 'Sábado' | 'Domingo';
+
+export interface DaySchedule {
+  day: DayOfWeek;
+  mode: DayScheduleMode;
+  ranges: TimeRange[];
+}
+
 export interface StoreSettings {
   businessName: string;
   username: string;
@@ -182,6 +198,8 @@ export interface StoreSettings {
   highlightMessage: string;
   keywords: string;
   hasBusinessHours: boolean;
+  businessHoursTimezone?: string;
+  businessHoursSchedule?: DaySchedule[];
   facebookPage: string;
   instagramUser: string;
   twitterUser: string;

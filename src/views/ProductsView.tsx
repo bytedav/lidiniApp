@@ -126,6 +126,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [showImportCatalogModal, setShowImportCatalogModal] = useState(false);
   const [renameCategoryTarget, setRenameCategoryTarget] = useState<string | null>(null);
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [productToDelete, setProductToDelete] = useState<Product | null>(null);
 
   // Mass Price Update state (image_4fba3206.png / image_eabae908.png)
   const [priceAction, setPriceAction] = useState<'aumentar' | 'descontar'>('aumentar');
@@ -677,7 +678,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                 <IoCopyOutline className="w-4 h-4" />
                               </button>
                               <button 
-                                onClick={() => onDeleteProduct(prod.id)}
+                                onClick={() => setProductToDelete(prod)}
                                 className="hover:text-red-600 p-1 cursor-pointer"
                                 title="Eliminar producto"
                               >
@@ -1400,6 +1401,76 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 className="px-5 py-2 rounded-xl bg-[#8ea89d] text-white text-xs font-bold hover:bg-[#1b4d3e] cursor-pointer"
               >
                 Confirmar cambio
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL: CONFIRMAR ELIMINACIÓN DE PRODUCTO (image (3).png)
+          ======================================================== */}
+      {productToDelete && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-4">
+            {/* Header: Title and Close button */}
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">
+                ¿Eliminar este producto?
+              </h3>
+              <button
+                type="button"
+                onClick={() => setProductToDelete(null)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-md transition-colors"
+                title="Cerrar"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Product thumbnail & name */}
+            <div className="flex items-center gap-3 py-1">
+              <div className="w-12 h-12 bg-slate-100 rounded-lg overflow-hidden shrink-0 flex items-center justify-center border border-slate-200">
+                {productToDelete.imageUrl ? (
+                  <img
+                    src={productToDelete.imageUrl}
+                    alt={productToDelete.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-[#edf2f7] flex items-center justify-center text-slate-300">
+                    <IoCubeOutline className="w-6 h-6 text-slate-300" />
+                  </div>
+                )}
+              </div>
+              <div className="font-bold text-sm text-slate-800 line-clamp-2">
+                {productToDelete.name}
+              </div>
+            </div>
+
+            {/* Warning Message */}
+            <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+              El producto va a desaparecer de tu tienda y no vas a poder recuperarlo.
+            </p>
+
+            {/* Action buttons */}
+            <div className="flex items-center justify-end gap-3 pt-3">
+              <button
+                type="button"
+                onClick={() => setProductToDelete(null)}
+                className="px-4 py-2 border border-slate-300 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteProduct(productToDelete.id);
+                  setProductToDelete(null);
+                }}
+                className="px-5 py-2 bg-[#dc2626] hover:bg-[#b91c1c] text-white rounded-lg text-xs sm:text-sm font-semibold transition-colors shadow-xs cursor-pointer"
+              >
+                Sí, eliminar
               </button>
             </div>
           </div>
