@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { ReportesSubTab } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { 
@@ -24,6 +24,7 @@ export const ReportsView: React.FC = () => {
   const [startDate, setStartDate] = useState('2026-11-05');
   const [endDate, setEndDate] = useState('2026-11-05');
   const [showStatusPopover, setShowStatusPopover] = useState(false);
+  const statusPopoverRef = useRef<HTMLDivElement>(null);
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([
     'Histórico',
     'Pendiente',
@@ -34,6 +35,29 @@ export const ReportsView: React.FC = () => {
     'Cancelado',
     'Rechazado',
   ]);
+
+  // Close popover when clicking outside or pressing Escape
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (statusPopoverRef.current && !statusPopoverRef.current.contains(event.target as Node)) {
+        setShowStatusPopover(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowStatusPopover(false);
+      }
+    };
+
+    if (showStatusPopover) {
+      document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleKeyDown);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showStatusPopover]);
 
   const toggleStatus = (status: string) => {
     setSelectedStatuses((prev) =>
@@ -55,8 +79,8 @@ export const ReportsView: React.FC = () => {
         Reportes
       </h1>
 
-      {/* Top Filter Container matching image_fbd1323e.png & image_9a89d7cd.png */}
-      <div className="bg-[#f8fafc] border border-slate-200/80 rounded-xl p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 overflow-hidden">
+      {/* Top Filter Container - relative and z-30 without overflow-hidden so the dropdown is never clipped */}
+      <div className="bg-[#f8fafc] border border-slate-200/80 rounded-xl p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 relative z-30">
         {/* Preset buttons & dates */}
         <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 w-full md:w-auto">
           <div className="inline-flex rounded-md shadow-2xs max-w-full overflow-x-auto shrink-0">
@@ -128,7 +152,7 @@ export const ReportsView: React.FC = () => {
         </div>
 
         {/* Order status interactive multi-select trigger and popover */}
-        <div className="relative w-full md:w-auto">
+        <div className="relative w-full md:w-auto" ref={statusPopoverRef}>
           <button
             type="button"
             onClick={() => setShowStatusPopover(!showStatusPopover)}
@@ -145,7 +169,7 @@ export const ReportsView: React.FC = () => {
 
           {/* Multi-Select Popover matching image_fbd1323e.png and image_9a89d7cd.png */}
           {showStatusPopover && (
-            <div className="absolute left-0 top-full mt-2 w-80 bg-white rounded-2xl shadow-2xl border-2 border-sky-300 z-50 p-4 animate-scale-in">
+            <div className="absolute left-0 md:left-auto md:right-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border-2 border-sky-300 z-50 p-4 animate-scale-in">
               {/* Header */}
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
                 <span className="text-xs font-bold text-slate-900">
