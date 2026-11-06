@@ -124,7 +124,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [planExpiryDate, setPlanExpiryDate] = useState('12/11/2026');
   const [planIsActive, setPlanIsActive] = useState(false);
   const [showPlanModal, setShowPlanModal] = useState(false);
-  const [planBillingCycle, setPlanBillingCycle] = useState<'mensual' | 'trimestral' | 'anual'>('mensual');
+  const [planBillingCycle, setPlanBillingCycle] = useState<'mensual' | 'trimestral' | 'anual'>('trimestral');
+  const [selectedMobilePlan, setSelectedMobilePlan] = useState<'inicial' | 'comercial' | 'premium'>('inicial');
+  const [showMobileFeatures, setShowMobileFeatures] = useState(false);
 
   // Checkout & Payment State
   const [checkoutPlan, setCheckoutPlan] = useState<{
@@ -173,10 +175,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
         originalPrice = 5.00;
         discountPercent = 0;
       } else if (planBillingCycle === 'trimestral') {
-        monthlyRate = 4.25;
-        totalPrice = 12.75;
+        monthlyRate = 4.00;
+        totalPrice = 12.00;
         originalPrice = 15.00;
-        discountPercent = 15;
+        discountPercent = 20;
       } else {
         monthlyRate = 3.75;
         totalPrice = 45.00;
@@ -544,17 +546,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 setCheckoutPlan(null);
                 setPaymentSuccess(false);
               }}
-              className="absolute top-3 right-3 z-30 p-1.5 rounded-full bg-black/20 hover:bg-black/35 text-white transition-colors cursor-pointer"
+              className="absolute top-2.5 right-2.5 z-30 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/90 sm:bg-black/20 hover:bg-white sm:hover:bg-black/35 text-slate-700 sm:text-white flex items-center justify-center transition-colors cursor-pointer shadow-xs"
               title="Cerrar"
             >
               <IoCloseOutline className="w-5 h-5" />
             </button>
 
             {!checkoutPlan ? (
-              /* VIEW 1: PLAN SELECTION & PRICING (Exact match to image_36d4a79d.png) */
+              /* VIEW 1: PLAN SELECTION & PRICING (Exact match to image_cb822576.png on mobile & image_36d4a79d.png on desktop) */
               <div>
                 {/* Header Banner */}
-                <div className="bg-[#1a4d3a] relative overflow-hidden px-6 py-6 md:px-10 md:py-7 text-white">
+                <div className="bg-[#1a4d3a] relative overflow-hidden px-5 py-6 md:px-10 md:py-7 text-white">
                   {/* Subtle Grid overlay */}
                   <div 
                     className="absolute inset-0 opacity-10 pointer-events-none" 
@@ -562,7 +564,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   />
 
                   {/* Playful ribbon loop & decorative shapes on right */}
-                  <div className="absolute right-0 top-0 bottom-0 w-56 md:w-80 pointer-events-none overflow-hidden">
+                  <div className="absolute right-0 top-0 bottom-0 w-44 md:w-80 pointer-events-none overflow-hidden">
                     <svg viewBox="0 0 300 150" className="w-full h-full object-cover">
                       {/* Ribbon loop */}
                       <path
@@ -588,10 +590,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     </svg>
                   </div>
 
-                  <div className="relative z-10 flex items-center gap-4 md:gap-6">
+                  <div className="relative z-10 flex items-center gap-3 sm:gap-6">
                     {/* Smiley Green Badge */}
                     <div className="relative flex-shrink-0">
-                      <div className="w-14 h-14 md:w-16 md:h-16 rounded-full bg-[#153e2f] border-2 border-[#2b6851] flex items-center justify-center relative shadow-inner">
+                      <div className="w-12 h-12 md:w-16 md:h-16 rounded-full bg-[#153e2f] border-2 border-[#2b6851] flex items-center justify-center relative shadow-inner">
                         {/* Circular repeating text */}
                         <svg className="absolute inset-0 w-full h-full animate-spin-slow opacity-80" viewBox="0 0 100 100">
                           <defs>
@@ -603,175 +605,401 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             </textPath>
                           </text>
                         </svg>
-                        <IoHappyOutline className="w-7 h-7 text-white relative z-10" />
+                        <IoHappyOutline className="w-6 h-6 md:w-7 md:h-7 text-white relative z-10" />
                       </div>
 
                       {/* Sparkle badge overlapping */}
-                      <div className="absolute -bottom-2 -right-3 w-10 h-10 rounded-full bg-[#d9f99d] text-[#1a4d3a] flex items-center justify-center shadow-lg border-2 border-[#1a4d3a]">
-                        <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
+                      <div className="absolute -bottom-1 -right-2 md:-bottom-2 md:-right-3 w-8 h-8 md:w-10 md:h-10 rounded-full bg-[#d9f99d] text-[#1a4d3a] flex items-center justify-center shadow-lg border-2 border-[#1a4d3a]">
+                        <svg className="w-4 h-4 md:w-5 md:h-5 fill-current" viewBox="0 0 24 24">
                           <path d="M12 0 L14.5 9.5 L24 12 L14.5 14.5 L12 24 L9.5 14.5 L0 12 L9.5 9.5 Z" />
                         </svg>
                       </div>
                     </div>
 
                     {/* Curved arrow pointing to title */}
-                    <div className="hidden sm:block flex-shrink-0 ml-2">
-                      <svg width="48" height="36" viewBox="0 0 48 36" fill="none">
-                        <path d="M 4 28 C 16 28, 32 20, 42 6" stroke="#4ade80" strokeWidth="2.5" strokeLinecap="round" />
-                        <path d="M 32 4 L 43 5 L 41 16" stroke="#4ade80" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                    <div className="flex-shrink-0">
+                      <svg width="34" height="26" viewBox="0 0 48 36" fill="none" className="text-[#4ade80]">
+                        <path d="M 4 28 C 16 28, 32 20, 42 6" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                        <path d="M 32 4 L 43 5 L 41 16" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
                     </div>
 
                     {/* Headline */}
                     <div className="relative">
-                      <h2 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight text-white leading-tight">
-                        ¡Mejorá tu plan y vendé más!
+                      <h2 className="text-lg sm:text-2xl md:text-3xl font-extrabold tracking-tight text-white leading-tight">
+                        ¡Mejorá tu plan <br className="sm:hidden" />y vendé más!
                       </h2>
                       {/* Curved green underline accent */}
-                      <svg className="w-48 sm:w-64 h-3 text-[#4ade80] mt-1" viewBox="0 0 240 12" fill="none">
+                      <svg className="w-36 sm:w-64 h-3 text-[#4ade80] mt-1" viewBox="0 0 240 12" fill="none">
                         <path d="M 4 7 C 60 11, 160 3, 236 8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
                       </svg>
                     </div>
                   </div>
                 </div>
 
-                {/* Plan Header Pills (Initial, Comercial, Premium) */}
-                <div className="grid grid-cols-3 gap-2.5 sm:gap-4 px-4 sm:px-8 pt-5 sm:pt-6">
-                  <div className="bg-[#86efac] text-slate-800 font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
-                    PLAN INICIAL
+                {/* =========================================
+                    MOBILE VIEW (Matching image_cb822576.png)
+                    ========================================= */}
+                <div className="block md:hidden px-4 pt-5 pb-6">
+                  {/* Top 3 Plan Pill Buttons */}
+                  <div className="grid grid-cols-3 gap-2 mb-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMobilePlan('inicial')}
+                      className={`py-2 px-1 text-center rounded-full text-xs font-bold transition-all cursor-pointer ${
+                        selectedMobilePlan === 'inicial'
+                          ? 'bg-[#86efac] text-[#064e3b] shadow-xs'
+                          : 'bg-white border-[1.5px] border-[#86efac] text-[#16a34a] hover:bg-emerald-50/50'
+                      }`}
+                    >
+                      Inicial
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMobilePlan('comercial')}
+                      className={`py-2 px-1 text-center rounded-full text-xs font-bold transition-all cursor-pointer ${
+                        selectedMobilePlan === 'comercial'
+                          ? 'bg-[#ff7b72] text-white shadow-xs'
+                          : 'bg-white border-[1.5px] border-[#fca5a5] text-[#f87171] hover:bg-rose-50/50'
+                      }`}
+                    >
+                      Comercial
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMobilePlan('premium')}
+                      className={`py-2 px-1 text-center rounded-full text-xs font-bold transition-all cursor-pointer ${
+                        selectedMobilePlan === 'premium'
+                          ? 'bg-[#a855f7] text-white shadow-xs'
+                          : 'bg-white border-[1.5px] border-[#d8b4fe] text-[#a855f7] hover:bg-purple-50/50'
+                      }`}
+                    >
+                      Premium
+                    </button>
                   </div>
-                  <div className="bg-[#ff7b72] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
-                    PLAN COMERCIAL
+
+                  {/* Active Plan Colored Bar */}
+                  <div
+                    className={`w-full py-2 rounded-lg text-center font-extrabold text-sm mb-4 shadow-xs text-white transition-colors ${
+                      selectedMobilePlan === 'inicial'
+                        ? 'bg-[#86efac] text-[#064e3b]'
+                        : selectedMobilePlan === 'comercial'
+                        ? 'bg-[#ff7b72]'
+                        : 'bg-[#a855f7]'
+                    }`}
+                  >
+                    {selectedMobilePlan === 'inicial'
+                      ? 'Inicial'
+                      : selectedMobilePlan === 'comercial'
+                      ? 'Comercial'
+                      : 'Premium'}
                   </div>
-                  <div className="bg-[#a855f7] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
-                    PLAN PREMIUM
+
+                  {/* Billing Cycle Radio Bar with Horizontal Divider */}
+                  <div className="relative my-4">
+                    <div className="absolute inset-0 flex items-center">
+                      <div className="w-full border-t border-slate-200"></div>
+                    </div>
+                    <div className="relative flex justify-center">
+                      <div className="bg-white px-2 flex items-center gap-3.5 sm:gap-4 text-xs font-bold text-slate-700">
+                        <label className="flex items-center gap-1.5 cursor-pointer hover:text-slate-900">
+                          <input
+                            type="radio"
+                            name="mobileBillingCycle"
+                            checked={planBillingCycle === 'mensual'}
+                            onChange={() => setPlanBillingCycle('mensual')}
+                            className="w-4 h-4 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                          />
+                          <span className="text-[11px] text-slate-600">MENSUAL</span>
+                        </label>
+
+                        <label className="relative flex items-center gap-1.5 cursor-pointer hover:text-slate-900">
+                          <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#064e3b] text-[9px] font-extrabold px-1.5 py-0.2 rounded-full shadow-xs">
+                            -15%
+                          </span>
+                          <input
+                            type="radio"
+                            name="mobileBillingCycle"
+                            checked={planBillingCycle === 'trimestral'}
+                            onChange={() => setPlanBillingCycle('trimestral')}
+                            className="w-4 h-4 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                          />
+                          <span className="text-[11px] text-slate-700 font-bold">TRIMESTRAL</span>
+                        </label>
+
+                        <label className="relative flex items-center gap-1.5 cursor-pointer hover:text-slate-900">
+                          <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#064e3b] text-[9px] font-extrabold px-1.5 py-0.2 rounded-full shadow-xs">
+                            -25%
+                          </span>
+                          <input
+                            type="radio"
+                            name="mobileBillingCycle"
+                            checked={planBillingCycle === 'anual'}
+                            onChange={() => setPlanBillingCycle('anual')}
+                            className="w-4 h-4 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                          />
+                          <span className="text-[11px] text-slate-600">ANUAL</span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Active Plan Pricing & Details Card */}
+                  <div className="text-center pt-2 pb-1 space-y-3">
+                    <div>
+                      <div className="flex items-baseline justify-center gap-1">
+                        <span className="text-3xl font-black text-[#1b4d3e] tracking-tight">
+                          {selectedMobilePlan === 'inicial'
+                            ? planBillingCycle === 'mensual' ? '5.00' : planBillingCycle === 'trimestral' ? '4.00' : '3.75'
+                            : selectedMobilePlan === 'comercial'
+                            ? planBillingCycle === 'mensual' ? '8.00' : planBillingCycle === 'trimestral' ? '6.80' : '6.00'
+                            : planBillingCycle === 'mensual' ? '16.00' : planBillingCycle === 'trimestral' ? '13.60' : '12.00'} USD
+                        </span>
+                        <span className="text-xs text-slate-500 font-medium ml-1">/Mes</span>
+                      </div>
+                      <div className="text-xs text-slate-600 mt-1">
+                        Total a pagar {selectedMobilePlan === 'inicial'
+                          ? planBillingCycle === 'mensual' ? '5.00' : planBillingCycle === 'trimestral' ? '12.00' : '45.00'
+                          : selectedMobilePlan === 'comercial'
+                          ? planBillingCycle === 'mensual' ? '8.00' : planBillingCycle === 'trimestral' ? '20.40' : '72.00'
+                          : planBillingCycle === 'mensual' ? '16.00' : planBillingCycle === 'trimestral' ? '40.80' : '144.00'} USD
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-slate-700 leading-relaxed text-left px-2">
+                      {selectedMobilePlan === 'inicial' ? (
+                        <>
+                          <strong className="font-bold text-slate-900">Administra tu propia tienda online</strong> y aumenta las ventas de tu negocio tomando pedidos ilimitados por WhatsApp.{' '}
+                          <u className="underline font-semibold text-slate-900">Incluye hasta 50 productos.</u>
+                        </>
+                      ) : selectedMobilePlan === 'comercial' ? (
+                        <>
+                          <strong className="font-bold text-slate-900">¡Ahorra tiempo administrando tu negocio!</strong> Gestiona tus productos, precios y stock con nuevas herramientas.{' '}
+                          <u className="underline font-semibold text-slate-900">Incluye hasta 100 productos.</u>
+                        </>
+                      ) : (
+                        <>
+                          <strong className="font-bold text-slate-900">Despega tus ventas con Facebook e Instagram Shop</strong>, controla tus pedidos en tiempo real y conoce mejor a tus clientes.{' '}
+                          <u className="underline font-semibold text-slate-900">Incluye productos ilimitados.</u>
+                        </>
+                      )}
+                    </p>
+
+                    {/* Pagar Button */}
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        onClick={() => handleStartCheckout(selectedMobilePlan)}
+                        className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-base rounded-md transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
+                      >
+                        Pagar
+                      </button>
+                    </div>
+
+                    {/* Ver funcionalidades Accordion */}
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowMobileFeatures(!showMobileFeatures)}
+                        className="w-full py-2 px-3 bg-slate-100 hover:bg-slate-200/80 rounded-md text-xs font-medium text-slate-600 flex items-center justify-between cursor-pointer transition-colors"
+                      >
+                        <span>Ver funcionalidades</span>
+                        <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-500 transition-transform ${showMobileFeatures ? 'rotate-180' : ''}`} />
+                      </button>
+
+                      {showMobileFeatures && (
+                        <div className="mt-2 text-left bg-slate-50 border border-slate-200/80 rounded-md p-3 text-xs space-y-2 animate-fade-in">
+                          {(selectedMobilePlan === 'inicial'
+                            ? [
+                                'Pedidos ilimitados por WhatsApp',
+                                'Incluye hasta 50 productos',
+                                'Catálogo online y carrito de compras',
+                                'Subdominio personalizado lidini.com/tunegocio',
+                                'Diseños impresos y código QR',
+                              ]
+                            : selectedMobilePlan === 'comercial'
+                            ? [
+                                'Todo lo incluido en Plan Inicial',
+                                'Incluye hasta 100 productos',
+                                'Control de stock y variantes',
+                                'Edición masiva de productos por Excel',
+                                'Reportes de ventas y estadísticas',
+                              ]
+                            : [
+                                'Todo lo incluido en Plan Comercial',
+                                'Productos ilimitados',
+                                'Integración con Facebook & Instagram Shop',
+                                'Múltiples métodos de pago automáticos',
+                                'Soporte prioritario 24/7',
+                              ]
+                          ).map((feat, idx) => (
+                            <div key={idx} className="flex items-center gap-2 text-slate-700">
+                              <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              <span>{feat}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Footer Disclaimer */}
+                  <div className="border-t border-slate-200 pt-3 mt-4">
+                    <p className="text-[11px] text-slate-500 text-center leading-relaxed">
+                      Recuerda que puedes cancelar o modificar tu plan cuando quieras :). <span className="font-semibold text-slate-700">Mercado Pago es una funcionalidad exclusiva para Colombia y Argentina</span>
+                    </p>
                   </div>
                 </div>
 
-                {/* Billing Cycle Radio Bar with Horizontal Divider */}
-                <div className="relative my-6 px-4 sm:px-8">
-                  <div className="absolute inset-0 flex items-center px-4 sm:px-8">
-                    <div className="w-full border-t border-slate-200"></div>
-                  </div>
-                  <div className="relative flex justify-center">
-                    <div className="bg-white px-3 sm:px-6 flex items-center gap-5 sm:gap-8">
-                      <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900">
-                        <input
-                          type="radio"
-                          name="billingCycle"
-                          checked={planBillingCycle === 'mensual'}
-                          onChange={() => setPlanBillingCycle('mensual')}
-                          className="w-4 h-4 text-[#1b4d3e] focus:ring-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
-                        />
-                        <span>MENSUAL</span>
-                      </label>
-
-                      <label className="relative flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900">
-                        <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#0f3b2e] text-[9.5px] font-extrabold px-1.5 py-0.2 rounded-full shadow-xs">
-                          -15%
-                        </span>
-                        <input
-                          type="radio"
-                          name="billingCycle"
-                          checked={planBillingCycle === 'trimestral'}
-                          onChange={() => setPlanBillingCycle('trimestral')}
-                          className="w-4 h-4 text-[#1b4d3e] focus:ring-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
-                        />
-                        <span>TRIMESTRAL</span>
-                      </label>
-
-                      <label className="relative flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900">
-                        <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#0f3b2e] text-[9.5px] font-extrabold px-1.5 py-0.2 rounded-full shadow-xs">
-                          -25%
-                        </span>
-                        <input
-                          type="radio"
-                          name="billingCycle"
-                          checked={planBillingCycle === 'anual'}
-                          onChange={() => setPlanBillingCycle('anual')}
-                          className="w-4 h-4 text-[#1b4d3e] focus:ring-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
-                        />
-                        <span>ANUAL</span>
-                      </label>
+                {/* =========================================
+                    DESKTOP VIEW (3-Column Layout)
+                    ========================================= */}
+                <div className="hidden md:block">
+                  {/* Plan Header Pills (Initial, Comercial, Premium) */}
+                  <div className="grid grid-cols-3 gap-2.5 sm:gap-4 px-4 sm:px-8 pt-5 sm:pt-6">
+                    <div className="bg-[#86efac] text-slate-800 font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
+                      PLAN INICIAL
+                    </div>
+                    <div className="bg-[#ff7b72] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
+                      PLAN COMERCIAL
+                    </div>
+                    <div className="bg-[#a855f7] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
+                      PLAN PREMIUM
                     </div>
                   </div>
-                </div>
 
-                {/* 3 Pricing Columns */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-4 px-4 sm:px-8 pb-7">
-                  {/* Plan Inicial */}
-                  <div className="flex flex-col justify-between p-4 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-emerald-200 transition-all">
-                    <div>
-                      <div className="mb-1">
-                        <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
-                          {planBillingCycle === 'mensual' ? '5.00' : planBillingCycle === 'trimestral' ? '4.25' : '3.75'} USD
-                        </span>
-                        <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
-                      </div>
-                      <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
-                        Total a pagar {planBillingCycle === 'mensual' ? '5.00' : planBillingCycle === 'trimestral' ? '12.75' : '45.00'} USD
-                      </div>
-                      <p className="text-xs text-slate-700 leading-relaxed mb-6">
-                        <strong className="font-bold text-slate-900">Administra tu propia tienda online</strong> y aumenta las ventas de tu negocio tomando pedidos ilimitados por WhatsApp.{' '}
-                        <u className="underline font-semibold text-slate-900">Incluye hasta 50 productos.</u>
-                      </p>
+                  {/* Billing Cycle Radio Bar with Horizontal Divider */}
+                  <div className="relative my-6 px-4 sm:px-8">
+                    <div className="absolute inset-0 flex items-center px-4 sm:px-8">
+                      <div className="w-full border-t border-slate-200"></div>
                     </div>
-                    <button
-                      onClick={() => handleStartCheckout('inicial')}
-                      className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
-                    >
-                      Pagar
-                    </button>
+                    <div className="relative flex justify-center">
+                      <div className="bg-white px-3 sm:px-6 flex items-center gap-5 sm:gap-8">
+                        <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900">
+                          <input
+                            type="radio"
+                            name="desktopBillingCycle"
+                            checked={planBillingCycle === 'mensual'}
+                            onChange={() => setPlanBillingCycle('mensual')}
+                            className="w-4 h-4 text-[#1b4d3e] focus:ring-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                          />
+                          <span>MENSUAL</span>
+                        </label>
+
+                        <label className="relative flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900">
+                          <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#0f3b2e] text-[9.5px] font-extrabold px-1.5 py-0.2 rounded-full shadow-xs">
+                            -15%
+                          </span>
+                          <input
+                            type="radio"
+                            name="desktopBillingCycle"
+                            checked={planBillingCycle === 'trimestral'}
+                            onChange={() => setPlanBillingCycle('trimestral')}
+                            className="w-4 h-4 text-[#1b4d3e] focus:ring-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                          />
+                          <span>TRIMESTRAL</span>
+                        </label>
+
+                        <label className="relative flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900">
+                          <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#0f3b2e] text-[9.5px] font-extrabold px-1.5 py-0.2 rounded-full shadow-xs">
+                            -25%
+                          </span>
+                          <input
+                            type="radio"
+                            name="desktopBillingCycle"
+                            checked={planBillingCycle === 'anual'}
+                            onChange={() => setPlanBillingCycle('anual')}
+                            className="w-4 h-4 text-[#1b4d3e] focus:ring-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                          />
+                          <span>ANUAL</span>
+                        </label>
+                      </div>
+                    </div>
                   </div>
 
-                  {/* Plan Comercial */}
-                  <div className="flex flex-col justify-between p-4 rounded-xl border border-rose-100 bg-rose-50/20 hover:bg-white hover:border-rose-300 transition-all">
-                    <div>
-                      <div className="mb-1">
-                        <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
-                          {planBillingCycle === 'mensual' ? '8.00' : planBillingCycle === 'trimestral' ? '6.80' : '6.00'} USD
-                        </span>
-                        <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
+                  {/* 3 Pricing Columns */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-4 px-4 sm:px-8 pb-7">
+                    {/* Plan Inicial */}
+                    <div className="flex flex-col justify-between p-4 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-emerald-200 transition-all">
+                      <div>
+                        <div className="mb-1">
+                          <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
+                            {planBillingCycle === 'mensual' ? '5.00' : planBillingCycle === 'trimestral' ? '4.00' : '3.75'} USD
+                          </span>
+                          <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
+                        </div>
+                        <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
+                          Total a pagar {planBillingCycle === 'mensual' ? '5.00' : planBillingCycle === 'trimestral' ? '12.00' : '45.00'} USD
+                        </div>
+                        <p className="text-xs text-slate-700 leading-relaxed mb-6">
+                          <strong className="font-bold text-slate-900">Administra tu propia tienda online</strong> y aumenta las ventas de tu negocio tomando pedidos ilimitados por WhatsApp.{' '}
+                          <u className="underline font-semibold text-slate-900">Incluye hasta 50 productos.</u>
+                        </p>
                       </div>
-                      <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
-                        Total a pagar {planBillingCycle === 'mensual' ? '8.00' : planBillingCycle === 'trimestral' ? '20.40' : '72.00'} USD
-                      </div>
-                      <p className="text-xs text-slate-700 leading-relaxed mb-6">
-                        <strong className="font-bold text-slate-900">¡Ahorra tiempo administrando tu negocio!</strong> Gestiona tus productos, precios y stock con nuevas herramientas.{' '}
-                        <u className="underline font-semibold text-slate-900">Incluye hasta 100 productos.</u>
-                      </p>
+                      <button
+                        onClick={() => handleStartCheckout('inicial')}
+                        className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
+                      >
+                        Pagar
+                      </button>
                     </div>
-                    <button
-                      onClick={() => handleStartCheckout('comercial')}
-                      className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
-                    >
-                      Pagar
-                    </button>
+
+                    {/* Plan Comercial */}
+                    <div className="flex flex-col justify-between p-4 rounded-xl border border-rose-100 bg-rose-50/20 hover:bg-white hover:border-rose-300 transition-all">
+                      <div>
+                        <div className="mb-1">
+                          <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
+                            {planBillingCycle === 'mensual' ? '8.00' : planBillingCycle === 'trimestral' ? '6.80' : '6.00'} USD
+                          </span>
+                          <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
+                        </div>
+                        <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
+                          Total a pagar {planBillingCycle === 'mensual' ? '8.00' : planBillingCycle === 'trimestral' ? '20.40' : '72.00'} USD
+                        </div>
+                        <p className="text-xs text-slate-700 leading-relaxed mb-6">
+                          <strong className="font-bold text-slate-900">¡Ahorra tiempo administrando tu negocio!</strong> Gestiona tus productos, precios y stock con nuevas herramientas.{' '}
+                          <u className="underline font-semibold text-slate-900">Incluye hasta 100 productos.</u>
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => handleStartCheckout('comercial')}
+                        className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
+                      >
+                        Pagar
+                      </button>
+                    </div>
+
+                    {/* Plan Premium */}
+                    <div className="flex flex-col justify-between p-4 rounded-xl border border-purple-100 bg-purple-50/20 hover:bg-white hover:border-purple-300 transition-all">
+                      <div>
+                        <div className="mb-1">
+                          <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
+                            {planBillingCycle === 'mensual' ? '16.00' : planBillingCycle === 'trimestral' ? '13.60' : '12.00'} USD
+                          </span>
+                          <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
+                        </div>
+                        <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
+                          Total a pagar {planBillingCycle === 'mensual' ? '16.00' : planBillingCycle === 'trimestral' ? '40.80' : '144.00'} USD
+                        </div>
+                        <p className="text-xs text-slate-700 leading-relaxed mb-6">
+                          <strong className="font-bold text-slate-900">Despega tus ventas con Facebook e Instagram Shop</strong>, controla tus pedidos en tiempo real y conoce mejor a tus clientes.{' '}
+                          <u className="underline font-semibold text-slate-900">Incluye productos ilimitados.</u>
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => handleStartCheckout('premium')}
+                        className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
+                      >
+                        Pagar
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Plan Premium */}
-                  <div className="flex flex-col justify-between p-4 rounded-xl border border-purple-100 bg-purple-50/20 hover:bg-white hover:border-purple-300 transition-all">
-                    <div>
-                      <div className="mb-1">
-                        <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
-                          {planBillingCycle === 'mensual' ? '16.00' : planBillingCycle === 'trimestral' ? '13.60' : '12.00'} USD
-                        </span>
-                        <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
-                      </div>
-                      <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
-                        Total a pagar {planBillingCycle === 'mensual' ? '16.00' : planBillingCycle === 'trimestral' ? '40.80' : '144.00'} USD
-                      </div>
-                      <p className="text-xs text-slate-700 leading-relaxed mb-6">
-                        <strong className="font-bold text-slate-900">Despega tus ventas con Facebook e Instagram Shop</strong>, controla tus pedidos en tiempo real y conoce mejor a tus clientes.{' '}
-                        <u className="underline font-semibold text-slate-900">Incluye productos ilimitados.</u>
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => handleStartCheckout('premium')}
-                      className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
-                    >
-                      Pagar
-                    </button>
+                  {/* Desktop Footer Disclaimer */}
+                  <div className="border-t border-slate-200 px-8 py-3.5 bg-slate-50/50">
+                    <p className="text-[11px] text-slate-500 text-center leading-relaxed">
+                      Recuerda que puedes cancelar o modificar tu plan cuando quieras :). <span className="font-semibold text-slate-700">Mercado Pago es una funcionalidad exclusiva para Colombia y Argentina</span>
+                    </p>
                   </div>
                 </div>
               </div>
