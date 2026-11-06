@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
 import { StoreSettings } from '../types';
-import { Gift, Check, Copy, Share2 } from 'lucide-react';
+import { 
+  IoGiftOutline, 
+  IoCheckmarkOutline, 
+  IoCopyOutline, 
+  IoShareSocialOutline 
+} from 'react-icons/io5';
 
 interface InviteViewProps {
   settings: StoreSettings;
@@ -30,7 +35,7 @@ export const InviteView: React.FC<InviteViewProps> = ({ settings }) => {
       {/* Header matching screenshot 44 */}
       <div className="space-y-2">
         <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 uppercase tracking-wider">
-          <Gift className="w-4 h-4 text-emerald-700" />
+          <IoGiftOutline className="w-4 h-4 text-emerald-700" />
           <span>PROGRAMA DE REFERIDOS</span>
         </div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight leading-tight">
@@ -47,19 +52,19 @@ export const InviteView: React.FC<InviteViewProps> = ({ settings }) => {
           {/* Benefits Card */}
           <div className="bg-[#eff7f3] border border-emerald-200/80 rounded-xl p-6 flex items-center gap-6 shadow-2xs">
             <div className="w-16 h-16 rounded-xl bg-[#1b4d3e] text-white flex items-center justify-center shrink-0 shadow-sm">
-              <Gift className="w-8 h-8" />
+              <IoGiftOutline className="w-8 h-8" />
             </div>
             <div className="space-y-2 text-xs font-bold text-slate-800">
               <div className="flex items-center gap-2">
-                <Check className="w-4 h-4 text-[#1b4d3e] stroke-[3]" />
+                <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e] stroke-[3]" />
                 <span>Sin límite de invitaciones</span>
               </div>
               <div className="flex items-center gap-2">
-                <Check className="w-4 h-4 text-[#1b4d3e] stroke-[3]" />
+                <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e] stroke-[3]" />
                 <span>Ganan los dos: tú y tu referido</span>
               </div>
               <div className="flex items-center gap-2">
-                <Check className="w-4 h-4 text-[#1b4d3e] stroke-[3]" />
+                <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e] stroke-[3]" />
                 <span>1 mes gratis de tu plan por cada referido</span>
               </div>
             </div>
@@ -128,7 +133,7 @@ export const InviteView: React.FC<InviteViewProps> = ({ settings }) => {
                 className="text-slate-500 hover:text-slate-900 p-1 cursor-pointer transition-colors"
                 title="Copiar código"
               >
-                {copiedCode ? <Check className="w-5 h-5 text-emerald-600" /> : <Copy className="w-5 h-5" />}
+                {copiedCode ? <IoCheckmarkOutline className="w-5 h-5 text-emerald-600" /> : <IoCopyOutline className="w-5 h-5" />}
               </button>
             </div>
           </div>
@@ -147,7 +152,7 @@ export const InviteView: React.FC<InviteViewProps> = ({ settings }) => {
                 className="text-slate-500 hover:text-slate-900 p-1 cursor-pointer shrink-0 transition-colors"
                 title="Copiar link"
               >
-                {copiedLink ? <Check className="w-5 h-5 text-emerald-600" /> : <Copy className="w-5 h-5" />}
+                {copiedLink ? <IoCheckmarkOutline className="w-5 h-5 text-emerald-600" /> : <IoCopyOutline className="w-5 h-5" />}
               </button>
             </div>
           </div>

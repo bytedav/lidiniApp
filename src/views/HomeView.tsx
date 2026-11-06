@@ -4,24 +4,24 @@ import {
   StoreSettings 
 } from '../types';
 import { 
-  Bell, 
-  HelpCircle, 
-  CheckCircle2, 
-  Palette, 
-  Package, 
-  Share2, 
-  Copy, 
-  Check, 
-  Search, 
-  Download, 
-  ChevronRight, 
-  X, 
-  Send,
-  MessageSquare,
-  Sparkles,
-  ArrowRight,
-  ExternalLink
-} from 'lucide-react';
+  IoNotificationsOutline, 
+  IoHelpCircleOutline, 
+  IoCheckmarkCircleOutline, 
+  IoColorPaletteOutline, 
+  IoCubeOutline, 
+  IoShareSocialOutline, 
+  IoCopyOutline, 
+  IoCheckmarkOutline, 
+  IoSearchOutline, 
+  IoDownloadOutline, 
+  IoChevronForwardOutline, 
+  IoCloseOutline, 
+  IoSendOutline,
+  IoChatbubbleOutline,
+  IoSparklesOutline,
+  IoArrowForwardOutline,
+  IoOpenOutline
+} from 'react-icons/io5';
 
 interface HomeViewProps {
   settings: StoreSettings;
@@ -73,7 +73,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               onClick={() => setShowWelcomeModal(false)}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <IoCloseOutline className="w-5 h-5" />
             </button>
             <h3 className="text-xl font-bold text-slate-900 mb-4">
               ¡Di hola a tu nueva tienda!
@@ -99,7 +99,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               onClick={() => setShowFeedbackModal(false)}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <IoCloseOutline className="w-5 h-5" />
             </button>
             <h3 className="text-base font-bold text-slate-900 mb-2">
               Feedback
@@ -133,7 +133,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 >
                   {feedbackSent ? (
                     <>
-                      <Check className="w-3.5 h-3.5" />
+                      <IoCheckmarkOutline className="w-3.5 h-3.5" />
                       <span>¡Enviado!</span>
                     </>
                   ) : (
@@ -182,7 +182,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer hover:text-slate-900">
           <span>Novedades</span>
           <div className="relative">
-            <Bell className="w-4 h-4 text-emerald-800" />
+            <IoNotificationsOutline className="w-4 h-4 text-emerald-800" />
             <span className="absolute -top-1.5 -right-2 bg-red-500 text-white text-[9px] font-bold px-1 rounded-full">
               37
             </span>
@@ -216,7 +216,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <div className="space-y-3.5 text-xs text-slate-700">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
                   <span className="flex items-center gap-1 text-slate-600">
-                    Visitas <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+                    Visitas <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                   </span>
                   <div className="text-right">
                     <span className="font-bold text-sm text-slate-900">0</span>
@@ -226,7 +226,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
                   <span className="flex items-center gap-1 text-slate-600">
-                    Cantidad de ventas <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+                    Cantidad de ventas <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                   </span>
                   <div className="text-right">
                     <span className="font-bold text-sm text-slate-900">0</span>
@@ -236,7 +236,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
                   <span className="flex items-center gap-1 text-slate-600">
-                    Ticket promedio <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+                    Ticket promedio <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                   </span>
                   <div className="text-right">
                     <span className="font-bold text-sm text-slate-900">S/ 0.00</span>
@@ -246,7 +246,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1 text-slate-600">
-                    Ventas/visitas <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+                    Ventas/visitas <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                   </span>
                   <div className="text-right">
                     <span className="font-bold text-sm text-slate-900">0%</span>
@@ -299,7 +299,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   className="py-3 flex items-start gap-3 hover:bg-slate-50 rounded-lg p-2 transition-colors cursor-pointer"
                 >
                   <div className="w-6 h-6 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center shrink-0 mt-0.5">
-                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    <IoCheckmarkOutline className="w-3.5 h-3.5 stroke-[3]" />
                   </div>
                   <div className="flex-1">
                     <div className="text-xs font-bold text-slate-800">
@@ -309,7 +309,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       Nombre, rubro, una descripción y el número de WhatsApp de tu negocio.
                     </div>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-slate-400 mt-1" />
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400 mt-1" />
                 </div>
 
                 {/* Step 2 */}
@@ -318,7 +318,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   className="py-3 flex items-start gap-3 hover:bg-slate-50 rounded-lg p-2 transition-colors cursor-pointer"
                 >
                   <div className="w-6 h-6 rounded-full bg-slate-100 border border-slate-300 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
-                    <Palette className="w-3.5 h-3.5" />
+                    <IoColorPaletteOutline className="w-3.5 h-3.5" />
                   </div>
                   <div className="flex-1">
                     <div className="text-xs font-bold text-slate-800">
@@ -328,7 +328,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       Sube tu logo, una imagen de cabecera y elige el color y diseño para tu cuenta.
                     </div>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-slate-400 mt-1" />
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400 mt-1" />
                 </div>
 
                 {/* Step 3 */}
@@ -337,7 +337,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   className="py-3 flex items-start gap-3 hover:bg-slate-50 rounded-lg p-2 transition-colors cursor-pointer"
                 >
                   <div className="w-6 h-6 rounded-full bg-slate-100 border border-slate-300 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
-                    <Package className="w-3.5 h-3.5" />
+                    <IoCubeOutline className="w-3.5 h-3.5" />
                   </div>
                   <div className="flex-1">
                     <div className="text-xs font-bold text-slate-800">
@@ -347,13 +347,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       Créalos con todas sus variantes y asígnales una categoría.
                     </div>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-slate-400 mt-1" />
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400 mt-1" />
                 </div>
 
                 {/* Step 4 */}
                 <div className="py-3 flex items-start gap-3 p-2">
                   <div className="w-6 h-6 rounded-full bg-slate-100 border border-slate-300 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
-                    <Share2 className="w-3.5 h-3.5" />
+                    <IoShareSocialOutline className="w-3.5 h-3.5" />
                   </div>
                   <div className="flex-1">
                     <div className="text-xs font-bold text-slate-800">
@@ -371,7 +371,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         className="text-slate-500 hover:text-slate-800 p-1 cursor-pointer"
                         title="Copiar link"
                       >
-                        {copiedLink ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                        {copiedLink ? <IoCheckmarkOutline className="w-4 h-4 text-emerald-600" /> : <IoCopyOutline className="w-4 h-4" />}
                       </button>
                     </div>
                   </div>
@@ -447,7 +447,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </p>
               <div className="flex items-center justify-between text-xs font-bold text-[#1b4d3e] group-hover:underline">
                 <span>Ver estadísticas</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <IoArrowForwardOutline className="w-3.5 h-3.5" />
               </div>
             </div>
 
@@ -467,7 +467,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </p>
               <div className="flex items-center gap-2 text-xs font-bold underline">
                 <span>Configurar métodos</span>
-                <ChevronRight className="w-4 h-4" />
+                <IoChevronForwardOutline className="w-4 h-4" />
               </div>
             </div>
 
@@ -482,7 +482,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   onClick={(e) => e.preventDefault()}
                   className="flex items-center gap-2 hover:text-slate-900 transition-colors"
                 >
-                  <MessageSquare className="w-4 h-4 text-blue-500" />
+                  <IoChatbubbleOutline className="w-4 h-4 text-blue-500" />
                   <span>Conoce todas las novedades en Telegram</span>
                 </a>
                 <a
@@ -490,7 +490,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   onClick={(e) => e.preventDefault()}
                   className="flex items-center gap-2 hover:text-slate-900 transition-colors"
                 >
-                  <Send className="w-4 h-4 text-emerald-600" />
+                  <IoSendOutline className="w-4 h-4 text-emerald-600" />
                   <span>Consejos para vender online en nuestro blog</span>
                 </a>
               </div>
@@ -543,7 +543,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
               {/* Search by ID */}
               <div className="flex items-center bg-white border border-slate-300 rounded-md px-3 py-1.5 focus-within:border-slate-500">
-                <Search className="w-3.5 h-3.5 text-slate-400 mr-2" />
+                <IoSearchOutline className="w-3.5 h-3.5 text-slate-400 mr-2" />
                 <input
                   type="text"
                   placeholder="Buscar por ID de pedido"
@@ -557,7 +557,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 type="button"
                 className="px-4 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-md hover:bg-[#164034] transition-colors cursor-pointer flex items-center gap-1.5"
               >
-                <Search className="w-3.5 h-3.5" />
+                <IoSearchOutline className="w-3.5 h-3.5" />
                 <span>Buscar</span>
               </button>
             </div>
@@ -567,7 +567,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               type="button"
               className="flex items-center gap-1.5 px-3 py-2 border border-slate-300 bg-white text-slate-500 hover:text-slate-800 rounded-md text-xs font-semibold cursor-pointer transition-colors"
             >
-              <Download className="w-4 h-4" />
+              <IoDownloadOutline className="w-4 h-4" />
               <span>Descargar CSV</span>
             </button>
           </div>

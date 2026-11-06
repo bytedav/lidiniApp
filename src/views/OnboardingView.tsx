@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { LidiniLogo } from '../components/Header';
 import { colorPalette } from '../mockData';
 import { StoreSettings } from '../types';
-import { Check, Plus, X } from 'lucide-react';
+import { IoCheckmarkOutline, IoAddOutline, IoCloseOutline } from 'react-icons/io5';
 
 interface OnboardingViewProps {
   settings: StoreSettings;
@@ -59,7 +59,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
       {showToast && (
         <div className="fixed top-5 right-5 z-50 bg-[#16a34a] text-white px-4 py-3 rounded-lg shadow-xl flex items-start gap-3 text-xs max-w-sm animate-fade-in">
           <div className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center shrink-0 mt-0.5">
-            <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
+            <IoCheckmarkOutline className="w-4 h-4 text-white stroke-[3]" />
           </div>
           <div className="flex-1">
             <div className="font-bold text-sm">Inicio de sesión correcto</div>
@@ -69,7 +69,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
             onClick={() => setShowToast(false)}
             className="text-white/80 hover:text-white cursor-pointer ml-2"
           >
-            <X className="w-4 h-4" />
+            <IoCloseOutline className="w-4 h-4" />
           </button>
         </div>
       )}
@@ -108,7 +108,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
         <div className="relative mb-16">
           {/* Banner Box */}
           <div className="w-full h-48 bg-[#edf2f7] border-2 border-dashed border-slate-300 rounded-lg flex flex-col items-center justify-center text-slate-600 hover:bg-[#e4ebf2] transition-colors cursor-pointer">
-            <Plus className="w-6 h-6 mb-1 text-slate-700" />
+            <IoAddOutline className="w-6 h-6 mb-1 text-slate-700" />
             <span className="text-xs font-semibold">Subir imagen</span>
             <span className="text-[11px] text-slate-500">1120 x 224</span>
           </div>
@@ -116,7 +116,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
           {/* Overlapping Logo Circle */}
           <div className="absolute -bottom-10 left-8">
             <div className="w-24 h-24 rounded-full bg-white border-2 border-dashed border-slate-300 shadow-md flex flex-col items-center justify-center text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer">
-              <Plus className="w-5 h-5 mb-0.5 text-slate-700" />
+              <IoAddOutline className="w-5 h-5 mb-0.5 text-slate-700" />
               <span className="text-[11px] font-semibold text-center leading-tight">Subir logo</span>
               <span className="text-[9px] text-slate-400">600 x 600</span>
             </div>
@@ -197,7 +197,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                     }`}
                     title={col.name}
                   >
-                    {isSelected && <Check className="w-4 h-4 text-white stroke-[3]" />}
+                    {isSelected && <IoCheckmarkOutline className="w-4 h-4 text-white stroke-[3]" />}
                   </button>
                 );
               })}

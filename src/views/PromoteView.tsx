@@ -1,22 +1,22 @@
 import React, { useState } from 'react';
 import { PromocionarSubTab, StoreSettings } from '../types';
 import { 
-  Copy, 
-  Check, 
-  Share2, 
-  ExternalLink, 
-  Plus, 
-  GripVertical, 
-  Edit2, 
-  Download, 
-  ChevronRight, 
-  ChevronLeft,
-  Smartphone,
-  QrCode,
-  LayoutGrid,
-  FileText,
-  ShoppingBag
-} from 'lucide-react';
+  IoCopyOutline, 
+  IoCheckmarkOutline, 
+  IoShareSocialOutline, 
+  IoOpenOutline, 
+  IoAddOutline, 
+  IoReorderTwoOutline, 
+  IoPencilOutline, 
+  IoDownloadOutline, 
+  IoChevronForwardOutline, 
+  IoChevronBackOutline,
+  IoPhonePortraitOutline,
+  IoQrCodeOutline,
+  IoGridOutline,
+  IoDocumentTextOutline,
+  IoBagHandleOutline
+} from 'react-icons/io5';
 
 interface PromoteViewProps {
   settings: StoreSettings;
@@ -99,7 +99,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
             <div className="bg-[#eff7f3] border border-emerald-200/70 rounded-xl p-5 space-y-3">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-[#1b4d3e] shadow-2xs">
-                  <Share2 className="w-4 h-4" />
+                  <IoShareSocialOutline className="w-4 h-4" />
                 </div>
                 <h3 className="font-bold text-sm text-slate-900">
                   Link de tu sitio
@@ -119,7 +119,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                   className="text-slate-500 hover:text-slate-800 p-1 cursor-pointer"
                   title="Copiar"
                 >
-                  {copiedLink ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                  {copiedLink ? <IoCheckmarkOutline className="w-4 h-4 text-emerald-600" /> : <IoCopyOutline className="w-4 h-4" />}
                 </button>
               </div>
             </div>
@@ -219,7 +219,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                 className="text-slate-500 hover:text-slate-800 p-1 cursor-pointer"
                 title="Copiar link"
               >
-                {copiedPageLink ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                {copiedPageLink ? <IoCheckmarkOutline className="w-4 h-4 text-emerald-600" /> : <IoCopyOutline className="w-4 h-4" />}
               </button>
             </div>
             <p className="text-[11px] text-slate-500 pt-1">
@@ -248,11 +248,11 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                 className="bg-[#edf2f7] rounded-lg p-3.5 border border-slate-200 flex items-center justify-between"
               >
                 <div className="flex items-center gap-3">
-                  <GripVertical className="w-4 h-4 text-slate-400 cursor-grab" />
+                  <IoReorderTwoOutline className="w-4 h-4 text-slate-400 cursor-grab" />
                   <div>
                     <div className="flex items-center gap-1.5 font-bold text-slate-900 text-xs">
                       <span>{link.title}</span>
-                      <Edit2 className="w-3 h-3 text-slate-400 cursor-pointer" />
+                      <IoPencilOutline className="w-3 h-3 text-slate-400 cursor-pointer" />
                     </div>
                     <div className="text-[11px] text-slate-500 underline mt-0.5">
                       {link.url}
@@ -288,7 +288,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                     : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                <LayoutGrid className="w-4 h-4" />
+                <IoGridOutline className="w-4 h-4" />
                 <span>Formato para feed</span>
               </button>
 
@@ -300,7 +300,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                     : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                <Smartphone className="w-4 h-4" />
+                <IoPhonePortraitOutline className="w-4 h-4" />
                 <span>Formato para historias</span>
               </button>
             </div>
@@ -339,7 +339,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                 )}
 
                 <button className="absolute -right-12 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800 p-2 cursor-pointer">
-                  <ChevronRight className="w-6 h-6" />
+                  <IoChevronForwardOutline className="w-6 h-6" />
                 </button>
               </div>
 
@@ -376,7 +376,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                 type="button"
                 className="flex items-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg transition-colors cursor-pointer"
               >
-                <Download className="w-4 h-4" />
+                <IoDownloadOutline className="w-4 h-4" />
                 <span>Descargar diseño</span>
               </button>
             </div>
@@ -407,7 +407,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                     : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                <FileText className="w-4 h-4" />
+                <IoDocumentTextOutline className="w-4 h-4" />
                 <span>Menú Digital</span>
               </button>
 
@@ -419,7 +419,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                     : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                <ShoppingBag className="w-4 h-4" />
+                <IoBagHandleOutline className="w-4 h-4" />
                 <span>Tienda Online</span>
               </button>
             </div>
@@ -439,7 +439,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
 
                   <div className="flex items-center gap-3 bg-white/80 p-2.5 rounded-lg border border-emerald-200">
                     <div className="w-16 h-16 bg-white p-1 rounded border border-slate-300 flex items-center justify-center shrink-0">
-                      <QrCode className="w-14 h-14 text-slate-900" />
+                      <IoQrCodeOutline className="w-14 h-14 text-slate-900" />
                     </div>
                     <div className="space-y-1 text-[9px] text-slate-700">
                       <div className="font-extrabold text-[10px] text-emerald-950">
@@ -466,7 +466,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                 </div>
 
                 <button className="absolute -right-12 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800 p-2 cursor-pointer">
-                  <ChevronRight className="w-6 h-6" />
+                  <IoChevronForwardOutline className="w-6 h-6" />
                 </button>
               </div>
 
@@ -499,7 +499,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                 type="button"
                 className="flex items-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg transition-colors cursor-pointer"
               >
-                <Download className="w-4 h-4" />
+                <IoDownloadOutline className="w-4 h-4" />
                 <span>Descargar diseño</span>
               </button>
             </div>

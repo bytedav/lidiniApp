@@ -1,6 +1,12 @@
 import React from 'react';
 import { AppScreen } from '../types';
-import { LayoutDashboard, UserPlus, LogIn, Palette, Smartphone } from 'lucide-react';
+import { 
+  IoGridOutline, 
+  IoPersonAddOutline, 
+  IoLogInOutline, 
+  IoColorPaletteOutline, 
+  IoPhonePortraitOutline 
+} from 'react-icons/io5';
 
 interface ScreenSwitcherProps {
   currentScreen: AppScreen;
@@ -12,11 +18,11 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
   onSelectScreen,
 }) => {
   const screens: { id: AppScreen; label: string; icon: React.ReactNode }[] = [
-    { id: 'dashboard', label: 'Panel Administrador', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
-    { id: 'register', label: 'Crea tu cuenta', icon: <UserPlus className="w-3.5 h-3.5" /> },
-    { id: 'login', label: 'Ingresa a tu cuenta', icon: <LogIn className="w-3.5 h-3.5" /> },
-    { id: 'onboarding', label: 'Personaliza tu cuenta', icon: <Palette className="w-3.5 h-3.5" /> },
-    { id: 'storefront', label: 'Vista de Tienda', icon: <Smartphone className="w-3.5 h-3.5" /> },
+    { id: 'dashboard', label: 'Panel Administrador', icon: <IoGridOutline className="w-3.5 h-3.5" /> },
+    { id: 'register', label: 'Crea tu cuenta', icon: <IoPersonAddOutline className="w-3.5 h-3.5" /> },
+    { id: 'login', label: 'Ingresa a tu cuenta', icon: <IoLogInOutline className="w-3.5 h-3.5" /> },
+    { id: 'onboarding', label: 'Personaliza tu cuenta', icon: <IoColorPaletteOutline className="w-3.5 h-3.5" /> },
+    { id: 'storefront', label: 'Vista de Tienda', icon: <IoPhonePortraitOutline className="w-3.5 h-3.5" /> },
   ];
 
   return (

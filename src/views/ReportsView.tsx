@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ReportesSubTab } from '../types';
-import { Calendar, HelpCircle } from 'lucide-react';
+import { IoHelpCircleOutline } from 'react-icons/io5';
 
 export const ReportsView: React.FC = () => {
   const [activeSubTab, setActiveSubTab] = useState<ReportesSubTab>('resumen');
@@ -134,7 +134,7 @@ export const ReportsView: React.FC = () => {
             <div className="bg-white rounded-lg p-4 border border-slate-200/80 shadow-2xs">
               <div className="flex items-center gap-1 text-xs text-slate-600 mb-2">
                 <span>Total ingresado</span>
-                <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+                <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div className="text-xl font-extrabold text-slate-900">
                 S/ 0.00
@@ -145,7 +145,7 @@ export const ReportsView: React.FC = () => {
             <div className="bg-white rounded-lg p-4 border border-slate-200/80 shadow-2xs">
               <div className="flex items-center gap-1 text-xs text-slate-600 mb-2">
                 <span>Visitas</span>
-                <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+                <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div className="text-xl font-extrabold text-slate-900">
                 0
@@ -157,7 +157,7 @@ export const ReportsView: React.FC = () => {
             <div className="bg-white rounded-lg p-4 border border-slate-200/80 shadow-2xs">
               <div className="flex items-center gap-1 text-xs text-slate-600 mb-2">
                 <span>Cantidad de ventas</span>
-                <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+                <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div className="text-xl font-extrabold text-slate-900">
                 0
@@ -169,7 +169,7 @@ export const ReportsView: React.FC = () => {
             <div className="bg-white rounded-lg p-4 border border-slate-200/80 shadow-2xs">
               <div className="flex items-center gap-1 text-xs text-slate-600 mb-2">
                 <span>Ticket promedio</span>
-                <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+                <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div className="text-xl font-extrabold text-slate-900">
                 S/ 0.00
@@ -181,7 +181,7 @@ export const ReportsView: React.FC = () => {
             <div className="bg-white rounded-lg p-4 border border-slate-200/80 shadow-2xs">
               <div className="flex items-center gap-1 text-xs text-slate-600 mb-2">
                 <span>Ventas/visitas</span>
-                <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+                <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div className="text-xl font-extrabold text-slate-900">
                 0%

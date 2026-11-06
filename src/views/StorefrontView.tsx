@@ -1,24 +1,22 @@
 import React, { useState } from 'react';
 import { Product, StoreSettings } from '../types';
 import { 
-  ArrowLeft, 
-  Search, 
-  MoreVertical, 
-  Bike, 
-  Plus, 
-  Minus, 
-  X, 
-  Check, 
-  ShoppingBag, 
-  Phone, 
-  MapPin, 
-  Clock, 
-  Tag, 
-  AlertCircle,
-  ExternalLink,
-  MessageCircle,
-  Share2
-} from 'lucide-react';
+  IoArrowBackOutline, 
+  IoSearchOutline, 
+  IoEllipsisVertical, 
+  IoBicycleOutline, 
+  IoAddOutline, 
+  IoRemoveOutline, 
+  IoCloseOutline, 
+  IoCheckmarkOutline, 
+  IoBagHandleOutline, 
+  IoCallOutline, 
+  IoLocationOutline, 
+  IoTimeOutline, 
+  IoPricetagOutline, 
+  IoAlertCircleOutline,
+  IoLogoWhatsapp
+} from 'react-icons/io5';
 
 interface StorefrontViewProps {
   settings: StoreSettings;
@@ -173,7 +171,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           onClick={onBackToDashboard}
           className="flex items-center gap-2 font-bold hover:underline cursor-pointer text-emerald-400"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <IoArrowBackOutline className="w-4 h-4" />
           <span>Volver al Administrador</span>
         </button>
 
@@ -218,7 +216,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               title="Volver"
               className="w-10 h-10 rounded-full bg-white text-slate-800 shadow-md flex items-center justify-center shrink-0 hover:bg-slate-50 transition-colors cursor-pointer"
             >
-              <ArrowLeft className="w-5 h-5 stroke-[2.5]" />
+              <IoArrowBackOutline className="w-5 h-5 stroke-[2.5]" />
             </button>
 
             {/* Rounded Search Bar */}
@@ -230,7 +228,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full text-xs font-semibold text-slate-800 outline-none bg-transparent placeholder:text-slate-500"
               />
-              <Search className="w-4 h-4 text-slate-700 shrink-0 ml-2" />
+              <IoSearchOutline className="w-4 h-4 text-slate-700 shrink-0 ml-2" />
             </div>
 
             {/* 3-dots Menu button */}
@@ -239,7 +237,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               title="Información del comercio"
               className="w-10 h-10 rounded-full bg-white text-slate-800 shadow-md flex items-center justify-center shrink-0 hover:bg-slate-50 transition-colors cursor-pointer"
             >
-              <MoreVertical className="w-5 h-5 stroke-[2.5]" />
+              <IoEllipsisVertical className="w-5 h-5" />
             </button>
           </div>
         </div>
@@ -253,7 +251,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               className="text-white text-xs font-bold py-1.5 px-4 rounded-full text-center shadow-xs flex items-center justify-center gap-1.5"
               style={{ backgroundColor: themePrimary }}
             >
-              <Clock className="w-3.5 h-3.5" />
+              <IoTimeOutline className="w-3.5 h-3.5" />
               <span>
                 {settings.hasBusinessHours 
                   ? 'Horario comercial activo' 
@@ -297,7 +295,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             {/* Address if present in admin panel */}
             {settings.address && (
               <div className="flex items-center gap-2 text-xs font-medium text-slate-600 pt-1">
-                <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
+                <IoLocationOutline className="w-4 h-4 text-slate-400 shrink-0" />
                 <span className="truncate">{settings.address}</span>
               </div>
             )}
@@ -305,7 +303,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             {/* Highlight announcement message if present in admin panel */}
             {settings.highlightMessage && (
               <div className="bg-emerald-50/80 border border-emerald-200/80 rounded-2xl p-3 flex items-start gap-2.5 pt-2">
-                <AlertCircle className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                <IoAlertCircleOutline className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                 <p className="text-xs text-emerald-900 font-medium leading-snug">
                   {settings.highlightMessage}
                 </p>
@@ -315,7 +313,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             {/* WhatsApp direct delivery row */}
             <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs font-bold text-slate-800">
               <div className="flex items-center gap-2">
-                <Bike className="w-4 h-4 text-slate-700" />
+                <IoBicycleOutline className="w-4 h-4 text-slate-700" />
                 <span>Envíos coordinados vía WhatsApp</span>
               </div>
               <span className="text-[11px] text-slate-500 font-normal">
@@ -367,7 +365,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
           {filteredProducts.length === 0 ? (
             <div className="bg-slate-50 border border-dashed border-slate-200 rounded-3xl p-8 text-center space-y-2">
-              <Tag className="w-8 h-8 text-slate-400 mx-auto" />
+              <IoPricetagOutline className="w-8 h-8 text-slate-400 mx-auto" />
               <p className="text-xs font-bold text-slate-700">
                 No se encontraron productos
               </p>
@@ -432,7 +430,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                         style={{ backgroundColor: themePrimary }}
                         title="Agregar al pedido"
                       >
-                        <Plus className="w-4 h-4 stroke-[3]" />
+                        <IoAddOutline className="w-4 h-4 stroke-[3]" />
                       </button>
                     </div>
                   </div>
@@ -478,7 +476,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                       style={{ backgroundColor: themePrimary }}
                       title="Agregar"
                     >
-                      <Plus className="w-4 h-4 stroke-[3]" />
+                      <IoAddOutline className="w-4 h-4 stroke-[3]" />
                     </button>
                   </div>
 
@@ -534,7 +532,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           >
             <div className="flex items-center gap-2">
               <div className="relative">
-                <ShoppingBag className="w-5 h-5" />
+                <IoBagHandleOutline className="w-5 h-5" />
                 <span className="absolute -top-1.5 -right-2 bg-amber-400 text-slate-900 text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center">
                   {cart.reduce((s, i) => s + i.quantity, 0)}
                 </span>
@@ -565,7 +563,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 onClick={() => setSelectedProductForVariant(null)}
                 className="text-slate-400 hover:text-slate-700 cursor-pointer p-1"
               >
-                <X className="w-5 h-5" />
+                <IoCloseOutline className="w-5 h-5" />
               </button>
             </div>
 
@@ -621,7 +619,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             <div className="space-y-4">
               <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                 <div className="flex items-center gap-2">
-                  <ShoppingBag className="w-5 h-5" style={{ color: themePrimary }} />
+                  <IoBagHandleOutline className="w-5 h-5" style={{ color: themePrimary }} />
                   <h3 className="text-base font-bold text-slate-900">
                     Tu Pedido en {settings.businessName || 'demon1'}
                   </h3>
@@ -630,7 +628,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   onClick={() => setIsCartOpen(false)}
                   className="text-slate-400 hover:text-slate-700 cursor-pointer p-1"
                 >
-                  <X className="w-5 h-5" />
+                  <IoCloseOutline className="w-5 h-5" />
                 </button>
               </div>
 
@@ -660,7 +658,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                             onClick={() => updateQuantity(item.id, -1)}
                             className="p-1 text-slate-600 hover:bg-slate-100 cursor-pointer"
                           >
-                            <Minus className="w-3.5 h-3.5" />
+                            <IoRemoveOutline className="w-3.5 h-3.5" />
                           </button>
                           <span className="px-2 text-xs font-bold text-slate-800">
                             {item.quantity}
@@ -669,7 +667,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                             onClick={() => updateQuantity(item.id, 1)}
                             className="p-1 text-slate-600 hover:bg-slate-100 cursor-pointer"
                           >
-                            <Plus className="w-3.5 h-3.5" />
+                            <IoAddOutline className="w-3.5 h-3.5" />
                           </button>
                         </div>
                         <span className="text-xs font-extrabold text-slate-900 w-16 text-right">
@@ -696,7 +694,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   className="w-full py-3.5 text-white font-bold text-xs rounded-xl shadow-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
                   style={{ backgroundColor: themePrimary }}
                 >
-                  <Phone className="w-4 h-4" />
+                  <IoLogoWhatsapp className="w-4 h-4 text-emerald-300" />
                   <span>Enviar pedido por WhatsApp</span>
                 </button>
               </div>
@@ -713,7 +711,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               onClick={() => setShowStoreInfoModal(false)}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <IoCloseOutline className="w-5 h-5" />
             </button>
             <h3 className="text-base font-bold text-slate-900">
               Información de la tienda

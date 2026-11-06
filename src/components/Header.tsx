@@ -1,16 +1,16 @@
 import React from 'react';
 import { 
-  Home, 
-  Package, 
-  BarChart2, 
-  Settings, 
-  Share2, 
-  Gift, 
-  MessageCircle, 
-  HelpCircle, 
-  LogOut, 
-  ExternalLink 
-} from 'lucide-react';
+  IoHomeOutline, 
+  IoCubeOutline, 
+  IoBarChartOutline, 
+  IoSettingsOutline, 
+  IoShareSocialOutline, 
+  IoGiftOutline, 
+  IoChatbubbleEllipsesOutline, 
+  IoHelpCircleOutline, 
+  IoLogOutOutline, 
+  IoOpenOutline 
+} from 'react-icons/io5';
 import { MainTab } from '../types';
 
 interface HeaderProps {
@@ -63,13 +63,13 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenHelp,
 }) => {
   const tabs: { id: MainTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'inicio', label: 'Inicio', icon: <Home className="w-4 h-4" /> },
-    { id: 'productos', label: 'Productos', icon: <Package className="w-4 h-4" /> },
-    { id: 'reportes', label: 'Reportes', icon: <BarChart2 className="w-4 h-4" /> },
-    { id: 'configuracion', label: 'Configuración', icon: <Settings className="w-4 h-4" /> },
-    { id: 'promocionar', label: 'Promocionar', icon: <Share2 className="w-4 h-4" /> },
-    { id: 'invita-y-gana', label: 'Invita y gana', icon: <Gift className="w-4 h-4" /> },
-    { id: 'chatbot', label: 'Chatbot', icon: <MessageCircle className="w-4 h-4" /> },
+    { id: 'inicio', label: 'Inicio', icon: <IoHomeOutline className="w-4 h-4" /> },
+    { id: 'productos', label: 'Productos', icon: <IoCubeOutline className="w-4 h-4" /> },
+    { id: 'reportes', label: 'Reportes', icon: <IoBarChartOutline className="w-4 h-4" /> },
+    { id: 'configuracion', label: 'Configuración', icon: <IoSettingsOutline className="w-4 h-4" /> },
+    { id: 'promocionar', label: 'Promocionar', icon: <IoShareSocialOutline className="w-4 h-4" /> },
+    { id: 'invita-y-gana', label: 'Invita y gana', icon: <IoGiftOutline className="w-4 h-4" /> },
+    { id: 'chatbot', label: 'Chatbot', icon: <IoChatbubbleEllipsesOutline className="w-4 h-4" /> },
   ];
 
   return (
@@ -83,7 +83,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors border border-slate-200/80 cursor-pointer"
           >
             <span>Ver sitio</span>
-            <ExternalLink className="w-3 h-3 text-slate-500" />
+            <IoOpenOutline className="w-3.5 h-3.5 text-slate-500" />
           </button>
         </div>
 
@@ -92,7 +92,7 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={onOpenHelp}
             className="flex items-center gap-1.5 hover:text-slate-900 transition-colors cursor-pointer"
           >
-            <HelpCircle className="w-4 h-4" />
+            <IoHelpCircleOutline className="w-4 h-4" />
             <span>Ayuda</span>
           </button>
 
@@ -100,7 +100,7 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={onLogout}
             className="flex items-center gap-1.5 hover:text-slate-900 transition-colors cursor-pointer"
           >
-            <LogOut className="w-4 h-4" />
+            <IoLogOutOutline className="w-4 h-4" />
             <span>Salir</span>
           </button>
         </div>

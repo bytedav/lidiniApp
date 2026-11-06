@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Check, ShieldCheck } from 'lucide-react';
+import { 
+  IoEyeOutline, 
+  IoEyeOffOutline, 
+  IoCheckmarkOutline, 
+  IoShieldCheckmarkOutline 
+} from 'react-icons/io5';
 
 interface RegisterViewProps {
   onSuccess: () => void;
@@ -197,7 +202,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 cursor-pointer"
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showPassword ? <IoEyeOffOutline className="w-4 h-4" /> : <IoEyeOutline className="w-4 h-4" />}
               </button>
             </div>
             <p className="mt-1 text-[11px] text-slate-500 font-normal">
@@ -260,12 +265,12 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                 <div className={`w-6 h-6 rounded border flex items-center justify-center transition-colors ${
                   isCaptchaVerified ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-300 bg-white'
                 }`}>
-                  {isCaptchaVerified && <Check className="w-4 h-4 stroke-[3]" />}
+                  {isCaptchaVerified && <IoCheckmarkOutline className="w-4 h-4 stroke-[3]" />}
                 </div>
                 <span className="text-xs font-semibold text-slate-800">No soy un robot</span>
               </div>
               <div className="flex flex-col items-center">
-                <ShieldCheck className="w-6 h-6 text-blue-500" />
+                <IoShieldCheckmarkOutline className="w-6 h-6 text-blue-500" />
                 <span className="text-[8px] text-slate-400">reCAPTCHA</span>
               </div>
             </div>

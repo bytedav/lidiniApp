@@ -1,7 +1,16 @@
 import React, { useState } from 'react';
 import { Product, ProductVariant } from '../types';
 import { availableBadges } from '../mockData';
-import { X, Plus, HelpCircle, Eye, EyeOff, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
+import { 
+  IoCloseOutline, 
+  IoAddOutline, 
+  IoHelpCircleOutline, 
+  IoEyeOutline, 
+  IoEyeOffOutline, 
+  IoChevronDownOutline, 
+  IoChevronUpOutline, 
+  IoTrashOutline 
+} from 'react-icons/io5';
 
 interface AddProductDrawerProps {
   isOpen: boolean;
@@ -114,7 +123,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             onClick={onClose}
             className="text-slate-400 hover:text-slate-700 cursor-pointer p-1"
           >
-            <X className="w-5 h-5" />
+            <IoCloseOutline className="w-5 h-5" />
           </button>
         </div>
 
@@ -124,7 +133,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           <div>
             <label className="block font-bold text-slate-800 mb-1.5">Imagen</label>
             <div className="w-20 h-20 bg-[#edf2f7] border border-dashed border-slate-300 rounded-lg flex flex-col items-center justify-center text-slate-500 hover:bg-slate-200 cursor-pointer transition-colors">
-              <Plus className="w-5 h-5 text-slate-400" />
+              <IoAddOutline className="w-5 h-5 text-slate-400" />
             </div>
             <p className="mt-1 text-[11px] text-slate-500">
               Tamaño recomendado 600x600
@@ -164,7 +173,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           <div className="space-y-3">
             <div>
               <label className="flex items-center gap-1 font-bold text-slate-800 mb-1.5">
-                Tipo <HelpCircle className="w-3.5 h-3.5 text-slate-400" /> <span className="text-emerald-600 font-bold">*</span>
+                Tipo <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" /> <span className="text-emerald-600 font-bold">*</span>
               </label>
               <select
                 value={isAvailable}
@@ -218,9 +227,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               className="w-full flex items-center justify-between font-bold text-slate-800 hover:text-slate-900 cursor-pointer"
             >
               <span className="flex items-center gap-1">
-                Peso y dimensiones <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+                Peso y dimensiones <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
               </span>
-              {showDimensions ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              {showDimensions ? <IoChevronUpOutline className="w-4 h-4" /> : <IoChevronDownOutline className="w-4 h-4" />}
             </button>
             {showDimensions && (
               <div className="grid grid-cols-2 gap-3 mt-3 pt-2">
@@ -299,7 +308,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           <div className="space-y-4 pt-2">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1 font-bold text-slate-800">
-                Variantes <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+                Variantes <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
               </span>
             </div>
 
@@ -325,9 +334,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       }}
                       className="text-slate-400 hover:text-red-500 cursor-pointer"
                     >
-                      <X className="w-4 h-4" />
+                      <IoCloseOutline className="w-4 h-4" />
                     </button>
-                    <ChevronUp className="w-4 h-4 text-slate-400" />
+                    <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
                   </div>
                 </div>
 
@@ -421,14 +430,14 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                           }}
                           className="text-slate-400 hover:text-slate-700 cursor-pointer"
                         >
-                          {opt.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                          {opt.visible ? <IoEyeOutline className="w-4 h-4" /> : <IoEyeOffOutline className="w-4 h-4" />}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleRemoveOption(vIdx, oIdx)}
                           className="text-slate-400 hover:text-red-500 cursor-pointer"
                         >
-                          <X className="w-4 h-4" />
+                          <IoCloseOutline className="w-4 h-4" />
                         </button>
                       </div>
 
@@ -460,7 +469,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     onClick={() => handleAddOption(vIdx)}
                     className="flex items-center gap-1 text-xs font-bold text-[#1b4d3e] hover:underline cursor-pointer pt-1"
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <IoAddOutline className="w-3.5 h-3.5" />
                     <span>Agregar opción</span>
                   </button>
                 </div>
@@ -472,7 +481,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               onClick={handleAddVariant}
               className="w-full py-2.5 border-2 border-[#1b4d3e] text-[#1b4d3e] font-bold rounded-lg hover:bg-emerald-50 transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
+              <IoAddOutline className="w-4 h-4" />
               <span>Agregar variante</span>
             </button>
           </div>

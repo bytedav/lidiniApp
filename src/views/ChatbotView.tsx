@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
 import { 
-  Zap, 
-  User, 
-  MessageCircle, 
-  HelpCircle, 
-  Check, 
-  X, 
-  QrCode, 
-  ChevronRight, 
-  ArrowLeft,
-  Smartphone
-} from 'lucide-react';
+  IoFlashOutline, 
+  IoPersonOutline, 
+  IoChatbubbleEllipsesOutline, 
+  IoHelpCircleOutline, 
+  IoCheckmarkOutline, 
+  IoCloseOutline, 
+  IoQrCodeOutline, 
+  IoChevronForwardOutline, 
+  IoArrowBackOutline,
+  IoPhonePortraitOutline
+} from 'react-icons/io5';
 
 export const ChatbotView: React.FC = () => {
   const [showTermsModal, setShowTermsModal] = useState(false);
@@ -27,7 +27,7 @@ export const ChatbotView: React.FC = () => {
           onClick={() => setIsQrScreen(false)}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <IoArrowBackOutline className="w-4 h-4" />
           <span>Volver a la información</span>
         </button>
 
@@ -138,7 +138,7 @@ export const ChatbotView: React.FC = () => {
               onClick={() => setShowTermsModal(false)}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <IoCloseOutline className="w-5 h-5" />
             </button>
 
             <h3 className="text-lg font-bold text-slate-900 mb-3">
@@ -212,7 +212,7 @@ export const ChatbotView: React.FC = () => {
               onClick={() => setShowDemoChatModal(false)}
               className="absolute top-3 right-3 text-slate-400 hover:text-slate-700 cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <IoCloseOutline className="w-5 h-5" />
             </button>
             <h3 className="font-bold text-slate-900 text-sm mb-3">
               Simulador de Asistente WhatsApp
@@ -258,7 +258,7 @@ export const ChatbotView: React.FC = () => {
             onClick={() => setShowTermsModal(true)}
             className="flex items-center gap-2 px-6 py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs sm:text-sm font-bold rounded-full transition-colors shadow-sm cursor-pointer"
           >
-            <MessageCircle className="w-4 h-4" />
+            <IoChatbubbleEllipsesOutline className="w-4 h-4" />
             <span>Probar gratis 15 días</span>
           </button>
 
@@ -266,7 +266,7 @@ export const ChatbotView: React.FC = () => {
             onClick={() => setShowDemoChatModal(true)}
             className="flex items-center gap-2 px-6 py-3 bg-white hover:bg-slate-50 text-[#1b4d3e] border border-[#1b4d3e] text-xs sm:text-sm font-bold rounded-full transition-colors cursor-pointer"
           >
-            <Zap className="w-4 h-4 text-[#1b4d3e]" />
+            <IoFlashOutline className="w-4 h-4 text-[#1b4d3e]" />
             <span>Prueba cómo funciona</span>
           </button>
         </div>
@@ -283,7 +283,7 @@ export const ChatbotView: React.FC = () => {
           onClick={(e) => e.preventDefault()}
           className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900 underline font-medium pt-1"
         >
-          <HelpCircle className="w-3.5 h-3.5" />
+          <IoHelpCircleOutline className="w-3.5 h-3.5" />
           <span>Ver guía del chatbot</span>
         </a>
       </div>
@@ -298,7 +298,7 @@ export const ChatbotView: React.FC = () => {
           {/* Card 1 */}
           <div className="bg-white border border-slate-200/90 rounded-2xl p-6 space-y-3 shadow-2xs">
             <div className="w-9 h-9 rounded-lg bg-emerald-50 text-[#1b4d3e] flex items-center justify-center">
-              <Zap className="w-5 h-5 text-emerald-800" />
+              <IoFlashOutline className="w-5 h-5 text-emerald-800" />
             </div>
             <h3 className="font-bold text-sm text-slate-900">
               Atención y pedidos con IA
@@ -311,7 +311,7 @@ export const ChatbotView: React.FC = () => {
           {/* Card 2 */}
           <div className="bg-white border border-slate-200/90 rounded-2xl p-6 space-y-3 shadow-2xs">
             <div className="w-9 h-9 rounded-lg bg-emerald-50 text-[#1b4d3e] flex items-center justify-center">
-              <User className="w-5 h-5 text-emerald-800" />
+              <IoPersonOutline className="w-5 h-5 text-emerald-800" />
             </div>
             <h3 className="font-bold text-sm text-slate-900">
               Tú tienes el control
@@ -324,7 +324,7 @@ export const ChatbotView: React.FC = () => {
           {/* Card 3 */}
           <div className="bg-white border border-slate-200/90 rounded-2xl p-6 space-y-3 shadow-2xs">
             <div className="w-9 h-9 rounded-lg bg-emerald-50 text-[#1b4d3e] flex items-center justify-center">
-              <MessageCircle className="w-5 h-5 text-emerald-800" />
+              <IoChatbubbleEllipsesOutline className="w-5 h-5 text-emerald-800" />
             </div>
             <h3 className="font-bold text-sm text-slate-900">
               Todos tus chats en un solo lugar
@@ -431,7 +431,7 @@ export const ChatbotView: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 text-xs">
           <div className="space-y-1.5">
             <h4 className="font-bold text-slate-900 flex items-center gap-1.5">
-              <HelpCircle className="w-4 h-4 text-emerald-700 shrink-0" />
+              <IoHelpCircleOutline className="w-4 h-4 text-emerald-700 shrink-0" />
               <span>¿Qué número se usa?</span>
             </h4>
             <p className="text-slate-600 leading-relaxed pl-5">
@@ -441,7 +441,7 @@ export const ChatbotView: React.FC = () => {
 
           <div className="space-y-1.5">
             <h4 className="font-bold text-slate-900 flex items-center gap-1.5">
-              <HelpCircle className="w-4 h-4 text-emerald-700 shrink-0" />
+              <IoHelpCircleOutline className="w-4 h-4 text-emerald-700 shrink-0" />
               <span>¿La IA responde sola todo el tiempo?</span>
             </h4>
             <p className="text-slate-600 leading-relaxed pl-5">
@@ -451,7 +451,7 @@ export const ChatbotView: React.FC = () => {
 
           <div className="space-y-1.5">
             <h4 className="font-bold text-slate-900 flex items-center gap-1.5">
-              <HelpCircle className="w-4 h-4 text-emerald-700 shrink-0" />
+              <IoHelpCircleOutline className="w-4 h-4 text-emerald-700 shrink-0" />
               <span>¿Dónde veo los pedidos que llegan por chat?</span>
             </h4>
             <p className="text-slate-600 leading-relaxed pl-5">
@@ -461,7 +461,7 @@ export const ChatbotView: React.FC = () => {
 
           <div className="space-y-1.5">
             <h4 className="font-bold text-slate-900 flex items-center gap-1.5">
-              <HelpCircle className="w-4 h-4 text-emerald-700 shrink-0" />
+              <IoHelpCircleOutline className="w-4 h-4 text-emerald-700 shrink-0" />
               <span>¿Tiene costo?</span>
             </h4>
             <p className="text-slate-600 leading-relaxed pl-5">
@@ -483,7 +483,7 @@ export const ChatbotView: React.FC = () => {
           onClick={() => setShowTermsModal(true)}
           className="inline-flex items-center gap-2 px-6 py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs sm:text-sm font-bold rounded-full transition-colors shadow-sm cursor-pointer"
         >
-          <MessageCircle className="w-4 h-4" />
+          <IoChatbubbleEllipsesOutline className="w-4 h-4" />
           <span>Probar gratis 15 días</span>
         </button>
       </div>

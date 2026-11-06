@@ -2,24 +2,24 @@ import React, { useState } from 'react';
 import { ConfiguracionSubTab, StoreSettings, OrderField } from '../types';
 import { colorPalette, initialOrderFields } from '../mockData';
 import { 
-  Check, 
-  Plus, 
-  HelpCircle, 
-  GripVertical, 
-  ChevronDown, 
-  ChevronUp, 
-  CreditCard, 
-  Smartphone, 
-  ExternalLink,
-  Facebook,
-  Instagram,
-  Twitter,
-  Phone,
-  MapPin,
-  Clock,
-  Layers,
-  LayoutGrid
-} from 'lucide-react';
+  IoCheckmarkOutline, 
+  IoAddOutline, 
+  IoHelpCircleOutline, 
+  IoReorderTwoOutline, 
+  IoChevronDownOutline, 
+  IoChevronUpOutline, 
+  IoCardOutline, 
+  IoPhonePortraitOutline, 
+  IoOpenOutline,
+  IoLogoFacebook,
+  IoLogoInstagram,
+  IoLogoTwitter,
+  IoCallOutline,
+  IoLocationOutline,
+  IoTimeOutline,
+  IoLayersOutline,
+  IoGridOutline
+} from 'react-icons/io5';
 
 interface SettingsViewProps {
   settings: StoreSettings;
@@ -143,7 +143,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Save Toast notification */}
       {savedSuccess && (
         <div className="fixed top-5 right-5 z-50 bg-[#16a34a] text-white px-4 py-2.5 rounded-lg shadow-xl text-xs font-bold flex items-center gap-2">
-          <Check className="w-4 h-4 stroke-[3]" />
+          <IoCheckmarkOutline className="w-4 h-4 stroke-[3]" />
           <span>Cambios guardados con éxito</span>
         </div>
       )}
@@ -485,10 +485,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                   {/* Social icons row */}
                   <div className="flex items-center justify-end gap-1.5 p-2 pr-4 text-slate-600">
-                    <Facebook className="w-4 h-4 text-blue-600" />
-                    <Instagram className="w-4 h-4 text-pink-600" />
-                    <Twitter className="w-4 h-4 text-sky-500" />
-                    <Phone className="w-4 h-4 text-emerald-600" />
+                    <IoLogoFacebook className="w-4 h-4 text-blue-600" />
+                    <IoLogoInstagram className="w-4 h-4 text-pink-600" />
+                    <IoLogoTwitter className="w-4 h-4 text-sky-500" />
+                    <IoCallOutline className="w-4 h-4 text-emerald-600" />
                   </div>
                 </div>
 
@@ -501,7 +501,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {description || 'Descripción'}
                   </div>
                   <div className="flex items-center gap-1 text-[11px] text-slate-600">
-                    <MapPin className="w-3 h-3 text-emerald-600" />
+                    <IoLocationOutline className="w-3 h-3 text-emerald-600" />
                     <span>{address || 'Dirección'}</span>
                   </div>
 
@@ -612,13 +612,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="relative mb-12">
               <div className="w-full h-36 bg-[#edf2f7] border-2 border-dashed border-slate-300 rounded-lg flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200 transition-colors">
-                <Plus className="w-5 h-5 mb-1 text-slate-700" />
+                <IoAddOutline className="w-5 h-5 mb-1 text-slate-700" />
                 <span className="text-xs font-semibold">Subir imagen</span>
                 <span className="text-[10px] text-slate-500">1120 x 224</span>
               </div>
               <div className="absolute -bottom-8 left-6">
                 <div className="w-20 h-20 rounded-full bg-white border-2 border-dashed border-slate-300 shadow flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-50">
-                  <Plus className="w-4 h-4 text-slate-700" />
+                  <IoAddOutline className="w-4 h-4 text-slate-700" />
                   <span className="text-[10px] font-semibold text-center leading-tight">Subir logo</span>
                   <span className="text-[8px] text-slate-400">600 x 600</span>
                 </div>
@@ -645,7 +645,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }`}
                     title={col.name}
                   >
-                    {isSelected && <Check className="w-4 h-4 text-white stroke-[3]" />}
+                    {isSelected && <IoCheckmarkOutline className="w-4 h-4 text-white stroke-[3]" />}
                   </button>
                 );
               })}
@@ -836,7 +836,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="bg-[#edf2f7] rounded-lg p-3 border border-slate-200/60 flex items-center justify-between hover:border-slate-300 transition-colors"
               >
                 <div className="flex items-center gap-3">
-                  <GripVertical className="w-4 h-4 text-slate-400 cursor-grab" />
+                  <IoReorderTwoOutline className="w-4 h-4 text-slate-400 cursor-grab" />
                   <div>
                     <span className="font-bold text-slate-900">{field.name}</span>
                     {field.description && (
@@ -881,7 +881,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                   )}
 
-                  <ChevronDown className="w-4 h-4 text-slate-400" />
+                  <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
                 </div>
               </div>
             ))}
@@ -901,7 +901,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               }}
               className="w-full py-3 border-2 border-dashed border-[#1b4d3e] text-[#1b4d3e] font-bold rounded-lg hover:bg-emerald-50 transition-colors flex items-center justify-center gap-2 cursor-pointer mt-4"
             >
-              <Plus className="w-4 h-4" />
+              <IoAddOutline className="w-4 h-4" />
               <span>Agregar campo</span>
             </button>
           </div>
@@ -925,7 +925,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="border border-emerald-300 rounded-xl p-5 bg-white space-y-4 shadow-2xs">
               <div className="flex items-center justify-between">
                 <span className="font-extrabold text-sm text-slate-900 flex items-center gap-1.5">
-                  Mercado Pago <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+                  Mercado Pago <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                 </span>
                 <button className="text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer">
                   Editar
@@ -936,11 +936,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <p>Asocia Mercado Pago a tu cuenta y recibe pagos mediante:</p>
                 <div className="flex flex-wrap gap-2">
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 rounded text-[11px] font-semibold text-slate-700">
-                    <CreditCard className="w-3.5 h-3.5 text-blue-600" />
+                    <IoCardOutline className="w-3.5 h-3.5 text-blue-600" />
                     Tarjetas de Crédito / Débito
                   </span>
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 rounded text-[11px] font-semibold text-slate-700">
-                    <Smartphone className="w-3.5 h-3.5 text-emerald-600" />
+                    <IoPhonePortraitOutline className="w-3.5 h-3.5 text-emerald-600" />
                     Dinero en cuenta
                   </span>
                 </div>
@@ -1038,7 +1038,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </p>
 
             <div className="bg-white border border-emerald-300 rounded-xl p-4 flex items-center gap-3">
-              <GripVertical className="w-4 h-4 text-slate-400" />
+              <IoReorderTwoOutline className="w-4 h-4 text-slate-400" />
               <span className="font-bold text-slate-800 text-xs">Medios de Pago</span>
             </div>
 

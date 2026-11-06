@@ -2,21 +2,21 @@ import React, { useState } from 'react';
 import { Product } from '../types';
 import { AddProductDrawer } from './AddProductDrawer';
 import { 
-  Plus, 
-  Search, 
-  Edit3, 
-  Upload, 
-  FileSpreadsheet, 
-  ArrowDownAZ, 
-  GripVertical, 
-  ChevronDown, 
-  ChevronUp, 
-  Link2, 
-  Copy, 
-  Trash2, 
-  Package, 
-  Check 
-} from 'lucide-react';
+  IoAddOutline, 
+  IoSearchOutline, 
+  IoPencilOutline, 
+  IoCloudUploadOutline, 
+  IoDocumentTextOutline, 
+  IoSwapVerticalOutline, 
+  IoReorderTwoOutline, 
+  IoChevronDownOutline, 
+  IoChevronUpOutline, 
+  IoLinkOutline, 
+  IoCopyOutline, 
+  IoTrashOutline, 
+  IoCubeOutline, 
+  IoCheckmarkOutline 
+} from 'react-icons/io5';
 
 interface ProductsViewProps {
   products: Product[];
@@ -70,7 +70,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </select>
 
           <div className="flex items-center bg-white border border-slate-300 rounded-md px-3 py-1.5 focus-within:border-slate-500">
-            <Search className="w-3.5 h-3.5 text-slate-400 mr-2" />
+            <IoSearchOutline className="w-3.5 h-3.5 text-slate-400 mr-2" />
             <input
               type="text"
               placeholder="Buscar..."
@@ -87,7 +87,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             type="button"
             className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-semibold rounded-md transition-colors cursor-pointer"
           >
-            <Edit3 className="w-3.5 h-3.5" />
+            <IoPencilOutline className="w-3.5 h-3.5" />
             <span>Carga de dimensiones</span>
           </button>
 
@@ -95,7 +95,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             type="button"
             className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-semibold rounded-md transition-colors cursor-pointer"
           >
-            <Upload className="w-3.5 h-3.5" />
+            <IoCloudUploadOutline className="w-3.5 h-3.5" />
             <span>Carga inicial</span>
           </button>
 
@@ -103,7 +103,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             type="button"
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold rounded-md transition-colors cursor-pointer"
           >
-            <Edit3 className="w-3.5 h-3.5 text-emerald-700" />
+            <IoPencilOutline className="w-3.5 h-3.5 text-emerald-700" />
             <span>Editar</span>
           </button>
 
@@ -111,7 +111,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             type="button"
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold rounded-md transition-colors cursor-pointer"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+            <IoDocumentTextOutline className="w-3.5 h-3.5 text-emerald-700" />
             <span>Editar por planilla</span>
           </button>
 
@@ -119,7 +119,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             type="button"
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold rounded-md transition-colors cursor-pointer"
           >
-            <ArrowDownAZ className="w-3.5 h-3.5 text-emerald-700" />
+            <IoSwapVerticalOutline className="w-3.5 h-3.5 text-emerald-700" />
             <span>Ordenar alfabéticamente</span>
           </button>
 
@@ -128,7 +128,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             onClick={() => setIsDrawerOpen(true)}
             className="flex items-center gap-1.5 px-4 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-md transition-colors shadow-xs cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <IoAddOutline className="w-4 h-4" />
             <span>Agregar</span>
           </button>
         </div>
@@ -139,7 +139,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         /* Empty state matching screenshot 10 */
         <div className="max-w-xl mx-auto my-16 bg-[#eff7f3] border border-[#d6ebe0] rounded-xl p-8 flex items-center justify-center gap-6 text-center sm:text-left">
           <div className="w-20 h-20 bg-white border border-slate-300 rounded-md flex items-center justify-center shrink-0 shadow-xs">
-            <Package className="w-10 h-10 text-slate-500" />
+            <IoCubeOutline className="w-10 h-10 text-slate-500" />
           </div>
           <div className="space-y-3">
             <h3 className="text-base font-bold text-slate-900">
@@ -152,7 +152,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               onClick={() => setIsDrawerOpen(true)}
               className="flex items-center gap-1.5 px-4 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-md hover:bg-[#164034] transition-colors cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <IoAddOutline className="w-3.5 h-3.5" />
               <span>Agregar producto</span>
             </button>
           </div>
@@ -169,7 +169,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 {/* Category Header Row */}
                 <div className="flex items-center justify-between py-2 px-1 text-sm font-bold text-slate-800">
                   <div className="flex items-center gap-2">
-                    <GripVertical className="w-4 h-4 text-slate-400 cursor-grab" />
+                    <IoReorderTwoOutline className="w-4 h-4 text-slate-400 cursor-grab" />
                     <button
                       onClick={() => toggleCategory(cat)}
                       className="flex items-center gap-1.5 hover:text-slate-900 cursor-pointer"
@@ -177,16 +177,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <span>{cat}</span>
                       <span className="text-xs text-slate-500 font-semibold">({catProducts.length})</span>
                       {isExpanded ? (
-                        <ChevronUp className="w-4 h-4 text-slate-500 ml-1" />
+                        <IoChevronUpOutline className="w-4 h-4 text-slate-500 ml-1" />
                       ) : (
-                        <ChevronDown className="w-4 h-4 text-slate-500 ml-1" />
+                        <IoChevronDownOutline className="w-4 h-4 text-slate-500 ml-1" />
                       )}
                     </button>
                     <button className="text-slate-400 hover:text-slate-700 ml-1 cursor-pointer">
-                      <Edit3 className="w-3.5 h-3.5" />
+                      <IoPencilOutline className="w-3.5 h-3.5" />
                     </button>
                     <button className="text-slate-400 hover:text-slate-700 cursor-pointer">
-                      <Link2 className="w-3.5 h-3.5" />
+                      <IoLinkOutline className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
@@ -200,9 +200,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         className="bg-white border border-slate-200/80 rounded-lg p-3 flex items-center justify-between hover:border-slate-300 transition-colors shadow-2xs"
                       >
                         <div className="flex items-center gap-3">
-                          <GripVertical className="w-3.5 h-3.5 text-slate-300 cursor-grab" />
+                          <IoReorderTwoOutline className="w-3.5 h-3.5 text-slate-300 cursor-grab" />
                           <div className="w-10 h-10 rounded bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
-                            <Package className="w-5 h-5 text-slate-400" />
+                            <IoCubeOutline className="w-5 h-5 text-slate-400" />
                           </div>
                           <div>
                             <div className="text-xs font-bold text-slate-900">{prod.name}</div>
@@ -230,9 +230,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               title="Copiar link del producto"
                             >
                               {copiedId === prod.id ? (
-                                <Check className="w-4 h-4 text-emerald-600" />
+                                <IoCheckmarkOutline className="w-4 h-4 text-emerald-600" />
                               ) : (
-                                <Link2 className="w-4 h-4" />
+                                <IoLinkOutline className="w-4 h-4" />
                               )}
                             </button>
                             <button 
@@ -246,14 +246,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               className="hover:text-slate-700 p-1 cursor-pointer"
                               title="Duplicar producto"
                             >
-                              <Copy className="w-4 h-4" />
+                              <IoCopyOutline className="w-4 h-4" />
                             </button>
                             <button 
                               onClick={() => onDeleteProduct(prod.id)}
                               className="hover:text-red-600 p-1 cursor-pointer"
                               title="Eliminar producto"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <IoTrashOutline className="w-4 h-4" />
                             </button>
                           </div>
                         </div>
