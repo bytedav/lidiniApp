@@ -226,7 +226,7 @@ export const ReportsView: React.FC = () => {
       </div>
 
       {/* Subtab Navigation Row */}
-      <div className="flex space-x-6 border-b border-slate-200 overflow-x-auto no-scrollbar">
+      <div className="flex space-x-6 sm:space-x-8 border-b border-slate-200 overflow-x-auto no-scrollbar">
         {[
           { id: 'resumen', label: 'Resumen' },
           { id: 'productos', label: 'Productos' },
@@ -238,7 +238,7 @@ export const ReportsView: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setActiveSubTab((tab.id === 'metodos' ? 'metodos-pago' : tab.id) as ReportesSubTab)}
-              className={`py-2 text-xs font-bold transition-all relative cursor-pointer whitespace-nowrap ${
+              className={`py-2.5 text-sm sm:text-base font-bold transition-all relative cursor-pointer whitespace-nowrap ${
                 isActive
                   ? 'text-[#164e43]'
                   : 'text-slate-600 hover:text-slate-900'
@@ -246,7 +246,7 @@ export const ReportsView: React.FC = () => {
             >
               {tab.label}
               {isActive && (
-                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#164e43]" />
+                <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#164e43] rounded-full" />
               )}
             </button>
           );

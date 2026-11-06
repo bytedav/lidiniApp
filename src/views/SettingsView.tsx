@@ -357,7 +357,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Horizontal Subtabs Scrollbar matching image 1 */}
       <div className="space-y-1">
         <div className="overflow-x-auto no-scrollbar">
-          <div className="flex space-x-6 min-w-max pb-1">
+          <div className="flex space-x-6 sm:space-x-8 min-w-max pb-1">
             {[
               { id: 'informacion-general', label: 'Información general' },
               { id: 'cuenta', label: 'Cuenta' },
@@ -371,7 +371,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   key={tab.id}
                   onClick={() => setActiveSubTab(tab.id as ConfiguracionSubTab)}
-                  className={`text-xs font-bold transition-all relative py-2 cursor-pointer ${
+                  className={`text-sm sm:text-base font-bold transition-all relative py-2.5 cursor-pointer whitespace-nowrap ${
                     isActive
                       ? 'text-[#164e43]'
                       : 'text-slate-600 hover:text-slate-900'
@@ -379,7 +379,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 >
                   {tab.label}
                   {isActive && (
-                    <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#164e43]" />
+                    <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#164e43] rounded-full" />
                   )}
                 </button>
               );
