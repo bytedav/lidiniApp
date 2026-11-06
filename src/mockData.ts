@@ -1,31 +1,81 @@
 import { Product, StoreSettings, OrderField, Coupon, PaymentMethodsConfig, MinimumOrderConfig } from './types';
 
 export const initialOrderFields: OrderField[] = [
-  { id: 'f1', name: 'Nombre completo', isActive: true, isRequired: true, type: 'text' },
-  { id: 'f2', name: 'Forma de pago', isActive: true, isRequired: true, description: 'Esta opción podrás modificarla desde - métodos de pago -.' },
-  { id: 'f3', name: 'Método de entrega', isActive: true, isRequired: true, description: '1ra opcion para punto de encuentro' },
-  { id: 'f4', name: 'Vendedor con el que te contactaste', isActive: true, isRequired: true, type: 'radio', options: ['Nahuel', 'Romina', 'Jorge'] },
-  { id: 'f5', name: 'Dirección de envío', isActive: true, isRequired: false, type: 'text', description: 'Calle, número y departamento' },
-  { id: 'f6', name: 'Aclaraciones del pedido', isActive: true, isRequired: false, type: 'textarea' },
+  { 
+    id: 'f1', 
+    name: 'Nombre completo', 
+    isActive: true, 
+    isRequired: true, 
+    type: 'text', 
+    description: 'Permite a tus clientes escribir su nombre en el pedido',
+    clientNote: '' 
+  },
+  { 
+    id: 'f2', 
+    name: 'Forma de pago', 
+    isActive: true, 
+    isRequired: true, 
+    description: 'Esta opción podrás modificarla desde - métodos de pago -.' 
+  },
+  { 
+    id: 'f3', 
+    name: 'Método de entrega', 
+    isActive: true, 
+    isRequired: true, 
+    description: '1ra opcion para punto de encuentro',
+    shippingService: 'sin-cargo',
+    clientNote: ''
+  },
+  { 
+    id: 'f4', 
+    name: 'Vendedor con el que te contactaste', 
+    isActive: true, 
+    isRequired: true, 
+    type: 'radio', 
+    options: ['Nahuel', 'Romina', 'Jorge'],
+    clientNote: ''
+  },
+  { 
+    id: 'f5', 
+    name: 'Dirección de envío', 
+    isActive: true, 
+    isRequired: false, 
+    type: 'text', 
+    description: 'Permite a tus clientes indicar donde desean recibir el pedido',
+    clientNote: ''
+  },
+  { 
+    id: 'f6', 
+    name: 'Aclaraciones del pedido', 
+    isActive: true, 
+    isRequired: false, 
+    type: 'textarea',
+    description: 'Permite a tus clientes escribir alguna aclaración en su pedido',
+    clientNote: ''
+  },
 ];
 
 export const initialCoupons: Coupon[] = [
   { 
     id: 'c1', 
-    code: 'BIENVENIDO10', 
-    description: '10% de descuento en tu primera compra', 
+    code: 'BIENVENIDA10',
+    title: 'Descuento de bienvenida',
+    description: 'Descuento especial para nuevos clientes', 
     type: 'percentage', 
-    value: 10, 
-    minPurchase: 50, 
+    value: 50, 
+    minPurchase: 0, 
+    expirationDate: '2026-12-31',
     isActive: true 
   },
   { 
     id: 'c2', 
-    code: 'LIDINI20', 
-    description: 'S/ 20 de descuento en compras mayores a S/ 100', 
-    type: 'fixed', 
-    value: 20, 
-    minPurchase: 100, 
+    code: 'DEEDE',
+    title: 'de',
+    description: 'Descuento de temporada', 
+    type: 'percentage', 
+    value: 10, 
+    minPurchase: 0, 
+    expirationDate: '',
     isActive: true 
   },
 ];
@@ -33,12 +83,22 @@ export const initialCoupons: Coupon[] = [
 export const initialPaymentMethods: PaymentMethodsConfig = {
   mercadoPago: {
     isActive: true,
-    publicKey: 'APP_USR-72819-xxxx-xxxx',
+    publicKey: 'APP_USR-xxxx-xxxx-xxxx',
     accessToken: 'APP_USR-xxxx-xxxx-xxxx',
+    adjustment: {
+      type: 'none',
+      value: 0,
+      clientNote: '',
+    },
   },
   cash: {
     isActive: true,
-    instructions: 'Pago en efectivo al recibir el pedido. Por favor indicar con cuánto pagas para llevar cambio.',
+    instructions: 'Pago en efectivo al recibir el pedido.',
+    adjustment: {
+      type: 'none',
+      value: 0,
+      clientNote: '',
+    },
   },
   transfer: {
     isActive: true,
@@ -46,22 +106,37 @@ export const initialPaymentMethods: PaymentMethodsConfig = {
     accountHolder: 'DEMON1 TIENDA S.A.C.',
     accountNumber: '193-94827102-0-44',
     cciOrAlias: '0021930094827102044',
+    adjustment: {
+      type: 'none',
+      value: 0,
+      clientNote: '',
+    },
   },
   coordinate: {
     isActive: true,
-    instructions: 'Coordinamos el método de pago más conveniente por chat de WhatsApp.',
+    instructions: 'A coordinar.',
+    adjustment: {
+      type: 'none',
+      value: 0,
+      clientNote: '',
+    },
   },
   yapePlin: {
     isActive: true,
     phone: '+51 963 793 190',
-    holderName: 'DEMON1 / LIDINI STORE',
+    holderName: 'DEMON1 STORE',
+    adjustment: {
+      type: 'none',
+      value: 0,
+      clientNote: '',
+    },
   },
 };
 
 export const initialMinOrder: MinimumOrderConfig = {
-  general: 20,
+  general: 0,
   pickup: 0,
-  delivery: 35,
+  delivery: 0,
 };
 
 export const initialSettings: StoreSettings = {
@@ -87,12 +162,17 @@ export const initialSettings: StoreSettings = {
   groupingMode: 'fluida',
   layoutBlock: 'vertical',
   bannerUrl: '',
+  mobileBannerUrl: '',
   logoUrl: '',
   orderFields: initialOrderFields,
   paymentMethods: initialPaymentMethods,
   coupons: initialCoupons,
   minOrder: initialMinOrder,
   deliveryCost: 10,
+  links: [
+    { id: 'l1', title: 'Mi sitio web', url: 'https://pency.app/demon1' },
+    { id: 'l2', title: 'Instagram Oficial', url: 'https://instagram.com/lidiniapp' }
+  ],
 };
 
 export const colorPalette = [

@@ -9,31 +9,46 @@ import {
   IoEyeOffOutline, 
   IoChevronDownOutline, 
   IoChevronUpOutline, 
-  IoTrashOutline 
+  IoTrashOutline,
+  IoImageOutline
 } from 'react-icons/io5';
 
 interface AddProductDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   onAddProduct: (product: Product) => void;
+  existingCategories?: string[];
 }
 
 export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   isOpen,
   onClose,
   onAddProduct,
+  existingCategories = ['denu', 'Chaquetas', 'Accesorios'],
 }) => {
   const [name, setName] = useState('Chaqueta de cuero vegetal');
   const [description, setDescription] = useState('Chaqueta de cuero vegetal con apliques');
   const [price, setPrice] = useState('5000');
-  const [category, setCategory] = useState('01. Nombre de la categoría');
+  const [category, setCategory] = useState('denu');
+  const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
   const [isAvailable, setIsAvailable] = useState('Disponible:');
   const [hasStock, setHasStock] = useState(false);
   const [isFeatured, setIsFeatured] = useState(false);
   const [selectedBadges, setSelectedBadges] = useState<string[]>(['Nuevo']);
-  const [showDimensions, setShowDimensions] = useState(false);
+  const [showDimensions, setShowDimensions] = useState(true);
+
+  // Dimensions state
+  const [weight, setWeight] = useState('');
+  const [depth, setDepth] = useState('');
+  const [height, setHeight] = useState('');
+  const [width, setWidth] = useState('');
+
+  // Multi-image state matching image_8034fe05.png
+  const [images, setImages] = useState<string[]>([
+    'https://images.unsplash.com/photo-1551028719-00167b16eac5?w=500&auto=format&fit=crop&q=80',
+  ]);
   
-  // Variants state
+  // Variants state matching image_daa77b6b.png & image_5e95a60b.png
   const [variants, setVariants] = useState<ProductVariant[]>([
     {
       id: 'v-1',
@@ -41,8 +56,22 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       isRequired: false,
       selectionType: 'una',
       options: [
-        { id: 'opt-1', name: 'Queso cheddar', price: 0, hasStock: false, visible: true },
-        { id: 'opt-2', name: 'Bacon crujiente', price: 5, hasStock: false, visible: true },
+        { 
+          id: 'opt-1', 
+          name: 'Queso cheddar', 
+          price: 0, 
+          hasStock: true, 
+          stockQuantity: 0, 
+          visible: true 
+        },
+        { 
+          id: 'opt-2', 
+          name: 'Bacon crujiente', 
+          price: 5, 
+          hasStock: false, 
+          stockQuantity: 0, 
+          visible: true 
+        },
       ],
     },
   ]);
@@ -59,6 +88,15 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     }
   };
 
+  const handleAddImage = () => {
+    const defaultPlaceholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500&auto=format&fit=crop&q=80';
+    setImages([...images, defaultPlaceholder]);
+  };
+
+  const handleRemoveImage = (index: number) => {
+    setImages(images.filter((_, i) => i !== index));
+  };
+
   const handleAddOption = (variantIndex: number) => {
     const updated = [...variants];
     updated[variantIndex].options.push({
@@ -66,6 +104,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       name: 'Nueva opción',
       price: 0,
       hasStock: false,
+      stockQuantity: 0,
       visible: true,
     });
     setVariants(updated);
@@ -86,8 +125,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         isRequired: true,
         selectionType: 'una',
         options: [
-          { id: `opt-${Date.now()}-1`, name: 'M', price: 0, hasStock: false, visible: true },
-          { id: `opt-${Date.now()}-2`, name: 'L', price: 0, hasStock: false, visible: true },
+          { id: `opt-${Date.now()}-1`, name: 'M', price: 0, hasStock: false, stockQuantity: 0, visible: true },
+          { id: `opt-${Date.now()}-2`, name: 'L', price: 0, hasStock: false, stockQuantity: 0, visible: true },
         ],
       },
     ]);
@@ -99,13 +138,19 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       id: `prod-${Date.now()}`,
       name: name || 'Nuevo Producto',
       price: parseFloat(price) || 0,
-      category: category.replace(/^\d+\.\s*/, '') || 'General',
+      category: category.trim() || 'General',
       description,
-      isAvailable: true,
+      imageUrl: images[0] || '',
+      images,
+      isAvailable: isAvailable === 'Disponible:',
       hasStock,
       isFeatured,
       badges: selectedBadges,
       variants,
+      weight,
+      depth,
+      height,
+      width,
     };
     onAddProduct(newProduct);
     onClose();
@@ -115,7 +160,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     <div className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in">
       <div className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col justify-between overflow-y-auto">
         {/* Header */}
-        <div className="p-6 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-20">
+        <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-20">
           <h2 className="text-xl font-bold text-slate-900">
             Agregar producto
           </h2>
@@ -123,24 +168,47 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             onClick={onClose}
             className="text-slate-400 hover:text-slate-700 cursor-pointer p-1"
           >
-            <IoCloseOutline className="w-5 h-5" />
+            <IoCloseOutline className="w-6 h-6" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-6 flex-1 text-xs">
-          {/* Image */}
+        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-6 flex-1 text-xs">
+          
+          {/* 1. Imagenes con soporte multi-imagen matching image_8034fe05.png */}
           <div>
-            <label className="block font-bold text-slate-800 mb-1.5">Imagen</label>
-            <div className="w-20 h-20 bg-[#edf2f7] border border-dashed border-slate-300 rounded-lg flex flex-col items-center justify-center text-slate-500 hover:bg-slate-200 cursor-pointer transition-colors">
-              <IoAddOutline className="w-5 h-5 text-slate-400" />
+            <label className="block font-bold text-slate-800 mb-2">Imagen</label>
+            <div className="flex items-center gap-3 flex-wrap">
+              {images.map((imgUrl, idx) => (
+                <div key={idx} className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-200 group bg-slate-100">
+                  <img src={imgUrl} alt={`Product ${idx + 1}`} className="w-full h-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveImage(idx)}
+                    className="absolute inset-0 bg-black/50 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                    title="Eliminar imagen"
+                  >
+                    <IoTrashOutline className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+
+              {/* Botón '+' para agregar más imágenes */}
+              <button
+                type="button"
+                onClick={handleAddImage}
+                className="w-16 h-16 sm:w-20 sm:h-20 bg-[#edf2f7] border-2 border-dashed border-slate-300 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-200 hover:border-slate-400 cursor-pointer transition-colors"
+                title="Subir otra imagen"
+              >
+                <IoAddOutline className="w-6 h-6 text-slate-400" />
+              </button>
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">
+            <p className="mt-2 text-[11px] text-slate-500">
               Tamaño recomendado 600x600
             </p>
           </div>
 
-          {/* Nombre */}
+          {/* 2. Nombre */}
           <div>
             <label className="block font-bold text-slate-800 mb-1.5">
               Nombre <span className="text-emerald-600 font-bold">*</span>
@@ -150,12 +218,12 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Chaqueta de cuero vegetal"
-              className="w-full px-3 py-2 bg-white rounded-md border border-emerald-600/70 focus:border-emerald-600 text-sm text-slate-900 outline-none"
+              className="w-full px-3 py-2 bg-white rounded-md border border-emerald-600/70 focus:border-emerald-600 text-sm text-slate-900 outline-none shadow-2xs"
               required
             />
           </div>
 
-          {/* Descripción */}
+          {/* 3. Descripción */}
           <div>
             <label className="block font-bold text-slate-800 mb-1.5">Descripción</label>
             <textarea
@@ -164,12 +232,12 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               placeholder="Chaqueta de cuero vegetal con apliques"
               rows={3}
               maxLength={1400}
-              className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs text-slate-900 outline-none"
+              className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs text-slate-900 outline-none resize-y"
             />
             <p className="mt-1 text-[11px] text-slate-500">Máximo 1400 caracteres</p>
           </div>
 
-          {/* Tipo & Stock */}
+          {/* 4. Tipo & Stock */}
           <div className="space-y-3">
             <div>
               <label className="flex items-center gap-1 font-bold text-slate-800 mb-1.5">
@@ -200,7 +268,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             </div>
           </div>
 
-          {/* Precio */}
+          {/* 5. Precio */}
           <div>
             <label className="block font-bold text-slate-800 mb-1.5">
               Precio <span className="text-emerald-600 font-bold">*</span>
@@ -219,45 +287,167 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             <p className="mt-1 text-[11px] text-slate-500">Precio base</p>
           </div>
 
-          {/* Accordion: Peso y dimensiones */}
-          <div className="border-t border-b border-slate-200 py-3">
+          {/* 6. Peso y dimensiones matching image_f3a427ea.png */}
+          <div className="border border-slate-200 rounded-xl p-4 bg-[#fbfdfc] space-y-3.5">
             <button
               type="button"
               onClick={() => setShowDimensions(!showDimensions)}
               className="w-full flex items-center justify-between font-bold text-slate-800 hover:text-slate-900 cursor-pointer"
             >
-              <span className="flex items-center gap-1">
+              <span className="flex items-center gap-1.5 text-sm">
                 Peso y dimensiones <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
               </span>
-              {showDimensions ? <IoChevronUpOutline className="w-4 h-4" /> : <IoChevronDownOutline className="w-4 h-4" />}
+              <span className="p-1 rounded-md border border-slate-200 bg-white">
+                {showDimensions ? <IoChevronUpOutline className="w-3.5 h-3.5 text-slate-600" /> : <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-600" />}
+              </span>
             </button>
+
             {showDimensions && (
-              <div className="grid grid-cols-2 gap-3 mt-3 pt-2">
-                <div>
-                  <span className="block text-[11px] text-slate-500 mb-1">Peso (kg)</span>
-                  <input type="text" placeholder="0.5" className="w-full px-2 py-1.5 bg-[#edf2f7] rounded text-xs" />
+              <div className="space-y-4 pt-1 animate-fade-in">
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Las dimensiones y el peso son campos obligatorios para activar la opción de envío a través de terceros. Permiten calcular el costo y la disponibilidad de las empresas para hacer el envío. Asegúrate de brindar la información correcta.
+                </p>
+
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                  {/* Left: Peso */}
+                  <div className="md:col-span-7 space-y-1">
+                    <label className="block font-bold text-slate-700">Peso</label>
+                    <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
+                      <input
+                        type="text"
+                        value={weight}
+                        onChange={(e) => setWeight(e.target.value)}
+                        placeholder="0,500"
+                        className="flex-1 px-3 py-2 bg-transparent text-xs text-slate-900 outline-none"
+                      />
+                      <span className="bg-[#1e5144] text-white px-3 py-2 font-bold text-xs flex items-center justify-center shrink-0">
+                        Kg.
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-400 block pt-0.5">Ej: 0,500 Kg</span>
+                  </div>
+
+                  {/* Right: 3D Box Cube Diagram */}
+                  <div className="md:col-span-5 flex justify-center py-1">
+                    <svg className="w-28 h-20 text-[#1e5144]" viewBox="0 0 120 90" fill="none" stroke="currentColor">
+                      {/* Isometric Cube */}
+                      <path d="M60 10 L100 30 L60 50 L20 30 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.05)" />
+                      <path d="M20 30 L60 50 L60 85 L20 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.1)" />
+                      <path d="M100 30 L60 50 L60 85 L100 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.15)" />
+                      {/* Guides & Labels */}
+                      <line x1="12" y1="35" x2="12" y2="60" stroke="#64748b" strokeDasharray="2 2" strokeWidth="1" />
+                      <text x="5" y="48" fontSize="8" fill="#64748b" fontFamily="sans-serif">Alto</text>
+                      <line x1="22" y1="72" x2="52" y2="88" stroke="#64748b" strokeDasharray="2 2" strokeWidth="1" />
+                      <text x="18" y="86" fontSize="8" fill="#64748b" fontFamily="sans-serif">Ancho</text>
+                      <line x1="68" y1="88" x2="98" y2="72" stroke="#64748b" strokeDasharray="2 2" strokeWidth="1" />
+                      <text x="75" y="86" fontSize="8" fill="#64748b" fontFamily="sans-serif">Profundidad</text>
+                    </svg>
+                  </div>
                 </div>
-                <div>
-                  <span className="block text-[11px] text-slate-500 mb-1">Dimensiones (cm)</span>
-                  <input type="text" placeholder="20 x 15 x 5" className="w-full px-2 py-1.5 bg-[#edf2f7] rounded text-xs" />
+
+                {/* Profundidad, Altura, Ancho */}
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="block font-bold text-slate-700">Profundidad</label>
+                    <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
+                      <input
+                        type="text"
+                        value={depth}
+                        onChange={(e) => setDepth(e.target.value)}
+                        placeholder="10"
+                        className="w-full px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
+                      />
+                      <span className="bg-[#1e5144] text-white px-2 py-2 font-bold text-[11px] flex items-center justify-center shrink-0">
+                        Cm.
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-400 block pt-0.5">Ej: 10 cm</span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block font-bold text-slate-700">Altura</label>
+                    <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
+                      <input
+                        type="text"
+                        value={height}
+                        onChange={(e) => setHeight(e.target.value)}
+                        placeholder="30"
+                        className="w-full px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
+                      />
+                      <span className="bg-[#1e5144] text-white px-2 py-2 font-bold text-[11px] flex items-center justify-center shrink-0">
+                        Cm.
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-400 block pt-0.5">Ej: 30 cm</span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block font-bold text-slate-700">Ancho</label>
+                    <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
+                      <input
+                        type="text"
+                        value={width}
+                        onChange={(e) => setWidth(e.target.value)}
+                        placeholder="20"
+                        className="w-full px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
+                      />
+                      <span className="bg-[#1e5144] text-white px-2 py-2 font-bold text-[11px] flex items-center justify-center shrink-0">
+                        Cm.
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-400 block pt-0.5">Ej: 20 cm</span>
+                  </div>
                 </div>
               </div>
             )}
           </div>
 
-          {/* Categoría */}
-          <div>
+          {/* 7. Categoría con Input + 'Elegir' Dropdown matching image_8d307bde.png */}
+          <div className="relative">
             <label className="block font-bold text-slate-800 mb-1.5">
               Categoría <span className="text-emerald-600 font-bold">*</span>
             </label>
-            <input
-              type="text"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder="01. Nombre de la categoría"
-              className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs text-slate-900 outline-none"
-              required
-            />
+            <div className="flex rounded-lg border border-emerald-600/70 overflow-hidden bg-white shadow-2xs">
+              <input
+                type="text"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                placeholder="01. Nombre de la categoría"
+                className="flex-1 px-3 py-2 text-xs text-slate-900 outline-none bg-transparent"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
+                className="bg-[#edf2f7] hover:bg-slate-200 text-slate-700 px-3 py-2 font-semibold text-xs border-l border-slate-200 flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>Elegir</span>
+                <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+            </div>
+
+            {/* Dropdown list of existing categories */}
+            {isCategoryDropdownOpen && (
+              <div className="absolute top-full mt-1 right-0 w-48 bg-white border border-slate-200 rounded-lg shadow-xl z-30 py-1 max-h-48 overflow-y-auto animate-scale-in">
+                <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
+                  Categorías existentes
+                </div>
+                {existingCategories.map((catItem) => (
+                  <button
+                    key={catItem}
+                    type="button"
+                    onClick={() => {
+                      setCategory(catItem);
+                      setIsCategoryDropdownOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 font-medium cursor-pointer"
+                  >
+                    {catItem}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <p className="mt-1 text-[11px] text-slate-500">
               Numera tus categorías para ordenarlas como quieras
             </p>
@@ -276,7 +466,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             </div>
           </div>
 
-          {/* Insignias */}
+          {/* 8. Insignias */}
           <div>
             <label className="block font-bold text-slate-800 mb-1.5">Insignias</label>
             <div className="flex flex-wrap gap-1.5">
@@ -304,16 +494,16 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             </p>
           </div>
 
-          {/* Variantes */}
+          {/* 9. Variantes con Stock disponible matching image_daa77b6b.png & image_5e95a60b.png */}
           <div className="space-y-4 pt-2">
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1 font-bold text-slate-800">
+              <span className="flex items-center gap-1 font-bold text-slate-800 text-sm">
                 Variantes <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
               </span>
             </div>
 
             {variants.map((v, vIdx) => (
-              <div key={v.id} className="border border-slate-200 rounded-lg p-4 bg-[#f8fafc] space-y-3">
+              <div key={v.id} className="border border-slate-200 rounded-xl p-4 bg-[#f8fafc] space-y-3">
                 <div className="flex items-center justify-between">
                   <input
                     type="text"
@@ -365,7 +555,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   Al activarlo, el usuario deberá indicar su elección para continuar.
                 </p>
 
-                {/* Cuantas opciones */}
+                {/* Cuántas opciones podrá elegir */}
                 <div className="pt-2">
                   <span className="block font-bold text-slate-800 mb-2">
                     ¿Cuántas opciones podrá elegir? <span className="text-emerald-600 font-bold">*</span>
@@ -392,23 +582,24 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   </div>
                 </div>
 
-                {/* Opciones list */}
-                <div className="space-y-2 pt-2">
+                {/* Opciones list con 'Incluir stock disponible' matching image_daa77b6b.png */}
+                <div className="space-y-3 pt-2">
                   <span className="block font-bold text-slate-800">Opciones</span>
                   {v.options.map((opt, oIdx) => (
-                    <div key={opt.id} className="bg-white p-2.5 rounded border border-slate-200 space-y-2">
+                    <div key={opt.id} className="bg-white p-3 rounded-lg border border-slate-200 space-y-2.5">
                       <div className="flex items-center gap-2">
                         <input
                           type="text"
                           value={opt.name}
+                          placeholder="Nombre de la opción"
                           onChange={(e) => {
                             const updated = [...variants];
                             updated[vIdx].options[oIdx].name = e.target.value;
                             setVariants(updated);
                           }}
-                          className="flex-1 px-2 py-1 text-xs bg-[#edf2f7] rounded border border-transparent focus:bg-white focus:border-slate-300 outline-none"
+                          className="flex-1 px-2.5 py-1.5 text-xs bg-[#edf2f7] rounded border border-transparent focus:bg-white focus:border-slate-300 outline-none"
                         />
-                        <div className="flex items-center bg-[#edf2f7] rounded px-2 py-1">
+                        <div className="flex items-center bg-[#edf2f7] rounded px-2.5 py-1.5">
                           <span className="text-slate-400 mr-1">$</span>
                           <input
                             type="number"
@@ -418,7 +609,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                               updated[vIdx].options[oIdx].price = parseFloat(e.target.value) || 0;
                               setVariants(updated);
                             }}
-                            className="w-12 bg-transparent text-xs text-slate-800 outline-none"
+                            className="w-14 bg-transparent text-xs text-slate-800 outline-none"
                           />
                         </div>
                         <button
@@ -428,34 +619,58 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                             updated[vIdx].options[oIdx].visible = !opt.visible;
                             setVariants(updated);
                           }}
-                          className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                          className="text-slate-400 hover:text-slate-700 cursor-pointer p-1"
+                          title="Visibilidad"
                         >
-                          {opt.visible ? <IoEyeOutline className="w-4 h-4" /> : <IoEyeOffOutline className="w-4 h-4" />}
+                          {opt.visible ? <IoEyeOutline className="w-4 h-4 text-emerald-700" /> : <IoEyeOffOutline className="w-4 h-4 text-slate-400" />}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleRemoveOption(vIdx, oIdx)}
-                          className="text-slate-400 hover:text-red-500 cursor-pointer"
+                          className="text-slate-400 hover:text-red-500 cursor-pointer p-1"
+                          title="Eliminar opción"
                         >
                           <IoCloseOutline className="w-4 h-4" />
                         </button>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <label className="relative inline-flex items-center cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={opt.hasStock}
-                            onChange={(e) => {
-                              const updated = [...variants];
-                              updated[vIdx].options[oIdx].hasStock = e.target.checked;
-                              setVariants(updated);
-                            }}
-                            className="sr-only peer"
-                          />
-                          <div className="w-7 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-                        </label>
-                        <span className="text-[11px] text-slate-500">Incluir stock disponible</span>
+                      {/* Stock disponible Toggle + Input matching image_daa77b6b.png */}
+                      <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                        <div className="flex items-center gap-2">
+                          <label className="relative inline-flex items-center cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={opt.hasStock}
+                              onChange={(e) => {
+                                const updated = [...variants];
+                                updated[vIdx].options[oIdx].hasStock = e.target.checked;
+                                setVariants(updated);
+                              }}
+                              className="sr-only peer"
+                            />
+                            <div className="w-8 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
+                          </label>
+                          <span className="text-[11px] text-slate-700 font-medium">Incluir stock disponible</span>
+                        </div>
+
+                        {opt.hasStock && (
+                          <div className="space-y-1 animate-fade-in pl-1">
+                            <input
+                              type="number"
+                              value={opt.stockQuantity ?? 0}
+                              onChange={(e) => {
+                                const updated = [...variants];
+                                updated[vIdx].options[oIdx].stockQuantity = parseInt(e.target.value) || 0;
+                                setVariants(updated);
+                              }}
+                              className="w-24 px-2.5 py-1 bg-[#edf2f7] rounded border border-slate-200 text-xs font-semibold text-slate-800 outline-none"
+                              min="0"
+                            />
+                            <p className="text-[10px] text-slate-500 leading-tight">
+                              Se descontará luego de cada pedido. Si no lo completás vamos a considerar que el stock es ilimitado.
+                            </p>
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -469,7 +684,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     onClick={() => handleAddOption(vIdx)}
                     className="flex items-center gap-1 text-xs font-bold text-[#1b4d3e] hover:underline cursor-pointer pt-1"
                   >
-                    <IoAddOutline className="w-3.5 h-3.5" />
+                    <IoAddOutline className="w-4 h-4 stroke-[3]" />
                     <span>Agregar opción</span>
                   </button>
                 </div>
@@ -481,13 +696,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               onClick={handleAddVariant}
               className="w-full py-2.5 border-2 border-[#1b4d3e] text-[#1b4d3e] font-bold rounded-lg hover:bg-emerald-50 transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
-              <IoAddOutline className="w-4 h-4" />
+              <IoAddOutline className="w-4 h-4 stroke-[3]" />
               <span>Agregar variante</span>
             </button>
           </div>
 
           {/* Submit button inside drawer */}
-          <div className="pt-4 sticky bottom-0 bg-white pb-2">
+          <div className="pt-4 sticky bottom-0 bg-white pb-2 border-t border-slate-100">
             <button
               type="submit"
               className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md transition-colors shadow-sm cursor-pointer"

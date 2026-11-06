@@ -41,6 +41,7 @@ export interface ProductVariantOption {
   name: string;
   price: number;
   hasStock: boolean;
+  stockQuantity?: number;
   visible: boolean;
 }
 
@@ -59,11 +60,23 @@ export interface Product {
   category: string;
   description?: string;
   imageUrl?: string;
+  images?: string[];
   isAvailable: boolean;
   hasStock: boolean;
+  stockQuantity?: number;
+  previousPrice?: number;
   isFeatured: boolean;
   badges: string[];
   variants: ProductVariant[];
+  weight?: string;
+  depth?: string;
+  height?: string;
+  width?: string;
+}
+
+export interface OrderFieldOption {
+  label: string;
+  note?: string;
 }
 
 export interface OrderField {
@@ -72,18 +85,30 @@ export interface OrderField {
   isActive: boolean;
   isRequired: boolean;
   description?: string;
-  type?: 'text' | 'radio' | 'textarea';
+  clientNote?: string;
+  type?: 'text' | 'textarea' | 'radio' | 'note';
   options?: string[];
+  optionsWithNotes?: OrderFieldOption[];
+  shippingService?: 'sin-cargo' | 'coordinar' | 'costo-fijo';
+  fixedShippingCost?: number;
 }
 
 export interface Coupon {
   id: string;
   code: string;
+  title?: string;
   description?: string;
   type: 'percentage' | 'fixed';
   value: number;
   minPurchase?: number;
+  expirationDate?: string;
   isActive: boolean;
+}
+
+export interface PaymentMethodAdjustment {
+  type: 'none' | 'discount_pct' | 'surcharge_pct' | 'discount_fixed' | 'surcharge_fixed';
+  value?: number;
+  clientNote?: string;
 }
 
 export interface PaymentMethodsConfig {
@@ -91,26 +116,31 @@ export interface PaymentMethodsConfig {
     isActive: boolean;
     publicKey: string;
     accessToken: string;
+    adjustment?: PaymentMethodAdjustment;
   };
   cash: {
     isActive: boolean;
-    instructions: string;
+    instructions?: string;
+    adjustment?: PaymentMethodAdjustment;
   };
   transfer: {
     isActive: boolean;
-    bankName: string;
-    accountHolder: string;
-    accountNumber: string;
-    cciOrAlias: string;
+    bankName?: string;
+    accountHolder?: string;
+    accountNumber?: string;
+    cciOrAlias?: string;
+    adjustment?: PaymentMethodAdjustment;
   };
   coordinate: {
     isActive: boolean;
-    instructions: string;
+    instructions?: string;
+    adjustment?: PaymentMethodAdjustment;
   };
-  yapePlin: {
+  yapePlin?: {
     isActive: boolean;
-    phone: string;
-    holderName: string;
+    phone?: string;
+    holderName?: string;
+    adjustment?: PaymentMethodAdjustment;
   };
 }
 
@@ -118,6 +148,12 @@ export interface MinimumOrderConfig {
   general: number;
   pickup: number;
   delivery: number;
+}
+
+export interface CustomLink {
+  id: string;
+  title: string;
+  url: string;
 }
 
 export interface StoreSettings {
@@ -144,9 +180,11 @@ export interface StoreSettings {
   layoutBlock: 'vertical' | 'horizontal';
   logoUrl?: string;
   bannerUrl?: string;
+  mobileBannerUrl?: string;
   orderFields: OrderField[];
   paymentMethods: PaymentMethodsConfig;
   coupons: Coupon[];
   minOrder: MinimumOrderConfig;
   deliveryCost?: number;
+  links?: CustomLink[];
 }
