@@ -579,16 +579,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
                             <div className="flex items-center gap-1.5 text-slate-400">
                               <button 
-                                onClick={() => {
-                                  setEditingProduct(prod);
-                                  setIsDrawerOpen(true);
-                                }}
-                                className="hover:text-slate-700 p-1 cursor-pointer"
-                                title="Editar producto"
-                              >
-                                <IoPencilOutline className="w-4 h-4 text-slate-500" />
-                              </button>
-                              <button 
                                 onClick={() => handleCopyLink(prod.id)}
                                 className="hover:text-slate-700 p-1 cursor-pointer"
                                 title="Copiar link del producto"

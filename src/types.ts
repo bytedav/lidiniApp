@@ -3,8 +3,7 @@ export type MainTab =
   | 'productos' 
   | 'reportes' 
   | 'configuracion' 
-  | 'promocionar' 
-  | 'invita-y-gana';
+  | 'promocionar';
 
 export type AppScreen = 
   | 'dashboard' 

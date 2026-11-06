@@ -20,13 +20,20 @@ import {
   IoChatbubbleOutline,
   IoSparklesOutline,
   IoArrowForwardOutline,
+  IoArrowBackOutline,
   IoOpenOutline,
   IoEllipsisHorizontal,
   IoTrashOutline,
   IoEyeOutline,
   IoChevronDownOutline,
   IoPrintOutline,
-  IoDocumentTextOutline
+  IoDocumentTextOutline,
+  IoCardOutline,
+  IoQrCodeOutline,
+  IoShieldCheckmarkOutline,
+  IoLockClosedOutline,
+  IoHappyOutline,
+  IoCheckmarkCircle
 } from 'react-icons/io5';
 
 export type OrderStatus = 
@@ -109,6 +116,174 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [showNewsModal, setShowNewsModal] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
+
+  // Subscription Plan & Payment State
+  const [currentPlan, setCurrentPlan] = useState<'PRUEBA GRATUITA' | 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM'>('PRUEBA GRATUITA');
+  const [planMaxProducts, setPlanMaxProducts] = useState('Sin límite.');
+  const [planExpiryDate, setPlanExpiryDate] = useState('12/11/2026');
+  const [planIsActive, setPlanIsActive] = useState(false);
+  const [showPlanModal, setShowPlanModal] = useState(false);
+  const [planBillingCycle, setPlanBillingCycle] = useState<'mensual' | 'trimestral' | 'anual'>('mensual');
+
+  // Checkout & Payment State
+  const [checkoutPlan, setCheckoutPlan] = useState<{
+    id: 'inicial' | 'comercial' | 'premium';
+    name: 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM';
+    monthlyRate: number;
+    totalPrice: number;
+    originalPrice: number;
+    discountPercent: number;
+    billingCycle: 'mensual' | 'trimestral' | 'anual';
+    maxProducts: string;
+    badgeBg: string;
+    badgeText: string;
+  } | null>(null);
+
+  const [paymentMethod, setPaymentMethod] = useState<'card' | 'yape' | 'mercadopago' | 'paypal'>('card');
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardHolder, setCardHolder] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvv, setCardCvv] = useState('');
+  const [saveCard, setSaveCard] = useState(true);
+  const [operationCode, setOperationCode] = useState('');
+  const [payerEmail, setPayerEmail] = useState('');
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [paymentTxnId, setPaymentTxnId] = useState('');
+
+  const handleStartCheckout = (planId: 'inicial' | 'comercial' | 'premium') => {
+    let monthlyRate = 5.00;
+    let totalPrice = 5.00;
+    let originalPrice = 5.00;
+    let discountPercent = 0;
+    let name: 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM' = 'PLAN INICIAL';
+    let maxProducts = 'Hasta 50 productos.';
+    let badgeBg = 'bg-[#86efac]';
+    let badgeText = 'text-slate-800';
+
+    if (planId === 'inicial') {
+      name = 'PLAN INICIAL';
+      badgeBg = 'bg-[#86efac]';
+      badgeText = 'text-slate-800';
+      maxProducts = 'Hasta 50 productos.';
+      if (planBillingCycle === 'mensual') {
+        monthlyRate = 5.00;
+        totalPrice = 5.00;
+        originalPrice = 5.00;
+        discountPercent = 0;
+      } else if (planBillingCycle === 'trimestral') {
+        monthlyRate = 4.25;
+        totalPrice = 12.75;
+        originalPrice = 15.00;
+        discountPercent = 15;
+      } else {
+        monthlyRate = 3.75;
+        totalPrice = 45.00;
+        originalPrice = 60.00;
+        discountPercent = 25;
+      }
+    } else if (planId === 'comercial') {
+      name = 'PLAN COMERCIAL';
+      badgeBg = 'bg-[#ff7b72]';
+      badgeText = 'text-white';
+      maxProducts = 'Hasta 100 productos.';
+      if (planBillingCycle === 'mensual') {
+        monthlyRate = 8.00;
+        totalPrice = 8.00;
+        originalPrice = 8.00;
+        discountPercent = 0;
+      } else if (planBillingCycle === 'trimestral') {
+        monthlyRate = 6.80;
+        totalPrice = 20.40;
+        originalPrice = 24.00;
+        discountPercent = 15;
+      } else {
+        monthlyRate = 6.00;
+        totalPrice = 72.00;
+        originalPrice = 96.00;
+        discountPercent = 25;
+      }
+    } else {
+      name = 'PLAN PREMIUM';
+      badgeBg = 'bg-[#a855f7]';
+      badgeText = 'text-white';
+      maxProducts = 'Sin límite.';
+      if (planBillingCycle === 'mensual') {
+        monthlyRate = 16.00;
+        totalPrice = 16.00;
+        originalPrice = 16.00;
+        discountPercent = 0;
+      } else if (planBillingCycle === 'trimestral') {
+        monthlyRate = 13.60;
+        totalPrice = 40.80;
+        originalPrice = 48.00;
+        discountPercent = 15;
+      } else {
+        monthlyRate = 12.00;
+        totalPrice = 144.00;
+        originalPrice = 192.00;
+        discountPercent = 25;
+      }
+    }
+
+    setCheckoutPlan({
+      id: planId,
+      name,
+      monthlyRate,
+      totalPrice,
+      originalPrice,
+      discountPercent,
+      billingCycle: planBillingCycle,
+      maxProducts,
+      badgeBg,
+      badgeText
+    });
+    setPaymentSuccess(false);
+  };
+
+  const handleCardNumberChange = (val: string) => {
+    const raw = val.replace(/\D/g, '').slice(0, 16);
+    const parts = raw.match(/.{1,4}/g);
+    setCardNumber(parts ? parts.join(' ') : raw);
+  };
+
+  const handleExpiryChange = (val: string) => {
+    const raw = val.replace(/\D/g, '').slice(0, 4);
+    if (raw.length >= 3) {
+      setCardExpiry(`${raw.slice(0, 2)}/${raw.slice(2)}`);
+    } else {
+      setCardExpiry(raw);
+    }
+  };
+
+  const handleConfirmPayment = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!checkoutPlan) return;
+    setIsProcessingPayment(true);
+    setTimeout(() => {
+      setIsProcessingPayment(false);
+      setPaymentSuccess(true);
+      const randomCode = 'LID-' + Math.floor(10000000 + Math.random() * 90000000);
+      setPaymentTxnId(randomCode);
+    }, 1100);
+  };
+
+  const handleFinishUpgrade = () => {
+    if (checkoutPlan) {
+      setCurrentPlan(checkoutPlan.name);
+      setPlanMaxProducts(checkoutPlan.maxProducts);
+      setPlanIsActive(true);
+      const d = new Date();
+      if (checkoutPlan.billingCycle === 'mensual') d.setMonth(d.getMonth() + 1);
+      else if (checkoutPlan.billingCycle === 'trimestral') d.setMonth(d.getMonth() + 3);
+      else d.setFullYear(d.getFullYear() + 1);
+      const formattedDate = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+      setPlanExpiryDate(formattedDate);
+    }
+    setShowPlanModal(false);
+    setCheckoutPlan(null);
+    setPaymentSuccess(false);
+  };
 
   // Orders State matching screenshots image_d7e9919f.png and image_60ea9dd1.png
   const [orders, setOrders] = useState<Order[]>([
@@ -339,13 +514,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
       desc: 'En la sección de Reportes, podes encontrar distintas estadisticas y métricas sobre tu tienda, relacionado a visitas, recaudaciones y ordenes, todo en un mismo lugar.',
     },
     {
-      badge: 'NUEVO',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
-      date: '16 jun 2026',
-      title: '¡Referí a tus amigos y ganá!',
-      desc: 'Empezá a recomendar a tus amigos y ganá meses gratis en tu plan. Lee las condiciones para el correcto uso de esta funcionalidad en la pantalla "Invitá y ganá".',
-    },
-    {
       badge: 'MEJORA',
       badgeColor: 'bg-sky-100 text-sky-800',
       date: '14 may 2026',
@@ -363,28 +531,623 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-      {/* Welcome Modal matching screenshot 6 */}
-      {showWelcomeModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 relative border border-slate-100 animate-scale-in">
+      {/* Plan Upgrade & Payment Modal (Matching image_36d4a79d.png and full payment checkout flow) */}
+      {showPlanModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-slate-200 animate-scale-in relative my-6">
+            
+            {/* Top Close Button */}
             <button
-              onClick={() => setShowWelcomeModal(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer"
+              onClick={() => {
+                setShowPlanModal(false);
+                setCheckoutPlan(null);
+                setPaymentSuccess(false);
+              }}
+              className="absolute top-3 right-3 z-30 p-1.5 rounded-full bg-black/20 hover:bg-black/35 text-white transition-colors cursor-pointer"
+              title="Cerrar"
             >
               <IoCloseOutline className="w-5 h-5" />
             </button>
-            <h3 className="text-xl font-bold text-slate-900 mb-4">
-              ¡Di hola a tu nueva tienda!
-            </h3>
-            <p className="text-sm text-slate-600 mb-6 leading-relaxed">
-              Para darte la bienvenida a Lidini, ¡disfruta <strong className="font-semibold text-slate-800">15 días de nuestro Plan Premium totalmente gratis</strong>! Al finalizar tu prueba, elige el mejor plan para ti.
-            </p>
-            <button
-              onClick={() => setShowWelcomeModal(false)}
-              className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md transition-colors cursor-pointer"
-            >
-              Siguiente
-            </button>
+
+            {!checkoutPlan ? (
+              /* VIEW 1: PLAN SELECTION & PRICING (Exact match to image_36d4a79d.png) */
+              <div>
+                {/* Header Banner */}
+                <div className="bg-[#1a4d3a] relative overflow-hidden px-6 py-6 md:px-10 md:py-7 text-white">
+                  {/* Subtle Grid overlay */}
+                  <div 
+                    className="absolute inset-0 opacity-10 pointer-events-none" 
+                    style={{ backgroundImage: 'radial-gradient(#ffffff 1px, transparent 1px)', backgroundSize: '16px 16px' }}
+                  />
+
+                  {/* Playful ribbon loop & decorative shapes on right */}
+                  <div className="absolute right-0 top-0 bottom-0 w-56 md:w-80 pointer-events-none overflow-hidden">
+                    <svg viewBox="0 0 300 150" className="w-full h-full object-cover">
+                      {/* Ribbon loop */}
+                      <path
+                        d="M 120 140 C 160 40, 260 20, 270 70 C 280 120, 180 140, 160 80 C 140 20, 240 0, 290 40"
+                        fill="none"
+                        stroke="#4ade80"
+                        strokeWidth="16"
+                        strokeLinecap="round"
+                        className="opacity-90"
+                      />
+                      {/* Inner loop highlight */}
+                      <path
+                        d="M 120 140 C 160 40, 260 20, 270 70 C 280 120, 180 140, 160 80"
+                        fill="none"
+                        stroke="#22c55e"
+                        strokeWidth="8"
+                        strokeLinecap="round"
+                        className="opacity-70"
+                      />
+                      {/* Yellow folded triangle accent in bottom right */}
+                      <polygon points="250,150 300,100 300,150" fill="#facc15" opacity="0.9" />
+                      <polygon points="270,150 300,120 300,150" fill="#eab308" opacity="0.6" />
+                    </svg>
+                  </div>
+
+                  <div className="relative z-10 flex items-center gap-4 md:gap-6">
+                    {/* Smiley Green Badge */}
+                    <div className="relative flex-shrink-0">
+                      <div className="w-14 h-14 md:w-16 md:h-16 rounded-full bg-[#153e2f] border-2 border-[#2b6851] flex items-center justify-center relative shadow-inner">
+                        {/* Circular repeating text */}
+                        <svg className="absolute inset-0 w-full h-full animate-spin-slow opacity-80" viewBox="0 0 100 100">
+                          <defs>
+                            <path id="circlePath" d="M 50, 50 m -35, 0 a 35,35 0 1,1 70,0 a 35,35 0 1,1 -70,0" fill="none" />
+                          </defs>
+                          <text fontSize="9.5" fontWeight="bold" fill="#86efac" letterSpacing="2.5">
+                            <textPath href="#circlePath">
+                              LIDINI • LIDINI • LIDINI •
+                            </textPath>
+                          </text>
+                        </svg>
+                        <IoHappyOutline className="w-7 h-7 text-white relative z-10" />
+                      </div>
+
+                      {/* Sparkle badge overlapping */}
+                      <div className="absolute -bottom-2 -right-3 w-10 h-10 rounded-full bg-[#d9f99d] text-[#1a4d3a] flex items-center justify-center shadow-lg border-2 border-[#1a4d3a]">
+                        <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
+                          <path d="M12 0 L14.5 9.5 L24 12 L14.5 14.5 L12 24 L9.5 14.5 L0 12 L9.5 9.5 Z" />
+                        </svg>
+                      </div>
+                    </div>
+
+                    {/* Curved arrow pointing to title */}
+                    <div className="hidden sm:block flex-shrink-0 ml-2">
+                      <svg width="48" height="36" viewBox="0 0 48 36" fill="none">
+                        <path d="M 4 28 C 16 28, 32 20, 42 6" stroke="#4ade80" strokeWidth="2.5" strokeLinecap="round" />
+                        <path d="M 32 4 L 43 5 L 41 16" stroke="#4ade80" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </div>
+
+                    {/* Headline */}
+                    <div className="relative">
+                      <h2 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight text-white leading-tight">
+                        ¡Mejorá tu plan y vendé más!
+                      </h2>
+                      {/* Curved green underline accent */}
+                      <svg className="w-48 sm:w-64 h-3 text-[#4ade80] mt-1" viewBox="0 0 240 12" fill="none">
+                        <path d="M 4 7 C 60 11, 160 3, 236 8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                      </svg>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Plan Header Pills (Initial, Comercial, Premium) */}
+                <div className="grid grid-cols-3 gap-2.5 sm:gap-4 px-4 sm:px-8 pt-5 sm:pt-6">
+                  <div className="bg-[#86efac] text-slate-800 font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
+                    PLAN INICIAL
+                  </div>
+                  <div className="bg-[#ff7b72] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
+                    PLAN COMERCIAL
+                  </div>
+                  <div className="bg-[#a855f7] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
+                    PLAN PREMIUM
+                  </div>
+                </div>
+
+                {/* Billing Cycle Radio Bar with Horizontal Divider */}
+                <div className="relative my-6 px-4 sm:px-8">
+                  <div className="absolute inset-0 flex items-center px-4 sm:px-8">
+                    <div className="w-full border-t border-slate-200"></div>
+                  </div>
+                  <div className="relative flex justify-center">
+                    <div className="bg-white px-3 sm:px-6 flex items-center gap-5 sm:gap-8">
+                      <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900">
+                        <input
+                          type="radio"
+                          name="billingCycle"
+                          checked={planBillingCycle === 'mensual'}
+                          onChange={() => setPlanBillingCycle('mensual')}
+                          className="w-4 h-4 text-[#1b4d3e] focus:ring-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                        />
+                        <span>MENSUAL</span>
+                      </label>
+
+                      <label className="relative flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900">
+                        <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#0f3b2e] text-[9.5px] font-extrabold px-1.5 py-0.2 rounded-full shadow-xs">
+                          -15%
+                        </span>
+                        <input
+                          type="radio"
+                          name="billingCycle"
+                          checked={planBillingCycle === 'trimestral'}
+                          onChange={() => setPlanBillingCycle('trimestral')}
+                          className="w-4 h-4 text-[#1b4d3e] focus:ring-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                        />
+                        <span>TRIMESTRAL</span>
+                      </label>
+
+                      <label className="relative flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900">
+                        <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#0f3b2e] text-[9.5px] font-extrabold px-1.5 py-0.2 rounded-full shadow-xs">
+                          -25%
+                        </span>
+                        <input
+                          type="radio"
+                          name="billingCycle"
+                          checked={planBillingCycle === 'anual'}
+                          onChange={() => setPlanBillingCycle('anual')}
+                          className="w-4 h-4 text-[#1b4d3e] focus:ring-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                        />
+                        <span>ANUAL</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3 Pricing Columns */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-4 px-4 sm:px-8 pb-7">
+                  {/* Plan Inicial */}
+                  <div className="flex flex-col justify-between p-4 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-emerald-200 transition-all">
+                    <div>
+                      <div className="mb-1">
+                        <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
+                          {planBillingCycle === 'mensual' ? '5.00' : planBillingCycle === 'trimestral' ? '4.25' : '3.75'} USD
+                        </span>
+                        <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
+                      </div>
+                      <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
+                        Total a pagar {planBillingCycle === 'mensual' ? '5.00' : planBillingCycle === 'trimestral' ? '12.75' : '45.00'} USD
+                      </div>
+                      <p className="text-xs text-slate-700 leading-relaxed mb-6">
+                        <strong className="font-bold text-slate-900">Administra tu propia tienda online</strong> y aumenta las ventas de tu negocio tomando pedidos ilimitados por WhatsApp.{' '}
+                        <u className="underline font-semibold text-slate-900">Incluye hasta 50 productos.</u>
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleStartCheckout('inicial')}
+                      className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
+                    >
+                      Pagar
+                    </button>
+                  </div>
+
+                  {/* Plan Comercial */}
+                  <div className="flex flex-col justify-between p-4 rounded-xl border border-rose-100 bg-rose-50/20 hover:bg-white hover:border-rose-300 transition-all">
+                    <div>
+                      <div className="mb-1">
+                        <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
+                          {planBillingCycle === 'mensual' ? '8.00' : planBillingCycle === 'trimestral' ? '6.80' : '6.00'} USD
+                        </span>
+                        <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
+                      </div>
+                      <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
+                        Total a pagar {planBillingCycle === 'mensual' ? '8.00' : planBillingCycle === 'trimestral' ? '20.40' : '72.00'} USD
+                      </div>
+                      <p className="text-xs text-slate-700 leading-relaxed mb-6">
+                        <strong className="font-bold text-slate-900">¡Ahorra tiempo administrando tu negocio!</strong> Gestiona tus productos, precios y stock con nuevas herramientas.{' '}
+                        <u className="underline font-semibold text-slate-900">Incluye hasta 100 productos.</u>
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleStartCheckout('comercial')}
+                      className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
+                    >
+                      Pagar
+                    </button>
+                  </div>
+
+                  {/* Plan Premium */}
+                  <div className="flex flex-col justify-between p-4 rounded-xl border border-purple-100 bg-purple-50/20 hover:bg-white hover:border-purple-300 transition-all">
+                    <div>
+                      <div className="mb-1">
+                        <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
+                          {planBillingCycle === 'mensual' ? '16.00' : planBillingCycle === 'trimestral' ? '13.60' : '12.00'} USD
+                        </span>
+                        <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
+                      </div>
+                      <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
+                        Total a pagar {planBillingCycle === 'mensual' ? '16.00' : planBillingCycle === 'trimestral' ? '40.80' : '144.00'} USD
+                      </div>
+                      <p className="text-xs text-slate-700 leading-relaxed mb-6">
+                        <strong className="font-bold text-slate-900">Despega tus ventas con Facebook e Instagram Shop</strong>, controla tus pedidos en tiempo real y conoce mejor a tus clientes.{' '}
+                        <u className="underline font-semibold text-slate-900">Incluye productos ilimitados.</u>
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleStartCheckout('premium')}
+                      className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
+                    >
+                      Pagar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : !paymentSuccess ? (
+              /* VIEW 2: CHECKOUT & PAYMENT FLOW ("crear para el pago") */
+              <div className="p-5 sm:p-7">
+                {/* Header with back button */}
+                <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-200">
+                  <button
+                    onClick={() => setCheckoutPlan(null)}
+                    className="flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+                  >
+                    <IoArrowBackOutline className="w-4 h-4" />
+                    <span>Volver a los planes</span>
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-slate-700">Completar suscripción</span>
+                    <span className={`px-2 py-0.5 text-[10px] font-bold rounded ${checkoutPlan.badgeBg} ${checkoutPlan.badgeText}`}>
+                      {checkoutPlan.name}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  {/* Left Column: Payment Methods & Form */}
+                  <div className="lg:col-span-7 space-y-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-2">
+                        Selecciona tu método de pago
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod('card')}
+                          className={`p-2.5 rounded-lg border text-left cursor-pointer transition-all flex flex-col items-center justify-center text-center gap-1.5 ${
+                            paymentMethod === 'card'
+                              ? 'border-[#1b4d3e] bg-emerald-50/50 text-[#1b4d3e] ring-1 ring-[#1b4d3e]'
+                              : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
+                          }`}
+                        >
+                          <IoCardOutline className="w-5 h-5" />
+                          <span className="text-[11px] font-bold">Tarjeta</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod('yape')}
+                          className={`p-2.5 rounded-lg border text-left cursor-pointer transition-all flex flex-col items-center justify-center text-center gap-1.5 ${
+                            paymentMethod === 'yape'
+                              ? 'border-[#1b4d3e] bg-emerald-50/50 text-[#1b4d3e] ring-1 ring-[#1b4d3e]'
+                              : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
+                          }`}
+                        >
+                          <IoQrCodeOutline className="w-5 h-5" />
+                          <span className="text-[11px] font-bold">Yape / Plin</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod('mercadopago')}
+                          className={`p-2.5 rounded-lg border text-left cursor-pointer transition-all flex flex-col items-center justify-center text-center gap-1.5 ${
+                            paymentMethod === 'mercadopago'
+                              ? 'border-[#1b4d3e] bg-emerald-50/50 text-[#1b4d3e] ring-1 ring-[#1b4d3e]'
+                              : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
+                          }`}
+                        >
+                          <IoShieldCheckmarkOutline className="w-5 h-5" />
+                          <span className="text-[11px] font-bold">Mercado Pago</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod('paypal')}
+                          className={`p-2.5 rounded-lg border text-left cursor-pointer transition-all flex flex-col items-center justify-center text-center gap-1.5 ${
+                            paymentMethod === 'paypal'
+                              ? 'border-[#1b4d3e] bg-emerald-50/50 text-[#1b4d3e] ring-1 ring-[#1b4d3e]'
+                              : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
+                          }`}
+                        >
+                          <IoLockClosedOutline className="w-5 h-5" />
+                          <span className="text-[11px] font-bold">PayPal</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <form onSubmit={handleConfirmPayment} className="space-y-3.5 bg-slate-50/60 p-4 rounded-xl border border-slate-200">
+                      {paymentMethod === 'card' && (
+                        <>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Número de tarjeta (Crédito o Débito)
+                            </label>
+                            <div className="relative">
+                              <input
+                                type="text"
+                                placeholder="4532 •••• •••• 8921"
+                                value={cardNumber}
+                                onChange={(e) => handleCardNumberChange(e.target.value)}
+                                maxLength={19}
+                                required
+                                className="w-full px-3 py-2 text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none text-slate-900 font-mono"
+                              />
+                              <div className="absolute right-2.5 top-2.5 flex items-center gap-1 text-slate-400">
+                                <IoCardOutline className="w-4 h-4" />
+                              </div>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Nombre impreso en la tarjeta
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="Ej. JUAN PEREZ"
+                              value={cardHolder}
+                              onChange={(e) => setCardHolder(e.target.value)}
+                              required
+                              className="w-full px-3 py-2 text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none text-slate-900 uppercase"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                Vencimiento (MM/AA)
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="12/28"
+                                value={cardExpiry}
+                                onChange={(e) => handleExpiryChange(e.target.value)}
+                                maxLength={5}
+                                required
+                                className="w-full px-3 py-2 text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none text-slate-900 font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                Código de seguridad (CVV)
+                              </label>
+                              <input
+                                type="password"
+                                placeholder="•••"
+                                value={cardCvv}
+                                onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                                maxLength={4}
+                                required
+                                className="w-full px-3 py-2 text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none text-slate-900 font-mono"
+                              />
+                            </div>
+                          </div>
+
+                          <label className="flex items-center gap-2 pt-1 text-[11px] text-slate-600 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={saveCard}
+                              onChange={(e) => setSaveCard(e.target.checked)}
+                              className="w-3.5 h-3.5 text-[#1b4d3e] focus:ring-[#1b4d3e] accent-[#1b4d3e] rounded"
+                            />
+                            <span>Guardar este método para renovaciones automáticas</span>
+                          </label>
+                        </>
+                      )}
+
+                      {paymentMethod === 'yape' && (
+                        <div className="space-y-3">
+                          <div className="bg-white p-3.5 rounded-lg border border-purple-200 flex items-center gap-4">
+                            <div className="w-20 h-20 bg-purple-50 rounded-md border border-purple-200 flex flex-col items-center justify-center p-1 text-purple-900">
+                              <IoQrCodeOutline className="w-12 h-12 text-purple-700" />
+                              <span className="text-[9px] font-bold">QR OFICIAL</span>
+                            </div>
+                            <div className="text-xs space-y-1">
+                              <p className="font-bold text-purple-950">Yape / Plin al número:</p>
+                              <p className="text-sm font-extrabold text-purple-800 tracking-wider">+51 987 654 321</p>
+                              <p className="text-[11px] text-slate-600">Titular: Lidini Pagos S.A.C.</p>
+                              <p className="text-[11px] text-emerald-800 font-bold">
+                                Monto referencial en soles: S/ {(checkoutPlan.totalPrice * 3.75).toFixed(2)}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Código o número de operación de Yape / Plin
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="Ej. 849201"
+                              value={operationCode}
+                              onChange={(e) => setOperationCode(e.target.value)}
+                              required
+                              className="w-full px-3 py-2 text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none text-slate-900 font-mono"
+                            />
+                            <p className="text-[10px] text-slate-500 mt-1">
+                              Ingresa los 6 u 8 dígitos que aparecen en el comprobante de tu aplicación móvil.
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      {paymentMethod === 'mercadopago' && (
+                        <div className="space-y-3">
+                          <div className="p-3 bg-sky-50 border border-sky-200 rounded-lg text-xs text-sky-900">
+                            <p className="font-bold mb-1">Pasarela Mercado Pago</p>
+                            <p className="text-[11px] text-sky-800 leading-relaxed">
+                              Al confirmar, se procesará el pago con dinero en cuenta de Mercado Pago o tarjetas locales en cuotas.
+                            </p>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Correo electrónico asociado a Mercado Pago
+                            </label>
+                            <input
+                              type="email"
+                              placeholder="tu-email@gmail.com"
+                              value={payerEmail}
+                              onChange={(e) => setPayerEmail(e.target.value)}
+                              required
+                              className="w-full px-3 py-2 text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none text-slate-900"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {paymentMethod === 'paypal' && (
+                        <div className="space-y-3">
+                          <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
+                            <p className="font-bold mb-1">Checkout Internacional PayPal (USD)</p>
+                            <p className="text-[11px] text-amber-800 leading-relaxed">
+                              Pago seguro en dólares estadounidenses con protección al comprador de PayPal.
+                            </p>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Correo electrónico de PayPal
+                            </label>
+                            <input
+                              type="email"
+                              placeholder="tu-cuenta@paypal.com"
+                              value={payerEmail}
+                              onChange={(e) => setPayerEmail(e.target.value)}
+                              required
+                              className="w-full px-3 py-2 text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none text-slate-900"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2 pt-2 text-[10px] text-slate-500">
+                        <IoShieldCheckmarkOutline className="w-4 h-4 text-emerald-700 flex-shrink-0" />
+                        <span>Transacción protegida con cifrado bancario SSL de 256 bits y PCI-DSS.</span>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={isProcessingPayment}
+                        className="w-full py-3 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-extrabold text-sm rounded-lg transition-colors cursor-pointer shadow-md flex items-center justify-center gap-2 mt-2 disabled:opacity-60"
+                      >
+                        {isProcessingPayment ? (
+                          <>
+                            <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                            <span>Procesando pago seguro...</span>
+                          </>
+                        ) : (
+                          <>
+                            <IoLockClosedOutline className="w-4 h-4" />
+                            <span>Pagar {checkoutPlan.totalPrice.toFixed(2)} USD y Activar Plan</span>
+                          </>
+                        )}
+                      </button>
+                    </form>
+                  </div>
+
+                  {/* Right Column: Order Summary */}
+                  <div className="lg:col-span-5">
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4.5 space-y-4">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                        Resumen del pedido
+                      </h4>
+
+                      <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className={`px-2 py-0.5 text-[10px] font-extrabold rounded ${checkoutPlan.badgeBg} ${checkoutPlan.badgeText}`}>
+                            {checkoutPlan.name}
+                          </span>
+                          <span className="text-xs font-bold text-slate-800 uppercase">
+                            Facturación {checkoutPlan.billingCycle}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-600">
+                          {checkoutPlan.maxProducts}
+                        </p>
+                      </div>
+
+                      <div className="space-y-2 text-xs border-t border-slate-200 pt-3">
+                        <div className="flex justify-between text-slate-600">
+                          <span>Precio regular ({checkoutPlan.billingCycle}):</span>
+                          <span>{checkoutPlan.originalPrice.toFixed(2)} USD</span>
+                        </div>
+                        {checkoutPlan.discountPercent > 0 && (
+                          <div className="flex justify-between text-emerald-700 font-semibold">
+                            <span>Descuento aplicado ({checkoutPlan.discountPercent}%):</span>
+                            <span>-{(checkoutPlan.originalPrice - checkoutPlan.totalPrice).toFixed(2)} USD</span>
+                          </div>
+                        )}
+                        <div className="flex justify-between text-slate-600">
+                          <span>Tarifa mensual equivalente:</span>
+                          <span className="font-medium">{checkoutPlan.monthlyRate.toFixed(2)} USD / mes</span>
+                        </div>
+                        <div className="flex justify-between items-baseline pt-2 border-t border-slate-200 text-slate-900 font-extrabold">
+                          <span className="text-sm">Total a pagar hoy:</span>
+                          <span className="text-2xl text-[#1b4d3e]">
+                            {checkoutPlan.totalPrice.toFixed(2)} USD
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-500 text-right">
+                          (Aprox. S/ {(checkoutPlan.totalPrice * 3.75).toFixed(2)} PEN)
+                        </p>
+                      </div>
+
+                      <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-lg space-y-1.5 text-[11px] text-emerald-900">
+                        <div className="font-bold flex items-center gap-1.5">
+                          <IoCheckmarkOutline className="w-3.5 h-3.5 text-emerald-700" />
+                          <span>Beneficios inmediatos:</span>
+                        </div>
+                        <p className="text-slate-600 pl-5">✓ Pedidos ilimitados por WhatsApp</p>
+                        <p className="text-slate-600 pl-5">✓ Catálogo online 24/7 sin comisiones</p>
+                        <p className="text-slate-600 pl-5">✓ Activación automática instantánea</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* VIEW 3: PAYMENT CONFIRMED / SUCCESS SCREEN */
+              <div className="p-8 text-center max-w-md mx-auto space-y-4 py-12">
+                <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
+                  <IoCheckmarkCircle className="w-10 h-10" />
+                </div>
+
+                <div>
+                  <h3 className="text-xl font-black text-slate-900">
+                    ¡Pago realizado con éxito!
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-1">
+                    Tu suscripción a <strong className="font-bold text-slate-900">{checkoutPlan?.name}</strong> ya se encuentra activa.
+                  </p>
+                </div>
+
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs space-y-2 text-left">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Transacción:</span>
+                    <span className="font-mono font-bold text-slate-800">{paymentTxnId}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Plan activado:</span>
+                    <span className="font-bold text-slate-900">{checkoutPlan?.name}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Importe pagado:</span>
+                    <span className="font-black text-[#1b4d3e]">{checkoutPlan?.totalPrice.toFixed(2)} USD</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Estado:</span>
+                    <span className="font-bold text-emerald-700">Completado y Activo</span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={handleFinishUpgrade}
+                  className="w-full py-3 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-lg transition-colors cursor-pointer shadow-md"
+                >
+                  Continuar a mi panel
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -942,12 +1705,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold text-slate-700">Tu plan:</span>
-                  <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[11px] font-bold rounded">
-                    PRUEBA GRATUITA
+                  <span className={`px-2 py-0.5 text-[11px] font-extrabold rounded ${
+                    currentPlan === 'PLAN INICIAL'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : currentPlan === 'PLAN COMERCIAL'
+                      ? 'bg-rose-100 text-rose-800'
+                      : currentPlan === 'PLAN PREMIUM'
+                      ? 'bg-purple-100 text-purple-800'
+                      : 'bg-emerald-100 text-emerald-800'
+                  }`}>
+                    {currentPlan}
                   </span>
                 </div>
                 <button
-                  onClick={() => setShowWelcomeModal(true)}
+                  onClick={() => {
+                    setCheckoutPlan(null);
+                    setPaymentSuccess(false);
+                    setShowPlanModal(true);
+                  }}
                   className="px-3.5 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded transition-colors cursor-pointer"
                 >
                   Mejorar
@@ -955,16 +1730,39 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
 
               <div className="text-xs text-slate-700 mb-3">
-                Cantidad máxima de productos: <strong className="font-bold">Sin límite.</strong>
+                Cantidad máxima de productos: <strong className="font-bold">{planMaxProducts}</strong>
               </div>
 
               <div className="pt-2 border-t border-slate-100">
-                <button className="px-2.5 py-1 text-[11px] text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded transition-colors cursor-pointer mb-2">
-                  Dar de baja
-                </button>
-                <p className="text-[11px] text-slate-500">
-                  ¡Tu plan fue cancelado! Tu plan actual vence el 12/11/2026
-                </p>
+                {!planIsActive ? (
+                  <>
+                    <button 
+                      onClick={() => {
+                        setCheckoutPlan(null);
+                        setPaymentSuccess(false);
+                        setShowPlanModal(true);
+                      }}
+                      className="px-2.5 py-1 text-[11px] text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded transition-colors cursor-pointer mb-2"
+                    >
+                      Reactivar plan
+                    </button>
+                    <p className="text-[11px] text-slate-500">
+                      ¡Tu plan fue cancelado! Tu plan actual vence el {planExpiryDate}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <button 
+                      onClick={() => setPlanIsActive(false)}
+                      className="px-2.5 py-1 text-[11px] text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded transition-colors cursor-pointer mb-2"
+                    >
+                      Dar de baja
+                    </button>
+                    <p className="text-[11px] text-emerald-700 font-medium">
+                      Plan activo con renovación automática. Próximo cobro: {planExpiryDate}
+                    </p>
+                  </>
+                )}
               </div>
             </div>
 
