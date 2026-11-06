@@ -17,7 +17,6 @@ import { ReportsView } from './views/ReportsView';
 import { SettingsView } from './views/SettingsView';
 import { PromoteView } from './views/PromoteView';
 import { InviteView } from './views/InviteView';
-import { RegisterView } from './views/RegisterView';
 import { LoginView } from './views/LoginView';
 import { OnboardingView } from './views/OnboardingView';
 import { ChatbotView } from './views/ChatbotView';
@@ -100,20 +99,12 @@ export default function App() {
           </>
         )}
 
-        {screen === 'register' && (
-          <RegisterView
-            onSuccess={() => setScreen('onboarding')}
-            onGoToLogin={() => setScreen('login')}
-          />
-        )}
-
         {screen === 'login' && (
           <LoginView
             onSuccess={(slug) => {
               setSettings((prev) => ({ ...prev, username: slug, businessName: slug }));
               setScreen('dashboard');
             }}
-            onGoToRegister={() => setScreen('register')}
           />
         )}
 

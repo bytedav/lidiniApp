@@ -99,6 +99,12 @@ export const initialPaymentMethods: PaymentMethodsConfig = {
       value: 0,
       clientNote: '',
     },
+    fieldConfig: {
+      option: 'Descuento',
+      unit: '$',
+      amount: '',
+      clientNote: '',
+    },
   },
   transfer: {
     isActive: true,
@@ -111,6 +117,12 @@ export const initialPaymentMethods: PaymentMethodsConfig = {
       value: 0,
       clientNote: '',
     },
+    fieldConfig: {
+      option: 'Ninguna opción',
+      unit: '$',
+      amount: '',
+      clientNote: '',
+    },
   },
   coordinate: {
     isActive: true,
@@ -118,6 +130,12 @@ export const initialPaymentMethods: PaymentMethodsConfig = {
     adjustment: {
       type: 'none',
       value: 0,
+      clientNote: '',
+    },
+    fieldConfig: {
+      option: 'Ninguna opción',
+      unit: '$',
+      amount: '',
       clientNote: '',
     },
   },

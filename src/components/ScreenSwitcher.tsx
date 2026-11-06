@@ -2,7 +2,6 @@ import React from 'react';
 import { AppScreen } from '../types';
 import { 
   IoGridOutline, 
-  IoPersonAddOutline, 
   IoLogInOutline, 
   IoColorPaletteOutline 
 } from 'react-icons/io5';
@@ -18,7 +17,6 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
 }) => {
   const screens: { id: AppScreen; label: string; icon: React.ReactNode }[] = [
     { id: 'dashboard', label: 'Panel Administrador', icon: <IoGridOutline className="w-3.5 h-3.5" /> },
-    { id: 'register', label: 'Crea tu cuenta', icon: <IoPersonAddOutline className="w-3.5 h-3.5" /> },
     { id: 'login', label: 'Ingresa a tu cuenta', icon: <IoLogInOutline className="w-3.5 h-3.5" /> },
     { id: 'onboarding', label: 'Personaliza tu cuenta', icon: <IoColorPaletteOutline className="w-3.5 h-3.5" /> },
   ];

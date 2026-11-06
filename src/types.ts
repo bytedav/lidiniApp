@@ -10,7 +10,6 @@ export type MainTab =
 export type AppScreen = 
   | 'dashboard' 
   | 'login' 
-  | 'register' 
   | 'onboarding';
 
 export type InicioSubTab = 'general' | 'pedidos';
@@ -118,6 +117,16 @@ export interface PaymentMethodAdjustment {
   clientNote?: string;
 }
 
+export type PaymentAdjustmentOption = 'Ninguna opción' | 'Descuento' | 'Recargo';
+export type PaymentAdjustmentUnit = '$' | '%';
+
+export interface PaymentOptionAdjustment {
+  option: PaymentAdjustmentOption;
+  unit: PaymentAdjustmentUnit;
+  amount: string;
+  clientNote: string;
+}
+
 export interface PaymentMethodsConfig {
   mercadoPago: {
     isActive: boolean;
@@ -129,6 +138,7 @@ export interface PaymentMethodsConfig {
     isActive: boolean;
     instructions?: string;
     adjustment?: PaymentMethodAdjustment;
+    fieldConfig?: PaymentOptionAdjustment;
   };
   transfer: {
     isActive: boolean;
@@ -137,13 +147,15 @@ export interface PaymentMethodsConfig {
     accountNumber?: string;
     cciOrAlias?: string;
     adjustment?: PaymentMethodAdjustment;
+    fieldConfig?: PaymentOptionAdjustment;
   };
   coordinate: {
     isActive: boolean;
     instructions?: string;
     adjustment?: PaymentMethodAdjustment;
+    fieldConfig?: PaymentOptionAdjustment;
   };
-  yapePlin: {
+  yapePlin?: {
     isActive: boolean;
     phone?: string;
     holderName?: string;

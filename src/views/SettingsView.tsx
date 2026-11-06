@@ -5,7 +5,9 @@ import {
   OrderField, 
   Coupon, 
   PaymentMethodsConfig, 
-  MinimumOrderConfig 
+  MinimumOrderConfig,
+  PaymentAdjustmentOption,
+  PaymentAdjustmentUnit 
 } from '../types';
 import { colorPalette, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder } from '../mockData';
 import { 
@@ -33,6 +35,70 @@ import {
   IoCloseOutline,
   IoSparklesOutline
 } from 'react-icons/io5';
+
+interface PaymentOptionDropdownProps {
+  value: PaymentAdjustmentOption;
+  onChange: (val: PaymentAdjustmentOption) => void;
+}
+
+const PaymentOptionDropdown: React.FC<PaymentOptionDropdownProps> = ({ value, onChange }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const options: PaymentAdjustmentOption[] = ['Ninguna opción', 'Descuento', 'Recargo'];
+
+  return (
+    <div className="relative w-48 text-left" ref={dropdownRef}>
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className={`w-full bg-white px-3 py-1.5 rounded text-xs flex items-center justify-between transition-all cursor-pointer ${
+          isOpen
+            ? 'border-2 border-blue-500 ring-1 ring-blue-300'
+            : 'border border-slate-300 hover:border-slate-400'
+        }`}
+      >
+        <span className="text-slate-900 font-normal">{value}</span>
+        <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-700 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+      </button>
+
+      {isOpen && (
+        <div className="absolute right-0 top-full mt-1 w-full bg-white border border-slate-200 rounded shadow-lg py-1 z-30 animate-fade-in">
+          {options.map((opt) => {
+            const isSelected = value === opt;
+            return (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => {
+                  onChange(opt);
+                  setIsOpen(false);
+                }}
+                className={`w-full text-left px-3 py-2 text-xs transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#1877f2] text-white font-medium'
+                    : 'text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                {opt}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
 
 interface SettingsViewProps {
   settings: StoreSettings;
@@ -96,11 +162,66 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [newFieldRequired, setNewFieldRequired] = useState(false);
   const [newFieldOptions, setNewFieldOptions] = useState<string[]>(['Opción 1', 'Opción 2']);
 
-  // Payment methods
+  // Payment methods matching screenshots 1 to 5
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodsConfig>(
     settings.paymentMethods || initialPaymentMethods
   );
-  const [expandedPaymentMethod, setExpandedPaymentMethod] = useState<string | null>(null);
+  const [cashActive, setCashActive] = useState<boolean>(
+    settings.paymentMethods?.cash?.isActive ?? true
+  );
+  const [transferActive, setTransferActive] = useState<boolean>(
+    settings.paymentMethods?.transfer?.isActive ?? true
+  );
+  const [coordinateActive, setCoordinateActive] = useState<boolean>(
+    settings.paymentMethods?.coordinate?.isActive ?? true
+  );
+
+  const [mpPublicKey, setMpPublicKey] = useState(
+    settings.paymentMethods?.mercadoPago?.publicKey || ''
+  );
+  const [mpAccessToken, setMpAccessToken] = useState(
+    settings.paymentMethods?.mercadoPago?.accessToken || ''
+  );
+  const [isEditingMp, setIsEditingMp] = useState(false);
+
+  const [cashOption, setCashOption] = useState<PaymentAdjustmentOption>(
+    settings.paymentMethods?.cash?.fieldConfig?.option || 'Descuento'
+  );
+  const [cashUnit, setCashUnit] = useState<PaymentAdjustmentUnit>(
+    settings.paymentMethods?.cash?.fieldConfig?.unit || '$'
+  );
+  const [cashAmount, setCashAmount] = useState(
+    settings.paymentMethods?.cash?.fieldConfig?.amount || ''
+  );
+  const [cashNote, setCashNote] = useState(
+    settings.paymentMethods?.cash?.fieldConfig?.clientNote || ''
+  );
+
+  const [transferOption, setTransferOption] = useState<PaymentAdjustmentOption>(
+    settings.paymentMethods?.transfer?.fieldConfig?.option || 'Ninguna opción'
+  );
+  const [transferUnit, setTransferUnit] = useState<PaymentAdjustmentUnit>(
+    settings.paymentMethods?.transfer?.fieldConfig?.unit || '$'
+  );
+  const [transferAmount, setTransferAmount] = useState(
+    settings.paymentMethods?.transfer?.fieldConfig?.amount || ''
+  );
+  const [transferNote, setTransferNote] = useState(
+    settings.paymentMethods?.transfer?.fieldConfig?.clientNote || ''
+  );
+
+  const [coordinateOption, setCoordinateOption] = useState<PaymentAdjustmentOption>(
+    settings.paymentMethods?.coordinate?.fieldConfig?.option || 'Ninguna opción'
+  );
+  const [coordinateUnit, setCoordinateUnit] = useState<PaymentAdjustmentUnit>(
+    settings.paymentMethods?.coordinate?.fieldConfig?.unit || '$'
+  );
+  const [coordinateAmount, setCoordinateAmount] = useState(
+    settings.paymentMethods?.coordinate?.fieldConfig?.amount || ''
+  );
+  const [coordinateNote, setCoordinateNote] = useState(
+    settings.paymentMethods?.coordinate?.fieldConfig?.clientNote || ''
+  );
 
   // Minimum order & Coupons
   const [minOrder, setMinOrder] = useState<MinimumOrderConfig>(
@@ -117,6 +238,46 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [newCouponMin, setNewCouponMin] = useState<number>(50);
 
   const triggerSaveNotification = () => {
+    const updatedPaymentMethods: PaymentMethodsConfig = {
+      ...paymentMethods,
+      mercadoPago: {
+        ...paymentMethods.mercadoPago,
+        publicKey: mpPublicKey,
+        accessToken: mpAccessToken,
+      },
+      cash: {
+        ...paymentMethods.cash,
+        isActive: cashActive,
+        fieldConfig: {
+          option: cashOption,
+          unit: cashUnit,
+          amount: cashAmount,
+          clientNote: cashNote,
+        },
+      },
+      transfer: {
+        ...paymentMethods.transfer,
+        isActive: transferActive,
+        fieldConfig: {
+          option: transferOption,
+          unit: transferUnit,
+          amount: transferAmount,
+          clientNote: transferNote,
+        },
+      },
+      coordinate: {
+        ...paymentMethods.coordinate,
+        isActive: coordinateActive,
+        fieldConfig: {
+          option: coordinateOption,
+          unit: coordinateUnit,
+          amount: coordinateAmount,
+          clientNote: coordinateNote,
+        },
+      },
+    };
+    setPaymentMethods(updatedPaymentMethods);
+
     onUpdateSettings({
       businessName,
       username,
@@ -146,12 +307,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       facebookPixelId,
       facebookCatalogActive,
       orderFields,
-      paymentMethods,
+      paymentMethods: updatedPaymentMethods,
       coupons,
       minOrder,
     });
     setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 2000);
+    setTimeout(() => setSavedSuccess(false), 2500);
   };
 
   const handleAddCoupon = () => {
@@ -189,44 +350,60 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      {/* Horizontal Subtabs Scrollbar matching screenshot 20 */}
-      <div className="border-b border-slate-200 overflow-x-auto no-scrollbar">
-        <div className="flex space-x-6 min-w-max pb-2">
-          {[
-            { id: 'informacion-general', label: 'Información general' },
-            { id: 'cuenta', label: 'Cuenta' },
-            { id: 'personalizacion', label: 'Personalización' },
-            { id: 'campos-adicionales', label: 'Campos adicionales' },
-            { id: 'metodos-pago', label: 'Métodos de pago' },
-            { id: 'facebook-shops', label: 'Facebook Shops' },
-            { id: 'cupones', label: 'Cupones y monto mínimo por pedido' },
-          ].map((tab) => {
-            const isActive = activeSubTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveSubTab(tab.id as ConfiguracionSubTab)}
-                className={`text-xs font-bold transition-all relative py-2 cursor-pointer ${
-                  isActive
-                    ? 'text-[#164e43]'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {tab.label}
-                {isActive && (
-                  <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#164e43]" />
-                )}
-              </button>
-            );
-          })}
+      {/* Horizontal Subtabs Scrollbar matching image 1 */}
+      <div className="space-y-1">
+        <div className="overflow-x-auto no-scrollbar">
+          <div className="flex space-x-6 min-w-max pb-1">
+            {[
+              { id: 'informacion-general', label: 'Información general' },
+              { id: 'cuenta', label: 'Cuenta' },
+              { id: 'personalizacion', label: 'Personalización' },
+              { id: 'campos-adicionales', label: 'Campos adicionales' },
+              { id: 'metodos-pago', label: 'Métodos de pago' },
+              { id: 'facebook-shops', label: 'Facebook Shops' },
+              { id: 'cupones', label: 'Cupones y monto mínimo por pedido' },
+            ].map((tab) => {
+              const isActive = activeSubTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveSubTab(tab.id as ConfiguracionSubTab)}
+                  className={`text-xs font-bold transition-all relative py-2 cursor-pointer ${
+                    isActive
+                      ? 'text-[#164e43]'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {tab.label}
+                  {isActive && (
+                    <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#164e43]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Scrollbar track matching image 1 */}
+        <div className="flex items-center gap-1.5 w-full text-slate-400 py-0.5 select-none">
+          <span className="text-[10px] leading-none text-slate-500">◀</span>
+          <div className="flex-1 h-1 bg-slate-200 rounded-full relative overflow-hidden">
+            <div className="absolute left-[38%] w-1/4 h-full bg-slate-400 rounded-full" />
+          </div>
+          <span className="text-[10px] leading-none text-slate-500">▶</span>
         </div>
       </div>
 
-      {/* Save Toast notification */}
+      {/* Save Toast notification matching image 5 */}
       {savedSuccess && (
-        <div className="fixed top-5 right-5 z-50 bg-[#16a34a] text-white px-4 py-2.5 rounded-lg shadow-xl text-xs font-bold flex items-center gap-2">
-          <IoCheckmarkOutline className="w-4 h-4 stroke-[3]" />
-          <span>Cambios guardados con éxito</span>
+        <div className="fixed top-5 right-5 z-50 bg-[#10b981] text-white px-4 py-3 rounded-md shadow-2xl text-xs font-medium flex items-center gap-3 animate-fade-in border border-emerald-400/40">
+          <div className="w-5 h-5 rounded-full border-2 border-white flex items-center justify-center shrink-0">
+            <IoCheckmarkOutline className="w-3.5 h-3.5 stroke-[3]" />
+          </div>
+          <div>
+            <div className="font-bold text-xs leading-tight">Cambios guardados con éxito</div>
+            <div className="text-[11px] text-emerald-100 mt-0.5">Hola {email || 'asoranaperu@gmail.com'}</div>
+          </div>
         </div>
       )}
 
@@ -1327,529 +1504,396 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       {/* ========================================================
-          SUBTAB 5: MÉTODOS DE PAGO (screenshots 31, 32)
+          SUBTAB 5: MÉTODOS DE PAGO (screenshots 1 - 5)
           ======================================================== */}
       {activeSubTab === 'metodos-pago' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start text-xs text-slate-800">
-          <div className="lg:col-span-8 space-y-6">
-            <div className="flex items-center justify-between">
+        <div className="space-y-6 animate-fade-in">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start text-xs text-slate-800">
+            
+            {/* Left Column: Medios de Pago */}
+            <div className="lg:col-span-6 space-y-4">
               <div>
-                <h2 className="text-xl font-bold text-slate-900">Medios de Pago Habilitados</h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  Configura las opciones que tus clientes podrán seleccionar al realizar un pedido en tu tienda.
+                <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Medios de Pago</h2>
+                <p className="text-sm text-slate-600 mt-1">Configura las formas de pago habilitadas en tu tienda.</p>
+              </div>
+
+              {/* Card 1: Mercado Pago */}
+              <div className="border border-emerald-300 rounded-lg p-5 bg-white space-y-4 shadow-2xs">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-bold text-base text-slate-900">Mercado Pago</span>
+                    <button 
+                      type="button" 
+                      title="Información sobre comisiones de Mercado Pago" 
+                      className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      <IoHelpCircleOutline className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingMp(!isEditingMp)}
+                    className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer font-medium"
+                  >
+                    Editar
+                  </button>
+                </div>
+
+                <p className="text-xs text-slate-700 font-medium">
+                  Asocia Mercado Pago a tu cuenta y recibe pagos mediante:
                 </p>
-              </div>
-              <button
-                onClick={triggerSaveNotification}
-                className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer"
-              >
-                Guardar cambios
-              </button>
-            </div>
 
-            {/* Mercado Pago Card */}
-            <div className="border border-emerald-300 rounded-xl p-5 bg-white space-y-4 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <span className="font-extrabold text-sm text-slate-900 flex items-center gap-1.5">
-                    <IoCardOutline className="w-4 h-4 text-sky-600" />
-                    Mercado Pago
-                  </span>
-                  <label className="flex items-center gap-1.5 cursor-pointer ml-3">
-                    <input
-                      type="checkbox"
-                      checked={paymentMethods.mercadoPago.isActive}
-                      onChange={(e) =>
-                        setPaymentMethods({
-                          ...paymentMethods,
-                          mercadoPago: { ...paymentMethods.mercadoPago, isActive: e.target.checked },
-                        })
-                      }
-                      className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e]"
-                    />
-                    <span className="text-xs font-bold text-emerald-800">Activo en la tienda</span>
-                  </label>
-                </div>
-                <button 
-                  onClick={() => setExpandedPaymentMethod(expandedPaymentMethod === 'mp' ? null : 'mp')}
-                  className="text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
-                >
-                  {expandedPaymentMethod === 'mp' ? 'Ocultar' : 'Configurar'}
-                </button>
-              </div>
-
-              <p className="text-xs text-slate-600">
-                Acepta tarjetas de crédito, débito y dinero en cuenta Mercado Pago.
-              </p>
-
-              {expandedPaymentMethod === 'mp' && (
-                <div className="space-y-3 pt-2 border-t border-slate-100">
-                  <div>
-                    <label className="block font-bold mb-1">Public Key</label>
-                    <input
-                      type="text"
-                      value={paymentMethods.mercadoPago.publicKey}
-                      onChange={(e) =>
-                        setPaymentMethods({
-                          ...paymentMethods,
-                          mercadoPago: { ...paymentMethods.mercadoPago, publicKey: e.target.value },
-                        })
-                      }
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs font-mono outline-none"
-                    />
+                {/* Badges */}
+                <div className="flex flex-wrap gap-2 pt-0.5">
+                  <div className="flex items-center gap-1.5 px-2.5 py-1 bg-[#edf2f7] rounded text-[11px] text-slate-700 font-medium">
+                    <IoCardOutline className="w-3.5 h-3.5 text-slate-700" />
+                    <span>Tarjetas de Crédito / Débito</span>
                   </div>
-                  <div>
-                    <label className="block font-bold mb-1">Access Token</label>
-                    <input
-                      type="text"
-                      value={paymentMethods.mercadoPago.accessToken}
-                      onChange={(e) =>
-                        setPaymentMethods({
-                          ...paymentMethods,
-                          mercadoPago: { ...paymentMethods.mercadoPago, accessToken: e.target.value },
-                        })
-                      }
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs font-mono outline-none"
-                    />
+                  <div className="flex items-center gap-1.5 px-2.5 py-1 bg-[#edf2f7] rounded text-[11px] text-slate-700 font-medium">
+                    <IoPhonePortraitOutline className="w-3.5 h-3.5 text-slate-700" />
+                    <span>Dinero en cuenta</span>
                   </div>
                 </div>
-              )}
-            </div>
 
-            {/* Efectivo */}
-            <div className="border border-emerald-300 rounded-xl p-5 bg-white space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                    <IoCashOutline className="w-4 h-4 text-emerald-600" />
-                    Efectivo
-                  </span>
-                  <label className="flex items-center gap-2 mt-1 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={paymentMethods.cash.isActive}
-                      onChange={(e) =>
-                        setPaymentMethods({
-                          ...paymentMethods,
-                          cash: { ...paymentMethods.cash, isActive: e.target.checked },
-                        })
-                      }
-                      className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e]"
-                    />
-                    <span className="text-xs text-slate-700">Activar pago en efectivo</span>
-                  </label>
+                {/* Green note matching image 1 */}
+                <p className="text-[11px] text-[#10b981] font-semibold leading-relaxed pt-1">
+                  La comisión final a pagar es la establecida por el plazo de acreditación elegido en Mercado Pago. Pency NO aplica comisiones adicionales.
+                </p>
+
+                {/* Public Key */}
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-slate-700">Public Key</label>
+                  <input
+                    type="text"
+                    value={mpPublicKey}
+                    onChange={(e) => setMpPublicKey(e.target.value)}
+                    placeholder="APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-md text-xs placeholder:text-slate-400 font-mono outline-none focus:border-emerald-600 text-slate-800"
+                  />
                 </div>
-                <button
-                  onClick={() => setExpandedPaymentMethod(expandedPaymentMethod === 'cash' ? null : 'cash')}
-                  className="text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
-                >
-                  {expandedPaymentMethod === 'cash' ? 'Ocultar' : 'Instrucciones'}
-                </button>
+
+                {/* Access Token */}
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-slate-700">Access Token</label>
+                  <input
+                    type="text"
+                    value={mpAccessToken}
+                    onChange={(e) => setMpAccessToken(e.target.value)}
+                    placeholder="APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-md text-xs placeholder:text-slate-400 font-mono outline-none focus:border-emerald-600 text-slate-800"
+                  />
+                </div>
+
+                {/* Button: Guardar Credenciales */}
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={triggerSaveNotification}
+                    className="px-4 py-2 bg-[#8ea89d] hover:bg-[#1b4d3e] text-white text-xs font-bold rounded-md transition-colors cursor-pointer shadow-2xs"
+                  >
+                    Guardar Credenciales
+                  </button>
+                </div>
               </div>
 
-              {expandedPaymentMethod === 'cash' && (
-                <div className="pt-3 border-t border-slate-100 space-y-3">
-                  <div>
-                    <label className="block font-bold mb-1">Instrucciones para el cliente</label>
-                    <input
-                      type="text"
-                      value={paymentMethods.cash.instructions || ''}
-                      onChange={(e) =>
-                        setPaymentMethods({
-                          ...paymentMethods,
-                          cash: { ...paymentMethods.cash, instructions: e.target.value },
-                        })
-                      }
-                      placeholder="Ej: Pago contra entrega. Llevar cambio exacto."
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
-                    />
-                  </div>
-
-                  {/* Configuración de campo: Descuento / Recargo y Nota al cliente */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <div>
-                      <label className="block font-bold mb-1">Ajuste de precio</label>
-                      <select
-                        value={paymentMethods.cash.adjustment?.type || 'none'}
-                        onChange={(e) =>
-                          setPaymentMethods({
-                            ...paymentMethods,
-                            cash: {
-                              ...paymentMethods.cash,
-                              adjustment: {
-                                ...(paymentMethods.cash.adjustment || { value: 0 }),
-                                type: e.target.value as any,
-                              },
-                            },
-                          })
-                        }
-                        className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none cursor-pointer"
-                      >
-                        <option value="none">Sin ajuste</option>
-                        <option value="discount_pct">Descuento (%)</option>
-                        <option value="surcharge_pct">Recargo (%)</option>
-                        <option value="discount_fixed">Descuento fijo ($)</option>
-                        <option value="surcharge_fixed">Recargo fijo ($)</option>
-                      </select>
-                    </div>
-
-                    {paymentMethods.cash.adjustment?.type && paymentMethods.cash.adjustment.type !== 'none' && (
-                      <div>
-                        <label className="block font-bold mb-1">Valor del ajuste</label>
-                        <input
-                          type="number"
-                          value={paymentMethods.cash.adjustment.value ?? 0}
-                          onChange={(e) =>
-                            setPaymentMethods({
-                              ...paymentMethods,
-                              cash: {
-                                ...paymentMethods.cash,
-                                adjustment: {
-                                  ...paymentMethods.cash.adjustment!,
-                                  value: parseFloat(e.target.value) || 0,
-                                },
-                              },
-                            })
-                          }
-                          className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none"
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="block font-bold mb-1">Nota al cliente (opcional)</label>
-                    <div className="flex items-center bg-[#edf2f7] rounded px-3 py-1.5">
-                      <input
-                        type="text"
-                        maxLength={35}
-                        value={paymentMethods.cash.adjustment?.clientNote || ''}
-                        onChange={(e) =>
-                          setPaymentMethods({
-                            ...paymentMethods,
-                            cash: {
-                              ...paymentMethods.cash,
-                              adjustment: {
-                                ...(paymentMethods.cash.adjustment || { type: 'none' }),
-                                clientNote: e.target.value,
-                              },
-                            },
-                          })
-                        }
-                        placeholder="Ej: 10% de descuento abonando en efectivo"
-                        className="flex-1 bg-transparent text-xs outline-none text-slate-800"
-                      />
-                      <span className="text-[10px] text-slate-400 font-mono ml-2">
-                        {(paymentMethods.cash.adjustment?.clientNote || '').length}/35
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Transferencia Bancaria */}
-            <div className="border border-emerald-300 rounded-xl p-5 bg-white space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                    <IoCardOutline className="w-4 h-4 text-blue-600" />
-                    Transferencia Bancaria
-                  </span>
-                  <label className="flex items-center gap-2 mt-1 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={paymentMethods.transfer.isActive}
-                      onChange={(e) =>
-                        setPaymentMethods({
-                          ...paymentMethods,
-                          transfer: { ...paymentMethods.transfer, isActive: e.target.checked },
-                        })
-                      }
-                      className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e]"
-                    />
-                    <span className="text-xs text-slate-700">Activar transferencia bancaria</span>
-                  </label>
-                </div>
-                <button
-                  onClick={() => setExpandedPaymentMethod(expandedPaymentMethod === 'transfer' ? null : 'transfer')}
-                  className="text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
-                >
-                  {expandedPaymentMethod === 'transfer' ? 'Ocultar datos' : 'Ver / Editar datos bancarios'}
-                </button>
-              </div>
-
-              {expandedPaymentMethod === 'transfer' && (
-                <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold mb-1">Banco</label>
-                    <input
-                      type="text"
-                      value={paymentMethods.transfer.bankName}
-                      onChange={(e) =>
-                        setPaymentMethods({
-                          ...paymentMethods,
-                          transfer: { ...paymentMethods.transfer, bankName: e.target.value },
-                        })
-                      }
-                      placeholder="Ej: BCP / BBVA"
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold mb-1">Titular de la cuenta</label>
-                    <input
-                      type="text"
-                      value={paymentMethods.transfer.accountHolder}
-                      onChange={(e) =>
-                        setPaymentMethods({
-                          ...paymentMethods,
-                          transfer: { ...paymentMethods.transfer, accountHolder: e.target.value },
-                        })
-                      }
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold mb-1">Número de cuenta</label>
-                    <input
-                      type="text"
-                      value={paymentMethods.transfer.accountNumber}
-                      onChange={(e) =>
-                        setPaymentMethods({
-                          ...paymentMethods,
-                          transfer: { ...paymentMethods.transfer, accountNumber: e.target.value },
-                        })
-                      }
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs font-mono outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold mb-1">CCI / CBU / Alias</label>
-                    <input
-                      type="text"
-                      value={paymentMethods.transfer.cciOrAlias}
-                      onChange={(e) =>
-                        setPaymentMethods({
-                          ...paymentMethods,
-                          transfer: { ...paymentMethods.transfer, cciOrAlias: e.target.value },
-                        })
-                      }
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs font-mono outline-none"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Yape / Plin */}
-            <div className="border border-emerald-300 rounded-xl p-5 bg-white space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                    <IoQrCodeOutline className="w-4 h-4 text-purple-600" />
-                    Billetera Digital (Yape / Plin)
-                  </span>
-                  <label className="flex items-center gap-2 mt-1 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={paymentMethods.yapePlin.isActive}
-                      onChange={(e) =>
-                        setPaymentMethods({
-                          ...paymentMethods,
-                          yapePlin: { ...paymentMethods.yapePlin, isActive: e.target.checked },
-                        })
-                      }
-                      className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e]"
-                    />
-                    <span className="text-xs text-slate-700">Activar Yape / Plin</span>
-                  </label>
-                </div>
-                <button
-                  onClick={() => setExpandedPaymentMethod(expandedPaymentMethod === 'yape' ? null : 'yape')}
-                  className="text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
-                >
-                  {expandedPaymentMethod === 'yape' ? 'Ocultar' : 'Configurar número'}
-                </button>
-              </div>
-
-              {expandedPaymentMethod === 'yape' && (
-                <div className="pt-3 border-t border-slate-100 space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-bold mb-1">Teléfono Yape/Plin</label>
-                      <input
-                        type="text"
-                        value={paymentMethods.yapePlin.phone}
-                        onChange={(e) =>
-                          setPaymentMethods({
-                            ...paymentMethods,
-                            yapePlin: { ...paymentMethods.yapePlin, phone: e.target.value },
-                          })
-                        }
-                        placeholder="+51 999 999 999"
-                        className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold mb-1">Nombre del titular</label>
-                      <input
-                        type="text"
-                        value={paymentMethods.yapePlin.holderName}
-                        onChange={(e) =>
-                          setPaymentMethods({
-                            ...paymentMethods,
-                            yapePlin: { ...paymentMethods.yapePlin, holderName: e.target.value },
-                          })
-                        }
-                        className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Configuración de campo: Descuento / Recargo y Nota al cliente */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <div>
-                      <label className="block font-bold mb-1">Ajuste de precio</label>
-                      <select
-                        value={paymentMethods.yapePlin.adjustment?.type || 'none'}
-                        onChange={(e) =>
-                          setPaymentMethods({
-                            ...paymentMethods,
-                            yapePlin: {
-                              ...paymentMethods.yapePlin,
-                              adjustment: {
-                                ...(paymentMethods.yapePlin.adjustment || { value: 0 }),
-                                type: e.target.value as any,
-                              },
-                            },
-                          })
-                        }
-                        className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none cursor-pointer"
-                      >
-                        <option value="none">Sin ajuste</option>
-                        <option value="discount_pct">Descuento (%)</option>
-                        <option value="surcharge_pct">Recargo (%)</option>
-                        <option value="discount_fixed">Descuento fijo ($)</option>
-                        <option value="surcharge_fixed">Recargo fijo ($)</option>
-                      </select>
-                    </div>
-
-                    {paymentMethods.yapePlin.adjustment?.type && paymentMethods.yapePlin.adjustment.type !== 'none' && (
-                      <div>
-                        <label className="block font-bold mb-1">Valor del ajuste</label>
-                        <input
-                          type="number"
-                          value={paymentMethods.yapePlin.adjustment.value ?? 0}
-                          onChange={(e) =>
-                            setPaymentMethods({
-                              ...paymentMethods,
-                              yapePlin: {
-                                ...paymentMethods.yapePlin,
-                                adjustment: {
-                                  ...paymentMethods.yapePlin.adjustment!,
-                                  value: parseFloat(e.target.value) || 0,
-                                },
-                              },
-                            })
-                          }
-                          className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none"
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="block font-bold mb-1">Nota al cliente (opcional)</label>
-                    <div className="flex items-center bg-[#edf2f7] rounded px-3 py-1.5">
-                      <input
-                        type="text"
-                        maxLength={35}
-                        value={paymentMethods.yapePlin.adjustment?.clientNote || ''}
-                        onChange={(e) =>
-                          setPaymentMethods({
-                            ...paymentMethods,
-                            yapePlin: {
-                              ...paymentMethods.yapePlin,
-                              adjustment: {
-                                ...(paymentMethods.yapePlin.adjustment || { type: 'none' }),
-                                clientNote: e.target.value,
-                              },
-                            },
-                          })
-                        }
-                        placeholder="Ej: Enviar constancia de pago al WhatsApp"
-                        className="flex-1 bg-transparent text-xs outline-none text-slate-800"
-                      />
-                      <span className="text-[10px] text-slate-400 font-mono ml-2">
-                        {(paymentMethods.yapePlin.adjustment?.clientNote || '').length}/35
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* A coordinar */}
-            <div className="border border-emerald-300 rounded-xl p-5 bg-white flex items-center justify-between">
-              <div>
-                <span className="font-bold text-sm text-slate-900 block">A coordinar por WhatsApp</span>
-                <label className="flex items-center gap-2 mt-1 cursor-pointer">
+              {/* Card 2: Efectivo */}
+              <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs">
+                <h3 className="font-bold text-sm text-slate-900 mb-2">Efectivo</h3>
+                <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
-                    checked={paymentMethods.coordinate.isActive}
-                    onChange={(e) =>
-                      setPaymentMethods({
-                        ...paymentMethods,
-                        coordinate: { ...paymentMethods.coordinate, isActive: e.target.checked },
-                      })
-                    }
-                    className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e]"
+                    checked={cashActive}
+                    onChange={(e) => setCashActive(e.target.checked)}
+                    className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                   />
-                  <span className="text-xs text-slate-700">Permitir coordinar el pago directamente por WhatsApp</span>
+                  <span className="text-xs font-medium text-slate-800">Activar</span>
                 </label>
               </div>
-            </div>
-          </div>
 
-          {/* Right Column Summary */}
-          <div className="lg:col-span-4 bg-emerald-50/50 border border-emerald-200 rounded-xl p-5 space-y-3">
-            <h3 className="font-bold text-slate-900 text-sm">Resumen de Métodos</h3>
-            <p className="text-xs text-slate-600">
-              Estos son los métodos que tu cliente verá disponibles al finalizar su compra en el carrito de tu tienda:
-            </p>
-            <ul className="space-y-2 pt-2 text-xs">
-              <li className="flex items-center justify-between">
-                <span>Mercado Pago:</span>
-                <span className={`font-bold ${paymentMethods.mercadoPago.isActive ? 'text-emerald-700' : 'text-slate-400'}`}>
-                  {paymentMethods.mercadoPago.isActive ? 'Activo ✓' : 'Inactivo'}
-                </span>
-              </li>
-              <li className="flex items-center justify-between">
-                <span>Efectivo:</span>
-                <span className={`font-bold ${paymentMethods.cash.isActive ? 'text-emerald-700' : 'text-slate-400'}`}>
-                  {paymentMethods.cash.isActive ? 'Activo ✓' : 'Inactivo'}
-                </span>
-              </li>
-              <li className="flex items-center justify-between">
-                <span>Transferencia:</span>
-                <span className={`font-bold ${paymentMethods.transfer.isActive ? 'text-emerald-700' : 'text-slate-400'}`}>
-                  {paymentMethods.transfer.isActive ? 'Activo ✓' : 'Inactivo'}
-                </span>
-              </li>
-              <li className="flex items-center justify-between">
-                <span>Yape / Plin:</span>
-                <span className={`font-bold ${paymentMethods.yapePlin.isActive ? 'text-emerald-700' : 'text-slate-400'}`}>
-                  {paymentMethods.yapePlin.isActive ? 'Activo ✓' : 'Inactivo'}
-                </span>
-              </li>
-              <li className="flex items-center justify-between">
-                <span>A coordinar:</span>
-                <span className={`font-bold ${paymentMethods.coordinate.isActive ? 'text-emerald-700' : 'text-slate-400'}`}>
-                  {paymentMethods.coordinate.isActive ? 'Activo ✓' : 'Inactivo'}
-                </span>
-              </li>
-            </ul>
+              {/* Card 3: Transferencia */}
+              <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs">
+                <h3 className="font-bold text-sm text-slate-900 mb-2">Transferencia</h3>
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={transferActive}
+                    onChange={(e) => setTransferActive(e.target.checked)}
+                    className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
+                  />
+                  <span className="text-xs font-medium text-slate-800">Activar</span>
+                </label>
+              </div>
+
+              {/* Card 4: A coordinar */}
+              <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs">
+                <h3 className="font-bold text-sm text-slate-900 mb-2">A coordinar</h3>
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={coordinateActive}
+                    onChange={(e) => setCoordinateActive(e.target.checked)}
+                    className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
+                  />
+                  <span className="text-xs font-medium text-slate-800">Activar</span>
+                </label>
+              </div>
+
+            </div>
+
+            {/* Right Column: Configuración de campo */}
+            <div className="lg:col-span-6 space-y-4">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Configuración de campo</h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  Edita los recargos o descuentos de los distintos medios de pago disponibles.
+                </p>
+              </div>
+
+              {/* Card Right matching image 1, 2, 3, 4, 5 */}
+              <div className="border border-emerald-300 rounded-lg bg-white overflow-hidden flex shadow-2xs">
+                {/* Left drag handle column with 3 vertical dots */}
+                <div className="w-8 border-r border-slate-100 flex flex-col items-center justify-center py-6 text-slate-400 shrink-0">
+                  <div className="flex flex-col gap-1 cursor-grab" title="Arrastrar para ordenar">
+                    <span className="w-1 h-1 rounded-full bg-slate-400" />
+                    <span className="w-1 h-1 rounded-full bg-slate-400" />
+                    <span className="w-1 h-1 rounded-full bg-slate-400" />
+                  </div>
+                </div>
+
+                {/* Content */}
+                <div className="flex-1 p-5 space-y-5">
+                  <h3 className="font-bold text-base text-slate-900">Medios de Pago</h3>
+
+                  {/* Section 1: Efectivo */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-800 font-normal">Efectivo</span>
+                      <PaymentOptionDropdown
+                        value={cashOption}
+                        onChange={(opt) => setCashOption(opt)}
+                      />
+                    </div>
+
+                    {cashOption !== 'Ninguna opción' && (
+                      <>
+                        <div className="flex items-center bg-[#edf2f7] rounded overflow-hidden">
+                          <input
+                            type="text"
+                            value={cashAmount}
+                            onChange={(e) => setCashAmount(e.target.value)}
+                            placeholder={cashOption === 'Descuento' ? '$ de recargo' : '$ de recargo'}
+                            className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                          />
+                          <div className="flex items-stretch border-l border-slate-200">
+                            <button
+                              type="button"
+                              onClick={() => setCashUnit('$')}
+                              className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                cashUnit === '$'
+                                  ? 'bg-[#1b4d3e] text-white'
+                                  : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
+                              }`}
+                            >
+                              $
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setCashUnit('%')}
+                              className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                cashUnit === '%'
+                                  ? 'bg-[#1b4d3e] text-white'
+                                  : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
+                              }`}
+                            >
+                              %
+                            </button>
+                          </div>
+                        </div>
+
+                        <p className="text-[11px] text-slate-500">
+                          {cashOption === 'Descuento'
+                            ? 'Se descontará del total a pagar y se notificará al cliente'
+                            : 'Se sumará al total a pagar y se notificará al cliente'}
+                        </p>
+                      </>
+                    )}
+
+                    {/* Nota al cliente */}
+                    <div className="flex items-center bg-[#edf2f7] rounded px-3 py-2">
+                      <input
+                        type="text"
+                        maxLength={35}
+                        value={cashNote}
+                        onChange={(e) => setCashNote(e.target.value)}
+                        placeholder="Nota al cliente"
+                        className="flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                      />
+                      <span className="text-[11px] text-slate-400 font-mono ml-2">
+                        {cashNote.length}/35
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-slate-100" />
+
+                  {/* Section 2: Transferencia */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-800 font-normal">Transferencia</span>
+                      <PaymentOptionDropdown
+                        value={transferOption}
+                        onChange={(opt) => setTransferOption(opt)}
+                      />
+                    </div>
+
+                    {transferOption !== 'Ninguna opción' && (
+                      <>
+                        <div className="flex items-center bg-[#edf2f7] rounded overflow-hidden">
+                          <input
+                            type="text"
+                            value={transferAmount}
+                            onChange={(e) => setTransferAmount(e.target.value)}
+                            placeholder={transferOption === 'Descuento' ? '$ de recargo' : '$ de recargo'}
+                            className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                          />
+                          <div className="flex items-stretch border-l border-slate-200">
+                            <button
+                              type="button"
+                              onClick={() => setTransferUnit('$')}
+                              className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                transferUnit === '$'
+                                  ? 'bg-[#1b4d3e] text-white'
+                                  : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
+                              }`}
+                            >
+                              $
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setTransferUnit('%')}
+                              className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                transferUnit === '%'
+                                  ? 'bg-[#1b4d3e] text-white'
+                                  : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
+                              }`}
+                            >
+                              %
+                            </button>
+                          </div>
+                        </div>
+
+                        <p className="text-[11px] text-slate-500">
+                          {transferOption === 'Descuento'
+                            ? 'Se descontará del total a pagar y se notificará al cliente'
+                            : 'Se sumará al total a pagar y se notificará al cliente'}
+                        </p>
+                      </>
+                    )}
+
+                    {/* Nota al cliente */}
+                    <div className="flex items-center bg-[#edf2f7] rounded px-3 py-2">
+                      <input
+                        type="text"
+                        maxLength={35}
+                        value={transferNote}
+                        onChange={(e) => setTransferNote(e.target.value)}
+                        placeholder="Nota al cliente"
+                        className="flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                      />
+                      <span className="text-[11px] text-slate-400 font-mono ml-2">
+                        {transferNote.length}/35
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-slate-100" />
+
+                  {/* Section 3: A coordinar */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-800 font-normal">A coordinar</span>
+                      <PaymentOptionDropdown
+                        value={coordinateOption}
+                        onChange={(opt) => setCoordinateOption(opt)}
+                      />
+                    </div>
+
+                    {coordinateOption !== 'Ninguna opción' && (
+                      <>
+                        <div className="flex items-center bg-[#edf2f7] rounded overflow-hidden">
+                          <input
+                            type="text"
+                            value={coordinateAmount}
+                            onChange={(e) => setCoordinateAmount(e.target.value)}
+                            placeholder={coordinateOption === 'Descuento' ? '$ de recargo' : '$ de recargo'}
+                            className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                          />
+                          <div className="flex items-stretch border-l border-slate-200">
+                            <button
+                              type="button"
+                              onClick={() => setCoordinateUnit('$')}
+                              className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                coordinateUnit === '$'
+                                  ? 'bg-[#1b4d3e] text-white'
+                                  : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
+                              }`}
+                            >
+                              $
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setCoordinateUnit('%')}
+                              className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                coordinateUnit === '%'
+                                  ? 'bg-[#1b4d3e] text-white'
+                                  : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
+                              }`}
+                            >
+                              %
+                            </button>
+                          </div>
+                        </div>
+
+                        <p className="text-[11px] text-slate-500">
+                          {coordinateOption === 'Descuento'
+                            ? 'Se descontará del total a pagar y se notificará al cliente'
+                            : 'Se sumará al total a pagar y se notificará al cliente'}
+                        </p>
+                      </>
+                    )}
+
+                    {/* Nota al cliente */}
+                    <div className="flex items-center bg-[#edf2f7] rounded px-3 py-2">
+                      <input
+                        type="text"
+                        maxLength={35}
+                        value={coordinateNote}
+                        onChange={(e) => setCoordinateNote(e.target.value)}
+                        placeholder="Nota al cliente"
+                        className="flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                      />
+                      <span className="text-[11px] text-slate-400 font-mono ml-2">
+                        {coordinateNote.length}/35
+                      </span>
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+
+              {/* Bottom Save button matching image 5 */}
+              <div className="flex justify-end pt-3">
+                <button
+                  type="button"
+                  onClick={triggerSaveNotification}
+                  className="px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md shadow-xs transition-colors cursor-pointer"
+                >
+                  Guardar cambios
+                </button>
+              </div>
+
+            </div>
+
           </div>
         </div>
       )}

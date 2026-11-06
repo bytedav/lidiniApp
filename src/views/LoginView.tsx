@@ -3,12 +3,10 @@ import { IoEyeOffOutline, IoEyeOutline } from 'react-icons/io5';
 
 interface LoginViewProps {
   onSuccess: (shopSlug: string) => void;
-  onGoToRegister: () => void;
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onSuccess,
-  onGoToRegister,
 }) => {
   const [email, setEmail] = useState('asoranaperu@gmail.com');
   const [password, setPassword] = useState('password123');
