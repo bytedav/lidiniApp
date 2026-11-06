@@ -56,17 +56,17 @@ export const ReportsView: React.FC = () => {
       </h1>
 
       {/* Top Filter Container matching image_fbd1323e.png & image_9a89d7cd.png */}
-      <div className="bg-[#f8fafc] border border-slate-200/80 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-[#f8fafc] border border-slate-200/80 rounded-xl p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 overflow-hidden">
         {/* Preset buttons & dates */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex rounded-md shadow-2xs">
+        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 w-full md:w-auto">
+          <div className="inline-flex rounded-md shadow-2xs max-w-full overflow-x-auto shrink-0">
             <button
               onClick={() => {
                 setDatePreset('ayer');
                 setStartDate('2026-11-05');
                 setEndDate('2026-11-05');
               }}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors cursor-pointer shrink-0 ${
                 datePreset === 'ayer'
                   ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
                   : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
@@ -80,7 +80,7 @@ export const ReportsView: React.FC = () => {
                 setStartDate('2026-10-30');
                 setEndDate('2026-11-05');
               }}
-              className={`px-3 py-1.5 text-xs font-semibold border-t border-b transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 text-xs font-semibold border-t border-b transition-colors cursor-pointer shrink-0 ${
                 datePreset === '7dias'
                   ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
                   : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
@@ -94,7 +94,7 @@ export const ReportsView: React.FC = () => {
                 setStartDate('2026-10-07');
                 setEndDate('2026-11-05');
               }}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border transition-colors cursor-pointer shrink-0 ${
                 datePreset === '30dias'
                   ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
                   : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
@@ -104,43 +104,43 @@ export const ReportsView: React.FC = () => {
             </button>
           </div>
 
-          {/* Date range pickers */}
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
-            <span>Desde</span>
-            <div className="relative">
+          {/* Date range pickers: responsive and never overflowing on mobile */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs font-medium text-slate-700 w-full sm:w-auto">
+            <div className="flex items-center gap-1.5 flex-1 min-w-[130px]">
+              <span className="text-slate-500 shrink-0">Desde</span>
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="bg-white border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-800 outline-none"
+                className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 outline-none min-w-0"
               />
             </div>
-            <span>Hasta</span>
-            <div className="relative">
+            <div className="flex items-center gap-1.5 flex-1 min-w-[130px]">
+              <span className="text-slate-500 shrink-0">Hasta</span>
               <input
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="bg-white border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-800 outline-none"
+                className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 outline-none min-w-0"
               />
             </div>
           </div>
         </div>
 
         {/* Order status interactive multi-select trigger and popover */}
-        <div className="relative">
+        <div className="relative w-full md:w-auto">
           <button
             type="button"
             onClick={() => setShowStatusPopover(!showStatusPopover)}
-            className="flex items-center gap-2 bg-white border border-slate-300 rounded px-3 py-1.5 text-xs text-slate-800 outline-none cursor-pointer font-semibold shadow-2xs hover:border-slate-400"
+            className="w-full md:w-auto flex items-center justify-between gap-2 bg-white border border-slate-300 rounded px-3 py-1.5 text-xs text-slate-800 outline-none cursor-pointer font-semibold shadow-2xs hover:border-slate-400"
           >
             <span className="text-slate-500 font-normal">Estado del pedido</span>
-            <span>
+            <span className="truncate">
               {selectedStatuses.length === ALL_REPORT_STATUSES.length
                 ? 'Todos los estados'
                 : `${selectedStatuses.length} seleccionados`}
             </span>
-            <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-500 transition-transform ${showStatusPopover ? 'rotate-180' : ''}`} />
+            <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform ${showStatusPopover ? 'rotate-180' : ''}`} />
           </button>
 
           {/* Multi-Select Popover matching image_fbd1323e.png and image_9a89d7cd.png */}

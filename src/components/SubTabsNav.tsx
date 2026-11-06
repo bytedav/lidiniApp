@@ -29,7 +29,7 @@ export function SubTabsNav<T extends string = string>({
     <div
       className={`flex items-center justify-between border-b border-slate-200 overflow-x-auto no-scrollbar ${className}`}
     >
-      <nav className="flex space-x-6 sm:space-x-8 min-w-max">
+      <nav className="flex space-x-4 sm:space-x-8 min-w-max">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (

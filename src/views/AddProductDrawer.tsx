@@ -212,10 +212,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   return (
     <>
       <div className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in">
-        <div className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col justify-between overflow-y-auto">
+        <div className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col justify-between overflow-y-auto overflow-x-hidden">
           
           {/* Header */}
-          <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-20">
+          <div className="p-4 sm:p-6 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-20">
             <h2 className="text-xl font-bold text-slate-900">
               {initialProduct ? 'Editar producto' : 'Agregar producto'}
             </h2>
@@ -228,7 +228,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           </div>
 
           {/* Form Body */}
-          <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-6 flex-1 text-xs">
+          <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 sm:space-y-6 flex-1 text-xs overflow-x-hidden">
             
             {/* 1. Imágenes con soporte multi-imagen */}
             <div>
@@ -471,9 +471,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   </div>
 
                   {/* Profundidad, Altura, Ancho */}
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <div className="space-y-1">
-                      <label className="block font-bold text-slate-700">Profundidad</label>
+                  <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+                    <div className="space-y-1 min-w-0">
+                      <label className="block font-bold text-slate-700 text-[11px] sm:text-xs truncate">Profundidad</label>
                       <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
                         <input
                           type="text"
@@ -483,17 +483,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                             setIsDirty(true);
                           }}
                           placeholder="10"
-                          className="w-full px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
+                          className="w-full min-w-0 px-1.5 sm:px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
                         />
-                        <span className="bg-[#1e5144] text-white px-2 py-2 font-bold text-[11px] flex items-center justify-center shrink-0">
+                        <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-2 font-bold text-[10px] sm:text-[11px] flex items-center justify-center shrink-0">
                           Cm.
                         </span>
                       </div>
                       <span className="text-[10px] text-slate-400 block pt-0.5">Ej: 10 cm</span>
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="block font-bold text-slate-700">Altura</label>
+                    <div className="space-y-1 min-w-0">
+                      <label className="block font-bold text-slate-700 text-[11px] sm:text-xs truncate">Altura</label>
                       <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
                         <input
                           type="text"
@@ -503,17 +503,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                             setIsDirty(true);
                           }}
                           placeholder="30"
-                          className="w-full px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
+                          className="w-full min-w-0 px-1.5 sm:px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
                         />
-                        <span className="bg-[#1e5144] text-white px-2 py-2 font-bold text-[11px] flex items-center justify-center shrink-0">
+                        <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-2 font-bold text-[10px] sm:text-[11px] flex items-center justify-center shrink-0">
                           Cm.
                         </span>
                       </div>
                       <span className="text-[10px] text-slate-400 block pt-0.5">Ej: 30 cm</span>
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="block font-bold text-slate-700">Ancho</label>
+                    <div className="space-y-1 min-w-0">
+                      <label className="block font-bold text-slate-700 text-[11px] sm:text-xs truncate">Ancho</label>
                       <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
                         <input
                           type="text"
@@ -523,9 +523,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                             setIsDirty(true);
                           }}
                           placeholder="20"
-                          className="w-full px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
+                          className="w-full min-w-0 px-1.5 sm:px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
                         />
-                        <span className="bg-[#1e5144] text-white px-2 py-2 font-bold text-[11px] flex items-center justify-center shrink-0">
+                        <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-2 font-bold text-[10px] sm:text-[11px] flex items-center justify-center shrink-0">
                           Cm.
                         </span>
                       </div>
@@ -550,13 +550,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     setIsDirty(true);
                   }}
                   placeholder="01. Nombre de la categoría"
-                  className="flex-1 px-3 py-2 text-xs text-slate-900 outline-none bg-transparent"
+                  className="flex-1 min-w-0 px-3 py-2 text-xs text-slate-900 outline-none bg-transparent"
                   required
                 />
                 <button
                   type="button"
                   onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
-                  className="bg-[#edf2f7] hover:bg-slate-200 text-slate-700 px-3 py-2 font-semibold text-xs border-l border-slate-200 flex items-center gap-1.5 cursor-pointer"
+                  className="bg-[#edf2f7] hover:bg-slate-200 text-slate-700 px-3 py-2 font-semibold text-xs border-l border-slate-200 flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
                   <span>Elegir</span>
                   <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500" />
@@ -643,8 +643,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               </div>
 
               {variants.map((v, vIdx) => (
-                <div key={v.id} className="border border-slate-200 rounded-xl p-4 bg-[#f8fafc] space-y-3">
-                  <div className="flex items-center justify-between">
+                <div key={v.id} className="border border-slate-200 rounded-xl p-3 sm:p-4 bg-[#f8fafc] space-y-3 overflow-hidden">
+                  <div className="flex items-center justify-between gap-2">
                     <input
                       type="text"
                       value={v.title}
@@ -654,9 +654,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                         setVariants(updated);
                         setIsDirty(true);
                       }}
-                      className="font-bold text-xs bg-white px-2 py-1 rounded border border-slate-300 text-slate-800"
+                      className="font-bold text-xs bg-white px-2.5 py-1.5 rounded border border-slate-300 text-slate-800 flex-1 min-w-0"
                     />
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         onClick={() => {
@@ -664,11 +664,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                           setVariants(updated);
                           setIsDirty(true);
                         }}
-                        className="text-slate-400 hover:text-red-500 cursor-pointer p-1"
+                        className="text-slate-400 hover:text-red-500 cursor-pointer p-1 shrink-0"
                       >
                         <IoCloseOutline className="w-4 h-4" />
                       </button>
-                      <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
+                      <IoChevronUpOutline className="w-4 h-4 text-slate-400 shrink-0" />
                     </div>
                   </div>
 
@@ -770,8 +770,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   <div className="space-y-3 pt-2">
                     <span className="block font-bold text-slate-800">Opciones</span>
                     {v.options.map((opt, oIdx) => (
-                      <div key={opt.id} className="bg-white p-3 rounded-lg border border-slate-200 space-y-2.5">
-                        <div className="flex items-center gap-2">
+                      <div key={opt.id} className="bg-white p-2.5 sm:p-3 rounded-lg border border-slate-200 space-y-2.5 overflow-hidden">
+                        <div className="flex items-center gap-1.5 sm:gap-2">
                           <input
                             type="text"
                             value={opt.name}
@@ -782,10 +782,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                               setVariants(updated);
                               setIsDirty(true);
                             }}
-                            className="flex-1 px-2.5 py-1.5 text-xs bg-[#edf2f7] rounded border border-transparent focus:bg-white focus:border-slate-300 outline-none"
+                            className="flex-1 min-w-0 px-2 sm:px-2.5 py-1.5 text-xs bg-[#edf2f7] rounded border border-transparent focus:bg-white focus:border-slate-300 outline-none"
                           />
-                          <div className="flex items-center bg-[#edf2f7] rounded px-2.5 py-1.5">
-                            <span className="text-slate-400 mr-1">$</span>
+                          <div className="flex items-center bg-[#edf2f7] rounded px-1.5 sm:px-2 py-1.5 shrink-0">
+                            <span className="text-slate-400 mr-1 text-xs">$</span>
                             <input
                               type="number"
                               value={opt.price}
@@ -795,7 +795,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                 setVariants(updated);
                                 setIsDirty(true);
                               }}
-                              className="w-14 bg-transparent text-xs text-slate-800 outline-none"
+                              className="w-10 sm:w-14 bg-transparent text-xs text-slate-800 outline-none"
                             />
                           </div>
                           <button
@@ -806,7 +806,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                               setVariants(updated);
                               setIsDirty(true);
                             }}
-                            className="text-slate-400 hover:text-slate-700 cursor-pointer p-1"
+                            className="text-slate-400 hover:text-slate-700 cursor-pointer p-1 shrink-0"
                             title="Visibilidad"
                           >
                             {opt.visible ? <IoEyeOutline className="w-4 h-4 text-emerald-700" /> : <IoEyeOffOutline className="w-4 h-4 text-slate-400" />}
@@ -814,7 +814,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                           <button
                             type="button"
                             onClick={() => handleRemoveOption(vIdx, oIdx)}
-                            className="text-slate-400 hover:text-red-500 cursor-pointer p-1"
+                            className="text-slate-400 hover:text-red-500 cursor-pointer p-1 shrink-0"
                             title="Eliminar opción"
                           >
                             <IoCloseOutline className="w-4 h-4" />
