@@ -26,7 +26,6 @@ export type ConfiguracionSubTab =
   | 'personalizacion' 
   | 'campos-adicionales' 
   | 'metodos-pago' 
-  | 'facebook-shops' 
   | 'cupones';
 
 export type PromocionarSubTab = 
@@ -202,7 +201,4 @@ export interface StoreSettings {
   minOrder: MinimumOrderConfig;
   deliveryCost?: number;
   links?: CustomLink[];
-  facebookPixelId?: string;
-  facebookCatalogFeedUrl?: string;
-  facebookCatalogActive?: boolean;
 }

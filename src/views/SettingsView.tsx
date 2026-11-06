@@ -151,10 +151,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [emailChangeNew, setEmailChangeNew] = useState(settings.email || 'asoranaperu@gmail.com');
   const [emailChangePassword, setEmailChangePassword] = useState('');
 
-  // Facebook Shops
-  const [facebookPixelId, setFacebookPixelId] = useState(settings.facebookPixelId || '');
-  const [facebookCatalogActive, setFacebookCatalogActive] = useState(settings.facebookCatalogActive ?? true);
-
   // Additional fields & New Field Modal
   const [orderFields, setOrderFields] = useState<OrderField[]>(settings.orderFields || initialOrderFields);
   const [expandedOrderFieldId, setExpandedOrderFieldId] = useState<string | null>(null);
@@ -314,8 +310,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       logoUrl,
       deliveryCost: Number(deliveryCost),
       email,
-      facebookPixelId,
-      facebookCatalogActive,
       orderFields,
       paymentMethods: updatedPaymentMethods,
       coupons,
@@ -370,7 +364,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               { id: 'personalizacion', label: 'Personalización' },
               { id: 'campos-adicionales', label: 'Campos adicionales' },
               { id: 'metodos-pago', label: 'Métodos de pago' },
-              { id: 'facebook-shops', label: 'Facebook Shops' },
               { id: 'cupones', label: 'Cupones y monto mínimo por pedido' },
             ].map((tab) => {
               const isActive = activeSubTab === tab.id;
@@ -2151,120 +2144,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       {/* ========================================================
-          SUBTAB: FACEBOOK SHOPS & INSTAGRAM SHOPPING
-          ======================================================== */}
-      {activeSubTab === 'facebook-shops' && (
-        <div className="space-y-6 max-w-3xl text-xs text-slate-800 animate-fade-in">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-xl font-bold text-slate-900">Facebook Shops & Instagram Shopping</h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Sincroniza tus productos con el catálogo de Meta para etiquetarlos en publicaciones, reels e historias.
-              </p>
-            </div>
-            <button
-              onClick={triggerSaveNotification}
-              className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer"
-            >
-              Guardar cambios
-            </button>
-          </div>
-
-          {/* Feed XML Card */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-base">
-                  f
-                </div>
-                <div>
-                  <h4 className="font-bold text-sm text-slate-900">Catálogo de productos XML / CSV</h4>
-                  <p className="text-[11px] text-slate-500">Feed automático para Meta Commerce Manager</p>
-                </div>
-              </div>
-              <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
-                Sincronización activa
-              </span>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="font-bold text-slate-800 block">URL de tu feed de productos XML</label>
-              <div className="flex rounded-lg overflow-hidden border border-slate-300 bg-[#edf2f7]">
-                <input
-                  type="text"
-                  readOnly
-                  value={`https://catalog.lidini.com/feeds/${username || 'demon1'}/facebook-catalog.xml`}
-                  className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-700 font-mono outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(`https://catalog.lidini.com/feeds/${username || 'demon1'}/facebook-catalog.xml`);
-                    alert('¡URL del feed de catálogo copiado al portapapeles!');
-                  }}
-                  className="bg-[#1b4d3e] hover:bg-[#164034] text-white px-4 py-2 font-bold text-xs cursor-pointer transition-colors"
-                >
-                  Copiar enlace
-                </button>
-              </div>
-              <p className="text-[10px] text-slate-400">
-                Copia y pega este enlace en la sección "Data Feed" de Meta Commerce Manager con frecuencia de actualización periódica.
-              </p>
-            </div>
-
-            <div className="bg-[#f0fdf4] border border-emerald-200 rounded-xl p-4 text-[11px] text-emerald-950 space-y-2">
-              <span className="font-bold block text-emerald-900">Pasos para conectar en Meta Commerce Manager:</span>
-              <ol className="list-decimal list-inside space-y-1 text-slate-700 leading-relaxed">
-                <li>Ingresa a tu cuenta de <strong>Meta Business Suite</strong> y abre <strong>Commerce Manager</strong>.</li>
-                <li>Selecciona tu catálogo de productos y ve a <strong>Orígenes de datos de catálogo</strong>.</li>
-                <li>Selecciona la opción <strong>Data feed (Lista de datos)</strong> y haz clic en <strong>Subida programada</strong>.</li>
-                <li>Pega la URL de tu feed y selecciona una frecuencia de actualización (recomendado: <em>Diaria</em> o <em>Cada hora</em>).</li>
-                <li>Guarda y tus productos estarán disponibles para etiquetar en Instagram Shopping y Facebook Shops.</li>
-              </ol>
-            </div>
-          </div>
-
-          {/* Meta Pixel Card */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold text-base">
-                🎯
-              </div>
-              <div>
-                <h4 className="font-bold text-sm text-slate-900">Píxel de Meta / Facebook</h4>
-                <p className="text-[11px] text-slate-500">Mide visitas, carritos abandonados y compras para crear anuncios</p>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="font-bold text-slate-800 block">
-                ID del Píxel de Meta
-              </label>
-              <input
-                type="text"
-                value={facebookPixelId}
-                onChange={(e) => setFacebookPixelId(e.target.value)}
-                placeholder="Ej: 894561234901234"
-                className="w-full px-3 py-2 bg-[#edf2f7] rounded-lg text-xs font-mono outline-none border border-transparent focus:border-slate-300 focus:bg-white text-slate-800"
-              />
-              <p className="text-[10px] text-slate-400">
-                Puedes obtener tu Pixel ID en el Administrador de Eventos de Meta. Todos los eventos de catálogo se trackearán automáticamente.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={triggerSaveNotification}
-              className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg cursor-pointer"
-            >
-              Guardar configuración de Facebook
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================
-          SUBTAB 6: CUPONES Y MONTO MÍNIMO (screenshots image_66d261e4.png, image_e49c0adb.png)
+          SUBTAB: CUPONES Y MONTO MÍNIMO (screenshots image_66d261e4.png, image_e49c0adb.png)
           ======================================================== */}
       {activeSubTab === 'cupones' && (
         <div className="space-y-6 text-xs text-slate-800 animate-fade-in">
