@@ -20,8 +20,32 @@ import {
   IoChatbubbleOutline,
   IoSparklesOutline,
   IoArrowForwardOutline,
-  IoOpenOutline
+  IoOpenOutline,
+  IoEllipsisHorizontal,
+  IoTrashOutline,
+  IoEyeOutline,
+  IoChevronDownOutline,
+  IoPrintOutline,
+  IoDocumentTextOutline
 } from 'react-icons/io5';
+
+interface OrderItem {
+  id: string;
+  name: string;
+  price: number;
+  quantity: number;
+}
+
+interface Order {
+  id: string;
+  dateStr: string;
+  amount: number;
+  currency: string;
+  status: 'Pendientes' | 'Confirmados' | 'Cobrados' | 'Enviados' | 'Entregados' | 'Cancelados' | 'Rechazados';
+  items: OrderItem[];
+  customerName?: string;
+  customerPhone?: string;
+}
 
 interface HomeViewProps {
   settings: StoreSettings;
@@ -34,7 +58,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<InicioSubTab>('general');
   const [reportPeriod, setReportPeriod] = useState('Ayer');
-  const [orderStatus, setOrderStatus] = useState('Pendientes');
+  const [orderStatus, setOrderStatus] = useState<string>('Pendientes');
   const [orderSearchId, setOrderSearchId] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
@@ -42,6 +66,32 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [showNewsModal, setShowNewsModal] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
+
+  // Orders State matching screenshots 09c5fc93, 34faacb4, 09f549bd, 6a665e72
+  const [orders, setOrders] = useState<Order[]>([
+    {
+      id: 'DEM-SE9AN',
+      dateStr: '06 Nov - 03:55hs',
+      amount: 444.0,
+      currency: 'PEN',
+      status: 'Pendientes',
+      customerName: 'Cliente Demo',
+      customerPhone: '+51 987 654 321',
+      items: [
+        {
+          id: 'item-1',
+          name: 'demon',
+          price: 444.0,
+          quantity: 1,
+        },
+      ],
+    },
+  ]);
+
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [activeMenuOrderId, setActiveMenuOrderId] = useState<string | null>(null);
+  const [showComandaDropdown, setShowComandaDropdown] = useState(false);
 
   const storeUrl = `https://lidini.app/${settings.username || 'demon1'}`;
 
@@ -61,6 +111,210 @@ export const HomeView: React.FC<HomeViewProps> = ({
       setFeedbackText('');
     }, 1500);
   };
+
+  const handleAcceptOrder = (orderId: string) => {
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, status: 'Confirmados' } : o))
+    );
+    if (selectedOrder && selectedOrder.id === orderId) {
+      setSelectedOrder((prev) => prev ? { ...prev, status: 'Confirmados' } : null);
+    }
+  };
+
+  const handleRejectOrder = (orderId: string) => {
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, status: 'Rechazados' } : o))
+    );
+    if (selectedOrder && selectedOrder.id === orderId) {
+      setSelectedOrder((prev) => prev ? { ...prev, status: 'Rechazados' } : null);
+    }
+  };
+
+  const handleDeleteOrder = (orderId: string) => {
+    setOrders((prev) => prev.filter((o) => o.id !== orderId));
+    if (selectedOrder && selectedOrder.id === orderId) {
+      setSelectedOrder(null);
+    }
+    setActiveMenuOrderId(null);
+  };
+
+  const handleToggleSelectAll = () => {
+    if (selectedOrderIds.length === filteredOrders.length) {
+      setSelectedOrderIds([]);
+    } else {
+      setSelectedOrderIds(filteredOrders.map((o) => o.id));
+    }
+  };
+
+  const handleToggleSelectOrder = (id: string) => {
+    setSelectedOrderIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+    );
+  };
+
+  const handleExportCSV = () => {
+    const csvContent =
+      'data:text/csv;charset=utf-8,' +
+      ['ID,Fecha,Monto,Moneda,Estado']
+        .concat(
+          orders.map(
+            (o) =>
+              `${o.id},"${o.dateStr}",${o.amount},${o.currency},${o.status}`
+          )
+        )
+        .join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `pedidos_${settings.username || 'tienda'}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // Filtered orders
+  const filteredOrders = orders.filter((o) => {
+    const matchesStatus =
+      orderStatus === 'Todos' ||
+      orderStatus === 'Históricos' ||
+      o.status.toLowerCase() === orderStatus.toLowerCase();
+    const matchesSearch =
+      !orderSearchId.trim() ||
+      o.id.toLowerCase().includes(orderSearchId.toLowerCase().trim());
+    return matchesStatus && matchesSearch;
+  });
+
+  const pendingCount = orders.filter((o) => o.status === 'Pendientes').length;
+
+  // Real announcements extracted from the uploaded screenshot sequence
+  const novedadesList = [
+    {
+      badge: 'NUEVO',
+      badgeColor: 'bg-emerald-100 text-emerald-800',
+      date: '05 nov 2026',
+      title: 'Chatbot de WhatsApp con IA, gratis por 15 días para todas las tiendas',
+      desc: 'Todas las tiendas tienen 15 días gratis del chatbot de WhatsApp con IA: responde consultas y toma pedidos las 24 horas. Activalo desde la pestaña Chatbot.',
+    },
+    {
+      badge: 'NUEVO',
+      badgeColor: 'bg-emerald-100 text-emerald-800',
+      date: '04 nov 2026',
+      title: 'Ordená las variantes de tus productos',
+      desc: 'Ahora podés elegir en qué orden se muestran las variantes de cada producto en tu tienda. Abrí el producto, arrastrá cada variante desde el ícono :: hasta el lugar que quieras y guardá los cambios. Tus clientes las van a ver en ese mismo orden, tanto en la tienda como al pedir por WhatsApp.',
+    },
+    {
+      badge: 'NUEVO',
+      badgeColor: 'bg-emerald-100 text-emerald-800',
+      date: '28 oct 2026',
+      title: 'Nuevas banderitas para tus productos',
+      desc: 'Marcá tus productos como Nuevo, Vegano, Sin TACC y más. Elegí hasta 3 por producto y se van a ver arriba del nombre en tu tienda.',
+    },
+    {
+      badge: 'NUEVO',
+      badgeColor: 'bg-emerald-100 text-emerald-800',
+      date: '21 oct 2026',
+      title: 'Ahora podés mostrar tus precios sin decimales',
+      desc: 'Activá "Ocultar decimales" en Personalización → Diseño y tus clientes van a ver los precios sin centavos. Solo disponible si ningún producto tiene precios con decimales.',
+    },
+    {
+      badge: 'NUEVO',
+      badgeColor: 'bg-emerald-100 text-emerald-800',
+      date: '20 oct 2026',
+      title: 'Chatbot con IA para WhatsApp',
+      desc: 'Ahora podés conectar el WhatsApp de tu tienda a un asistente con inteligencia artificial que responde a tus clientes al instante, a cualquier hora, y toma pedidos que llegan directo a tu panel. Seguís todas las conversaciones desde la pestaña Chatbot y tomás el control cuando quieras.',
+    },
+    {
+      badge: 'NUEVO',
+      badgeColor: 'bg-emerald-100 text-emerald-800',
+      date: '30 sep 2026',
+      title: '¡Tenemos Modo oscuro!',
+      desc: 'En la tienda, sus clientes van a poder elegir entre navegar en modo claro y modo oscuro. Además, ustedes podrán elegir el modo default en el cual cargue la tienda para sus clientes. Este modo lo pueden elegir en: Configuración → Personalización.',
+    },
+    {
+      badge: 'MEJORA',
+      badgeColor: 'bg-sky-100 text-sky-800',
+      date: '18 sep 2026',
+      title: '¡Mejoramos el formulario de tus productos!',
+      desc: 'Ahora la sección de "Peso y dimensiones" viene colapsada en el formulario de tus productos, quitando ruido visual en el mismo.',
+    },
+    {
+      badge: 'MEJORA',
+      badgeColor: 'bg-sky-100 text-sky-800',
+      date: '14 sep 2026',
+      title: '¡Mejoramos la subida de imágenes de tus productos!',
+      desc: 'Ya podes subir de a varias imagenes al mismo tiempo, evitando seleccionar una a una. Por otro lado, hemos estado mejorando el sistema de carga eliminando errores que producía el mismo.',
+    },
+    {
+      badge: 'NUEVO',
+      badgeColor: 'bg-emerald-100 text-emerald-800',
+      date: '02 sep 2026',
+      title: '¡Ordena las categorías por orden alfabético con solo un botón!',
+      desc: 'Agregamos un botón en la sección de Productos para ordenarlos alfabeticamente en cada categoría sin tener que ordenarlos uno a uno.',
+    },
+    {
+      badge: 'NUEVO',
+      badgeColor: 'bg-emerald-100 text-emerald-800',
+      date: '26 ago 2026',
+      title: '¡Tenemos seguimiento de pedidos!',
+      desc: 'En el envío de mensaje por WhatsApp con los detalles del pedido, se agregó una URL donde sus clientes podrán seguir los estados de sus ordenes y sus actualizaciones. Exclusivo para tiendas con plan pago.',
+    },
+    {
+      badge: 'NUEVO',
+      badgeColor: 'bg-emerald-100 text-emerald-800',
+      date: '10 ago 2026',
+      title: '¡Ya se pueden editar los nombres de las categorías!',
+      desc: 'En la sección de Productos, al lado del nombre de la categoría, tenés la posibilidad de editar el nombre de la categoría en caso de que quieras modificarlo.',
+    },
+    {
+      badge: 'NUEVO',
+      badgeColor: 'bg-emerald-100 text-emerald-800',
+      date: '10 ago 2026',
+      title: '¡Ahora podes mirar más facil tus productos sin stock!',
+      desc: 'En la sección de Productos, en caso de tener algún producto sin stock, este será avisado y podrá ser visualizado de forma más rápida, aplicando filtro sobre estos.',
+    },
+    {
+      badge: 'NUEVO',
+      badgeColor: 'bg-emerald-100 text-emerald-800',
+      date: '01 jul 2026',
+      title: '¡Los carritos de tus usuarios son guardados!',
+      desc: 'A partir de hoy, al recargar la página, el carrito se guarda sin perder todos los productos agregados. Por otro lado, hemos agregado una capa de verificación para las ordenes y evitar que los usuarios compren con precios viejos.',
+    },
+    {
+      badge: 'NUEVO',
+      badgeColor: 'bg-emerald-100 text-emerald-800',
+      date: '01 jul 2026',
+      title: '¡Ordena las imágenes dentro de un producto como quieras!',
+      desc: 'A partir de hoy, podes ordenar las imágenes de un producto y elegir de que forma se van a visualizar en tu tienda.',
+    },
+    {
+      badge: 'NUEVO',
+      badgeColor: 'bg-emerald-100 text-emerald-800',
+      date: '24 jun 2026',
+      title: '¡Todos los reportes de tu tienda en un mismo lugar!',
+      desc: 'En la sección de Reportes, podes encontrar distintas estadisticas y métricas sobre tu tienda, relacionado a visitas, recaudaciones y ordenes, todo en un mismo lugar.',
+    },
+    {
+      badge: 'NUEVO',
+      badgeColor: 'bg-emerald-100 text-emerald-800',
+      date: '16 jun 2026',
+      title: '¡Referí a tus amigos y ganá!',
+      desc: 'Empezá a recomendar a tus amigos y ganá meses gratis en tu plan. Lee las condiciones para el correcto uso de esta funcionalidad en la pantalla "Invitá y ganá".',
+    },
+    {
+      badge: 'MEJORA',
+      badgeColor: 'bg-sky-100 text-sky-800',
+      date: '14 may 2026',
+      title: 'Edición masiva por planilla más completa',
+      desc: 'Ya no es solo para precios. Desde la planilla Excel ahora podés actualizar también el precio anterior, el stock, si gestionás stock y la disponibilidad de cada producto. Las celdas que no aplican a un ítem quedan bloqueadas.',
+    },
+    {
+      badge: 'NUEVO',
+      badgeColor: 'bg-emerald-100 text-emerald-800',
+      date: '06 may 2026',
+      title: 'Horarios de atención',
+      desc: 'Ahora podés configurar los horarios en que tu tienda recibe pedidos, definir rangos por día o marcar atención 24 hs.',
+    },
+  ];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -145,23 +399,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       )}
 
-      {/* Novedades Drawer/Modal */}
+      {/* Novedades Modal matching screenshots 6349e44a to 8078dbac */}
       {showNewsModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 relative border border-slate-100 animate-scale-in max-h-[85vh] flex flex-col">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full p-6 relative border border-slate-100 animate-scale-in max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-emerald-100 text-[#1b4d3e] flex items-center justify-center font-bold text-xs">
-                  🔔
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">
-                    Novedades de la plataforma
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Últimas actualizaciones y mejoras añadidas a Lidini
-                  </p>
-                </div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-xl font-bold text-slate-900">
+                  Novedades
+                </h3>
+                <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
               </div>
               <button
                 onClick={() => setShowNewsModal(false)}
@@ -171,55 +418,174 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </button>
             </div>
 
-            <div className="overflow-y-auto flex-1 py-4 space-y-3.5 text-xs text-slate-700 pr-1">
-              <div className="p-3.5 bg-emerald-50/60 border border-emerald-200/80 rounded-xl space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-emerald-950">🤖 Nuevo Asistente IA para WhatsApp</span>
-                  <span className="text-[10px] bg-emerald-200 text-emerald-800 font-bold px-1.5 py-0.5 rounded">Nuevo</span>
+            <div className="overflow-y-auto flex-1 py-4 space-y-5 text-xs text-slate-700 pr-1 divide-y divide-slate-100">
+              {novedadesList.map((item, idx) => (
+                <div key={idx} className={idx > 0 ? 'pt-4 space-y-1.5' : 'space-y-1.5'}>
+                  <div className="flex items-center gap-2">
+                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded tracking-wide ${item.badgeColor}`}>
+                      {item.badge}
+                    </span>
+                    <span className="text-[11px] text-slate-500 font-medium">
+                      {item.date}
+                    </span>
+                  </div>
+                  <h4 className="font-bold text-slate-900 text-xs sm:text-sm leading-snug">
+                    {item.title}
+                  </h4>
+                  <p className="text-slate-600 text-xs leading-relaxed">
+                    {item.desc}
+                  </p>
                 </div>
-                <p className="text-slate-600 leading-relaxed">
-                  Conecta tu número escaneando un código QR y deja que la Inteligencia Artificial atienda consultas de productos, stock y precios 24/7.
-                </p>
-              </div>
-
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-900">📊 Actualización masiva por planilla Excel y CSV</span>
-                  <span className="text-[10px] text-slate-400">Hace 3 días</span>
-                </div>
-                <p className="text-slate-600 leading-relaxed">
-                  Descarga la plantilla con tus productos, edita precios y stock en Excel y vuelve a subirla para actualizar cientos de artículos en un clic.
-                </p>
-              </div>
-
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-900">🏷️ Notas al cliente y personalización de medios de pago</span>
-                  <span className="text-[10px] text-slate-400">Hace 1 semana</span>
-                </div>
-                <p className="text-slate-600 leading-relaxed">
-                  Añade notas visibles al cliente con límite de caracteres y configura recargos o descuentos porcentuales por forma de pago.
-                </p>
-              </div>
-
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-900">🛍️ Sincronización con Facebook Shops e Instagram</span>
-                  <span className="text-[10px] text-slate-400">Hace 2 semanas</span>
-                </div>
-                <p className="text-slate-600 leading-relaxed">
-                  Genera tu feed XML automático para etiquetar tus productos directamente en Instagram Stories, Reels y publicaciones de Facebook.
-                </p>
-              </div>
+              ))}
             </div>
 
             <div className="pt-3 border-t border-slate-100 flex justify-end">
               <button
                 type="button"
                 onClick={() => setShowNewsModal(false)}
-                className="px-5 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-xl hover:bg-[#164034] cursor-pointer"
+                className="px-5 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-lg hover:bg-[#164034] cursor-pointer"
               >
-                Entendido
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Order Detail Modal matching screenshots 34faacb4 and 09f549bd */}
+      {selectedOrder && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-xl shadow-2xl max-w-sm w-full p-6 relative border border-slate-200 animate-scale-in">
+            {/* Close button with soft box */}
+            <button
+              onClick={() => {
+                setSelectedOrder(null);
+                setShowComandaDropdown(false);
+              }}
+              className="absolute top-4 right-4 w-7 h-7 rounded border border-slate-300 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <IoCloseOutline className="w-4 h-4" />
+            </button>
+
+            {/* Modal Title */}
+            <h3 className="text-base font-bold text-slate-900 mb-4 pr-8">
+              Pedido {selectedOrder.id}
+            </h3>
+
+            {/* Accept / Reject actions row */}
+            <div className="flex items-center gap-2 mb-4">
+              <button
+                type="button"
+                onClick={() => handleAcceptOrder(selectedOrder.id)}
+                className={`px-4 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                  selectedOrder.status === 'Confirmados'
+                    ? 'bg-emerald-700 text-white'
+                    : 'bg-[#1b4d3e] hover:bg-[#164034] text-white'
+                }`}
+              >
+                Aceptar
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRejectOrder(selectedOrder.id)}
+                className={`px-4 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
+                  selectedOrder.status === 'Rechazados'
+                    ? 'bg-red-50 text-red-800 border-red-300'
+                    : 'border-[#1b4d3e] text-[#1b4d3e] hover:bg-emerald-50/50'
+                }`}
+              >
+                Rechazar
+              </button>
+              <button
+                type="button"
+                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                title="Ayuda sobre pedidos"
+              >
+                <IoHelpCircleOutline className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Items list */}
+            <div className="space-y-1.5 py-3 border-t border-slate-100 text-xs text-slate-800">
+              {selectedOrder.items.map((item) => (
+                <div key={item.id} className="flex justify-between items-center">
+                  <span>{item.name}:</span>
+                  <span className="font-medium">S/ {item.price.toFixed(2)}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Total */}
+            <div className="py-3 border-t border-slate-100 text-xs font-semibold text-slate-900 mb-4">
+              Total: S/ {selectedOrder.amount.toFixed(2)} {selectedOrder.currency}
+            </div>
+
+            {/* Download Buttons matching screenshots */}
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  alert(`Descargando comprobante PDF para el pedido ${selectedOrder.id}...`);
+                }}
+                className="w-full py-2.5 bg-[#457364] hover:bg-[#386053] text-white font-bold rounded-md text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <IoDownloadOutline className="w-4 h-4" />
+                <span>Descargar PDF</span>
+              </button>
+
+              {/* Descargar Comanda dropdown */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowComandaDropdown(!showComandaDropdown)}
+                  className="w-full py-2.5 border border-[#1b4d3e] text-[#1b4d3e] hover:bg-emerald-50/40 font-semibold rounded-md text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <IoDownloadOutline className="w-4 h-4" />
+                  <span>Descargar Comanda</span>
+                  <IoChevronDownOutline className={`w-3.5 h-3.5 transition-transform ${showComandaDropdown ? 'rotate-180' : ''}`} />
+                </button>
+
+                {showComandaDropdown && (
+                  <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-30 animate-fade-in text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowComandaDropdown(false);
+                        alert(`Imprimiendo Comanda formato 80mm (ticket) para pedido ${selectedOrder.id}...`);
+                      }}
+                      className="w-full px-3 py-2 text-left hover:bg-slate-100 text-slate-800 flex items-center gap-2 cursor-pointer"
+                    >
+                      <IoPrintOutline className="w-3.5 h-3.5 text-slate-500" />
+                      <span>Comanda 80mm (ticket)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowComandaDropdown(false);
+                        alert(`Imprimiendo Comanda formato A4 para pedido ${selectedOrder.id}...`);
+                      }}
+                      className="w-full px-3 py-2 text-left hover:bg-slate-100 text-slate-800 flex items-center gap-2 cursor-pointer"
+                    >
+                      <IoDocumentTextOutline className="w-3.5 h-3.5 text-slate-500" />
+                      <span>Comanda A4</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Delete link matching screenshots */}
+            <div className="text-center pt-5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirm(`¿Estás seguro de eliminar el pedido ${selectedOrder.id}?`)) {
+                    handleDeleteOrder(selectedOrder.id);
+                  }
+                }}
+                className="text-xs text-[#1b4d3e] hover:underline font-semibold cursor-pointer"
+              >
+                Eliminar
               </button>
             </div>
           </div>
@@ -245,13 +611,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
           <button
             onClick={() => setSubTab('pedidos')}
-            className={`py-3 text-sm font-bold transition-all relative cursor-pointer ${
+            className={`py-3 text-sm font-bold transition-all relative cursor-pointer flex items-center gap-1.5 ${
               subTab === 'pedidos'
                 ? 'text-[#164e43]'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Pedidos
+            <span>Pedidos</span>
+            {pendingCount > 0 && (
+              <span className="w-2 h-2 rounded-full bg-orange-500 inline-block" />
+            )}
             {subTab === 'pedidos' && (
               <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#164e43]" />
             )}
@@ -303,7 +672,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     Visitas <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                   </span>
                   <div className="text-right">
-                    <span className="font-bold text-sm text-slate-900">0</span>
+                    <span className="font-bold text-sm text-slate-900">2</span>
                     <span className="block text-[10px] text-slate-400">0%</span>
                   </div>
                 </div>
@@ -313,8 +682,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     Cantidad de ventas <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                   </span>
                   <div className="text-right">
-                    <span className="font-bold text-sm text-slate-900">0</span>
-                    <span className="block text-[10px] text-slate-400">0%</span>
+                    <span className="font-bold text-sm text-slate-900">1</span>
+                    <span className="block text-[10px] text-slate-400">100%</span>
                   </div>
                 </div>
 
@@ -323,7 +692,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     Ticket promedio <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                   </span>
                   <div className="text-right">
-                    <span className="font-bold text-sm text-slate-900">S/ 0.00</span>
+                    <span className="font-bold text-sm text-slate-900">S/ 444.00</span>
                     <span className="block text-[10px] text-slate-400">0%</span>
                   </div>
                 </div>
@@ -333,8 +702,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     Ventas/visitas <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                   </span>
                   <div className="text-right">
-                    <span className="font-bold text-sm text-slate-900">0%</span>
-                    <span className="block text-[10px] text-slate-400">0%</span>
+                    <span className="font-bold text-sm text-slate-900">50%</span>
+                    <span className="block text-[10px] text-slate-400">+50%</span>
                   </div>
                 </div>
               </div>
@@ -354,9 +723,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <option value="Últimos 7 días">Últimos 7 días</option>
                 </select>
               </div>
-              <p className="text-xs text-slate-500 py-2">
-                No se registraron ventas en este período.
-              </p>
+              <div className="flex items-center justify-between py-2 text-xs border-b border-slate-100">
+                <span className="font-semibold text-slate-800">demon</span>
+                <span className="font-bold text-slate-900">1 venta (S/ 444.00)</span>
+              </div>
             </div>
 
             {/* Card: Completa tu cuenta Lidini */}
@@ -368,10 +738,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               {/* Progress Bar */}
               <div className="mb-4">
                 <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden border border-slate-200">
-                  <div className="bg-[#1b4d3e] h-full rounded-full transition-all duration-500" style={{ width: '33%' }} />
+                  <div className="bg-[#1b4d3e] h-full rounded-full transition-all duration-500" style={{ width: '66%' }} />
                 </div>
                 <div className="text-[11px] font-semibold text-slate-600 mt-1.5">
-                  Un 33% Completa
+                  Un 66% Completa
                 </div>
               </div>
 
@@ -401,8 +771,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   onClick={() => onNavigateToTab('configuracion', 'personalizacion')}
                   className="py-3 flex items-start gap-3 hover:bg-slate-50 rounded-lg p-2 transition-colors cursor-pointer"
                 >
-                  <div className="w-6 h-6 rounded-full bg-slate-100 border border-slate-300 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
-                    <IoColorPaletteOutline className="w-3.5 h-3.5" />
+                  <div className="w-6 h-6 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center shrink-0 mt-0.5">
+                    <IoCheckmarkOutline className="w-3.5 h-3.5 stroke-[3]" />
                   </div>
                   <div className="flex-1">
                     <div className="text-xs font-bold text-slate-800">
@@ -601,32 +971,35 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {/* =========================================
-          SUBTAB 2: PEDIDOS (screenshots 8 and 9)
+          SUBTAB 2: PEDIDOS (matching screenshots 09c5fc93, 34faacb4, 09f549bd, 6a665e72)
           ========================================= */}
       {subTab === 'pedidos' && (
         <div className="space-y-6">
           {/* Controls Bar */}
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
-              {/* Status Select */}
-              <select
-                value={orderStatus}
-                onChange={(e) => setOrderStatus(e.target.value)}
-                className="px-3 py-2 bg-white border border-slate-300 rounded-md text-xs font-semibold text-slate-800 outline-none cursor-pointer"
-              >
-                <option value="Todos">Todos</option>
-                <option value="Históricos">Históricos</option>
-                <option value="Pendientes">Pendientes</option>
-                <option value="Confirmados">Confirmados</option>
-                <option value="Cobrados">Cobrados</option>
-                <option value="Enviados">Enviados</option>
-                <option value="Entregados">Entregados</option>
-                <option value="Cancelados">Cancelados</option>
-                <option value="Rechazados">Rechazados</option>
-              </select>
+              {/* Status Select matching image_6a665e72.png options */}
+              <div className="relative">
+                <select
+                  value={orderStatus}
+                  onChange={(e) => setOrderStatus(e.target.value)}
+                  className="px-3.5 py-2 bg-white border border-slate-300 rounded-md text-xs font-semibold text-slate-800 outline-none cursor-pointer pr-8 appearance-none shadow-2xs hover:border-slate-400"
+                >
+                  <option value="Todos">Todos</option>
+                  <option value="Históricos">Históricos</option>
+                  <option value="Pendientes">Pendientes</option>
+                  <option value="Confirmados">Confirmados</option>
+                  <option value="Cobrados">Cobrados</option>
+                  <option value="Enviados">Enviados</option>
+                  <option value="Entregados">Entregados</option>
+                  <option value="Cancelados">Cancelados</option>
+                  <option value="Rechazados">Rechazados</option>
+                </select>
+                <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
 
               {/* Search by ID */}
-              <div className="flex items-center bg-white border border-slate-300 rounded-md px-3 py-1.5 focus-within:border-slate-500">
+              <div className="flex items-center bg-white border border-slate-300 rounded-md px-3 py-1.5 focus-within:border-slate-500 shadow-2xs">
                 <IoSearchOutline className="w-3.5 h-3.5 text-slate-400 mr-2" />
                 <input
                   type="text"
@@ -639,66 +1012,216 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
               <button
                 type="button"
-                className="px-4 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-md hover:bg-[#164034] transition-colors cursor-pointer flex items-center gap-1.5"
+                className="px-4 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-md hover:bg-[#164034] transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
               >
                 <IoSearchOutline className="w-3.5 h-3.5" />
                 <span>Buscar</span>
               </button>
             </div>
 
-            {/* Download CSV button */}
+            {/* Download CSV button matching screenshot */}
             <button
               type="button"
-              className="flex items-center gap-1.5 px-3 py-2 border border-slate-300 bg-white text-slate-500 hover:text-slate-800 rounded-md text-xs font-semibold cursor-pointer transition-colors"
+              onClick={handleExportCSV}
+              className="flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 bg-white text-slate-700 hover:text-slate-900 rounded-md text-xs font-semibold cursor-pointer transition-colors shadow-2xs"
             >
-              <IoDownloadOutline className="w-4 h-4" />
+              <IoDownloadOutline className="w-4 h-4 text-slate-600" />
               <span>Descargar CSV</span>
             </button>
           </div>
 
-          {/* Empty Orders Box (exact match to screenshot 8/9) */}
-          <div className="max-w-2xl mx-auto my-12 bg-[#eff7f3] border border-[#d6ebe0] rounded-xl p-8 flex flex-col md:flex-row items-center gap-6">
-            {/* Illustrated Browser box */}
-            <div className="w-28 h-20 bg-white border-2 border-slate-700 rounded-md p-1 shadow-sm shrink-0 flex flex-col">
-              <div className="flex items-center gap-1 border-b border-slate-200 pb-1 mb-1">
-                <div className="w-2 h-2 rounded-full bg-slate-300" />
-                <div className="w-2 h-2 rounded-full bg-slate-300" />
-                <div className="w-2 h-2 rounded-full bg-slate-300" />
-              </div>
-              <div className="flex gap-1 flex-1">
-                <div className="w-1/3 bg-blue-100 rounded-xs" />
-                <div className="w-1/3 bg-amber-100 rounded-xs" />
-                <div className="w-1/3 bg-emerald-100 rounded-xs" />
-              </div>
-            </div>
+          {/* Orders Table or Empty State */}
+          {filteredOrders.length > 0 ? (
+            <div className="space-y-4">
+              <div className="bg-white border border-slate-200 rounded-lg overflow-visible shadow-2xs">
+                <table className="w-full text-left text-xs text-slate-700">
+                  <thead className="bg-[#f0f4f8] text-slate-800 font-bold border-b border-slate-200">
+                    <tr>
+                      <th className="py-3 px-4 w-10">
+                        <input
+                          type="checkbox"
+                          checked={selectedOrderIds.length > 0 && selectedOrderIds.length === filteredOrders.length}
+                          onChange={handleToggleSelectAll}
+                          className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
+                        />
+                      </th>
+                      <th className="py-3 px-4">Pedidos</th>
+                      <th className="py-3 px-4">Fecha y hora</th>
+                      <th className="py-3 px-4">Monto</th>
+                      <th className="py-3 px-4">Estado</th>
+                      <th className="py-3 px-4 w-12 text-center"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredOrders.map((order) => (
+                      <tr key={order.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-4 px-4">
+                          <input
+                            type="checkbox"
+                            checked={selectedOrderIds.includes(order.id)}
+                            onChange={() => handleToggleSelectOrder(order.id)}
+                            className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
+                          />
+                        </td>
+                        <td className="py-4 px-4 font-bold text-slate-900">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedOrder(order)}
+                            className="font-bold text-slate-900 hover:text-[#1b4d3e] hover:underline cursor-pointer text-left"
+                          >
+                            {order.id}
+                          </button>
+                        </td>
+                        <td className="py-4 px-4 text-slate-700">
+                          {order.dateStr}
+                        </td>
+                        <td className="py-4 px-4 font-semibold text-slate-900">
+                          S/ {order.amount.toFixed(2)} {order.currency}
+                        </td>
+                        <td className="py-4 px-4">
+                          {order.status === 'Pendientes' ? (
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleAcceptOrder(order.id)}
+                                className="px-3.5 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-md text-xs transition-colors cursor-pointer shadow-2xs"
+                              >
+                                Aceptar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRejectOrder(order.id)}
+                                className="px-3.5 py-1.5 border border-[#1b4d3e] text-[#1b4d3e] hover:bg-emerald-50 rounded-md text-xs font-semibold transition-colors cursor-pointer"
+                              >
+                                Rechazar
+                              </button>
+                            </div>
+                          ) : order.status === 'Rechazados' ? (
+                            <div className="inline-flex items-center gap-1 px-3 py-1 bg-red-100/80 text-red-800 rounded font-semibold text-xs border border-red-200">
+                              <span>Rechazado</span>
+                              <IoChevronDownOutline className="w-3 h-3 text-red-600" />
+                            </div>
+                          ) : (
+                            <div className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-100 text-emerald-800 rounded font-semibold text-xs border border-emerald-200">
+                              <span>{order.status}</span>
+                              <IoChevronDownOutline className="w-3 h-3 text-emerald-600" />
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-4 px-4 text-center relative">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setActiveMenuOrderId(
+                                activeMenuOrderId === order.id ? null : order.id
+                              )
+                            }
+                            className="text-slate-400 hover:text-slate-700 p-1.5 rounded-md hover:bg-slate-100 cursor-pointer"
+                          >
+                            <IoEllipsisHorizontal className="w-4 h-4" />
+                          </button>
 
-            <div className="space-y-2 text-center md:text-left">
-              <h4 className="text-sm font-bold text-slate-900">
-                {orderStatus === 'Pendientes' 
-                  ? 'No tienes ningun pedido Pendiente.' 
-                  : `No tienes ningun pedido ${orderStatus !== 'Todos' ? orderStatus : ''}.`}
-              </h4>
-              {orderStatus === 'Pendientes' && (
-                <p className="text-xs text-slate-600">
-                  Pendiente: Requiere la aprobación del administrador del comercio.
-                </p>
-              )}
-              <p className="text-xs text-slate-600">
-                Ingresa a la categoría “Todos” para ver el resto de tus órdenes.
-              </p>
-              <div className="pt-2">
+                          {activeMenuOrderId === order.id && (
+                            <div className="absolute right-4 top-10 w-36 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-30 text-left text-xs animate-scale-in">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedOrder(order);
+                                  setActiveMenuOrderId(null);
+                                }}
+                                className="w-full px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer font-medium"
+                              >
+                                <IoEyeOutline className="w-3.5 h-3.5 text-slate-500" />
+                                <span>Ver detalles</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (confirm(`¿Eliminar el pedido ${order.id}?`)) {
+                                    handleDeleteOrder(order.id);
+                                  }
+                                }}
+                                className="w-full px-3 py-2 text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer font-medium"
+                              >
+                                <IoTrashOutline className="w-3.5 h-3.5 text-rose-500" />
+                                <span>Eliminar</span>
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination matching screenshots */}
+              <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setOrderStatus('Todos')}
-                  className="px-6 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-md hover:bg-[#164034] transition-colors cursor-pointer"
+                  disabled
+                  className="w-8 h-8 rounded bg-slate-300 text-slate-500 flex items-center justify-center text-xs opacity-60 cursor-not-allowed"
                 >
-                  Ver pedidos
+                  &lt;
+                </button>
+                <span className="text-xs text-slate-700 px-2 font-medium">
+                  Pagina 1 de 1
+                </span>
+                <button
+                  type="button"
+                  disabled
+                  className="w-8 h-8 rounded bg-slate-300 text-slate-500 flex items-center justify-center text-xs opacity-60 cursor-not-allowed"
+                >
+                  &gt;
                 </button>
               </div>
             </div>
-          </div>
+          ) : (
+            /* Empty Orders Box (matching screenshot 8/9) */
+            <div className="max-w-2xl mx-auto my-12 bg-[#eff7f3] border border-[#d6ebe0] rounded-xl p-8 flex flex-col md:flex-row items-center gap-6">
+              {/* Illustrated Browser box */}
+              <div className="w-28 h-20 bg-white border-2 border-slate-700 rounded-md p-1 shadow-sm shrink-0 flex flex-col">
+                <div className="flex items-center gap-1 border-b border-slate-200 pb-1 mb-1">
+                  <div className="w-2 h-2 rounded-full bg-slate-300" />
+                  <div className="w-2 h-2 rounded-full bg-slate-300" />
+                  <div className="w-2 h-2 rounded-full bg-slate-300" />
+                </div>
+                <div className="flex gap-1 flex-1">
+                  <div className="w-1/3 bg-blue-100 rounded-xs" />
+                  <div className="w-1/3 bg-amber-100 rounded-xs" />
+                  <div className="w-1/3 bg-emerald-100 rounded-xs" />
+                </div>
+              </div>
+
+              <div className="space-y-2 text-center md:text-left">
+                <h4 className="text-sm font-bold text-slate-900">
+                  {orderStatus === 'Pendientes' 
+                    ? 'No tienes ningun pedido Pendiente.' 
+                    : `No tienes ningun pedido ${orderStatus !== 'Todos' ? orderStatus : ''}.`}
+                </h4>
+                {orderStatus === 'Pendientes' && (
+                  <p className="text-xs text-slate-600">
+                    Pendiente: Requiere la aprobación del administrador del comercio.
+                  </p>
+                )}
+                <p className="text-xs text-slate-600">
+                  Ingresa a la categoría “Todos” para ver el resto de tus órdenes.
+                </p>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setOrderStatus('Todos')}
+                    className="px-6 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-md hover:bg-[#164034] transition-colors cursor-pointer"
+                  >
+                    Ver pedidos
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
   );
 };
+

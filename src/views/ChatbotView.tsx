@@ -36,12 +36,18 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   products,
   onUpdateSettings,
 }) => {
-  const [isConnected, setIsConnected] = useState(true);
+  const [isConnected, setIsConnected] = useState(false);
+  const [showQrScanView, setShowQrScanView] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
   const [isBotActive, setIsBotActive] = useState(true);
   const [chatMode, setChatMode] = useState<'IA' | 'PERSONAL' | 'COMPLETADO'>('IA');
-  const [showQrModal, setShowQrModal] = useState(false);
-  const [qrStep, setQrStep] = useState(1);
   const [qrCountdown, setQrCountdown] = useState(45);
+
+  const handleSimulateQrSuccess = () => {
+    setIsConnected(true);
+    setShowQrModal(false);
+  };
+
   const [welcomeMessage, setWelcomeMessage] = useState(
     settings.chatbotWelcomeMsg || `¡Hola! 👋 Bienvenido a ${settings.businessName || 'nuestra tienda'}. Soy tu asistente virtual impulsado por IA. ¿En qué te puedo ayudar hoy? Puedes consultarme sobre productos, precios, envíos o hacer un pedido.`
   );
@@ -98,7 +104,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
     if (chatMode === 'IA') {
       setTimeout(() => {
-        // Smart dynamic reply based on query
         const query = userMsg.text.toLowerCase();
         let reply = '';
         if (query.includes('precio') || query.includes('cuanto') || query.includes('cuesta')) {
@@ -130,11 +135,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     }
   };
 
-  const handleSimulateQrSuccess = () => {
-    setIsConnected(true);
-    setShowQrModal(false);
-  };
-
   const faqs = [
     {
       q: '¿Funciona con WhatsApp regular o requiero WhatsApp Business?',
@@ -154,59 +154,185 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     },
   ];
 
-  return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      
-      {/* Hero Header */}
-      <div className="bg-gradient-to-r from-[#164e43] via-[#1b4d3e] to-[#0f3830] rounded-2xl p-6 sm:p-8 text-white shadow-lg relative overflow-hidden">
-        <div className="absolute right-0 top-0 translate-x-12 -translate-y-12 w-64 h-64 bg-emerald-400/10 rounded-full blur-3xl pointer-events-none" />
-        
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
-          <div className="space-y-3 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-500/20 border border-emerald-400/30 rounded-full text-xs font-semibold text-emerald-300">
-              <IoFlashOutline className="w-3.5 h-3.5 text-emerald-300" />
-              <span>Prueba gratuita de 7 días activa</span>
+  // RENDER: DISCONNECTED VIEW (matching image_1c4c8424.png)
+  if (!isConnected && !showQrScanView) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-16 text-center space-y-6 animate-fade-in">
+        {/* Soft pink badge */}
+        <div>
+          <span className="inline-block px-3 py-1 bg-[#fee2e2] text-[#991b1b] text-[11px] font-bold uppercase tracking-wider rounded-md">
+            WHATSAPP DESCONECTADO
+          </span>
+        </div>
+
+        {/* Title matching screenshot */}
+        <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+          Vincula el WhatsApp de tu tienda
+        </h1>
+
+        {/* Subtitle matching screenshot */}
+        <p className="text-sm sm:text-base text-slate-600 max-w-lg mx-auto leading-relaxed">
+          Escanea el código QR con el teléfono de la tienda para que el bot empiece (o vuelva) a responder los mensajes.
+        </p>
+
+        {/* Volver a vincular button */}
+        <div className="pt-2">
+          <button
+            type="button"
+            onClick={() => setShowQrScanView(true)}
+            className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-full text-sm shadow-sm transition-all cursor-pointer"
+          >
+            <IoLogoWhatsapp className="w-5 h-5" />
+            <span>Volver a vincular</span>
+          </button>
+        </div>
+
+        {/* Quick helper link to test simulator */}
+        <div className="pt-12 text-xs text-slate-400">
+          <button
+            type="button"
+            onClick={() => setIsConnected(true)}
+            className="text-slate-500 hover:text-emerald-800 underline cursor-pointer"
+          >
+            (Simular conexión activa para ver panel de configuración y chat IA)
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // RENDER: QR SCAN VIEW (matching image_e9c326e5.png)
+  if (!isConnected && showQrScanView) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-12 text-center space-y-6 animate-fade-in">
+        {/* Amber badge */}
+        <div>
+          <span className="inline-block px-3 py-1 bg-[#fef3c7] text-[#92400e] text-[11px] font-bold uppercase tracking-wider rounded-md">
+            WHATSAPP DESCONECTADO
+          </span>
+        </div>
+
+        {/* Title */}
+        <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+          Vincula el WhatsApp de tu tienda
+        </h1>
+
+        {/* Subtitle */}
+        <p className="text-sm sm:text-base text-slate-600 max-w-lg mx-auto leading-relaxed">
+          Escanea el código QR con el teléfono de la tienda para que el bot empiece (o vuelva) a responder los mensajes.
+        </p>
+
+        {/* QR Code Container matching screenshot */}
+        <div className="pt-2 flex justify-center">
+          <div 
+            onClick={() => setIsConnected(true)}
+            className="bg-white p-6 rounded-2xl border border-slate-200/90 shadow-sm inline-block cursor-pointer hover:border-emerald-600 transition-all group"
+            title="Haz clic para vincular exitosamente"
+          >
+            <div className="w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center relative">
+              <svg viewBox="0 0 100 100" className="w-full h-full text-slate-900">
+                {/* Outer corners */}
+                <rect x="5" y="5" width="26" height="26" rx="3" fill="none" stroke="currentColor" strokeWidth="3.5" />
+                <rect x="11" y="11" width="14" height="14" rx="1.5" fill="currentColor" />
+                <rect x="69" y="5" width="26" height="26" rx="3" fill="none" stroke="currentColor" strokeWidth="3.5" />
+                <rect x="75" y="11" width="14" height="14" rx="1.5" fill="currentColor" />
+                <rect x="5" y="69" width="26" height="26" rx="3" fill="none" stroke="currentColor" strokeWidth="3.5" />
+                <rect x="11" y="75" width="14" height="14" rx="1.5" fill="currentColor" />
+
+                {/* QR matrix patterns */}
+                <rect x="36" y="8" width="6" height="6" fill="currentColor" />
+                <rect x="46" y="8" width="6" height="6" fill="currentColor" />
+                <rect x="56" y="14" width="6" height="6" fill="currentColor" />
+                <rect x="36" y="20" width="6" height="6" fill="currentColor" />
+                <rect x="46" y="26" width="6" height="6" fill="currentColor" />
+                <rect x="56" y="26" width="6" height="6" fill="currentColor" />
+
+                <rect x="8" y="38" width="6" height="6" fill="currentColor" />
+                <rect x="20" y="38" width="6" height="6" fill="currentColor" />
+                <rect x="34" y="36" width="12" height="12" rx="2" fill="currentColor" />
+                <rect x="54" y="38" width="8" height="8" fill="currentColor" />
+                <rect x="68" y="36" width="6" height="6" fill="currentColor" />
+                <rect x="80" y="38" width="10" height="6" fill="currentColor" />
+
+                <rect x="8" y="52" width="8" height="6" fill="currentColor" />
+                <rect x="22" y="52" width="6" height="6" fill="currentColor" />
+                <rect x="36" y="54" width="6" height="6" fill="currentColor" />
+                <rect x="48" y="50" width="8" height="8" fill="currentColor" />
+                <rect x="64" y="52" width="6" height="6" fill="currentColor" />
+                <rect x="78" y="52" width="8" height="6" fill="currentColor" />
+
+                <rect x="36" y="68" width="6" height="6" fill="currentColor" />
+                <rect x="46" y="68" width="6" height="6" fill="currentColor" />
+                <rect x="56" y="74" width="6" height="6" fill="currentColor" />
+                <rect x="36" y="80" width="6" height="6" fill="currentColor" />
+                <rect x="46" y="86" width="6" height="6" fill="currentColor" />
+                <rect x="56" y="86" width="6" height="6" fill="currentColor" />
+                <rect x="68" y="68" width="8" height="8" fill="currentColor" />
+                <rect x="82" y="74" width="8" height="6" fill="currentColor" />
+                <rect x="74" y="86" width="12" height="6" fill="currentColor" />
+              </svg>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Asistente con Inteligencia Artificial para WhatsApp
-            </h1>
-            <p className="text-emerald-100/80 text-xs sm:text-sm leading-relaxed">
-              Atiende a tus clientes automáticamente las 24 horas, responde dudas de tu catálogo con precios y stock en tiempo real, y transforma chats en pedidos confirmados.
+            <p className="text-[11px] text-emerald-800 font-bold mt-2 group-hover:underline">
+              Toca para simular escaneo completado
             </p>
           </div>
-
-          <div className="bg-white/10 backdrop-blur-md border border-white/20 p-4 rounded-xl flex items-center gap-4 shrink-0">
-            <div className="w-12 h-12 rounded-xl bg-[#25D366] flex items-center justify-center text-white shadow-md">
-              <IoLogoWhatsapp className="w-7 h-7" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className={`w-2.5 h-2.5 rounded-full ${isConnected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'}`} />
-                <span className="text-xs font-bold text-white uppercase tracking-wider">
-                  {isConnected ? 'WhatsApp Vinculado' : 'WhatsApp Desconectado'}
-                </span>
-              </div>
-              <p className="text-[11px] text-emerald-200 mt-0.5 font-mono">
-                {settings.whatsappNumber ? `+51 ${settings.whatsappNumber}` : '+51 963 793 190'}
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowQrModal(true)}
-                className="mt-2 text-xs font-bold text-emerald-300 hover:text-white underline cursor-pointer flex items-center gap-1"
-              >
-                <IoQrCodeOutline className="w-3.5 h-3.5" />
-                <span>{isConnected ? 'Ver código de vinculación' : 'Vincular por código QR'}</span>
-              </button>
-            </div>
-          </div>
         </div>
+
+        {/* 3 Steps instructions matching screenshot */}
+        <div className="max-w-md mx-auto text-left text-xs sm:text-sm text-slate-700 space-y-2 pt-2">
+          <p>1. Abre WhatsApp en el teléfono de la tienda.</p>
+          <p>2. Toca Menú o Configuración → Dispositivos vinculados → Vincular un dispositivo.</p>
+          <p>3. Apunta la cámara a este código.</p>
+        </div>
+
+        {/* Back button */}
+        <div className="pt-4">
+          <button
+            type="button"
+            onClick={() => setShowQrScanView(false)}
+            className="text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer underline"
+          >
+            ← Volver
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 animate-fade-in">
+      {/* Top Banner with Disconnect Button */}
+      <div className="bg-gradient-to-r from-[#164e43] via-[#1b4d3e] to-[#0f3830] rounded-2xl p-6 sm:p-7 text-white shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-emerald-500/20 border border-emerald-400/30 rounded-full text-xs font-semibold text-emerald-300 mb-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span>WhatsApp Vinculado</span>
+          </div>
+          <h2 className="text-xl sm:text-2xl font-bold">
+            Asistente IA activo en {settings.whatsappNumber ? `+51 ${settings.whatsappNumber}` : '+51 987 654 321'}
+          </h2>
+          <p className="text-xs text-emerald-100/80 mt-1">
+            Tu bot está respondiendo mensajes de compradores en tiempo real con datos de tu catálogo.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setIsConnected(false);
+            setShowQrScanView(false);
+          }}
+          className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-xl text-xs font-bold transition-all cursor-pointer"
+        >
+          Desconectar WhatsApp
+        </button>
       </div>
 
       {/* Main 2-column layout: Left Simulator & Status / Right Settings */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        
         {/* Left Column: Live WhatsApp Simulator (Col 7) */}
         <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
+
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
               <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">

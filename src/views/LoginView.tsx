@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { IoEyeOffOutline, IoEyeOutline } from 'react-icons/io5';
 
 interface LoginViewProps {
   onSuccess: (shopSlug: string) => void;
@@ -9,62 +10,133 @@ export const LoginView: React.FC<LoginViewProps> = ({
   onSuccess,
   onGoToRegister,
 }) => {
-  const [storeSlug, setStoreSlug] = useState('micomercio');
+  const [email, setEmail] = useState('asoranaperu@gmail.com');
+  const [password, setPassword] = useState('password123');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [forgotEmailSent, setForgotEmailSent] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSuccess(storeSlug || 'demon1');
+    onSuccess('demon1');
   };
 
   return (
-    <div className="min-h-screen bg-[#183329] flex flex-col justify-center items-center px-4 relative overflow-hidden">
-      {/* Decorative overlapping geometric circles above card */}
-      <div className="flex items-center justify-center -space-x-4 mb-4 opacity-90">
-        <div className="w-16 h-16 rounded-full border border-emerald-400/40" />
-        <div className="w-16 h-16 rounded-full bg-white shadow-lg z-10" />
-        <div className="w-16 h-16 rounded-full border border-emerald-400/40" />
-        <div className="w-16 h-16 rounded-full border border-emerald-400/40" />
-      </div>
-
-      {/* Main card */}
-      <div className="w-full max-w-md bg-white rounded-xl shadow-2xl p-8 relative z-20">
-        <h2 className="text-2xl font-bold text-slate-900 mb-6 text-left">
-          Ingresa a tu cuenta
-        </h2>
-
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="flex rounded-md overflow-hidden bg-[#edf2f7] border border-transparent focus-within:border-slate-300 focus-within:bg-white transition-all">
-            <span className="inline-flex items-center px-4 text-sm text-slate-500 bg-slate-200/60 font-medium">
-              lidini.app/
-            </span>
+    <div className="min-h-screen bg-[#eff5f2] flex flex-col justify-center items-center px-4 relative">
+      {/* Forgot Password Modal */}
+      {showForgotModal && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-6 text-slate-800 space-y-4 border border-slate-100">
+            <h3 className="text-base font-bold text-slate-900">
+              Recuperar contraseña
+            </h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Ingresa el correo electrónico asociado a tu cuenta para enviarte un enlace de recuperación.
+            </p>
             <input
-              type="text"
-              value={storeSlug}
-              onChange={(e) => setStoreSlug(e.target.value)}
-              className="w-full px-3 py-3 text-sm text-slate-900 bg-transparent outline-none"
-              placeholder="micomercio"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full px-3 py-2 text-xs bg-[#edf2fa] rounded-lg border border-slate-300 outline-none focus:border-[#1e5144]"
+              placeholder="tu@email.com"
+            />
+            {forgotEmailSent && (
+              <p className="text-xs text-emerald-700 font-semibold bg-emerald-50 p-2 rounded">
+                ✓ Se ha enviado el correo de recuperación.
+              </p>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowForgotModal(false);
+                  setForgotEmailSent(false);
+                }}
+                className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-800 cursor-pointer"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={() => setForgotEmailSent(true)}
+                className="px-4 py-1.5 text-xs font-bold text-white bg-[#1e5144] hover:bg-[#163f35] rounded-lg transition-colors cursor-pointer"
+              >
+                Enviar enlace
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Main Login Card matching image_333453d7.png */}
+      <div className="w-full max-w-[370px] bg-white rounded-2xl shadow-[0_4px_25px_rgba(0,0,0,0.06)] p-7 pt-16 relative">
+        {/* Top overlapping circular avatar with D */}
+        <div className="w-24 h-24 rounded-full bg-[#9c155f] text-white flex items-center justify-center text-3xl font-light absolute -top-12 left-1/2 -translate-x-1/2 shadow-sm">
+          D
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* E-mail field */}
+          <div>
+            <label className="block text-sm font-medium text-slate-800 mb-1.5">
+              E-mail
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-lg bg-[#edf2fa] border border-[#3b5998]/40 focus:border-[#1e5144] focus:bg-white text-sm text-slate-900 outline-none transition-all font-normal"
               required
             />
           </div>
 
+          {/* Password field */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-sm font-medium text-slate-800">
+                Contraseña
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowForgotModal(true)}
+                className="text-sm text-[#1e5144] hover:underline font-normal cursor-pointer"
+              >
+                Recuperar contraseña
+              </button>
+            </div>
+            <div className="relative flex items-center">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-lg bg-[#edf2fa] border border-transparent focus:border-[#1e5144] focus:bg-white text-sm text-slate-900 outline-none transition-all pr-11 font-normal"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 text-slate-800 hover:text-slate-950 p-1 cursor-pointer"
+                title={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+              >
+                {showPassword ? (
+                  <IoEyeOutline className="w-5 h-5 text-slate-800" />
+                ) : (
+                  <IoEyeOffOutline className="w-5 h-5 text-slate-800" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Submit button */}
           <button
             type="submit"
-            className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md transition-colors shadow-sm cursor-pointer"
+            className="w-full mt-6 py-3 bg-[#1e5144] hover:bg-[#163f35] text-white font-semibold rounded-lg text-base shadow-xs transition-colors cursor-pointer"
           >
-            Inicia sesión
+            Ingresar
           </button>
-
-          <div className="text-center pt-3">
-            <button
-              type="button"
-              onClick={onGoToRegister}
-              className="text-xs text-slate-700 hover:text-slate-900 transition-colors font-medium cursor-pointer"
-            >
-              ¿No tienes cuenta? <span className="font-bold underline">¡Creala gratis!</span>
-            </button>
-          </div>
         </form>
       </div>
     </div>
   );
 };
+
