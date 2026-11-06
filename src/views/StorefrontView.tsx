@@ -11,19 +11,23 @@ import {
   IoLocationOutline, 
   IoTimeOutline, 
   IoPricetagOutline, 
-  IoLogoWhatsapp,
-  IoMoonOutline,
-  IoSunnyOutline,
-  IoChevronDownOutline,
-  IoChevronUpOutline,
-  IoLogoFacebook,
-  IoLogoInstagram,
-  IoLogoTwitter,
-  IoLogoTiktok,
-  IoCallOutline,
-  IoCartOutline,
-  IoFilterOutline,
-  IoFilter
+  IoLogoWhatsapp, 
+  IoMoonOutline, 
+  IoSunnyOutline, 
+  IoChevronDownOutline, 
+  IoChevronUpOutline, 
+  IoLogoFacebook, 
+  IoLogoInstagram, 
+  IoLogoTwitter, 
+  IoLogoTiktok, 
+  IoCallOutline, 
+  IoCartOutline, 
+  IoFilterOutline, 
+  IoFilter,
+  IoBicycleOutline,
+  IoFlameOutline,
+  IoSparklesOutline,
+  IoInformationCircleOutline
 } from 'react-icons/io5';
 
 interface StorefrontViewProps {
@@ -232,10 +236,91 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     }
   }
 
+  const [showMoreCategories, setShowMoreCategories] = useState(false);
+
+  // Dynamic business status badge matching WhatsApp mobile screenshots
+  const getBusinessStatusBadge = () => {
+    if (!settings.hasBusinessHours || !settings.businessHours || settings.businessHours.length === 0) {
+      return { text: 'Abierto 24/7 · Pedidos WhatsApp', isOpen: true };
+    }
+
+    const daysMap = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    const now = new Date();
+    const currentDay = daysMap[now.getDay()];
+    const currentMin = now.getHours() * 60 + now.getMinutes();
+
+    const today = settings.businessHours.find((d) => d.day === currentDay);
+    if (today && today.isOpen && today.slots.length > 0) {
+      for (const slot of today.slots) {
+        const [oH, oM] = slot.open.split(':').map(Number);
+        const [cH, cM] = slot.close.split(':').map(Number);
+        const oTotal = oH * 60 + (oM || 0);
+        const cTotal = cH * 60 + (cM || 0);
+        if (currentMin >= oTotal && currentMin < cTotal) {
+          const displayH = cH > 12 ? `${cH - 12}${cM ? `:${cM}` : ''} pm` : `${cH}${cM ? `:${cM}` : ''} ${cH === 12 ? 'pm' : 'am'}`;
+          return { text: `Abierto hoy hasta las ${displayH}`, isOpen: true };
+        }
+      }
+    }
+
+    // Tomorrow opening
+    const tomorrowIndex = (now.getDay() + 1) % 7;
+    const tomorrowDay = daysMap[tomorrowIndex];
+    const tomorrow = settings.businessHours.find((d) => d.day === tomorrowDay);
+    if (tomorrow && tomorrow.isOpen && tomorrow.slots.length > 0) {
+      const [oH, oM] = tomorrow.slots[0].open.split(':').map(Number);
+      const displayH = oH > 12 ? `${oH - 12}${oM ? `:${oM}` : ''} pm` : `${oH}${oM ? `:${oM}` : ''} ${oH === 12 ? 'pm' : 'am'}`;
+      return { text: `Abre mañana a las ${displayH}`, isOpen: false };
+    }
+
+    return { text: 'Abre mañana a las 9 am', isOpen: false };
+  };
+
+  // Payment adjustment calculation
+  const getPaymentAdjustment = () => {
+    if (!selectedPayment) return null;
+    const lower = selectedPayment.toLowerCase();
+    let adj = undefined;
+    if (lower.includes('mercado') || lower.includes('tarjeta') || lower.includes('link')) {
+      adj = pm.mercadoPago?.adjustment;
+    } else if (lower.includes('efectivo')) {
+      adj = pm.cash?.adjustment;
+    } else if (lower.includes('transferencia')) {
+      adj = pm.transfer?.adjustment;
+    } else if (lower.includes('yape') || lower.includes('plin')) {
+      adj = pm.yapePlin?.adjustment;
+    } else if (lower.includes('coordinar')) {
+      adj = pm.coordinate?.adjustment;
+    }
+
+    if (!adj || !adj.type || adj.type === 'none' || !adj.value) return null;
+
+    let diff = 0;
+    if (adj.type === 'discount_pct') {
+      diff = -((subtotal * adj.value) / 100);
+    } else if (adj.type === 'discount_fixed') {
+      diff = -Math.min(adj.value, subtotal);
+    } else if (adj.type === 'surcharge_pct') {
+      diff = (subtotal * adj.value) / 100;
+    } else if (adj.type === 'surcharge_fixed') {
+      diff = adj.value;
+    }
+
+    return {
+      type: adj.type,
+      value: adj.value,
+      amount: diff,
+      isDiscount: diff < 0,
+      clientNote: adj.clientNote,
+    };
+  };
+
   // Delivery fee is only applied if 'Método de entrega' is an active field and customer selected domicilio
   const hasDeliveryField = activeOrderFields.some((f) => f.name.toLowerCase().includes('entrega'));
-  const deliveryCost = hasDeliveryField && deliveryMethod === 'domicilio' ? (settings.deliveryCost ?? 10) : 0;
-  const totalAmount = Math.max(0, subtotal - discountAmount + deliveryCost);
+  const deliveryCost = hasDeliveryField && deliveryMethod === 'domicilio' ? (settings.deliveryCost ?? 8.9) : 0;
+  const paymentAdj = getPaymentAdjustment();
+  const paymentAdjAmount = paymentAdj?.amount || 0;
+  const totalAmount = Math.max(0, subtotal - discountAmount + deliveryCost + paymentAdjAmount);
 
   // Minimum order validation
   const minRequired = (hasDeliveryField && deliveryMethod === 'domicilio')
@@ -346,6 +431,13 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     if (hasDeliveryField && deliveryMethod === 'domicilio' && deliveryCost > 0) {
       msg += `🛵 *Envío:* ${formatPrice(deliveryCost)}\n`;
     }
+    if (paymentAdj && paymentAdjAmount !== 0) {
+      if (paymentAdj.isDiscount) {
+        msg += `🏷️ *Descuento (${selectedPayment}):* -${formatPrice(Math.abs(paymentAdjAmount))}\n`;
+      } else {
+        msg += `💳 *Recargo (${selectedPayment}):* +${formatPrice(paymentAdjAmount)}\n`;
+      }
+    }
     msg += `💰 *TOTAL ESTIMADO: ${formatPrice(totalAmount)}*\n\n`;
     msg += `Por favor confirmen recepción del pedido. ¡Muchas gracias!`;
 
@@ -397,10 +489,10 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       } sm:border-x`}>
         
         {/* Cover Header */}
-        <div className="relative h-48 sm:h-64 md:h-72 lg:h-80 overflow-hidden bg-slate-900">
-          {settings.bannerUrl ? (
+        <div className="relative h-44 sm:h-56 md:h-64 lg:h-72 overflow-hidden bg-slate-900">
+          {(settings.mobileBannerUrl || settings.bannerUrl) ? (
             <img 
-              src={settings.bannerUrl} 
+              src={settings.mobileBannerUrl || settings.bannerUrl} 
               alt={settings.businessName || 'demon1'} 
               className="w-full h-full object-cover filter brightness-90"
             />
@@ -418,10 +510,19 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           )}
           <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black/60" />
 
-          {/* Floating Top App Bar */}
-          <div className="absolute top-3 sm:top-5 left-3 sm:left-6 right-3 sm:right-6 flex items-center justify-between gap-3 z-20">
-            {/* Search Input */}
-            <div className="flex-1 max-w-xl bg-white/95 backdrop-blur-xs rounded-full px-4 py-2.5 flex items-center justify-between shadow-md transition-all focus-within:ring-2 focus-within:ring-emerald-500">
+          {/* Floating Top App Bar matching WhatsApp mobile screenshot */}
+          <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2.5 z-20">
+            {/* Back Arrow button */}
+            <button
+              onClick={onBackToDashboard}
+              className="w-10 h-10 rounded-full bg-white/95 text-slate-800 shadow-md flex items-center justify-center shrink-0 hover:bg-white cursor-pointer transition-transform active:scale-95"
+              title="Volver"
+            >
+              <IoArrowBackOutline className="w-5 h-5 text-slate-800 stroke-[2.5]" />
+            </button>
+
+            {/* Pill Search Input */}
+            <div className="flex-1 bg-white/95 backdrop-blur-xs rounded-full px-4 py-2 flex items-center justify-between shadow-md transition-all focus-within:ring-2 focus-within:ring-emerald-500">
               <input
                 type="text"
                 placeholder={`Buscar en ${settings.businessName || 'demon1'}...`}
@@ -429,203 +530,238 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full text-xs sm:text-sm font-semibold text-slate-800 outline-none bg-transparent placeholder:text-slate-500"
               />
-              <IoSearchOutline className="w-4 h-4 text-slate-700 shrink-0 ml-2" />
+              <IoSearchOutline className="w-4 h-4 text-slate-700 shrink-0 ml-1.5" />
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               {cart.length > 0 && (
                 <button
                   onClick={() => setActiveCheckoutScreen('cart')}
-                  className="hidden md:flex items-center gap-2 h-10 px-4 rounded-full text-white font-bold text-xs shadow-md transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+                  className="flex items-center gap-1.5 h-10 px-3.5 rounded-full text-white font-bold text-xs shadow-md transition-transform hover:scale-105 active:scale-95 cursor-pointer"
                   style={{ backgroundColor: themePrimary }}
                 >
                   <IoCartOutline className="w-4 h-4" />
-                  <span>{cart.reduce((s, i) => s + i.quantity, 0)} item{cart.length > 1 ? 's' : ''}</span>
-                  <span className="opacity-60">|</span>
-                  <span>{formatPrice(totalAmount)}</span>
+                  <span>{cart.reduce((s, i) => s + i.quantity, 0)}</span>
                 </button>
               )}
 
-              {/* Filter Button (replacing 3-dots) */}
+              {/* 3-dots Menu Button matching screenshots */}
               <button
-                onClick={() => setShowFilterModal(true)}
-                title="Filtros y orden"
+                onClick={() => setShowStoreInfoModal(true)}
+                title="Información y contacto"
                 className="w-10 h-10 rounded-full bg-white/95 text-slate-800 shadow-md flex items-center justify-center shrink-0 hover:bg-white cursor-pointer relative transition-transform active:scale-95"
               >
-                <IoFilterOutline className="w-5 h-5 text-slate-700" />
-                {hasActiveFilters && (
-                  <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
-                )}
+                <IoEllipsisVertical className="w-5 h-5 text-slate-800" />
               </button>
             </div>
           </div>
         </div>
 
-        {/* Minimalist Floating Header Card */}
-        <div className="-mt-10 sm:-mt-14 md:-mt-16 relative z-20 px-4 sm:px-6 lg:px-8">
-          <div className={`rounded-3xl p-5 sm:p-6 lg:p-8 shadow-xl border transition-colors ${
+        {/* Floating Store Card matching WhatsApp mobile screenshots */}
+        <div className="-mt-12 sm:-mt-16 relative z-20 px-3 sm:px-6 lg:px-8 space-y-3">
+          <div className={`rounded-3xl p-4 sm:p-6 shadow-xl border transition-colors ${
             isStoreDarkMode ? 'bg-[#1e293b] border-slate-700/80 text-slate-100' : 'bg-white border-slate-100 text-slate-900'
           }`}>
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-              
-              {/* Left Column: Branding, Category, Status, Description, Address */}
-              <div className="md:col-span-7 lg:col-span-8 space-y-3.5">
-                <div className="flex items-center gap-4">
-                  {settings.logoUrl ? (
-                    <img 
-                      src={settings.logoUrl} 
-                      alt={settings.businessName || 'demon1'} 
-                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl sm:rounded-3xl object-cover shadow-sm border border-slate-200 shrink-0"
-                    />
-                  ) : (
-                    <div 
-                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl sm:rounded-3xl flex items-center justify-center font-black text-white text-lg sm:text-2xl shadow-sm shrink-0"
-                      style={{ backgroundColor: themePrimary }}
-                    >
-                      {businessInitials}
-                    </div>
-                  )}
+            {/* Top Blue Status Banner */}
+            <div className="w-full bg-[#2563eb] text-white py-1.5 px-3 rounded-xl text-center font-bold text-xs sm:text-sm shadow-xs mb-3.5 tracking-wide">
+              {getBusinessStatusBadge().text}
+            </div>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2.5 flex-wrap">
-                      <h1 className="text-xl sm:text-2xl md:text-3xl font-black tracking-tight">
-                        {settings.businessName || 'demon1'}
-                      </h1>
-                      <div 
-                        className="text-white text-[11px] font-bold py-0.5 px-3 rounded-full shadow-2xs inline-flex items-center gap-1.5"
-                        style={{ backgroundColor: themePrimary }}
-                      >
-                        <IoTimeOutline className="w-3.5 h-3.5" />
-                        <span>
-                          {settings.hasBusinessHours 
-                            ? 'Abierto · Horario activo' 
-                            : 'Abierto 24/7 · WhatsApp'}
-                        </span>
-                      </div>
-                    </div>
-                    <p className="text-xs sm:text-sm text-slate-400 mt-1 font-medium">
-                      {settings.category || 'Tienda online'}
-                    </p>
-                  </div>
+            {/* Store Branding Row */}
+            <div className="flex items-center gap-3.5">
+              {settings.logoUrl ? (
+                <img 
+                  src={settings.logoUrl} 
+                  alt={settings.businessName || 'demon1'} 
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover shadow-2xs border border-slate-200 shrink-0"
+                />
+              ) : (
+                <div 
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center font-black text-white text-base sm:text-xl shadow-2xs shrink-0"
+                  style={{ backgroundColor: themePrimary }}
+                >
+                  {businessInitials}
                 </div>
+              )}
 
-                {settings.description && (
-                  <p className={`text-xs sm:text-sm leading-relaxed max-w-2xl ${isStoreDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                    {settings.description}
-                  </p>
-                )}
-
-                {settings.address && (
-                  <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-400">
-                    <IoLocationOutline className="w-4 h-4 text-emerald-500 shrink-0" />
-                    <span>{settings.address}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Right Column: Highlight Message + Contact & Social Media */}
-              <div className="md:col-span-5 lg:col-span-4 space-y-3.5 flex flex-col justify-between h-full">
-                {settings.highlightMessage && (
-                  <div className={`rounded-2xl p-3.5 text-xs sm:text-sm leading-snug border ${
-                    isStoreDarkMode ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  }`}>
-                    <span className="font-bold block mb-0.5">Aviso destacado:</span>
-                    {settings.highlightMessage}
-                  </div>
-                )}
-
-                {/* Social media & WhatsApp direct */}
-                <div className="flex items-center gap-2 flex-wrap pt-1">
-                  {settings.whatsappNumber && (
-                    <a
-                      href={`https://wa.me/${settings.whatsappNumber.replace(/[^0-9]/g, '')}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs"
-                    >
-                      <IoLogoWhatsapp className="w-4 h-4" />
-                      <span>Contactar</span>
-                    </a>
-                  )}
-
-                  {settings.instagramUser && (
-                    <a
-                      href={`https://instagram.com/${settings.instagramUser.replace('@', '')}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 transition-colors"
-                      title="Instagram"
-                    >
-                      <IoLogoInstagram className="w-4 h-4 text-pink-600" />
-                    </a>
-                  )}
-
-                  {settings.facebookPage && (
-                    <a
-                      href={`https://facebook.com/${settings.facebookPage}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 transition-colors"
-                      title="Facebook"
-                    >
-                      <IoLogoFacebook className="w-4 h-4 text-blue-600" />
-                    </a>
-                  )}
-
-                  {settings.tiktokUser && (
-                    <a
-                      href={`https://tiktok.com/@${settings.tiktokUser.replace('@', '')}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 transition-colors"
-                      title="TikTok"
-                    >
-                      <IoLogoTiktok className="w-4 h-4" />
-                    </a>
-                  )}
-
-                  {settings.personalPhone && (
-                    <div className="flex items-center gap-1 text-xs text-slate-400 pl-1">
-                      <IoCallOutline className="w-3.5 h-3.5" />
-                      <span>{settings.personalPhone}</span>
-                    </div>
-                  )}
-                </div>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <h1 className="text-lg sm:text-2xl font-black tracking-tight leading-tight text-slate-900 dark:text-white truncate">
+                  {settings.businessName || 'demon1'}
+                </h1>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+                  Mínimo de compra S/ {settings.minOrder?.general || 15.9}
+                </p>
               </div>
             </div>
+
+            {settings.description && (
+              <p className={`text-xs leading-relaxed mt-2.5 line-clamp-2 ${isStoreDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                {settings.description}
+              </p>
+            )}
+
+            {settings.highlightMessage && (
+              <div className="mt-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300 text-[11px] font-semibold p-2 rounded-xl text-center">
+                {settings.highlightMessage}
+              </div>
+            )}
+          </div>
+
+          {/* Delivery Info Row */}
+          <div className="flex items-center gap-2 px-1 text-xs font-bold text-slate-800 dark:text-slate-200">
+            <span className="text-sm">🛵</span>
+            <span>
+              Envío {settings.deliveryCost ? formatPrice(settings.deliveryCost) : 'Gratis primer pedido'}
+            </span>
+          </div>
+
+          {/* 2 Benefit Promo Cards Side-by-Side matching screenshots */}
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            {/* Card 1: Envío gratis */}
+            <div className={`p-3 rounded-2xl border flex items-center gap-2.5 shadow-2xs cursor-pointer hover:shadow-xs transition-shadow ${
+              isStoreDarkMode ? 'bg-[#1e293b] border-slate-700/80' : 'bg-slate-50 border-slate-200'
+            }`}>
+              <div className="w-10 h-10 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center text-lg shadow-2xs shrink-0">
+                🛵
+              </div>
+              <div className="min-w-0">
+                <span className="block text-xs font-black text-rose-600 dark:text-rose-400 truncate">
+                  Envío gratis
+                </span>
+                <span className="block text-[10px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                  Primer pedido
+                </span>
+              </div>
+            </div>
+
+            {/* Card 2: Ahorra con cupones */}
+            <div 
+              onClick={() => {
+                if (settings.coupons && settings.coupons.length > 0) {
+                  setAppliedCoupon(settings.coupons[0]);
+                }
+              }}
+              className="p-3 rounded-2xl bg-gradient-to-r from-purple-800 to-indigo-900 text-white flex items-center gap-2.5 shadow-2xs cursor-pointer hover:shadow-md transition-shadow"
+            >
+              <div className="px-1.5 py-0.5 rounded-md bg-white text-purple-900 text-[10px] font-black shrink-0">
+                plus
+              </div>
+              <div className="min-w-0">
+                <span className="block text-xs font-black truncate">
+                  Ahorra con cupones
+                </span>
+                <span className="block text-[10px] text-purple-200 font-medium truncate">
+                  Aplica en tu pedido
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Section: Categorías destacadas 3-Column Grid matching screenshots */}
+          {productCategories.length > 0 && (
+            <div className="pt-3 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-black text-slate-900 dark:text-white">
+                  Categorías destacadas
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                {(showMoreCategories ? productCategories : productCategories.slice(0, 6)).map((cat) => {
+                  const isSelected = selectedCategory === cat;
+                  // Provide attractive preview emojis/icons for categories
+                  const catIcons: { [k: string]: string } = {
+                    'Bebidas sin alcohol': '🥤',
+                    'Bebidas destiladas': '🍾',
+                    'Cervezas': '🍺',
+                    'Cigarrillos y Vapes': '💨',
+                    'Complementos y Hielos': '🧊',
+                    'Snacks y Comidas': '🍿',
+                    'Medicamentos': '💊',
+                    'Bebés': '🍼',
+                    'Salud sexual': '🩺',
+                    'Cuidado personal': '🧴',
+                    'Cuidado de la piel': '✨',
+                    'Accesorios': '🎧',
+                    'Audio': '🔊',
+                    'Cómputo': '💻',
+                    'Smartphones': '📱',
+                  };
+                  const icon = catIcons[cat] || '🛍️';
+
+                  return (
+                    <div
+                      key={cat}
+                      onClick={() => setSelectedCategory(isSelected ? 'Todos' : cat)}
+                      className={`p-3 rounded-2xl flex flex-col items-center justify-center text-center cursor-pointer transition-all border ${
+                        isSelected
+                          ? 'border-[#1b4d3e] bg-emerald-50 dark:bg-emerald-950/40 shadow-xs scale-102 font-bold'
+                          : isStoreDarkMode
+                            ? 'bg-[#1e293b]/80 border-slate-700/80 hover:bg-slate-800'
+                            : 'bg-[#f8fafc] border-slate-100 hover:bg-slate-100'
+                      }`}
+                    >
+                      <div className="w-11 h-11 rounded-2xl bg-white dark:bg-slate-700 flex items-center justify-center text-xl shadow-2xs mb-2">
+                        {icon}
+                      </div>
+                      <span className="text-[11px] font-bold line-clamp-2 leading-tight text-slate-800 dark:text-slate-200">
+                        {cat}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {productCategories.length > 6 && (
+                <div className="text-center pt-1">
+                  <button
+                    onClick={() => setShowMoreCategories(!showMoreCategories)}
+                    className="text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer py-1"
+                  >
+                    <span>{showMoreCategories ? 'Menos categorías' : 'Más categorías'}</span>
+                    <IoChevronDownOutline className={`w-3.5 h-3.5 transition-transform ${showMoreCategories ? 'rotate-180' : ''}`} />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Promotional Carousel Banner matching screenshot __1__ / __3__ */}
+          <div className="pt-2">
+            <div className="relative rounded-2xl overflow-hidden bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white p-4 sm:p-5 shadow-md flex items-center justify-between">
+              <div className="space-y-1 max-w-[70%]">
+                <span className="bg-amber-400 text-slate-900 font-black text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider inline-block">
+                  ¡Pique aquí! &gt;
+                </span>
+                <h3 className="text-sm sm:text-base font-black leading-snug">
+                  Hasta 40% OFF en productos seleccionados
+                </h3>
+                <p className="text-[11px] text-blue-200">
+                  Descuentos automáticos aplicados en tu carrito
+                </p>
+              </div>
+              <div className="text-3xl sm:text-4xl shrink-0">
+                🎁
+              </div>
+            </div>
+          </div>
+
+          {/* Section: Los más vendidos / Promociones header matching screenshot */}
+          <div className="flex items-center justify-between pt-4">
+            <h2 className="text-lg font-black text-slate-900 dark:text-white">
+              {selectedCategory === 'Todos' ? 'Los más vendidos' : selectedCategory}
+            </h2>
+            <button
+              onClick={() => {
+                setSelectedCategory('Todos');
+                setSearchTerm('');
+              }}
+              className="text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 cursor-pointer"
+            >
+              Mostrar todos
+            </button>
           </div>
         </div>
-
-        {/* Categories Bar */}
-        {productCategories.length > 0 && settings.groupingMode !== 'colapsada' && (
-          <div className="px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-              {allCategories.map((cat) => {
-                const isSelected = selectedCategory === cat;
-                const count = cat === 'Todos' ? products.length : products.filter(p => p.category === cat).length;
-                return (
-                  <button
-                    key={cat}
-                    onClick={() => setSelectedCategory(cat)}
-                    className={`px-4 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-2 ${
-                      isSelected
-                        ? 'text-white shadow-xs scale-105'
-                        : isStoreDarkMode
-                          ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
-                    style={isSelected ? { backgroundColor: themePrimary } : {}}
-                  >
-                    <span>{cat}</span>
-                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-300'}`}>
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
 
         {/* Product Catalog Display */}
         <div className="px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-8">
@@ -921,7 +1057,19 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             </div>
 
             <div className="pt-4 border-t border-slate-200/40 space-y-3">
-              <div className="flex items-center justify-between text-sm font-bold">
+              <div className="space-y-1 text-xs text-slate-400">
+                <div className="flex justify-between">
+                  <span>Subtotal</span>
+                  <span>{formatPrice(subtotal)}</span>
+                </div>
+                {appliedCoupon && (
+                  <div className="flex justify-between text-emerald-400 font-semibold">
+                    <span>Cupón ({appliedCoupon.code})</span>
+                    <span>-{formatPrice(discountAmount)}</span>
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center justify-between text-sm font-bold pt-1 border-t border-slate-200/20">
                 <span>Total estimado</span>
                 <span className="text-base font-black">{formatPrice(totalAmount)}</span>
               </div>
@@ -987,21 +1135,60 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                         </span>
 
                         <div className="space-y-2 text-xs">
-                          {activePaymentMethods.map((method) => (
-                            <label key={method.id} className="flex items-center gap-3 cursor-pointer py-1">
-                              <input
-                                type="radio"
-                                name="activePaymentRadio"
-                                checked={selectedPayment === method.label}
-                                onChange={() => {
-                                  setSelectedPayment(method.label);
-                                  if (formErrors[field.id]) setFormErrors({ ...formErrors, [field.id]: false });
-                                }}
-                                className="w-4 h-4 accent-emerald-600 cursor-pointer"
-                              />
-                              <span className="font-medium">{method.label}</span>
-                            </label>
-                          ))}
+                          {activePaymentMethods.map((method) => {
+                            let adj = undefined;
+                            if (method.id === 'mercadopago') adj = pm.mercadoPago?.adjustment;
+                            else if (method.id === 'efectivo') adj = pm.cash?.adjustment;
+                            else if (method.id === 'transferencia') adj = pm.transfer?.adjustment;
+                            else if (method.id === 'yape') adj = pm.yapePlin?.adjustment;
+                            else if (method.id === 'coordinar') adj = pm.coordinate?.adjustment;
+
+                            const adjVal = adj?.value ?? 0;
+                            const adjType = adj?.type;
+                            const hasAdj = Boolean(adjType && adjType !== 'none' && adjVal > 0);
+                            const isDiscount = adjType?.startsWith('discount');
+                            const adjText = hasAdj
+                              ? adjType === 'discount_pct'
+                                ? `${adjVal}% OFF`
+                                : adjType === 'surcharge_pct'
+                                ? `+${adjVal}%`
+                                : adjType === 'discount_fixed'
+                                ? `-${formatPrice(adjVal)}`
+                                : `+${formatPrice(adjVal)}`
+                              : null;
+
+                            return (
+                              <div key={method.id} className="py-1">
+                                <label className="flex items-center justify-between cursor-pointer">
+                                  <div className="flex items-center gap-3">
+                                    <input
+                                      type="radio"
+                                      name="activePaymentRadio"
+                                      checked={selectedPayment === method.label}
+                                      onChange={() => {
+                                        setSelectedPayment(method.label);
+                                        if (formErrors[field.id]) setFormErrors({ ...formErrors, [field.id]: false });
+                                      }}
+                                      className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                                    />
+                                    <span className="font-medium">{method.label}</span>
+                                  </div>
+                                  {adjText && (
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                        isDiscount ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
+                                      }`}
+                                    >
+                                      {adjText}
+                                    </span>
+                                  )}
+                                </label>
+                                {adj?.clientNote && selectedPayment === method.label && (
+                                  <p className="text-[10px] text-slate-400 pl-7 mt-0.5 italic">{adj.clientNote}</p>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     );
@@ -1171,7 +1358,31 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
             {/* Bottom Bar: Total + Realizar compra */}
             <div className="pt-6 border-t border-slate-200/40 space-y-3">
-              <div className="flex items-center justify-between text-sm font-bold">
+              <div className="space-y-1 text-xs text-slate-400">
+                <div className="flex justify-between">
+                  <span>Subtotal</span>
+                  <span>{formatPrice(subtotal)}</span>
+                </div>
+                {appliedCoupon && (
+                  <div className="flex justify-between text-emerald-400 font-semibold">
+                    <span>Cupón ({appliedCoupon.code})</span>
+                    <span>-{formatPrice(discountAmount)}</span>
+                  </div>
+                )}
+                {deliveryCost > 0 && (
+                  <div className="flex justify-between text-slate-300">
+                    <span>Costo de envío</span>
+                    <span>+{formatPrice(deliveryCost)}</span>
+                  </div>
+                )}
+                {paymentAdj && paymentAdj.amount !== 0 && (
+                  <div className={`flex justify-between font-semibold ${paymentAdj.isDiscount ? 'text-emerald-400' : 'text-amber-400'}`}>
+                    <span>{paymentAdj.isDiscount ? 'Descuento método de pago' : 'Recargo método de pago'}</span>
+                    <span>{paymentAdj.amount < 0 ? '-' : '+'}{formatPrice(Math.abs(paymentAdj.amount))}</span>
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center justify-between text-sm font-bold pt-1 border-t border-slate-200/20">
                 <span>Total estimado</span>
                 <span className="text-base font-black">{formatPrice(totalAmount)}</span>
               </div>
@@ -1293,6 +1504,20 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   <div className="flex justify-between text-emerald-400">
                     <span>Descuento cupón:</span>
                     <span className="font-bold">-{formatPrice(discountAmount)}</span>
+                  </div>
+                )}
+
+                {deliveryCost > 0 && (
+                  <div className="flex justify-between text-slate-300">
+                    <span>Costo de envío:</span>
+                    <span className="font-bold">+{formatPrice(deliveryCost)}</span>
+                  </div>
+                )}
+
+                {paymentAdj && paymentAdj.amount !== 0 && (
+                  <div className={`flex justify-between font-bold ${paymentAdj.isDiscount ? 'text-emerald-400' : 'text-amber-400'}`}>
+                    <span>{paymentAdj.isDiscount ? 'Descuento pago:' : 'Recargo pago:'}</span>
+                    <span>{paymentAdj.amount < 0 ? '-' : '+'}{formatPrice(Math.abs(paymentAdj.amount))}</span>
                   </div>
                 )}
               </div>
@@ -1489,128 +1714,188 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     if (settings.layoutBlock === 'horizontal') {
       return (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {prodList.map((prod) => (
-            <div
-              key={prod.id}
-              onClick={() => handleOpenProductDrawer(prod)}
-              className={`border rounded-2xl p-4 flex gap-4 shadow-xs hover:shadow-lg transition-all cursor-pointer relative hover:-translate-y-0.5 ${
-                isStoreDarkMode ? 'bg-[#1e293b]/70 border-slate-700/80 hover:border-slate-600' : 'bg-white border-slate-200 hover:border-emerald-300'
-              }`}
-            >
-              <div className={`w-24 h-24 sm:w-28 sm:h-28 rounded-xl flex items-center justify-center shrink-0 overflow-hidden ${
-                isStoreDarkMode ? 'bg-slate-900' : 'bg-slate-100'
-              }`}>
-                {prod.imageUrl ? (
-                  <img src={prod.imageUrl} alt={prod.name} className="w-full h-full object-cover transition-transform duration-300 hover:scale-105" />
-                ) : (
-                  <span className="text-2xl font-black opacity-30">
-                    {prod.name.substring(0, 2).toUpperCase()}
-                  </span>
-                )}
-              </div>
+          {prodList.map((prod) => {
+            const discountPct = prod.previousPrice && prod.previousPrice > prod.price
+              ? Math.round(((prod.previousPrice - prod.price) / prod.previousPrice) * 100)
+              : null;
 
-              <div className="flex-1 flex flex-col justify-between min-w-0">
-                <div>
-                  <h3 className="text-sm font-bold leading-snug line-clamp-1">{prod.name}</h3>
-                  {prod.description && (
-                    <p className="text-xs text-slate-400 line-clamp-2 mt-1">
-                      {prod.description}
-                    </p>
+            return (
+              <div
+                key={prod.id}
+                onClick={() => handleOpenProductDrawer(prod)}
+                className={`border rounded-2xl p-3 sm:p-4 flex gap-4 shadow-xs hover:shadow-lg transition-all cursor-pointer relative hover:-translate-y-0.5 ${
+                  isStoreDarkMode ? 'bg-[#1e293b]/70 border-slate-700/80 hover:border-slate-600' : 'bg-white border-slate-200 hover:border-emerald-300'
+                }`}
+              >
+                {discountPct && (
+                  <div className="absolute top-2 left-2 z-10 bg-[#fef08a] text-yellow-900 text-[10px] font-black px-2 py-0.5 rounded-md shadow-xs">
+                    {discountPct}% OFF
+                  </div>
+                )}
+
+                <div className={`w-24 h-24 sm:w-28 sm:h-28 rounded-xl flex items-center justify-center shrink-0 overflow-hidden relative ${
+                  isStoreDarkMode ? 'bg-slate-900' : 'bg-slate-100'
+                }`}>
+                  {prod.imageUrl ? (
+                    <img src={prod.imageUrl} alt={prod.name} className="w-full h-full object-cover transition-transform duration-300 hover:scale-105" />
+                  ) : (
+                    <span className="text-2xl font-black opacity-30">
+                      {prod.name.substring(0, 2).toUpperCase()}
+                    </span>
                   )}
                 </div>
 
-                <div className="flex items-center justify-between pt-2">
-                  <span className="text-base font-black text-emerald-500">
-                    {formatPrice(prod.price)}
-                  </span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleOpenProductDrawer(prod);
-                    }}
-                    className="w-8 h-8 rounded-full text-white flex items-center justify-center cursor-pointer shadow-xs hover:scale-105 transition-transform"
-                    style={{ backgroundColor: themePrimary }}
-                  >
-                    <IoAddOutline className="w-4 h-4 stroke-[3]" />
-                  </button>
+                <div className="flex-1 flex flex-col justify-between min-w-0">
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-bold leading-snug line-clamp-2 text-slate-900 dark:text-white">
+                      {prod.name}
+                    </h3>
+                    {prod.unit && (
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                        {prod.unit}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2">
+                    <div>
+                      <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                        {formatPrice(prod.price)}
+                      </div>
+                      {prod.previousPrice && prod.previousPrice > prod.price && (
+                        <div className="text-[10px] text-slate-400 line-through">
+                          {formatPrice(prod.previousPrice)}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (prod.variants && prod.variants.length > 0) {
+                          handleOpenProductDrawer(prod);
+                        } else {
+                          setCart((prev) => {
+                            const ex = prev.find((i) => i.id === prod.id);
+                            if (ex) return prev.map((i) => (i.id === prod.id ? { ...i, quantity: i.quantity + 1 } : i));
+                            return [
+                              ...prev,
+                              {
+                                id: prod.id,
+                                productId: prod.id,
+                                name: prod.name,
+                                price: prod.price,
+                                quantity: 1,
+                                image: prod.imageUrl,
+                              },
+                            ];
+                          });
+                        }
+                      }}
+                      className="w-8 h-8 rounded-full bg-white text-slate-800 shadow-md border border-slate-200 flex items-center justify-center cursor-pointer hover:scale-110 active:scale-95 transition-transform"
+                      title="Agregar al pedido"
+                    >
+                      <IoAddOutline className="w-4 h-4 text-slate-700 stroke-[3]" />
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       );
     }
 
-    // Default Vertical (Responsive 2 to 4 columns for laptop)
+    // Default Vertical (Responsive 2 to 4 columns matching mobile screenshots)
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 gap-3.5 sm:gap-5 md:gap-6">
-        {prodList.map((prod) => (
-          <div
-            key={prod.id}
-            onClick={() => handleOpenProductDrawer(prod)}
-            className={`border rounded-3xl p-3 sm:p-4 shadow-xs hover:shadow-lg transition-all flex flex-col justify-between cursor-pointer relative hover:-translate-y-1 ${
-              isStoreDarkMode ? 'bg-[#1e293b]/70 border-slate-700/80 hover:border-slate-600' : 'bg-white border-slate-200 hover:border-emerald-300'
-            }`}
-          >
-            {prod.badges && prod.badges.length > 0 && (
-              <div className="flex flex-wrap gap-1 mb-2.5">
-                {prod.badges.slice(0, 1).map((b) => (
-                  <span
-                    key={b}
-                    className="bg-emerald-500/10 text-emerald-500 text-[10px] font-bold px-2 py-0.5 rounded-full"
-                  >
-                    {b}
-                  </span>
-                ))}
-              </div>
-            )}
+      <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 gap-3 sm:gap-4 md:gap-5">
+        {prodList.map((prod) => {
+          const discountPct = prod.previousPrice && prod.previousPrice > prod.price
+            ? Math.round(((prod.previousPrice - prod.price) / prod.previousPrice) * 100)
+            : null;
 
-            <div className={`w-full aspect-square sm:aspect-4/3 rounded-2xl flex items-center justify-center text-3xl mb-3 relative overflow-hidden group ${
-              isStoreDarkMode ? 'bg-slate-900' : 'bg-[#f8fafc]'
-            }`}>
-              {prod.imageUrl ? (
-                <img src={prod.imageUrl} alt={prod.name} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
-              ) : (
-                <span className="text-3xl font-black opacity-30">
-                  {prod.name.substring(0, 2).toUpperCase()}
-                </span>
+          return (
+            <div
+              key={prod.id}
+              onClick={() => handleOpenProductDrawer(prod)}
+              className={`border rounded-2xl p-3 shadow-xs hover:shadow-lg transition-all flex flex-col justify-between cursor-pointer relative hover:-translate-y-0.5 ${
+                isStoreDarkMode ? 'bg-[#1e293b]/70 border-slate-700/80 hover:border-slate-600' : 'bg-white border-slate-200 hover:border-emerald-300'
+              }`}
+            >
+              {/* Discount yellow pill matching screenshots e.g. 33% OFF */}
+              {discountPct && (
+                <div className="absolute top-2 left-2 z-10 bg-[#fef08a] text-yellow-900 text-[10px] font-black px-2 py-0.5 rounded-md shadow-xs">
+                  {discountPct}% OFF
+                </div>
               )}
 
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleOpenProductDrawer(prod);
-                }}
-                className="absolute bottom-2 right-2 w-8 h-8 rounded-full text-white shadow-md flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
-                style={{ backgroundColor: themePrimary }}
-              >
-                <IoAddOutline className="w-4 h-4 stroke-[3]" />
-              </button>
-            </div>
-
-            <div className="space-y-1.5 flex-1 flex flex-col justify-between">
-              <div>
-                <h3 className="text-xs sm:text-sm font-bold line-clamp-2 leading-snug">
-                  {prod.name}
-                </h3>
-                {prod.description && (
-                  <p className="text-[11px] text-slate-400 line-clamp-2 mt-1 hidden sm:block">
-                    {prod.description}
-                  </p>
+              <div className={`w-full aspect-square rounded-xl flex items-center justify-center mb-2.5 relative overflow-hidden group ${
+                isStoreDarkMode ? 'bg-slate-900' : 'bg-[#f8fafc]'
+              }`}>
+                {prod.imageUrl ? (
+                  <img src={prod.imageUrl} alt={prod.name} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                ) : (
+                  <span className="text-3xl font-black opacity-30">
+                    {prod.name.substring(0, 2).toUpperCase()}
+                  </span>
                 )}
+
+                {/* Floating white circular '+' button in bottom-right corner of image matching screenshots */}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (prod.variants && prod.variants.length > 0) {
+                      handleOpenProductDrawer(prod);
+                    } else {
+                      setCart((prev) => {
+                        const ex = prev.find((i) => i.id === prod.id);
+                        if (ex) return prev.map((i) => (i.id === prod.id ? { ...i, quantity: i.quantity + 1 } : i));
+                        return [
+                          ...prev,
+                          {
+                            id: prod.id,
+                            productId: prod.id,
+                            name: prod.name,
+                            price: prod.price,
+                            quantity: 1,
+                            image: prod.imageUrl,
+                          },
+                        ];
+                      });
+                    }
+                  }}
+                  className="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-white text-slate-800 shadow-md border border-slate-100 flex items-center justify-center cursor-pointer hover:scale-110 active:scale-95 transition-transform z-10"
+                  title="Agregar al pedido"
+                >
+                  <IoAddOutline className="w-4 h-4 text-slate-700 stroke-[3]" />
+                </button>
               </div>
 
-              <div className="pt-2 flex items-center justify-between border-t border-slate-200/40">
-                <span className="text-sm sm:text-base font-black text-emerald-500">
-                  {formatPrice(prod.price)}
-                </span>
-                <span className="text-[10px] font-bold text-slate-400 group-hover:text-emerald-500 transition-colors">
-                  Ver detalle →
-                </span>
+              <div className="space-y-1 flex-1 flex flex-col justify-between">
+                <div>
+                  <h3 className="text-xs sm:text-sm font-semibold line-clamp-2 leading-snug text-slate-900 dark:text-white">
+                    {prod.name}
+                  </h3>
+                </div>
+
+                <div className="pt-1.5 space-y-0.5">
+                  <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                    {formatPrice(prod.price)}
+                  </div>
+                  {prod.previousPrice && prod.previousPrice > prod.price && (
+                    <div className="text-[10px] text-slate-400 line-through">
+                      {formatPrice(prod.previousPrice)}
+                    </div>
+                  )}
+                  {prod.unit && (
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                      {prod.unit}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     );
   }

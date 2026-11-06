@@ -1,1 +1,1 @@
-Tipo	ID	T’tulo	Producto Base	Categor’a	Precio	Precio anterior	Stock	Gestionar stock	Disponibilidad	HASH (DEBUG)Producto	6aed5eb8a863720007bca6e2	demon		denu	444	0	0	No	Disponible	-281a7d92
+Tipo	ID	Tï¿½tulo	Producto Base	Categorï¿½a	Precio	Precio anterior	Stock	Gestionar stock	Disponibilidad	HASH (DEBUG)Producto	6aed5eb8a863720007bca6e2	demon		denu	444	0	0	No	Disponible	-281a7d92

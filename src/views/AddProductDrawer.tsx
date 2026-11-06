@@ -33,6 +33,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
   const [isAvailable, setIsAvailable] = useState('Disponible:');
   const [hasStock, setHasStock] = useState(false);
+  const [stockQuantity, setStockQuantity] = useState<number>(10);
+  const [outOfStockAction, setOutOfStockAction] = useState<'pause' | 'continue'>('pause');
+  const [previousPrice, setPreviousPrice] = useState('');
+  const [unit, setUnit] = useState('');
   const [isFeatured, setIsFeatured] = useState(false);
   const [selectedBadges, setSelectedBadges] = useState<string[]>(['Nuevo']);
   const [showDimensions, setShowDimensions] = useState(true);
@@ -134,18 +138,31 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const parsedPrice = parseFloat(price) || 0;
+    const parsedPrev = parseFloat(previousPrice) || undefined;
+    
+    let badges = [...selectedBadges];
+    if (parsedPrev && parsedPrev > parsedPrice) {
+      const discountPct = Math.round(((parsedPrev - parsedPrice) / parsedPrev) * 100);
+      badges = [`${discountPct}% OFF`, ...badges.filter((b) => !b.includes('% OFF'))];
+    }
+
     const newProduct: Product = {
       id: `prod-${Date.now()}`,
       name: name || 'Nuevo Producto',
-      price: parseFloat(price) || 0,
+      price: parsedPrice,
+      previousPrice: parsedPrev,
+      unit: unit.trim() || undefined,
       category: category.trim() || 'General',
       description,
       imageUrl: images[0] || '',
       images,
       isAvailable: isAvailable === 'Disponible:',
       hasStock,
+      stockQuantity: hasStock ? Number(stockQuantity) : undefined,
+      outOfStockAction: hasStock ? outOfStockAction : undefined,
       isFeatured,
-      badges: selectedBadges,
+      badges,
       variants,
       weight,
       depth,
@@ -266,25 +283,109 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               </label>
               <span className="text-xs text-slate-700 font-medium">Incluir stock disponible</span>
             </div>
+
+            {/* When hasStock is activated */}
+            {hasStock && (
+              <div className="p-3.5 bg-emerald-50/50 border border-emerald-200/80 rounded-xl space-y-3 animate-fade-in text-xs">
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">
+                    Cantidad de stock disponible <span className="text-emerald-600 font-bold">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={stockQuantity}
+                    onChange={(e) => setStockQuantity(parseInt(e.target.value) || 0)}
+                    placeholder="10"
+                    className="w-32 px-3 py-1.5 bg-white rounded border border-slate-300 text-xs font-bold text-slate-900 outline-none"
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Se descontará automáticamente con cada pedido recibido.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">
+                    Al agotarse el stock
+                  </label>
+                  <select
+                    value={outOfStockAction}
+                    onChange={(e) => setOutOfStockAction(e.target.value as 'pause' | 'continue')}
+                    className="w-full px-3 py-1.5 bg-white rounded border border-slate-300 text-xs text-slate-800 outline-none cursor-pointer"
+                  >
+                    <option value="pause">Pausar producto (mostrar como 'No disponible')</option>
+                    <option value="continue">Continuar vendiendo (permitir pedidos sin stock)</option>
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* 5. Precio */}
-          <div>
-            <label className="block font-bold text-slate-800 mb-1.5">
-              Precio <span className="text-emerald-600 font-bold">*</span>
-            </label>
-            <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
-              <span className="text-xs text-slate-500 mr-2">$</span>
-              <input
-                type="number"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                className="w-full bg-transparent text-sm text-slate-900 outline-none"
-                placeholder="5000"
-                required
-              />
+          {/* 5. Precios & Ofertas */}
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-slate-800 mb-1.5">
+                  Precio actual <span className="text-emerald-600 font-bold">*</span>
+                </label>
+                <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
+                  <span className="text-xs font-bold text-slate-500 mr-1.5">S/</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    className="w-full bg-transparent text-sm font-bold text-slate-900 outline-none"
+                    placeholder="19.89"
+                    required
+                  />
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">Precio final de venta</p>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-800 mb-1.5">
+                  Precio anterior (oferta)
+                </label>
+                <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
+                  <span className="text-xs font-bold text-slate-500 mr-1.5">S/</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={previousPrice}
+                    onChange={(e) => setPreviousPrice(e.target.value)}
+                    className="w-full bg-transparent text-sm text-slate-900 outline-none"
+                    placeholder="29.90"
+                  />
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {parseFloat(previousPrice) > parseFloat(price) ? (
+                    <span className="text-emerald-700 font-bold">
+                      Descuento del {Math.round(((parseFloat(previousPrice) - parseFloat(price)) / parseFloat(previousPrice)) * 100)}% OFF
+                    </span>
+                  ) : (
+                    'Opcional para mostrar precio tachado'
+                  )}
+                </p>
+              </div>
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">Precio base</p>
+
+            {/* Unidad / Detalle de contenido (ej: 1un, 490ml, 90g) matching WhatsApp reference */}
+            <div>
+              <label className="block font-bold text-slate-800 mb-1.5">
+                Unidad o detalle de presentación
+              </label>
+              <input
+                type="text"
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                placeholder="Ej: 1un · S/ 19.89/un, 490ml · S/ 29.59/L, 90g"
+                className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs text-slate-900 outline-none border border-transparent focus:border-slate-300 focus:bg-white"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">
+                Se muestra debajo del precio en la vista móvil de tu tienda (ej. 1un, 750ml, Pack x6)
+              </p>
+            </div>
           </div>
 
           {/* 6. Peso y dimensiones matching image_f3a427ea.png */}
@@ -580,6 +681,39 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       </button>
                     ))}
                   </div>
+
+                  {v.selectionType === 'definir' && (
+                    <div className="grid grid-cols-2 gap-3 mt-3 p-3 bg-white border border-slate-200 rounded-lg animate-fade-in text-xs">
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">Mínimo requerido</label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={v.minSelections ?? 1}
+                          onChange={(e) => {
+                            const updated = [...variants];
+                            updated[vIdx].minSelections = parseInt(e.target.value) || 0;
+                            setVariants(updated);
+                          }}
+                          className="w-full px-2.5 py-1.5 bg-[#edf2f7] rounded border border-slate-300 text-xs font-semibold outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">Máximo permitido</label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={v.maxSelections ?? v.options.length}
+                          onChange={(e) => {
+                            const updated = [...variants];
+                            updated[vIdx].maxSelections = parseInt(e.target.value) || 1;
+                            setVariants(updated);
+                          }}
+                          className="w-full px-2.5 py-1.5 bg-[#edf2f7] rounded border border-slate-300 text-xs font-semibold outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Opciones list con 'Incluir stock disponible' matching image_daa77b6b.png */}

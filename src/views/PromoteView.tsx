@@ -20,13 +20,21 @@ import {
 
 interface PromoteViewProps {
   settings: StoreSettings;
+  onUpdateSettings?: (newSettings: Partial<StoreSettings>) => void;
 }
 
-export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
+export const PromoteView: React.FC<PromoteViewProps> = ({ settings, onUpdateSettings }) => {
   const [activeSubTab, setActiveSubTab] = useState<PromocionarSubTab>('compartir');
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedBioLink, setCopiedBioLink] = useState(false);
   const [copiedPageLink, setCopiedPageLink] = useState(false);
+  const [savedSuccess, setSavedSuccess] = useState(false);
+
+  // Marketing states
+  const [metaPixelId, setMetaPixelId] = useState(settings.marketing?.metaPixelId || '1849203948123');
+  const [googleAnalyticsId, setGoogleAnalyticsId] = useState(settings.marketing?.googleAnalyticsId || 'G-LIDINI8923');
+  const [tiktokPixelId, setTiktokPixelId] = useState(settings.marketing?.tiktokPixelId || '');
+  const [domainVerificationTag, setDomainVerificationTag] = useState(settings.marketing?.domainVerificationTag || '');
 
   // Digital designs format
   const [digitalFormat, setDigitalFormat] = useState<'feed' | 'historias'>('feed');
@@ -44,6 +52,19 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
   const storeUrl = `https://lidini.app/${settings.username || 'demon1'}`;
   const linksUrl = `https://links.lidini.app/${settings.username || 'demon1'}`;
 
+  const handleSaveMarketing = () => {
+    onUpdateSettings?.({
+      marketing: {
+        metaPixelId,
+        googleAnalyticsId,
+        tiktokPixelId,
+        domainVerificationTag,
+      },
+    });
+    setSavedSuccess(true);
+    setTimeout(() => setSavedSuccess(false), 2000);
+  };
+
   const handleCopy = (text: string, type: 'store' | 'bio' | 'links') => {
     navigator.clipboard?.writeText(text);
     if (type === 'store') {
@@ -60,13 +81,21 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      {/* Subtab Navigation Row matching screenshot 34 */}
+      {savedSuccess && (
+        <div className="fixed top-5 right-5 z-50 bg-[#16a34a] text-white px-4 py-2.5 rounded-lg shadow-xl text-xs font-bold flex items-center gap-2">
+          <IoCheckmarkOutline className="w-4 h-4 stroke-[3]" />
+          <span>Configuración de marketing guardada</span>
+        </div>
+      )}
+
+      {/* Subtab Navigation Row matching image_5dfc5286 */}
       <div className="flex space-x-6 border-b border-slate-200 overflow-x-auto no-scrollbar">
         {[
           { id: 'compartir', label: 'Compartir' },
           { id: 'pagina-links', label: 'Página de links' },
           { id: 'disenos-digitales', label: 'Diseños digitales' },
           { id: 'disenos-impresos', label: 'Diseños impresos' },
+          { id: 'marketing', label: 'Marketing' },
         ].map((tab) => {
           const isActive = activeSubTab === tab.id;
           return (
@@ -502,6 +531,104 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                 <span>Descargar diseño</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================
+          SUBTAB 5: MARKETING (image_5dfc5286 & reference)
+          =================================================== */}
+      {activeSubTab === 'marketing' && (
+        <div className="space-y-6 max-w-3xl text-xs text-slate-800">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">Herramientas de Marketing</h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Conecta tus píxeles de seguimiento para medir conversiones y optimizar campañas de anuncios.
+              </p>
+            </div>
+            <button
+              onClick={handleSaveMarketing}
+              className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer"
+            >
+              Guardar cambios
+            </button>
+          </div>
+
+          {/* Meta Pixel */}
+          <div className="bg-white border border-emerald-300 rounded-xl p-5 space-y-3 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                <span className="text-[#1877f2] font-black text-base">f</span>
+                Meta Pixel ID (Facebook / Instagram)
+              </span>
+              <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                Recomendado
+              </span>
+            </div>
+            <p className="text-xs text-slate-600">
+              Rastrea visitas a tu tienda, productos vistos y pedidos iniciados en WhatsApp para crear campañas de retargeting en Facebook e Instagram Ads.
+            </p>
+            <input
+              type="text"
+              value={metaPixelId}
+              onChange={(e) => setMetaPixelId(e.target.value)}
+              placeholder="Ej: 1849203948123"
+              className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs font-mono outline-none"
+            />
+          </div>
+
+          {/* Google Analytics GA4 */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+            <span className="font-bold text-sm text-slate-900 flex items-center gap-2">
+              <span className="text-amber-500 font-black text-base">G</span>
+              Google Analytics 4 (ID de Medición)
+            </span>
+            <p className="text-xs text-slate-600">
+              Analiza en tiempo real de dónde provienen tus clientes y qué productos son los más consultados.
+            </p>
+            <input
+              type="text"
+              value={googleAnalyticsId}
+              onChange={(e) => setGoogleAnalyticsId(e.target.value)}
+              placeholder="Ej: G-XXXXXXXXXX"
+              className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs font-mono outline-none"
+            />
+          </div>
+
+          {/* TikTok Pixel */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+            <span className="font-bold text-sm text-slate-900 flex items-center gap-2">
+              <span className="text-slate-900 font-black text-base">♪</span>
+              TikTok Pixel ID
+            </span>
+            <p className="text-xs text-slate-600">
+              Monitorea el rendimiento de tus campañas en TikTok Ads hacia tu tienda Lidini.
+            </p>
+            <input
+              type="text"
+              value={tiktokPixelId}
+              onChange={(e) => setTiktokPixelId(e.target.value)}
+              placeholder="Ej: C1234567890ABCDEFGH"
+              className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs font-mono outline-none"
+            />
+          </div>
+
+          {/* Meta Domain Verification */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+            <span className="font-bold text-sm text-slate-900 block">
+              Verificación de Dominio en Meta (Facebook Business)
+            </span>
+            <p className="text-xs text-slate-600">
+              Ingresa el código alfanumérico provisto por Meta en Configuración del Negocio &gt; Dominios.
+            </p>
+            <input
+              type="text"
+              value={domainVerificationTag}
+              onChange={(e) => setDomainVerificationTag(e.target.value)}
+              placeholder="Ej: abcdef1234567890xyz"
+              className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs font-mono outline-none"
+            />
           </div>
         </div>
       )}
