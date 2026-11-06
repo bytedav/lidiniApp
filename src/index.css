@@ -2,12 +2,16 @@
 
 @layer base {
   body {
-    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Oxygen, Ubuntu, Cantarell, sans-serif;
+    font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
     color: #1e293b;
     background-color: #f8fafc;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+}
+
+@theme {
+  --font-sans: Arial, "Helvetica Neue", Helvetica, sans-serif;
 }
 
 /* Custom scrollbars matching the clean dashboard */
