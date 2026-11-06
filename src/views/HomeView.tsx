@@ -29,6 +29,16 @@ import {
   IoDocumentTextOutline
 } from 'react-icons/io5';
 
+export type OrderStatus = 
+  | 'Pendiente' 
+  | 'Confirmado' 
+  | 'Cobrado' 
+  | 'Enviado' 
+  | 'Entregado' 
+  | 'Cancelado' 
+  | 'Rechazado' 
+  | 'Histórico';
+
 interface OrderItem {
   id: string;
   name: string;
@@ -41,7 +51,7 @@ interface Order {
   dateStr: string;
   amount: number;
   currency: string;
-  status: 'Pendientes' | 'Confirmados' | 'Cobrados' | 'Enviados' | 'Entregados' | 'Cancelados' | 'Rechazados';
+  status: OrderStatus;
   items: OrderItem[];
   customerName?: string;
   customerPhone?: string;
@@ -52,13 +62,46 @@ interface HomeViewProps {
   onNavigateToTab: (tab: any, subtab?: string) => void;
 }
 
+const STATUS_DESCRIPTIONS: Record<OrderStatus, string> = {
+  Pendiente: 'Requiere la aprobación del administrador del comercio.',
+  Confirmado: 'Indica que el pedido fue aceptado y está en proceso de preparación.',
+  Cobrado: 'El pago del pedido fue recibido y acreditado.',
+  Enviado: 'El pedido ha sido despachado y está en camino al cliente.',
+  Entregado: 'El cliente ha recibido satisfactoriamente su pedido.',
+  Cancelado: 'El pedido fue cancelado antes de su entrega.',
+  Rechazado: 'El pedido fue rechazado por el comercio.',
+  Histórico: 'Pedido archivado de períodos anteriores.',
+};
+
+const ALL_STATUS_OPTIONS: OrderStatus[] = [
+  'Histórico',
+  'Pendiente',
+  'Confirmado',
+  'Cobrado',
+  'Enviado',
+  'Entregado',
+  'Cancelado',
+  'Rechazado',
+];
+
+const PLURAL_STATUS_MAP: Record<OrderStatus, string> = {
+  Pendiente: 'Pendientes',
+  Confirmado: 'Confirmados',
+  Cobrado: 'Cobrados',
+  Enviado: 'Enviados',
+  Entregado: 'Entregados',
+  Cancelado: 'Cancelados',
+  Rechazado: 'Rechazados',
+  Histórico: 'Históricos',
+};
+
 export const HomeView: React.FC<HomeViewProps> = ({
   settings,
   onNavigateToTab,
 }) => {
   const [subTab, setSubTab] = useState<InicioSubTab>('general');
   const [reportPeriod, setReportPeriod] = useState('Ayer');
-  const [orderStatus, setOrderStatus] = useState<string>('Pendientes');
+  const [orderFilterStatus, setOrderFilterStatus] = useState<string>('Todos');
   const [orderSearchId, setOrderSearchId] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
@@ -67,14 +110,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
 
-  // Orders State matching screenshots 09c5fc93, 34faacb4, 09f549bd, 6a665e72
+  // Orders State matching screenshots 60ea9dd1, 77ed41a9, 9c77b467, 08670b59
   const [orders, setOrders] = useState<Order[]>([
     {
       id: 'DEM-SE9AN',
       dateStr: '06 Nov - 03:55hs',
       amount: 444.0,
       currency: 'PEN',
-      status: 'Pendientes',
+      status: 'Confirmado',
       customerName: 'Cliente Demo',
       customerPhone: '+51 987 654 321',
       items: [
@@ -91,6 +134,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [activeMenuOrderId, setActiveMenuOrderId] = useState<string | null>(null);
+  const [activeTableStatusOrderId, setActiveTableStatusOrderId] = useState<string | null>(null);
+  const [showTableTooltipOrderId, setShowTableTooltipOrderId] = useState<string | null>(null);
+  const [showModalStatusDropdown, setShowModalStatusDropdown] = useState(false);
+  const [showModalTooltip, setShowModalTooltip] = useState(false);
   const [showComandaDropdown, setShowComandaDropdown] = useState(false);
 
   const storeUrl = `https://lidini.app/${settings.username || 'demon1'}`;
@@ -112,22 +159,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }, 1500);
   };
 
-  const handleAcceptOrder = (orderId: string) => {
+  const handleUpdateOrderStatus = (orderId: string, newStatus: OrderStatus) => {
     setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, status: 'Confirmados' } : o))
+      prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
     );
     if (selectedOrder && selectedOrder.id === orderId) {
-      setSelectedOrder((prev) => prev ? { ...prev, status: 'Confirmados' } : null);
+      setSelectedOrder((prev) => prev ? { ...prev, status: newStatus } : null);
     }
+    setActiveTableStatusOrderId(null);
+    setShowModalStatusDropdown(false);
+  };
+
+  const handleAcceptOrder = (orderId: string) => {
+    handleUpdateOrderStatus(orderId, 'Confirmado');
   };
 
   const handleRejectOrder = (orderId: string) => {
-    setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, status: 'Rechazados' } : o))
-    );
-    if (selectedOrder && selectedOrder.id === orderId) {
-      setSelectedOrder((prev) => prev ? { ...prev, status: 'Rechazados' } : null);
-    }
+    handleUpdateOrderStatus(orderId, 'Rechazado');
   };
 
   const handleDeleteOrder = (orderId: string) => {
@@ -152,20 +200,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
     );
   };
 
+  // CSV Export matching image_cae9de89.png
   const handleExportCSV = () => {
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      ['ID,Fecha,Monto,Moneda,Estado']
-        .concat(
-          orders.map(
-            (o) =>
-              `${o.id},"${o.dateStr}",${o.amount},${o.currency},${o.status}`
-          )
-        )
-        .join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvRows = [
+      'ID\tFecha\tMonto\tMoneda\tEstado',
+      ...orders.map((o) => {
+        const formattedAmount = o.amount % 1 === 0 ? o.amount.toString() : o.amount.toFixed(2);
+        const pluralStatus = PLURAL_STATUS_MAP[o.status] || o.status;
+        return `${o.id}\t${o.dateStr}\t${formattedAmount}\t${o.currency}\t${pluralStatus}`;
+      }),
+    ];
+    const csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csvRows.join('\n'));
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', csvContent);
     link.setAttribute('download', `pedidos_${settings.username || 'tienda'}.csv`);
     document.body.appendChild(link);
     link.click();
@@ -174,17 +221,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // Filtered orders
   const filteredOrders = orders.filter((o) => {
-    const matchesStatus =
-      orderStatus === 'Todos' ||
-      orderStatus === 'Históricos' ||
-      o.status.toLowerCase() === orderStatus.toLowerCase();
-    const matchesSearch =
-      !orderSearchId.trim() ||
-      o.id.toLowerCase().includes(orderSearchId.toLowerCase().trim());
-    return matchesStatus && matchesSearch;
+    if (orderFilterStatus === 'Todos') {
+      // Matches all
+    } else {
+      const expectedPlural = PLURAL_STATUS_MAP[o.status];
+      if (expectedPlural !== orderFilterStatus) {
+        return false;
+      }
+    }
+    if (orderSearchId.trim()) {
+      return o.id.toLowerCase().includes(orderSearchId.toLowerCase().trim());
+    }
+    return true;
   });
 
-  const pendingCount = orders.filter((o) => o.status === 'Pendientes').length;
+  const pendingCount = orders.filter((o) => o.status === 'Pendiente').length;
+
 
   // Real announcements extracted from the uploaded screenshot sequence
   const novedadesList = [
@@ -472,38 +524,80 @@ export const HomeView: React.FC<HomeViewProps> = ({
               Pedido {selectedOrder.id}
             </h3>
 
-            {/* Accept / Reject actions row */}
-            <div className="flex items-center gap-2 mb-4">
-              <button
-                type="button"
-                onClick={() => handleAcceptOrder(selectedOrder.id)}
-                className={`px-4 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
-                  selectedOrder.status === 'Confirmados'
-                    ? 'bg-emerald-700 text-white'
-                    : 'bg-[#1b4d3e] hover:bg-[#164034] text-white'
-                }`}
-              >
-                Aceptar
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRejectOrder(selectedOrder.id)}
-                className={`px-4 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
-                  selectedOrder.status === 'Rechazados'
-                    ? 'bg-red-50 text-red-800 border-red-300'
-                    : 'border-[#1b4d3e] text-[#1b4d3e] hover:bg-emerald-50/50'
-                }`}
-              >
-                Rechazar
-              </button>
-              <button
-                type="button"
-                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-                title="Ayuda sobre pedidos"
-              >
-                <IoHelpCircleOutline className="w-4 h-4" />
-              </button>
-            </div>
+            {/* Status section matching screenshots 77ed41a9 and 9c77b467 */}
+            {selectedOrder.status === 'Pendiente' ? (
+              <div className="flex items-center gap-2 mb-4">
+                <button
+                  type="button"
+                  onClick={() => handleAcceptOrder(selectedOrder.id)}
+                  className="px-4 py-1.5 rounded-md text-xs font-bold bg-[#1b4d3e] hover:bg-[#164034] text-white transition-colors cursor-pointer"
+                >
+                  Aceptar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRejectOrder(selectedOrder.id)}
+                  className="px-4 py-1.5 rounded-md text-xs font-semibold border border-[#1b4d3e] text-[#1b4d3e] hover:bg-emerald-50/50 transition-colors cursor-pointer"
+                >
+                  Rechazar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowModalTooltip(!showModalTooltip)}
+                  className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                  title="Ayuda sobre pedidos"
+                >
+                  <IoHelpCircleOutline className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="relative mb-4">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowModalStatusDropdown(!showModalStatusDropdown)}
+                    className="px-3 py-1.5 bg-[#edf2f7] hover:bg-slate-200 text-slate-800 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <span>{selectedOrder.status}</span>
+                    <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-500 transition-transform ${showModalStatusDropdown ? 'rotate-180' : ''}`} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowModalTooltip(!showModalTooltip)}
+                    className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                    title="Ayuda sobre pedidos"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Tooltip bubble when clicking help icon */}
+                {showModalTooltip && (
+                  <div className="mt-1.5 p-2 bg-[#1e293b] text-white text-[11px] rounded-md shadow-md animate-fade-in leading-relaxed">
+                    {STATUS_DESCRIPTIONS[selectedOrder.status]}
+                  </div>
+                )}
+
+                {/* Status Dropdown Menu matching image_9c77b467.png */}
+                {showModalStatusDropdown && (
+                  <div className="absolute left-0 top-full mt-1 w-40 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-30 text-xs animate-scale-in">
+                    {ALL_STATUS_OPTIONS
+                      .filter((s) => s !== selectedOrder.status)
+                      .map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => handleUpdateOrderStatus(selectedOrder.id, opt)}
+                          className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-100 cursor-pointer text-xs"
+                        >
+                          {opt}
+                        </button>
+                      ))}
+                  </div>
+                )}
+              </div>
+            )}
+
 
             {/* Items list */}
             <div className="space-y-1.5 py-3 border-t border-slate-100 text-xs text-slate-800">
@@ -978,11 +1072,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* Controls Bar */}
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
-              {/* Status Select matching image_6a665e72.png options */}
+              {/* Status Select matching image_6a665e72.png and 60ea9dd1.png */}
               <div className="relative">
                 <select
-                  value={orderStatus}
-                  onChange={(e) => setOrderStatus(e.target.value)}
+                  value={orderFilterStatus}
+                  onChange={(e) => setOrderFilterStatus(e.target.value)}
                   className="px-3.5 py-2 bg-white border border-slate-300 rounded-md text-xs font-semibold text-slate-800 outline-none cursor-pointer pr-8 appearance-none shadow-2xs hover:border-slate-400"
                 >
                   <option value="Todos">Todos</option>
@@ -1019,7 +1113,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </button>
             </div>
 
-            {/* Download CSV button matching screenshot */}
+            {/* Download CSV button matching image_cae9de89.png */}
             <button
               type="button"
               onClick={handleExportCSV}
@@ -1079,7 +1173,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           S/ {order.amount.toFixed(2)} {order.currency}
                         </td>
                         <td className="py-4 px-4">
-                          {order.status === 'Pendientes' ? (
+                          {order.status === 'Pendiente' ? (
                             <div className="flex items-center gap-2">
                               <button
                                 type="button"
@@ -1096,15 +1190,47 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                 Rechazar
                               </button>
                             </div>
-                          ) : order.status === 'Rechazados' ? (
-                            <div className="inline-flex items-center gap-1 px-3 py-1 bg-red-100/80 text-red-800 rounded font-semibold text-xs border border-red-200">
-                              <span>Rechazado</span>
-                              <IoChevronDownOutline className="w-3 h-3 text-red-600" />
-                            </div>
                           ) : (
-                            <div className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-100 text-emerald-800 rounded font-semibold text-xs border border-emerald-200">
-                              <span>{order.status}</span>
-                              <IoChevronDownOutline className="w-3 h-3 text-emerald-600" />
+                            <div className="relative inline-block">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setActiveTableStatusOrderId(
+                                    activeTableStatusOrderId === order.id ? null : order.id
+                                  )
+                                }
+                                onMouseEnter={() => setShowTableTooltipOrderId(order.id)}
+                                onMouseLeave={() => setShowTableTooltipOrderId(null)}
+                                className="px-3 py-1.5 bg-[#edf2f7] hover:bg-slate-200 text-slate-800 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                              >
+                                <span>{order.status}</span>
+                                <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-500 transition-transform ${activeTableStatusOrderId === order.id ? 'rotate-180' : ''}`} />
+                              </button>
+
+                              {/* Tooltip bubble matching screenshot 60ea9dd1 */}
+                              {(showTableTooltipOrderId === order.id || activeTableStatusOrderId === order.id) && (
+                                <div className="absolute right-full top-0 mr-2 bg-[#1e293b] text-white text-[11px] p-2.5 rounded-md shadow-xl w-52 z-40 whitespace-normal leading-relaxed border border-slate-700 pointer-events-none animate-fade-in">
+                                  {STATUS_DESCRIPTIONS[order.status]}
+                                </div>
+                              )}
+
+                              {/* Dropdown Options matching screenshot 60ea9dd1 */}
+                              {activeTableStatusOrderId === order.id && (
+                                <div className="absolute left-0 top-full mt-1 w-36 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-30 text-xs animate-scale-in">
+                                  {ALL_STATUS_OPTIONS
+                                    .filter((s) => s !== order.status)
+                                    .map((opt) => (
+                                      <button
+                                        key={opt}
+                                        type="button"
+                                        onClick={() => handleUpdateOrderStatus(order.id, opt)}
+                                        className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 cursor-pointer text-xs"
+                                      >
+                                        {opt}
+                                      </button>
+                                    ))}
+                                </div>
+                              )}
                             </div>
                           )}
                         </td>
@@ -1195,11 +1321,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
               <div className="space-y-2 text-center md:text-left">
                 <h4 className="text-sm font-bold text-slate-900">
-                  {orderStatus === 'Pendientes' 
+                  {orderFilterStatus === 'Pendientes' 
                     ? 'No tienes ningun pedido Pendiente.' 
-                    : `No tienes ningun pedido ${orderStatus !== 'Todos' ? orderStatus : ''}.`}
+                    : `No tienes ningun pedido ${orderFilterStatus !== 'Todos' ? orderFilterStatus : ''}.`}
                 </h4>
-                {orderStatus === 'Pendientes' && (
+                {orderFilterStatus === 'Pendientes' && (
                   <p className="text-xs text-slate-600">
                     Pendiente: Requiere la aprobación del administrador del comercio.
                   </p>
@@ -1210,7 +1336,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <div className="pt-2">
                   <button
                     type="button"
-                    onClick={() => setOrderStatus('Todos')}
+                    onClick={() => setOrderFilterStatus('Todos')}
                     className="px-6 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-md hover:bg-[#164034] transition-colors cursor-pointer"
                   >
                     Ver pedidos
@@ -1221,6 +1347,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           )}
         </div>
       )}
+
     </div>
   );
 };
