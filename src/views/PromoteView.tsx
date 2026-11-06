@@ -67,6 +67,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
           { id: 'pagina-links', label: 'Página de links' },
           { id: 'disenos-digitales', label: 'Diseños digitales' },
           { id: 'disenos-impresos', label: 'Diseños impresos' },
+          { id: 'marketing', label: 'Marketing' },
         ].map((tab) => {
           const isActive = activeSubTab === tab.id;
           return (
@@ -501,6 +502,127 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                 <IoDownloadOutline className="w-4 h-4" />
                 <span>Descargar diseño</span>
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================
+          SUBTAB 5: MARKETING
+          =================================================== */}
+      {activeSubTab === 'marketing' && (
+        <div className="space-y-6 text-xs text-slate-800">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">Estrategias de Marketing</h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Herramientas y guías prácticas para aumentar el tráfico y las ventas de tu tienda online.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Card 1: Meta Ads & Facebook Pixel */}
+            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-3">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold">
+                  f
+                </div>
+                <div>
+                  <h4 className="font-bold text-sm text-slate-900">Píxel de Meta & Catálogo</h4>
+                  <p className="text-[11px] text-slate-500">Mide conversiones y sincroniza tus productos</p>
+                </div>
+              </div>
+              <p className="text-slate-600 leading-relaxed text-[11px]">
+                Integra tu Píxel de Facebook y tu feed de productos XML en Configuración &gt; Facebook Shops para crear anuncios dinámicos de retargeting y etiquetar tus productos en Instagram Stories.
+              </p>
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                <span className="text-[11px] text-emerald-700 font-semibold">Listo para vincular</span>
+                <button
+                  type="button"
+                  onClick={() => alert('Dirígete a Configuración > Facebook Shops para configurar tu píxel y feed de catálogo.')}
+                  className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-lg transition-colors cursor-pointer"
+                >
+                  Configurar Píxel
+                </button>
+              </div>
+            </div>
+
+            {/* Card 2: WhatsApp Marketing & Listas de difusión */}
+            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-3">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 font-bold">
+                  💬
+                </div>
+                <div>
+                  <h4 className="font-bold text-sm text-slate-900">Listas de Difusión por WhatsApp</h4>
+                  <p className="text-[11px] text-slate-500">Comunícate directamente con tus clientes recurrentes</p>
+                </div>
+              </div>
+              <p className="text-slate-600 leading-relaxed text-[11px]">
+                Avisa a tus clientes sobre nuevas colecciones, ofertas flash de fin de semana o productos en liquidación enviando el enlace directo a tu catálogo por WhatsApp.
+              </p>
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                <span className="text-[11px] text-slate-500">Plantilla sugerida</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(`¡Hola! 👋 Te compartimos nuestras últimas novedades y promociones exclusivas en nuestro catálogo online: ${storeUrl}`);
+                    alert('¡Texto de difusión copiado al portapapeles!');
+                  }}
+                  className="px-3.5 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg transition-colors cursor-pointer"
+                >
+                  Copiar mensaje
+                </button>
+              </div>
+            </div>
+
+            {/* Card 3: QR Stand para tienda física o empaque */}
+            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-3">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-full bg-purple-100 flex items-center justify-center text-purple-600 font-bold">
+                  🖨️
+                </div>
+                <div>
+                  <h4 className="font-bold text-sm text-slate-900">Cartel QR para Mostrador o Paquetes</h4>
+                  <p className="text-[11px] text-slate-500">Facilita el acceso a tu menú o catálogo digital</p>
+                </div>
+              </div>
+              <p className="text-slate-600 leading-relaxed text-[11px]">
+                Imprime un cartel con tu código QR para colocar en tu mostrador o incluirlo como tarjeta dentro de los pedidos entregados para fomentar compras recurrentes.
+              </p>
+              <div className="pt-2 border-t border-slate-100 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('disenos-impresos')}
+                  className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-lg transition-colors cursor-pointer"
+                >
+                  Ver diseños imprimibles
+                </button>
+              </div>
+            </div>
+
+            {/* Card 4: Asistente con Inteligencia Artificial */}
+            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-3">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-[#1b4d3e] font-bold">
+                  🤖
+                </div>
+                <div>
+                  <h4 className="font-bold text-sm text-slate-900">Asistente IA para WhatsApp</h4>
+                  <p className="text-[11px] text-slate-500">Convierte visitantes en clientes al instante</p>
+                </div>
+              </div>
+              <p className="text-slate-600 leading-relaxed text-[11px]">
+                Activa el asistente con Inteligencia Artificial en la pestaña Chatbot para que responda dudas sobre precios, stock y envíos de forma inmediata las 24 horas del día.
+              </p>
+              <div className="pt-2 border-t border-slate-100 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => alert('Para acceder al asistente IA, haz clic en la pestaña "Chatbot" en la barra de navegación superior.')}
+                  className="px-3.5 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg transition-colors cursor-pointer"
+                >
+                  Ir a Chatbot
+                </button>
+              </div>
             </div>
           </div>
         </div>

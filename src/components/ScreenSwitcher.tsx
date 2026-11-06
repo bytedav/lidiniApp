@@ -4,8 +4,7 @@ import {
   IoGridOutline, 
   IoPersonAddOutline, 
   IoLogInOutline, 
-  IoColorPaletteOutline, 
-  IoPhonePortraitOutline 
+  IoColorPaletteOutline 
 } from 'react-icons/io5';
 
 interface ScreenSwitcherProps {
@@ -22,7 +21,6 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
     { id: 'register', label: 'Crea tu cuenta', icon: <IoPersonAddOutline className="w-3.5 h-3.5" /> },
     { id: 'login', label: 'Ingresa a tu cuenta', icon: <IoLogInOutline className="w-3.5 h-3.5" /> },
     { id: 'onboarding', label: 'Personaliza tu cuenta', icon: <IoColorPaletteOutline className="w-3.5 h-3.5" /> },
-    { id: 'storefront', label: 'Vista de Tienda', icon: <IoPhonePortraitOutline className="w-3.5 h-3.5" /> },
   ];
 
   return (

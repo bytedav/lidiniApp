@@ -20,7 +20,7 @@ import { InviteView } from './views/InviteView';
 import { RegisterView } from './views/RegisterView';
 import { LoginView } from './views/LoginView';
 import { OnboardingView } from './views/OnboardingView';
-import { StorefrontView } from './views/StorefrontView';
+import { ChatbotView } from './views/ChatbotView';
 
 export default function App() {
   const [screen, setScreen] = useState<AppScreen>('dashboard');
@@ -56,7 +56,7 @@ export default function App() {
         <Header
           activeTab={activeTab}
           onTabChange={(tab) => setActiveTab(tab)}
-          onOpenStorefront={() => setScreen('storefront')}
+          storeSlug={settings.username}
           onLogout={() => setScreen('login')}
           onOpenHelp={() => alert('Centro de ayuda de LIDINI: contáctanos por WhatsApp al +51 963 793 190')}
         />
@@ -70,7 +70,6 @@ export default function App() {
               <HomeView
                 settings={settings}
                 onNavigateToTab={handleNavigateToTab}
-                onOpenStorefront={() => setScreen('storefront')}
               />
             )}
             {activeTab === 'productos' && (
@@ -78,6 +77,7 @@ export default function App() {
                 products={products}
                 onAddProduct={handleAddProduct}
                 onDeleteProduct={handleDeleteProduct}
+                onUpdateProducts={(updated) => setProducts(updated)}
               />
             )}
             {activeTab === 'reportes' && <ReportsView />}
@@ -90,6 +90,13 @@ export default function App() {
             )}
             {activeTab === 'promocionar' && <PromoteView settings={settings} />}
             {activeTab === 'invita-y-gana' && <InviteView settings={settings} />}
+            {activeTab === 'chatbot' && (
+              <ChatbotView
+                settings={settings}
+                products={products}
+                onUpdateSettings={handleUpdateSettings}
+              />
+            )}
           </>
         )}
 
@@ -116,14 +123,6 @@ export default function App() {
             onUpdateSettings={handleUpdateSettings}
             onFinish={() => setScreen('dashboard')}
             onSkip={() => setScreen('dashboard')}
-          />
-        )}
-
-        {screen === 'storefront' && (
-          <StorefrontView
-            settings={settings}
-            products={products}
-            onBackToDashboard={() => setScreen('dashboard')}
           />
         )}
       </main>

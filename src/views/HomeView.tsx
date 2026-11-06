@@ -26,13 +26,11 @@ import {
 interface HomeViewProps {
   settings: StoreSettings;
   onNavigateToTab: (tab: any, subtab?: string) => void;
-  onOpenStorefront: () => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
   settings,
   onNavigateToTab,
-  onOpenStorefront,
 }) => {
   const [subTab, setSubTab] = useState<InicioSubTab>('general');
   const [reportPeriod, setReportPeriod] = useState('Ayer');
@@ -41,6 +39,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [showNewsModal, setShowNewsModal] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
 
@@ -146,6 +145,87 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       )}
 
+      {/* Novedades Drawer/Modal */}
+      {showNewsModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 relative border border-slate-100 animate-scale-in max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full bg-emerald-100 text-[#1b4d3e] flex items-center justify-center font-bold text-xs">
+                  🔔
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    Novedades de la plataforma
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Últimas actualizaciones y mejoras añadidas a Lidini
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowNewsModal(false)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto flex-1 py-4 space-y-3.5 text-xs text-slate-700 pr-1">
+              <div className="p-3.5 bg-emerald-50/60 border border-emerald-200/80 rounded-xl space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-emerald-950">🤖 Nuevo Asistente IA para WhatsApp</span>
+                  <span className="text-[10px] bg-emerald-200 text-emerald-800 font-bold px-1.5 py-0.5 rounded">Nuevo</span>
+                </div>
+                <p className="text-slate-600 leading-relaxed">
+                  Conecta tu número escaneando un código QR y deja que la Inteligencia Artificial atienda consultas de productos, stock y precios 24/7.
+                </p>
+              </div>
+
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-900">📊 Actualización masiva por planilla Excel y CSV</span>
+                  <span className="text-[10px] text-slate-400">Hace 3 días</span>
+                </div>
+                <p className="text-slate-600 leading-relaxed">
+                  Descarga la plantilla con tus productos, edita precios y stock en Excel y vuelve a subirla para actualizar cientos de artículos en un clic.
+                </p>
+              </div>
+
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-900">🏷️ Notas al cliente y personalización de medios de pago</span>
+                  <span className="text-[10px] text-slate-400">Hace 1 semana</span>
+                </div>
+                <p className="text-slate-600 leading-relaxed">
+                  Añade notas visibles al cliente con límite de caracteres y configura recargos o descuentos porcentuales por forma de pago.
+                </p>
+              </div>
+
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-900">🛍️ Sincronización con Facebook Shops e Instagram</span>
+                  <span className="text-[10px] text-slate-400">Hace 2 semanas</span>
+                </div>
+                <p className="text-slate-600 leading-relaxed">
+                  Genera tu feed XML automático para etiquetar tus productos directamente en Instagram Stories, Reels y publicaciones de Facebook.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowNewsModal(false)}
+                className="px-5 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-xl hover:bg-[#164034] cursor-pointer"
+              >
+                Entendido
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Subtab Header row */}
       <div className="flex items-center justify-between border-b border-slate-200 mb-6">
         <div className="flex space-x-6">
@@ -179,7 +259,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         {/* Novedades notification pill */}
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer hover:text-slate-900">
+        <button
+          type="button"
+          onClick={() => setShowNewsModal(true)}
+          className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer hover:text-slate-900 transition-colors"
+        >
           <span>Novedades</span>
           <div className="relative">
             <IoNotificationsOutline className="w-4 h-4 text-emerald-800" />
@@ -187,7 +271,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               37
             </span>
           </div>
-        </div>
+        </button>
       </div>
 
       {/* =========================================

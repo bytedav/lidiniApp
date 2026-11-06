@@ -66,21 +66,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [tiktokUser, setTiktokUser] = useState(settings.tiktokUser);
 
   // Customization
+  const [customizationTab, setCustomizationTab] = useState<'escritorio' | 'movil'>('escritorio');
   const [selectedColor, setSelectedColor] = useState(settings.primaryColor);
   const [isDarkMode, setIsDarkMode] = useState(settings.isDarkMode);
   const [hideDecimals, setHideDecimals] = useState(settings.hideDecimals);
   const [groupingMode, setGroupingMode] = useState<'fluida' | 'colapsada'>(settings.groupingMode);
   const [layoutBlock, setLayoutBlock] = useState<'vertical' | 'horizontal'>(settings.layoutBlock);
   const [bannerUrl, setBannerUrl] = useState(settings.bannerUrl || '');
+  const [mobileBannerUrl, setMobileBannerUrl] = useState(settings.mobileBannerUrl || '');
   const [logoUrl, setLogoUrl] = useState(settings.logoUrl || '');
   const [deliveryCost, setDeliveryCost] = useState(settings.deliveryCost ?? 10);
 
-  // Account
+  // Account & Email Modal
   const [email, setEmail] = useState(settings.email);
+  const [showEmailModal, setShowEmailModal] = useState(false);
+  const [emailChangeNew, setEmailChangeNew] = useState(settings.email);
+  const [emailChangePassword, setEmailChangePassword] = useState('');
 
-  // Additional fields
+  // Facebook Shops
+  const [facebookPixelId, setFacebookPixelId] = useState(settings.facebookPixelId || '');
+  const [facebookCatalogActive, setFacebookCatalogActive] = useState(settings.facebookCatalogActive ?? true);
+
+  // Additional fields & New Field Modal
   const [orderFields, setOrderFields] = useState<OrderField[]>(settings.orderFields || initialOrderFields);
   const [expandedOrderFieldId, setExpandedOrderFieldId] = useState<string | null>(null);
+  const [showNewFieldModal, setShowNewFieldModal] = useState(false);
+  const [newFieldName, setNewFieldName] = useState('');
+  const [newFieldFormat, setNewFieldFormat] = useState<'text' | 'textarea' | 'radio' | 'note'>('text');
+  const [newFieldRequired, setNewFieldRequired] = useState(false);
+  const [newFieldOptions, setNewFieldOptions] = useState<string[]>(['Opción 1', 'Opción 2']);
 
   // Payment methods
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodsConfig>(
@@ -125,9 +139,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       groupingMode,
       layoutBlock,
       bannerUrl,
+      mobileBannerUrl,
       logoUrl,
       deliveryCost: Number(deliveryCost),
       email,
+      facebookPixelId,
+      facebookCatalogActive,
       orderFields,
       paymentMethods,
       coupons,
@@ -181,6 +198,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             { id: 'personalizacion', label: 'Personalización' },
             { id: 'campos-adicionales', label: 'Campos adicionales' },
             { id: 'metodos-pago', label: 'Métodos de pago' },
+            { id: 'facebook-shops', label: 'Facebook Shops' },
             { id: 'cupones', label: 'Cupones y monto mínimo por pedido' },
           ].map((tab) => {
             const isActive = activeSubTab === tab.id;
@@ -609,18 +627,100 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <input
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="flex-1 px-3 py-2 bg-[#edf2f7] rounded-md text-sm outline-none"
+                readOnly
+                className="flex-1 px-3 py-2 bg-[#edf2f7] rounded-md text-sm outline-none text-slate-700"
               />
               <button
                 type="button"
-                onClick={triggerSaveNotification}
+                onClick={() => {
+                  setEmailChangeNew(email);
+                  setEmailChangePassword('');
+                  setShowEmailModal(true);
+                }}
                 className="px-4 py-2 bg-[#1b4d3e] text-white text-xs font-semibold rounded hover:bg-[#164034] transition-colors cursor-pointer"
               >
                 Modificar
               </button>
             </div>
           </div>
+
+          {/* Modal Cambiar E-mail */}
+          {showEmailModal && (
+            <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+              <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in text-xs">
+                <button
+                  onClick={() => setShowEmailModal(false)}
+                  className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
+                >
+                  <IoCloseOutline className="w-5 h-5" />
+                </button>
+
+                <h3 className="text-base font-bold text-slate-900">
+                  Cambiar e-mail
+                </h3>
+                <p className="text-slate-600 leading-relaxed">
+                  Ingresá tu nuevo correo electrónico y tu contraseña actual para confirmar el cambio de tu cuenta.
+                </p>
+
+                <div className="space-y-3 pt-1">
+                  <div>
+                    <label className="block font-bold text-slate-800 mb-1">
+                      Nuevo e-mail <span className="text-emerald-600 font-bold">*</span>
+                    </label>
+                    <input
+                      type="email"
+                      value={emailChangeNew}
+                      onChange={(e) => setEmailChangeNew(e.target.value)}
+                      placeholder="nuevo-email@ejemplo.com"
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded-lg text-xs outline-none border border-transparent focus:border-slate-300 focus:bg-white text-slate-900"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-800 mb-1">
+                      Contraseña actual <span className="text-emerald-600 font-bold">*</span>
+                    </label>
+                    <input
+                      type="password"
+                      value={emailChangePassword}
+                      onChange={(e) => setEmailChangePassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded-lg text-xs outline-none border border-transparent focus:border-slate-300 focus:bg-white text-slate-900"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setShowEmailModal(false)}
+                    className="px-4 py-2 border border-slate-300 text-slate-700 font-semibold rounded-lg hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!emailChangeNew.trim() || !emailChangePassword.trim()) {
+                        alert('Por favor completa todos los campos requeridos.');
+                        return;
+                      }
+                      setEmail(emailChangeNew.trim());
+                      onUpdateSettings({ email: emailChangeNew.trim() });
+                      setShowEmailModal(false);
+                      setSavedSuccess(true);
+                      setTimeout(() => setSavedSuccess(false), 2000);
+                    }}
+                    className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg cursor-pointer"
+                  >
+                    Confirmar cambio
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="pt-6 border-t border-slate-200 space-y-3">
             <h3 className="text-base font-bold text-slate-900">
@@ -665,10 +765,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="flex items-center justify-between mb-3">
               <span className="font-bold text-sm text-slate-900">Logo e imagen de cabecera</span>
               <div className="flex gap-1">
-                <button className="px-3 py-1 bg-slate-100 rounded text-xs font-semibold text-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setCustomizationTab('escritorio')}
+                  className={`px-3 py-1 rounded text-xs font-semibold cursor-pointer transition-colors ${
+                    customizationTab === 'escritorio' ? 'bg-[#1b4d3e] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
                   Escritorio
                 </button>
-                <button className="px-3 py-1 bg-[#1b4d3e] text-white rounded text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setCustomizationTab('movil')}
+                  className={`px-3 py-1 rounded text-xs font-semibold cursor-pointer transition-colors ${
+                    customizationTab === 'movil' ? 'bg-[#1b4d3e] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
                   Movil
                 </button>
               </div>
@@ -676,25 +788,48 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="space-y-4 mb-8">
               <div className="relative">
-                {bannerUrl ? (
-                  <div className="w-full h-36 rounded-xl overflow-hidden relative border border-slate-200">
-                    <img src={bannerUrl} alt="Portada" className="w-full h-full object-cover" />
-                    <button
-                      onClick={() => setBannerUrl('')}
-                      className="absolute top-2 right-2 px-2 py-1 bg-black/60 text-white rounded text-[10px] hover:bg-black"
+                {customizationTab === 'escritorio' ? (
+                  bannerUrl ? (
+                    <div className="w-full h-36 rounded-xl overflow-hidden relative border border-slate-200">
+                      <img src={bannerUrl} alt="Portada Escritorio" className="w-full h-full object-cover" />
+                      <button
+                        onClick={() => setBannerUrl('')}
+                        className="absolute top-2 right-2 px-2 py-1 bg-black/60 text-white rounded text-[10px] hover:bg-black cursor-pointer"
+                      >
+                        Quitar portada
+                      </button>
+                    </div>
+                  ) : (
+                    <div 
+                      onClick={() => setBannerUrl('https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1200&q=80')}
+                      className="w-full h-36 bg-[#edf2f7] border-2 border-dashed border-slate-300 rounded-lg flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200 transition-colors"
                     >
-                      Quitar portada
-                    </button>
-                  </div>
+                      <IoAddOutline className="w-5 h-5 mb-1 text-slate-700" />
+                      <span className="text-xs font-semibold">Subir imagen</span>
+                      <span className="text-[10px] text-slate-500">1120 x 224</span>
+                    </div>
+                  )
                 ) : (
-                  <div 
-                    onClick={() => setBannerUrl('https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1200&q=80')}
-                    className="w-full h-36 bg-[#edf2f7] border-2 border-dashed border-slate-300 rounded-lg flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200 transition-colors"
-                  >
-                    <IoAddOutline className="w-5 h-5 mb-1 text-slate-700" />
-                    <span className="text-xs font-semibold">Subir o elegir imagen de portada</span>
-                    <span className="text-[10px] text-slate-500">1120 x 224 (Haz clic para cargar portada sugerida)</span>
-                  </div>
+                  mobileBannerUrl ? (
+                    <div className="w-full h-44 rounded-xl overflow-hidden relative border border-slate-200">
+                      <img src={mobileBannerUrl} alt="Portada Móvil" className="w-full h-full object-cover" />
+                      <button
+                        onClick={() => setMobileBannerUrl('')}
+                        className="absolute top-2 right-2 px-2 py-1 bg-black/60 text-white rounded text-[10px] hover:bg-black cursor-pointer"
+                      >
+                        Quitar portada móvil
+                      </button>
+                    </div>
+                  ) : (
+                    <div 
+                      onClick={() => setMobileBannerUrl('https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=800&q=80')}
+                      className="w-full h-44 bg-[#edf2f7] border-2 border-dashed border-slate-300 rounded-lg flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200 transition-colors"
+                    >
+                      <IoAddOutline className="w-5 h-5 mb-1 text-slate-700" />
+                      <span className="text-xs font-semibold">Subir imagen móvil</span>
+                      <span className="text-[10px] text-slate-500">600 x 300</span>
+                    </div>
+                  )
                 )}
 
                 <div className="absolute -bottom-6 left-6">
@@ -703,7 +838,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <img src={logoUrl} alt="Logo" className="w-full h-full object-cover" />
                       <button
                         onClick={() => setLogoUrl('')}
-                        className="absolute inset-0 bg-black/50 text-white text-[8px] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity"
+                        className="absolute inset-0 bg-black/50 text-white text-[8px] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
                       >
                         Quitar
                       </button>
@@ -714,7 +849,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className="w-16 h-16 rounded-full bg-white border-2 border-dashed border-slate-300 shadow-md flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-50"
                     >
                       <IoAddOutline className="w-4 h-4 text-slate-700" />
-                      <span className="text-[8px] font-bold text-center leading-tight">Subir logo</span>
+                      <span className="text-[8px] font-bold text-center leading-tight">Subir logo<br/>600 x 600</span>
                     </div>
                   )}
                 </div>
@@ -956,17 +1091,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               return (
                 <div
                   key={field.id}
-                  className="bg-[#edf2f7] rounded-xl p-3.5 border border-slate-200/70 transition-all hover:border-slate-300"
+                  className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-2xs space-y-3 transition-all hover:border-slate-300"
                 >
-                  <div className="flex items-center justify-between">
-                    <div 
-                      onClick={() => setExpandedOrderFieldId(isExpanded ? null : field.id)}
-                      className="flex items-center gap-3 cursor-pointer flex-1"
-                    >
-                      <IoReorderTwoOutline className="w-4 h-4 text-slate-400 cursor-grab shrink-0" />
-                      <div>
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-start gap-3 flex-1">
+                      <IoReorderTwoOutline className="w-4 h-4 text-slate-400 cursor-grab shrink-0 mt-1" />
+                      <div className="space-y-1 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-900">{field.name}</span>
+                          <span className="font-bold text-sm text-slate-900">{field.name}</span>
                           {field.isRequired && (
                             <span className="text-[10px] px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded font-semibold">
                               Obligatorio
@@ -979,59 +1111,100 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           )}
                         </div>
                         {field.description && (
-                          <p className="text-[11px] text-slate-500 mt-0.5">{field.description}</p>
+                          <p className="text-xs text-slate-500 leading-relaxed">{field.description}</p>
                         )}
-                        {field.options && field.options.length > 0 && (
-                          <p className="text-[10px] text-slate-400 mt-0.5">
-                            Opciones: {field.options.join(', ')}
-                          </p>
+
+                        {/* Client note section matching screenshot 8 */}
+                        {field.clientNote !== undefined ? (
+                          <div className="flex items-center gap-2 pt-1 animate-fade-in">
+                            <div className="flex-1 flex items-center bg-[#edf2f7] rounded-lg px-3 py-1.5 border border-slate-200">
+                              <input
+                                type="text"
+                                value={field.clientNote}
+                                maxLength={35}
+                                onChange={(e) => {
+                                  const updated = [...orderFields];
+                                  updated[idx].clientNote = e.target.value;
+                                  setOrderFields(updated);
+                                }}
+                                placeholder="Escribe una nota para el cliente..."
+                                className="bg-transparent text-xs text-slate-800 outline-none flex-1"
+                              />
+                              <span className="text-[10px] text-slate-400 font-mono ml-2 shrink-0">
+                                {(field.clientNote || '').length}/35
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = [...orderFields];
+                                delete updated[idx].clientNote;
+                                setOrderFields(updated);
+                              }}
+                              className="text-slate-400 hover:text-red-500 p-1 cursor-pointer"
+                              title="Quitar nota al cliente"
+                            >
+                              <IoCloseOutline className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const updated = [...orderFields];
+                              updated[idx].clientNote = '';
+                              setOrderFields(updated);
+                            }}
+                            className="text-xs font-bold text-emerald-800 hover:underline cursor-pointer flex items-center gap-1 pt-1"
+                          >
+                            <span className="font-bold text-sm">+</span>
+                            <span>Agregar nota al cliente</span>
+                          </button>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0 ml-4">
-                      {!isProtected && (
-                        <label className="flex items-center gap-1.5 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={field.isActive}
-                            onChange={(e) => {
-                              const updated = [...orderFields];
-                              updated[idx].isActive = e.target.checked;
-                              setOrderFields(updated);
-                            }}
-                            className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e]"
-                          />
-                          <span className="text-[11px] text-slate-600 font-medium">Activar</span>
-                        </label>
-                      )}
+                    <button
+                      type="button"
+                      onClick={() => setExpandedOrderFieldId(isExpanded ? null : field.id)}
+                      className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer ml-3"
+                      title={isExpanded ? 'Contraer' : 'Editar configuración'}
+                    >
+                      <IoChevronDownOutline className={`w-4 h-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                    </button>
+                  </div>
 
-                      {!isProtected && (
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[11px] text-slate-600">Requerido</span>
-                          <label className="relative inline-flex items-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={field.isRequired}
-                              onChange={(e) => {
-                                const updated = [...orderFields];
-                                updated[idx].isRequired = e.target.checked;
-                                setOrderFields(updated);
-                              }}
-                              className="sr-only peer"
-                            />
-                            <div className="w-7 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-                          </label>
-                        </div>
-                      )}
+                  {/* Bottom row: Activar checkbox & Obligatorio toggle matching screenshot 8 */}
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={field.isActive}
+                        onChange={(e) => {
+                          const updated = [...orderFields];
+                          updated[idx].isActive = e.target.checked;
+                          setOrderFields(updated);
+                        }}
+                        className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e]"
+                      />
+                      <span className="text-xs font-semibold text-slate-700">Activar</span>
+                    </label>
 
-                      <button
-                        onClick={() => setExpandedOrderFieldId(isExpanded ? null : field.id)}
-                        className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                        title={isExpanded ? 'Contraer' : 'Editar campo'}
-                      >
-                        <IoChevronDownOutline className={`w-4 h-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
-                      </button>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-slate-700">Obligatorio</span>
+                      <label className="relative inline-flex items-center cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={field.isRequired}
+                          onChange={(e) => {
+                            const updated = [...orderFields];
+                            updated[idx].isRequired = e.target.checked;
+                            setOrderFields(updated);
+                          }}
+                          className="sr-only peer"
+                        />
+                        <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
+                      </label>
                     </div>
                   </div>
 
@@ -1275,20 +1448,102 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               {expandedPaymentMethod === 'cash' && (
-                <div className="pt-2 border-t border-slate-100">
-                  <label className="block font-bold mb-1">Instrucciones para el cliente</label>
-                  <input
-                    type="text"
-                    value={paymentMethods.cash.instructions}
-                    onChange={(e) =>
-                      setPaymentMethods({
-                        ...paymentMethods,
-                        cash: { ...paymentMethods.cash, instructions: e.target.value },
-                      })
-                    }
-                    placeholder="Ej: Pago contra entrega. Llevar cambio."
-                    className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
-                  />
+                <div className="pt-3 border-t border-slate-100 space-y-3">
+                  <div>
+                    <label className="block font-bold mb-1">Instrucciones para el cliente</label>
+                    <input
+                      type="text"
+                      value={paymentMethods.cash.instructions || ''}
+                      onChange={(e) =>
+                        setPaymentMethods({
+                          ...paymentMethods,
+                          cash: { ...paymentMethods.cash, instructions: e.target.value },
+                        })
+                      }
+                      placeholder="Ej: Pago contra entrega. Llevar cambio exacto."
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
+                    />
+                  </div>
+
+                  {/* Configuración de campo: Descuento / Recargo y Nota al cliente */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block font-bold mb-1">Ajuste de precio</label>
+                      <select
+                        value={paymentMethods.cash.adjustment?.type || 'none'}
+                        onChange={(e) =>
+                          setPaymentMethods({
+                            ...paymentMethods,
+                            cash: {
+                              ...paymentMethods.cash,
+                              adjustment: {
+                                ...(paymentMethods.cash.adjustment || { value: 0 }),
+                                type: e.target.value as any,
+                              },
+                            },
+                          })
+                        }
+                        className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none cursor-pointer"
+                      >
+                        <option value="none">Sin ajuste</option>
+                        <option value="discount_pct">Descuento (%)</option>
+                        <option value="surcharge_pct">Recargo (%)</option>
+                        <option value="discount_fixed">Descuento fijo ($)</option>
+                        <option value="surcharge_fixed">Recargo fijo ($)</option>
+                      </select>
+                    </div>
+
+                    {paymentMethods.cash.adjustment?.type && paymentMethods.cash.adjustment.type !== 'none' && (
+                      <div>
+                        <label className="block font-bold mb-1">Valor del ajuste</label>
+                        <input
+                          type="number"
+                          value={paymentMethods.cash.adjustment.value ?? 0}
+                          onChange={(e) =>
+                            setPaymentMethods({
+                              ...paymentMethods,
+                              cash: {
+                                ...paymentMethods.cash,
+                                adjustment: {
+                                  ...paymentMethods.cash.adjustment!,
+                                  value: parseFloat(e.target.value) || 0,
+                                },
+                              },
+                            })
+                          }
+                          className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block font-bold mb-1">Nota al cliente (opcional)</label>
+                    <div className="flex items-center bg-[#edf2f7] rounded px-3 py-1.5">
+                      <input
+                        type="text"
+                        maxLength={35}
+                        value={paymentMethods.cash.adjustment?.clientNote || ''}
+                        onChange={(e) =>
+                          setPaymentMethods({
+                            ...paymentMethods,
+                            cash: {
+                              ...paymentMethods.cash,
+                              adjustment: {
+                                ...(paymentMethods.cash.adjustment || { type: 'none' }),
+                                clientNote: e.target.value,
+                              },
+                            },
+                          })
+                        }
+                        placeholder="Ej: 10% de descuento abonando en efectivo"
+                        className="flex-1 bg-transparent text-xs outline-none text-slate-800"
+                      />
+                      <span className="text-[10px] text-slate-400 font-mono ml-2">
+                        {(paymentMethods.cash.adjustment?.clientNote || '').length}/35
+                      </span>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -1419,35 +1674,117 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               {expandedPaymentMethod === 'yape' && (
-                <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold mb-1">Teléfono Yape/Plin</label>
-                    <input
-                      type="text"
-                      value={paymentMethods.yapePlin.phone}
-                      onChange={(e) =>
-                        setPaymentMethods({
-                          ...paymentMethods,
-                          yapePlin: { ...paymentMethods.yapePlin, phone: e.target.value },
-                        })
-                      }
-                      placeholder="+51 999 999 999"
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
-                    />
+                <div className="pt-3 border-t border-slate-100 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold mb-1">Teléfono Yape/Plin</label>
+                      <input
+                        type="text"
+                        value={paymentMethods.yapePlin.phone}
+                        onChange={(e) =>
+                          setPaymentMethods({
+                            ...paymentMethods,
+                            yapePlin: { ...paymentMethods.yapePlin, phone: e.target.value },
+                          })
+                        }
+                        placeholder="+51 999 999 999"
+                        className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold mb-1">Nombre del titular</label>
+                      <input
+                        type="text"
+                        value={paymentMethods.yapePlin.holderName}
+                        onChange={(e) =>
+                          setPaymentMethods({
+                            ...paymentMethods,
+                            yapePlin: { ...paymentMethods.yapePlin, holderName: e.target.value },
+                          })
+                        }
+                        className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
+                      />
+                    </div>
                   </div>
+
+                  {/* Configuración de campo: Descuento / Recargo y Nota al cliente */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block font-bold mb-1">Ajuste de precio</label>
+                      <select
+                        value={paymentMethods.yapePlin.adjustment?.type || 'none'}
+                        onChange={(e) =>
+                          setPaymentMethods({
+                            ...paymentMethods,
+                            yapePlin: {
+                              ...paymentMethods.yapePlin,
+                              adjustment: {
+                                ...(paymentMethods.yapePlin.adjustment || { value: 0 }),
+                                type: e.target.value as any,
+                              },
+                            },
+                          })
+                        }
+                        className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none cursor-pointer"
+                      >
+                        <option value="none">Sin ajuste</option>
+                        <option value="discount_pct">Descuento (%)</option>
+                        <option value="surcharge_pct">Recargo (%)</option>
+                        <option value="discount_fixed">Descuento fijo ($)</option>
+                        <option value="surcharge_fixed">Recargo fijo ($)</option>
+                      </select>
+                    </div>
+
+                    {paymentMethods.yapePlin.adjustment?.type && paymentMethods.yapePlin.adjustment.type !== 'none' && (
+                      <div>
+                        <label className="block font-bold mb-1">Valor del ajuste</label>
+                        <input
+                          type="number"
+                          value={paymentMethods.yapePlin.adjustment.value ?? 0}
+                          onChange={(e) =>
+                            setPaymentMethods({
+                              ...paymentMethods,
+                              yapePlin: {
+                                ...paymentMethods.yapePlin,
+                                adjustment: {
+                                  ...paymentMethods.yapePlin.adjustment!,
+                                  value: parseFloat(e.target.value) || 0,
+                                },
+                              },
+                            })
+                          }
+                          className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none"
+                        />
+                      </div>
+                    )}
+                  </div>
+
                   <div>
-                    <label className="block font-bold mb-1">Nombre del titular</label>
-                    <input
-                      type="text"
-                      value={paymentMethods.yapePlin.holderName}
-                      onChange={(e) =>
-                        setPaymentMethods({
-                          ...paymentMethods,
-                          yapePlin: { ...paymentMethods.yapePlin, holderName: e.target.value },
-                        })
-                      }
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
-                    />
+                    <label className="block font-bold mb-1">Nota al cliente (opcional)</label>
+                    <div className="flex items-center bg-[#edf2f7] rounded px-3 py-1.5">
+                      <input
+                        type="text"
+                        maxLength={35}
+                        value={paymentMethods.yapePlin.adjustment?.clientNote || ''}
+                        onChange={(e) =>
+                          setPaymentMethods({
+                            ...paymentMethods,
+                            yapePlin: {
+                              ...paymentMethods.yapePlin,
+                              adjustment: {
+                                ...(paymentMethods.yapePlin.adjustment || { type: 'none' }),
+                                clientNote: e.target.value,
+                              },
+                            },
+                          })
+                        }
+                        placeholder="Ej: Enviar constancia de pago al WhatsApp"
+                        className="flex-1 bg-transparent text-xs outline-none text-slate-800"
+                      />
+                      <span className="text-[10px] text-slate-400 font-mono ml-2">
+                        {(paymentMethods.yapePlin.adjustment?.clientNote || '').length}/35
+                      </span>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1513,6 +1850,119 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </span>
               </li>
             </ul>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          SUBTAB: FACEBOOK SHOPS & INSTAGRAM SHOPPING
+          ======================================================== */}
+      {activeSubTab === 'facebook-shops' && (
+        <div className="space-y-6 max-w-3xl text-xs text-slate-800 animate-fade-in">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">Facebook Shops & Instagram Shopping</h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Sincroniza tus productos con el catálogo de Meta para etiquetarlos en publicaciones, reels e historias.
+              </p>
+            </div>
+            <button
+              onClick={triggerSaveNotification}
+              className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer"
+            >
+              Guardar cambios
+            </button>
+          </div>
+
+          {/* Feed XML Card */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-base">
+                  f
+                </div>
+                <div>
+                  <h4 className="font-bold text-sm text-slate-900">Catálogo de productos XML / CSV</h4>
+                  <p className="text-[11px] text-slate-500">Feed automático para Meta Commerce Manager</p>
+                </div>
+              </div>
+              <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
+                Sincronización activa
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="font-bold text-slate-800 block">URL de tu feed de productos XML</label>
+              <div className="flex rounded-lg overflow-hidden border border-slate-300 bg-[#edf2f7]">
+                <input
+                  type="text"
+                  readOnly
+                  value={`https://catalog.lidini.app/feeds/${username || 'demon1'}/facebook-catalog.xml`}
+                  className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-700 font-mono outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(`https://catalog.lidini.app/feeds/${username || 'demon1'}/facebook-catalog.xml`);
+                    alert('¡URL del feed de catálogo copiado al portapapeles!');
+                  }}
+                  className="bg-[#1b4d3e] hover:bg-[#164034] text-white px-4 py-2 font-bold text-xs cursor-pointer transition-colors"
+                >
+                  Copiar enlace
+                </button>
+              </div>
+              <p className="text-[10px] text-slate-400">
+                Copia y pega este enlace en la sección "Data Feed" de Meta Commerce Manager con frecuencia de actualización periódica.
+              </p>
+            </div>
+
+            <div className="bg-[#f0fdf4] border border-emerald-200 rounded-xl p-4 text-[11px] text-emerald-950 space-y-2">
+              <span className="font-bold block text-emerald-900">Pasos para conectar en Meta Commerce Manager:</span>
+              <ol className="list-decimal list-inside space-y-1 text-slate-700 leading-relaxed">
+                <li>Ingresa a tu cuenta de <strong>Meta Business Suite</strong> y abre <strong>Commerce Manager</strong>.</li>
+                <li>Selecciona tu catálogo de productos y ve a <strong>Orígenes de datos de catálogo</strong>.</li>
+                <li>Selecciona la opción <strong>Data feed (Lista de datos)</strong> y haz clic en <strong>Subida programada</strong>.</li>
+                <li>Pega la URL de tu feed y selecciona una frecuencia de actualización (recomendado: <em>Diaria</em> o <em>Cada hora</em>).</li>
+                <li>Guarda y tus productos estarán disponibles para etiquetar en Instagram Shopping y Facebook Shops.</li>
+              </ol>
+            </div>
+          </div>
+
+          {/* Meta Pixel Card */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-4">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold text-base">
+                🎯
+              </div>
+              <div>
+                <h4 className="font-bold text-sm text-slate-900">Píxel de Meta / Facebook</h4>
+                <p className="text-[11px] text-slate-500">Mide visitas, carritos abandonados y compras para crear anuncios</p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="font-bold text-slate-800 block">
+                ID del Píxel de Meta
+              </label>
+              <input
+                type="text"
+                value={facebookPixelId}
+                onChange={(e) => setFacebookPixelId(e.target.value)}
+                placeholder="Ej: 894561234901234"
+                className="w-full px-3 py-2 bg-[#edf2f7] rounded-lg text-xs font-mono outline-none border border-transparent focus:border-slate-300 focus:bg-white text-slate-800"
+              />
+              <p className="text-[10px] text-slate-400">
+                Puedes obtener tu Pixel ID en el Administrador de Eventos de Meta. Todos los eventos de catálogo se trackearán automáticamente.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={triggerSaveNotification}
+              className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg cursor-pointer"
+            >
+              Guardar configuración de Facebook
+            </button>
           </div>
         </div>
       )}

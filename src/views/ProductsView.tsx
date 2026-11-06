@@ -36,6 +36,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   onUpdateProducts,
 }) => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('Categorías');
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({
@@ -393,8 +394,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           key={prod.id}
                           className="bg-white border border-slate-200/80 rounded-xl p-3 flex items-center justify-between hover:border-slate-300 transition-colors shadow-2xs"
                         >
-                          <div className="flex items-center gap-3">
-                            <IoReorderTwoOutline className="w-3.5 h-3.5 text-slate-300 cursor-grab" />
+                          <div 
+                            className="flex items-center gap-3 cursor-pointer flex-1"
+                            onClick={() => {
+                              setEditingProduct(prod);
+                              setIsDrawerOpen(true);
+                            }}
+                          >
+                            <IoReorderTwoOutline className="w-3.5 h-3.5 text-slate-300 cursor-grab" onClick={(e) => e.stopPropagation()} />
                             <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden">
                               {prod.imageUrl ? (
                                 <img src={prod.imageUrl} alt={prod.name} className="w-full h-full object-cover" />
@@ -403,7 +410,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               )}
                             </div>
                             <div>
-                              <div className="text-xs font-bold text-slate-900">{prod.name}</div>
+                              <div className="text-xs font-bold text-slate-900 hover:text-emerald-800 transition-colors">{prod.name}</div>
                               {prod.badges.length > 0 && (
                                 <div className="flex gap-1 mt-0.5">
                                   {prod.badges.map((b) => (
@@ -422,6 +429,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                             </span>
 
                             <div className="flex items-center gap-1.5 text-slate-400">
+                              <button 
+                                onClick={() => {
+                                  setEditingProduct(prod);
+                                  setIsDrawerOpen(true);
+                                }}
+                                className="hover:text-slate-700 p-1 cursor-pointer"
+                                title="Editar producto"
+                              >
+                                <IoPencilOutline className="w-4 h-4 text-slate-500" />
+                              </button>
                               <button 
                                 onClick={() => handleCopyLink(prod.id)}
                                 className="hover:text-slate-700 p-1 cursor-pointer"
@@ -1023,12 +1040,25 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         </div>
       )}
 
-      {/* Add Product Drawer */}
+      {/* Add / Edit Product Drawer */}
       <AddProductDrawer
         isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        onAddProduct={onAddProduct}
+        onClose={() => {
+          setIsDrawerOpen(false);
+          setEditingProduct(null);
+        }}
+        onAddProduct={(savedProduct) => {
+          if (editingProduct && onUpdateProducts) {
+            const updated = products.map((p) => (p.id === savedProduct.id ? savedProduct : p));
+            onUpdateProducts(updated);
+          } else {
+            onAddProduct(savedProduct);
+          }
+          setEditingProduct(null);
+          setIsDrawerOpen(false);
+        }}
         existingCategories={categories}
+        initialProduct={editingProduct}
       />
     </div>
   );

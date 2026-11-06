@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Product, ProductVariant } from '../types';
 import { availableBadges } from '../mockData';
 import { 
@@ -10,7 +10,7 @@ import {
   IoChevronDownOutline, 
   IoChevronUpOutline, 
   IoTrashOutline,
-  IoImageOutline
+  IoAlertCircleOutline
 } from 'react-icons/io5';
 
 interface AddProductDrawerProps {
@@ -18,6 +18,7 @@ interface AddProductDrawerProps {
   onClose: () => void;
   onAddProduct: (product: Product) => void;
   existingCategories?: string[];
+  initialProduct?: Product | null;
 }
 
 export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
@@ -25,14 +26,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   onClose,
   onAddProduct,
   existingCategories = ['denu', 'Chaquetas', 'Accesorios'],
+  initialProduct,
 }) => {
   const [name, setName] = useState('Chaqueta de cuero vegetal');
   const [description, setDescription] = useState('Chaqueta de cuero vegetal con apliques');
   const [price, setPrice] = useState('5000');
+  const [previousPrice, setPreviousPrice] = useState('');
   const [category, setCategory] = useState('denu');
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
   const [isAvailable, setIsAvailable] = useState('Disponible:');
   const [hasStock, setHasStock] = useState(false);
+  const [stockQuantity, setStockQuantity] = useState('');
   const [isFeatured, setIsFeatured] = useState(false);
   const [selectedBadges, setSelectedBadges] = useState<string[]>(['Nuevo']);
   const [showDimensions, setShowDimensions] = useState(true);
@@ -43,12 +47,12 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const [height, setHeight] = useState('');
   const [width, setWidth] = useState('');
 
-  // Multi-image state matching image_8034fe05.png
+  // Multi-image state
   const [images, setImages] = useState<string[]>([
     'https://images.unsplash.com/photo-1551028719-00167b16eac5?w=500&auto=format&fit=crop&q=80',
   ]);
   
-  // Variants state matching image_daa77b6b.png & image_5e95a60b.png
+  // Variants state
   const [variants, setVariants] = useState<ProductVariant[]>([
     {
       id: 'v-1',
@@ -76,9 +80,68 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     },
   ]);
 
+  // Dirty state tracking for close confirmation modal
+  const [isDirty, setIsDirty] = useState(false);
+  const [showDiscardModal, setShowDiscardModal] = useState(false);
+
+  // Load product if editing
+  useEffect(() => {
+    if (initialProduct) {
+      setName(initialProduct.name || '');
+      setDescription(initialProduct.description || '');
+      setPrice(initialProduct.price !== undefined ? initialProduct.price.toString() : '');
+      setPreviousPrice(initialProduct.previousPrice !== undefined ? initialProduct.previousPrice.toString() : '');
+      setCategory(initialProduct.category || 'General');
+      setIsAvailable(initialProduct.productType || (initialProduct.isAvailable ? 'Disponible:' : 'Sin stock:'));
+      setHasStock(initialProduct.hasStock || false);
+      setStockQuantity(initialProduct.stockQuantity !== undefined ? initialProduct.stockQuantity.toString() : '');
+      setIsFeatured(initialProduct.isFeatured || false);
+      setSelectedBadges(initialProduct.badges || []);
+      setWeight(initialProduct.weight || '');
+      setDepth(initialProduct.depth || '');
+      setHeight(initialProduct.height || '');
+      setWidth(initialProduct.width || '');
+      if (initialProduct.images && initialProduct.images.length > 0) {
+        setImages(initialProduct.images);
+      } else if (initialProduct.imageUrl) {
+        setImages([initialProduct.imageUrl]);
+      } else {
+        setImages([]);
+      }
+      if (initialProduct.variants && initialProduct.variants.length > 0) {
+        setVariants(initialProduct.variants);
+      } else {
+        setVariants([]);
+      }
+      setIsDirty(false);
+    } else {
+      // Default creation state
+      setName('');
+      setDescription('');
+      setPrice('');
+      setPreviousPrice('');
+      setCategory(existingCategories[0] || 'General');
+      setIsAvailable('Disponible:');
+      setHasStock(false);
+      setStockQuantity('');
+      setIsFeatured(false);
+      setSelectedBadges([]);
+      setWeight('');
+      setDepth('');
+      setHeight('');
+      setWidth('');
+      setImages([
+        'https://images.unsplash.com/photo-1551028719-00167b16eac5?w=500&auto=format&fit=crop&q=80',
+      ]);
+      setVariants([]);
+      setIsDirty(false);
+    }
+  }, [initialProduct, isOpen]);
+
   if (!isOpen) return null;
 
   const handleToggleBadge = (badgeLabel: string) => {
+    setIsDirty(true);
     if (selectedBadges.includes(badgeLabel)) {
       setSelectedBadges(selectedBadges.filter((b) => b !== badgeLabel));
     } else {
@@ -89,15 +152,18 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   const handleAddImage = () => {
+    setIsDirty(true);
     const defaultPlaceholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500&auto=format&fit=crop&q=80';
     setImages([...images, defaultPlaceholder]);
   };
 
   const handleRemoveImage = (index: number) => {
+    setIsDirty(true);
     setImages(images.filter((_, i) => i !== index));
   };
 
   const handleAddOption = (variantIndex: number) => {
+    setIsDirty(true);
     const updated = [...variants];
     updated[variantIndex].options.push({
       id: `opt-${Date.now()}`,
@@ -111,12 +177,14 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   const handleRemoveOption = (variantIndex: number, optionIndex: number) => {
+    setIsDirty(true);
     const updated = [...variants];
     updated[variantIndex].options.splice(optionIndex, 1);
     setVariants(updated);
   };
 
   const handleAddVariant = () => {
+    setIsDirty(true);
     setVariants([
       ...variants,
       {
@@ -132,18 +200,29 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     ]);
   };
 
+  const handleRequestClose = () => {
+    if (isDirty) {
+      setShowDiscardModal(true);
+    } else {
+      onClose();
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const newProduct: Product = {
-      id: `prod-${Date.now()}`,
-      name: name || 'Nuevo Producto',
+      id: initialProduct?.id || `prod-${Date.now()}`,
+      name: name.trim() || 'Nuevo Producto',
       price: parseFloat(price) || 0,
+      previousPrice: previousPrice ? parseFloat(previousPrice) : undefined,
       category: category.trim() || 'General',
       description,
       imageUrl: images[0] || '',
       images,
-      isAvailable: isAvailable === 'Disponible:',
+      productType: isAvailable,
+      isAvailable: isAvailable === 'Disponible:' || isAvailable === 'Promocional:',
       hasStock,
+      stockQuantity: hasStock && stockQuantity ? parseInt(stockQuantity, 10) : undefined,
       isFeatured,
       badges: selectedBadges,
       variants,
@@ -153,565 +232,744 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       width,
     };
     onAddProduct(newProduct);
+    setIsDirty(false);
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in">
-      <div className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col justify-between overflow-y-auto">
-        {/* Header */}
-        <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-20">
-          <h2 className="text-xl font-bold text-slate-900">
-            Agregar producto
-          </h2>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 cursor-pointer p-1"
-          >
-            <IoCloseOutline className="w-6 h-6" />
-          </button>
-        </div>
-
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-6 flex-1 text-xs">
+    <>
+      <div className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in">
+        <div className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col justify-between overflow-y-auto">
           
-          {/* 1. Imagenes con soporte multi-imagen matching image_8034fe05.png */}
-          <div>
-            <label className="block font-bold text-slate-800 mb-2">Imagen</label>
-            <div className="flex items-center gap-3 flex-wrap">
-              {images.map((imgUrl, idx) => (
-                <div key={idx} className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-200 group bg-slate-100">
-                  <img src={imgUrl} alt={`Product ${idx + 1}`} className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveImage(idx)}
-                    className="absolute inset-0 bg-black/50 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                    title="Eliminar imagen"
-                  >
-                    <IoTrashOutline className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
-
-              {/* Botón '+' para agregar más imágenes */}
-              <button
-                type="button"
-                onClick={handleAddImage}
-                className="w-16 h-16 sm:w-20 sm:h-20 bg-[#edf2f7] border-2 border-dashed border-slate-300 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-200 hover:border-slate-400 cursor-pointer transition-colors"
-                title="Subir otra imagen"
-              >
-                <IoAddOutline className="w-6 h-6 text-slate-400" />
-              </button>
-            </div>
-            <p className="mt-2 text-[11px] text-slate-500">
-              Tamaño recomendado 600x600
-            </p>
-          </div>
-
-          {/* 2. Nombre */}
-          <div>
-            <label className="block font-bold text-slate-800 mb-1.5">
-              Nombre <span className="text-emerald-600 font-bold">*</span>
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Chaqueta de cuero vegetal"
-              className="w-full px-3 py-2 bg-white rounded-md border border-emerald-600/70 focus:border-emerald-600 text-sm text-slate-900 outline-none shadow-2xs"
-              required
-            />
-          </div>
-
-          {/* 3. Descripción */}
-          <div>
-            <label className="block font-bold text-slate-800 mb-1.5">Descripción</label>
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Chaqueta de cuero vegetal con apliques"
-              rows={3}
-              maxLength={1400}
-              className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs text-slate-900 outline-none resize-y"
-            />
-            <p className="mt-1 text-[11px] text-slate-500">Máximo 1400 caracteres</p>
-          </div>
-
-          {/* 4. Tipo & Stock */}
-          <div className="space-y-3">
-            <div>
-              <label className="flex items-center gap-1 font-bold text-slate-800 mb-1.5">
-                Tipo <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" /> <span className="text-emerald-600 font-bold">*</span>
-              </label>
-              <select
-                value={isAvailable}
-                onChange={(e) => setIsAvailable(e.target.value)}
-                className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs text-slate-800 border border-transparent focus:border-slate-300 outline-none cursor-pointer"
-              >
-                <option value="Disponible:">Disponible:</option>
-                <option value="A pedido">A pedido</option>
-                <option value="Consultar">Consultar</option>
-              </select>
-            </div>
-
-            <div className="flex items-center gap-3 pt-1">
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={hasStock}
-                  onChange={(e) => setHasStock(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-              </label>
-              <span className="text-xs text-slate-700 font-medium">Incluir stock disponible</span>
-            </div>
-          </div>
-
-          {/* 5. Precio */}
-          <div>
-            <label className="block font-bold text-slate-800 mb-1.5">
-              Precio <span className="text-emerald-600 font-bold">*</span>
-            </label>
-            <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
-              <span className="text-xs text-slate-500 mr-2">$</span>
-              <input
-                type="number"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                className="w-full bg-transparent text-sm text-slate-900 outline-none"
-                placeholder="5000"
-                required
-              />
-            </div>
-            <p className="mt-1 text-[11px] text-slate-500">Precio base</p>
-          </div>
-
-          {/* 6. Peso y dimensiones matching image_f3a427ea.png */}
-          <div className="border border-slate-200 rounded-xl p-4 bg-[#fbfdfc] space-y-3.5">
+          {/* Header */}
+          <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-20">
+            <h2 className="text-xl font-bold text-slate-900">
+              {initialProduct ? 'Editar producto' : 'Agregar producto'}
+            </h2>
             <button
-              type="button"
-              onClick={() => setShowDimensions(!showDimensions)}
-              className="w-full flex items-center justify-between font-bold text-slate-800 hover:text-slate-900 cursor-pointer"
+              onClick={handleRequestClose}
+              className="text-slate-400 hover:text-slate-700 cursor-pointer p-1 rounded-md hover:bg-slate-100 transition-colors"
             >
-              <span className="flex items-center gap-1.5 text-sm">
-                Peso y dimensiones <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
-              </span>
-              <span className="p-1 rounded-md border border-slate-200 bg-white">
-                {showDimensions ? <IoChevronUpOutline className="w-3.5 h-3.5 text-slate-600" /> : <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-600" />}
-              </span>
+              <IoCloseOutline className="w-6 h-6" />
             </button>
-
-            {showDimensions && (
-              <div className="space-y-4 pt-1 animate-fade-in">
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Las dimensiones y el peso son campos obligatorios para activar la opción de envío a través de terceros. Permiten calcular el costo y la disponibilidad de las empresas para hacer el envío. Asegúrate de brindar la información correcta.
-                </p>
-
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                  {/* Left: Peso */}
-                  <div className="md:col-span-7 space-y-1">
-                    <label className="block font-bold text-slate-700">Peso</label>
-                    <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
-                      <input
-                        type="text"
-                        value={weight}
-                        onChange={(e) => setWeight(e.target.value)}
-                        placeholder="0,500"
-                        className="flex-1 px-3 py-2 bg-transparent text-xs text-slate-900 outline-none"
-                      />
-                      <span className="bg-[#1e5144] text-white px-3 py-2 font-bold text-xs flex items-center justify-center shrink-0">
-                        Kg.
-                      </span>
-                    </div>
-                    <span className="text-[10px] text-slate-400 block pt-0.5">Ej: 0,500 Kg</span>
-                  </div>
-
-                  {/* Right: 3D Box Cube Diagram */}
-                  <div className="md:col-span-5 flex justify-center py-1">
-                    <svg className="w-28 h-20 text-[#1e5144]" viewBox="0 0 120 90" fill="none" stroke="currentColor">
-                      {/* Isometric Cube */}
-                      <path d="M60 10 L100 30 L60 50 L20 30 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.05)" />
-                      <path d="M20 30 L60 50 L60 85 L20 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.1)" />
-                      <path d="M100 30 L60 50 L60 85 L100 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.15)" />
-                      {/* Guides & Labels */}
-                      <line x1="12" y1="35" x2="12" y2="60" stroke="#64748b" strokeDasharray="2 2" strokeWidth="1" />
-                      <text x="5" y="48" fontSize="8" fill="#64748b" fontFamily="sans-serif">Alto</text>
-                      <line x1="22" y1="72" x2="52" y2="88" stroke="#64748b" strokeDasharray="2 2" strokeWidth="1" />
-                      <text x="18" y="86" fontSize="8" fill="#64748b" fontFamily="sans-serif">Ancho</text>
-                      <line x1="68" y1="88" x2="98" y2="72" stroke="#64748b" strokeDasharray="2 2" strokeWidth="1" />
-                      <text x="75" y="86" fontSize="8" fill="#64748b" fontFamily="sans-serif">Profundidad</text>
-                    </svg>
-                  </div>
-                </div>
-
-                {/* Profundidad, Altura, Ancho */}
-                <div className="grid grid-cols-3 gap-2.5">
-                  <div className="space-y-1">
-                    <label className="block font-bold text-slate-700">Profundidad</label>
-                    <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
-                      <input
-                        type="text"
-                        value={depth}
-                        onChange={(e) => setDepth(e.target.value)}
-                        placeholder="10"
-                        className="w-full px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
-                      />
-                      <span className="bg-[#1e5144] text-white px-2 py-2 font-bold text-[11px] flex items-center justify-center shrink-0">
-                        Cm.
-                      </span>
-                    </div>
-                    <span className="text-[10px] text-slate-400 block pt-0.5">Ej: 10 cm</span>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="block font-bold text-slate-700">Altura</label>
-                    <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
-                      <input
-                        type="text"
-                        value={height}
-                        onChange={(e) => setHeight(e.target.value)}
-                        placeholder="30"
-                        className="w-full px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
-                      />
-                      <span className="bg-[#1e5144] text-white px-2 py-2 font-bold text-[11px] flex items-center justify-center shrink-0">
-                        Cm.
-                      </span>
-                    </div>
-                    <span className="text-[10px] text-slate-400 block pt-0.5">Ej: 30 cm</span>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="block font-bold text-slate-700">Ancho</label>
-                    <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
-                      <input
-                        type="text"
-                        value={width}
-                        onChange={(e) => setWidth(e.target.value)}
-                        placeholder="20"
-                        className="w-full px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
-                      />
-                      <span className="bg-[#1e5144] text-white px-2 py-2 font-bold text-[11px] flex items-center justify-center shrink-0">
-                        Cm.
-                      </span>
-                    </div>
-                    <span className="text-[10px] text-slate-400 block pt-0.5">Ej: 20 cm</span>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
 
-          {/* 7. Categoría con Input + 'Elegir' Dropdown matching image_8d307bde.png */}
-          <div className="relative">
-            <label className="block font-bold text-slate-800 mb-1.5">
-              Categoría <span className="text-emerald-600 font-bold">*</span>
-            </label>
-            <div className="flex rounded-lg border border-emerald-600/70 overflow-hidden bg-white shadow-2xs">
-              <input
-                type="text"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                placeholder="01. Nombre de la categoría"
-                className="flex-1 px-3 py-2 text-xs text-slate-900 outline-none bg-transparent"
-                required
-              />
-              <button
-                type="button"
-                onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
-                className="bg-[#edf2f7] hover:bg-slate-200 text-slate-700 px-3 py-2 font-semibold text-xs border-l border-slate-200 flex items-center gap-1.5 cursor-pointer"
-              >
-                <span>Elegir</span>
-                <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500" />
-              </button>
-            </div>
-
-            {/* Dropdown list of existing categories */}
-            {isCategoryDropdownOpen && (
-              <div className="absolute top-full mt-1 right-0 w-48 bg-white border border-slate-200 rounded-lg shadow-xl z-30 py-1 max-h-48 overflow-y-auto animate-scale-in">
-                <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
-                  Categorías existentes
-                </div>
-                {existingCategories.map((catItem) => (
-                  <button
-                    key={catItem}
-                    type="button"
-                    onClick={() => {
-                      setCategory(catItem);
-                      setIsCategoryDropdownOpen(false);
-                    }}
-                    className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 font-medium cursor-pointer"
-                  >
-                    {catItem}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <p className="mt-1 text-[11px] text-slate-500">
-              Numera tus categorías para ordenarlas como quieras
-            </p>
-
-            <div className="flex items-center gap-3 mt-3">
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isFeatured}
-                  onChange={(e) => setIsFeatured(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-              </label>
-              <span className="text-xs text-slate-700 font-medium">Destacar</span>
-            </div>
-          </div>
-
-          {/* 8. Insignias */}
-          <div>
-            <label className="block font-bold text-slate-800 mb-1.5">Insignias</label>
-            <div className="flex flex-wrap gap-1.5">
-              {availableBadges.map((badge) => {
-                const isSelected = selectedBadges.includes(badge.label);
-                return (
-                  <button
-                    key={badge.id}
-                    type="button"
-                    onClick={() => handleToggleBadge(badge.label)}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>{badge.emoji}</span>
-                    <span>{badge.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-2 text-[11px] text-slate-500">
-              Se muestran sobre el nombre del producto en tu tienda. Puedes elegir hasta 3.
-            </p>
-          </div>
-
-          {/* 9. Variantes con Stock disponible matching image_daa77b6b.png & image_5e95a60b.png */}
-          <div className="space-y-4 pt-2">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1 font-bold text-slate-800 text-sm">
-                Variantes <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
-              </span>
-            </div>
-
-            {variants.map((v, vIdx) => (
-              <div key={v.id} className="border border-slate-200 rounded-xl p-4 bg-[#f8fafc] space-y-3">
-                <div className="flex items-center justify-between">
-                  <input
-                    type="text"
-                    value={v.title}
-                    onChange={(e) => {
-                      const updated = [...variants];
-                      updated[vIdx].title = e.target.value;
-                      setVariants(updated);
-                    }}
-                    className="font-bold text-xs bg-white px-2 py-1 rounded border border-slate-300 text-slate-800"
-                  />
-                  <div className="flex items-center gap-2">
+          {/* Form Body */}
+          <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-6 flex-1 text-xs">
+            
+            {/* 1. Imágenes con soporte multi-imagen */}
+            <div>
+              <label className="block font-bold text-slate-800 mb-2">Imagen</label>
+              <div className="flex items-center gap-3 flex-wrap">
+                {images.map((imgUrl, idx) => (
+                  <div key={idx} className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-200 group bg-slate-100">
+                    <img src={imgUrl} alt={`Product ${idx + 1}`} className="w-full h-full object-cover" />
                     <button
                       type="button"
-                      onClick={() => {
-                        const updated = variants.filter((_, idx) => idx !== vIdx);
-                        setVariants(updated);
-                      }}
-                      className="text-slate-400 hover:text-red-500 cursor-pointer"
+                      onClick={() => handleRemoveImage(idx)}
+                      className="absolute inset-0 bg-black/50 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                      title="Eliminar imagen"
                     >
-                      <IoCloseOutline className="w-4 h-4" />
+                      <IoTrashOutline className="w-4 h-4" />
                     </button>
-                    <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
                   </div>
-                </div>
+                ))}
 
-                <p className="text-[11px] text-slate-500">
-                  Recomendamos utilizar solo 1 palabra. Ej.: Elegir color
-                </p>
+                {/* Botón '+' para agregar más imágenes */}
+                <button
+                  type="button"
+                  onClick={handleAddImage}
+                  className="w-16 h-16 sm:w-20 sm:h-20 bg-[#edf2f7] border-2 border-dashed border-slate-300 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-200 hover:border-slate-400 cursor-pointer transition-colors"
+                  title="Subir otra imagen"
+                >
+                  <IoAddOutline className="w-6 h-6 text-slate-400" />
+                </button>
+              </div>
+              <p className="mt-2 text-[11px] text-slate-500">
+                Tamaño recomendado 600x600
+              </p>
+            </div>
 
-                {/* Obligatorio toggle */}
-                <div className="flex items-center gap-3">
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={v.isRequired}
-                      onChange={(e) => {
-                        const updated = [...variants];
-                        updated[vIdx].isRequired = e.target.checked;
-                        setVariants(updated);
-                      }}
-                      className="sr-only peer"
-                    />
-                    <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
+            {/* 2. Nombre */}
+            <div>
+              <label className="block font-bold text-slate-800 mb-1.5">
+                Nombre <span className="text-emerald-600 font-bold">*</span>
+              </label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setIsDirty(true);
+                }}
+                placeholder="Nombre del producto"
+                className="w-full px-3 py-2 bg-white rounded-md border border-emerald-600/70 focus:border-emerald-600 text-sm text-slate-900 outline-none shadow-2xs"
+                required
+              />
+            </div>
+
+            {/* 3. Descripción */}
+            <div>
+              <label className="block font-bold text-slate-800 mb-1.5">Descripción</label>
+              <textarea
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  setIsDirty(true);
+                }}
+                placeholder="Descripción del producto..."
+                rows={3}
+                maxLength={1400}
+                className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs text-slate-900 outline-none resize-y"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">Máximo 1400 caracteres</p>
+            </div>
+
+            {/* 4. Tipo & Stock con lista completa de opciones */}
+            <div className="space-y-3">
+              <div>
+                <label className="flex items-center gap-1 font-bold text-slate-800 mb-1.5">
+                  Tipo <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" /> <span className="text-emerald-600 font-bold">*</span>
+                </label>
+                <select
+                  value={isAvailable}
+                  onChange={(e) => {
+                    setIsAvailable(e.target.value);
+                    setIsDirty(true);
+                  }}
+                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs text-slate-800 border border-transparent focus:border-slate-300 outline-none cursor-pointer"
+                >
+                  <option value="Disponible:">Disponible:</option>
+                  <option value="Sin stock:">Sin stock:</option>
+                  <option value="Promocional:">Promocional:</option>
+                  <option value="A consultar:">A consultar:</option>
+                  <option value="Variante:">Variante:</option>
+                  <option value="Oculto:">Oculto:</option>
+                </select>
+              </div>
+
+              {/* Incluir stock disponible Toggle */}
+              <div className="flex items-center gap-3 pt-1">
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={hasStock}
+                    onChange={(e) => {
+                      setHasStock(e.target.checked);
+                      setIsDirty(true);
+                    }}
+                    className="sr-only peer"
+                  />
+                  <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
+                </label>
+                <span className="text-xs text-slate-700 font-medium">Incluir stock disponible</span>
+              </div>
+
+              {/* Cantidad en stock (aparece cuando hasStock está activado) */}
+              {hasStock && (
+                <div className="space-y-1.5 animate-fade-in pl-1 pt-1 bg-slate-50/70 p-3 rounded-lg border border-slate-200">
+                  <label className="block font-bold text-slate-800 text-xs">
+                    Cantidad en stock <span className="text-emerald-600 font-bold">*</span>
                   </label>
-                  <span className="text-xs text-slate-700 font-semibold">Obligatorio</span>
+                  <input
+                    type="number"
+                    value={stockQuantity}
+                    onChange={(e) => {
+                      setStockQuantity(e.target.value);
+                      setIsDirty(true);
+                    }}
+                    placeholder="0"
+                    className="w-32 px-3 py-1.5 bg-white rounded-md text-xs font-semibold text-slate-800 outline-none border border-slate-300 focus:border-[#1b4d3e]"
+                    min="0"
+                  />
+                  <p className="text-[11px] text-slate-500 leading-tight">
+                    Se descontará luego de cada pedido. Si no lo completás vamos a considerar que el stock es ilimitado.
+                  </p>
                 </div>
-                <p className="text-[11px] text-slate-500">
-                  Al activarlo, el usuario deberá indicar su elección para continuar.
-                </p>
+              )}
+            </div>
 
-                {/* Cuántas opciones podrá elegir */}
-                <div className="pt-2">
-                  <span className="block font-bold text-slate-800 mb-2">
-                    ¿Cuántas opciones podrá elegir? <span className="text-emerald-600 font-bold">*</span>
-                  </span>
-                  <div className="flex gap-2">
-                    {(['una', 'ilimitadas', 'definir'] as const).map((opt) => (
-                      <button
-                        key={opt}
-                        type="button"
-                        onClick={() => {
-                          const updated = [...variants];
-                          updated[vIdx].selectionType = opt;
-                          setVariants(updated);
-                        }}
-                        className={`px-3 py-1.5 rounded-md text-xs font-semibold capitalize transition-colors cursor-pointer border ${
-                          v.selectionType === opt
-                            ? 'bg-white border-[#1b4d3e] text-[#1b4d3e] shadow-xs'
-                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                        }`}
-                      >
-                        {opt}
-                      </button>
-                    ))}
+            {/* 5. Precio & Precio anterior si es promocional */}
+            <div className="space-y-3">
+              <div>
+                <label className="block font-bold text-slate-800 mb-1.5">
+                  Precio <span className="text-emerald-600 font-bold">*</span>
+                </label>
+                <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
+                  <span className="text-xs text-slate-500 mr-2">$</span>
+                  <input
+                    type="number"
+                    value={price}
+                    onChange={(e) => {
+                      setPrice(e.target.value);
+                      setIsDirty(true);
+                    }}
+                    className="w-full bg-transparent text-sm text-slate-900 outline-none"
+                    placeholder="5000"
+                    required
+                  />
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">Precio base</p>
+              </div>
+
+              {/* Precio anterior para tipo Promocional */}
+              {isAvailable === 'Promocional:' && (
+                <div className="animate-fade-in">
+                  <label className="block font-bold text-slate-800 mb-1.5">
+                    Precio anterior <span className="text-emerald-600 font-bold">*</span>
+                  </label>
+                  <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
+                    <span className="text-xs text-slate-500 mr-2">$</span>
+                    <input
+                      type="number"
+                      value={previousPrice}
+                      onChange={(e) => {
+                        setPreviousPrice(e.target.value);
+                        setIsDirty(true);
+                      }}
+                      className="w-full bg-transparent text-sm text-slate-900 outline-none"
+                      placeholder="6500"
+                    />
                   </div>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Precio anterior tachado que verán tus clientes
+                  </p>
                 </div>
+              )}
+            </div>
 
-                {/* Opciones list con 'Incluir stock disponible' matching image_daa77b6b.png */}
-                <div className="space-y-3 pt-2">
-                  <span className="block font-bold text-slate-800">Opciones</span>
-                  {v.options.map((opt, oIdx) => (
-                    <div key={opt.id} className="bg-white p-3 rounded-lg border border-slate-200 space-y-2.5">
-                      <div className="flex items-center gap-2">
+            {/* 6. Peso y dimensiones con cubo 3D */}
+            <div className="border border-slate-200 rounded-xl p-4 bg-[#fbfdfc] space-y-3.5">
+              <button
+                type="button"
+                onClick={() => setShowDimensions(!showDimensions)}
+                className="w-full flex items-center justify-between font-bold text-slate-800 hover:text-slate-900 cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5 text-sm">
+                  Peso y dimensiones <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
+                </span>
+                <span className="p-1 rounded-md border border-slate-200 bg-white">
+                  {showDimensions ? <IoChevronUpOutline className="w-3.5 h-3.5 text-slate-600" /> : <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-600" />}
+                </span>
+              </button>
+
+              {showDimensions && (
+                <div className="space-y-4 pt-1 animate-fade-in">
+                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                    Las dimensiones y el peso son campos obligatorios para activar la opción de envío a través de terceros. Permiten calcular el costo y la disponibilidad de las empresas para hacer el envío. Asegúrate de brindar la información correcta.
+                  </p>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                    {/* Left: Peso */}
+                    <div className="md:col-span-7 space-y-1">
+                      <label className="block font-bold text-slate-700">Peso</label>
+                      <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
                         <input
                           type="text"
-                          value={opt.name}
-                          placeholder="Nombre de la opción"
+                          value={weight}
                           onChange={(e) => {
-                            const updated = [...variants];
-                            updated[vIdx].options[oIdx].name = e.target.value;
-                            setVariants(updated);
+                            setWeight(e.target.value);
+                            setIsDirty(true);
                           }}
-                          className="flex-1 px-2.5 py-1.5 text-xs bg-[#edf2f7] rounded border border-transparent focus:bg-white focus:border-slate-300 outline-none"
+                          placeholder="0,500"
+                          className="flex-1 px-3 py-2 bg-transparent text-xs text-slate-900 outline-none"
                         />
-                        <div className="flex items-center bg-[#edf2f7] rounded px-2.5 py-1.5">
-                          <span className="text-slate-400 mr-1">$</span>
-                          <input
-                            type="number"
-                            value={opt.price}
-                            onChange={(e) => {
-                              const updated = [...variants];
-                              updated[vIdx].options[oIdx].price = parseFloat(e.target.value) || 0;
-                              setVariants(updated);
-                            }}
-                            className="w-14 bg-transparent text-xs text-slate-800 outline-none"
-                          />
-                        </div>
+                        <span className="bg-[#1e5144] text-white px-3 py-2 font-bold text-xs flex items-center justify-center shrink-0">
+                          Kg.
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-slate-400 block pt-0.5">Ej: 0,500 Kg</span>
+                    </div>
+
+                    {/* Right: 3D Box Cube Diagram */}
+                    <div className="md:col-span-5 flex justify-center py-1">
+                      <svg className="w-28 h-20 text-[#1e5144]" viewBox="0 0 120 90" fill="none" stroke="currentColor">
+                        <path d="M60 10 L100 30 L60 50 L20 30 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.05)" />
+                        <path d="M20 30 L60 50 L60 85 L20 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.1)" />
+                        <path d="M100 30 L60 50 L60 85 L100 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.15)" />
+                        <line x1="12" y1="35" x2="12" y2="60" stroke="#64748b" strokeDasharray="2 2" strokeWidth="1" />
+                        <text x="5" y="48" fontSize="8" fill="#64748b" fontFamily="sans-serif">Alto</text>
+                        <line x1="22" y1="72" x2="52" y2="88" stroke="#64748b" strokeDasharray="2 2" strokeWidth="1" />
+                        <text x="18" y="86" fontSize="8" fill="#64748b" fontFamily="sans-serif">Ancho</text>
+                        <line x1="68" y1="88" x2="98" y2="72" stroke="#64748b" strokeDasharray="2 2" strokeWidth="1" />
+                        <text x="75" y="86" fontSize="8" fill="#64748b" fontFamily="sans-serif">Profundidad</text>
+                      </svg>
+                    </div>
+                  </div>
+
+                  {/* Profundidad, Altura, Ancho */}
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="space-y-1">
+                      <label className="block font-bold text-slate-700">Profundidad</label>
+                      <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
+                        <input
+                          type="text"
+                          value={depth}
+                          onChange={(e) => {
+                            setDepth(e.target.value);
+                            setIsDirty(true);
+                          }}
+                          placeholder="10"
+                          className="w-full px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
+                        />
+                        <span className="bg-[#1e5144] text-white px-2 py-2 font-bold text-[11px] flex items-center justify-center shrink-0">
+                          Cm.
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-slate-400 block pt-0.5">Ej: 10 cm</span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-bold text-slate-700">Altura</label>
+                      <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
+                        <input
+                          type="text"
+                          value={height}
+                          onChange={(e) => {
+                            setHeight(e.target.value);
+                            setIsDirty(true);
+                          }}
+                          placeholder="30"
+                          className="w-full px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
+                        />
+                        <span className="bg-[#1e5144] text-white px-2 py-2 font-bold text-[11px] flex items-center justify-center shrink-0">
+                          Cm.
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-slate-400 block pt-0.5">Ej: 30 cm</span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block font-bold text-slate-700">Ancho</label>
+                      <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
+                        <input
+                          type="text"
+                          value={width}
+                          onChange={(e) => {
+                            setWidth(e.target.value);
+                            setIsDirty(true);
+                          }}
+                          placeholder="20"
+                          className="w-full px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
+                        />
+                        <span className="bg-[#1e5144] text-white px-2 py-2 font-bold text-[11px] flex items-center justify-center shrink-0">
+                          Cm.
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-slate-400 block pt-0.5">Ej: 20 cm</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 7. Categoría con Input + 'Elegir' Dropdown */}
+            <div className="relative">
+              <label className="block font-bold text-slate-800 mb-1.5">
+                Categoría <span className="text-emerald-600 font-bold">*</span>
+              </label>
+              <div className="flex rounded-lg border border-emerald-600/70 overflow-hidden bg-white shadow-2xs">
+                <input
+                  type="text"
+                  value={category}
+                  onChange={(e) => {
+                    setCategory(e.target.value);
+                    setIsDirty(true);
+                  }}
+                  placeholder="01. Nombre de la categoría"
+                  className="flex-1 px-3 py-2 text-xs text-slate-900 outline-none bg-transparent"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
+                  className="bg-[#edf2f7] hover:bg-slate-200 text-slate-700 px-3 py-2 font-semibold text-xs border-l border-slate-200 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Elegir</span>
+                  <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500" />
+                </button>
+              </div>
+
+              {isCategoryDropdownOpen && (
+                <div className="absolute top-full mt-1 right-0 w-48 bg-white border border-slate-200 rounded-lg shadow-xl z-30 py-1 max-h-48 overflow-y-auto animate-scale-in">
+                  <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
+                    Categorías existentes
+                  </div>
+                  {existingCategories.map((catItem) => (
+                    <button
+                      key={catItem}
+                      type="button"
+                      onClick={() => {
+                        setCategory(catItem);
+                        setIsCategoryDropdownOpen(false);
+                        setIsDirty(true);
+                      }}
+                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 font-medium cursor-pointer"
+                    >
+                      {catItem}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <p className="mt-1 text-[11px] text-slate-500">
+                Numera tus categorías para ordenarlas como quieras
+              </p>
+
+              <div className="flex items-center gap-3 mt-3">
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isFeatured}
+                    onChange={(e) => {
+                      setIsFeatured(e.target.checked);
+                      setIsDirty(true);
+                    }}
+                    className="sr-only peer"
+                  />
+                  <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
+                </label>
+                <span className="text-xs text-slate-700 font-medium">Destacar</span>
+              </div>
+            </div>
+
+            {/* 8. Insignias */}
+            <div>
+              <label className="block font-bold text-slate-800 mb-1.5">Insignias</label>
+              <div className="flex flex-wrap gap-1.5">
+                {availableBadges.map((badge) => {
+                  const isSelected = selectedBadges.includes(badge.label);
+                  return (
+                    <button
+                      key={badge.id}
+                      type="button"
+                      onClick={() => handleToggleBadge(badge.label)}
+                      className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span>{badge.emoji}</span>
+                      <span>{badge.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-[11px] text-slate-500">
+                Se muestran sobre el nombre del producto en tu tienda. Puedes elegir hasta 3.
+              </p>
+            </div>
+
+            {/* 9. Variantes con 'Definir' Min/Max y Stock */}
+            <div className="space-y-4 pt-2">
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1 font-bold text-slate-800 text-sm">
+                  Variantes <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
+                </span>
+              </div>
+
+              {variants.map((v, vIdx) => (
+                <div key={v.id} className="border border-slate-200 rounded-xl p-4 bg-[#f8fafc] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <input
+                      type="text"
+                      value={v.title}
+                      onChange={(e) => {
+                        const updated = [...variants];
+                        updated[vIdx].title = e.target.value;
+                        setVariants(updated);
+                        setIsDirty(true);
+                      }}
+                      className="font-bold text-xs bg-white px-2 py-1 rounded border border-slate-300 text-slate-800"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updated = variants.filter((_, idx) => idx !== vIdx);
+                          setVariants(updated);
+                          setIsDirty(true);
+                        }}
+                        className="text-slate-400 hover:text-red-500 cursor-pointer p-1"
+                      >
+                        <IoCloseOutline className="w-4 h-4" />
+                      </button>
+                      <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-slate-500">
+                    Recomendamos utilizar solo 1 palabra. Ej.: Elegir color
+                  </p>
+
+                  {/* Obligatorio toggle */}
+                  <div className="flex items-center gap-3">
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={v.isRequired}
+                        onChange={(e) => {
+                          const updated = [...variants];
+                          updated[vIdx].isRequired = e.target.checked;
+                          setVariants(updated);
+                          setIsDirty(true);
+                        }}
+                        className="sr-only peer"
+                      />
+                      <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
+                    </label>
+                    <span className="text-xs text-slate-700 font-semibold">Obligatorio</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Al activarlo, el usuario deberá indicar su elección para continuar.
+                  </p>
+
+                  {/* Cuántas opciones podrá elegir */}
+                  <div className="pt-2">
+                    <span className="block font-bold text-slate-800 mb-2">
+                      ¿Cuántas opciones podrá elegir? <span className="text-emerald-600 font-bold">*</span>
+                    </span>
+                    <div className="flex gap-2">
+                      {(['una', 'ilimitadas', 'definir'] as const).map((opt) => (
                         <button
+                          key={opt}
                           type="button"
                           onClick={() => {
                             const updated = [...variants];
-                            updated[vIdx].options[oIdx].visible = !opt.visible;
+                            updated[vIdx].selectionType = opt;
                             setVariants(updated);
+                            setIsDirty(true);
                           }}
-                          className="text-slate-400 hover:text-slate-700 cursor-pointer p-1"
-                          title="Visibilidad"
+                          className={`px-3 py-1.5 rounded-md text-xs font-semibold capitalize transition-colors cursor-pointer border ${
+                            v.selectionType === opt
+                              ? 'bg-white border-[#1b4d3e] text-[#1b4d3e] shadow-xs'
+                              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                          }`}
                         >
-                          {opt.visible ? <IoEyeOutline className="w-4 h-4 text-emerald-700" /> : <IoEyeOffOutline className="w-4 h-4 text-slate-400" />}
+                          {opt}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveOption(vIdx, oIdx)}
-                          className="text-slate-400 hover:text-red-500 cursor-pointer p-1"
-                          title="Eliminar opción"
-                        >
-                          <IoCloseOutline className="w-4 h-4" />
-                        </button>
-                      </div>
+                      ))}
+                    </div>
 
-                      {/* Stock disponible Toggle + Input matching image_daa77b6b.png */}
-                      <div className="space-y-1.5 pt-1 border-t border-slate-100">
-                        <div className="flex items-center gap-2">
-                          <label className="relative inline-flex items-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={opt.hasStock}
-                              onChange={(e) => {
-                                const updated = [...variants];
-                                updated[vIdx].options[oIdx].hasStock = e.target.checked;
-                                setVariants(updated);
-                              }}
-                              className="sr-only peer"
-                            />
-                            <div className="w-8 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
+                    {/* Definir Mínimo y Máximo */}
+                    {v.selectionType === 'definir' && (
+                      <div className="grid grid-cols-2 gap-3 pt-3 animate-fade-in bg-white p-3 rounded-lg border border-slate-200 mt-2">
+                        <div>
+                          <label className="block font-bold text-slate-700 text-[11px] mb-1">
+                            Mínimo de opciones <span className="text-emerald-600">*</span>
                           </label>
-                          <span className="text-[11px] text-slate-700 font-medium">Incluir stock disponible</span>
+                          <input
+                            type="number"
+                            value={v.minSelections ?? 1}
+                            onChange={(e) => {
+                              const updated = [...variants];
+                              updated[vIdx].minSelections = parseInt(e.target.value) || 1;
+                              setVariants(updated);
+                              setIsDirty(true);
+                            }}
+                            min="1"
+                            className="w-full px-2.5 py-1.5 bg-[#edf2f7] border border-slate-200 rounded text-xs outline-none"
+                          />
                         </div>
+                        <div>
+                          <label className="block font-bold text-slate-700 text-[11px] mb-1">
+                            Máximo de opciones <span className="text-emerald-600">*</span>
+                          </label>
+                          <input
+                            type="number"
+                            value={v.maxSelections ?? 3}
+                            onChange={(e) => {
+                              const updated = [...variants];
+                              updated[vIdx].maxSelections = parseInt(e.target.value) || 1;
+                              setVariants(updated);
+                              setIsDirty(true);
+                            }}
+                            min="1"
+                            className="w-full px-2.5 py-1.5 bg-[#edf2f7] border border-slate-200 rounded text-xs outline-none"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
 
-                        {opt.hasStock && (
-                          <div className="space-y-1 animate-fade-in pl-1">
+                  {/* Opciones list con 'Incluir stock disponible' */}
+                  <div className="space-y-3 pt-2">
+                    <span className="block font-bold text-slate-800">Opciones</span>
+                    {v.options.map((opt, oIdx) => (
+                      <div key={opt.id} className="bg-white p-3 rounded-lg border border-slate-200 space-y-2.5">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={opt.name}
+                            placeholder="Nombre de la opción"
+                            onChange={(e) => {
+                              const updated = [...variants];
+                              updated[vIdx].options[oIdx].name = e.target.value;
+                              setVariants(updated);
+                              setIsDirty(true);
+                            }}
+                            className="flex-1 px-2.5 py-1.5 text-xs bg-[#edf2f7] rounded border border-transparent focus:bg-white focus:border-slate-300 outline-none"
+                          />
+                          <div className="flex items-center bg-[#edf2f7] rounded px-2.5 py-1.5">
+                            <span className="text-slate-400 mr-1">$</span>
                             <input
                               type="number"
-                              value={opt.stockQuantity ?? 0}
+                              value={opt.price}
                               onChange={(e) => {
                                 const updated = [...variants];
-                                updated[vIdx].options[oIdx].stockQuantity = parseInt(e.target.value) || 0;
+                                updated[vIdx].options[oIdx].price = parseFloat(e.target.value) || 0;
                                 setVariants(updated);
+                                setIsDirty(true);
                               }}
-                              className="w-24 px-2.5 py-1 bg-[#edf2f7] rounded border border-slate-200 text-xs font-semibold text-slate-800 outline-none"
-                              min="0"
+                              className="w-14 bg-transparent text-xs text-slate-800 outline-none"
                             />
-                            <p className="text-[10px] text-slate-500 leading-tight">
-                              Se descontará luego de cada pedido. Si no lo completás vamos a considerar que el stock es ilimitado.
-                            </p>
                           </div>
-                        )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const updated = [...variants];
+                              updated[vIdx].options[oIdx].visible = !opt.visible;
+                              setVariants(updated);
+                              setIsDirty(true);
+                            }}
+                            className="text-slate-400 hover:text-slate-700 cursor-pointer p-1"
+                            title="Visibilidad"
+                          >
+                            {opt.visible ? <IoEyeOutline className="w-4 h-4 text-emerald-700" /> : <IoEyeOffOutline className="w-4 h-4 text-slate-400" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveOption(vIdx, oIdx)}
+                            className="text-slate-400 hover:text-red-500 cursor-pointer p-1"
+                            title="Eliminar opción"
+                          >
+                            <IoCloseOutline className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        {/* Stock disponible Toggle + Input */}
+                        <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                          <div className="flex items-center gap-2">
+                            <label className="relative inline-flex items-center cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={opt.hasStock}
+                                onChange={(e) => {
+                                  const updated = [...variants];
+                                  updated[vIdx].options[oIdx].hasStock = e.target.checked;
+                                  setVariants(updated);
+                                  setIsDirty(true);
+                                }}
+                                className="sr-only peer"
+                              />
+                              <div className="w-8 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
+                            </label>
+                            <span className="text-[11px] text-slate-700 font-medium">Incluir stock disponible</span>
+                          </div>
+
+                          {opt.hasStock && (
+                            <div className="space-y-1 animate-fade-in pl-1">
+                              <input
+                                type="number"
+                                value={opt.stockQuantity ?? 0}
+                                onChange={(e) => {
+                                  const updated = [...variants];
+                                  updated[vIdx].options[oIdx].stockQuantity = parseInt(e.target.value) || 0;
+                                  setVariants(updated);
+                                  setIsDirty(true);
+                                }}
+                                className="w-24 px-2.5 py-1 bg-[#edf2f7] rounded border border-slate-200 text-xs font-semibold text-slate-800 outline-none"
+                                min="0"
+                              />
+                              <p className="text-[10px] text-slate-500 leading-tight">
+                                Se descontará luego de cada pedido. Si no lo completás vamos a considerar que el stock es ilimitado.
+                              </p>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
 
-                  <p className="text-[11px] text-slate-500">
-                    El precio que ingreses se sumará al valor base del producto.
-                  </p>
+                    <p className="text-[11px] text-slate-500">
+                      El precio que ingreses se sumará al valor base del producto.
+                    </p>
 
-                  <button
-                    type="button"
-                    onClick={() => handleAddOption(vIdx)}
-                    className="flex items-center gap-1 text-xs font-bold text-[#1b4d3e] hover:underline cursor-pointer pt-1"
-                  >
-                    <IoAddOutline className="w-4 h-4 stroke-[3]" />
-                    <span>Agregar opción</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAddOption(vIdx)}
+                      className="flex items-center gap-1 text-xs font-bold text-[#1b4d3e] hover:underline cursor-pointer pt-1"
+                    >
+                      <IoAddOutline className="w-4 h-4 stroke-[3]" />
+                      <span>Agregar opción</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
 
-            <button
-              type="button"
-              onClick={handleAddVariant}
-              className="w-full py-2.5 border-2 border-[#1b4d3e] text-[#1b4d3e] font-bold rounded-lg hover:bg-emerald-50 transition-colors flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <IoAddOutline className="w-4 h-4 stroke-[3]" />
-              <span>Agregar variante</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={handleAddVariant}
+                className="w-full py-2.5 border-2 border-[#1b4d3e] text-[#1b4d3e] font-bold rounded-lg hover:bg-emerald-50 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <IoAddOutline className="w-4 h-4 stroke-[3]" />
+                <span>Agregar variante</span>
+              </button>
+            </div>
 
-          {/* Submit button inside drawer */}
-          <div className="pt-4 sticky bottom-0 bg-white pb-2 border-t border-slate-100">
-            <button
-              type="submit"
-              className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md transition-colors shadow-sm cursor-pointer"
-            >
-              Agregar producto
-            </button>
-          </div>
-        </form>
+            {/* Submit button inside drawer */}
+            <div className="pt-4 sticky bottom-0 bg-white pb-2 border-t border-slate-100">
+              <button
+                type="submit"
+                className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md transition-colors shadow-sm cursor-pointer"
+              >
+                {initialProduct ? 'Guardar cambios' : 'Agregar producto'}
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
-    </div>
+
+      {/* Confirmation Modal: Descartar cambios sin guardar */}
+      {showDiscardModal && (
+        <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
+            <div className="w-12 h-12 rounded-full bg-amber-100 flex items-center justify-center text-amber-600 mx-auto">
+              <IoAlertCircleOutline className="w-6 h-6" />
+            </div>
+            
+            <div className="text-center space-y-2">
+              <h3 className="text-base font-bold text-slate-900">
+                ¿Descartar los cambios?
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Tienes modificaciones sin guardar. Si sales ahora, se perderán los cambios realizados.
+              </p>
+            </div>
+
+            <div className="flex gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowDiscardModal(false)}
+                className="flex-1 py-2.5 px-3 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Continuar editando
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDiscardModal(false);
+                  setIsDirty(false);
+                  onClose();
+                }}
+                className="flex-1 py-2.5 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Descartar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 };

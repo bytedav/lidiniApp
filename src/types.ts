@@ -4,14 +4,14 @@ export type MainTab =
   | 'reportes' 
   | 'configuracion' 
   | 'promocionar' 
-  | 'invita-y-gana';
+  | 'invita-y-gana'
+  | 'chatbot';
 
 export type AppScreen = 
   | 'dashboard' 
   | 'login' 
   | 'register' 
-  | 'onboarding' 
-  | 'storefront';
+  | 'onboarding';
 
 export type InicioSubTab = 'general' | 'pedidos';
 
@@ -28,13 +28,15 @@ export type ConfiguracionSubTab =
   | 'personalizacion' 
   | 'campos-adicionales' 
   | 'metodos-pago' 
+  | 'facebook-shops' 
   | 'cupones';
 
 export type PromocionarSubTab = 
   | 'compartir' 
   | 'pagina-links' 
   | 'disenos-digitales' 
-  | 'disenos-impresos';
+  | 'disenos-impresos'
+  | 'marketing';
 
 export interface ProductVariantOption {
   id: string;
@@ -50,6 +52,8 @@ export interface ProductVariant {
   title: string;
   isRequired: boolean;
   selectionType: 'una' | 'ilimitadas' | 'definir';
+  minSelections?: number;
+  maxSelections?: number;
   options: ProductVariantOption[];
 }
 
@@ -61,10 +65,13 @@ export interface Product {
   description?: string;
   imageUrl?: string;
   images?: string[];
+  productType?: 'Disponible:' | 'Sin stock:' | 'Promocional:' | 'A consultar:' | 'Variante:' | 'Oculto:' | string;
   isAvailable: boolean;
   hasStock: boolean;
   stockQuantity?: number;
+  manageStock?: boolean;
   previousPrice?: number;
+  baseProduct?: string;
   isFeatured: boolean;
   badges: string[];
   variants: ProductVariant[];
@@ -136,7 +143,7 @@ export interface PaymentMethodsConfig {
     instructions?: string;
     adjustment?: PaymentMethodAdjustment;
   };
-  yapePlin?: {
+  yapePlin: {
     isActive: boolean;
     phone?: string;
     holderName?: string;
@@ -187,4 +194,11 @@ export interface StoreSettings {
   minOrder: MinimumOrderConfig;
   deliveryCost?: number;
   links?: CustomLink[];
+  facebookPixelId?: string;
+  facebookCatalogFeedUrl?: string;
+  facebookCatalogActive?: boolean;
+  chatbotEnabled?: boolean;
+  chatbotStatus?: 'connected' | 'disconnected' | 'connecting';
+  chatbotWelcomeMsg?: string;
+  chatbotInstructions?: string;
 }

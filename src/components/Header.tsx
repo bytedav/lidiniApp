@@ -8,14 +8,15 @@ import {
   IoGiftOutline, 
   IoHelpCircleOutline, 
   IoLogOutOutline, 
-  IoOpenOutline 
+  IoOpenOutline,
+  IoChatbubbleEllipsesOutline
 } from 'react-icons/io5';
 import { MainTab } from '../types';
 
 interface HeaderProps {
   activeTab: MainTab;
   onTabChange: (tab: MainTab) => void;
-  onOpenStorefront: () => void;
+  storeSlug?: string;
   onLogout: () => void;
   onOpenHelp: () => void;
 }
@@ -57,7 +58,7 @@ export const LidiniLogo: React.FC<{ className?: string; size?: number }> = ({ cl
 export const Header: React.FC<HeaderProps> = ({
   activeTab,
   onTabChange,
-  onOpenStorefront,
+  storeSlug,
   onLogout,
   onOpenHelp,
 }) => {
@@ -68,6 +69,7 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'configuracion', label: 'Configuración', icon: <IoSettingsOutline className="w-4 h-4" /> },
     { id: 'promocionar', label: 'Promocionar', icon: <IoShareSocialOutline className="w-4 h-4" /> },
     { id: 'invita-y-gana', label: 'Invita y gana', icon: <IoGiftOutline className="w-4 h-4" /> },
+    { id: 'chatbot', label: 'Chatbot', icon: <IoChatbubbleEllipsesOutline className="w-4 h-4" /> },
   ];
 
   return (
@@ -76,13 +78,15 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         <div className="flex items-center gap-4">
           <LidiniLogo />
-          <button
-            onClick={onOpenStorefront}
+          <a
+            href={`https://${storeSlug || 'demon1'}.lidini.app`}
+            target="_blank"
+            rel="noopener noreferrer"
             className="flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors border border-slate-200/80 cursor-pointer"
           >
             <span>Ver sitio</span>
             <IoOpenOutline className="w-3.5 h-3.5 text-slate-500" />
-          </button>
+          </a>
         </div>
 
         <div className="flex items-center gap-5 text-sm font-medium text-slate-700">
