@@ -25,39 +25,39 @@ export const LoginView: React.FC<LoginViewProps> = ({
       {showForgotModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-6 text-slate-800 space-y-4 border border-slate-100">
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-xl sm:text-2xl font-bold text-slate-900">
               Recuperar contraseña
             </h3>
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <p className="text-base text-slate-600 leading-relaxed">
               Ingresa el correo electrónico asociado a tu cuenta para enviarte un enlace de recuperación.
             </p>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-[#edf2fa] rounded-lg border border-slate-300 outline-none focus:border-[#1e5144]"
+              className="w-full px-3.5 py-2.5 text-base bg-[#edf2fa] rounded-lg border border-slate-300 outline-none focus:border-[#1e5144]"
               placeholder="tu@email.com"
             />
             {forgotEmailSent && (
-              <p className="text-xs text-emerald-700 font-semibold bg-emerald-50 p-2 rounded">
+              <p className="text-sm sm:text-base text-emerald-700 font-semibold bg-emerald-50 p-2.5 rounded">
                 ✓ Se ha enviado el correo de recuperación.
               </p>
             )}
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => {
                   setShowForgotModal(false);
                   setForgotEmailSent(false);
                 }}
-                className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-800 cursor-pointer"
+                className="px-4 py-2 text-base font-semibold text-slate-600 hover:text-slate-800 cursor-pointer"
               >
                 Cerrar
               </button>
               <button
                 type="button"
                 onClick={() => setForgotEmailSent(true)}
-                className="px-4 py-1.5 text-xs font-bold text-white bg-[#1e5144] hover:bg-[#163f35] rounded-lg transition-colors cursor-pointer"
+                className="px-5 py-2 text-base font-bold text-white bg-[#1e5144] hover:bg-[#163f35] rounded-lg transition-colors cursor-pointer"
               >
                 Enviar enlace
               </button>
@@ -67,23 +67,23 @@ export const LoginView: React.FC<LoginViewProps> = ({
       )}
 
       {/* Main Login Card matching image_333453d7.png */}
-      <div className="w-full max-w-[370px] bg-white rounded-2xl shadow-[0_4px_25px_rgba(0,0,0,0.06)] p-7 pt-16 relative">
+      <div className="w-full max-w-[390px] bg-white rounded-2xl shadow-[0_4px_25px_rgba(0,0,0,0.06)] p-7 pt-16 relative">
         {/* Top overlapping circular avatar with D */}
         <div className="w-24 h-24 rounded-full bg-[#9c155f] text-white flex items-center justify-center text-3xl font-light absolute -top-12 left-1/2 -translate-x-1/2 shadow-sm">
           D
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-5">
           {/* E-mail field */}
           <div>
-            <label className="block text-sm font-medium text-slate-800 mb-1.5">
+            <label className="block text-base font-semibold text-slate-800 mb-1.5">
               E-mail
             </label>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg bg-[#edf2fa] border border-[#3b5998]/40 focus:border-[#1e5144] focus:bg-white text-sm text-slate-900 outline-none transition-all font-normal"
+              className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-[#3b5998]/40 focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none transition-all font-normal"
               required
             />
           </div>
@@ -91,13 +91,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
           {/* Password field */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-sm font-medium text-slate-800">
+              <label className="text-base font-semibold text-slate-800">
                 Contraseña
               </label>
               <button
                 type="button"
                 onClick={() => setShowForgotModal(true)}
-                className="text-sm text-[#1e5144] hover:underline font-normal cursor-pointer"
+                className="text-sm sm:text-base text-[#1e5144] hover:underline font-medium cursor-pointer"
               >
                 Recuperar contraseña
               </button>
@@ -107,7 +107,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-lg bg-[#edf2fa] border border-transparent focus:border-[#1e5144] focus:bg-white text-sm text-slate-900 outline-none transition-all pr-11 font-normal"
+                className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-transparent focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none transition-all pr-11 font-normal"
                 required
               />
               <button
@@ -128,7 +128,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           {/* Submit button */}
           <button
             type="submit"
-            className="w-full mt-6 py-3 bg-[#1e5144] hover:bg-[#163f35] text-white font-semibold rounded-lg text-base shadow-xs transition-colors cursor-pointer"
+            className="w-full mt-6 py-3.5 bg-[#1e5144] hover:bg-[#163f35] text-white font-bold rounded-lg text-base shadow-xs transition-colors cursor-pointer"
           >
             Ingresar
           </button>

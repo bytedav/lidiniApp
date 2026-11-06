@@ -1,17 +1,87 @@
 @import "tailwindcss";
 
 @layer base {
+  html {
+    font-size: 16px;
+  }
+
   body {
     font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
     color: #1e293b;
     background-color: #f8fafc;
+    font-size: 16px;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  /* Prevent automatic iOS Safari zoom by enforcing minimum 16px on form controls */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Typography Scale:
+     H1: Mobile 28-32px, Laptop 40-48px
+     H2: Mobile 24-26px, Laptop 32-36px
+     H3: Mobile 20-22px, Laptop 24-28px
+  */
+  h1, .h1 {
+    font-size: clamp(28px, 4vw, 44px);
+    line-height: 1.2;
+    font-weight: 700;
+  }
+
+  h2, .h2 {
+    font-size: clamp(24px, 3vw, 34px);
+    line-height: 1.25;
+    font-weight: 700;
+  }
+
+  h3, .h3 {
+    font-size: clamp(20px, 2.5vw, 26px);
+    line-height: 1.3;
+    font-weight: 700;
+  }
+
+  /* Base text (Paragraphs): Mobile 16px, Laptop 16-18px */
+  p {
+    font-size: 16px;
+    line-height: 1.6;
+  }
+
+  @media (min-width: 1024px) {
+    p {
+      font-size: 17px;
+    }
+  }
+
+  /* Buttons: 16px Mobile / 16px Laptop */
+  button:not(.btn-icon) {
+    font-size: 16px;
+  }
 }
 
-@theme {
-  --font-sans: Arial, "Helvetica Neue", Helvetica, sans-serif;
+/* Typography utilities matching specification */
+.text-body {
+  font-size: 16px;
+  line-height: 1.5;
+}
+@media (min-width: 1024px) {
+  .text-body {
+    font-size: 17px;
+  }
+}
+
+.text-small {
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+@media (min-width: 1024px) {
+  .text-small {
+    font-size: 14px;
+  }
 }
 
 /* Custom scrollbars matching the clean dashboard */
