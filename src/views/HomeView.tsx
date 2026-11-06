@@ -142,7 +142,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     badgeText: string;
   } | null>(null);
 
-  const [paymentMethod, setPaymentMethod] = useState<'card' | 'yape' | 'mercadopago' | 'paypal'>('card');
+  const [paymentMethod, setPaymentMethod] = useState<'card' | 'yape' | 'paypal'>('card');
   const [cardNumber, setCardNumber] = useState('');
   const [cardHolder, setCardHolder] = useState('');
   const [cardExpiry, setCardExpiry] = useState('');
@@ -846,7 +846,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   {/* Footer Disclaimer */}
                   <div className="border-t border-slate-200 pt-3 mt-4">
                     <p className="text-[11px] text-slate-500 text-center leading-relaxed">
-                      Recuerda que puedes cancelar o modificar tu plan cuando quieras :). <span className="font-semibold text-slate-700">Mercado Pago es una funcionalidad exclusiva para Colombia y Argentina</span>
+                      Recuerda que puedes cancelar o modificar tu plan cuando quieras :).
                     </p>
                   </div>
                 </div>
@@ -998,7 +998,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   {/* Desktop Footer Disclaimer */}
                   <div className="border-t border-slate-200 px-8 py-3.5 bg-slate-50/50">
                     <p className="text-[11px] text-slate-500 text-center leading-relaxed">
-                      Recuerda que puedes cancelar o modificar tu plan cuando quieras :). <span className="font-semibold text-slate-700">Mercado Pago es una funcionalidad exclusiva para Colombia y Argentina</span>
+                      Recuerda que puedes cancelar o modificar tu plan cuando quieras :).
                     </p>
                   </div>
                 </div>
@@ -1030,7 +1030,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <label className="block text-xs font-bold text-slate-800 mb-2">
                         Selecciona tu método de pago
                       </label>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="grid grid-cols-3 gap-2">
                         <button
                           type="button"
                           onClick={() => setPaymentMethod('card')}
@@ -1055,19 +1055,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         >
                           <IoQrCodeOutline className="w-5 h-5" />
                           <span className="text-[11px] font-bold">Yape / Plin</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setPaymentMethod('mercadopago')}
-                          className={`p-2.5 rounded-lg border text-left cursor-pointer transition-all flex flex-col items-center justify-center text-center gap-1.5 ${
-                            paymentMethod === 'mercadopago'
-                              ? 'border-[#1b4d3e] bg-emerald-50/50 text-[#1b4d3e] ring-1 ring-[#1b4d3e]'
-                              : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
-                          }`}
-                        >
-                          <IoShieldCheckmarkOutline className="w-5 h-5" />
-                          <span className="text-[11px] font-bold">Mercado Pago</span>
                         </button>
 
                         <button
@@ -1197,30 +1184,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             <p className="text-[10px] text-slate-500 mt-1">
                               Ingresa los 6 u 8 dígitos que aparecen en el comprobante de tu aplicación móvil.
                             </p>
-                          </div>
-                        </div>
-                      )}
-
-                      {paymentMethod === 'mercadopago' && (
-                        <div className="space-y-3">
-                          <div className="p-3 bg-sky-50 border border-sky-200 rounded-lg text-xs text-sky-900">
-                            <p className="font-bold mb-1">Pasarela Mercado Pago</p>
-                            <p className="text-[11px] text-sky-800 leading-relaxed">
-                              Al confirmar, se procesará el pago con dinero en cuenta de Mercado Pago o tarjetas locales en cuotas.
-                            </p>
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                              Correo electrónico asociado a Mercado Pago
-                            </label>
-                            <input
-                              type="email"
-                              placeholder="tu-email@gmail.com"
-                              value={payerEmail}
-                              onChange={(e) => setPayerEmail(e.target.value)}
-                              required
-                              className="w-full px-3 py-2 text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none text-slate-900"
-                            />
                           </div>
                         </div>
                       )}
@@ -1919,7 +1882,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 Habilita métodos de pago en tu tienda
               </h4>
               <p className="text-xs text-white/90 mb-3">
-                Acepta pagos con Mercado Pago, transferencias bancarias y efectivo contra entrega.
+                Acepta pagos con transferencias bancarias, Yape/Plin y efectivo contra entrega.
               </p>
               <div className="flex items-center gap-2 text-xs font-bold underline">
                 <span>Configurar métodos</span>

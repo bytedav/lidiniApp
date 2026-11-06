@@ -94,16 +94,6 @@ export const initialCoupons: Coupon[] = [
 ];
 
 export const initialPaymentMethods: PaymentMethodsConfig = {
-  mercadoPago: {
-    isActive: true,
-    publicKey: '',
-    accessToken: '',
-    adjustment: {
-      type: 'none',
-      value: 0,
-      clientNote: '',
-    },
-  },
   cash: {
     isActive: true,
     instructions: 'Pago en efectivo al recibir el pedido.',

@@ -22,7 +22,6 @@ import {
   IoChevronDownOutline, 
   IoChevronUpOutline, 
   IoCardOutline, 
-  IoPhonePortraitOutline, 
   IoOpenOutline,
   IoLogoFacebook,
   IoLogoInstagram,
@@ -252,14 +251,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     settings.paymentMethods?.coordinate?.isActive ?? true
   );
 
-  const [mpPublicKey, setMpPublicKey] = useState(
-    settings.paymentMethods?.mercadoPago?.publicKey || ''
-  );
-  const [mpAccessToken, setMpAccessToken] = useState(
-    settings.paymentMethods?.mercadoPago?.accessToken || ''
-  );
-  const [isEditingMp, setIsEditingMp] = useState(false);
-
   const [cashOption, setCashOption] = useState<PaymentAdjustmentOption>(
     settings.paymentMethods?.cash?.fieldConfig?.option || 'Descuento'
   );
@@ -317,11 +308,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const triggerSaveNotification = () => {
     const updatedPaymentMethods: PaymentMethodsConfig = {
       ...paymentMethods,
-      mercadoPago: {
-        ...paymentMethods.mercadoPago,
-        publicKey: mpPublicKey,
-        accessToken: mpAccessToken,
-      },
       cash: {
         ...paymentMethods.cash,
         isActive: cashActive,
@@ -1944,86 +1930,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <p className="text-sm text-slate-600 mt-1">Configura las formas de pago habilitadas en tu tienda.</p>
               </div>
 
-              {/* Card 1: Mercado Pago */}
-              <div className="border border-emerald-300 rounded-lg p-5 bg-white space-y-4 shadow-2xs">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-bold text-base text-slate-900">Mercado Pago</span>
-                    <button 
-                      type="button" 
-                      title="Información sobre comisiones de Mercado Pago" 
-                      className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                    >
-                      <IoHelpCircleOutline className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingMp(!isEditingMp)}
-                    className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer font-medium"
-                  >
-                    Editar
-                  </button>
-                </div>
-
-                <p className="text-xs text-slate-700 font-medium">
-                  Asocia Mercado Pago a tu cuenta y recibe pagos mediante:
-                </p>
-
-                {/* Badges */}
-                <div className="flex flex-wrap gap-2 pt-0.5">
-                  <div className="flex items-center gap-1.5 px-2.5 py-1 bg-[#edf2f7] rounded text-[11px] text-slate-700 font-medium">
-                    <IoCardOutline className="w-3.5 h-3.5 text-slate-700" />
-                    <span>Tarjetas de Crédito / Débito</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 px-2.5 py-1 bg-[#edf2f7] rounded text-[11px] text-slate-700 font-medium">
-                    <IoPhonePortraitOutline className="w-3.5 h-3.5 text-slate-700" />
-                    <span>Dinero en cuenta</span>
-                  </div>
-                </div>
-
-                {/* Green note matching image 1 */}
-                <p className="text-[11px] text-[#10b981] font-semibold leading-relaxed pt-1">
-                  La comisión final a pagar es la establecida por el plazo de acreditación elegido en Mercado Pago. Lidini NO aplica comisiones adicionales.
-                </p>
-
-                {/* Public Key */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-slate-700">Public Key</label>
-                  <input
-                    type="text"
-                    value={mpPublicKey}
-                    onChange={(e) => setMpPublicKey(e.target.value)}
-                    placeholder="APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-md text-xs placeholder:text-slate-400 font-mono outline-none focus:border-emerald-600 text-slate-800"
-                  />
-                </div>
-
-                {/* Access Token */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-slate-700">Access Token</label>
-                  <input
-                    type="text"
-                    value={mpAccessToken}
-                    onChange={(e) => setMpAccessToken(e.target.value)}
-                    placeholder="APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-md text-xs placeholder:text-slate-400 font-mono outline-none focus:border-emerald-600 text-slate-800"
-                  />
-                </div>
-
-                {/* Button: Guardar Credenciales */}
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    onClick={triggerSaveNotification}
-                    className="px-4 py-2 bg-[#8ea89d] hover:bg-[#1b4d3e] text-white text-xs font-bold rounded-md transition-colors cursor-pointer shadow-2xs"
-                  >
-                    Guardar Credenciales
-                  </button>
-                </div>
-              </div>
-
-              {/* Card 2: Efectivo */}
+              {/* Card 1: Efectivo */}
               <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs">
                 <h3 className="font-bold text-sm text-slate-900 mb-2">Efectivo</h3>
                 <label className="flex items-center gap-2 cursor-pointer select-none">

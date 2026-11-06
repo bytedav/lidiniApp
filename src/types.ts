@@ -122,12 +122,6 @@ export interface PaymentOptionAdjustment {
 }
 
 export interface PaymentMethodsConfig {
-  mercadoPago: {
-    isActive: boolean;
-    publicKey: string;
-    accessToken: string;
-    adjustment?: PaymentMethodAdjustment;
-  };
   cash: {
     isActive: boolean;
     instructions?: string;
