@@ -320,7 +320,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <select
               value={selectedCategoryFilter}
               onChange={(e) => setSelectedCategoryFilter(e.target.value)}
-              className="px-1 py-1.5 bg-transparent border-none text-base font-semibold text-slate-800 outline-none cursor-pointer shrink-0"
+              className="px-1 py-1.5 bg-transparent border-none text-base font-semibold text-slate-800 outline-none cursor-pointer shrink-0 w-[108px] max-w-[108px] truncate"
             >
               <option value="Categorías">Categoría:</option>
               {categories.map((c) => (
