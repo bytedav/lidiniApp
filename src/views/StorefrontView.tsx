@@ -15,7 +15,13 @@ import {
   IoMoonOutline,
   IoSunnyOutline,
   IoChevronDownOutline,
-  IoChevronUpOutline
+  IoChevronUpOutline,
+  IoLogoFacebook,
+  IoLogoInstagram,
+  IoLogoTwitter,
+  IoLogoTiktok,
+  IoCallOutline,
+  IoCartOutline
 } from 'react-icons/io5';
 
 interface StorefrontViewProps {
@@ -371,16 +377,16 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       </aside>
 
       {/* Main Responsive Storefront Shell */}
-      <div className={`max-w-md mx-auto min-h-screen shadow-2xl relative border-x transition-colors ${
+      <div className={`w-full max-w-7xl mx-auto min-h-screen shadow-2xl relative transition-colors ${
         isStoreDarkMode ? 'bg-[#0f172a] border-slate-800' : 'bg-white border-slate-200'
-      }`}>
+      } sm:border-x`}>
         
         {/* Cover Header */}
-        <div className="relative h-44 overflow-hidden bg-slate-900">
+        <div className="relative h-48 sm:h-64 md:h-72 lg:h-80 overflow-hidden bg-slate-900">
           {settings.bannerUrl ? (
             <img 
               src={settings.bannerUrl} 
-              alt={settings.businessName || 'demon1'}
+              alt={settings.businessName || 'demon1'} 
               className="w-full h-full object-cover filter brightness-90"
             />
           ) : (
@@ -390,7 +396,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 background: `linear-gradient(135deg, ${themePrimary} 0%, #0b1120 100%)`,
               }}
             >
-              <span className="text-3xl font-black text-white/30 tracking-widest uppercase">
+              <span className="text-3xl sm:text-5xl font-black text-white/30 tracking-widest uppercase">
                 {settings.businessName || 'demon1'}
               </span>
             </div>
@@ -398,126 +404,213 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black/60" />
 
           {/* Floating Top App Bar */}
-          <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 z-20">
+          <div className="absolute top-3 sm:top-5 left-3 sm:left-6 right-3 sm:right-6 flex items-center justify-between gap-3 z-20">
             <button
               onClick={onBackToDashboard}
-              title="Volver"
-              className="w-10 h-10 rounded-full bg-white text-slate-800 shadow-md flex items-center justify-center shrink-0 hover:bg-slate-50 cursor-pointer"
+              title="Volver al administrador"
+              className="h-10 px-3 sm:px-4 rounded-full bg-white/95 text-slate-800 shadow-md flex items-center gap-1.5 shrink-0 hover:bg-white cursor-pointer font-bold text-xs backdrop-blur-xs transition-transform active:scale-95"
             >
-              <IoArrowBackOutline className="w-5 h-5 stroke-[2.5]" />
+              <IoArrowBackOutline className="w-4 h-4 stroke-[2.5]" />
+              <span className="hidden sm:inline">Administrador</span>
             </button>
 
             {/* Search Input */}
-            <div className="flex-1 bg-white rounded-full px-4 py-2 flex items-center justify-between shadow-md">
+            <div className="flex-1 max-w-xs sm:max-w-md md:max-w-lg bg-white/95 backdrop-blur-xs rounded-full px-4 py-2.5 flex items-center justify-between shadow-md transition-all focus-within:ring-2 focus-within:ring-emerald-500">
               <input
                 type="text"
-                placeholder={`Buscar en ${settings.businessName || 'demon1'}`}
+                placeholder={`Buscar en ${settings.businessName || 'demon1'}...`}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full text-xs font-semibold text-slate-800 outline-none bg-transparent placeholder:text-slate-500"
+                className="w-full text-xs sm:text-sm font-semibold text-slate-800 outline-none bg-transparent placeholder:text-slate-500"
               />
               <IoSearchOutline className="w-4 h-4 text-slate-700 shrink-0 ml-2" />
             </div>
 
-            {/* 3-dots info */}
-            <button
-              onClick={() => setShowStoreInfoModal(true)}
-              title="Información"
-              className="w-10 h-10 rounded-full bg-white text-slate-800 shadow-md flex items-center justify-center shrink-0 hover:bg-slate-50 cursor-pointer"
-            >
-              <IoEllipsisVertical className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {cart.length > 0 && (
+                <button
+                  onClick={() => setActiveCheckoutScreen('cart')}
+                  className="hidden md:flex items-center gap-2 h-10 px-4 rounded-full text-white font-bold text-xs shadow-md transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+                  style={{ backgroundColor: themePrimary }}
+                >
+                  <IoCartOutline className="w-4 h-4" />
+                  <span>{cart.reduce((s, i) => s + i.quantity, 0)} item{cart.length > 1 ? 's' : ''}</span>
+                  <span className="opacity-60">|</span>
+                  <span>{formatPrice(totalAmount)}</span>
+                </button>
+              )}
+
+              {/* 3-dots info */}
+              <button
+                onClick={() => setShowStoreInfoModal(true)}
+                title="Información"
+                className="w-10 h-10 rounded-full bg-white/95 text-slate-800 shadow-md flex items-center justify-center shrink-0 hover:bg-white cursor-pointer"
+              >
+                <IoEllipsisVertical className="w-5 h-5" />
+              </button>
+            </div>
           </div>
         </div>
 
         {/* Minimalist Floating Header Card */}
-        <div className="-mt-8 relative z-20 px-4">
-          <div className={`rounded-3xl p-4 shadow-xl border space-y-3 transition-colors ${
+        <div className="-mt-10 sm:-mt-14 md:-mt-16 relative z-20 px-4 sm:px-6 lg:px-8">
+          <div className={`rounded-3xl p-5 sm:p-6 lg:p-8 shadow-xl border transition-colors ${
             isStoreDarkMode ? 'bg-[#1e293b] border-slate-700/80 text-slate-100' : 'bg-white border-slate-100 text-slate-900'
           }`}>
-            
-            {/* Business Status Pill */}
-            <div 
-              className="text-white text-xs font-bold py-1 px-3.5 rounded-full text-center shadow-xs inline-flex items-center gap-1.5"
-              style={{ backgroundColor: themePrimary }}
-            >
-              <IoTimeOutline className="w-3.5 h-3.5" />
-              <span>
-                {settings.hasBusinessHours 
-                  ? 'Abierto · Horario activo' 
-                  : 'Abierto 24/7 · WhatsApp'}
-              </span>
-            </div>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+              
+              {/* Left Column: Branding, Category, Status, Description, Address */}
+              <div className="md:col-span-7 lg:col-span-8 space-y-3.5">
+                <div className="flex items-center gap-4">
+                  {settings.logoUrl ? (
+                    <img 
+                      src={settings.logoUrl} 
+                      alt={settings.businessName || 'demon1'} 
+                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl sm:rounded-3xl object-cover shadow-sm border border-slate-200 shrink-0"
+                    />
+                  ) : (
+                    <div 
+                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl sm:rounded-3xl flex items-center justify-center font-black text-white text-lg sm:text-2xl shadow-sm shrink-0"
+                      style={{ backgroundColor: themePrimary }}
+                    >
+                      {businessInitials}
+                    </div>
+                  )}
 
-            {/* Store Branding */}
-            <div className="flex items-center gap-3 pt-1">
-              {settings.logoUrl ? (
-                <img 
-                  src={settings.logoUrl} 
-                  alt={settings.businessName || 'demon1'} 
-                  className="w-12 h-12 rounded-2xl object-cover shadow-xs border border-slate-200 shrink-0"
-                />
-              ) : (
-                <div 
-                  className="w-12 h-12 rounded-2xl flex items-center justify-center font-black text-white text-sm shadow-xs shrink-0"
-                  style={{ backgroundColor: themePrimary }}
-                >
-                  {businessInitials}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <h1 className="text-xl sm:text-2xl md:text-3xl font-black tracking-tight">
+                        {settings.businessName || 'demon1'}
+                      </h1>
+                      <div 
+                        className="text-white text-[11px] font-bold py-0.5 px-3 rounded-full shadow-2xs inline-flex items-center gap-1.5"
+                        style={{ backgroundColor: themePrimary }}
+                      >
+                        <IoTimeOutline className="w-3.5 h-3.5" />
+                        <span>
+                          {settings.hasBusinessHours 
+                            ? 'Abierto · Horario activo' 
+                            : 'Abierto 24/7 · WhatsApp'}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-400 mt-1 font-medium">
+                      {settings.category || 'Tienda online'}
+                    </p>
+                  </div>
                 </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <h1 className="text-base font-black tracking-tight truncate">
-                  {settings.businessName || 'demon1'}
-                </h1>
-                <p className="text-xs text-slate-400 mt-0.5 truncate">
-                  {settings.category || 'Tienda online'}
-                </p>
+
+                {settings.description && (
+                  <p className={`text-xs sm:text-sm leading-relaxed max-w-2xl ${isStoreDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                    {settings.description}
+                  </p>
+                )}
+
+                {settings.address && (
+                  <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-400">
+                    <IoLocationOutline className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span>{settings.address}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Right Column: Highlight Message + Contact & Social Media */}
+              <div className="md:col-span-5 lg:col-span-4 space-y-3.5 flex flex-col justify-between h-full">
+                {settings.highlightMessage && (
+                  <div className={`rounded-2xl p-3.5 text-xs sm:text-sm leading-snug border ${
+                    isStoreDarkMode ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  }`}>
+                    <span className="font-bold block mb-0.5">Aviso destacado:</span>
+                    {settings.highlightMessage}
+                  </div>
+                )}
+
+                {/* Social media & WhatsApp direct */}
+                <div className="flex items-center gap-2 flex-wrap pt-1">
+                  {settings.whatsappNumber && (
+                    <a
+                      href={`https://wa.me/${settings.whatsappNumber.replace(/[^0-9]/g, '')}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs"
+                    >
+                      <IoLogoWhatsapp className="w-4 h-4" />
+                      <span>Contactar</span>
+                    </a>
+                  )}
+
+                  {settings.instagramUser && (
+                    <a
+                      href={`https://instagram.com/${settings.instagramUser.replace('@', '')}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 transition-colors"
+                      title="Instagram"
+                    >
+                      <IoLogoInstagram className="w-4 h-4 text-pink-600" />
+                    </a>
+                  )}
+
+                  {settings.facebookPage && (
+                    <a
+                      href={`https://facebook.com/${settings.facebookPage}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 transition-colors"
+                      title="Facebook"
+                    >
+                      <IoLogoFacebook className="w-4 h-4 text-blue-600" />
+                    </a>
+                  )}
+
+                  {settings.tiktokUser && (
+                    <a
+                      href={`https://tiktok.com/@${settings.tiktokUser.replace('@', '')}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 transition-colors"
+                      title="TikTok"
+                    >
+                      <IoLogoTiktok className="w-4 h-4" />
+                    </a>
+                  )}
+
+                  {settings.personalPhone && (
+                    <div className="flex items-center gap-1 text-xs text-slate-400 pl-1">
+                      <IoCallOutline className="w-3.5 h-3.5" />
+                      <span>{settings.personalPhone}</span>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
-
-            {settings.description && (
-              <p className={`text-xs leading-relaxed ${isStoreDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                {settings.description}
-              </p>
-            )}
-
-            {settings.address && (
-              <div className="flex items-center gap-2 text-xs text-slate-400">
-                <IoLocationOutline className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span className="truncate">{settings.address}</span>
-              </div>
-            )}
-
-            {settings.highlightMessage && (
-              <div className={`rounded-xl p-2.5 text-xs ${
-                isStoreDarkMode ? 'bg-emerald-950/40 border border-emerald-800 text-emerald-300' : 'bg-emerald-50 border border-emerald-200 text-emerald-900'
-              }`}>
-                {settings.highlightMessage}
-              </div>
-            )}
           </div>
         </div>
 
         {/* Categories Bar */}
         {productCategories.length > 0 && settings.groupingMode !== 'colapsada' && (
-          <div className="px-4 pt-6">
+          <div className="px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
               {allCategories.map((cat) => {
                 const isSelected = selectedCategory === cat;
+                const count = cat === 'Todos' ? products.length : products.filter(p => p.category === cat).length;
                 return (
                   <button
                     key={cat}
                     onClick={() => setSelectedCategory(cat)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                    className={`px-4 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-2 ${
                       isSelected
-                        ? 'text-white shadow-xs'
+                        ? 'text-white shadow-xs scale-105'
                         : isStoreDarkMode
                           ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                           : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                     }`}
                     style={isSelected ? { backgroundColor: themePrimary } : {}}
                   >
-                    {cat}
+                    <span>{cat}</span>
+                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-300'}`}>
+                      {count}
+                    </span>
                   </button>
                 );
               })}
@@ -526,10 +619,10 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         )}
 
         {/* Product Catalog Display */}
-        <div className="px-4 pt-6 space-y-6">
+        <div className="px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-8">
           {settings.groupingMode === 'colapsada' ? (
             /* Colapsada Mode */
-            <div className="space-y-3">
+            <div className="space-y-4">
               {productCategories.map((cat) => {
                 const prodsInCat = products.filter((p) => p.category === cat);
                 const isExpanded = expandedCategories[cat] !== false;
@@ -543,18 +636,18 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   >
                     <button
                       onClick={() => toggleCategoryCollapse(cat)}
-                      className="w-full p-3.5 flex items-center justify-between font-bold text-xs cursor-pointer"
+                      className="w-full p-4 flex items-center justify-between font-bold text-xs sm:text-sm cursor-pointer"
                     >
-                      <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: themePrimary }} />
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: themePrimary }} />
                         <span>{cat}</span>
-                        <span className="text-[10px] text-slate-400">({prodsInCat.length})</span>
+                        <span className="text-xs text-slate-400">({prodsInCat.length})</span>
                       </div>
-                      {isExpanded ? <IoChevronUpOutline className="w-3.5 h-3.5 text-slate-400" /> : <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />}
+                      {isExpanded ? <IoChevronUpOutline className="w-4 h-4 text-slate-400" /> : <IoChevronDownOutline className="w-4 h-4 text-slate-400" />}
                     </button>
 
                     {isExpanded && (
-                      <div className="p-3 pt-0">
+                      <div className="p-4 pt-0">
                         {renderProductGrid(prodsInCat)}
                       </div>
                     )}
@@ -569,27 +662,27 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         </div>
 
         {/* Clean Footer */}
-        <div className="p-6 mt-8 border-t border-slate-200/40 text-center space-y-1 text-xs text-slate-400">
-          <p className="font-bold text-slate-500">{settings.businessName || 'demon1'}</p>
-          <p className="text-[10px] opacity-70">LIDINI &copy; 2026</p>
+        <div className="p-8 mt-12 border-t border-slate-200/40 text-center space-y-1 text-xs text-slate-400">
+          <p className="font-bold text-slate-500 text-sm">{settings.businessName || 'demon1'}</p>
+          <p className="text-xs opacity-70">LIDINI &copy; 2026 · Todos los derechos reservados</p>
         </div>
       </div>
 
       {/* Floating Bottom Cart Bar */}
       {cart.length > 0 && activeCheckoutScreen === 'none' && !activeProductDrawer && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-full max-w-sm px-4 animate-fade-in">
+        <div className="fixed bottom-4 sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 sm:w-auto z-40 animate-fade-in">
           <button
             onClick={() => setActiveCheckoutScreen('cart')}
-            className="w-full py-3.5 px-5 text-white rounded-2xl shadow-xl flex items-center justify-between font-bold text-xs transition-transform active:scale-95 cursor-pointer"
+            className="w-full sm:min-w-[320px] py-3.5 sm:py-4 px-6 text-white rounded-2xl shadow-2xl flex items-center justify-between font-bold text-xs sm:text-sm transition-transform active:scale-95 hover:scale-105 cursor-pointer"
             style={{ backgroundColor: themePrimary }}
           >
-            <div className="flex items-center gap-2">
-              <span className="bg-white/20 text-white text-[11px] font-black w-5 h-5 rounded-full flex items-center justify-center">
+            <div className="flex items-center gap-2.5">
+              <span className="bg-white/20 text-white text-xs font-black w-6 h-6 rounded-full flex items-center justify-center">
                 {cart.reduce((s, i) => s + i.quantity, 0)}
               </span>
               <span>Ver mi pedido</span>
             </div>
-            <span className="text-sm font-black text-white">
+            <span className="text-sm sm:text-base font-black text-white">
               {formatPrice(totalAmount)}
             </span>
           </button>
@@ -600,12 +693,12 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           1. PRODUCT DETAIL DRAWER (minimalist image_60e7c155.png)
           ======================================================== */}
       {activeProductDrawer && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center animate-fade-in">
-          <div className={`w-full max-w-md max-h-[90vh] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col justify-between transition-colors ${
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+          <div className={`w-full max-w-md sm:max-w-lg md:max-w-xl max-h-[92vh] rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col justify-between transition-colors ${
             isStoreDarkMode ? 'bg-[#0f172a] text-slate-100' : 'bg-white text-slate-900'
           }`}>
             <div className="relative">
-              <div className="w-full h-56 bg-slate-950 flex items-center justify-center overflow-hidden">
+              <div className="w-full h-56 sm:h-72 bg-slate-950 flex items-center justify-center overflow-hidden">
                 {activeProductDrawer.imageUrl ? (
                   <img src={activeProductDrawer.imageUrl} alt={activeProductDrawer.name} className="w-full h-full object-cover" />
                 ) : (
@@ -616,7 +709,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               </div>
               <button
                 onClick={() => setActiveProductDrawer(null)}
-                className="absolute top-4 left-4 w-9 h-9 rounded-full bg-white text-slate-900 shadow-md flex items-center justify-center cursor-pointer"
+                className="absolute top-4 left-4 w-9 h-9 rounded-full bg-white text-slate-900 shadow-md flex items-center justify-center cursor-pointer hover:bg-slate-100 transition-colors"
               >
                 <IoArrowBackOutline className="w-5 h-5" />
               </button>
@@ -712,7 +805,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           ======================================================== */}
       {activeCheckoutScreen === 'cart' && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end animate-fade-in">
-          <div className={`w-full max-w-md h-full shadow-2xl flex flex-col justify-between p-6 transition-colors ${
+          <div className={`w-full max-w-md md:max-w-lg h-full shadow-2xl flex flex-col justify-between p-6 md:p-8 transition-colors ${
             isStoreDarkMode ? 'bg-[#0f172a] text-slate-100' : 'bg-white text-slate-900'
           }`}>
             <div>
@@ -845,7 +938,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           ======================================================== */}
       {activeCheckoutScreen === 'checkout' && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end animate-fade-in">
-          <div className={`w-full max-w-md h-full shadow-2xl flex flex-col justify-between p-6 transition-colors overflow-y-auto ${
+          <div className={`w-full max-w-md md:max-w-lg h-full shadow-2xl flex flex-col justify-between p-6 md:p-8 transition-colors overflow-y-auto ${
             isStoreDarkMode ? 'bg-[#0f172a] text-slate-100' : 'bg-white text-slate-900'
           }`}>
             
@@ -1090,7 +1183,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           ======================================================== */}
       {activeCheckoutScreen === 'confirmation' && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end animate-fade-in">
-          <div className={`w-full max-w-md h-full shadow-2xl flex flex-col justify-between p-6 transition-colors ${
+          <div className={`w-full max-w-md md:max-w-lg h-full shadow-2xl flex flex-col justify-between p-6 md:p-8 transition-colors ${
             isStoreDarkMode ? 'bg-[#0f172a] text-slate-100' : 'bg-white text-slate-900'
           }`}>
             
@@ -1267,39 +1360,39 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
     if (settings.layoutBlock === 'horizontal') {
       return (
-        <div className="space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {prodList.map((prod) => (
             <div
               key={prod.id}
               onClick={() => handleOpenProductDrawer(prod)}
-              className={`border rounded-2xl p-3 flex gap-3 shadow-2xs hover:shadow-md transition-shadow cursor-pointer relative ${
-                isStoreDarkMode ? 'bg-[#1e293b]/70 border-slate-700/80' : 'bg-white border-slate-200'
+              className={`border rounded-2xl p-4 flex gap-4 shadow-xs hover:shadow-lg transition-all cursor-pointer relative hover:-translate-y-0.5 ${
+                isStoreDarkMode ? 'bg-[#1e293b]/70 border-slate-700/80 hover:border-slate-600' : 'bg-white border-slate-200 hover:border-emerald-300'
               }`}
             >
-              <div className={`w-20 h-20 rounded-xl flex items-center justify-center shrink-0 overflow-hidden ${
+              <div className={`w-24 h-24 sm:w-28 sm:h-28 rounded-xl flex items-center justify-center shrink-0 overflow-hidden ${
                 isStoreDarkMode ? 'bg-slate-900' : 'bg-slate-100'
               }`}>
                 {prod.imageUrl ? (
-                  <img src={prod.imageUrl} alt={prod.name} className="w-full h-full object-cover" />
+                  <img src={prod.imageUrl} alt={prod.name} className="w-full h-full object-cover transition-transform duration-300 hover:scale-105" />
                 ) : (
-                  <span className="text-xl font-black opacity-30">
+                  <span className="text-2xl font-black opacity-30">
                     {prod.name.substring(0, 2).toUpperCase()}
                   </span>
                 )}
               </div>
 
-              <div className="flex-1 flex flex-col justify-between">
+              <div className="flex-1 flex flex-col justify-between min-w-0">
                 <div>
-                  <h3 className="text-xs font-bold leading-snug">{prod.name}</h3>
+                  <h3 className="text-sm font-bold leading-snug line-clamp-1">{prod.name}</h3>
                   {prod.description && (
-                    <p className="text-[11px] opacity-70 line-clamp-2 mt-0.5">
+                    <p className="text-xs text-slate-400 line-clamp-2 mt-1">
                       {prod.description}
                     </p>
                   )}
                 </div>
 
                 <div className="flex items-center justify-between pt-2">
-                  <span className="text-sm font-black text-emerald-500">
+                  <span className="text-base font-black text-emerald-500">
                     {formatPrice(prod.price)}
                   </span>
                   <button
@@ -1307,7 +1400,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                       e.stopPropagation();
                       handleOpenProductDrawer(prod);
                     }}
-                    className="w-7 h-7 rounded-full text-white flex items-center justify-center cursor-pointer shadow-xs"
+                    className="w-8 h-8 rounded-full text-white flex items-center justify-center cursor-pointer shadow-xs hover:scale-105 transition-transform"
                     style={{ backgroundColor: themePrimary }}
                   >
                     <IoAddOutline className="w-4 h-4 stroke-[3]" />
@@ -1320,19 +1413,19 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       );
     }
 
-    // Default Vertical (2-column clean grid)
+    // Default Vertical (Responsive 2 to 4 columns for laptop)
     return (
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 gap-3.5 sm:gap-5 md:gap-6">
         {prodList.map((prod) => (
           <div
             key={prod.id}
             onClick={() => handleOpenProductDrawer(prod)}
-            className={`border rounded-3xl p-3 shadow-2xs hover:shadow-md transition-shadow flex flex-col justify-between cursor-pointer relative ${
-              isStoreDarkMode ? 'bg-[#1e293b]/70 border-slate-700/80' : 'bg-white border-slate-200'
+            className={`border rounded-3xl p-3 sm:p-4 shadow-xs hover:shadow-lg transition-all flex flex-col justify-between cursor-pointer relative hover:-translate-y-1 ${
+              isStoreDarkMode ? 'bg-[#1e293b]/70 border-slate-700/80 hover:border-slate-600' : 'bg-white border-slate-200 hover:border-emerald-300'
             }`}
           >
             {prod.badges && prod.badges.length > 0 && (
-              <div className="flex flex-wrap gap-1 mb-2">
+              <div className="flex flex-wrap gap-1 mb-2.5">
                 {prod.badges.slice(0, 1).map((b) => (
                   <span
                     key={b}
@@ -1344,11 +1437,11 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               </div>
             )}
 
-            <div className={`w-full h-28 rounded-2xl flex items-center justify-center text-3xl mb-2 relative overflow-hidden ${
+            <div className={`w-full aspect-square sm:aspect-4/3 rounded-2xl flex items-center justify-center text-3xl mb-3 relative overflow-hidden group ${
               isStoreDarkMode ? 'bg-slate-900' : 'bg-[#f8fafc]'
             }`}>
               {prod.imageUrl ? (
-                <img src={prod.imageUrl} alt={prod.name} className="w-full h-full object-cover" />
+                <img src={prod.imageUrl} alt={prod.name} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
               ) : (
                 <span className="text-3xl font-black opacity-30">
                   {prod.name.substring(0, 2).toUpperCase()}
@@ -1360,21 +1453,31 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   e.stopPropagation();
                   handleOpenProductDrawer(prod);
                 }}
-                className="absolute bottom-1 right-1 w-7 h-7 rounded-full text-white shadow-xs flex items-center justify-center cursor-pointer"
+                className="absolute bottom-2 right-2 w-8 h-8 rounded-full text-white shadow-md flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
                 style={{ backgroundColor: themePrimary }}
               >
                 <IoAddOutline className="w-4 h-4 stroke-[3]" />
               </button>
             </div>
 
-            <div className="space-y-1">
-              <h3 className="text-xs font-bold line-clamp-2 leading-snug">
-                {prod.name}
-              </h3>
+            <div className="space-y-1.5 flex-1 flex flex-col justify-between">
+              <div>
+                <h3 className="text-xs sm:text-sm font-bold line-clamp-2 leading-snug">
+                  {prod.name}
+                </h3>
+                {prod.description && (
+                  <p className="text-[11px] text-slate-400 line-clamp-2 mt-1 hidden sm:block">
+                    {prod.description}
+                  </p>
+                )}
+              </div>
 
-              <div className="pt-1 flex items-center justify-between">
-                <span className="text-sm font-black text-emerald-500">
+              <div className="pt-2 flex items-center justify-between border-t border-slate-200/40">
+                <span className="text-sm sm:text-base font-black text-emerald-500">
                   {formatPrice(prod.price)}
+                </span>
+                <span className="text-[10px] font-bold text-slate-400 group-hover:text-emerald-500 transition-colors">
+                  Ver detalle →
                 </span>
               </div>
             </div>
