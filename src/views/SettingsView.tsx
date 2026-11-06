@@ -393,15 +393,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             })}
           </div>
         </div>
-
-        {/* Scrollbar track matching image 1 */}
-        <div className="flex items-center gap-1.5 w-full text-slate-400 py-0.5 select-none">
-          <span className="text-[10px] leading-none text-slate-500">◀</span>
-          <div className="flex-1 h-1 bg-slate-200 rounded-full relative overflow-hidden">
-            <div className="absolute left-[38%] w-1/4 h-full bg-slate-400 rounded-full" />
-          </div>
-          <span className="text-[10px] leading-none text-slate-500">▶</span>
-        </div>
       </div>
 
       {/* Save Toast notification matching image 5 */}

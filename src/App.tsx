@@ -19,7 +19,6 @@ import { PromoteView } from './views/PromoteView';
 import { InviteView } from './views/InviteView';
 import { LoginView } from './views/LoginView';
 import { OnboardingView } from './views/OnboardingView';
-import { ChatbotView } from './views/ChatbotView';
 
 export default function App() {
   const [screen, setScreen] = useState<AppScreen>('dashboard');
@@ -90,13 +89,6 @@ export default function App() {
             )}
             {activeTab === 'promocionar' && <PromoteView settings={settings} />}
             {activeTab === 'invita-y-gana' && <InviteView settings={settings} />}
-            {activeTab === 'chatbot' && (
-              <ChatbotView
-                settings={settings}
-                products={products}
-                onUpdateSettings={handleUpdateSettings}
-              />
-            )}
           </>
         )}
 

@@ -243,13 +243,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
     {
       badge: 'NUEVO',
       badgeColor: 'bg-emerald-100 text-emerald-800',
-      date: '05 nov 2026',
-      title: 'Chatbot de WhatsApp con IA, gratis por 15 días para todas las tiendas',
-      desc: 'Todas las tiendas tienen 15 días gratis del chatbot de WhatsApp con IA: responde consultas y toma pedidos las 24 horas. Activalo desde la pestaña Chatbot.',
-    },
-    {
-      badge: 'NUEVO',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
       date: '04 nov 2026',
       title: 'Ordená las variantes de tus productos',
       desc: 'Ahora podés elegir en qué orden se muestran las variantes de cada producto en tu tienda. Abrí el producto, arrastrá cada variante desde el ícono ⠿ hasta el lugar que quieras y guardá los cambios. Tus clientes las van a ver en ese mismo orden, tanto en la tienda como al pedir por WhatsApp.',
@@ -274,13 +267,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
       date: '21 oct 2026',
       title: 'Ahora podés mostrar tus precios sin decimales',
       desc: 'Activá "Ocultar decimales" en Personalización → Diseño y tus clientes van a ver los precios sin centavos. Solo disponible si ningún producto tiene precios con decimales.',
-    },
-    {
-      badge: 'NUEVO',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
-      date: '20 oct 2026',
-      title: 'Chatbot con IA para WhatsApp',
-      desc: 'Ahora podés conectar el WhatsApp de tu tienda a un asistente con inteligencia artificial que responde a tus clientes al instante, a cualquier hora, y toma pedidos que llegan directo a tu panel. Seguís todas las conversaciones desde la pestaña Chatbot y tomás el control cuando quieras.',
     },
     {
       badge: 'NUEVO',

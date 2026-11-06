@@ -4,8 +4,7 @@ export type MainTab =
   | 'reportes' 
   | 'configuracion' 
   | 'promocionar' 
-  | 'invita-y-gana'
-  | 'chatbot';
+  | 'invita-y-gana';
 
 export type AppScreen = 
   | 'dashboard' 
@@ -32,10 +31,7 @@ export type ConfiguracionSubTab =
 
 export type PromocionarSubTab = 
   | 'compartir' 
-  | 'pagina-links' 
-  | 'disenos-digitales' 
-  | 'disenos-impresos'
-  | 'marketing';
+  | 'disenos-impresos';
 
 export interface ProductVariantOption {
   id: string;
@@ -209,8 +205,4 @@ export interface StoreSettings {
   facebookPixelId?: string;
   facebookCatalogFeedUrl?: string;
   facebookCatalogActive?: boolean;
-  chatbotEnabled?: boolean;
-  chatbotStatus?: 'connected' | 'disconnected' | 'connecting';
-  chatbotWelcomeMsg?: string;
-  chatbotInstructions?: string;
 }
