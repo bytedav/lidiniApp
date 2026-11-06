@@ -22,6 +22,71 @@ import {
   IoHelpCircleOutline
 } from 'react-icons/io5';
 
+// Custom icons matching pixel-perfect toolbar specification (image_dee2ad36.png)
+export const SquarePenIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+  </svg>
+);
+
+export const TrayUploadIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="17 8 12 3 7 8" />
+    <line x1="12" y1="3" x2="12" y2="15" />
+  </svg>
+);
+
+export const SortDescendingIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <line x1="4" y1="6" x2="13" y2="6" />
+    <line x1="4" y1="12" x2="10" y2="12" />
+    <line x1="4" y1="18" x2="7" y2="18" />
+    <path d="M18 6v12" />
+    <path d="M15 15l3 3 3-3" />
+  </svg>
+);
+
+export const BoldPlusIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="3.2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <line x1="12" y1="5" x2="12" y2="19" />
+    <line x1="5" y1="12" x2="19" y2="12" />
+  </svg>
+);
+
 interface ProductsViewProps {
   products: Product[];
   onAddProduct: (product: Product) => void;
@@ -275,34 +340,32 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
           </div>
 
-          {/* Action Buttons on mobile matching image_4a8fc3ea.png */}
+          {/* Action Buttons on mobile matching image_dee2ad36.png */}
           <div className="flex items-start gap-1 shrink-0 relative">
-            {/* Carga de dimensiones */}
+            {/* Column 1: Carga de dimensiones (Grey square button) */}
             <button
               type="button"
               onClick={() => setShowDimensionsModal(true)}
-              className="w-8 h-8 rounded border border-slate-300 bg-[#f1f5f9] text-slate-700 flex items-center justify-center cursor-pointer hover:bg-slate-200"
+              className="w-8 h-8 rounded-lg bg-[#edf2f6] border border-slate-200/80 hover:bg-[#e2e8f0] text-slate-800 flex items-center justify-center cursor-pointer transition-colors shadow-2xs"
               title="Carga de dimensiones"
             >
-              <IoPencilOutline className="w-4 h-4 text-slate-700" />
+              <SquarePenIcon className="w-4 h-4 text-slate-800" />
             </button>
 
-            {/* Editar dropdown button (with teal border when active matching image_4a8fc3ea.png) */}
-            <div className="relative">
+            {/* Column 2: Editar (top) and Ordenar (bottom) */}
+            <div className="flex flex-col gap-1 relative">
               <button
                 type="button"
                 onClick={() => setIsEditMenuOpen(!isEditMenuOpen)}
-                className={`w-8 h-8 rounded flex items-center justify-center cursor-pointer transition-colors ${
-                  isEditMenuOpen
-                    ? 'border-2 border-[#2a9d8f] bg-white text-[#2a9d8f] shadow-xs'
-                    : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                className={`w-8 h-8 rounded-lg border-[1.5px] border-[#2e5b4f] bg-white text-[#1b4d3e] hover:bg-emerald-50/50 flex items-center justify-center cursor-pointer transition-colors ${
+                  isEditMenuOpen ? 'ring-2 ring-[#2e5b4f]/30' : ''
                 }`}
                 title="Editar"
               >
-                <IoPencilOutline className="w-4 h-4" />
+                <SquarePenIcon className="w-4 h-4 text-[#1b4d3e]" />
               </button>
 
-              {/* Mobile Dropdown menu matching image_4a8fc3ea.png */}
+              {/* Mobile Dropdown menu */}
               {isEditMenuOpen && (
                 <div className="absolute right-0 top-full mt-1.5 w-36 bg-white border border-slate-200 rounded-lg shadow-xl z-50 py-1 text-xs animate-scale-in">
                   <button
@@ -324,25 +387,36 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </button>
                 </div>
               )}
+
+              {/* Sort button: Ordenar alfabéticamente */}
+              <button
+                type="button"
+                onClick={handleSortAlphabetically}
+                className="w-8 h-8 rounded-lg border-[1.5px] border-[#2e5b4f] bg-white text-[#1b4d3e] hover:bg-emerald-50/50 flex items-center justify-center cursor-pointer transition-colors"
+                title="Ordenar alfabéticamente"
+              >
+                <SortDescendingIcon className="w-4 h-4 text-[#1b4d3e]" />
+              </button>
             </div>
 
-            {/* Upload / Carga inicial and Add (+) button */}
+            {/* Column 3: Carga inicial (top) and Agregar (+) (bottom) */}
             <div className="flex flex-col gap-1">
               <button
                 type="button"
                 onClick={() => setShowImportCatalogModal(true)}
-                className="w-8 h-8 rounded border border-slate-300 bg-white text-slate-700 flex items-center justify-center cursor-pointer hover:bg-slate-50"
+                className="w-8 h-8 rounded-lg border-[1.5px] border-[#2e5b4f] bg-white text-[#1b4d3e] hover:bg-emerald-50/50 flex items-center justify-center cursor-pointer transition-colors"
                 title="Carga inicial"
               >
-                <IoCloudUploadOutline className="w-4 h-4 text-slate-700" />
+                <TrayUploadIcon className="w-4 h-4 text-[#1b4d3e]" />
               </button>
+
               <button
                 type="button"
                 onClick={() => setIsDrawerOpen(true)}
-                className="w-8 h-8 rounded bg-[#1b4d3e] text-white flex items-center justify-center cursor-pointer hover:bg-[#164034]"
+                className="w-8 h-8 rounded-lg bg-[#1b4d3e] hover:bg-[#153e32] text-white flex items-center justify-center cursor-pointer shadow-xs transition-colors"
                 title="Agregar producto"
               >
-                <IoAddOutline className="w-5 h-5 text-white" />
+                <BoldPlusIcon className="w-4 h-4 text-white" />
               </button>
             </div>
           </div>
@@ -380,9 +454,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             type="button"
             onClick={() => setShowDimensionsModal(true)}
             title="Carga de dimensiones"
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#edf2f6] hover:bg-slate-200 border border-slate-200/80 text-slate-800 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
           >
-            <IoPencilOutline className="w-3.5 h-3.5" />
+            <SquarePenIcon className="w-3.5 h-3.5 text-slate-800" />
             <span>Carga de dimensiones</span>
           </button>
 
@@ -391,9 +465,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             type="button"
             onClick={() => setShowImportCatalogModal(true)}
             title="Carga inicial"
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-emerald-50/40 border border-[#2e5b4f] text-[#1b4d3e] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
           >
-            <IoCloudUploadOutline className="w-3.5 h-3.5" />
+            <TrayUploadIcon className="w-3.5 h-3.5 text-[#1b4d3e]" />
             <span>Carga inicial</span>
           </button>
 
@@ -402,9 +476,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <button
               type="button"
               onClick={() => setIsEditMenuOpen(!isEditMenuOpen)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-emerald-50/40 border border-[#2e5b4f] text-[#1b4d3e] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
             >
-              <IoPencilOutline className="w-3.5 h-3.5 text-emerald-700" />
+              <SquarePenIcon className="w-3.5 h-3.5 text-[#1b4d3e]" />
               <span>Editar</span>
               <IoChevronDownOutline className="w-3 h-3 text-slate-400 ml-0.5" />
             </button>
@@ -439,7 +513,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             title="Editar por planilla"
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
           >
-            <IoDocumentTextOutline className="w-3.5 h-3.5 text-emerald-700" />
+            <IoDocumentTextOutline className="w-3.5 h-3.5 text-[#1b4d3e]" />
             <span>Editar por planilla</span>
           </button>
 
@@ -448,9 +522,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             type="button"
             onClick={handleSortAlphabetically}
             title="Ordenar alfabéticamente"
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-emerald-50/40 border border-[#2e5b4f] text-[#1b4d3e] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
           >
-            <IoSwapVerticalOutline className="w-3.5 h-3.5 text-emerald-700" />
+            <SortDescendingIcon className="w-3.5 h-3.5 text-[#1b4d3e]" />
             <span>Ordenar alfabéticamente</span>
           </button>
 
@@ -458,9 +532,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           <button
             type="button"
             onClick={() => setIsDrawerOpen(true)}
-            className="flex items-center gap-1.5 px-4 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-lg transition-colors shadow-xs cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-1.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white text-xs font-bold rounded-lg transition-colors shadow-xs cursor-pointer"
           >
-            <IoAddOutline className="w-4 h-4" />
+            <BoldPlusIcon className="w-3.5 h-3.5 text-white" />
             <span>Agregar</span>
           </button>
         </div>
@@ -530,7 +604,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         className="text-slate-400 hover:text-slate-700 ml-1 cursor-pointer p-1"
                         title="Cambiar nombre de categoría"
                       >
-                        <IoPencilOutline className="w-3.5 h-3.5" />
+                        <SquarePenIcon className="w-3.5 h-3.5" />
                       </button>
 
                       {/* Link icon */}
