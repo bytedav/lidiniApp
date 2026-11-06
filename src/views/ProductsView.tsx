@@ -478,15 +478,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                             </div>
                             <div>
                               <div className="text-xs font-bold text-slate-900 hover:text-emerald-800 transition-colors">{prod.name}</div>
-                              {prod.badges.length > 0 && (
-                                <div className="flex gap-1 mt-0.5">
-                                  {prod.badges.map((b) => (
-                                    <span key={b} className="text-[10px] text-emerald-800 font-medium">
-                                      {b}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
                             </div>
                           </div>
 
