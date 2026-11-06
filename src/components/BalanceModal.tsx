@@ -190,7 +190,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               <div className="space-y-2.5 pt-2">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                    Historial de Pagos y Recargas
+                    Historial
                   </h4>
                   <span className="text-[11px] text-slate-400">
                     {transactions.length} movimientos
