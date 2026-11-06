@@ -42,8 +42,8 @@ export const initialOrderFields: OrderField[] = [
   { 
     id: 'f1', 
     name: 'Nombre completo', 
-    isActive: false, 
-    isRequired: false, 
+    isActive: true, 
+    isRequired: true, 
     type: 'text', 
     description: '',
   },
@@ -57,7 +57,7 @@ export const initialOrderFields: OrderField[] = [
   { 
     id: 'f3', 
     name: 'Método de entrega', 
-    isActive: false, 
+    isActive: true, 
     isRequired: false, 
     description: '',
   },

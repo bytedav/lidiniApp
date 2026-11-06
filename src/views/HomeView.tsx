@@ -68,6 +68,11 @@ interface Order {
   items: OrderItem[];
   customerName?: string;
   customerPhone?: string;
+  paymentMethod?: string;
+  deliveryMethod?: string;
+  shippingAddress?: string;
+  notes?: string;
+  additionalFieldValues?: Record<string, string>;
 }
 
 interface HomeViewProps {
@@ -369,8 +374,32 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setPaymentSuccess(false);
   };
 
-  // Orders State matching screenshots image_d7e9919f.png and image_60ea9dd1.png
+  // Orders State matching screenshots image_d7e9919f.png and Captura_de_pantalla_2026-11-06_082349_c26ea971.png
   const [orders, setOrders] = useState<Order[]>([
+    {
+      id: 'DEM-3Z8ZF',
+      dateStr: '06 Nov - 08:23hs',
+      amount: 444.0,
+      currency: 'PEN',
+      status: 'Confirmado',
+      customerName: 'hols',
+      customerPhone: '+51 987 654 321',
+      paymentMethod: 'Efectivo',
+      deliveryMethod: 'Retiro en el comercio',
+      items: [
+        {
+          id: 'item-1',
+          name: 'demon dsjasjjdj djajdjdjjajjd kdak',
+          price: 444.0,
+          quantity: 1,
+        },
+      ],
+      additionalFieldValues: {
+        'Nombre completo': 'hols',
+        'Forma de pago': 'Efectivo',
+        'Método de entrega': 'Retiro en el comercio',
+      },
+    },
     {
       id: 'DEM-SE9AN',
       dateStr: '06 Nov - 03:55hs',
@@ -379,14 +408,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
       status: 'Entregado',
       customerName: 'Cliente Demo',
       customerPhone: '+51 987 654 321',
+      paymentMethod: 'Efectivo',
+      deliveryMethod: 'Retiro en el comercio',
       items: [
         {
-          id: 'item-1',
+          id: 'item-2',
           name: 'demon',
           price: 444.0,
           quantity: 1,
         },
       ],
+      additionalFieldValues: {
+        'Nombre completo': 'Cliente Demo',
+        'Forma de pago': 'Efectivo',
+        'Método de entrega': 'Retiro en el comercio',
+      },
     },
   ]);
 
@@ -398,6 +434,33 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [showModalStatusDropdown, setShowModalStatusDropdown] = useState(false);
   const [showModalTooltip, setShowModalTooltip] = useState(false);
   const [showComandaDropdown, setShowComandaDropdown] = useState(false);
+
+  // Active fields from store settings
+  const activeOrderFields = (settings.orderFields || []).filter((f) => f.isActive);
+
+  const getOrderFieldValue = (field: any, order: Order): string | null => {
+    if (order.additionalFieldValues) {
+      if (order.additionalFieldValues[field.name]) return order.additionalFieldValues[field.name];
+      if (order.additionalFieldValues[field.id]) return order.additionalFieldValues[field.id];
+    }
+    const norm = (field.name || '').toLowerCase().trim();
+    if (norm.includes('nombre')) {
+      return order.customerName || order.additionalFieldValues?.['Nombre completo'] || 'hols';
+    }
+    if (norm.includes('pago')) {
+      return order.paymentMethod || order.additionalFieldValues?.['Forma de pago'] || 'Efectivo';
+    }
+    if (norm.includes('entrega')) {
+      return order.deliveryMethod || order.additionalFieldValues?.['Método de entrega'] || 'Retiro en el comercio';
+    }
+    if (norm.includes('direcci')) {
+      return order.shippingAddress || order.additionalFieldValues?.['Dirección de envío'] || 'Av. Larco 450, Miraflores';
+    }
+    if (norm.includes('aclaraci')) {
+      return order.notes || order.additionalFieldValues?.['Aclaraciones del pedido'] || 'Sin aclaraciones';
+    }
+    return order.additionalFieldValues?.[field.id] || order.additionalFieldValues?.[field.name] || 'Completado';
+  };
 
   const storeUrl = `https://lidini.com/${settings.username || 'demon1'}`;
 
@@ -1784,9 +1847,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
 
             {/* Total */}
-            <div className="py-3 border-t border-slate-100 text-xs font-semibold text-slate-900 mb-4">
+            <div className="py-2.5 border-t border-slate-100 text-xs sm:text-sm font-bold text-slate-900">
               Total: S/ {selectedOrder.amount.toFixed(2)} {selectedOrder.currency}
             </div>
+
+            {/* Additional Fields filled by Customer (Matching Captura_de_pantalla_2026-11-06_082349_c26ea971.png) */}
+            {activeOrderFields.length > 0 && (
+              <div className="py-2 text-xs sm:text-sm text-slate-800 space-y-1 mb-2">
+                {activeOrderFields.map((field) => {
+                  const val = getOrderFieldValue(field, selectedOrder);
+                  if (!val) return null;
+                  return (
+                    <div key={field.id} className="leading-snug">
+                      <span className="text-slate-800 font-normal">{field.name}: </span>
+                      <span className="text-slate-900 font-normal">{val}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Download Buttons matching screenshots */}
             <div className="space-y-2.5">
