@@ -112,10 +112,14 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-xl w-full p-5 sm:p-6 shadow-2xl border border-slate-100 relative space-y-5 my-auto max-h-[92vh] flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex justify-end">
+      {/* Click outside backdrop */}
+      <div className="absolute inset-0" onClick={onClose} />
+
+      {/* Right-side attached panel */}
+      <div className="bg-white w-full sm:w-[480px] md:w-[500px] h-full shadow-2xl border-l border-slate-200 relative flex flex-col z-10">
+        {/* Header (sticky at top) */}
+        <div className="p-5 pb-4 border-b border-slate-100 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-100">
               <IoWalletOutline className="w-5 h-5" />
@@ -131,71 +135,54 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
             onClick={onClose}
             className="text-slate-400 hover:text-slate-600 cursor-pointer p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
           >
-            <IoCloseOutline className="w-5 h-5" />
+            <IoCloseOutline className="w-6 h-6" />
           </button>
+        </div>
+
+        {/* Tab switch */}
+        <div className="px-5 pt-3.5 pb-2 shrink-0">
+          <div className="flex rounded-xl bg-slate-100 p-1 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setActiveTab('resumen')}
+              className={`flex-1 py-2 rounded-lg transition-all cursor-pointer ${
+                activeTab === 'resumen'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Mi Saldo
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('recargar')}
+              className={`flex-1 py-2 rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                activeTab === 'recargar'
+                  ? 'bg-[#1b4d3e] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>+ Recargar</span>
+            </button>
+          </div>
         </div>
 
         {/* Success Alert */}
         {successMessage && (
-          <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-semibold flex items-center gap-2 animate-fade-in shrink-0">
+          <div className="mx-5 my-2 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-semibold flex items-center gap-2 animate-fade-in shrink-0">
             <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{successMessage}</span>
           </div>
         )}
 
-        {/* Tab switch */}
-        <div className="flex rounded-xl bg-slate-100 p-1 text-xs font-bold shrink-0">
-          <button
-            type="button"
-            onClick={() => setActiveTab('resumen')}
-            className={`flex-1 py-2 rounded-lg transition-all cursor-pointer ${
-              activeTab === 'resumen'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Mi Saldo y Movimientos
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('recargar')}
-            className={`flex-1 py-2 rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-              activeTab === 'recargar'
-                ? 'bg-[#1b4d3e] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <span>+ Recargar Saldo</span>
-          </button>
-        </div>
-
         {/* Body content scrollable */}
-        <div className="flex-1 overflow-y-auto space-y-4 pr-1">
+        <div className="flex-1 overflow-y-auto px-5 py-3 space-y-4">
           {activeTab === 'resumen' ? (
             <>
               {/* Balance Card */}
               <div className="p-4 sm:p-5 rounded-xl bg-gradient-to-br from-[#1b4d3e] to-[#0f2e25] text-white space-y-3 shadow-md">
-                <div className="flex items-center justify-between text-emerald-200 text-xs font-semibold">
-                  <span>SALDO DISPONIBLE</span>
-                  <span className="flex items-center gap-1 bg-white/10 px-2 py-0.5 rounded text-[11px] text-white">
-                    <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-300" />
-                    Sin comisiones
-                  </span>
-                </div>
                 <div className="text-3xl sm:text-4xl font-extrabold tracking-tight">
                   S/ {balance.toFixed(2)}
-                </div>
-                <div className="flex items-center justify-between pt-1 text-xs">
-                  <p className="text-white/80 text-[11px] leading-relaxed max-w-[280px]">
-                    Usa este saldo para activar o renovar cualquiera de tus planes directamente.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('recargar')}
-                    className="px-3.5 py-1.5 bg-white text-[#1b4d3e] hover:bg-emerald-50 rounded-lg font-bold text-xs shadow-xs transition-colors cursor-pointer shrink-0"
-                  >
-                    + Recargar
-                  </button>
                 </div>
               </div>
 
@@ -261,20 +248,6 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                             >
                               {isPositive ? `+ S/ ${tx.amount.toFixed(2)}` : `- S/ ${Math.abs(tx.amount).toFixed(2)}`}
                             </div>
-                            <div className="flex items-center justify-end gap-1.5">
-                              <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                                Verificado
-                              </span>
-                              {tx.receiptName && (
-                                <span 
-                                  title={tx.receiptName} 
-                                  className="text-[10px] text-slate-500 hover:text-slate-800 underline cursor-pointer"
-                                  onClick={() => setSelectedReceiptPreview(tx.receiptUrl || 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80')}
-                                >
-                                  Voucher
-                                </span>
-                              )}
-                            </div>
                           </div>
                         </div>
                       );
@@ -327,7 +300,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               {/* Amount selector */}
               <div>
                 <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                  2. Monto a recargar en Soles (PEN)
+                  2. Monto a recargar
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-2 text-xs font-bold text-slate-500">S/</span>
@@ -335,7 +308,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                     type="number"
                     step="0.01"
                     min="1"
-                    placeholder="Ingresa el monto a recargar (Ej: 50.00)"
+                    placeholder="Ingresa el monto a recargar (Ej: 20.00)"
                     value={customAmount}
                     onChange={(e) => setCustomAmount(e.target.value)}
                     className="w-full pl-8 pr-3 py-2 text-xs bg-white rounded-lg border border-slate-200 focus:border-[#1b4d3e] outline-none font-semibold text-slate-900"
@@ -350,15 +323,12 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                     {/* QR Mock */}
                     <div className="w-16 h-16 bg-white border border-purple-200 rounded-lg p-1 flex flex-col items-center justify-center shrink-0 shadow-2xs">
                       <IoQrCodeOutline className="w-10 h-10 text-purple-800" />
-                      <span className="text-[8px] font-black text-purple-900 tracking-tighter uppercase">
-                        QR OFICIAL
-                      </span>
                     </div>
 
                     <div className="space-y-1 flex-1">
-                      <div className="text-[11px] font-bold text-purple-900">
-                        Yape / Plin al número:
-                      </div>
+                        <div className="text-[11px] text-purple-800">
+                          Titular: <strong className="text-purple-950">Lidini Pagos S.A.C.</strong>
+                        </div>
                       <div className="flex items-center gap-2">
                         <span className="font-extrabold text-sm sm:text-base text-purple-950 font-mono">
                           +51 987 654 321
@@ -375,9 +345,6 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                             <IoCopyOutline className="w-3.5 h-3.5" />
                           )}
                         </button>
-                      </div>
-                      <div className="text-[11px] text-purple-800">
-                        Titular: <strong className="text-purple-950">Lidini Pagos S.A.C.</strong>
                       </div>
                     </div>
                   </div>
@@ -435,7 +402,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               {/* Operation code */}
               <div>
                 <label className="block text-xs font-bold text-slate-800 mb-1">
-                  3. Código o N° de Operación del comprobante
+                  3. Código o N° de Operación
                 </label>
                 <input
                   type="text"
@@ -449,7 +416,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               {/* File upload section for receipt (voucher) */}
               <div>
                 <label className="block text-xs font-bold text-slate-800 mb-1">
-                  4. Subir comprobante de pago (Voucher o captura)
+                  4. Subir comprobante
                 </label>
 
                 {!receiptPreview ? (
@@ -514,34 +481,6 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
             </form>
           )}
         </div>
-
-        {/* Receipt detail lightbox modal */}
-        {selectedReceiptPreview && (
-          <div className="fixed inset-0 z-60 bg-black/80 flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-sm w-full p-4 relative space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800">Vista del Comprobante</span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedReceiptPreview(null)}
-                  className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
-              <div className="max-h-[60vh] overflow-hidden rounded-lg bg-slate-100 flex items-center justify-center">
-                <img
-                  src={selectedReceiptPreview}
-                  alt="Voucher"
-                  className="w-full h-auto object-contain rounded"
-                />
-              </div>
-              <p className="text-[11px] text-slate-500 text-center">
-                Comprobante verificado por el administrador.
-              </p>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );
