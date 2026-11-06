@@ -642,7 +642,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               )}
                             </div>
                             <div>
-                              <div className="text-base font-bold text-slate-900 hover:text-emerald-800 transition-colors">{prod.name}</div>
+                              <div className="text-base text-slate-800 hover:text-emerald-800 transition-colors">{prod.name}</div>
                             </div>
                           </div>
 

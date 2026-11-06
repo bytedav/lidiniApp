@@ -1,0 +1,63 @@
+import React from 'react';
+
+export interface SubTabItem<T extends string = string> {
+  id: T;
+  label: string;
+  badge?: React.ReactNode;
+}
+
+export interface SubTabsNavProps<T extends string = string> {
+  tabs: SubTabItem<T>[];
+  activeTab: T;
+  onChange: (tabId: T) => void;
+  rightAction?: React.ReactNode;
+  className?: string;
+}
+
+/**
+ * Reusable SubTabs navigation bar for secondary views.
+ * Provides unified design, active indicator, typography and responsive scrolling.
+ */
+export function SubTabsNav<T extends string = string>({
+  tabs,
+  activeTab,
+  onChange,
+  rightAction,
+  className = '',
+}: SubTabsNavProps<T>) {
+  return (
+    <div
+      className={`flex items-center justify-between border-b border-slate-200 overflow-x-auto no-scrollbar ${className}`}
+    >
+      <nav className="flex space-x-6 sm:space-x-8 min-w-max">
+        {tabs.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onChange(tab.id)}
+              className={`py-2.5 text-sm sm:text-base font-bold transition-all relative cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                isActive
+                  ? 'text-[#164e43]'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>{tab.label}</span>
+              {tab.badge}
+              {isActive && (
+                <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#164e43] rounded-full" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {rightAction && (
+        <div className="shrink-0 pl-4">
+          {rightAction}
+        </div>
+      )}
+    </div>
+  );
+}

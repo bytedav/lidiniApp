@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ReportesSubTab } from '../types';
+import { SubTabsNav } from '../components/SubTabsNav';
 import { 
   IoHelpCircleOutline, 
   IoChevronDownOutline, 
@@ -226,32 +227,16 @@ export const ReportsView: React.FC = () => {
       </div>
 
       {/* Subtab Navigation Row */}
-      <div className="flex space-x-6 sm:space-x-8 border-b border-slate-200 overflow-x-auto no-scrollbar">
-        {[
+      <SubTabsNav<ReportesSubTab>
+        activeTab={activeSubTab}
+        onChange={setActiveSubTab}
+        tabs={[
           { id: 'resumen', label: 'Resumen' },
           { id: 'productos', label: 'Productos' },
           { id: 'categorias', label: 'Categorías' },
-          { id: 'metodos', label: 'Métodos' },
-        ].map((tab) => {
-          const isActive = activeSubTab === (tab.id === 'metodos' ? 'metodos-pago' : tab.id);
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveSubTab((tab.id === 'metodos' ? 'metodos-pago' : tab.id) as ReportesSubTab)}
-              className={`py-2.5 text-sm sm:text-base font-bold transition-all relative cursor-pointer whitespace-nowrap ${
-                isActive
-                  ? 'text-[#164e43]'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {tab.label}
-              {isActive && (
-                <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#164e43] rounded-full" />
-              )}
-            </button>
-          );
-        })}
-      </div>
+          { id: 'metodos-pago', label: 'Métodos' },
+        ]}
+      />
 
       {/* Subtab Contents (matching image_e76d0ab8.png) */}
       {(activeSubTab === 'resumen' || activeSubTab === 'metodos-pago') && (

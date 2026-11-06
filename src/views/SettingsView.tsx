@@ -9,6 +9,7 @@ import {
   PaymentAdjustmentOption,
   PaymentAdjustmentUnit 
 } from '../types';
+import { SubTabsNav } from '../components/SubTabsNav';
 import { colorPalette, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder } from '../mockData';
 import { 
   IoCheckmarkOutline, 
@@ -354,39 +355,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      {/* Horizontal Subtabs Scrollbar matching image 1 */}
-      <div className="space-y-1">
-        <div className="overflow-x-auto no-scrollbar">
-          <div className="flex space-x-6 sm:space-x-8 min-w-max pb-1">
-            {[
-              { id: 'informacion-general', label: 'Información general' },
-              { id: 'cuenta', label: 'Cuenta' },
-              { id: 'personalizacion', label: 'Personalización' },
-              { id: 'campos-adicionales', label: 'Campos adicionales' },
-              { id: 'metodos-pago', label: 'Métodos de pago' },
-              { id: 'cupones', label: 'Cupones y monto mínimo por pedido' },
-            ].map((tab) => {
-              const isActive = activeSubTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveSubTab(tab.id as ConfiguracionSubTab)}
-                  className={`text-sm sm:text-base font-bold transition-all relative py-2.5 cursor-pointer whitespace-nowrap ${
-                    isActive
-                      ? 'text-[#164e43]'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {tab.label}
-                  {isActive && (
-                    <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#164e43] rounded-full" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
+      {/* Horizontal Subtabs Scrollbar */}
+      <SubTabsNav<ConfiguracionSubTab>
+        activeTab={activeSubTab}
+        onChange={setActiveSubTab}
+        tabs={[
+          { id: 'informacion-general', label: 'Información general' },
+          { id: 'cuenta', label: 'Cuenta' },
+          { id: 'personalizacion', label: 'Personalización' },
+          { id: 'campos-adicionales', label: 'Campos adicionales' },
+          { id: 'metodos-pago', label: 'Métodos de pago' },
+          { id: 'cupones', label: 'Cupones y monto mínimo por pedido' },
+        ]}
+      />
 
       {/* Save Toast notification matching image 5 */}
       {savedSuccess && (

@@ -3,6 +3,7 @@ import {
   InicioSubTab, 
   StoreSettings 
 } from '../types';
+import { SubTabsNav } from '../components/SubTabsNav';
 import { 
   IoNotificationsOutline, 
   IoHelpCircleOutline, 
@@ -1436,55 +1437,36 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {/* Subtab Header row */}
-      <div className="flex items-center justify-between border-b border-slate-200 mb-6">
-        <div className="flex space-x-6 sm:space-x-8">
-          <button
-            onClick={() => setSubTab('general')}
-            className={`py-2.5 text-sm sm:text-base font-bold transition-all relative cursor-pointer whitespace-nowrap ${
-              subTab === 'general'
-                ? 'text-[#164e43]'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            General
-            {subTab === 'general' && (
-              <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#164e43] rounded-full" />
-            )}
-          </button>
-
-          <button
-            onClick={() => setSubTab('pedidos')}
-            className={`py-2.5 text-sm sm:text-base font-bold transition-all relative cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-              subTab === 'pedidos'
-                ? 'text-[#164e43]'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <span>Pedidos</span>
-            {pendingCount > 0 && (
+      <SubTabsNav<InicioSubTab>
+        className="mb-6"
+        activeTab={subTab}
+        onChange={setSubTab}
+        tabs={[
+          { id: 'general', label: 'General' },
+          {
+            id: 'pedidos',
+            label: 'Pedidos',
+            badge: pendingCount > 0 ? (
               <span className="w-2 h-2 rounded-full bg-orange-500 inline-block" />
-            )}
-            {subTab === 'pedidos' && (
-              <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#164e43] rounded-full" />
-            )}
+            ) : undefined,
+          },
+        ]}
+        rightAction={
+          <button
+            type="button"
+            onClick={() => setShowNewsModal(true)}
+            className="flex items-center gap-1.5 text-sm sm:text-base font-bold text-slate-700 cursor-pointer hover:text-slate-900 transition-colors"
+          >
+            <span>Novedades</span>
+            <div className="relative">
+              <IoNotificationsOutline className="w-4.5 h-4.5 text-emerald-800" />
+              <span className="absolute -top-1.5 -right-2 bg-red-500 text-white text-[9px] font-bold px-1 rounded-full">
+                37
+              </span>
+            </div>
           </button>
-        </div>
-
-        {/* Novedades notification pill */}
-        <button
-          type="button"
-          onClick={() => setShowNewsModal(true)}
-          className="flex items-center gap-1.5 text-sm sm:text-base font-bold text-slate-700 cursor-pointer hover:text-slate-900 transition-colors"
-        >
-          <span>Novedades</span>
-          <div className="relative">
-            <IoNotificationsOutline className="w-4.5 h-4.5 text-emerald-800" />
-            <span className="absolute -top-1.5 -right-2 bg-red-500 text-white text-[9px] font-bold px-1 rounded-full">
-              37
-            </span>
-          </div>
-        </button>
-      </div>
+        }
+      />
 
       {/* =========================================
           SUBTAB 1: GENERAL

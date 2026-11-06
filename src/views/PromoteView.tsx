@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { PromocionarSubTab, StoreSettings } from '../types';
+import { SubTabsNav } from '../components/SubTabsNav';
 import { 
   IoCopyOutline, 
   IoCheckmarkOutline, 
@@ -41,30 +42,14 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       {/* Subtab Navigation Row */}
-      <div className="flex space-x-6 sm:space-x-8 border-b border-slate-200 overflow-x-auto no-scrollbar">
-        {[
+      <SubTabsNav<PromocionarSubTab>
+        activeTab={activeSubTab}
+        onChange={setActiveSubTab}
+        tabs={[
           { id: 'compartir', label: 'Compartir' },
           { id: 'disenos-impresos', label: 'Diseños impresos' },
-        ].map((tab) => {
-          const isActive = activeSubTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveSubTab(tab.id as PromocionarSubTab)}
-              className={`py-2.5 text-sm sm:text-base font-bold transition-all relative cursor-pointer whitespace-nowrap ${
-                isActive
-                  ? 'text-[#164e43]'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {tab.label}
-              {isActive && (
-                <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#164e43] rounded-full" />
-              )}
-            </button>
-          );
-        })}
-      </div>
+        ]}
+      />
 
       {/* ===================================================
           SUBTAB 1: COMPARTIR (screenshot 34)
