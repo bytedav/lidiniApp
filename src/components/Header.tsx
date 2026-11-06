@@ -73,7 +73,7 @@ export const Header: React.FC<HeaderProps> = ({
             rel="noopener noreferrer"
             className="flex items-center gap-1.5 px-3 py-1.5 text-sm sm:text-base font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors border border-slate-200/80 cursor-pointer"
           >
-            <span>Ver sitio</span>
+            <span>Ver</span>
             <IoOpenOutline className="w-4 h-4 text-slate-500" />
           </a>
         </div>
