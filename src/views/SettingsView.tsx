@@ -5,10 +5,9 @@ import {
   OrderField, 
   Coupon, 
   PaymentMethodsConfig, 
-  MinimumOrderConfig,
-  BusinessDaySchedule 
+  MinimumOrderConfig 
 } from '../types';
-import { colorPalette, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialBusinessHours } from '../mockData';
+import { colorPalette, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder } from '../mockData';
 import { 
   IoCheckmarkOutline, 
   IoAddOutline, 
@@ -32,8 +31,7 @@ import {
   IoCashOutline,
   IoQrCodeOutline,
   IoCloseOutline,
-  IoSparklesOutline,
-  IoCopyOutline
+  IoSparklesOutline
 } from 'react-icons/io5';
 
 interface SettingsViewProps {
@@ -62,9 +60,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [keywords, setKeywords] = useState(settings.keywords);
   const [country, setCountry] = useState(settings.country);
   const [hasBusinessHours, setHasBusinessHours] = useState(settings.hasBusinessHours);
-  const [businessHours, setBusinessHours] = useState<BusinessDaySchedule[]>(
-    settings.businessHours || initialBusinessHours
-  );
   const [facebookPage, setFacebookPage] = useState(settings.facebookPage);
   const [instagramUser, setInstagramUser] = useState(settings.instagramUser);
   const [twitterUser, setTwitterUser] = useState(settings.twitterUser);
@@ -77,10 +72,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [groupingMode, setGroupingMode] = useState<'fluida' | 'colapsada'>(settings.groupingMode);
   const [layoutBlock, setLayoutBlock] = useState<'vertical' | 'horizontal'>(settings.layoutBlock);
   const [bannerUrl, setBannerUrl] = useState(settings.bannerUrl || '');
-  const [mobileBannerUrl, setMobileBannerUrl] = useState(settings.mobileBannerUrl || '');
-  const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [logoUrl, setLogoUrl] = useState(settings.logoUrl || '');
-  const [deliveryCost, setDeliveryCost] = useState(settings.deliveryCost ?? 8.9);
+  const [deliveryCost, setDeliveryCost] = useState(settings.deliveryCost ?? 10);
 
   // Account
   const [email, setEmail] = useState(settings.email);
@@ -102,17 +95,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [coupons, setCoupons] = useState<Coupon[]>(
     settings.coupons || initialCoupons
   );
-  const [expandedCouponId, setExpandedCouponId] = useState<string | null>(
-    settings.coupons && settings.coupons.length > 0 ? settings.coupons[0].id : null
-  );
-  const [facebookShops, setFacebookShops] = useState(
-    settings.facebookShops || {
-      pixelId: '1849203948123',
-      catalogUrl: `https://pency.app/api/catalog/${settings.username}.xml`,
-      isSyncEnabled: true,
-    }
-  );
-  const [copiedCatalogUrl, setCopiedCatalogUrl] = useState(false);
+  const [showAddCouponModal, setShowAddCouponModal] = useState(false);
+  const [newCouponCode, setNewCouponCode] = useState('');
+  const [newCouponDesc, setNewCouponDesc] = useState('');
+  const [newCouponType, setNewCouponType] = useState<'percentage' | 'fixed'>('percentage');
+  const [newCouponValue, setNewCouponValue] = useState<number>(10);
+  const [newCouponMin, setNewCouponMin] = useState<number>(50);
 
   const triggerSaveNotification = () => {
     onUpdateSettings({
@@ -127,7 +115,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       keywords,
       country,
       hasBusinessHours,
-      businessHours,
       facebookPage,
       instagramUser,
       twitterUser,
@@ -138,7 +125,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       groupingMode,
       layoutBlock,
       bannerUrl,
-      mobileBannerUrl,
       logoUrl,
       deliveryCost: Number(deliveryCost),
       email,
@@ -146,8 +132,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       paymentMethods,
       coupons,
       minOrder,
-      facebookShops,
     });
+    setSavedSuccess(true);
+    setTimeout(() => setSavedSuccess(false), 2000);
+  };
+
+  const handleAddCoupon = () => {
+    if (!newCouponCode.trim()) return;
+    const newCoupon: Coupon = {
+      id: `c-${Date.now()}`,
+      code: newCouponCode.trim().toUpperCase(),
+      description: newCouponDesc.trim() || `${newCouponType === 'percentage' ? `${newCouponValue}% de descuento` : `S/ ${newCouponValue} de descuento`}`,
+      type: newCouponType,
+      value: Number(newCouponValue) || 0,
+      minPurchase: Number(newCouponMin) || 0,
+      isActive: true,
+    };
+    const updated = [...coupons, newCoupon];
+    setCoupons(updated);
+    onUpdateSettings({ coupons: updated });
+    setShowAddCouponModal(false);
+    setNewCouponCode('');
+    setNewCouponDesc('');
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2000);
   };
@@ -175,8 +181,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             { id: 'personalizacion', label: 'Personalización' },
             { id: 'campos-adicionales', label: 'Campos adicionales' },
             { id: 'metodos-pago', label: 'Métodos de pago' },
-            { id: 'facebook-shops', label: 'Facebook Shops' },
-            { id: 'cupones', label: 'Cupones y monto mínimo' },
+            { id: 'cupones', label: 'Cupones y monto mínimo por pedido' },
           ].map((tab) => {
             const isActive = activeSubTab === tab.id;
             return (
@@ -447,110 +452,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
                   </label>
                 </div>
-
-                {hasBusinessHours && (
-                  <div className="mt-4 p-4 bg-white rounded-xl border border-slate-200 space-y-4">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                      <span className="font-bold text-xs text-slate-800">Días y rangos horarios</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const firstDaySlots = businessHours[0]?.slots || [{ open: '09:00', close: '21:00' }];
-                          setBusinessHours(businessHours.map(d => ({ ...d, slots: [...firstDaySlots] })));
-                        }}
-                        className="text-[11px] font-bold text-[#1b4d3e] hover:underline cursor-pointer"
-                      >
-                        Copiar horario de Lunes a todos los días
-                      </button>
-                    </div>
-
-                    <div className="space-y-3">
-                      {businessHours.map((bh, dayIdx) => (
-                        <div key={bh.day} className="p-3 bg-slate-50/70 rounded-lg border border-slate-200/60 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-3">
-                              <label className="relative inline-flex items-center cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={bh.isOpen}
-                                  onChange={(e) => {
-                                    const updated = [...businessHours];
-                                    updated[dayIdx].isOpen = e.target.checked;
-                                    setBusinessHours(updated);
-                                  }}
-                                  className="sr-only peer"
-                                />
-                                <div className="w-8 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-                              </label>
-                              <span className={`font-bold text-xs ${bh.isOpen ? 'text-slate-900' : 'text-slate-400'}`}>
-                                {bh.day}
-                              </span>
-                            </div>
-                            <span className={`text-[11px] font-medium ${bh.isOpen ? 'text-emerald-700 font-bold' : 'text-slate-400'}`}>
-                              {bh.isOpen ? 'Abierto' : 'Cerrado'}
-                            </span>
-                          </div>
-
-                          {bh.isOpen && (
-                            <div className="pl-11 space-y-2 pt-1">
-                              {bh.slots.map((slot, sIdx) => (
-                                <div key={sIdx} className="flex items-center gap-2">
-                                  <input
-                                    type="time"
-                                    value={slot.open}
-                                    onChange={(e) => {
-                                      const updated = [...businessHours];
-                                      updated[dayIdx].slots[sIdx].open = e.target.value;
-                                      setBusinessHours(updated);
-                                    }}
-                                    className="px-2 py-1 bg-white border border-slate-300 rounded text-xs outline-none"
-                                  />
-                                  <span className="text-slate-400 text-xs font-bold">a</span>
-                                  <input
-                                    type="time"
-                                    value={slot.close}
-                                    onChange={(e) => {
-                                      const updated = [...businessHours];
-                                      updated[dayIdx].slots[sIdx].close = e.target.value;
-                                      setBusinessHours(updated);
-                                    }}
-                                    className="px-2 py-1 bg-white border border-slate-300 rounded text-xs outline-none"
-                                  />
-                                  {bh.slots.length > 1 && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const updated = [...businessHours];
-                                        updated[dayIdx].slots.splice(sIdx, 1);
-                                        setBusinessHours(updated);
-                                      }}
-                                      className="text-rose-500 hover:text-rose-700 p-1 cursor-pointer"
-                                      title="Eliminar rango"
-                                    >
-                                      <IoTrashOutline className="w-3.5 h-3.5" />
-                                    </button>
-                                  )}
-                                </div>
-                              ))}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const updated = [...businessHours];
-                                  updated[dayIdx].slots.push({ open: '15:00', close: '20:00' });
-                                  setBusinessHours(updated);
-                                }}
-                                className="text-[11px] font-semibold text-[#1b4d3e] hover:underline flex items-center gap-1 cursor-pointer pt-1"
-                              >
-                                <IoAddOutline className="w-3.5 h-3.5" />
-                                <span>Agregar rango horario (turno partido)</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
 
               {/* Section: Redes Sociales */}
@@ -764,22 +665,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="flex items-center justify-between mb-3">
               <span className="font-bold text-sm text-slate-900">Logo e imagen de cabecera</span>
               <div className="flex gap-1">
-                <button
-                  type="button"
-                  onClick={() => setPreviewDevice('desktop')}
-                  className={`px-3 py-1 rounded text-xs font-semibold cursor-pointer transition-colors ${
-                    previewDevice === 'desktop' ? 'bg-[#1b4d3e] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
+                <button className="px-3 py-1 bg-slate-100 rounded text-xs font-semibold text-slate-700">
                   Escritorio
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewDevice('mobile')}
-                  className={`px-3 py-1 rounded text-xs font-semibold cursor-pointer transition-colors ${
-                    previewDevice === 'mobile' ? 'bg-[#1b4d3e] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
+                <button className="px-3 py-1 bg-[#1b4d3e] text-white rounded text-xs font-semibold">
                   Movil
                 </button>
               </div>
@@ -787,50 +676,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="space-y-4 mb-8">
               <div className="relative">
-                {previewDevice === 'desktop' ? (
-                  bannerUrl ? (
-                    <div className="w-full h-36 rounded-xl overflow-hidden relative border border-slate-200">
-                      <img src={bannerUrl} alt="Portada Escritorio" className="w-full h-full object-cover" />
-                      <button
-                        type="button"
-                        onClick={() => setBannerUrl('')}
-                        className="absolute top-2 right-2 px-2 py-1 bg-black/60 text-white rounded text-[10px] hover:bg-black cursor-pointer"
-                      >
-                        Quitar portada
-                      </button>
-                    </div>
-                  ) : (
-                    <div 
-                      onClick={() => setBannerUrl('https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1200&q=80')}
-                      className="w-full h-36 bg-[#edf2f7] border-2 border-dashed border-slate-300 rounded-lg flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200 transition-colors"
+                {bannerUrl ? (
+                  <div className="w-full h-36 rounded-xl overflow-hidden relative border border-slate-200">
+                    <img src={bannerUrl} alt="Portada" className="w-full h-full object-cover" />
+                    <button
+                      onClick={() => setBannerUrl('')}
+                      className="absolute top-2 right-2 px-2 py-1 bg-black/60 text-white rounded text-[10px] hover:bg-black"
                     >
-                      <IoAddOutline className="w-5 h-5 mb-1 text-slate-700" />
-                      <span className="text-xs font-semibold">Subir imagen</span>
-                      <span className="text-[10px] text-slate-500">1120 x 224 (Haz clic para cargar portada sugerida)</span>
-                    </div>
-                  )
+                      Quitar portada
+                    </button>
+                  </div>
                 ) : (
-                  mobileBannerUrl ? (
-                    <div className="w-full h-40 max-w-sm mx-auto rounded-xl overflow-hidden relative border border-slate-200">
-                      <img src={mobileBannerUrl} alt="Portada Móvil" className="w-full h-full object-cover" />
-                      <button
-                        type="button"
-                        onClick={() => setMobileBannerUrl('')}
-                        className="absolute top-2 right-2 px-2 py-1 bg-black/60 text-white rounded text-[10px] hover:bg-black cursor-pointer"
-                      >
-                        Quitar portada móvil
-                      </button>
-                    </div>
-                  ) : (
-                    <div 
-                      onClick={() => setMobileBannerUrl('https://images.unsplash.com/photo-1511556532299-8f662fc26c06?w=800&q=80')}
-                      className="w-full h-40 max-w-sm mx-auto bg-[#edf2f7] border-2 border-dashed border-slate-300 rounded-lg flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200 transition-colors text-center p-3"
-                    >
-                      <IoAddOutline className="w-5 h-5 mb-1 text-slate-700" />
-                      <span className="text-xs font-semibold">Subir imagen móvil</span>
-                      <span className="text-[10px] text-slate-500">600 x 400 (Haz clic para cargar portada sugerida)</span>
-                    </div>
-                  )
+                  <div 
+                    onClick={() => setBannerUrl('https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1200&q=80')}
+                    className="w-full h-36 bg-[#edf2f7] border-2 border-dashed border-slate-300 rounded-lg flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200 transition-colors"
+                  >
+                    <IoAddOutline className="w-5 h-5 mb-1 text-slate-700" />
+                    <span className="text-xs font-semibold">Subir o elegir imagen de portada</span>
+                    <span className="text-[10px] text-slate-500">1120 x 224 (Haz clic para cargar portada sugerida)</span>
+                  </div>
                 )}
 
                 <div className="absolute -bottom-6 left-6">
@@ -838,9 +702,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-white shadow-lg relative bg-white">
                       <img src={logoUrl} alt="Logo" className="w-full h-full object-cover" />
                       <button
-                        type="button"
                         onClick={() => setLogoUrl('')}
-                        className="absolute inset-0 bg-black/50 text-white text-[8px] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
+                        className="absolute inset-0 bg-black/50 text-white text-[8px] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity"
                       >
                         Quitar
                       </button>
@@ -851,30 +714,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className="w-16 h-16 rounded-full bg-white border-2 border-dashed border-slate-300 shadow-md flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-50"
                     >
                       <IoAddOutline className="w-4 h-4 text-slate-700" />
-                      <span className="text-[8px] font-bold text-center leading-tight">Subir logo<br/>600 x 600</span>
+                      <span className="text-[8px] font-bold text-center leading-tight">Subir logo</span>
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-6">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">URL Portada Escritorio</label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">URL de Portada</label>
                   <input
                     type="text"
                     value={bannerUrl}
                     onChange={(e) => setBannerUrl(e.target.value)}
                     placeholder="https://ejemplo.com/portada.jpg"
-                    className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">URL Portada Móvil</label>
-                  <input
-                    type="text"
-                    value={mobileBannerUrl}
-                    onChange={(e) => setMobileBannerUrl(e.target.value)}
-                    placeholder="https://ejemplo.com/portada-movil.jpg"
                     className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none"
                   />
                 </div>
@@ -1301,16 +1154,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       {/* ========================================================
-          SUBTAB 5: MÉTODOS DE PAGO (screenshots 31, 32, image_5f77a2a5)
+          SUBTAB 5: MÉTODOS DE PAGO (screenshots 31, 32)
           ======================================================== */}
       {activeSubTab === 'metodos-pago' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start text-xs text-slate-800">
           <div className="lg:col-span-8 space-y-6">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-xl font-bold text-slate-900">Medios de Pago</h2>
+                <h2 className="text-xl font-bold text-slate-900">Medios de Pago Habilitados</h2>
                 <p className="text-xs text-slate-500 mt-1">
-                  Configura las formas de pago habilitadas en tu tienda.
+                  Configura las opciones que tus clientes podrán seleccionar al realizar un pedido en tu tienda.
                 </p>
               </div>
               <button
@@ -1348,23 +1201,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onClick={() => setExpandedPaymentMethod(expandedPaymentMethod === 'mp' ? null : 'mp')}
                   className="text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
                 >
-                  {expandedPaymentMethod === 'mp' ? 'Ocultar' : 'Editar'}
+                  {expandedPaymentMethod === 'mp' ? 'Ocultar' : 'Configurar'}
                 </button>
               </div>
 
-              <div className="text-xs text-slate-600 space-y-1">
-                <p>Asocia Mercado Pago a tu cuenta y recibe pagos mediante:</p>
-                <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                  <span className="bg-slate-100 px-2 py-0.5 rounded">💳 Tarjetas de Crédito / Débito</span>
-                  <span className="bg-slate-100 px-2 py-0.5 rounded">📲 Dinero en cuenta</span>
-                </div>
-                <p className="text-[11px] text-emerald-700 font-medium pt-1">
-                  La comisión final a pagar es la establecida por el plazo de acreditación elegido en Mercado Pago. Lidini NO aplica comisiones adicionales.
-                </p>
-              </div>
+              <p className="text-xs text-slate-600">
+                Acepta tarjetas de crédito, débito y dinero en cuenta Mercado Pago.
+              </p>
 
               {expandedPaymentMethod === 'mp' && (
-                <div className="space-y-3 pt-3 border-t border-slate-100">
+                <div className="space-y-3 pt-2 border-t border-slate-100">
                   <div>
                     <label className="block font-bold mb-1">Public Key</label>
                     <input
@@ -1376,7 +1222,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           mercadoPago: { ...paymentMethods.mercadoPago, publicKey: e.target.value },
                         })
                       }
-                      placeholder="APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
                       className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs font-mono outline-none"
                     />
                   </div>
@@ -1391,65 +1236,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           mercadoPago: { ...paymentMethods.mercadoPago, accessToken: e.target.value },
                         })
                       }
-                      placeholder="APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
                       className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs font-mono outline-none"
                     />
-                  </div>
-
-                  {/* Price Adjustment */}
-                  <div className="pt-2 border-t border-slate-100 space-y-2">
-                    <label className="block font-bold text-slate-800">Ajuste de precio (Recargo o Descuento)</label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <span className="text-[11px] text-slate-500 mb-1 block">Tipo de ajuste</span>
-                        <select
-                          value={paymentMethods.mercadoPago.adjustment?.type || 'none'}
-                          onChange={(e) =>
-                            setPaymentMethods({
-                              ...paymentMethods,
-                              mercadoPago: {
-                                ...paymentMethods.mercadoPago,
-                                adjustment: {
-                                  type: e.target.value as any,
-                                  value: paymentMethods.mercadoPago.adjustment?.value || 0,
-                                  clientNote: paymentMethods.mercadoPago.adjustment?.clientNote || '',
-                                },
-                              },
-                            })
-                          }
-                          className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none cursor-pointer"
-                        >
-                          <option value="none">Sin ajuste</option>
-                          <option value="surcharge_pct">Recargo porcentual (%)</option>
-                          <option value="surcharge_fixed">Recargo fijo (S/)</option>
-                          <option value="discount_pct">Descuento porcentual (%)</option>
-                          <option value="discount_fixed">Descuento fijo (S/)</option>
-                        </select>
-                      </div>
-                      {paymentMethods.mercadoPago.adjustment?.type && paymentMethods.mercadoPago.adjustment?.type !== 'none' && (
-                        <div>
-                          <span className="text-[11px] text-slate-500 mb-1 block">Valor</span>
-                          <input
-                            type="number"
-                            value={paymentMethods.mercadoPago.adjustment?.value || 0}
-                            onChange={(e) =>
-                              setPaymentMethods({
-                                ...paymentMethods,
-                                mercadoPago: {
-                                  ...paymentMethods.mercadoPago,
-                                  adjustment: {
-                                    ...paymentMethods.mercadoPago.adjustment,
-                                    type: paymentMethods.mercadoPago.adjustment?.type || 'none',
-                                    value: Number(e.target.value) || 0,
-                                  },
-                                },
-                              })
-                            }
-                            className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none"
-                          />
-                        </div>
-                      )}
-                    </div>
                   </div>
                 </div>
               )}
@@ -1482,78 +1270,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onClick={() => setExpandedPaymentMethod(expandedPaymentMethod === 'cash' ? null : 'cash')}
                   className="text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
                 >
-                  {expandedPaymentMethod === 'cash' ? 'Ocultar' : 'Configurar'}
+                  {expandedPaymentMethod === 'cash' ? 'Ocultar' : 'Instrucciones'}
                 </button>
               </div>
 
               {expandedPaymentMethod === 'cash' && (
-                <div className="pt-2 border-t border-slate-100 space-y-3">
-                  <div>
-                    <label className="block font-bold mb-1">Instrucciones para el cliente</label>
-                    <input
-                      type="text"
-                      value={paymentMethods.cash.instructions || ''}
-                      onChange={(e) =>
-                        setPaymentMethods({
-                          ...paymentMethods,
-                          cash: { ...paymentMethods.cash, instructions: e.target.value },
-                        })
-                      }
-                      placeholder="Ej: Pago contra entrega. Por favor indicar con cuánto abona para cambio."
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <div>
-                      <span className="text-[11px] text-slate-500 mb-1 block">Ajuste de precio</span>
-                      <select
-                        value={paymentMethods.cash.adjustment?.type || 'none'}
-                        onChange={(e) =>
-                          setPaymentMethods({
-                            ...paymentMethods,
-                            cash: {
-                              ...paymentMethods.cash,
-                              adjustment: {
-                                type: e.target.value as any,
-                                value: paymentMethods.cash.adjustment?.value || 0,
-                                clientNote: paymentMethods.cash.adjustment?.clientNote || '',
-                              },
-                            },
-                          })
-                        }
-                        className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none cursor-pointer"
-                      >
-                        <option value="none">Sin ajuste</option>
-                        <option value="discount_pct">Descuento porcentual (%)</option>
-                        <option value="discount_fixed">Descuento fijo (S/)</option>
-                        <option value="surcharge_pct">Recargo porcentual (%)</option>
-                      </select>
-                    </div>
-                    {paymentMethods.cash.adjustment?.type && paymentMethods.cash.adjustment?.type !== 'none' && (
-                      <div>
-                        <span className="text-[11px] text-slate-500 mb-1 block">Valor de descuento / recargo</span>
-                        <input
-                          type="number"
-                          value={paymentMethods.cash.adjustment?.value || 0}
-                          onChange={(e) =>
-                            setPaymentMethods({
-                              ...paymentMethods,
-                              cash: {
-                                ...paymentMethods.cash,
-                                adjustment: {
-                                  ...paymentMethods.cash.adjustment,
-                                  type: paymentMethods.cash.adjustment?.type || 'none',
-                                  value: Number(e.target.value) || 0,
-                                },
-                              },
-                            })
-                          }
-                          className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none"
-                        />
-                      </div>
-                    )}
-                  </div>
+                <div className="pt-2 border-t border-slate-100">
+                  <label className="block font-bold mb-1">Instrucciones para el cliente</label>
+                  <input
+                    type="text"
+                    value={paymentMethods.cash.instructions}
+                    onChange={(e) =>
+                      setPaymentMethods({
+                        ...paymentMethods,
+                        cash: { ...paymentMethods.cash, instructions: e.target.value },
+                      })
+                    }
+                    placeholder="Ej: Pago contra entrega. Llevar cambio."
+                    className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
+                  />
                 </div>
               )}
             </div>
@@ -1590,117 +1325,63 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               {expandedPaymentMethod === 'transfer' && (
-                <div className="pt-3 border-t border-slate-100 space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-bold mb-1">Banco</label>
-                      <input
-                        type="text"
-                        value={paymentMethods.transfer.bankName || ''}
-                        onChange={(e) =>
-                          setPaymentMethods({
-                            ...paymentMethods,
-                            transfer: { ...paymentMethods.transfer, bankName: e.target.value },
-                          })
-                        }
-                        placeholder="Ej: BCP / Interbank / BBVA"
-                        className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold mb-1">Titular de la cuenta</label>
-                      <input
-                        type="text"
-                        value={paymentMethods.transfer.accountHolder || ''}
-                        onChange={(e) =>
-                          setPaymentMethods({
-                            ...paymentMethods,
-                            transfer: { ...paymentMethods.transfer, accountHolder: e.target.value },
-                          })
-                        }
-                        className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold mb-1">Número de cuenta</label>
-                      <input
-                        type="text"
-                        value={paymentMethods.transfer.accountNumber || ''}
-                        onChange={(e) =>
-                          setPaymentMethods({
-                            ...paymentMethods,
-                            transfer: { ...paymentMethods.transfer, accountNumber: e.target.value },
-                          })
-                        }
-                        className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs font-mono outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold mb-1">CCI / CBU / Alias</label>
-                      <input
-                        type="text"
-                        value={paymentMethods.transfer.cciOrAlias || ''}
-                        onChange={(e) =>
-                          setPaymentMethods({
-                            ...paymentMethods,
-                            transfer: { ...paymentMethods.transfer, cciOrAlias: e.target.value },
-                          })
-                        }
-                        className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs font-mono outline-none"
-                      />
-                    </div>
+                <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold mb-1">Banco</label>
+                    <input
+                      type="text"
+                      value={paymentMethods.transfer.bankName}
+                      onChange={(e) =>
+                        setPaymentMethods({
+                          ...paymentMethods,
+                          transfer: { ...paymentMethods.transfer, bankName: e.target.value },
+                        })
+                      }
+                      placeholder="Ej: BCP / BBVA"
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
+                    />
                   </div>
-
-                  {/* Price Adjustment */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <div>
-                      <span className="text-[11px] text-slate-500 mb-1 block">Ajuste de precio</span>
-                      <select
-                        value={paymentMethods.transfer.adjustment?.type || 'discount_pct'}
-                        onChange={(e) =>
-                          setPaymentMethods({
-                            ...paymentMethods,
-                            transfer: {
-                              ...paymentMethods.transfer,
-                              adjustment: {
-                                type: e.target.value as any,
-                                value: paymentMethods.transfer.adjustment?.value ?? 5,
-                                clientNote: paymentMethods.transfer.adjustment?.clientNote || '5% de descuento por transferencia',
-                              },
-                            },
-                          })
-                        }
-                        className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none cursor-pointer"
-                      >
-                        <option value="none">Sin ajuste</option>
-                        <option value="discount_pct">Descuento porcentual (%)</option>
-                        <option value="discount_fixed">Descuento fijo (S/)</option>
-                        <option value="surcharge_pct">Recargo porcentual (%)</option>
-                      </select>
-                    </div>
-                    {paymentMethods.transfer.adjustment?.type && paymentMethods.transfer.adjustment?.type !== 'none' && (
-                      <div>
-                        <span className="text-[11px] text-slate-500 mb-1 block">Valor</span>
-                        <input
-                          type="number"
-                          value={paymentMethods.transfer.adjustment?.value ?? 5}
-                          onChange={(e) =>
-                            setPaymentMethods({
-                              ...paymentMethods,
-                              transfer: {
-                                ...paymentMethods.transfer,
-                                adjustment: {
-                                  ...paymentMethods.transfer.adjustment,
-                                  type: paymentMethods.transfer.adjustment?.type || 'discount_pct',
-                                  value: Number(e.target.value) || 0,
-                                },
-                              },
-                            })
-                          }
-                          className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none"
-                        />
-                      </div>
-                    )}
+                  <div>
+                    <label className="block font-bold mb-1">Titular de la cuenta</label>
+                    <input
+                      type="text"
+                      value={paymentMethods.transfer.accountHolder}
+                      onChange={(e) =>
+                        setPaymentMethods({
+                          ...paymentMethods,
+                          transfer: { ...paymentMethods.transfer, accountHolder: e.target.value },
+                        })
+                      }
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold mb-1">Número de cuenta</label>
+                    <input
+                      type="text"
+                      value={paymentMethods.transfer.accountNumber}
+                      onChange={(e) =>
+                        setPaymentMethods({
+                          ...paymentMethods,
+                          transfer: { ...paymentMethods.transfer, accountNumber: e.target.value },
+                        })
+                      }
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs font-mono outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold mb-1">CCI / CBU / Alias</label>
+                    <input
+                      type="text"
+                      value={paymentMethods.transfer.cciOrAlias}
+                      onChange={(e) =>
+                        setPaymentMethods({
+                          ...paymentMethods,
+                          transfer: { ...paymentMethods.transfer, cciOrAlias: e.target.value },
+                        })
+                      }
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs font-mono outline-none"
+                    />
                   </div>
                 </div>
               )}
@@ -1717,16 +1398,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <label className="flex items-center gap-2 mt-1 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={Boolean(paymentMethods.yapePlin?.isActive)}
+                      checked={paymentMethods.yapePlin.isActive}
                       onChange={(e) =>
                         setPaymentMethods({
                           ...paymentMethods,
-                          yapePlin: {
-                            ...paymentMethods.yapePlin,
-                            isActive: e.target.checked,
-                            phone: paymentMethods.yapePlin?.phone || '',
-                            holderName: paymentMethods.yapePlin?.holderName || '',
-                          },
+                          yapePlin: { ...paymentMethods.yapePlin, isActive: e.target.checked },
                         })
                       }
                       className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e]"
@@ -1738,104 +1414,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onClick={() => setExpandedPaymentMethod(expandedPaymentMethod === 'yape' ? null : 'yape')}
                   className="text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
                 >
-                  {expandedPaymentMethod === 'yape' ? 'Ocultar' : 'Configurar'}
+                  {expandedPaymentMethod === 'yape' ? 'Ocultar' : 'Configurar número'}
                 </button>
               </div>
 
               {expandedPaymentMethod === 'yape' && (
-                <div className="pt-3 border-t border-slate-100 space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-bold mb-1">Teléfono Yape/Plin</label>
-                      <input
-                        type="text"
-                        value={paymentMethods.yapePlin?.phone || ''}
-                        onChange={(e) =>
-                          setPaymentMethods({
-                            ...paymentMethods,
-                            yapePlin: {
-                              ...paymentMethods.yapePlin,
-                              isActive: paymentMethods.yapePlin?.isActive ?? false,
-                              phone: e.target.value,
-                            },
-                          })
-                        }
-                        placeholder="+51 963 793 190"
-                        className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold mb-1">Nombre del titular</label>
-                      <input
-                        type="text"
-                        value={paymentMethods.yapePlin?.holderName || ''}
-                        onChange={(e) =>
-                          setPaymentMethods({
-                            ...paymentMethods,
-                            yapePlin: {
-                              ...paymentMethods.yapePlin,
-                              isActive: paymentMethods.yapePlin?.isActive ?? false,
-                              holderName: e.target.value,
-                            },
-                          })
-                        }
-                        placeholder="Vintragos Licorería S.A.C."
-                        className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
-                      />
-                    </div>
+                <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold mb-1">Teléfono Yape/Plin</label>
+                    <input
+                      type="text"
+                      value={paymentMethods.yapePlin.phone}
+                      onChange={(e) =>
+                        setPaymentMethods({
+                          ...paymentMethods,
+                          yapePlin: { ...paymentMethods.yapePlin, phone: e.target.value },
+                        })
+                      }
+                      placeholder="+51 999 999 999"
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
+                    />
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <div>
-                      <span className="text-[11px] text-slate-500 mb-1 block">Ajuste de precio</span>
-                      <select
-                        value={paymentMethods.yapePlin?.adjustment?.type || 'discount_pct'}
-                        onChange={(e) =>
-                          setPaymentMethods({
-                            ...paymentMethods,
-                            yapePlin: {
-                              ...paymentMethods.yapePlin,
-                              isActive: paymentMethods.yapePlin?.isActive ?? false,
-                              adjustment: {
-                                type: e.target.value as any,
-                                value: paymentMethods.yapePlin?.adjustment?.value ?? 5,
-                                clientNote: paymentMethods.yapePlin?.adjustment?.clientNote || '5% de descuento pagando por Yape',
-                              },
-                            },
-                          })
-                        }
-                        className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none cursor-pointer"
-                      >
-                        <option value="none">Sin ajuste</option>
-                        <option value="discount_pct">Descuento porcentual (%)</option>
-                        <option value="discount_fixed">Descuento fijo (S/)</option>
-                        <option value="surcharge_pct">Recargo porcentual (%)</option>
-                      </select>
-                    </div>
-                    {paymentMethods.yapePlin?.adjustment?.type && paymentMethods.yapePlin?.adjustment?.type !== 'none' && (
-                      <div>
-                        <span className="text-[11px] text-slate-500 mb-1 block">Valor</span>
-                        <input
-                          type="number"
-                          value={paymentMethods.yapePlin?.adjustment?.value ?? 5}
-                          onChange={(e) =>
-                            setPaymentMethods({
-                              ...paymentMethods,
-                              yapePlin: {
-                                ...paymentMethods.yapePlin,
-                                isActive: paymentMethods.yapePlin?.isActive ?? false,
-                                adjustment: {
-                                  ...paymentMethods.yapePlin?.adjustment,
-                                  type: paymentMethods.yapePlin?.adjustment?.type || 'discount_pct',
-                                  value: Number(e.target.value) || 0,
-                                },
-                              },
-                            })
-                          }
-                          className="w-full px-3 py-1.5 bg-[#edf2f7] rounded text-xs outline-none"
-                        />
-                      </div>
-                    )}
+                  <div>
+                    <label className="block font-bold mb-1">Nombre del titular</label>
+                    <input
+                      type="text"
+                      value={paymentMethods.yapePlin.holderName}
+                      onChange={(e) =>
+                        setPaymentMethods({
+                          ...paymentMethods,
+                          yapePlin: { ...paymentMethods.yapePlin, holderName: e.target.value },
+                        })
+                      }
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
+                    />
                   </div>
                 </div>
               )}
@@ -1863,135 +1475,56 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          {/* Right Column: Configuración de campo matching image_5f77a2a5 */}
-          <div className="lg:col-span-4 space-y-4">
-            <div>
-              <h3 className="font-bold text-slate-900 text-sm">Configuración de campo</h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Edita los recargos o descuentos de los distintos medios de pago disponibles.
-              </p>
-            </div>
-
-            <div className="border border-emerald-500 rounded-xl p-4 bg-white shadow-2xs flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <IoReorderTwoOutline className="w-5 h-5 text-slate-400" />
-                <span className="font-bold text-sm text-slate-900">Medios de Pago</span>
-              </div>
-              <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                Activo
-              </span>
-            </div>
-
-            <button
-              onClick={triggerSaveNotification}
-              className="w-full py-2.5 text-xs font-bold text-white bg-[#8ea89d] hover:bg-[#1b4d3e] rounded-md transition-colors shadow-2xs cursor-pointer"
-            >
-              Guardar cambios
-            </button>
-
-            {/* Quick summary of active discounts */}
-            <div className="bg-emerald-50/60 border border-emerald-200/80 rounded-xl p-4 text-xs space-y-2">
-              <span className="font-bold text-slate-800 block">Resumen en Checkout</span>
-              <p className="text-slate-600 text-[11px]">
-                Los descuentos y recargos configurados se calcularán y mostrarán automáticamente en el resumen de pedido del cliente.
-              </p>
-            </div>
+          {/* Right Column Summary */}
+          <div className="lg:col-span-4 bg-emerald-50/50 border border-emerald-200 rounded-xl p-5 space-y-3">
+            <h3 className="font-bold text-slate-900 text-sm">Resumen de Métodos</h3>
+            <p className="text-xs text-slate-600">
+              Estos son los métodos que tu cliente verá disponibles al finalizar su compra en el carrito de tu tienda:
+            </p>
+            <ul className="space-y-2 pt-2 text-xs">
+              <li className="flex items-center justify-between">
+                <span>Mercado Pago:</span>
+                <span className={`font-bold ${paymentMethods.mercadoPago.isActive ? 'text-emerald-700' : 'text-slate-400'}`}>
+                  {paymentMethods.mercadoPago.isActive ? 'Activo ✓' : 'Inactivo'}
+                </span>
+              </li>
+              <li className="flex items-center justify-between">
+                <span>Efectivo:</span>
+                <span className={`font-bold ${paymentMethods.cash.isActive ? 'text-emerald-700' : 'text-slate-400'}`}>
+                  {paymentMethods.cash.isActive ? 'Activo ✓' : 'Inactivo'}
+                </span>
+              </li>
+              <li className="flex items-center justify-between">
+                <span>Transferencia:</span>
+                <span className={`font-bold ${paymentMethods.transfer.isActive ? 'text-emerald-700' : 'text-slate-400'}`}>
+                  {paymentMethods.transfer.isActive ? 'Activo ✓' : 'Inactivo'}
+                </span>
+              </li>
+              <li className="flex items-center justify-between">
+                <span>Yape / Plin:</span>
+                <span className={`font-bold ${paymentMethods.yapePlin.isActive ? 'text-emerald-700' : 'text-slate-400'}`}>
+                  {paymentMethods.yapePlin.isActive ? 'Activo ✓' : 'Inactivo'}
+                </span>
+              </li>
+              <li className="flex items-center justify-between">
+                <span>A coordinar:</span>
+                <span className={`font-bold ${paymentMethods.coordinate.isActive ? 'text-emerald-700' : 'text-slate-400'}`}>
+                  {paymentMethods.coordinate.isActive ? 'Activo ✓' : 'Inactivo'}
+                </span>
+              </li>
+            </ul>
           </div>
         </div>
       )}
 
       {/* ========================================================
-          SUBTAB: FACEBOOK SHOPS & INSTAGRAM SHOPPING (image_02aae42c)
-          ======================================================== */}
-      {activeSubTab === 'facebook-shops' && (
-        <div className="max-w-3xl space-y-6 text-xs text-slate-800">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-xl font-bold text-slate-900">Facebook Shops & Instagram Shopping</h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Sincroniza tus productos con el catálogo de Meta Commerce Manager para etiquetar en publicaciones e historias.
-              </p>
-            </div>
-            <button
-              onClick={triggerSaveNotification}
-              className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer"
-            >
-              Guardar
-            </button>
-          </div>
-
-          {/* Catalog URL Box */}
-          <div className="bg-white border border-emerald-300 rounded-xl p-5 space-y-3 shadow-2xs">
-            <span className="font-bold text-sm text-slate-900 block">URL del Feed XML de tu Catálogo</span>
-            <p className="text-xs text-slate-600">
-              Copia esta URL y agrégala en Meta Commerce Manager como origen de datos de actualización programada (actualización diaria).
-            </p>
-            <div className="flex items-center gap-2 bg-[#edf2f7] p-2 rounded-lg border border-slate-200">
-              <input
-                type="text"
-                readOnly
-                value={facebookShops.catalogUrl || `https://pency.app/api/catalog/${username || 'demon1'}.xml`}
-                className="w-full bg-transparent font-mono text-xs text-slate-800 outline-none select-all"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(facebookShops.catalogUrl || `https://pency.app/api/catalog/${username || 'demon1'}.xml`);
-                  setCopiedCatalogUrl(true);
-                  setTimeout(() => setCopiedCatalogUrl(false), 2000);
-                }}
-                className="px-3 py-1.5 bg-[#1b4d3e] text-white rounded text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer hover:bg-[#164034]"
-              >
-                {copiedCatalogUrl ? <IoCheckmarkOutline className="w-4 h-4" /> : <IoCopyOutline className="w-4 h-4" />}
-                <span>{copiedCatalogUrl ? 'Copiado' : 'Copiar'}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Meta Pixel ID */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-            <span className="font-bold text-sm text-slate-900 block">Meta Pixel ID (Facebook & Instagram)</span>
-            <p className="text-xs text-slate-600">
-              Rastrea visitas y carritos agregados para crear campañas de retargeting en Meta Ads.
-            </p>
-            <input
-              type="text"
-              value={facebookShops.pixelId || ''}
-              onChange={(e) => setFacebookShops({ ...facebookShops, pixelId: e.target.value })}
-              placeholder="Ej: 1849203948123"
-              className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs font-mono outline-none"
-            />
-          </div>
-
-          {/* Sync switch */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5 flex items-center justify-between">
-            <div>
-              <span className="font-bold text-sm text-slate-900 block">Sincronización automática de inventario</span>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Mantiene tus precios y disponibilidad actualizados automáticamente en Meta.
-              </p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={facebookShops.isSyncEnabled}
-                onChange={(e) => setFacebookShops({ ...facebookShops, isSyncEnabled: e.target.checked })}
-                className="sr-only peer"
-              />
-              <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-            </label>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================
-          SUBTAB 6: CUPONES Y MONTO MÍNIMO (image_06518e55 & reference)
+          SUBTAB 6: CUPONES Y MONTO MÍNIMO (screenshot 33)
           ======================================================== */}
       {activeSubTab === 'cupones' && (
         <div className="space-y-8 text-xs text-slate-800">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-xl font-bold text-slate-900">Cupones y monto mínimo por pedido</h2>
+              <h2 className="text-xl font-bold text-slate-900">Cupones y Monto Mínimo por Pedido</h2>
               <p className="text-xs text-slate-500 mt-1">
                 Fomenta ventas con promociones y asegura un ticket promedio para tu comercio.
               </p>
@@ -2000,7 +1533,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onClick={triggerSaveNotification}
               className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer"
             >
-              Guardar cambios
+              Guardar configuración
             </button>
           </div>
 
@@ -2055,46 +1588,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     type="number"
                     value={deliveryCost}
                     onChange={(e) => setDeliveryCost(Number(e.target.value) || 0)}
-                    placeholder="8.9"
+                    placeholder="10"
                     className="w-full px-3 py-2 bg-white rounded border border-slate-300 text-xs outline-none"
                   />
                 </div>
               </div>
             </div>
 
-            {/* Cupones de descuento matching image_06518e55 */}
+            {/* Cupones de descuento */}
             <div className="lg:col-span-7 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-xl font-bold text-slate-900">
-                    Cupones de descuento
+                  <h3 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
+                    <IoPricetagOutline className="w-4 h-4 text-emerald-700" />
+                    Cupones de Descuento
                   </h3>
                   <p className="text-xs text-slate-500 mt-1">
-                    Crea y gestiona cupones de descuento para tus clientes.
+                    Los cupones se aplican directamente en la pantalla de carrito del cliente.
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    const newId = `c-${Date.now()}`;
-                    const newC: Coupon = {
-                      id: newId,
-                      code: `PROMO${Math.floor(10 + Math.random() * 90)}`,
-                      title: 'Descuento especial',
-                      description: 'Descuento especial para clientes',
-                      type: 'percentage',
-                      value: 10,
-                      minPurchase: 0,
-                      isActive: true,
-                    };
-                    const updated = [newC, ...coupons];
-                    setCoupons(updated);
-                    setExpandedCouponId(newId);
-                    onUpdateSettings({ coupons: updated });
-                  }}
-                  className="px-4 py-2 bg-[#1b4d3e] text-white font-bold rounded-md text-xs hover:bg-[#164034] transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
+                  onClick={() => setShowAddCouponModal(true)}
+                  className="px-4 py-2 bg-[#1b4d3e] text-white font-bold rounded-lg text-xs hover:bg-[#164034] transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
                 >
-                  <span>Agregar cupón</span>
+                  <IoAddOutline className="w-4 h-4" />
+                  <span>Crear cupón</span>
                 </button>
               </div>
 
@@ -2104,203 +1623,165 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <p className="text-xs text-slate-600 font-medium">
                     No tienes cupones creados aún.
                   </p>
+                  <button
+                    onClick={() => setShowAddCouponModal(true)}
+                    className="px-4 py-2 text-xs font-bold text-[#1b4d3e] border border-[#1b4d3e] rounded-lg hover:bg-emerald-50"
+                  >
+                    Crear mi primer cupón
+                  </button>
                 </div>
               ) : (
-                <div className="space-y-4">
-                  {coupons.map((coupon, idx) => {
-                    const isExpanded = expandedCouponId === coupon.id;
-                    return (
-                      <div
-                        key={coupon.id}
-                        className="border border-[#16a34a] rounded-lg bg-white overflow-hidden shadow-2xs transition-all"
-                      >
-                        {/* Accordion header with Coupon Code matching image_06518e55 */}
-                        <div
-                          onClick={() => setExpandedCouponId(isExpanded ? null : coupon.id)}
-                          className="p-4 flex items-center justify-between cursor-pointer hover:bg-slate-50/50"
-                        >
-                          <span className="font-bold text-sm text-slate-900 tracking-wider">
-                            {coupon.code || 'NUEVO CUPÓN'}
+                <div className="space-y-3">
+                  {coupons.map((coupon) => (
+                    <div
+                      key={coupon.id}
+                      className={`p-4 rounded-xl border transition-all bg-white flex items-center justify-between shadow-2xs ${
+                        coupon.isActive ? 'border-emerald-300' : 'border-slate-200 opacity-60'
+                      }`}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-black text-xs px-2.5 py-0.5 rounded bg-emerald-100 text-emerald-900 tracking-wider">
+                            {coupon.code}
                           </span>
-                          <button
-                            type="button"
-                            className="text-slate-600 p-1"
-                          >
-                            <IoChevronDownOutline
-                              className={`w-4 h-4 transition-transform duration-200 ${
-                                isExpanded ? 'rotate-180' : ''
-                              }`}
-                            />
-                          </button>
+                          <span className="text-xs font-bold text-slate-900">
+                            {coupon.type === 'percentage' ? `${coupon.value}% OFF` : `S/ ${coupon.value} OFF`}
+                          </span>
+                          {coupon.minPurchase ? (
+                            <span className="text-[10px] text-slate-500">
+                              (Mín. S/ {coupon.minPurchase})
+                            </span>
+                          ) : null}
                         </div>
-
-                        {/* Accordion Expanded Content */}
-                        {isExpanded && (
-                          <div className="p-4 pt-0 border-t border-slate-100 space-y-4 animate-fade-in text-xs">
-                            {/* Row: Activo toggle + Red Trash can */}
-                            <div className="flex items-center justify-between pt-3">
-                              <div className="flex items-center gap-3">
-                                <span className="font-bold text-slate-800">Activo</span>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={coupon.isActive}
-                                    onChange={(e) => {
-                                      const updated = [...coupons];
-                                      updated[idx].isActive = e.target.checked;
-                                      setCoupons(updated);
-                                      onUpdateSettings({ coupons: updated });
-                                    }}
-                                    className="sr-only peer"
-                                  />
-                                  <div className="w-10 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2563eb]"></div>
-                                </label>
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteCoupon(coupon.id)}
-                                className="w-8 h-8 rounded-md bg-[#dc2626] text-white flex items-center justify-center hover:bg-rose-700 transition-colors cursor-pointer shadow-2xs"
-                                title="Eliminar cupón"
-                              >
-                                <IoTrashOutline className="w-4 h-4" />
-                              </button>
-                            </div>
-
-                            {/* Título del cupón */}
-                            <div>
-                              <label className="block font-bold text-slate-800 mb-1">
-                                Título del cupón <span className="text-rose-500">*</span>
-                              </label>
-                              <input
-                                type="text"
-                                value={coupon.title || ''}
-                                onChange={(e) => {
-                                  const updated = [...coupons];
-                                  updated[idx].title = e.target.value;
-                                  setCoupons(updated);
-                                }}
-                                placeholder="Descuento de bienvenida"
-                                className="w-full px-3 py-2 bg-white rounded-md border border-slate-300 text-xs outline-none focus:border-emerald-600"
-                              />
-                            </div>
-
-                            {/* Código */}
-                            <div>
-                              <label className="block font-bold text-slate-800 mb-1">
-                                Código <span className="text-rose-500">*</span>
-                              </label>
-                              <input
-                                type="text"
-                                value={coupon.code}
-                                onChange={(e) => {
-                                  const updated = [...coupons];
-                                  updated[idx].code = e.target.value.toUpperCase();
-                                  setCoupons(updated);
-                                }}
-                                placeholder="BIENVENIDA10"
-                                className="w-full px-3 py-2 bg-white rounded-md border border-slate-300 font-mono font-bold text-xs uppercase outline-none focus:border-emerald-600"
-                              />
-                            </div>
-
-                            {/* Descripción */}
-                            <div>
-                              <label className="block font-bold text-slate-800 mb-1">Descripción</label>
-                              <textarea
-                                value={coupon.description || ''}
-                                onChange={(e) => {
-                                  const updated = [...coupons];
-                                  updated[idx].description = e.target.value;
-                                  setCoupons(updated);
-                                }}
-                                rows={2}
-                                placeholder="Descuento especial para nuevos clientes"
-                                className="w-full px-3 py-2 bg-white rounded-md border border-slate-300 text-xs outline-none focus:border-emerald-600 resize-y"
-                              />
-                            </div>
-
-                            {/* Tipo de descuento & Valor */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                              <div>
-                                <label className="block font-bold text-slate-800 mb-1">
-                                  Tipo de descuento <span className="text-rose-500">*</span>
-                                </label>
-                                <select
-                                  value={coupon.type}
-                                  onChange={(e) => {
-                                    const updated = [...coupons];
-                                    updated[idx].type = e.target.value as 'percentage' | 'fixed';
-                                    setCoupons(updated);
-                                  }}
-                                  className="w-full px-3 py-2 bg-white rounded-md border border-slate-300 text-xs outline-none cursor-pointer focus:border-emerald-600"
-                                >
-                                  <option value="percentage">Porcentaje (%)</option>
-                                  <option value="fixed">Monto fijo (S/)</option>
-                                </select>
-                              </div>
-
-                              <div>
-                                <label className="block font-bold text-slate-800 mb-1">
-                                  Valor <span className="text-rose-500">*</span>
-                                </label>
-                                <input
-                                  type="number"
-                                  value={coupon.value}
-                                  onChange={(e) => {
-                                    const updated = [...coupons];
-                                    updated[idx].value = Number(e.target.value) || 0;
-                                    setCoupons(updated);
-                                  }}
-                                  placeholder="0"
-                                  className="w-full px-3 py-2 bg-white rounded-md border border-slate-300 text-xs outline-none focus:border-emerald-600"
-                                />
-                              </div>
-                            </div>
-
-                            {/* Fecha de vencimiento & Monto mínimo */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                              <div>
-                                <label className="block font-bold text-slate-800 mb-1">
-                                  Fecha de vencimiento
-                                </label>
-                                <input
-                                  type="date"
-                                  value={coupon.expirationDate || ''}
-                                  onChange={(e) => {
-                                    const updated = [...coupons];
-                                    updated[idx].expirationDate = e.target.value;
-                                    setCoupons(updated);
-                                  }}
-                                  className="w-full px-3 py-2 bg-white rounded-md border border-slate-300 text-xs outline-none focus:border-emerald-600"
-                                />
-                              </div>
-
-                              <div>
-                                <label className="block font-bold text-slate-800 mb-1">
-                                  Monto mínimo de compra
-                                </label>
-                                <input
-                                  type="number"
-                                  value={coupon.minPurchase || 0}
-                                  onChange={(e) => {
-                                    const updated = [...coupons];
-                                    updated[idx].minPurchase = Number(e.target.value) || 0;
-                                    setCoupons(updated);
-                                  }}
-                                  placeholder="0"
-                                  className="w-full px-3 py-2 bg-white rounded-md border border-slate-300 text-xs outline-none focus:border-emerald-600"
-                                />
-                              </div>
-                            </div>
-                          </div>
+                        {coupon.description && (
+                          <p className="text-[11px] text-slate-500">{coupon.description}</p>
                         )}
                       </div>
-                    );
-                  })}
+
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={() => handleToggleCoupon(coupon.id)}
+                          className={`text-xs px-2.5 py-1 rounded-full font-bold cursor-pointer ${
+                            coupon.isActive 
+                              ? 'bg-emerald-100 text-emerald-800' 
+                              : 'bg-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {coupon.isActive ? 'Activo' : 'Pausado'}
+                        </button>
+                        <button
+                          onClick={() => handleDeleteCoupon(coupon.id)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer transition-colors"
+                          title="Eliminar cupón"
+                        >
+                          <IoTrashOutline className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
           </div>
+
+          {/* Modal Agregar Cupón */}
+          {showAddCouponModal && (
+            <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+              <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                    <IoPricetagOutline className="w-4 h-4 text-emerald-700" />
+                    Nuevo Cupón de Descuento
+                  </h3>
+                  <button
+                    onClick={() => setShowAddCouponModal(false)}
+                    className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <IoCloseOutline className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div>
+                    <label className="block font-bold mb-1">Código del cupón (sin espacios)</label>
+                    <input
+                      type="text"
+                      value={newCouponCode}
+                      onChange={(e) => setNewCouponCode(e.target.value.toUpperCase())}
+                      placeholder="EJ: VERANO20, PROMO10"
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded font-mono font-bold text-sm outline-none uppercase"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold mb-1">Descripción</label>
+                    <input
+                      type="text"
+                      value={newCouponDesc}
+                      onChange={(e) => setNewCouponDesc(e.target.value)}
+                      placeholder="Descuento especial de inauguración"
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold mb-1">Tipo de descuento</label>
+                      <select
+                        value={newCouponType}
+                        onChange={(e) => setNewCouponType(e.target.value as 'percentage' | 'fixed')}
+                        className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none cursor-pointer"
+                      >
+                        <option value="percentage">Porcentaje (%)</option>
+                        <option value="fixed">Monto Fijo (S/)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block font-bold mb-1">
+                        Valor {newCouponType === 'percentage' ? '(%)' : '(S/)'}
+                      </label>
+                      <input
+                        type="number"
+                        value={newCouponValue}
+                        onChange={(e) => setNewCouponValue(Number(e.target.value))}
+                        className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs font-bold outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold mb-1">Monto mínimo de compra para aplicar (S/)</label>
+                    <input
+                      type="number"
+                      value={newCouponMin}
+                      onChange={(e) => setNewCouponMin(Number(e.target.value))}
+                      placeholder="0 para cualquier monto"
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddCouponModal(false)}
+                    className="flex-1 py-2.5 border border-slate-300 text-slate-700 font-bold rounded-lg text-xs hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddCoupon}
+                    disabled={!newCouponCode.trim()}
+                    className="flex-1 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Guardar Cupón
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

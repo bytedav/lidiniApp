@@ -8,8 +8,7 @@ import {
   IoGiftOutline, 
   IoHelpCircleOutline, 
   IoLogOutOutline, 
-  IoOpenOutline,
-  IoLogoWhatsapp
+  IoOpenOutline 
 } from 'react-icons/io5';
 import { MainTab } from '../types';
 
@@ -69,7 +68,6 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'configuracion', label: 'Configuración', icon: <IoSettingsOutline className="w-4 h-4" /> },
     { id: 'promocionar', label: 'Promocionar', icon: <IoShareSocialOutline className="w-4 h-4" /> },
     { id: 'invita-y-gana', label: 'Invita y gana', icon: <IoGiftOutline className="w-4 h-4" /> },
-    { id: 'chatbot', label: 'Chatbot', icon: <IoLogoWhatsapp className="w-4 h-4 text-emerald-600" /> },
   ];
 
   return (

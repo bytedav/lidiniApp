@@ -4,8 +4,7 @@ export type MainTab =
   | 'reportes' 
   | 'configuracion' 
   | 'promocionar' 
-  | 'invita-y-gana'
-  | 'chatbot';
+  | 'invita-y-gana';
 
 export type AppScreen = 
   | 'dashboard' 
@@ -29,15 +28,13 @@ export type ConfiguracionSubTab =
   | 'personalizacion' 
   | 'campos-adicionales' 
   | 'metodos-pago' 
-  | 'facebook-shops' 
   | 'cupones';
 
 export type PromocionarSubTab = 
   | 'compartir' 
   | 'pagina-links' 
   | 'disenos-digitales' 
-  | 'disenos-impresos'
-  | 'marketing';
+  | 'disenos-impresos';
 
 export interface ProductVariantOption {
   id: string;
@@ -53,8 +50,6 @@ export interface ProductVariant {
   title: string;
   isRequired: boolean;
   selectionType: 'una' | 'ilimitadas' | 'definir';
-  minSelections?: number;
-  maxSelections?: number;
   options: ProductVariantOption[];
 }
 
@@ -69,9 +64,7 @@ export interface Product {
   isAvailable: boolean;
   hasStock: boolean;
   stockQuantity?: number;
-  outOfStockAction?: 'pause' | 'continue';
   previousPrice?: number;
-  unit?: string;
   isFeatured: boolean;
   badges: string[];
   variants: ProductVariant[];
@@ -143,7 +136,7 @@ export interface PaymentMethodsConfig {
     instructions?: string;
     adjustment?: PaymentMethodAdjustment;
   };
-  yapePlin: {
+  yapePlin?: {
     isActive: boolean;
     phone?: string;
     holderName?: string;
@@ -163,25 +156,6 @@ export interface CustomLink {
   url: string;
 }
 
-export interface BusinessDaySchedule {
-  day: string;
-  isOpen: boolean;
-  slots: { open: string; close: string }[];
-}
-
-export interface FacebookShopsConfig {
-  pixelId?: string;
-  catalogUrl?: string;
-  isSyncEnabled?: boolean;
-}
-
-export interface MarketingConfig {
-  metaPixelId?: string;
-  googleAnalyticsId?: string;
-  tiktokPixelId?: string;
-  domainVerificationTag?: string;
-}
-
 export interface StoreSettings {
   businessName: string;
   username: string;
@@ -195,7 +169,6 @@ export interface StoreSettings {
   highlightMessage: string;
   keywords: string;
   hasBusinessHours: boolean;
-  businessHours?: BusinessDaySchedule[];
   facebookPage: string;
   instagramUser: string;
   twitterUser: string;
@@ -214,6 +187,4 @@ export interface StoreSettings {
   minOrder: MinimumOrderConfig;
   deliveryCost?: number;
   links?: CustomLink[];
-  facebookShops?: FacebookShopsConfig;
-  marketing?: MarketingConfig;
 }
