@@ -1,13 +1,52 @@
 import React, { useState } from 'react';
 import { ReportesSubTab } from '../types';
-import { IoHelpCircleOutline } from 'react-icons/io5';
+import { 
+  IoHelpCircleOutline, 
+  IoChevronDownOutline, 
+  IoCheckmarkSharp 
+} from 'react-icons/io5';
+
+const ALL_REPORT_STATUSES = [
+  'Histórico',
+  'Pendiente',
+  'Confirmado',
+  'Cobrados',
+  'Enviado',
+  'Entregado',
+  'Cancelado',
+  'Rechazado',
+];
 
 export const ReportsView: React.FC = () => {
   const [activeSubTab, setActiveSubTab] = useState<ReportesSubTab>('resumen');
-  const [datePreset, setDatePreset] = useState<'ayer' | '7dias' | '30dias'>('7dias');
-  const [startDate, setStartDate] = useState('2026-10-30');
+  const [datePreset, setDatePreset] = useState<'ayer' | '7dias' | '30dias'>('ayer');
+  const [startDate, setStartDate] = useState('2026-11-05');
   const [endDate, setEndDate] = useState('2026-11-05');
-  const [orderStatusFilter, setOrderStatusFilter] = useState('Todos los estados');
+  const [showStatusPopover, setShowStatusPopover] = useState(false);
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([
+    'Histórico',
+    'Pendiente',
+    'Confirmado',
+    'Cobrados',
+    'Enviado',
+    'Entregado',
+    'Cancelado',
+    'Rechazado',
+  ]);
+
+  const toggleStatus = (status: string) => {
+    setSelectedStatuses((prev) =>
+      prev.includes(status) ? prev.filter((s) => s !== status) : [...prev, status]
+    );
+  };
+
+  const handleSelectAllStatuses = () => {
+    if (selectedStatuses.length === ALL_REPORT_STATUSES.length) {
+      setSelectedStatuses([]);
+    } else {
+      setSelectedStatuses([...ALL_REPORT_STATUSES]);
+    }
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
@@ -15,13 +54,17 @@ export const ReportsView: React.FC = () => {
         Reportes
       </h1>
 
-      {/* Top Filter Container matching screenshot 15 */}
+      {/* Top Filter Container matching image_fbd1323e.png & image_9a89d7cd.png */}
       <div className="bg-[#f8fafc] border border-slate-200/80 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
-        {/* Preset buttons */}
+        {/* Preset buttons & dates */}
         <div className="flex flex-wrap items-center gap-3">
           <div className="inline-flex rounded-md shadow-2xs">
             <button
-              onClick={() => setDatePreset('ayer')}
+              onClick={() => {
+                setDatePreset('ayer');
+                setStartDate('2026-11-05');
+                setEndDate('2026-11-05');
+              }}
               className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors cursor-pointer ${
                 datePreset === 'ayer'
                   ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
@@ -31,7 +74,11 @@ export const ReportsView: React.FC = () => {
               Ayer
             </button>
             <button
-              onClick={() => setDatePreset('7dias')}
+              onClick={() => {
+                setDatePreset('7dias');
+                setStartDate('2026-10-30');
+                setEndDate('2026-11-05');
+              }}
               className={`px-3 py-1.5 text-xs font-semibold border-t border-b transition-colors cursor-pointer ${
                 datePreset === '7dias'
                   ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
@@ -41,7 +88,11 @@ export const ReportsView: React.FC = () => {
               Últimos 7 días
             </button>
             <button
-              onClick={() => setDatePreset('30dias')}
+              onClick={() => {
+                setDatePreset('30dias');
+                setStartDate('2026-10-07');
+                setEndDate('2026-11-05');
+              }}
               className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border transition-colors cursor-pointer ${
                 datePreset === '30dias'
                   ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
@@ -75,21 +126,102 @@ export const ReportsView: React.FC = () => {
           </div>
         </div>
 
-        {/* Order status dropdown */}
-        <div className="flex items-center gap-2 text-xs text-slate-600">
-          <span>Estado del pedido</span>
-          <select
-            value={orderStatusFilter}
-            onChange={(e) => setOrderStatusFilter(e.target.value)}
-            className="bg-white border border-slate-300 rounded px-3 py-1.5 text-xs text-slate-800 outline-none cursor-pointer font-semibold"
+        {/* Order status interactive multi-select trigger and popover */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShowStatusPopover(!showStatusPopover)}
+            className="flex items-center gap-2 bg-white border border-slate-300 rounded px-3 py-1.5 text-xs text-slate-800 outline-none cursor-pointer font-semibold shadow-2xs hover:border-slate-400"
           >
-            <option value="Todos los estados">Todos los estados</option>
-            <option value="Pendientes">Pendientes</option>
-            <option value="Confirmados">Confirmados</option>
-            <option value="Cobrados">Cobrados</option>
-            <option value="Entregados">Entregados</option>
-            <option value="Cancelados">Cancelados</option>
-          </select>
+            <span className="text-slate-500 font-normal">Estado del pedido</span>
+            <span>
+              {selectedStatuses.length === ALL_REPORT_STATUSES.length
+                ? 'Todos los estados'
+                : `${selectedStatuses.length} seleccionados`}
+            </span>
+            <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-500 transition-transform ${showStatusPopover ? 'rotate-180' : ''}`} />
+          </button>
+
+          {/* Multi-Select Popover matching image_fbd1323e.png and image_9a89d7cd.png */}
+          {showStatusPopover && (
+            <div className="absolute left-0 top-full mt-2 w-80 bg-white rounded-2xl shadow-2xl border-2 border-sky-300 z-50 p-4 animate-scale-in">
+              {/* Header */}
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
+                <span className="text-xs font-bold text-slate-900">
+                  Estado del pedido
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSelectAllStatuses}
+                  className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  Seleccionar todos
+                </button>
+              </div>
+
+              {/* 2-Column Grid */}
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                {/* Column 1 */}
+                <div className="space-y-2">
+                  {['Histórico', 'Confirmado', 'Enviado', 'Cancelado'].map((status) => {
+                    const isChecked = selectedStatuses.includes(status);
+                    return (
+                      <div
+                        key={status}
+                        onClick={() => toggleStatus(status)}
+                        className="flex items-center gap-2 p-2 rounded-lg bg-[#eff7f2] hover:bg-[#e4f2ea] cursor-pointer transition-colors"
+                      >
+                        <div
+                          className={`w-4 h-4 rounded flex items-center justify-center shrink-0 transition-colors ${
+                            isChecked
+                              ? 'bg-[#1b4d3e] text-white'
+                              : 'border border-slate-300 bg-white'
+                          }`}
+                        >
+                          {isChecked && <IoCheckmarkSharp className="w-3 h-3 stroke-[3]" />}
+                        </div>
+                        <span className="font-semibold text-slate-800 text-[11px]">
+                          {status}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Column 2 */}
+                <div className="space-y-2">
+                  {['Pendiente', 'Cobrado', 'Entregado', 'Rechazado'].map((status) => {
+                    const isChecked = selectedStatuses.includes(status === 'Cobrado' ? 'Cobrados' : status);
+                    return (
+                      <div
+                        key={status}
+                        onClick={() => toggleStatus(status === 'Cobrado' ? 'Cobrados' : status)}
+                        className="flex items-center gap-2 p-2 rounded-lg bg-[#eff7f2] hover:bg-[#e4f2ea] cursor-pointer transition-colors"
+                      >
+                        <div
+                          className={`w-4 h-4 rounded flex items-center justify-center shrink-0 transition-colors ${
+                            isChecked
+                              ? 'bg-[#1b4d3e] text-white'
+                              : 'border border-slate-300 bg-white'
+                          }`}
+                        >
+                          {isChecked && <IoCheckmarkSharp className="w-3 h-3 stroke-[3]" />}
+                        </div>
+                        <span className="font-semibold text-slate-800 text-[11px]">
+                          {status}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="pt-3 mt-3 border-t border-slate-100 text-[10px] text-slate-400 font-medium">
+                {selectedStatuses.length} estados
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

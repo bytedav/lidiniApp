@@ -49,7 +49,7 @@ export const LidiniLogo: React.FC<{ className?: string; size?: number }> = ({ cl
         />
       </svg>
       <span className="text-xl sm:text-2xl font-black tracking-tight text-[#10b981]">
-        PENCY
+        LIDINI
       </span>
     </div>
   );
@@ -62,11 +62,11 @@ export const Header: React.FC<HeaderProps> = ({
   onLogout,
   onOpenHelp,
 }) => {
-  const tabs: { id: MainTab; label: string; icon: React.ReactNode }[] = [
+  const tabs: { id: MainTab; label: string; icon: React.ReactNode; hideLabelOnMobile?: boolean }[] = [
     { id: 'inicio', label: 'Inicio', icon: <IoHomeOutline className="w-4 h-4" /> },
     { id: 'productos', label: 'Productos', icon: <IoCubeOutline className="w-4 h-4" /> },
     { id: 'reportes', label: 'Reportes', icon: <IoBarChartOutline className="w-4 h-4" /> },
-    { id: 'configuracion', label: 'Configuración', icon: <IoSettingsOutline className="w-4 h-4" /> },
+    { id: 'configuracion', label: 'Configuración', icon: <IoSettingsOutline className="w-4 h-4" />, hideLabelOnMobile: true },
     { id: 'promocionar', label: 'Promocionar', icon: <IoShareSocialOutline className="w-4 h-4" /> },
     { id: 'invita-y-gana', label: 'Invita y gana', icon: <IoGiftOutline className="w-4 h-4" /> },
     { id: 'chatbot', label: 'Chatbot', icon: <IoChatbubbleEllipsesOutline className="w-4 h-4" /> },
@@ -79,7 +79,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2 sm:gap-4">
           <LidiniLogo size={24} />
           <a
-            href={`https://pency.app/${storeSlug || 'demon1'}`}
+            href={`https://lidini.com/${storeSlug || 'demon1'}`}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors border border-slate-200/80 cursor-pointer"
@@ -96,7 +96,7 @@ export const Header: React.FC<HeaderProps> = ({
             title="Ayuda"
           >
             <IoHelpCircleOutline className="w-5 h-5 sm:w-4 sm:h-4 text-slate-700" />
-            <span className="hidden sm:inline">Ayuda</span>
+            <span className="hidden md:inline">Ayuda</span>
           </button>
 
           <button
@@ -105,7 +105,7 @@ export const Header: React.FC<HeaderProps> = ({
             title="Salir"
           >
             <IoLogOutOutline className="w-5 h-5 sm:w-4 sm:h-4 text-slate-700" />
-            <span className="hidden sm:inline">Salir</span>
+            <span className="hidden md:inline">Salir</span>
           </button>
         </div>
       </div>
@@ -129,7 +129,9 @@ export const Header: React.FC<HeaderProps> = ({
                   <span className={isActive ? 'text-[#164e43]' : 'text-slate-500'}>
                     {tab.icon}
                   </span>
-                  <span>{tab.label}</span>
+                  <span className={tab.hideLabelOnMobile ? 'hidden md:inline' : 'inline'}>
+                    {tab.label}
+                  </span>
                 </button>
               );
             })}

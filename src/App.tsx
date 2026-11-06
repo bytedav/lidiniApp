@@ -58,7 +58,7 @@ export default function App() {
           onTabChange={(tab) => setActiveTab(tab)}
           storeSlug={settings.username}
           onLogout={() => setScreen('login')}
-          onOpenHelp={() => alert('Centro de ayuda de Pency: contáctanos por WhatsApp al +51 963 793 190')}
+          onOpenHelp={() => alert('Centro de ayuda de LIDINI: contáctanos por WhatsApp al +51 963 793 190')}
         />
       )}
 

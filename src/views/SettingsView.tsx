@@ -462,7 +462,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </label>
                 <div className="flex rounded-md overflow-hidden bg-[#edf2f7] border border-transparent focus-within:border-slate-300 focus-within:bg-white">
                   <span className="inline-flex items-center px-3 text-xs text-slate-600 bg-slate-200/70 border-r border-slate-200 font-medium">
-                    https://pency.app/
+                    https://lidini.com/
                   </span>
                   <input
                     type="text"
@@ -472,7 +472,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   />
                 </div>
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Tu dirección será: https://pency.app/{username || 'demon1'}
+                  Tu dirección será: https://lidini.com/{username || 'demon1'}
                 </p>
               </div>
 
@@ -1008,7 +1008,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Diseño</h2>
-              <p className="text-xs text-slate-600 mt-1">Personaliza tu cuenta Pency</p>
+              <p className="text-xs text-slate-600 mt-1">Personaliza tu cuenta Lidini</p>
             </div>
             <button
               onClick={triggerSaveNotification}
@@ -1818,7 +1818,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 {/* Green note matching image 1 */}
                 <p className="text-[11px] text-[#10b981] font-semibold leading-relaxed pt-1">
-                  La comisión final a pagar es la establecida por el plazo de acreditación elegido en Mercado Pago. Pency NO aplica comisiones adicionales.
+                  La comisión final a pagar es la establecida por el plazo de acreditación elegido en Mercado Pago. Lidini NO aplica comisiones adicionales.
                 </p>
 
                 {/* Public Key */}
@@ -2202,13 +2202,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <input
                   type="text"
                   readOnly
-                  value={`https://catalog.pency.app/feeds/${username || 'demon1'}/facebook-catalog.xml`}
+                  value={`https://catalog.lidini.com/feeds/${username || 'demon1'}/facebook-catalog.xml`}
                   className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-700 font-mono outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => {
-                    navigator.clipboard?.writeText(`https://catalog.pency.app/feeds/${username || 'demon1'}/facebook-catalog.xml`);
+                    navigator.clipboard?.writeText(`https://catalog.lidini.com/feeds/${username || 'demon1'}/facebook-catalog.xml`);
                     alert('¡URL del feed de catálogo copiado al portapapeles!');
                   }}
                   className="bg-[#1b4d3e] hover:bg-[#164034] text-white px-4 py-2 font-bold text-xs cursor-pointer transition-colors"

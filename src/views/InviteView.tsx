@@ -15,8 +15,8 @@ export const InviteView: React.FC<InviteViewProps> = ({ settings }) => {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const referralCode = `PENCY.${(settings.username || 'DEMON1').toUpperCase()}`;
-  const referralLink = `https://signup.pency.app/?ref=${referralCode}`;
+  const referralCode = `LIDINI.${(settings.username || 'DEMON1').toUpperCase()}`;
+  const referralLink = `https://signup.lidini.com/?ref=${referralCode}`;
 
   const handleCopyCode = () => {
     navigator.clipboard?.writeText(referralCode);
@@ -32,14 +32,14 @@ export const InviteView: React.FC<InviteViewProps> = ({ settings }) => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      {/* Header matching image_b92365f4.png */}
+      {/* Header */}
       <div className="space-y-2">
         <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 uppercase tracking-wider">
           <IoGiftOutline className="w-4 h-4 text-emerald-700" />
           <span>PROGRAMA DE REFERIDOS</span>
         </div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight leading-tight">
-          ¡Recomienda Pency y gana <span className="text-[#1b4d3e]">1 mes gratis</span> de tu plan por cada referido!
+          ¡Recomienda Lidini y gana <span className="text-[#1b4d3e]">1 mes gratis</span> de tu plan por cada referido!
         </h1>
         <p className="text-xs sm:text-sm text-slate-600 max-w-3xl leading-relaxed">
           Comparte tu código con otros comercios. Por cada referido que se suscriba a un plan igual o superior al tuyo, ganas 1 mes más de tu plan actual de regalo.
@@ -86,7 +86,7 @@ export const InviteView: React.FC<InviteViewProps> = ({ settings }) => {
                     Comparte tu código
                   </h4>
                   <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                    Envía tu código o link de invitación a los comercios que quieras sumar a Pency.
+                    Envía tu código o link de invitación a los comercios que quieras sumar a Lidini.
                   </p>
                 </div>
               </div>
@@ -100,7 +100,7 @@ export const InviteView: React.FC<InviteViewProps> = ({ settings }) => {
                     Tu referido crea su tienda
                   </h4>
                   <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                    Tu referido se registra en Pency con tu código y activa su tienda online.
+                    Tu referido se registra en Lidini con tu código y activa su tienda online.
                   </p>
                 </div>
               </div>

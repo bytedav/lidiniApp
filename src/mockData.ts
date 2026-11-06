@@ -143,12 +143,12 @@ export const initialSettings: StoreSettings = {
   email: 'asoranaperu@gmail.com',
   address: 'Av. Eduardo Madero 470',
   highlightMessage: 'Despachamos pedidos de lunes a viernes entre las 9 y las 18hs',
-  keywords: 'pency, tienda, online, whatsapp, pedidos',
+  keywords: 'lidini, tienda, online, whatsapp, pedidos',
   hasBusinessHours: false,
-  facebookPage: 'pencyapp',
-  instagramUser: 'pencyapp',
-  twitterUser: 'pencyapp',
-  tiktokUser: 'pencyapp',
+  facebookPage: 'lidini',
+  instagramUser: 'lidini',
+  twitterUser: 'lidini',
+  tiktokUser: 'lidini',
   primaryColor: '#2a9d8f',
   isDarkMode: false,
   hideDecimals: false,
@@ -163,8 +163,8 @@ export const initialSettings: StoreSettings = {
   minOrder: initialMinOrder,
   deliveryCost: 10,
   links: [
-    { id: 'l1', title: 'Mi sitio web', url: 'https://pency.app/demon1' },
-    { id: 'l2', title: 'Instagram Oficial', url: 'https://instagram.com/pencyapp' }
+    { id: 'l1', title: 'Mi sitio web', url: 'https://lidini.com/demon1' },
+    { id: 'l2', title: 'Instagram Oficial', url: 'https://instagram.com/lidini' }
   ],
 };
 

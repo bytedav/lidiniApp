@@ -38,11 +38,11 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
 
   // Links page list
   const [customLinks, setCustomLinks] = useState([
-    { id: 'l1', title: 'Mi sitio web', url: `https://pency.app/${settings.username || 'demon1'}` },
+    { id: 'l1', title: 'Mi sitio web', url: `https://lidini.com/${settings.username || 'demon1'}` },
   ]);
 
-  const storeUrl = `https://pency.app/${settings.username || 'demon1'}`;
-  const linksUrl = `https://links.pency.app/${settings.username || 'demon1'}`;
+  const storeUrl = `https://lidini.com/${settings.username || 'demon1'}`;
+  const linksUrl = `https://links.lidini.com/${settings.username || 'demon1'}`;
 
   const handleCopy = (text: string, type: 'store' | 'bio' | 'links') => {
     navigator.clipboard?.writeText(text);

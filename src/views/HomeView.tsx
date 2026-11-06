@@ -140,7 +140,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [showModalTooltip, setShowModalTooltip] = useState(false);
   const [showComandaDropdown, setShowComandaDropdown] = useState(false);
 
-  const storeUrl = `https://pency.app/${settings.username || 'demon1'}`;
+  const storeUrl = `https://lidini.com/${settings.username || 'demon1'}`;
 
   const handleCopyLink = () => {
     navigator.clipboard?.writeText(storeUrl);
@@ -252,7 +252,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
       badgeColor: 'bg-emerald-100 text-emerald-800',
       date: '04 nov 2026',
       title: 'Ordená las variantes de tus productos',
-      desc: 'Ahora podés elegir en qué orden se muestran las variantes de cada producto en tu tienda. Abrí el producto, arrastrá cada variante desde el ícono :: hasta el lugar que quieras y guardá los cambios. Tus clientes las van a ver en ese mismo orden, tanto en la tienda como al pedir por WhatsApp.',
+      desc: 'Ahora podés elegir en qué orden se muestran las variantes de cada producto en tu tienda. Abrí el producto, arrastrá cada variante desde el ícono ⠿ hasta el lugar que quieras y guardá los cambios. Tus clientes las van a ver en ese mismo orden, tanto en la tienda como al pedir por WhatsApp.',
+    },
+    {
+      badge: 'MEJORA',
+      badgeColor: 'bg-sky-100 text-sky-800',
+      date: '04 nov 2026',
+      title: 'Borrá tu búsqueda con un solo toque',
+      desc: 'Ahora el buscador de productos de tu tienda tiene una ✕ a la derecha. Tus clientes pueden tocarla para borrar todo lo que escribieron y empezar una búsqueda nueva, sin tener que borrar letra por letra. Además, el buscador ahora ocupa todo el ancho de la barra en cualquier pantalla. No tenés que configurar nada: ya está activo en todas las tiendas',
     },
     {
       badge: 'NUEVO',
@@ -451,12 +458,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       )}
 
-      {/* Novedades Modal matching screenshots 6349e44a to 8078dbac */}
+      {/* Novedades Slide-Over Right Drawer matching image_59855007.png & image_39bd55ec.png */}
       {showNewsModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full p-6 relative border border-slate-100 animate-scale-in max-h-[85vh] flex flex-col">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in">
+          <div className="bg-white shadow-2xl w-full max-w-md h-full flex flex-col relative border-l border-slate-200">
+            {/* Drawer Header */}
+            <div className="flex items-center justify-between p-6 pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-1.5">
                 <h3 className="text-xl font-bold text-slate-900">
                   Novedades
                 </h3>
@@ -464,20 +472,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
               <button
                 onClick={() => setShowNewsModal(false)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1"
+                className="w-8 h-8 rounded-md border border-slate-300 text-slate-600 hover:text-slate-900 flex items-center justify-center cursor-pointer transition-colors"
+                title="Cerrar novedades"
               >
                 <IoCloseOutline className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="overflow-y-auto flex-1 py-4 space-y-5 text-xs text-slate-700 pr-1 divide-y divide-slate-100">
+            {/* Announcements List */}
+            <div className="overflow-y-auto flex-1 p-6 space-y-6 text-xs text-slate-700 divide-y divide-slate-100">
               {novedadesList.map((item, idx) => (
-                <div key={idx} className={idx > 0 ? 'pt-4 space-y-1.5' : 'space-y-1.5'}>
+                <div key={idx} className={idx > 0 ? 'pt-5 space-y-2' : 'space-y-2'}>
                   <div className="flex items-center gap-2">
                     <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded tracking-wide ${item.badgeColor}`}>
                       {item.badge}
                     </span>
-                    <span className="text-[11px] text-slate-500 font-medium">
+                    <span className="text-[11px] text-slate-400 font-medium">
                       {item.date}
                     </span>
                   </div>
@@ -489,16 +499,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </p>
                 </div>
               ))}
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowNewsModal(false)}
-                className="px-5 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-lg hover:bg-[#164034] cursor-pointer"
-              >
-                Cerrar
-              </button>
             </div>
           </div>
         </div>
@@ -841,10 +841,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               )}
             </div>
 
-            {/* Card: Completa tu cuenta Pency (matching image_95b55e11.png) */}
+            {/* Card: Completa tu cuenta Lidini */}
             <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs">
               <h3 className="text-base font-bold text-slate-900 mb-3">
-                Completa tu cuenta Pency
+                Completa tu cuenta Lidini
               </h3>
 
               {/* Progress Bar */}
