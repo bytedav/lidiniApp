@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { 
   InicioSubTab, 
-  StoreSettings 
+  StoreSettings,
+  BalanceTransaction
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { 
@@ -34,7 +35,11 @@ import {
   IoShieldCheckmarkOutline,
   IoLockClosedOutline,
   IoHappyOutline,
-  IoCheckmarkCircle
+  IoCheckmarkCircle,
+  IoWalletOutline,
+  IoCloudUploadOutline,
+  IoBusinessOutline,
+  IoImageOutline
 } from 'react-icons/io5';
 
 export type OrderStatus = 
@@ -68,6 +73,10 @@ interface Order {
 interface HomeViewProps {
   settings: StoreSettings;
   onNavigateToTab: (tab: any, subtab?: string) => void;
+  userBalance?: number;
+  onAddTransaction?: (tx: BalanceTransaction) => void;
+  onDeductBalance?: (amount: number) => void;
+  onOpenBalanceModal?: () => void;
 }
 
 const STATUS_DESCRIPTIONS: Record<OrderStatus, string> = {
@@ -106,6 +115,10 @@ const PLURAL_STATUS_MAP: Record<OrderStatus, string> = {
 export const HomeView: React.FC<HomeViewProps> = ({
   settings,
   onNavigateToTab,
+  userBalance = 29.60,
+  onAddTransaction,
+  onDeductBalance,
+  onOpenBalanceModal,
 }) => {
   const [subTab, setSubTab] = useState<InicioSubTab>('general');
   const [reportPeriod, setReportPeriod] = useState('Ayer');
@@ -128,7 +141,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [selectedMobilePlan, setSelectedMobilePlan] = useState<'inicial' | 'comercial' | 'premium'>('inicial');
   const [showMobileFeatures, setShowMobileFeatures] = useState(false);
 
-  // Checkout & Payment State
+  // Checkout & Payment State (Yape / Transferencia / Saldo with Voucher)
   const [checkoutPlan, setCheckoutPlan] = useState<{
     id: 'inicial' | 'comercial' | 'premium';
     name: 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM';
@@ -142,14 +155,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
     badgeText: string;
   } | null>(null);
 
-  const [paymentMethod, setPaymentMethod] = useState<'card' | 'yape' | 'paypal'>('card');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardHolder, setCardHolder] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvv, setCardCvv] = useState('');
-  const [saveCard, setSaveCard] = useState(true);
+  const [paymentMethod, setPaymentMethod] = useState<'yape' | 'transferencia' | 'saldo'>('yape');
   const [operationCode, setOperationCode] = useState('');
-  const [payerEmail, setPayerEmail] = useState('');
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [receiptError, setReceiptError] = useState('');
+  const [copiedBankField, setCopiedBankField] = useState<string | null>(null);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
   const [paymentTxnId, setPaymentTxnId] = useState('');
@@ -242,33 +253,103 @@ export const HomeView: React.FC<HomeViewProps> = ({
       badgeText
     });
     setPaymentSuccess(false);
+    setOperationCode('');
+    setReceiptFile(null);
+    setReceiptPreview(null);
+    setReceiptError('');
+    setPaymentMethod('yape');
   };
 
-  const handleCardNumberChange = (val: string) => {
-    const raw = val.replace(/\D/g, '').slice(0, 16);
-    const parts = raw.match(/.{1,4}/g);
-    setCardNumber(parts ? parts.join(' ') : raw);
-  };
-
-  const handleExpiryChange = (val: string) => {
-    const raw = val.replace(/\D/g, '').slice(0, 4);
-    if (raw.length >= 3) {
-      setCardExpiry(`${raw.slice(0, 2)}/${raw.slice(2)}`);
-    } else {
-      setCardExpiry(raw);
+  const handleReceiptFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      setReceiptFile(file);
+      setReceiptError('');
+      const reader = new FileReader();
+      reader.onload = () => {
+        setReceiptPreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
     }
+  };
+
+  const handleRemoveReceipt = () => {
+    setReceiptFile(null);
+    setReceiptPreview(null);
+  };
+
+  const copyBankToClipboard = (text: string, field: string) => {
+    navigator.clipboard?.writeText(text);
+    setCopiedBankField(field);
+    setTimeout(() => setCopiedBankField(null), 2000);
   };
 
   const handleConfirmPayment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!checkoutPlan) return;
+
+    const totalPEN = checkoutPlan.totalPrice * 3.75;
+
+    // Direct balance payment flow
+    if (paymentMethod === 'saldo') {
+      if (userBalance < totalPEN) {
+        setReceiptError(`Saldo insuficiente. Tu saldo es S/ ${userBalance.toFixed(2)} y el plan cuesta S/ ${totalPEN.toFixed(2)}.`);
+        return;
+      }
+      setIsProcessingPayment(true);
+      setTimeout(() => {
+        setIsProcessingPayment(false);
+        setPaymentSuccess(true);
+        const randomCode = 'SALDO-' + Math.floor(100000 + Math.random() * 900000);
+        setPaymentTxnId(randomCode);
+
+        if (onDeductBalance) {
+          onDeductBalance(totalPEN);
+        }
+        if (onAddTransaction) {
+          onAddTransaction({
+            id: 'TX-' + Date.now(),
+            date: 'Hoy, ' + new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
+            type: 'pago_plan',
+            title: `Pago ${checkoutPlan.name} (Saldo)`,
+            amount: -totalPEN,
+            status: 'completado',
+            planName: checkoutPlan.name
+          });
+        }
+      }, 700);
+      return;
+    }
+
+    // Manual payment validation (Yape or Transferencia)
+    if (!receiptPreview && !operationCode.trim()) {
+      setReceiptError('Por favor ingresa el número de operación o sube el comprobante de pago.');
+      return;
+    }
+
     setIsProcessingPayment(true);
     setTimeout(() => {
       setIsProcessingPayment(false);
       setPaymentSuccess(true);
-      const randomCode = 'LID-' + Math.floor(10000000 + Math.random() * 90000000);
+      const prefix = paymentMethod === 'yape' ? 'YAP-' : 'TRF-';
+      const randomCode = prefix + (operationCode.trim() || Math.floor(100000 + Math.random() * 900000));
       setPaymentTxnId(randomCode);
-    }, 1100);
+
+      if (onAddTransaction) {
+        onAddTransaction({
+          id: 'TX-' + Date.now(),
+          date: 'Hoy, ' + new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
+          type: 'pago_plan',
+          title: `Pago ${checkoutPlan.name} (${paymentMethod === 'yape' ? 'Yape / Plin' : 'Transferencia'})`,
+          amount: -totalPEN,
+          status: 'pendiente_verificacion',
+          operationCode: operationCode.trim() || undefined,
+          receiptUrl: receiptPreview || undefined,
+          receiptName: receiptFile?.name || 'comprobante.jpg',
+          planName: checkoutPlan.name
+        });
+      }
+    }, 1000);
   };
 
   const handleFinishUpgrade = () => {
@@ -1033,135 +1114,69 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <div className="grid grid-cols-3 gap-2">
                         <button
                           type="button"
-                          onClick={() => setPaymentMethod('card')}
-                          className={`p-2.5 rounded-lg border text-left cursor-pointer transition-all flex flex-col items-center justify-center text-center gap-1.5 ${
-                            paymentMethod === 'card'
-                              ? 'border-[#1b4d3e] bg-emerald-50/50 text-[#1b4d3e] ring-1 ring-[#1b4d3e]'
-                              : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
-                          }`}
-                        >
-                          <IoCardOutline className="w-5 h-5" />
-                          <span className="text-[11px] font-bold">Tarjeta</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setPaymentMethod('yape')}
+                          onClick={() => { setPaymentMethod('yape'); setReceiptError(''); }}
                           className={`p-2.5 rounded-lg border text-left cursor-pointer transition-all flex flex-col items-center justify-center text-center gap-1.5 ${
                             paymentMethod === 'yape'
-                              ? 'border-[#1b4d3e] bg-emerald-50/50 text-[#1b4d3e] ring-1 ring-[#1b4d3e]'
+                              ? 'border-[#1b4d3e] bg-emerald-50/60 text-[#1b4d3e] ring-2 ring-[#1b4d3e]'
                               : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
                           }`}
                         >
-                          <IoQrCodeOutline className="w-5 h-5" />
+                          <IoQrCodeOutline className="w-5 h-5 text-purple-700" />
                           <span className="text-[11px] font-bold">Yape / Plin</span>
                         </button>
 
                         <button
                           type="button"
-                          onClick={() => setPaymentMethod('paypal')}
+                          onClick={() => { setPaymentMethod('transferencia'); setReceiptError(''); }}
                           className={`p-2.5 rounded-lg border text-left cursor-pointer transition-all flex flex-col items-center justify-center text-center gap-1.5 ${
-                            paymentMethod === 'paypal'
-                              ? 'border-[#1b4d3e] bg-emerald-50/50 text-[#1b4d3e] ring-1 ring-[#1b4d3e]'
+                            paymentMethod === 'transferencia'
+                              ? 'border-[#1b4d3e] bg-emerald-50/60 text-[#1b4d3e] ring-2 ring-[#1b4d3e]'
                               : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
                           }`}
                         >
-                          <IoLockClosedOutline className="w-5 h-5" />
-                          <span className="text-[11px] font-bold">PayPal</span>
+                          <IoBusinessOutline className="w-5 h-5 text-blue-700" />
+                          <span className="text-[11px] font-bold">Transferencia</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => { setPaymentMethod('saldo'); setReceiptError(''); }}
+                          className={`p-2.5 rounded-lg border text-left cursor-pointer transition-all flex flex-col items-center justify-center text-center gap-1.5 ${
+                            paymentMethod === 'saldo'
+                              ? 'border-[#1b4d3e] bg-emerald-50/60 text-[#1b4d3e] ring-2 ring-[#1b4d3e]'
+                              : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
+                          }`}
+                        >
+                          <IoWalletOutline className="w-5 h-5 text-emerald-700" />
+                          <span className="text-[11px] font-bold">Mi Saldo</span>
+                          <span className="text-[10px] text-emerald-800 font-extrabold bg-emerald-100 px-1.5 py-0.5 rounded">
+                            S/ {userBalance.toFixed(2)}
+                          </span>
                         </button>
                       </div>
                     </div>
 
-                    <form onSubmit={handleConfirmPayment} className="space-y-3.5 bg-slate-50/60 p-4 rounded-xl border border-slate-200">
-                      {paymentMethod === 'card' && (
-                        <>
-                          <div>
-                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                              Número de tarjeta (Crédito o Débito)
-                            </label>
-                            <div className="relative">
-                              <input
-                                type="text"
-                                placeholder="4532 •••• •••• 8921"
-                                value={cardNumber}
-                                onChange={(e) => handleCardNumberChange(e.target.value)}
-                                maxLength={19}
-                                required
-                                className="w-full px-3 py-2 text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none text-slate-900 font-mono"
-                              />
-                              <div className="absolute right-2.5 top-2.5 flex items-center gap-1 text-slate-400">
-                                <IoCardOutline className="w-4 h-4" />
-                              </div>
-                            </div>
-                          </div>
-
-                          <div>
-                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                              Nombre impreso en la tarjeta
-                            </label>
-                            <input
-                              type="text"
-                              placeholder="Ej. JUAN PEREZ"
-                              value={cardHolder}
-                              onChange={(e) => setCardHolder(e.target.value)}
-                              required
-                              className="w-full px-3 py-2 text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none text-slate-900 uppercase"
-                            />
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-3">
-                            <div>
-                              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                                Vencimiento (MM/AA)
-                              </label>
-                              <input
-                                type="text"
-                                placeholder="12/28"
-                                value={cardExpiry}
-                                onChange={(e) => handleExpiryChange(e.target.value)}
-                                maxLength={5}
-                                required
-                                className="w-full px-3 py-2 text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none text-slate-900 font-mono"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                                Código de seguridad (CVV)
-                              </label>
-                              <input
-                                type="password"
-                                placeholder="•••"
-                                value={cardCvv}
-                                onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                                maxLength={4}
-                                required
-                                className="w-full px-3 py-2 text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none text-slate-900 font-mono"
-                              />
-                            </div>
-                          </div>
-
-                          <label className="flex items-center gap-2 pt-1 text-[11px] text-slate-600 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={saveCard}
-                              onChange={(e) => setSaveCard(e.target.checked)}
-                              className="w-3.5 h-3.5 text-[#1b4d3e] focus:ring-[#1b4d3e] accent-[#1b4d3e] rounded"
-                            />
-                            <span>Guardar este método para renovaciones automáticas</span>
-                          </label>
-                        </>
-                      )}
-
+                    <form onSubmit={handleConfirmPayment} className="space-y-4 bg-slate-50/80 p-4 sm:p-5 rounded-xl border border-slate-200">
+                      {/* OPTION 1: YAPE / PLIN */}
                       {paymentMethod === 'yape' && (
-                        <div className="space-y-3">
-                          <div className="bg-white p-3.5 rounded-lg border border-purple-200 flex items-center gap-4">
-                            <div className="w-20 h-20 bg-purple-50 rounded-md border border-purple-200 flex flex-col items-center justify-center p-1 text-purple-900">
+                        <div className="space-y-3.5">
+                          <div className="bg-white p-3.5 rounded-lg border border-purple-200 flex items-center gap-4 shadow-xs">
+                            <div className="w-20 h-20 bg-purple-50 rounded-md border border-purple-200 flex flex-col items-center justify-center p-1 text-purple-900 shrink-0">
                               <IoQrCodeOutline className="w-12 h-12 text-purple-700" />
                               <span className="text-[9px] font-bold">QR OFICIAL</span>
                             </div>
-                            <div className="text-xs space-y-1">
+                            <div className="text-xs space-y-1 flex-1 min-w-0">
                               <p className="font-bold text-purple-950">Yape / Plin al número:</p>
-                              <p className="text-sm font-extrabold text-purple-800 tracking-wider">+51 987 654 321</p>
+                              <div className="flex items-center gap-2">
+                                <p className="text-sm font-extrabold text-purple-800 tracking-wider">+51 987 654 321</p>
+                                <button
+                                  type="button"
+                                  onClick={() => copyBankToClipboard('+51987654321', 'yapePhone')}
+                                  className="text-[10px] text-purple-700 bg-purple-100 hover:bg-purple-200 px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer font-semibold"
+                                >
+                                  {copiedBankField === 'yapePhone' ? '¡Copiado!' : 'Copiar'}
+                                </button>
+                              </div>
                               <p className="text-[11px] text-slate-600">Titular: Lidini Pagos S.A.C.</p>
                               <p className="text-[11px] text-emerald-800 font-bold">
                                 Monto referencial en soles: S/ {(checkoutPlan.totalPrice * 3.75).toFixed(2)}
@@ -1177,63 +1192,273 @@ export const HomeView: React.FC<HomeViewProps> = ({
                               type="text"
                               placeholder="Ej. 849201"
                               value={operationCode}
-                              onChange={(e) => setOperationCode(e.target.value)}
-                              required
+                              onChange={(e) => { setOperationCode(e.target.value); setReceiptError(''); }}
                               className="w-full px-3 py-2 text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none text-slate-900 font-mono"
                             />
                             <p className="text-[10px] text-slate-500 mt-1">
                               Ingresa los 6 u 8 dígitos que aparecen en el comprobante de tu aplicación móvil.
                             </p>
                           </div>
+
+                          {/* Voucher upload area */}
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                              Adjuntar comprobante de pago (captura de pantalla)
+                            </label>
+                            {receiptPreview ? (
+                              <div className="flex items-center gap-3 p-3 bg-white rounded-lg border border-emerald-200">
+                                <img
+                                  src={receiptPreview}
+                                  alt="Comprobante"
+                                  className="w-16 h-16 object-cover rounded border border-slate-200"
+                                />
+                                <div className="flex-1 min-w-0 text-xs">
+                                  <p className="font-bold text-emerald-800 flex items-center gap-1">
+                                    <IoCheckmarkCircle className="w-4 h-4 text-emerald-600" />
+                                    Comprobante adjuntado
+                                  </p>
+                                  <p className="text-[11px] text-slate-500 truncate">{receiptFile?.name || 'comprobante.jpg'}</p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={handleRemoveReceipt}
+                                  className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded cursor-pointer"
+                                  title="Quitar comprobante"
+                                >
+                                  <IoTrashOutline className="w-4 h-4" />
+                                </button>
+                              </div>
+                            ) : (
+                              <label className="border-2 border-dashed border-slate-300 hover:border-[#1b4d3e] rounded-lg p-4 flex flex-col items-center justify-center cursor-pointer bg-white transition-colors">
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={handleReceiptFileChange}
+                                  className="hidden"
+                                />
+                                <IoCloudUploadOutline className="w-7 h-7 text-slate-400 mb-1" />
+                                <span className="text-xs font-semibold text-slate-700">Haz clic para subir la captura</span>
+                                <span className="text-[10px] text-slate-400 mt-0.5">JPG, PNG o foto del voucher (máx 5MB)</span>
+                              </label>
+                            )}
+                          </div>
                         </div>
                       )}
 
-                      {paymentMethod === 'paypal' && (
-                        <div className="space-y-3">
-                          <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
-                            <p className="font-bold mb-1">Checkout Internacional PayPal (USD)</p>
-                            <p className="text-[11px] text-amber-800 leading-relaxed">
-                              Pago seguro en dólares estadounidenses con protección al comprador de PayPal.
-                            </p>
+                      {/* OPTION 2: TRANSFERENCIA BANCARIA */}
+                      {paymentMethod === 'transferencia' && (
+                        <div className="space-y-3.5">
+                          <div className="bg-white p-3.5 rounded-lg border border-blue-200 shadow-xs space-y-2 text-xs">
+                            <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                              <span className="font-bold text-blue-950 flex items-center gap-1.5">
+                                <IoBusinessOutline className="w-4 h-4 text-blue-700" />
+                                Banco de Crédito BCP (Soles)
+                              </span>
+                              <span className="text-[11px] font-bold text-emerald-800">
+                                Total: S/ {(checkoutPlan.totalPrice * 3.75).toFixed(2)}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                              <div>
+                                <span className="text-slate-500 block">Cta. Corriente BCP:</span>
+                                <div className="flex items-center gap-1 mt-0.5">
+                                  <span className="font-mono font-bold text-slate-800">193-94827102-0-44</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => copyBankToClipboard('193-94827102-0-44', 'bcpCta')}
+                                    className="text-[10px] text-blue-700 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded cursor-pointer font-semibold"
+                                  >
+                                    {copiedBankField === 'bcpCta' ? '¡Copiado!' : 'Copiar'}
+                                  </button>
+                                </div>
+                              </div>
+                              <div>
+                                <span className="text-slate-500 block">CCI Interbancario:</span>
+                                <div className="flex items-center gap-1 mt-0.5">
+                                  <span className="font-mono font-bold text-slate-800">0021930094827102044</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => copyBankToClipboard('0021930094827102044', 'bcpCci')}
+                                    className="text-[10px] text-blue-700 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded cursor-pointer font-semibold"
+                                  >
+                                    {copiedBankField === 'bcpCci' ? '¡Copiado!' : 'Copiar'}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                            <div className="pt-1 text-[11px] text-slate-600 flex justify-between">
+                              <span>Titular: <strong>LIDINI PAGOS S.A.C.</strong></span>
+                              <span>RUC: <strong>20608945123</strong></span>
+                            </div>
                           </div>
+
                           <div>
                             <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                              Correo electrónico de PayPal
+                              Número de operación o constancia bancaria
                             </label>
                             <input
-                              type="email"
-                              placeholder="tu-cuenta@paypal.com"
-                              value={payerEmail}
-                              onChange={(e) => setPayerEmail(e.target.value)}
-                              required
-                              className="w-full px-3 py-2 text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none text-slate-900"
+                              type="text"
+                              placeholder="Ej. 094821"
+                              value={operationCode}
+                              onChange={(e) => { setOperationCode(e.target.value); setReceiptError(''); }}
+                              className="w-full px-3 py-2 text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none text-slate-900 font-mono"
                             />
+                          </div>
+
+                          {/* Voucher upload area */}
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                              Adjuntar constancia / voucher de transferencia
+                            </label>
+                            {receiptPreview ? (
+                              <div className="flex items-center gap-3 p-3 bg-white rounded-lg border border-emerald-200">
+                                <img
+                                  src={receiptPreview}
+                                  alt="Voucher"
+                                  className="w-16 h-16 object-cover rounded border border-slate-200"
+                                />
+                                <div className="flex-1 min-w-0 text-xs">
+                                  <p className="font-bold text-emerald-800 flex items-center gap-1">
+                                    <IoCheckmarkCircle className="w-4 h-4 text-emerald-600" />
+                                    Voucher adjuntado con éxito
+                                  </p>
+                                  <p className="text-[11px] text-slate-500 truncate">{receiptFile?.name || 'voucher.jpg'}</p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={handleRemoveReceipt}
+                                  className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded cursor-pointer"
+                                  title="Quitar comprobante"
+                                >
+                                  <IoTrashOutline className="w-4 h-4" />
+                                </button>
+                              </div>
+                            ) : (
+                              <label className="border-2 border-dashed border-slate-300 hover:border-[#1b4d3e] rounded-lg p-4 flex flex-col items-center justify-center cursor-pointer bg-white transition-colors">
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={handleReceiptFileChange}
+                                  className="hidden"
+                                />
+                                <IoCloudUploadOutline className="w-7 h-7 text-slate-400 mb-1" />
+                                <span className="text-xs font-semibold text-slate-700">Haz clic para subir el voucher</span>
+                                <span className="text-[10px] text-slate-400 mt-0.5">Captura bancaria, PDF renderizado o imagen</span>
+                              </label>
+                            )}
                           </div>
                         </div>
                       )}
 
-                      <div className="flex items-center gap-2 pt-2 text-[10px] text-slate-500">
+                      {/* OPTION 3: MI SALDO EN CUENTA */}
+                      {paymentMethod === 'saldo' && (
+                        <div className="space-y-3.5">
+                          <div className="bg-white p-4 rounded-xl border border-emerald-200 shadow-xs space-y-3">
+                            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                              <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                                <IoWalletOutline className="w-4 h-4 text-emerald-700" />
+                                Saldo disponible en tu cuenta
+                              </span>
+                              <span className="text-base font-extrabold text-emerald-800">
+                                S/ {userBalance.toFixed(2)}
+                              </span>
+                            </div>
+
+                            <div className="space-y-1.5 text-xs">
+                              <div className="flex justify-between text-slate-600">
+                                <span>Costo de suscripción ({checkoutPlan.name}):</span>
+                                <span className="font-bold text-slate-800">S/ {(checkoutPlan.totalPrice * 3.75).toFixed(2)}</span>
+                              </div>
+                              <div className="flex justify-between text-slate-600">
+                                <span>Saldo restante estimado:</span>
+                                <span className={`font-bold ${userBalance >= (checkoutPlan.totalPrice * 3.75) ? 'text-slate-900' : 'text-red-600'}`}>
+                                  S/ {(userBalance - (checkoutPlan.totalPrice * 3.75)).toFixed(2)}
+                                </span>
+                              </div>
+                            </div>
+
+                            {userBalance >= (checkoutPlan.totalPrice * 3.75) ? (
+                              <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900">
+                                <p className="font-bold flex items-center gap-1">
+                                  <IoCheckmarkCircle className="w-4 h-4 text-emerald-600" />
+                                  Saldo suficiente disponible
+                                </p>
+                                <p className="text-[11px] text-emerald-800 mt-0.5">
+                                  El pago se descuenta al instante de tu saldo y el plan se activa inmediatamente sin comisiones de pasarela.
+                                </p>
+                              </div>
+                            ) : (
+                              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 space-y-2">
+                                <p className="font-bold text-amber-950">
+                                  Saldo insuficiente para esta compra
+                                </p>
+                                <p className="text-[11px] text-amber-800 leading-relaxed">
+                                  Te faltan <strong>S/ {((checkoutPlan.totalPrice * 3.75) - userBalance).toFixed(2)}</strong>. Puedes recargar saldo mediante Yape o transferencia bancaria en cualquier momento.
+                                </p>
+                                {onOpenBalanceModal && (
+                                  <button
+                                    type="button"
+                                    onClick={onOpenBalanceModal}
+                                    className="px-3 py-1.5 bg-[#1b4d3e] text-white text-[11px] font-bold rounded-md hover:bg-[#153e32] transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
+                                  >
+                                    <IoWalletOutline className="w-3.5 h-3.5" />
+                                    <span>Recargar mi saldo ahora</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {receiptError && (
+                        <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 rounded-md text-xs font-semibold">
+                          {receiptError}
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2 pt-1 text-[10px] text-slate-500">
                         <IoShieldCheckmarkOutline className="w-4 h-4 text-emerald-700 flex-shrink-0" />
-                        <span>Transacción protegida con cifrado bancario SSL de 256 bits y PCI-DSS.</span>
+                        <span>Pagos directos por recarga y saldo sin intermediarios ni comisiones abusivas.</span>
                       </div>
 
-                      <button
-                        type="submit"
-                        disabled={isProcessingPayment}
-                        className="w-full py-3 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-extrabold text-sm rounded-lg transition-colors cursor-pointer shadow-md flex items-center justify-center gap-2 mt-2 disabled:opacity-60"
-                      >
-                        {isProcessingPayment ? (
-                          <>
-                            <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                            <span>Procesando pago seguro...</span>
-                          </>
-                        ) : (
-                          <>
-                            <IoLockClosedOutline className="w-4 h-4" />
-                            <span>Pagar {checkoutPlan.totalPrice.toFixed(2)} USD y Activar Plan</span>
-                          </>
-                        )}
-                      </button>
+                      {paymentMethod === 'saldo' ? (
+                        <button
+                          type="submit"
+                          disabled={isProcessingPayment || userBalance < (checkoutPlan.totalPrice * 3.75)}
+                          className="w-full py-3 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-extrabold text-sm rounded-lg transition-colors cursor-pointer shadow-md flex items-center justify-center gap-2 mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {isProcessingPayment ? (
+                            <>
+                              <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                              <span>Debitando saldo y activando plan...</span>
+                            </>
+                          ) : (
+                            <>
+                              <IoWalletOutline className="w-4 h-4" />
+                              <span>Pagar S/ {(checkoutPlan.totalPrice * 3.75).toFixed(2)} con mi Saldo y Activar Plan</span>
+                            </>
+                          )}
+                        </button>
+                      ) : (
+                        <button
+                          type="submit"
+                          disabled={isProcessingPayment}
+                          className="w-full py-3 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-extrabold text-sm rounded-lg transition-colors cursor-pointer shadow-md flex items-center justify-center gap-2 mt-2 disabled:opacity-60"
+                        >
+                          {isProcessingPayment ? (
+                            <>
+                              <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                              <span>Registrando comprobante...</span>
+                            </>
+                          ) : (
+                            <>
+                              <IoLockClosedOutline className="w-4 h-4" />
+                              <span>Enviar comprobante (S/ {(checkoutPlan.totalPrice * 3.75).toFixed(2)}) y Activar Plan</span>
+                            </>
+                          )}
+                        </button>
+                      )}
                     </form>
                   </div>
 
@@ -1323,8 +1548,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <span className="font-bold text-slate-900">{checkoutPlan?.name}</span>
                   </div>
                   <div className="flex justify-between">
+                    <span className="text-slate-500">Método de pago:</span>
+                    <span className="font-bold text-slate-800">
+                      {paymentMethod === 'saldo' ? 'Mi Saldo en Cuenta' : paymentMethod === 'yape' ? 'Yape / Plin' : 'Transferencia Bancaria'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
                     <span className="text-slate-500">Importe pagado:</span>
-                    <span className="font-black text-[#1b4d3e]">{checkoutPlan?.totalPrice.toFixed(2)} USD</span>
+                    <span className="font-black text-[#1b4d3e]">
+                      S/ {((checkoutPlan?.totalPrice || 0) * 3.75).toFixed(2)} PEN ({checkoutPlan?.totalPrice.toFixed(2)} USD)
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">Estado:</span>

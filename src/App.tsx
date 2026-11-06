@@ -3,13 +3,16 @@ import {
   AppScreen, 
   MainTab, 
   StoreSettings, 
-  Product 
+  Product,
+  BalanceTransaction
 } from './types';
 import { 
   initialSettings, 
-  initialProducts 
+  initialProducts,
+  initialTransactions
 } from './mockData';
 import { Header } from './components/Header';
+import { BalanceModal } from './components/BalanceModal';
 import { ScreenSwitcher } from './components/ScreenSwitcher';
 import { HomeView } from './views/HomeView';
 import { ProductsView } from './views/ProductsView';
@@ -26,6 +29,21 @@ export default function App() {
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
   const [deviceMode, setDeviceMode] = useState<'laptop' | 'mobile'>('laptop');
+  const [balance, setBalance] = useState<number>(29.60);
+  const [transactions, setTransactions] = useState<BalanceTransaction[]>(initialTransactions);
+  const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
+
+  const handleAddTransaction = (tx: BalanceTransaction) => {
+    setTransactions((prev) => [tx, ...prev]);
+  };
+
+  const handleDeductBalance = (amount: number) => {
+    setBalance((prev) => Math.max(0, +(prev - amount).toFixed(2)));
+  };
+
+  const handleAddBalance = (amount: number) => {
+    setBalance((prev) => +(prev + amount).toFixed(2));
+  };
 
   const handleUpdateSettings = (newSettings: Partial<StoreSettings>) => {
     setSettings((prev) => ({ ...prev, ...newSettings }));
@@ -55,6 +73,8 @@ export default function App() {
           activeTab={activeTab}
           onTabChange={(tab) => setActiveTab(tab)}
           storeSlug={settings.username}
+          balance={balance}
+          onOpenBalance={() => setIsBalanceModalOpen(true)}
           onLogout={() => setScreen('login')}
           onOpenHelp={() => alert('Centro de ayuda de LIDINI: contáctanos por WhatsApp al +51 963 793 190')}
         />
@@ -68,6 +88,10 @@ export default function App() {
               <HomeView
                 settings={settings}
                 onNavigateToTab={handleNavigateToTab}
+                userBalance={balance}
+                onAddTransaction={handleAddTransaction}
+                onDeductBalance={handleDeductBalance}
+                onOpenBalanceModal={() => setIsBalanceModalOpen(true)}
               />
             )}
             {activeTab === 'productos' && (
@@ -108,6 +132,16 @@ export default function App() {
           />
         )}
       </main>
+
+      {/* Balance & Recharge Modal */}
+      <BalanceModal
+        isOpen={isBalanceModalOpen}
+        onClose={() => setIsBalanceModalOpen(false)}
+        balance={balance}
+        transactions={transactions}
+        onAddTransaction={handleAddTransaction}
+        onAddBalance={handleAddBalance}
+      />
     </div>
   );
 

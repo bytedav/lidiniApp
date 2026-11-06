@@ -1,4 +1,4 @@
-import { Product, StoreSettings, OrderField, Coupon, PaymentMethodsConfig, MinimumOrderConfig, DaySchedule } from './types';
+import { Product, StoreSettings, OrderField, Coupon, PaymentMethodsConfig, MinimumOrderConfig, DaySchedule, BalanceTransaction } from './types';
 
 export const initialSchedule: DaySchedule[] = [
   {
@@ -160,6 +160,28 @@ export const initialMinOrder: MinimumOrderConfig = {
   delivery: undefined,
 };
 
+export const initialTransactions: BalanceTransaction[] = [
+  {
+    id: 'tx-101',
+    type: 'recarga_yape',
+    title: 'Recarga por Yape / Plin',
+    amount: 50.00,
+    date: '04 Nov 2026, 14:32',
+    status: 'completado',
+    operationCode: '849201',
+    receiptName: 'voucher_yape_50.png',
+  },
+  {
+    id: 'tx-102',
+    type: 'pago_plan',
+    title: 'Pago Plan Comercial (Trimestral)',
+    amount: -20.40,
+    date: '04 Nov 2026, 14:40',
+    status: 'completado',
+    planName: 'PLAN COMERCIAL',
+  },
+];
+
 export const initialSettings: StoreSettings = {
   businessName: 'demon11',
   username: 'demon1',
@@ -192,6 +214,8 @@ export const initialSettings: StoreSettings = {
   coupons: initialCoupons,
   minOrder: initialMinOrder,
   deliveryCost: 10,
+  balance: 29.60,
+  transactions: initialTransactions,
   links: [
     { id: 'l1', title: 'Mi sitio web', url: 'https://lidini.com/demon1' },
     { id: 'l2', title: 'Instagram Oficial', url: 'https://instagram.com/lidini' }

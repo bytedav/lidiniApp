@@ -2,7 +2,8 @@ import React from 'react';
 import { 
   IoHelpCircleOutline, 
   IoLogOutOutline, 
-  IoOpenOutline
+  IoOpenOutline,
+  IoWalletOutline
 } from 'react-icons/io5';
 import { MainTab } from '../types';
 import { MainTabsNav } from './MainTabsNav';
@@ -13,6 +14,8 @@ interface HeaderProps {
   storeSlug?: string;
   onLogout: () => void;
   onOpenHelp: () => void;
+  balance?: number;
+  onOpenBalance?: () => void;
 }
 
 export const LidiniLogo: React.FC<{ className?: string; size?: number }> = ({ className = '', size = 26 }) => {
@@ -55,6 +58,8 @@ export const Header: React.FC<HeaderProps> = ({
   storeSlug,
   onLogout,
   onOpenHelp,
+  balance = 0,
+  onOpenBalance,
 }) => {
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
@@ -73,7 +78,21 @@ export const Header: React.FC<HeaderProps> = ({
           </a>
         </div>
 
-        <div className="flex items-center gap-3 sm:gap-6 text-base font-medium text-slate-700">
+        <div className="flex items-center gap-2 sm:gap-4 text-base font-medium text-slate-700">
+          {/* Botón SALDO con icono y texto */}
+          <button
+            type="button"
+            onClick={onOpenBalance}
+            className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/90 font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-2xs group"
+            title="Ver saldo y realizar recargas"
+          >
+            <IoWalletOutline className="w-4 h-4 text-emerald-700 group-hover:scale-110 transition-transform shrink-0" />
+            <span className="font-black tracking-wider text-[11px] sm:text-xs text-emerald-800">SALDO</span>
+            <span className="text-[11px] sm:text-xs font-extrabold text-slate-900 bg-white/90 px-1.5 py-0.5 rounded border border-emerald-200/60 shadow-2xs">
+              S/ {balance.toFixed(2)}
+            </span>
+          </button>
+
           <button
             onClick={onOpenHelp}
             className="flex items-center gap-1.5 hover:text-slate-900 transition-colors cursor-pointer p-1"

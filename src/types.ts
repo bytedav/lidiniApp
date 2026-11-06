@@ -212,4 +212,19 @@ export interface StoreSettings {
   minOrder: MinimumOrderConfig;
   deliveryCost?: number;
   links?: CustomLink[];
+  balance?: number;
+  transactions?: BalanceTransaction[];
+}
+
+export interface BalanceTransaction {
+  id: string;
+  type: 'recarga_yape' | 'recarga_transferencia' | 'pago_plan';
+  title: string;
+  amount: number;
+  date: string;
+  status: 'completado' | 'pendiente_verificacion';
+  receiptUrl?: string;
+  receiptName?: string;
+  operationCode?: string;
+  planName?: string;
 }
