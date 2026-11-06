@@ -77,6 +77,50 @@ export interface OrderField {
   description?: string;
 }
 
+export interface Coupon {
+  id: string;
+  code: string;
+  description?: string;
+  type: 'percentage' | 'fixed';
+  value: number;
+  minPurchase?: number;
+  isActive: boolean;
+}
+
+export interface PaymentMethodsConfig {
+  mercadoPago: {
+    isActive: boolean;
+    publicKey: string;
+    accessToken: string;
+  };
+  cash: {
+    isActive: boolean;
+    instructions: string;
+  };
+  transfer: {
+    isActive: boolean;
+    bankName: string;
+    accountHolder: string;
+    accountNumber: string;
+    cciOrAlias: string;
+  };
+  coordinate: {
+    isActive: boolean;
+    instructions: string;
+  };
+  yapePlin: {
+    isActive: boolean;
+    phone: string;
+    holderName: string;
+  };
+}
+
+export interface MinimumOrderConfig {
+  general: number;
+  pickup: number;
+  delivery: number;
+}
+
 export interface StoreSettings {
   businessName: string;
   username: string;
@@ -101,4 +145,9 @@ export interface StoreSettings {
   layoutBlock: 'vertical' | 'horizontal';
   logoUrl?: string;
   bannerUrl?: string;
+  orderFields: OrderField[];
+  paymentMethods: PaymentMethodsConfig;
+  coupons: Coupon[];
+  minOrder: MinimumOrderConfig;
+  deliveryCost?: number;
 }
