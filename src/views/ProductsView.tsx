@@ -646,8 +646,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-4 sm:gap-6">
-                            <span className="text-xs font-bold text-slate-800">
+                          <div className="flex items-center gap-2 sm:gap-6">
+                            <span className="hidden sm:inline text-xs font-bold text-slate-800">
                               S/ {prod.price.toFixed(2)}
                             </span>
 
