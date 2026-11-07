@@ -47,6 +47,7 @@ interface PaymentOptionDropdownProps {
 
 const PaymentOptionDropdown: React.FC<PaymentOptionDropdownProps> = ({ value, onChange }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [openUpward, setOpenUpward] = useState(false);
   const dropdownRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -59,10 +60,23 @@ const PaymentOptionDropdown: React.FC<PaymentOptionDropdownProps> = ({ value, on
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  React.useEffect(() => {
+    if (isOpen && dropdownRef.current) {
+      const rect = dropdownRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      // Si hay menos de 150px de espacio inferior, desplegar hacia arriba para no cortarse
+      if (spaceBelow < 150) {
+        setOpenUpward(true);
+      } else {
+        setOpenUpward(false);
+      }
+    }
+  }, [isOpen]);
+
   const options: PaymentAdjustmentOption[] = ['Ninguna opción', 'Descuento', 'Recargo'];
 
   return (
-    <div className="relative w-48 text-left" ref={dropdownRef}>
+    <div className={`relative w-48 text-left ${isOpen ? 'z-50' : 'z-10'}`} ref={dropdownRef}>
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
@@ -77,7 +91,11 @@ const PaymentOptionDropdown: React.FC<PaymentOptionDropdownProps> = ({ value, on
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-full mt-1 w-full bg-white border border-slate-200 rounded shadow-lg py-1 z-30 animate-fade-in">
+        <div 
+          className={`absolute right-0 w-full bg-white border border-slate-200 rounded-md shadow-2xl py-1 z-50 animate-fade-in ${
+            openUpward ? 'bottom-full mb-1' : 'top-full mt-1'
+          }`}
+        >
           {options.map((opt) => {
             const isSelected = value === opt;
             return (
@@ -1801,9 +1819,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             {/* In-creation New Field Card matching image_9276d562.png, image_dbdd1415.png, image_ac42e9e7.png */}
             {addingNewField && (
-              <div className="bg-white rounded-lg border border-emerald-400 overflow-hidden flex shadow-xs animate-fade-in">
+              <div className="bg-white rounded-lg border border-emerald-400 overflow-visible relative z-20 flex shadow-xs animate-fade-in">
                 {/* Left handle */}
-                <div className="w-8 border-r border-slate-100 flex flex-col items-center justify-center text-slate-400 py-3 shrink-0 bg-[#f8fafc]">
+                <div className="w-8 border-r border-slate-100 flex flex-col items-center justify-center text-slate-400 py-3 shrink-0 bg-[#f8fafc] rounded-l-lg">
                   <div className="flex flex-col gap-1">
                     <span className="w-1 h-1 rounded-full bg-slate-400" />
                     <span className="w-1 h-1 rounded-full bg-slate-400" />
@@ -1811,7 +1829,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
 
-                <div className="flex-1 p-4 space-y-3">
+                <div className="flex-1 p-4 space-y-3 rounded-r-lg">
                   {/* Header row with pencil and collapse */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 font-bold text-xs text-slate-900">
@@ -1925,7 +1943,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {newFieldFormatChoice && (
                     <div className="space-y-3 animate-fade-in">
                       {/* Format Dropdown Selector */}
-                      <div className="relative">
+                      <div className={`relative ${showFormatDropdown ? 'z-50' : 'z-10'}`}>
                         <button
                           type="button"
                           onClick={() => setShowFormatDropdown(!showFormatDropdown)}
@@ -1936,7 +1954,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </button>
 
                         {showFormatDropdown && (
-                          <div className="absolute left-0 top-full mt-1 w-full bg-white border border-slate-200 rounded-md shadow-xl py-1 z-30 text-xs">
+                          <div className="absolute left-0 top-full mt-1 w-full bg-white border border-slate-200 rounded-md shadow-2xl py-1 z-50 text-xs">
                             {(['Respuesta corta', 'Respuesta larga', 'Selección única', 'Nota al cliente'] as const).map((fmt) => (
                               <button
                                 key={fmt}
@@ -2345,9 +2363,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               {/* Card Right matching image 1, 2, 3, 4, 5 */}
-              <div className="border border-emerald-300 rounded-lg bg-white overflow-hidden flex shadow-2xs">
+              <div className="border border-emerald-300 rounded-lg bg-white overflow-visible flex shadow-2xs relative z-10">
                 {/* Left drag handle column with 3 vertical dots */}
-                <div className="w-8 border-r border-slate-100 flex flex-col items-center justify-center py-6 text-slate-400 shrink-0">
+                <div className="w-8 border-r border-slate-100 flex flex-col items-center justify-center py-6 text-slate-400 shrink-0 rounded-l-lg bg-white">
                   <div className="flex flex-col gap-1 cursor-grab" title="Arrastrar para ordenar">
                     <span className="w-1 h-1 rounded-full bg-slate-400" />
                     <span className="w-1 h-1 rounded-full bg-slate-400" />
@@ -2356,7 +2374,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
 
                 {/* Content */}
-                <div className="flex-1 p-5 space-y-5">
+                <div className="flex-1 p-5 space-y-5 rounded-r-lg">
                   <h3 className="font-bold text-base text-slate-900">Medios de Pago</h3>
 
                   {!cashActive && !transferActive && !coordinateActive ? (
@@ -2718,7 +2736,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   return (
                     <div
                       key={coupon.id}
-                      className="border border-emerald-400 rounded-lg bg-white overflow-hidden shadow-2xs"
+                      className="border border-emerald-400 rounded-lg bg-white overflow-visible relative z-10 shadow-2xs"
                     >
                       {/* Accordion Header matching image_e49c0adb.png */}
                       <div
@@ -2825,7 +2843,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 Tipo de descuento <span className="text-rose-500">*</span>
                               </label>
                               <select
-                                value={coupon.type === 'percentage' ? 'Porcentaje (%)' : 'Monto fijo ($)'}
+                                value={coupon.type === 'percentage' ? 'Porcentaje (%)' : 'Monto fijo (S/)'}
                                 onChange={(e) => {
                                   const updated = [...coupons];
                                   updated[idx].type = e.target.value.includes('%') ? 'percentage' : 'fixed';
@@ -2834,7 +2852,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 className="w-full px-3 py-2 border border-slate-300 rounded text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal bg-white cursor-pointer"
                               >
                                 <option value="Porcentaje (%)">Porcentaje (%)</option>
-                                <option value="Monto fijo ($)">Monto fijo ($)</option>
+                                <option value="Monto fijo (S/)">Monto fijo (S/)</option>
                               </select>
                             </div>
 

@@ -370,7 +370,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </button>
 
             {/* Column 2: Editar (top) and Ordenar (bottom) */}
-            <div className="flex flex-col gap-1 relative">
+            <div className={`flex flex-col gap-1 relative ${isEditMenuOpen ? 'z-50' : 'z-20'}`}>
               <button
                 type="button"
                 onClick={() => setIsEditMenuOpen(!isEditMenuOpen)}
@@ -384,7 +384,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
               {/* Mobile Dropdown menu */}
               {isEditMenuOpen && (
-                <div className="absolute right-0 top-full mt-1.5 w-44 bg-white border border-slate-200 rounded-lg shadow-xl z-50 py-1.5 text-base animate-scale-in">
+                <div className="absolute right-0 top-full mt-1.5 w-44 bg-white border border-slate-200 rounded-lg shadow-2xl z-50 py-1.5 text-base animate-scale-in">
                   <button
                     type="button"
                     onClick={() => {
@@ -489,7 +489,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </button>
 
           {/* Editar dropdown menu */}
-          <div className="relative">
+          <div className={`relative ${isEditMenuOpen ? 'z-50' : 'z-20'}`}>
             <button
               type="button"
               onClick={() => setIsEditMenuOpen(!isEditMenuOpen)}
@@ -501,7 +501,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </button>
 
             {isEditMenuOpen && (
-              <div className="absolute right-0 top-full mt-1.5 w-48 bg-white border border-slate-200 rounded-xl shadow-xl z-30 py-1.5 animate-scale-in text-base">
+              <div className="absolute right-0 top-full mt-1.5 w-48 bg-white border border-slate-200 rounded-xl shadow-2xl z-50 py-1.5 animate-scale-in text-base">
                 <button
                   type="button"
                   onClick={() => {

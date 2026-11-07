@@ -1483,7 +1483,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 {/* Status Dropdown Menu matching image_9c77b467.png */}
                 {showModalStatusDropdown && (
-                  <div className="absolute left-0 top-full mt-1 w-40 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-30 text-xs animate-scale-in">
+                  <div className="absolute left-0 top-full mt-1 w-40 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 text-xs animate-scale-in">
                     {ALL_STATUS_OPTIONS
                       .filter((s) => s !== selectedOrder.status)
                       .map((opt) => (
@@ -1548,7 +1548,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </button>
 
               {/* Descargar Comanda dropdown */}
-              <div className="relative">
+              <div className={`relative ${showComandaDropdown ? 'z-50' : 'z-10'}`}>
                 <button
                   type="button"
                   onClick={() => setShowComandaDropdown(!showComandaDropdown)}
@@ -1560,7 +1560,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </button>
 
                 {showComandaDropdown && (
-                  <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-30 animate-fade-in text-xs">
+                  <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 animate-fade-in text-xs">
                     <button
                       type="button"
                       onClick={() => {
@@ -1991,7 +1991,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     </div>
 
                     <div className="pl-7">
-                      <div className="relative inline-block">
+                      <div className={`relative inline-block ${activeTableStatusOrderId === order.id ? 'z-50' : 'z-10'}`}>
                         <button
                           type="button"
                           onClick={() =>
@@ -2006,7 +2006,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         </button>
 
                         {activeTableStatusOrderId === order.id && (
-                          <div className="absolute left-0 top-full mt-1 w-36 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-30 text-xs animate-scale-in">
+                          <div className="absolute left-0 top-full mt-1 w-36 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 text-xs animate-scale-in">
                             {ALL_STATUS_OPTIONS
                               .filter((s) => s !== order.status)
                               .map((opt) => (
@@ -2092,7 +2092,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                               </button>
                             </div>
                           ) : (
-                            <div className="relative inline-block">
+                            <div className={`relative inline-block ${activeTableStatusOrderId === order.id ? 'z-50' : 'z-10'}`}>
                               <button
                                 type="button"
                                 onClick={() =>
@@ -2117,7 +2117,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                               {/* Dropdown Options matching screenshot 60ea9dd1 */}
                               {activeTableStatusOrderId === order.id && (
-                                <div className="absolute left-0 top-full mt-1 w-36 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-30 text-xs animate-scale-in">
+                                <div className="absolute left-0 top-full mt-1 w-36 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 text-xs animate-scale-in">
                                   {ALL_STATUS_OPTIONS
                                     .filter((s) => s !== order.status)
                                     .map((opt) => (
@@ -2135,7 +2135,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             </div>
                           )}
                         </td>
-                        <td className="py-4 px-4 text-center relative">
+                        <td className={`py-4 px-4 text-center relative ${activeMenuOrderId === order.id ? 'z-50' : 'z-10'}`}>
                           <button
                             type="button"
                             onClick={() =>
@@ -2149,7 +2149,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           </button>
 
                           {activeMenuOrderId === order.id && (
-                            <div className="absolute right-4 top-10 w-36 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-30 text-left text-xs animate-scale-in">
+                            <div className="absolute right-4 top-10 w-36 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 text-left text-xs animate-scale-in">
                               <button
                                 type="button"
                                 onClick={() => {

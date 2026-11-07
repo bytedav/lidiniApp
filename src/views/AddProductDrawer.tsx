@@ -591,7 +591,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             </div>
 
             {/* 7. Categoría con Input + 'Elegir' Dropdown */}
-            <div className="relative">
+            <div className={`relative ${isCategoryDropdownOpen ? 'z-50' : 'z-20'}`}>
               <label className="block font-bold text-slate-800 mb-1.5">
                 Categoría <span className="text-emerald-600 font-bold">*</span>
               </label>
@@ -618,7 +618,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               </div>
 
               {isCategoryDropdownOpen && (
-                <div className="absolute top-full mt-1 right-0 w-48 bg-white border border-slate-200 rounded-lg shadow-xl z-30 py-1 max-h-48 overflow-y-auto animate-scale-in">
+                <div className="absolute top-full mt-1 right-0 w-48 bg-white border border-slate-200 rounded-lg shadow-2xl z-50 py-1 max-h-48 overflow-y-auto animate-scale-in">
                   <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
                     Categorías existentes
                   </div>
