@@ -324,23 +324,21 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-full flex flex-col bg-[#f8fafc] text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900">
+    <div className="min-h-screen flex flex-col bg-[#f8fafc] text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900">
       {screen === 'dashboard' && (
-        <Header
-          activeTab={activeTab}
-          onTabChange={handleTabChange}
-          storeSlug={settings.username}
-          balance={balance}
-          pendingCount={pendingRechargesCount}
-          onOpenBalance={() => setIsBalanceModalOpen(true)}
-          onLogout={handleLogout}
-          onOpenHelp={() => setIsHelpModalOpen(true)}
-        />
-      )}
+        <>
+          <Header
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            storeSlug={settings.username}
+            balance={balance}
+            pendingCount={pendingRechargesCount}
+            onOpenBalance={() => setIsBalanceModalOpen(true)}
+            onLogout={handleLogout}
+            onOpenHelp={() => setIsHelpModalOpen(true)}
+          />
 
-      <main className="flex-1 pb-16">
-        {screen === 'dashboard' && (
-          <>
+          <main className="flex-1 pb-16">
             {activeTab === 'inicio' && (
               <HomeView
                 settings={settings}
@@ -382,30 +380,30 @@ export default function App() {
               />
             )}
             {activeTab === 'promocionar' && <PromoteView settings={settings} />}
-          </>
-        )}
+          </main>
+        </>
+      )}
 
-        {screen === 'signup' && (
-          <SignupView
-            onSuccess={handleSignupSuccess}
-            onNavigateToLogin={handleNavigateToLogin}
-          />
-        )}
+      {screen === 'signup' && (
+        <SignupView
+          onSuccess={handleSignupSuccess}
+          onNavigateToLogin={handleNavigateToLogin}
+        />
+      )}
 
-        {screen === 'welcome' && (
-          <WelcomeView
-            store={settings}
-            onFinish={handleWelcomeFinish}
-          />
-        )}
+      {screen === 'welcome' && (
+        <WelcomeView
+          store={settings}
+          onFinish={handleWelcomeFinish}
+        />
+      )}
 
-        {screen === 'login' && (
-          <LoginView
-            onSuccess={handleLoginSuccess}
-            onNavigateToSignup={handleNavigateToSignup}
-          />
-        )}
-      </main>
+      {screen === 'login' && (
+        <LoginView
+          onSuccess={handleLoginSuccess}
+          onNavigateToSignup={handleNavigateToSignup}
+        />
+      )}
 
       <BalanceModal
         isOpen={isBalanceModalOpen}

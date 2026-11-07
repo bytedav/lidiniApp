@@ -138,7 +138,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#f3f7f5] py-8 px-4 sm:px-6 flex flex-col items-center">
+    <main className="min-h-screen flex-1 bg-[#f3f7f5] py-8 px-4 sm:px-6 flex flex-col items-center">
       {/* Hidden file inputs for real upload */}
       <input
         type="file"
@@ -677,6 +677,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 };

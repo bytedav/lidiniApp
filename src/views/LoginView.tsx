@@ -37,7 +37,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const initialLetter = email ? email.charAt(0).toUpperCase() : 'L';
 
   return (
-    <div className="min-h-screen bg-[#eff5f2] flex flex-col justify-center items-center px-4 relative">
+    <main className="min-h-screen flex-1 bg-[#eff5f2] flex flex-col justify-center items-center px-4 py-16 sm:py-20 relative">
       {/* Forgot Password Modal */}
       {showForgotModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
@@ -178,6 +178,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
           )}
         </form>
       </div>
-    </div>
+    </main>
   );
 };

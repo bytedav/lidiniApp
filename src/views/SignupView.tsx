@@ -153,7 +153,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#34a853]/15 py-10 px-4 sm:px-6 flex flex-col justify-center items-center">
+    <main className="min-h-screen flex-1 bg-[#34a853]/15 py-10 px-4 sm:px-6 flex flex-col justify-center items-center">
       <div className="w-full max-w-[540px] bg-white rounded-2xl shadow-[0_10px_35px_rgba(0,0,0,0.07)] border border-slate-100 p-6 sm:p-9 relative">
         {/* Header Title matching image_9384bbff.png */}
         <div className="mb-6">
@@ -425,6 +425,6 @@ export const SignupView: React.FC<SignupViewProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </main>
   );
 };
