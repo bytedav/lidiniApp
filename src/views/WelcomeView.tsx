@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { 
   StoreSettings, 
   GroupingMode, 
@@ -108,21 +108,53 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
     setTimeout(() => setCopiedLink(false), 2500);
   };
 
-  const sampleBanners = [
-    { title: 'Moda & Tendencias', url: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1120&q=80' },
-    { title: 'Comida & Sabores', url: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=1120&q=80' },
-    { title: 'Tecnología & Gadgets', url: 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=1120&q=80' },
-    { title: 'Estilo Minimalista', url: 'https://images.unsplash.com/photo-1513094735237-8f2714d57c13?w=1120&q=80' },
-  ];
+  const bannerFileRef = useRef<HTMLInputElement>(null);
+  const logoFileRef = useRef<HTMLInputElement>(null);
 
-  const sampleLogos = [
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&q=80',
-    'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&q=80',
-    'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=200&q=80',
-  ];
+  const handleBannerFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setBannerUrl(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setLogoUrl(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#f3f7f5] py-8 px-4 sm:px-6 flex flex-col items-center">
+      {/* Hidden file inputs for real upload */}
+      <input
+        type="file"
+        ref={bannerFileRef}
+        accept="image/*"
+        onChange={handleBannerFileChange}
+        className="hidden"
+      />
+      <input
+        type="file"
+        ref={logoFileRef}
+        accept="image/*"
+        onChange={handleLogoFileChange}
+        className="hidden"
+      />
+
       {/* Stepper Progress */}
       <div className="w-full max-w-2xl mb-6">
         {/* Stepper bar */}
@@ -168,9 +200,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
                   Diseño
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                  Personaliza tu cuenta Lidini
-                </p>
               </div>
               <button
                 type="button"
@@ -188,7 +217,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 Logo e imagen de cabecera
               </label>
 
-              <div className="relative mb-6">
+              <div className="relative mb-12">
                 {/* Banner Area 1120 x 224 */}
                 {bannerUrl ? (
                   <div className="w-full h-40 sm:h-44 rounded-xl overflow-hidden relative border border-slate-200">
@@ -203,7 +232,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   </div>
                 ) : (
                   <div
-                    onClick={() => setBannerUrl(sampleBanners[0].url)}
+                    onClick={() => bannerFileRef.current?.click()}
                     className="w-full h-40 sm:h-44 bg-[#edf2f7] border border-dashed border-slate-400 rounded-xl flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200/80 transition-colors"
                   >
                     <span className="text-2xl font-light mb-0.5 text-slate-800">+</span>
@@ -212,7 +241,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   </div>
                 )}
 
-                {/* Overlapping circular logo uploader matching image_832c2bcb.png */}
+                {/* Overlapping circular logo uploader */}
                 <div className="absolute -bottom-8 left-6 sm:left-8">
                   {logoUrl ? (
                     <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-white shadow-md relative bg-white">
@@ -227,7 +256,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     </div>
                   ) : (
                     <div
-                      onClick={() => setLogoUrl(sampleLogos[0])}
+                      onClick={() => logoFileRef.current?.click()}
                       className="w-20 h-20 rounded-full bg-white border border-dashed border-slate-400 shadow-sm flex flex-col items-center justify-center text-slate-700 cursor-pointer hover:bg-slate-50"
                     >
                       <span className="text-base font-light text-slate-800">+</span>
@@ -237,21 +266,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     </div>
                   )}
                 </div>
-              </div>
-
-              {/* Quick suggestions to test instantly */}
-              <div className="pt-6 flex flex-wrap gap-2 text-xs">
-                <span className="text-slate-500 text-[11px] self-center mr-1">O elige una portada sugerida:</span>
-                {sampleBanners.map((b) => (
-                  <button
-                    key={b.title}
-                    type="button"
-                    onClick={() => setBannerUrl(b.url)}
-                    className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] cursor-pointer transition-colors"
-                  >
-                    {b.title}
-                  </button>
-                ))}
               </div>
             </div>
 
@@ -288,7 +302,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 onClick={() => handleNextFromStep1(true)}
                 className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold cursor-pointer transition-colors"
               >
-                Omitir por ahora
+                Omitir
               </button>
               <button
                 type="button"
@@ -296,7 +310,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 disabled={isSaving}
                 className="flex items-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm transition-colors cursor-pointer"
               >
-                <span>Guardar y continuar</span>
+                <span>Continuar</span>
                 <IoChevronForwardOutline className="w-4 h-4" />
               </button>
             </div>
@@ -454,7 +468,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   disabled={isSaving}
                   className="flex items-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm transition-colors cursor-pointer"
                 >
-                  <span>Guardar y continuar</span>
+                  <span>Continuar</span>
                   <IoChevronForwardOutline className="w-4 h-4" />
                 </button>
               </div>
@@ -501,9 +515,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 <h3 className="font-bold text-base sm:text-lg text-slate-900">
                   Redes Sociales
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                  Comparte las redes sociales de tu negocio fácilmente. Solo serán visibles los íconos de las redes que añadas.
-                </p>
               </div>
 
               {/* Página de Facebook */}
@@ -607,7 +618,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   disabled={isSaving}
                   className="flex items-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm transition-colors cursor-pointer"
                 >
-                  <span>Guardar y continuar</span>
+                  <span>Continuar</span>
                   <IoChevronForwardOutline className="w-4 h-4" />
                 </button>
               </div>
@@ -626,10 +637,10 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
             <div>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                ¡Tu tienda Lidini está lista!
+                ¡Tu tienda {currentStore.businessName} está lista!
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 mt-2 max-w-md mx-auto">
-                Configuramos <strong className="text-slate-900">{currentStore.businessName}</strong> con éxito. Ahora puedes empezar a cargar tus productos y recibir pedidos por WhatsApp.
+                Ahora puedes empezar a cargar tus productos y recibir pedidos por WhatsApp.
               </p>
             </div>
 
@@ -651,53 +662,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   <span>{copiedLink ? '¡Copiado!' : 'Copiar'}</span>
                 </button>
               </div>
-            </div>
-
-            {/* Summary Highlights */}
-            <div className="grid grid-cols-3 gap-3 text-left">
-              <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3">
-                <div className="text-[11px] text-slate-500 font-medium">Color de marca</div>
-                <div className="flex items-center gap-2 mt-1">
-                  <div
-                    className="w-4 h-4 rounded-full border border-black/10"
-                    style={{ backgroundColor: currentStore.primaryColor }}
-                  />
-                  <span className="text-xs font-bold text-slate-800 uppercase">{currentStore.primaryColor}</span>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3">
-                <div className="text-[11px] text-slate-500 font-medium">Estructura</div>
-                <div className="text-xs font-bold text-slate-800 capitalize mt-1">
-                  {currentStore.groupingMode} / {currentStore.layoutBlock}
-                </div>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3">
-                <div className="text-[11px] text-slate-500 font-medium">WhatsApp</div>
-                <div className="text-xs font-bold text-slate-800 truncate mt-1">
-                  {currentStore.whatsappNumber}
-                </div>
-              </div>
-            </div>
-
-            {/* What to do next */}
-            <div className="bg-white border border-slate-200 rounded-xl p-4 text-left space-y-2.5">
-              <div className="font-bold text-xs sm:text-sm text-slate-900">Primeros pasos sugeridos:</div>
-              <ul className="space-y-1.5 text-xs text-slate-600">
-                <li className="flex items-center gap-2">
-                  <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center text-[10px] font-bold">1</span>
-                  <span>Agrega tus primeros productos con fotos, precios y variantes.</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center text-[10px] font-bold">2</span>
-                  <span>Personaliza tus métodos de pago (Yape/Plin, Transferencia o Efectivo).</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center text-[10px] font-bold">3</span>
-                  <span>Comparte tu catálogo en tu biografía de Instagram y estados de WhatsApp.</span>
-                </li>
-              </ul>
             </div>
 
             {/* Final CTA Button */}

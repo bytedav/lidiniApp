@@ -46,7 +46,14 @@ export default function App() {
     }
     if (cleanPath === 'welcome') {
       const justRegisteredSlug = localStorage.getItem('lidini_just_registered_slug');
-      return { screen: 'welcome', slug: justRegisteredSlug || 'demon1' };
+      const activeUserSlug = localStorage.getItem('lidini_active_user_slug');
+      const authorizedSlug = justRegisteredSlug || activeUserSlug;
+      if (authorizedSlug) {
+        return { screen: 'welcome', slug: authorizedSlug };
+      }
+      // Acceso no autorizado: no está registrado ni logueado, redirige a la raíz / (login)
+      window.history.replaceState(null, '', '/');
+      return { screen: 'login', slug: null };
     }
     const slug = cleanPath.split('/')[0];
     return { screen: 'dashboard', slug };
@@ -94,6 +101,9 @@ export default function App() {
     const data = await loadStoreData(targetSlug);
     if (!data) {
       // La tienda no existe en la base de datos: redirigir inmediatamente a la raíz / y abrir Login
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('lidini_active_user_slug');
+      }
       window.history.replaceState(null, '', '/');
       setScreen('login');
       return;
@@ -105,6 +115,9 @@ export default function App() {
     setBalance(data.balance || 0);
     setTransactions(data.transactions || []);
     setOrders(data.orders || []);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('lidini_active_user_slug', data.settings.username || targetSlug);
+    }
     setScreen('dashboard');
   };
 
@@ -117,8 +130,11 @@ export default function App() {
         loadStoreData(route.slug).then((d) => {
           if (d) setSettings(d.settings);
         });
+        setScreen('welcome');
+      } else {
+        window.history.replaceState(null, '', '/');
+        setScreen('login');
       }
-      setScreen('welcome');
     } else if (route.slug) {
       loadDataForSlug(route.slug);
     } else {
@@ -132,7 +148,15 @@ export default function App() {
       if (route.screen === 'signup') {
         setScreen('signup');
       } else if (route.screen === 'welcome') {
-        setScreen('welcome');
+        if (route.slug) {
+          loadStoreData(route.slug).then((d) => {
+            if (d) setSettings(d.settings);
+          });
+          setScreen('welcome');
+        } else {
+          window.history.replaceState(null, '', '/');
+          setScreen('login');
+        }
       } else if (route.slug) {
         loadDataForSlug(route.slug);
       } else {
@@ -145,6 +169,9 @@ export default function App() {
 
   const handleLoginSuccess = (slug: string) => {
     const targetSlug = slug.toLowerCase().trim() || 'demon1';
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('lidini_active_user_slug', targetSlug);
+    }
     loadDataForSlug(targetSlug);
     window.history.pushState(null, '', `/${targetSlug}`);
   };
@@ -165,6 +192,7 @@ export default function App() {
     setSettings(newStore);
     if (typeof window !== 'undefined') {
       localStorage.setItem('lidini_just_registered_slug', newStore.username);
+      localStorage.setItem('lidini_active_user_slug', newStore.username);
     }
     window.history.pushState(null, '', '/welcome');
     setScreen('welcome');
@@ -173,12 +201,20 @@ export default function App() {
 
   const handleWelcomeFinish = (updatedStore: StoreSettings) => {
     setSettings(updatedStore);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('lidini_just_registered_slug');
+      localStorage.setItem('lidini_active_user_slug', updatedStore.username);
+    }
     loadDataForSlug(updatedStore.username);
     window.history.pushState(null, '', `/${updatedStore.username}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleLogout = () => {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('lidini_active_user_slug');
+      localStorage.removeItem('lidini_just_registered_slug');
+    }
     setProducts([]);
     setCategories([]);
     setTransactions([]);

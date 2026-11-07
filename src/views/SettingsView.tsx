@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   ConfiguracionSubTab, 
   StoreSettings, 
@@ -309,6 +309,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [mobileBannerUrl, setMobileBannerUrl] = useState(settings.mobileBannerUrl || '');
   const [logoUrl, setLogoUrl] = useState(settings.logoUrl || '');
   const [deliveryCost, setDeliveryCost] = useState(settings.deliveryCost ?? 10);
+
+  const bannerFileRef = useRef<HTMLInputElement>(null);
+  const logoFileRef = useRef<HTMLInputElement>(null);
+
+  const handleBannerFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setBannerUrl(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setLogoUrl(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+  };
 
   // Account & Email Modal
   const [email, setEmail] = useState(settings.email || 'asoranaperu@gmail.com');
@@ -1361,6 +1390,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span className="font-bold text-xs text-slate-900">Logo e imagen de cabecera</span>
             </div>
 
+            {/* Hidden file inputs */}
+            <input
+              type="file"
+              ref={bannerFileRef}
+              accept="image/*"
+              onChange={handleBannerFileChange}
+              className="hidden"
+            />
+            <input
+              type="file"
+              ref={logoFileRef}
+              accept="image/*"
+              onChange={handleLogoFileChange}
+              className="hidden"
+            />
+
             <div className="space-y-4 mb-6">
               <div className="relative">
                 {bannerUrl ? (
@@ -1375,7 +1420,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 ) : (
                   <div 
-                    onClick={() => setBannerUrl('https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1200&q=80')}
+                    onClick={() => bannerFileRef.current?.click()}
                     className="w-full h-44 bg-[#edf2f7] border border-dashed border-slate-400 rounded-lg flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200/80 transition-colors"
                   >
                     <span className="text-xl font-light mb-0.5 text-slate-800">+</span>
@@ -1398,7 +1443,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                   ) : (
                     <div 
-                      onClick={() => setLogoUrl('https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&q=80')}
+                      onClick={() => logoFileRef.current?.click()}
                       className="w-20 h-20 rounded-full bg-white border border-dashed border-slate-400 shadow-sm flex flex-col items-center justify-center text-slate-700 cursor-pointer hover:bg-slate-50"
                     >
                       <span className="text-base font-light text-slate-800">+</span>
