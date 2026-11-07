@@ -172,17 +172,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     }));
   };
 
-  const handleExpandAllVariants = () => {
-    setCollapsedVariants({});
-  };
-
-  const handleCollapseAllVariants = () => {
-    const allMap: Record<string, boolean> = {};
-    variants.forEach((v) => {
-      allMap[v.id] = true;
-    });
-    setCollapsedVariants(allMap);
-  };
 
   const handleAddVariant = () => {
     setIsDirty(true);
@@ -674,25 +663,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 <span className="flex items-center gap-1 font-bold text-slate-800 text-sm">
                   Variantes <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                 </span>
-                {variants.length > 0 && (
-                  <div className="flex items-center gap-2 text-xs">
-                    <button
-                      type="button"
-                      onClick={handleExpandAllVariants}
-                      className="text-slate-500 hover:text-[#1b4d3e] font-medium cursor-pointer"
-                    >
-                      Expandir todas
-                    </button>
-                    <span className="text-slate-300">|</span>
-                    <button
-                      type="button"
-                      onClick={handleCollapseAllVariants}
-                      className="text-slate-500 hover:text-[#1b4d3e] font-medium cursor-pointer"
-                    >
-                      Colapsar todas
-                    </button>
-                  </div>
-                )}
               </div>
 
               {variants.map((v, vIdx) => {
