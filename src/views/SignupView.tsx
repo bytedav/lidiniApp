@@ -10,14 +10,6 @@ interface SignupViewProps {
 
 const COUNTRY_OPTIONS = [
   { name: 'Perú', code: '+51', flag: '🇵🇪' },
-  { name: 'Argentina', code: '+54', flag: '🇦🇷' },
-  { name: 'Colombia', code: '+57', flag: '🇨🇴' },
-  { name: 'Chile', code: '+56', flag: '🇨🇱' },
-  { name: 'México', code: '+52', flag: '🇲🇽' },
-  { name: 'Ecuador', code: '+593', flag: '🇪🇨' },
-  { name: 'Bolivia', code: '+591', flag: '🇧🇴' },
-  { name: 'España', code: '+34', flag: '🇪🇸' },
-  { name: 'Estados Unidos', code: '+1', flag: '🇺🇸' },
 ];
 
 const CATEGORY_OPTIONS = [

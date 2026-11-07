@@ -2,9 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { 
   InicioSubTab, 
   StoreSettings,
-  BalanceTransaction
+  BalanceTransaction,
+  PLANS_CONFIG
 } from '../types';
-import { updateOrderStatusInSupabase, deleteOrderFromSupabase, submitFeedbackToSupabase } from '../services/storeService';
+import { 
+  updateOrderStatusInSupabase, 
+  deleteOrderFromSupabase, 
+  submitFeedbackToSupabase,
+  atomicPayPlanWithBalance
+} from '../services/storeService';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { 
   IoNotificationsOutline, 
@@ -155,13 +161,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [selectedMobilePlan, setSelectedMobilePlan] = useState<'inicial' | 'comercial' | 'premium'>('inicial');
   const [showMobileFeatures, setShowMobileFeatures] = useState(false);
 
-  // Checkout & Payment State (Yape / Transferencia / Saldo with Voucher)
+  // Checkout & Payment State (Yape / Transferencia / Saldo con precio en Soles)
   const [checkoutPlan, setCheckoutPlan] = useState<{
     id: 'inicial' | 'comercial' | 'premium';
     name: 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM';
     monthlyRate: number;
+    monthlyRateCents: number;
     totalPrice: number;
+    totalPriceCents: number;
     originalPrice: number;
+    originalPriceCents: number;
     discountPercent: number;
     billingCycle: 'mensual' | 'trimestral' | 'anual';
     maxProducts: string;
@@ -181,91 +190,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [actionToast, setActionToast] = useState<string | null>(null);
 
   const handleStartCheckout = (planId: 'inicial' | 'comercial' | 'premium') => {
-    let monthlyRate = 5.00;
-    let totalPrice = 5.00;
-    let originalPrice = 5.00;
-    let discountPercent = 0;
-    let name: 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM' = 'PLAN INICIAL';
-    let maxProducts = 'Hasta 50 productos.';
-    let badgeBg = 'bg-[#86efac]';
-    let badgeText = 'text-slate-800';
-
-    if (planId === 'inicial') {
-      name = 'PLAN INICIAL';
-      badgeBg = 'bg-[#86efac]';
-      badgeText = 'text-slate-800';
-      maxProducts = 'Hasta 50 productos.';
-      if (planBillingCycle === 'mensual') {
-        monthlyRate = 5.00;
-        totalPrice = 5.00;
-        originalPrice = 5.00;
-        discountPercent = 0;
-      } else if (planBillingCycle === 'trimestral') {
-        monthlyRate = 4.00;
-        totalPrice = 12.00;
-        originalPrice = 15.00;
-        discountPercent = 20;
-      } else {
-        monthlyRate = 3.75;
-        totalPrice = 45.00;
-        originalPrice = 60.00;
-        discountPercent = 25;
-      }
-    } else if (planId === 'comercial') {
-      name = 'PLAN COMERCIAL';
-      badgeBg = 'bg-[#ff7b72]';
-      badgeText = 'text-white';
-      maxProducts = 'Hasta 100 productos.';
-      if (planBillingCycle === 'mensual') {
-        monthlyRate = 8.00;
-        totalPrice = 8.00;
-        originalPrice = 8.00;
-        discountPercent = 0;
-      } else if (planBillingCycle === 'trimestral') {
-        monthlyRate = 6.80;
-        totalPrice = 20.40;
-        originalPrice = 24.00;
-        discountPercent = 15;
-      } else {
-        monthlyRate = 6.00;
-        totalPrice = 72.00;
-        originalPrice = 96.00;
-        discountPercent = 25;
-      }
-    } else {
-      name = 'PLAN PREMIUM';
-      badgeBg = 'bg-[#a855f7]';
-      badgeText = 'text-white';
-      maxProducts = 'Sin límite.';
-      if (planBillingCycle === 'mensual') {
-        monthlyRate = 16.00;
-        totalPrice = 16.00;
-        originalPrice = 16.00;
-        discountPercent = 0;
-      } else if (planBillingCycle === 'trimestral') {
-        monthlyRate = 13.60;
-        totalPrice = 40.80;
-        originalPrice = 48.00;
-        discountPercent = 15;
-      } else {
-        monthlyRate = 12.00;
-        totalPrice = 144.00;
-        originalPrice = 192.00;
-        discountPercent = 25;
-      }
-    }
+    const plan = PLANS_CONFIG[planId];
+    const pricing = plan.pricing[planBillingCycle];
 
     setCheckoutPlan({
       id: planId,
-      name,
-      monthlyRate,
-      totalPrice,
-      originalPrice,
-      discountPercent,
+      name: plan.name,
+      monthlyRate: pricing.monthlyRatePEN,
+      monthlyRateCents: pricing.monthlyRateCents,
+      totalPrice: pricing.totalPricePEN,
+      totalPriceCents: pricing.totalPriceCents,
+      originalPrice: pricing.originalPricePEN,
+      originalPriceCents: pricing.originalPriceCents,
+      discountPercent: pricing.discountPercent,
       billingCycle: planBillingCycle,
-      maxProducts,
-      badgeBg,
-      badgeText
+      maxProducts: plan.maxProducts,
+      badgeBg: plan.badgeBg,
+      badgeText: plan.badgeText,
     });
     setPaymentSuccess(false);
     setOperationCode('');
@@ -303,27 +244,43 @@ export const HomeView: React.FC<HomeViewProps> = ({
     e.preventDefault();
     if (!checkoutPlan) return;
 
-    const totalPEN = checkoutPlan.totalPrice * 3.75;
+    // Precio fijo en soles (PEN) sin conversiones
+    const totalPEN = checkoutPlan.totalPrice;
 
-    // Direct balance payment flow
+    // Flujo de débito atómico de saldo (previene saldos negativos con WHERE balance >= totalPEN)
     if (paymentMethod === 'saldo') {
       if (userBalance < totalPEN) {
         setReceiptError(`Saldo insuficiente. Tu saldo es S/ ${userBalance.toFixed(2)} y el plan cuesta S/ ${totalPEN.toFixed(2)}.`);
         return;
       }
       setIsProcessingPayment(true);
-      setTimeout(() => {
+      setReceiptError('');
+
+      const expiryDate = planBillingCycle === 'mensual' ? '07/12/2026' : planBillingCycle === 'trimestral' ? '07/02/2027' : '07/11/2027';
+
+      atomicPayPlanWithBalance(
+        settings.username,
+        totalPEN,
+        checkoutPlan.name,
+        checkoutPlan.billingCycle,
+        expiryDate
+      ).then((res) => {
         setIsProcessingPayment(false);
+        if (!res.success) {
+          setReceiptError(res.error || 'Saldo insuficiente o modificado concurrentemente.');
+          return;
+        }
+
         setPaymentSuccess(true);
-        const randomCode = 'SALDO-' + Math.floor(100000 + Math.random() * 900000);
-        setPaymentTxnId(randomCode);
+        const txnId = res.txId || ('SALDO-' + Math.floor(100000 + Math.random() * 900000));
+        setPaymentTxnId(txnId);
 
         if (onDeductBalance) {
           onDeductBalance(totalPEN);
         }
         if (onAddTransaction) {
           onAddTransaction({
-            id: 'TX-' + Date.now(),
+            id: txnId,
             date: 'Hoy, ' + new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
             type: 'pago_plan',
             title: `Pago ${checkoutPlan.name} (Saldo)`,
@@ -332,11 +289,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
             planName: checkoutPlan.name
           });
         }
-      }, 700);
+      }).catch(() => {
+        setIsProcessingPayment(false);
+        setReceiptError('Error procesando el débito atómico de saldo.');
+      });
       return;
     }
 
-    // Manual payment validation (Yape or Transferencia)
+    // Validación de comprobante manual (Yape o Transferencia)
     if (!receiptPreview && !operationCode.trim()) {
       setReceiptError('Por favor ingresa el número de operación o sube el comprobante de pago.');
       return;
@@ -875,20 +835,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <div>
                       <div className="flex items-baseline justify-center gap-1">
                         <span className="text-3xl font-black text-[#1b4d3e] tracking-tight">
-                          {selectedMobilePlan === 'inicial'
-                            ? planBillingCycle === 'mensual' ? '5.00' : planBillingCycle === 'trimestral' ? '4.00' : '3.75'
-                            : selectedMobilePlan === 'comercial'
-                            ? planBillingCycle === 'mensual' ? '8.00' : planBillingCycle === 'trimestral' ? '6.80' : '6.00'
-                            : planBillingCycle === 'mensual' ? '16.00' : planBillingCycle === 'trimestral' ? '13.60' : '12.00'} USD
+                          S/ {PLANS_CONFIG[selectedMobilePlan].pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
                         </span>
                         <span className="text-xs text-slate-500 font-medium ml-1">/Mes</span>
                       </div>
                       <div className="text-xs text-slate-600 mt-1">
-                        Total a pagar {selectedMobilePlan === 'inicial'
-                          ? planBillingCycle === 'mensual' ? '5.00' : planBillingCycle === 'trimestral' ? '12.00' : '45.00'
-                          : selectedMobilePlan === 'comercial'
-                          ? planBillingCycle === 'mensual' ? '8.00' : planBillingCycle === 'trimestral' ? '20.40' : '72.00'
-                          : planBillingCycle === 'mensual' ? '16.00' : planBillingCycle === 'trimestral' ? '40.80' : '144.00'} USD
+                        Total a pagar S/ {PLANS_CONFIG[selectedMobilePlan].pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
                       </div>
                     </div>
 
@@ -1050,12 +1002,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <div>
                         <div className="mb-1">
                           <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
-                            {planBillingCycle === 'mensual' ? '5.00' : planBillingCycle === 'trimestral' ? '4.00' : '3.75'} USD
+                            S/ {PLANS_CONFIG.inicial.pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
                           </span>
                           <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
                         </div>
                         <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
-                          Total a pagar {planBillingCycle === 'mensual' ? '5.00' : planBillingCycle === 'trimestral' ? '12.00' : '45.00'} USD
+                          Total a pagar S/ {PLANS_CONFIG.inicial.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
                         </div>
                         <p className="text-xs text-slate-700 leading-relaxed mb-6">
                           <strong className="font-bold text-slate-900">Administra tu propia tienda online</strong> y aumenta las ventas de tu negocio tomando pedidos ilimitados por WhatsApp.{' '}
@@ -1075,12 +1027,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <div>
                         <div className="mb-1">
                           <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
-                            {planBillingCycle === 'mensual' ? '8.00' : planBillingCycle === 'trimestral' ? '6.80' : '6.00'} USD
+                            S/ {PLANS_CONFIG.comercial.pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
                           </span>
                           <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
                         </div>
                         <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
-                          Total a pagar {planBillingCycle === 'mensual' ? '8.00' : planBillingCycle === 'trimestral' ? '20.40' : '72.00'} USD
+                          Total a pagar S/ {PLANS_CONFIG.comercial.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
                         </div>
                         <p className="text-xs text-slate-700 leading-relaxed mb-6">
                           <strong className="font-bold text-slate-900">¡Ahorra tiempo administrando tu negocio!</strong> Gestiona tus productos, precios y stock con nuevas herramientas.{' '}
@@ -1100,12 +1052,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <div>
                         <div className="mb-1">
                           <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
-                            {planBillingCycle === 'mensual' ? '16.00' : planBillingCycle === 'trimestral' ? '13.60' : '12.00'} USD
+                            S/ {PLANS_CONFIG.premium.pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
                           </span>
                           <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
                         </div>
                         <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
-                          Total a pagar {planBillingCycle === 'mensual' ? '16.00' : planBillingCycle === 'trimestral' ? '40.80' : '144.00'} USD
+                          Total a pagar S/ {PLANS_CONFIG.premium.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
                         </div>
                         <p className="text-xs text-slate-700 leading-relaxed mb-6">
                           <strong className="font-bold text-slate-900">Despega tus ventas con Facebook e Instagram Shop</strong>, controla tus pedidos en tiempo real y conoce mejor a tus clientes.{' '}
@@ -1184,22 +1136,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <div className="space-y-2 text-xs border-t border-slate-200 pt-3">
                       <div className="flex justify-between text-slate-600">
                         <span>Precio regular ({checkoutPlan.billingCycle}):</span>
-                        <span>{checkoutPlan.originalPrice.toFixed(2)} USD</span>
+                        <span>S/ {checkoutPlan.originalPrice.toFixed(2)} PEN</span>
                       </div>
                       {checkoutPlan.discountPercent > 0 && (
                         <div className="flex justify-between text-emerald-700 font-semibold">
                           <span>Descuento aplicado ({checkoutPlan.discountPercent}%):</span>
-                          <span>-{(checkoutPlan.originalPrice - checkoutPlan.totalPrice).toFixed(2)} USD</span>
+                          <span>- S/ {(checkoutPlan.originalPrice - checkoutPlan.totalPrice).toFixed(2)} PEN</span>
                         </div>
                       )}
                       <div className="flex justify-between text-slate-600">
                         <span>Tarifa mensual equivalente:</span>
-                        <span className="font-medium">{checkoutPlan.monthlyRate.toFixed(2)} USD / mes</span>
+                        <span className="font-medium">S/ {checkoutPlan.monthlyRate.toFixed(2)} PEN / mes</span>
                       </div>
                       <div className="flex justify-between items-baseline pt-2 border-t border-slate-200 text-slate-900 font-extrabold">
                         <span className="text-sm">Total a pagar hoy:</span>
                         <span className="text-2xl text-[#1b4d3e]">
-                          {checkoutPlan.totalPrice.toFixed(2)} USD
+                          S/ {checkoutPlan.totalPrice.toFixed(2)} PEN
                         </span>
                       </div>
                     </div>
@@ -1225,17 +1177,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <div className="text-xs space-y-1 text-slate-600 border-t border-emerald-100 pt-2">
                         <div className="flex justify-between">
                           <span>Costo del plan:</span>
-                          <span className="font-bold text-slate-900">S/ {(checkoutPlan.totalPrice * 3.75).toFixed(2)} PEN</span>
+                          <span className="font-bold text-slate-900">S/ {checkoutPlan.totalPrice.toFixed(2)} PEN</span>
                         </div>
                         <div className="flex justify-between">
                           <span>Saldo después de la activación:</span>
-                          <span className={`font-bold ${userBalance >= (checkoutPlan.totalPrice * 3.75) ? 'text-emerald-700' : 'text-rose-600'}`}>
-                            S/ {(userBalance - (checkoutPlan.totalPrice * 3.75)).toFixed(2)} PEN
+                          <span className={`font-bold ${userBalance >= checkoutPlan.totalPrice ? 'text-emerald-700' : 'text-rose-600'}`}>
+                            S/ {(userBalance - checkoutPlan.totalPrice).toFixed(2)} PEN
                           </span>
                         </div>
                       </div>
 
-                      {userBalance >= (checkoutPlan.totalPrice * 3.75) ? (
+                      {userBalance >= checkoutPlan.totalPrice ? (
                         <div className="p-2.5 bg-white border border-emerald-200 rounded-lg text-[11px] text-emerald-900 font-medium flex items-center gap-2">
                           <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0" />
                           <span>Saldo suficiente disponible para activación inmediata.</span>
@@ -1246,7 +1198,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             Saldo insuficiente para esta compra
                           </p>
                           <p className="text-[11px] text-amber-800 leading-relaxed">
-                            Te faltan <strong>S/ {((checkoutPlan.totalPrice * 3.75) - userBalance).toFixed(2)}</strong>. Puedes recargar saldo en tu cuenta para activar este plan.
+                            Te faltan <strong>S/ {(checkoutPlan.totalPrice - userBalance).toFixed(2)} PEN</strong>. Puedes recargar saldo en tu cuenta para activar este plan.
                           </p>
                           {onOpenBalanceModal && (
                             <button
@@ -1266,7 +1218,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 {/* Footer action button */}
                 <div className="p-4 sm:p-5 border-t border-slate-200 bg-white shrink-0">
-                  {userBalance >= (checkoutPlan.totalPrice * 3.75) ? (
+                  {userBalance >= checkoutPlan.totalPrice ? (
                     <button
                       type="button"
                       onClick={() => handleConfirmPayment({ preventDefault: () => {} } as any)}
@@ -1281,7 +1233,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       ) : (
                         <>
                           <IoWalletOutline className="w-4 h-4" />
-                          <span>Pagar S/ {(checkoutPlan.totalPrice * 3.75).toFixed(2)} y Activar Plan</span>
+                          <span>Pagar S/ {checkoutPlan.totalPrice.toFixed(2)} PEN y Activar Plan</span>
                         </>
                       )}
                     </button>
@@ -1333,7 +1285,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div className="flex justify-between">
                     <span className="text-slate-500">Importe pagado:</span>
                     <span className="font-black text-[#1b4d3e]">
-                      S/ {((checkoutPlan?.totalPrice || 0) * 3.75).toFixed(2)} PEN ({checkoutPlan?.totalPrice.toFixed(2)} USD)
+                      S/ {(checkoutPlan?.totalPrice || 0).toFixed(2)} PEN
                     </span>
                   </div>
                   <div className="flex justify-between">

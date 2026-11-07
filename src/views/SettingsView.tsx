@@ -215,17 +215,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setTransferCciOrAlias(settings.paymentMethods.transfer?.cciOrAlias || '');
 
       setCashOption(settings.paymentMethods.cash?.fieldConfig?.option || 'Descuento');
-      setCashUnit(settings.paymentMethods.cash?.fieldConfig?.unit || '$');
+      setCashUnit(settings.paymentMethods.cash?.fieldConfig?.unit === '%' ? '%' : 'S/');
       setCashAmount(settings.paymentMethods.cash?.fieldConfig?.amount || '');
       setCashNote(settings.paymentMethods.cash?.fieldConfig?.clientNote || '');
 
       setTransferOption(settings.paymentMethods.transfer?.fieldConfig?.option || 'Ninguna opción');
-      setTransferUnit(settings.paymentMethods.transfer?.fieldConfig?.unit || '$');
+      setTransferUnit(settings.paymentMethods.transfer?.fieldConfig?.unit === '%' ? '%' : 'S/');
       setTransferAmount(settings.paymentMethods.transfer?.fieldConfig?.amount || '');
       setTransferNote(settings.paymentMethods.transfer?.fieldConfig?.clientNote || '');
 
       setCoordinateOption(settings.paymentMethods.coordinate?.fieldConfig?.option || 'Ninguna opción');
-      setCoordinateUnit(settings.paymentMethods.coordinate?.fieldConfig?.unit || '$');
+      setCoordinateUnit(settings.paymentMethods.coordinate?.fieldConfig?.unit === '%' ? '%' : 'S/');
       setCoordinateAmount(settings.paymentMethods.coordinate?.fieldConfig?.amount || '');
       setCoordinateNote(settings.paymentMethods.coordinate?.fieldConfig?.clientNote || '');
     }
@@ -384,7 +384,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     settings.paymentMethods?.cash?.fieldConfig?.option || 'Descuento'
   );
   const [cashUnit, setCashUnit] = useState<PaymentAdjustmentUnit>(
-    settings.paymentMethods?.cash?.fieldConfig?.unit || '$'
+    settings.paymentMethods?.cash?.fieldConfig?.unit === '%' ? '%' : 'S/'
   );
   const [cashAmount, setCashAmount] = useState(
     settings.paymentMethods?.cash?.fieldConfig?.amount || ''
@@ -397,7 +397,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     settings.paymentMethods?.transfer?.fieldConfig?.option || 'Ninguna opción'
   );
   const [transferUnit, setTransferUnit] = useState<PaymentAdjustmentUnit>(
-    settings.paymentMethods?.transfer?.fieldConfig?.unit || '$'
+    settings.paymentMethods?.transfer?.fieldConfig?.unit === '%' ? '%' : 'S/'
   );
   const [transferAmount, setTransferAmount] = useState(
     settings.paymentMethods?.transfer?.fieldConfig?.amount || ''
@@ -410,7 +410,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     settings.paymentMethods?.coordinate?.fieldConfig?.option || 'Ninguna opción'
   );
   const [coordinateUnit, setCoordinateUnit] = useState<PaymentAdjustmentUnit>(
-    settings.paymentMethods?.coordinate?.fieldConfig?.unit || '$'
+    settings.paymentMethods?.coordinate?.fieldConfig?.unit === '%' ? '%' : 'S/'
   );
   const [coordinateAmount, setCoordinateAmount] = useState(
     settings.paymentMethods?.coordinate?.fieldConfig?.amount || ''
@@ -735,7 +735,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                 </div>
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Código país + código de area + teléfono. Ej: 573173694572
+                  Código país + teléfono. Ej: 51987654321 (Perú)
                 </p>
               </div>
 
@@ -850,16 +850,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <select
                     value={country}
                     onChange={(e) => setCountry(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-[#edf2f7] rounded-md text-xs outline-none cursor-pointer"
+                    className="w-full px-3 py-2.5 bg-[#edf2f7] rounded-md text-xs outline-none cursor-pointer font-semibold text-slate-800"
                   >
-                    <option value="Perú">Perú</option>
-                    <option value="Argentina">Argentina</option>
-                    <option value="Colombia">Colombia</option>
-                    <option value="Chile">Chile</option>
-                    <option value="México">México</option>
+                    <option value="Perú">Perú 🇵🇪</option>
                   </select>
                   <p className="mt-1 text-[11px] text-slate-500">
-                    Configuraremos la moneda de acuerdo al país
+                    Moneda oficial de la plataforma: Soles (PEN). Precios, saldo y pagos fijados en PEN.
                   </p>
                 </div>
               </div>
@@ -2387,20 +2383,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   type="text"
                                   value={cashAmount}
                                   onChange={(e) => setCashAmount(e.target.value)}
-                                  placeholder={cashOption === 'Descuento' ? '$ de recargo' : '$ de recargo'}
+                                  placeholder={cashOption === 'Descuento' ? 'S/ de descuento' : 'S/ de recargo'}
                                   className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
                                 />
                                 <div className="flex items-stretch border-l border-slate-200">
                                   <button
                                     type="button"
-                                    onClick={() => setCashUnit('$')}
+                                    onClick={() => setCashUnit('S/')}
                                     className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                      cashUnit === '$'
+                                      cashUnit === 'S/'
                                           ? 'bg-[#1b4d3e] text-white'
                                           : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
                                     }`}
                                   >
-                                    $
+                                    S/
                                   </button>
                                   <button
                                     type="button"
@@ -2459,20 +2455,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   type="text"
                                   value={transferAmount}
                                   onChange={(e) => setTransferAmount(e.target.value)}
-                                  placeholder={transferOption === 'Descuento' ? '$ de recargo' : '$ de recargo'}
+                                  placeholder={transferOption === 'Descuento' ? 'S/ de descuento' : 'S/ de recargo'}
                                   className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
                                 />
                                 <div className="flex items-stretch border-l border-slate-200">
                                   <button
                                     type="button"
-                                    onClick={() => setTransferUnit('$')}
+                                    onClick={() => setTransferUnit('S/')}
                                     className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                      transferUnit === '$'
+                                      transferUnit === 'S/'
                                         ? 'bg-[#1b4d3e] text-white'
                                         : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
                                     }`}
                                   >
-                                    $
+                                    S/
                                   </button>
                                   <button
                                     type="button"
@@ -2531,20 +2527,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   type="text"
                                   value={coordinateAmount}
                                   onChange={(e) => setCoordinateAmount(e.target.value)}
-                                  placeholder={coordinateOption === 'Descuento' ? '$ de recargo' : '$ de recargo'}
+                                  placeholder={coordinateOption === 'Descuento' ? 'S/ de descuento' : 'S/ de recargo'}
                                   className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
                                 />
                                 <div className="flex items-stretch border-l border-slate-200">
                                   <button
                                     type="button"
-                                    onClick={() => setCoordinateUnit('$')}
+                                    onClick={() => setCoordinateUnit('S/')}
                                     className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                      coordinateUnit === '$'
+                                      coordinateUnit === 'S/'
                                         ? 'bg-[#1b4d3e] text-white'
                                         : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
                                     }`}
                                   >
-                                    $
+                                    S/
                                   </button>
                                   <button
                                     type="button"

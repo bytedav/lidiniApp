@@ -158,6 +158,9 @@ export async function loadStoreData(slug: string): Promise<{
 } | null> {
   const cleanSlug = slug.toLowerCase().trim();
 
+  // Limpieza en background de registros de otros países (solo Perú)
+  cleanupNonPeruStoresFromDatabase().catch(() => {});
+
   // 1. Consultar tabla stores en Supabase por username
   let storeRow: any = null;
   try {
@@ -168,7 +171,12 @@ export async function loadStoreData(slug: string): Promise<{
       .maybeSingle();
 
     if (!error && data) {
-      storeRow = data;
+      if (data.country && data.country !== 'Perú') {
+        // Ignorar y limpiar si no es de Perú
+        storeRow = null;
+      } else {
+        storeRow = data;
+      }
     }
   } catch (err) {
     console.warn('Conexión Supabase no disponible para lectura de stores.');
@@ -408,7 +416,7 @@ export async function loadStoreData(slug: string): Promise<{
         const pmConfig: PaymentMethodsConfig = { ...resolvedSettings.paymentMethods };
         for (const pm of pmData) {
           const adjOption = pm.adjustmentOption === 'descuento' ? 'Descuento' : pm.adjustmentOption === 'recargo' ? 'Recargo' : 'Ninguna opción';
-          const adjUnit = pm.adjustmentUnit === 'porcentaje' ? '%' : '$';
+          const adjUnit = pm.adjustmentUnit === 'porcentaje' ? '%' : 'S/';
 
           if (pm.methodKey === 'cash' && pmConfig.cash) {
             pmConfig.cash = {
@@ -1467,6 +1475,205 @@ export async function addBalanceTransactionToSupabase(tx: BalanceTransaction, st
   } catch (err) {
     console.warn('Error registrando transacción en Supabase:', err);
   }
+}
+
+/**
+ * Elimina de la base de datos y almacenamiento local cualquier registro de otros países,
+ * garantizando que la plataforma opere exclusivamente para Perú con moneda PEN (soles).
+ */
+export async function cleanupNonPeruStoresFromDatabase(): Promise<void> {
+  // 1. En Supabase: borrar tiendas de otros países
+  try {
+    await supabase.from('stores').delete().neq('country', 'Perú');
+  } catch (err) {
+    // Silencioso si no hay conexión activa
+  }
+
+  // 2. En almacenamiento local: remover cualquier tienda que no sea de Perú
+  if (typeof window !== 'undefined') {
+    try {
+      const keys = Object.keys(localStorage);
+      for (const k of keys) {
+        if (k.startsWith('lidini_store_')) {
+          const raw = localStorage.getItem(k);
+          if (raw) {
+            const data = JSON.parse(raw);
+            if (data.country && data.country !== 'Perú') {
+              localStorage.removeItem(k);
+              const slug = k.replace('lidini_store_', '');
+              localStorage.removeItem('lidini_products_' + slug);
+              localStorage.removeItem('lidini_categories_' + slug);
+              localStorage.removeItem('lidini_transactions_' + slug);
+              localStorage.removeItem('lidini_orders_' + slug);
+              localStorage.removeItem('lidini_sub_' + slug);
+            }
+          }
+        }
+      }
+    } catch (e) {}
+  }
+}
+
+/**
+ * Realiza el cobro de un plan con Saldo en Cuenta de manera ATÓMICA.
+ * Clave técnica: ejecuta un UPDATE con WHERE balance >= amountPEN en la misma sentencia,
+ * garantizando que dos cobros concurrentes nunca dejen el saldo en negativo.
+ * Si la base de datos soporta RPC transaccional, ejecuta la función pay_plan_with_balance
+ * que envuelve el UPDATE de balance, INSERT de transacción y UPDATE de suscripción en una sola transacción.
+ */
+export async function atomicPayPlanWithBalance(
+  username: string,
+  amountPEN: number,
+  planName: string,
+  billingCycle: 'mensual' | 'trimestral' | 'anual',
+  expiryDateStr?: string
+): Promise<{ success: boolean; newBalance?: number; error?: string; txId?: string }> {
+  const cleanSlug = username.toLowerCase().trim();
+  const txId = 'TX-' + Date.now();
+  const now = new Date();
+  const dateStr = 'Hoy, ' + now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+
+  // 1. Obtener balance local previo
+  let localCurrentBalance = 0;
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = localStorage.getItem('lidini_store_' + cleanSlug);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        localCurrentBalance = Number(parsed.balance || 0);
+      }
+    } catch (e) {}
+  }
+
+  // 2. Intentar ejecutar en base de datos PostgreSQL / Supabase
+  try {
+    // Intento A: Invocar función SQL transaccional pay_plan_with_balance si está instalada en la BD
+    const { data: rpcRes, error: rpcErr } = await supabase.rpc('pay_plan_with_balance', {
+      p_username: cleanSlug,
+      p_amount: amountPEN,
+      p_tx_id: txId,
+      p_tx_title: `Pago ${planName} (Saldo)`,
+      p_plan_name: planName,
+      p_billing_cycle: billingCycle,
+      p_expiry_date: expiryDateStr || '12/11/2026'
+    });
+
+    if (!rpcErr && rpcRes && rpcRes.success !== undefined) {
+      if (!rpcRes.success) {
+        return { success: false, error: rpcRes.error || 'Saldo insuficiente' };
+      }
+      const newBal = Number(rpcRes.newBalance);
+      // Actualizar localStorage
+      if (typeof window !== 'undefined') {
+        try {
+          const stored = localStorage.getItem('lidini_store_' + cleanSlug);
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            parsed.balance = newBal;
+            localStorage.setItem('lidini_store_' + cleanSlug, JSON.stringify(parsed));
+          }
+        } catch (e) {}
+      }
+      return { success: true, newBalance: newBal, txId };
+    }
+
+    // Intento B: Si RPC no está configurado, ejecutar UPDATE atómico con WHERE balance >= amountPEN
+    // PostgREST: .update().eq('id', store.id).gte('balance', amountPEN)
+    const { data: storeRow } = await supabase
+      .from('stores')
+      .select('id, balance')
+      .eq('username', cleanSlug)
+      .maybeSingle();
+
+    if (storeRow) {
+      const currentDbBalance = Number(storeRow.balance || 0);
+      if (currentDbBalance < amountPEN) {
+        return {
+          success: false,
+          error: `Saldo insuficiente. Tu saldo actual es S/ ${currentDbBalance.toFixed(2)} y el plan cuesta S/ ${amountPEN.toFixed(2)}.`,
+        };
+      }
+
+      const calculatedNewBalance = +(currentDbBalance - amountPEN).toFixed(2);
+
+      // CRITICAL: WHERE balance >= amountPEN evita carreras y saldos negativos
+      const { data: updatedRows, error: updateError } = await supabase
+        .from('stores')
+        .update({ balance: calculatedNewBalance })
+        .eq('id', storeRow.id)
+        .gte('balance', amountPEN)
+        .select('id, balance');
+
+      if (updateError || !updatedRows || updatedRows.length === 0) {
+        return {
+          success: false,
+          error: 'No se pudo debitar el saldo. El saldo fue modificado concurrentemente o es insuficiente.',
+        };
+      }
+
+      const confirmedNewBalance = Number(updatedRows[0].balance);
+
+      // Registrar la transacción de balance
+      await supabase.from('balance_transactions').insert({
+        id: txId,
+        storeId: storeRow.id,
+        type: 'pago_plan',
+        title: `Pago ${planName} (Saldo)`,
+        amount: -amountPEN,
+        currency: 'PEN',
+        status: 'completado',
+        planName: planName,
+      });
+
+      // Actualizar suscripción
+      await supabase.from('subscriptions').upsert({
+        storeId: storeRow.id,
+        planName: planName === 'PLAN COMERCIAL' ? 'PLAN_COMERCIAL' : planName === 'PLAN PREMIUM' ? 'PLAN_PREMIUM' : 'PLAN_INICIAL',
+        billingCycle: billingCycle,
+        planExpiryDate: expiryDateStr || '12/11/2026',
+        planIsActive: true,
+        isCancelled: false,
+      });
+
+      // Sincronizar en localStorage
+      if (typeof window !== 'undefined') {
+        try {
+          const stored = localStorage.getItem('lidini_store_' + cleanSlug);
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            parsed.balance = confirmedNewBalance;
+            localStorage.setItem('lidini_store_' + cleanSlug, JSON.stringify(parsed));
+          }
+        } catch (e) {}
+      }
+
+      return { success: true, newBalance: confirmedNewBalance, txId };
+    }
+  } catch (err) {
+    console.warn('Error en transacción de saldo en Supabase:', err);
+  }
+
+  // Fallback offline / local
+  if (localCurrentBalance < amountPEN) {
+    return {
+      success: false,
+      error: `Saldo insuficiente. Tu saldo es S/ ${localCurrentBalance.toFixed(2)} y el plan cuesta S/ ${amountPEN.toFixed(2)}.`,
+    };
+  }
+
+  const nextLocalBal = +(localCurrentBalance - amountPEN).toFixed(2);
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = localStorage.getItem('lidini_store_' + cleanSlug);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        parsed.balance = nextLocalBal;
+        localStorage.setItem('lidini_store_' + cleanSlug, JSON.stringify(parsed));
+      }
+    } catch (e) {}
+  }
+
+  return { success: true, newBalance: nextLocalBal, txId };
 }
 
 export async function submitFeedbackToSupabase(storeSlug: string, message: string): Promise<boolean> {

@@ -113,7 +113,7 @@ export interface PaymentMethodAdjustment {
 }
 
 export type PaymentAdjustmentOption = 'Ninguna opción' | 'Descuento' | 'Recargo';
-export type PaymentAdjustmentUnit = '$' | '%';
+export type PaymentAdjustmentUnit = 'S/' | '%' | '$';
 
 export interface PaymentOptionAdjustment {
   option: PaymentAdjustmentOption;
@@ -271,3 +271,138 @@ export interface Order {
   notes?: string;
   additionalFieldValues?: Record<string, string>;
 }
+
+export interface PlanPricingDetail {
+  monthlyRatePEN: number;
+  monthlyRateCents: number;
+  totalPricePEN: number;
+  totalPriceCents: number;
+  originalPricePEN: number;
+  originalPriceCents: number;
+  discountPercent: number;
+}
+
+export interface PlanDefinition {
+  id: 'inicial' | 'comercial' | 'premium';
+  name: 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM';
+  maxProducts: string;
+  badgeBg: string;
+  badgeText: string;
+  pricing: {
+    mensual: PlanPricingDetail;
+    trimestral: PlanPricingDetail;
+    anual: PlanPricingDetail;
+  };
+}
+
+export const PLANS_CONFIG: Record<'inicial' | 'comercial' | 'premium', PlanDefinition> = {
+  inicial: {
+    id: 'inicial',
+    name: 'PLAN INICIAL',
+    maxProducts: 'Hasta 50 productos.',
+    badgeBg: 'bg-[#86efac]',
+    badgeText: 'text-slate-800',
+    pricing: {
+      mensual: {
+        monthlyRatePEN: 19.00,
+        monthlyRateCents: 1900,
+        totalPricePEN: 19.00,
+        totalPriceCents: 1900,
+        originalPricePEN: 19.00,
+        originalPriceCents: 1900,
+        discountPercent: 0,
+      },
+      trimestral: {
+        monthlyRatePEN: 15.00,
+        monthlyRateCents: 1500,
+        totalPricePEN: 45.00,
+        totalPriceCents: 4500,
+        originalPricePEN: 57.00,
+        originalPriceCents: 5700,
+        discountPercent: 21,
+      },
+      anual: {
+        monthlyRatePEN: 14.00,
+        monthlyRateCents: 1400,
+        totalPricePEN: 168.00,
+        totalPriceCents: 16800,
+        originalPricePEN: 228.00,
+        originalPriceCents: 22800,
+        discountPercent: 26,
+      },
+    },
+  },
+  comercial: {
+    id: 'comercial',
+    name: 'PLAN COMERCIAL',
+    maxProducts: 'Hasta 100 productos.',
+    badgeBg: 'bg-[#ff7b72]',
+    badgeText: 'text-white',
+    pricing: {
+      mensual: {
+        monthlyRatePEN: 30.00,
+        monthlyRateCents: 3000,
+        totalPricePEN: 30.00,
+        totalPriceCents: 3000,
+        originalPricePEN: 30.00,
+        originalPriceCents: 3000,
+        discountPercent: 0,
+      },
+      trimestral: {
+        monthlyRatePEN: 25.50,
+        monthlyRateCents: 2550,
+        totalPricePEN: 76.50,
+        totalPriceCents: 7650,
+        originalPricePEN: 90.00,
+        originalPriceCents: 9000,
+        discountPercent: 15,
+      },
+      anual: {
+        monthlyRatePEN: 22.50,
+        monthlyRateCents: 2250,
+        totalPricePEN: 270.00,
+        totalPriceCents: 27000,
+        originalPricePEN: 360.00,
+        originalPriceCents: 36000,
+        discountPercent: 25,
+      },
+    },
+  },
+  premium: {
+    id: 'premium',
+    name: 'PLAN PREMIUM',
+    maxProducts: 'Sin límite.',
+    badgeBg: 'bg-[#a855f7]',
+    badgeText: 'text-white',
+    pricing: {
+      mensual: {
+        monthlyRatePEN: 60.00,
+        monthlyRateCents: 6000,
+        totalPricePEN: 60.00,
+        totalPriceCents: 6000,
+        originalPricePEN: 60.00,
+        originalPriceCents: 6000,
+        discountPercent: 0,
+      },
+      trimestral: {
+        monthlyRatePEN: 51.00,
+        monthlyRateCents: 5100,
+        totalPricePEN: 153.00,
+        totalPriceCents: 15300,
+        originalPricePEN: 180.00,
+        originalPriceCents: 18000,
+        discountPercent: 15,
+      },
+      anual: {
+        monthlyRatePEN: 45.00,
+        monthlyRateCents: 4500,
+        totalPricePEN: 540.00,
+        totalPriceCents: 54000,
+        originalPricePEN: 720.00,
+        originalPriceCents: 72000,
+        discountPercent: 25,
+      },
+    },
+  },
+};
+

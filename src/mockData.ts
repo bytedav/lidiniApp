@@ -105,7 +105,7 @@ export const initialPaymentMethods: PaymentMethodsConfig = {
     },
     fieldConfig: {
       option: 'Ninguna opción',
-      unit: '$',
+      unit: 'S/',
       amount: '',
       clientNote: '',
     },
@@ -123,7 +123,7 @@ export const initialPaymentMethods: PaymentMethodsConfig = {
     },
     fieldConfig: {
       option: 'Ninguna opción',
-      unit: '$',
+      unit: 'S/',
       amount: '',
       clientNote: '',
     },
@@ -138,7 +138,7 @@ export const initialPaymentMethods: PaymentMethodsConfig = {
     },
     fieldConfig: {
       option: 'Ninguna opción',
-      unit: '$',
+      unit: 'S/',
       amount: '',
       clientNote: '',
     },
