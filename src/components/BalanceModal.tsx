@@ -457,7 +457,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               {rechargeMethod === 'yape' ? (
                 <div className="p-3.5 bg-purple-50/80 border border-purple-200 rounded-xl space-y-2">
                   <div className="flex items-center gap-3">
-                    <div className="w-14 h-14 bg-white border border-purple-200 rounded-lg p-1 flex flex-col items-center justify-center shrink-0 shadow-2xs">
+                    <div className="hidden sm:flex w-14 h-14 bg-white border border-purple-200 rounded-lg p-1 flex-col items-center justify-center shrink-0 shadow-2xs">
                       <IoQrCodeOutline className="w-9 h-9 text-purple-800" />
                     </div>
 
