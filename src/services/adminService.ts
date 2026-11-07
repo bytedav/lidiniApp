@@ -702,3 +702,101 @@ export async function logAdminAction(params: {
     console.warn('Could not record audit log:', err);
   }
 }
+
+// ----------------------------------------------------------------------------
+// VERIFICACIÓN DE ROL ADMINISTRATIVO EN TIEMPO REAL
+// ----------------------------------------------------------------------------
+
+export async function checkIsAdmin(): Promise<{
+  isAdmin: boolean;
+  user: any;
+  role?: string;
+  email?: string;
+}> {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.user) {
+      return { isAdmin: false, user: null };
+    }
+
+    const userId = session.user.id;
+    const email = session.user.email || '';
+
+    // 1. Probar RPC public.is_admin()
+    try {
+      const { data: rpcResult, error: rpcErr } = await supabase.rpc('is_admin');
+      if (!rpcErr && typeof rpcResult === 'boolean' && rpcResult === true) {
+        const { data: userRow } = await supabase
+          .from('users')
+          .select('id, email, role, isActive')
+          .eq('id', userId)
+          .maybeSingle();
+
+        return {
+          isAdmin: true,
+          user: session.user,
+          role: userRow?.role || 'admin',
+          email,
+        };
+      }
+    } catch {
+      // Ignorar fallo de RPC si no existe o falla y continuar con fallback
+    }
+
+    // 2. Consulta directa a public.users
+    const { data: userRow } = await supabase
+      .from('users')
+      .select('id, email, role, isActive')
+      .eq('id', userId)
+      .maybeSingle();
+
+    const role = userRow?.role?.toLowerCase();
+    const isSuperOrAdmin = (role === 'admin' || role === 'superadmin') && userRow?.isActive !== false;
+
+    return {
+      isAdmin: !!isSuperOrAdmin,
+      user: session.user,
+      role: role || 'user',
+      email: userRow?.email || email,
+    };
+  } catch (err) {
+    console.warn('Error in checkIsAdmin:', err);
+    return { isAdmin: false, user: null };
+  }
+}
+
+// ----------------------------------------------------------------------------
+// VISOR DE AUDITORÍA (admin_audit_logs)
+// ----------------------------------------------------------------------------
+
+export async function fetchAdminAuditLogs(limit: number = 100): Promise<AdminAuditLogItem[]> {
+  try {
+    const { data, error } = await supabase
+      .from('admin_audit_logs')
+      .select('*')
+      .order('createdAt', { ascending: false })
+      .limit(limit);
+
+    if (error || !data) {
+      console.warn('Error fetching audit logs:', error);
+      return [];
+    }
+
+    return data.map((log: any) => ({
+      id: log.id,
+      adminUserId: log.adminUserId,
+      action: log.action,
+      targetEntity: log.targetEntity,
+      targetId: log.targetId,
+      targetName: log.targetName,
+      details: log.details,
+      ip: log.ip,
+      userAgent: log.userAgent,
+      createdAt: log.createdAt,
+    }));
+  } catch (err) {
+    console.warn('Error in fetchAdminAuditLogs:', err);
+    return [];
+  }
+}
+

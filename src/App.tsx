@@ -33,6 +33,7 @@ import { PromoteView } from './views/PromoteView';
 import { LoginView } from './views/LoginView';
 import { SignupView } from './views/SignupView';
 import { WelcomeView } from './views/WelcomeView';
+import { AdminPortalView } from './views/AdminPortalView';
 
 export default function App() {
   const getRouteInfo = (): { screen: AppScreen; slug: string | null } => {
@@ -43,6 +44,9 @@ export default function App() {
     }
     if (cleanPath === 'signup') {
       return { screen: 'signup', slug: null };
+    }
+    if (cleanPath === 'admin') {
+      return { screen: 'admin', slug: null };
     }
     if (cleanPath === 'welcome') {
       const justRegisteredSlug = localStorage.getItem('lidini_just_registered_slug');
@@ -122,6 +126,11 @@ export default function App() {
 
     // 1. Verificar sesión activa en Supabase Auth
     supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (route.screen === 'admin') {
+        setScreen('admin');
+        return;
+      }
+
       if (session?.user) {
         const { data: store } = await supabase
           .from('stores')
@@ -161,6 +170,12 @@ export default function App() {
     // 2. Suscribirse a cambios de estado de autenticación (login, logout)
     const { data: { subscription: authSub } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
+        const currentRoute = getRouteInfo();
+        if (currentRoute.screen === 'admin') {
+          setScreen('admin');
+          return;
+        }
+
         if (event === 'SIGNED_IN' && session?.user) {
           const { data: store } = await supabase
             .from('stores')
@@ -187,7 +202,9 @@ export default function App() {
   useEffect(() => {
     const handlePopState = () => {
       const route = getRouteInfo();
-      if (route.screen === 'signup') {
+      if (route.screen === 'admin') {
+        setScreen('admin');
+      } else if (route.screen === 'signup') {
         setScreen('signup');
       } else if (route.screen === 'welcome') {
         if (route.slug) {
@@ -359,6 +376,10 @@ export default function App() {
             balance={balance}
             pendingCount={pendingRechargesCount}
             onOpenBalance={() => setIsBalanceModalOpen(true)}
+            onNavigateToAdmin={() => {
+              window.history.pushState(null, '', '/admin');
+              setScreen('admin');
+            }}
             onLogout={handleLogout}
             onOpenHelp={() => setIsHelpModalOpen(true)}
           />
@@ -428,6 +449,21 @@ export default function App() {
         <LoginView
           onSuccess={handleLoginSuccess}
           onNavigateToSignup={handleNavigateToSignup}
+        />
+      )}
+
+      {screen === 'admin' && (
+        <AdminPortalView
+          currentStoreSlug={settings?.username || null}
+          onNavigateHome={() => {
+            if (settings?.username) {
+              window.history.pushState(null, '', `/${settings.username}`);
+              setScreen('dashboard');
+            } else {
+              window.history.pushState(null, '', '/login');
+              setScreen('login');
+            }
+          }}
         />
       )}
 

@@ -16,6 +16,7 @@ interface HeaderProps {
   balance?: number;
   pendingCount?: number;
   onOpenBalance?: () => void;
+  onNavigateToAdmin?: () => void;
 }
 
 export const LidiniLogo: React.FC<{ className?: string; size?: number }> = ({ className = '', size = 26 }) => {
@@ -61,6 +62,7 @@ export const Header: React.FC<HeaderProps> = ({
   balance = 0,
   pendingCount = 0,
   onOpenBalance,
+  onNavigateToAdmin,
 }) => {
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
@@ -95,6 +97,18 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             )}
           </button>
+
+          {onNavigateToAdmin && (
+            <button
+              type="button"
+              onClick={onNavigateToAdmin}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-indigo-300 border border-slate-700 font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-xs"
+              title="Panel Administrativo Central (/admin)"
+            >
+              <span className="w-2 h-2 rounded-full bg-indigo-400"></span>
+              <span className="font-bold text-[11px] sm:text-xs tracking-wider">ADMIN</span>
+            </button>
+          )}
 
           <button
             onClick={onOpenHelp}

@@ -9,7 +9,8 @@ export type AppScreen =
   | 'dashboard' 
   | 'login'
   | 'signup'
-  | 'welcome';
+  | 'welcome'
+  | 'admin';
 
 export type InicioSubTab = 'general' | 'pedidos';
 
