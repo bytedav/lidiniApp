@@ -11,6 +11,9 @@
     "seed": "tsx prisma/seed.ts",
     "lint": "tsc --noEmit"
   },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
   "dependencies": {
     "@google/genai": "^2.4.0",
     "@prisma/client": "6.4.1",

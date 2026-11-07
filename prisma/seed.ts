@@ -1,34 +1,48 @@
-import { createClient } from '@supabase/supabase-js';
-import dotenv from 'dotenv';
+import { PrismaClient } from '@prisma/client';
 
-dotenv.config();
+const prisma = new PrismaClient();
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL || '';
-const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || '';
-
-if (!supabaseUrl || !supabaseKey) {
-  console.error('Faltan variables de entorno VITE_SUPABASE_URL o VITE_SUPABASE_PUBLISHABLE_KEY');
-  process.exit(1);
-}
-
-const supabase = createClient(supabaseUrl, supabaseKey);
-
-async function runSeed() {
-  console.log('🌱 Iniciando seed en Supabase...');
+async function main() {
+  console.log('🌱 Iniciando seed con Prisma Client...');
 
   // 1. Usuarios
-  const { error: errUsers } = await supabase.from('users').upsert([
-    { id: 'usr_demon1', email: 'demon1@lidini.com', passwordHash: 'password123' },
-    { id: 'usr_pepe', email: 'pepe@tiendapepe.com', passwordHash: 'password123' },
-    { id: 'usr_belisario', email: 'belisario@tienda.com', passwordHash: 'password123' },
-  ], { onConflict: 'email' });
-  if (errUsers) console.warn('Aviso usuarios:', errUsers.message);
+  const userDemon1 = await prisma.user.upsert({
+    where: { email: 'demon1@lidini.com' },
+    update: {},
+    create: {
+      id: 'usr_demon1',
+      email: 'demon1@lidini.com',
+      passwordHash: 'password123',
+    },
+  });
 
-  // 2. Tiendas
-  const { error: errStores } = await supabase.from('stores').upsert([
-    {
+  const userPepe = await prisma.user.upsert({
+    where: { email: 'pepe@tiendapepe.com' },
+    update: {},
+    create: {
+      id: 'usr_pepe',
+      email: 'pepe@tiendapepe.com',
+      passwordHash: 'password123',
+    },
+  });
+
+  const userBelisario = await prisma.user.upsert({
+    where: { email: 'belisario@tienda.com' },
+    update: {},
+    create: {
+      id: 'usr_belisario',
+      email: 'belisario@tienda.com',
+      passwordHash: 'password123',
+    },
+  });
+
+  // 2. Tienda DEMON1
+  const storeDemon1 = await prisma.store.upsert({
+    where: { username: 'demon1' },
+    update: {},
+    create: {
       id: 'store_demon1',
-      userId: 'usr_demon1',
+      userId: userDemon1.id,
       username: 'demon1',
       businessName: 'DEMON1 STORE',
       description: 'Tu tienda en línea favorita con los mejores productos de moda y calzado.',
@@ -52,10 +66,24 @@ async function runSeed() {
       minOrderGeneral: 20.00,
       minOrderPickup: 10.00,
       minOrderDelivery: 25.00,
+      subscription: {
+        create: {
+          planName: 'PLAN_COMERCIAL',
+          billingCycle: 'trimestral',
+          planExpiryDate: '31/12/2026',
+          planIsActive: true,
+        },
+      },
     },
-    {
+  });
+
+  // Tienda PEPE
+  await prisma.store.upsert({
+    where: { username: 'tiendapepe' },
+    update: {},
+    create: {
       id: 'store_pepe',
-      userId: 'usr_pepe',
+      userId: userPepe.id,
       username: 'tiendapepe',
       businessName: 'Pepe Store',
       description: 'Calidad y buenos precios en ropa y accesorios.',
@@ -67,20 +95,27 @@ async function runSeed() {
       address: 'Av. Arequipa 1234, Lima',
       highlightMessage: '¡Descuentos todos los viernes!',
       keywords: 'ropa, accesorios, descuentos',
-      hasBusinessHours: false,
-      businessHoursTimezone: 'America/Lima',
       primaryColor: '#2a9d8f',
-      isDarkMode: false,
-      hideDecimals: false,
-      groupingMode: 'colapsada',
-      layoutBlock: 'horizontal',
       deliveryCost: 10.00,
       balance: 50.00,
-      minOrderGeneral: 0.00,
+      subscription: {
+        create: {
+          planName: 'PLAN_INICIAL',
+          billingCycle: 'mensual',
+          planExpiryDate: '30/11/2026',
+          planIsActive: true,
+        },
+      },
     },
-    {
+  });
+
+  // Tienda BELISARIO
+  await prisma.store.upsert({
+    where: { username: 'belisario' },
+    update: {},
+    create: {
       id: 'store_belisario',
-      userId: 'usr_belisario',
+      userId: userBelisario.id,
       username: 'belisario',
       businessName: 'Bodega Belisario',
       description: 'Abarrotes y víveres frescos todos los días.',
@@ -90,46 +125,49 @@ async function runSeed() {
       country: 'Perú',
       email: 'belisario@tienda.com',
       address: 'Jr. Junín 567, Trujillo',
-      highlightMessage: 'Atención rápida y entregas a domicilio.',
-      keywords: 'bodega, abarrotes, viveres, trujillo',
-      hasBusinessHours: true,
-      businessHoursTimezone: 'America/Lima',
       primaryColor: '#e76f51',
-      isDarkMode: false,
-      hideDecimals: false,
-      groupingMode: 'fluida',
-      layoutBlock: 'vertical',
       deliveryCost: 5.00,
       balance: 15.00,
-      minOrderGeneral: 0.00,
+      subscription: {
+        create: {
+          planName: 'PRUEBA_GRATUITA',
+          billingCycle: 'mensual',
+          planExpiryDate: '15/12/2026',
+          planIsActive: true,
+        },
+      },
     },
-  ], { onConflict: 'username' });
-  if (errStores) console.warn('Aviso tiendas:', errStores.message);
+  });
 
-  // 3. Suscripciones
-  const { error: errSubs } = await supabase.from('subscriptions').upsert([
-    { id: 'sub_demon1', storeId: 'store_demon1', planName: 'PLAN_COMERCIAL', billingCycle: 'trimestral', planExpiryDate: '31/12/2026', planIsActive: true },
-    { id: 'sub_pepe', storeId: 'store_pepe', planName: 'PLAN_INICIAL', billingCycle: 'mensual', planExpiryDate: '30/11/2026', planIsActive: true },
-    { id: 'sub_belisario', storeId: 'store_belisario', planName: 'PRUEBA_GRATUITA', billingCycle: 'mensual', planExpiryDate: '15/12/2026', planIsActive: true },
-  ], { onConflict: 'storeId' });
-  if (errSubs) console.warn('Aviso suscripciones:', errSubs.message);
+  // 3. Categorías
+  const catCalzado = await prisma.category.upsert({
+    where: { storeId_name: { storeId: storeDemon1.id, name: 'Calzado' } },
+    update: {},
+    create: {
+      id: 'cat_calzado_demon1',
+      storeId: storeDemon1.id,
+      name: 'Calzado',
+    },
+  });
 
-  // 4. Categorías
-  const { error: errCats } = await supabase.from('categories').upsert([
-    { id: 'cat_calzado_demon1', storeId: 'store_demon1', name: 'Calzado' },
-    { id: 'cat_ropa_demon1', storeId: 'store_demon1', name: 'Ropa' },
-    { id: 'cat_accesorios_demon1', storeId: 'store_demon1', name: 'Accesorios' },
-    { id: 'cat_ropa_pepe', storeId: 'store_pepe', name: 'Ropa' },
-    { id: 'cat_abarrotes_belisario', storeId: 'store_belisario', name: 'Abarrotes' },
-  ]);
-  if (errCats) console.warn('Aviso categorías:', errCats.message);
+  const catRopa = await prisma.category.upsert({
+    where: { storeId_name: { storeId: storeDemon1.id, name: 'Ropa' } },
+    update: {},
+    create: {
+      id: 'cat_ropa_demon1',
+      storeId: storeDemon1.id,
+      name: 'Ropa',
+    },
+  });
 
-  // 5. Productos
-  const { error: errProds } = await supabase.from('products').upsert([
-    {
+  // 4. Productos y Variantes
+  await prisma.product.upsert({
+    where: { storeId_name: { storeId: storeDemon1.id, name: 'demon dsjasjjdj djajdjdjjajjd kdak' } },
+    update: {},
+    create: {
       id: 'prod_demon_1',
-      storeId: 'store_demon1',
-      categoryId: 'cat_calzado_demon1',
+      storeId: storeDemon1.id,
+      categoryId: catCalzado.id,
       name: 'demon dsjasjjdj djajdjdjjajjd kdak',
       price: 444.00,
       categoryName: 'Calzado',
@@ -148,11 +186,32 @@ async function runSeed() {
       depth: '30cm',
       height: '12cm',
       width: '20cm',
+      variants: {
+        create: [
+          {
+            title: 'Talla',
+            isRequired: true,
+            selectionType: 'una',
+            options: {
+              create: [
+                { name: '39', price: 0.00, hasStock: true, stockQuantity: 5 },
+                { name: '40', price: 0.00, hasStock: true, stockQuantity: 3 },
+                { name: '41', price: 0.00, hasStock: true, stockQuantity: 2 },
+              ],
+            },
+          },
+        ],
+      },
     },
-    {
+  });
+
+  await prisma.product.upsert({
+    where: { storeId_name: { storeId: storeDemon1.id, name: 'demon' } },
+    update: {},
+    create: {
       id: 'prod_demon_2',
-      storeId: 'store_demon1',
-      categoryId: 'cat_ropa_demon1',
+      storeId: storeDemon1.id,
+      categoryId: catRopa.id,
       name: 'demon',
       price: 444.00,
       categoryName: 'Ropa',
@@ -171,14 +230,15 @@ async function runSeed() {
       height: '2cm',
       width: '20cm',
     },
-  ]);
-  if (errProds) console.warn('Aviso productos:', errProds.message);
+  });
 
-  // 6. Pedidos
-  const { error: errOrders } = await supabase.from('orders').upsert([
-    {
+  // 5. Pedidos de prueba
+  await prisma.order.upsert({
+    where: { id: 'DEM-3Z8ZF' },
+    update: {},
+    create: {
       id: 'DEM-3Z8ZF',
-      storeId: 'store_demon1',
+      storeId: storeDemon1.id,
       dateStr: '06 Nov - 08:23hs',
       amount: 444.00,
       currency: 'PEN',
@@ -192,31 +252,26 @@ async function runSeed() {
         'Forma de pago': 'Efectivo',
         'Método de entrega': 'Retiro en el comercio',
       },
-    },
-    {
-      id: 'DEM-SE9AN',
-      storeId: 'store_demon1',
-      dateStr: '06 Nov - 03:55hs',
-      amount: 444.00,
-      currency: 'PEN',
-      status: 'Entregado',
-      customerName: 'Cliente Demo',
-      customerPhone: '+51 987 654 321',
-      paymentMethod: 'Efectivo',
-      deliveryMethod: 'Retiro en el comercio',
-      additionalFieldValues: {
-        'Nombre completo': 'Cliente Demo',
-        'Forma de pago': 'Efectivo',
-        'Método de entrega': 'Retiro en el comercio',
+      items: {
+        create: [
+          {
+            name: 'demon dsjasjjdj djajdjdjjajjd kdak',
+            price: 444.00,
+            quantity: 1,
+          },
+        ],
       },
     },
-  ]);
-  if (errOrders) console.warn('Aviso pedidos:', errOrders.message);
+  });
 
-  console.log('✅ Proceso de seed finalizado.');
+  console.log('✅ Seed completado con éxito.');
 }
 
-runSeed().catch((err) => {
-  console.error('Error durante el seed:', err);
-  process.exit(1);
-});
+main()
+  .catch((e) => {
+    console.error('Error en seed:', e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
