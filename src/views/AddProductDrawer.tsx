@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Product, ProductVariant } from '../types';
 import { availableBadges } from '../mockData';
 import { 
@@ -28,6 +28,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   existingCategories = [],
   initialProduct,
 }) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
@@ -136,9 +137,24 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   const handleAddImage = () => {
-    setIsDirty(true);
-    const defaultPlaceholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500&auto=format&fit=crop&q=80';
-    setImages([...images, defaultPlaceholder]);
+    if (fileInputRef.current) {
+      fileInputRef.current.click();
+    }
+  };
+
+  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        if (event.target?.result) {
+          setIsDirty(true);
+          setImages((prev) => [...prev, event.target!.result as string]);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+    e.target.value = '';
   };
 
   const handleRemoveImage = (index: number) => {
@@ -151,7 +167,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     const updated = [...variants];
     updated[variantIndex].options.push({
       id: `opt-${Date.now()}`,
-      name: 'Nueva opción',
+      name: '',
       price: 0,
       hasStock: false,
       stockQuantity: 0,
@@ -174,7 +190,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     }));
   };
 
-
   const handleAddVariant = () => {
     setIsDirty(true);
     const newVariantId = `v-${Date.now()}`;
@@ -182,12 +197,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       ...variants,
       {
         id: newVariantId,
-        title: 'Talle',
+        title: '',
         isRequired: true,
         selectionType: 'una',
         options: [
-          { id: `opt-${Date.now()}-1`, name: 'M', price: 0, hasStock: false, stockQuantity: 0, visible: true },
-          { id: `opt-${Date.now()}-2`, name: 'L', price: 0, hasStock: false, stockQuantity: 0, visible: true },
+          { id: `opt-${Date.now()}-1`, name: '', price: 0, hasStock: false, stockQuantity: 0, visible: true },
         ],
       },
     ]);
@@ -208,6 +222,14 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanedVariants = variants
+      .map((v) => ({
+        ...v,
+        title: v.title.trim(),
+        options: v.options.filter((o) => o.name.trim().length > 0 || o.price > 0),
+      }))
+      .filter((v) => v.title.length > 0 || v.options.length > 0);
+
     const newProduct: Product = {
       id: initialProduct?.id || `prod-${Date.now()}`,
       name: name.trim() || 'Nuevo Producto',
@@ -223,7 +245,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       stockQuantity: hasStock && stockQuantity ? parseInt(stockQuantity, 10) : undefined,
       isFeatured,
       badges: selectedBadges,
-      variants,
+      variants: cleanedVariants,
       weight,
       depth,
       height,
@@ -274,11 +296,18 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 ))}
 
                 {/* Botón '+' para agregar más imágenes */}
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  accept="image/*"
+                  onChange={handleImageFileChange}
+                  className="hidden"
+                />
                 <button
                   type="button"
                   onClick={handleAddImage}
                   className="w-16 h-16 sm:w-20 sm:h-20 bg-[#edf2f7] border-2 border-dashed border-slate-300 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-200 hover:border-slate-400 cursor-pointer transition-colors"
-                  title="Subir otra imagen"
+                  title="Subir imagen"
                 >
                   <IoAddOutline className="w-6 h-6 text-slate-400" />
                 </button>
@@ -676,14 +705,14 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       <input
                         type="text"
                         value={v.title}
-                        placeholder="Nombre de variante (ej: Talla, Color)"
+                        placeholder="Ej.: Talla, Color, Sabor"
                         onChange={(e) => {
                           const updated = [...variants];
                           updated[vIdx].title = e.target.value;
                           setVariants(updated);
                           setIsDirty(true);
                         }}
-                        className="font-bold text-xs bg-white px-2.5 py-1.5 rounded border border-slate-300 text-slate-800 flex-1 min-w-0"
+                        className="font-bold text-xs bg-white px-2.5 py-1.5 rounded border border-slate-300 text-slate-800 flex-1 min-w-0 placeholder:font-normal placeholder:text-slate-400"
                       />
                       <div className="flex items-center gap-1 shrink-0">
                         <button
@@ -841,23 +870,25 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                 <input
                                   type="text"
                                   value={opt.name}
-                                  placeholder="Nombre de la opción"
+                                  placeholder="Ej.: M, Rojo, 250ml"
                                   onChange={(e) => {
                                     const updated = [...variants];
                                     updated[vIdx].options[oIdx].name = e.target.value;
                                     setVariants(updated);
                                     setIsDirty(true);
                                   }}
-                                  className="flex-1 min-w-0 px-2 sm:px-2.5 py-1.5 text-xs bg-[#edf2f7] rounded border border-transparent focus:bg-white focus:border-slate-300 outline-none"
+                                  className="flex-1 min-w-0 px-2 sm:px-2.5 py-1.5 text-xs bg-[#edf2f7] rounded border border-transparent focus:bg-white focus:border-slate-300 outline-none placeholder:text-slate-400"
                                 />
                                 <div className="flex items-center bg-[#edf2f7] rounded px-1.5 sm:px-2 py-1.5 shrink-0">
                                   <span className="text-slate-400 mr-1 text-xs">$</span>
                                   <input
                                     type="number"
-                                    value={opt.price}
+                                    value={opt.price === 0 ? '' : opt.price}
+                                    placeholder="0"
                                     onChange={(e) => {
                                       const updated = [...variants];
-                                      updated[vIdx].options[oIdx].price = parseFloat(e.target.value) || 0;
+                                      const val = e.target.value;
+                                      updated[vIdx].options[oIdx].price = val === '' ? 0 : parseFloat(val) || 0;
                                       setVariants(updated);
                                       setIsDirty(true);
                                     }}
