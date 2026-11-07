@@ -359,15 +359,6 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[10px] text-slate-400 flex items-center gap-1.5 mt-0.5">
-                                <span>{tx.date}</span>
-                                {tx.operationCode && (
-                                  <>
-                                    <span>•</span>
-                                    <span>Op: {tx.operationCode}</span>
-                                  </>
-                                )}
-                              </div>
                             </div>
                           </div>
 
@@ -587,44 +578,18 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                     </div>
                   )}
                 </div>
-
-                {/* Summary Box with credit calculation */}
-                <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 text-xs space-y-1.5">
-                  <div className="flex items-center justify-between text-slate-600">
-                    <span>Monto depositado por ti:</span>
-                    <strong className="text-slate-900">S/ {baseAmount.toFixed(2)}</strong>
-                  </div>
-                  {bonusAmount > 0 ? (
-                    <div className="flex items-center justify-between text-emerald-700 font-semibold">
-                      <span className="flex items-center gap-1">
-                        <IoSparklesOutline className="w-3.5 h-3.5" />
-                        Bono promocional de regalo:
-                      </span>
-                      <span>+ S/ {bonusAmount.toFixed(2)}</span>
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between text-slate-400 text-[11px]">
-                      <span>Bono extra (a partir de S/ 50):</span>
-                      <span>S/ 0.00</span>
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between pt-1.5 border-t border-emerald-200 font-black text-sm text-emerald-900">
-                    <span>Saldo final que se acreditará:</span>
-                    <span>S/ {totalCredit.toFixed(2)} PEN</span>
-                  </div>
-                </div>
               </div>
 
               {/* NÚMERO DE OPERACIÓN (OBLIGATORIO) */}
               <div>
                 <label className="block text-xs font-bold text-slate-800 mb-1">
-                  3. Número o Código de Operación <span className="text-rose-500">*</span>
+                  3. Código de Operación <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
                   <input
                     type="text"
                     required
-                    placeholder="Ej: 849201 (código de operación del banco o Yape)"
+                    placeholder=""
                     value={operationCode}
                     onChange={(e) => setOperationCode(e.target.value)}
                     className="w-full px-3 py-2 text-xs bg-white rounded-xl border border-slate-300 focus:border-[#1b4d3e] focus:ring-2 focus:ring-[#1b4d3e]/20 outline-none font-mono font-bold text-slate-900"
@@ -638,17 +603,14 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               {/* SUBIR COMPROBANTE (OPCIONAL/RECOMENDADO) */}
               <div>
                 <label className="block text-xs font-bold text-slate-800 mb-1">
-                  4. Adjuntar captura del comprobante (Opcional)
+                  4. Adjuntar comprobante (Opcional)
                 </label>
 
                 {!receiptPreview ? (
                   <label className="border-2 border-dashed border-slate-200 hover:border-emerald-500 bg-slate-50/60 hover:bg-emerald-50/20 rounded-xl p-3.5 flex flex-col items-center justify-center text-center cursor-pointer transition-colors group">
                     <IoCloudUploadOutline className="w-7 h-7 text-slate-400 group-hover:text-emerald-700 transition-colors mb-1" />
                     <span className="text-xs font-bold text-slate-700 group-hover:text-emerald-900">
-                      Seleccionar o arrastrar captura de pago
-                    </span>
-                    <span className="text-[10px] text-slate-400 mt-0.5">
-                      JPG, PNG o PDF de tu app bancaria
+                      Seleccionar o arrastrar 
                     </span>
                     <input
                       type="file"
