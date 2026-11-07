@@ -1,6 +1,10 @@
 // ============================================================================
-// LIDINI - ESQUEMA 1:1 EXTRAÍDO ESTRICTAMENTE DEL FRONTEND (types.ts y mockData.ts)
-// Solo entidades, campos y tipos que existen en el código fuente.
+// LIDINI - ESQUEMA RELACIONAL (PostgreSQL / Prisma)
+// Modelo multi-inquilino (multi-tenant) con restricciones de unicidad estricta:
+// - Nombres de usuario (slug) únicos globales en Store.username: al actualizarse,
+//   el nombre anterior queda libre de inmediato para cualquier otro negocio.
+// - Claves foráneas referencian exclusivamente el ID inmutable (UUID) de la tienda.
+// - Llaves compuestas e índices únicos por tienda (@@unique([storeId, ...])).
 // ============================================================================
 
 generator client {
@@ -14,7 +18,7 @@ datasource db {
 }
 
 // ----------------------------------------------------------------------------
-// ENUMS (Extraídos de types.ts y mockData.ts)
+// ENUMS
 // ----------------------------------------------------------------------------
 
 enum DayOfWeek {
@@ -56,12 +60,6 @@ enum OrderFieldType {
   note
 }
 
-enum ShippingService {
-  sin_cargo
-  coordinar
-  costo_fijo
-}
-
 enum PaymentAdjustmentOption {
   ninguna_opcion
   descuento
@@ -69,8 +67,8 @@ enum PaymentAdjustmentOption {
 }
 
 enum PaymentAdjustmentUnit {
-  dolar // '$'
-  porcentaje // '%'
+  dolar
+  porcentaje
 }
 
 enum CouponType {
@@ -115,12 +113,12 @@ enum BillingCycle {
 }
 
 // ----------------------------------------------------------------------------
-// USUARIO Y TIENDA (StoreSettings)
+// USUARIOS Y TIENDAS
 // ----------------------------------------------------------------------------
 
 model User {
   id           String   @id @default(uuid())
-  email        String   @unique
+  email        String   @unique // Correo único global por usuario
   passwordHash String
   createdAt    DateTime @default(now())
 
@@ -132,7 +130,7 @@ model User {
 model Store {
   id                    String            @id @default(uuid())
   userId                String
-  username              String            @unique // slug (ej: tiendapepe, belisario, demon1)
+  username              String            @unique // Único global: si se cambia, el nombre anterior queda libre de inmediato para cualquier otro negocio
   businessName          String
   description           String            @default("") @db.Text
   category              String            @default("")
@@ -160,7 +158,7 @@ model Store {
   deliveryCost          Decimal?          @db.Decimal(10, 2)
   balance               Decimal           @default(0.00) @db.Decimal(10, 2)
 
-  // MinimumOrderConfig (types.ts: MinimumOrderConfig)
+  // MinimumOrderConfig
   minOrderGeneral       Decimal           @default(0.00) @db.Decimal(10, 2)
   minOrderPickup        Decimal?          @db.Decimal(10, 2)
   minOrderDelivery      Decimal?          @db.Decimal(10, 2)
@@ -175,25 +173,25 @@ model Store {
   orderFields           OrderField[]
   paymentMethods        StorePaymentMethod[]
   coupons               Coupon[]
-  links                 CustomLink[]
   transactions          BalanceTransaction[]
   orders                Order[]
   subscription          Subscription?
 
   @@index([username])
+  @@index([userId])
   @@map("stores")
 }
 
 // ----------------------------------------------------------------------------
-// PLAN Y SUSCRIPCIÓN (HomeView.tsx: currentPlan, planBillingCycle, planExpiryDate)
+// PLAN Y FACTURACIÓN (1:1 con Tienda)
 // ----------------------------------------------------------------------------
 
 model Subscription {
   id             String       @id @default(uuid())
-  storeId        String       @unique
+  storeId        String       @unique // Exactamente 1 suscripción por tienda
   planName       PlanName     @default(PRUEBA_GRATUITA)
   billingCycle   BillingCycle @default(trimestral)
-  planExpiryDate String?      // "12/11/2026"
+  planExpiryDate String?
   planIsActive   Boolean      @default(false)
 
   store          Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
@@ -202,7 +200,7 @@ model Subscription {
 }
 
 // ----------------------------------------------------------------------------
-// HORARIOS (types.ts: DaySchedule, TimeRange)
+// HORARIOS SEMANALES (1 por día por tienda)
 // ----------------------------------------------------------------------------
 
 model DaySchedule {
@@ -214,7 +212,8 @@ model DaySchedule {
   store     Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
   ranges    TimeRange[]
 
-  @@unique([storeId, day])
+  @@unique([storeId, day]) // Una tienda solo puede tener un registro por día de la semana
+  @@index([storeId])
   @@map("day_schedules")
 }
 
@@ -226,11 +225,13 @@ model TimeRange {
 
   schedule   DaySchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
 
+  @@unique([scheduleId, open, close]) // No duplicar intervalos idénticos en el mismo día
+  @@index([scheduleId])
   @@map("time_ranges")
 }
 
 // ----------------------------------------------------------------------------
-// PRODUCTOS Y VARIANTES (types.ts: Product, ProductVariant, ProductVariantOption)
+// CATÁLOGO: CATEGORÍAS, PRODUCTOS Y VARIANTES
 // ----------------------------------------------------------------------------
 
 model Category {
@@ -241,7 +242,9 @@ model Category {
   store    Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
   products Product[]
 
-  @@unique([storeId, name])
+  @@unique([storeId, name]) // Nombre de categoría único por tienda
+  @@unique([storeId, id])   // Permite validación de integridad referencial compuesta
+  @@index([storeId])
   @@map("categories")
 }
 
@@ -251,19 +254,18 @@ model Product {
   categoryId    String?
   name          String
   price         Decimal          @db.Decimal(10, 2)
-  categoryName  String           // category string en types.ts
+  categoryName  String
   description   String?          @db.Text
   imageUrl      String?
-  images        String[]         // images array
+  images        String[]
   productType   String?          // "Disponible:", "Sin stock:", etc.
   isAvailable   Boolean          @default(true)
   hasStock      Boolean          @default(true)
   stockQuantity Int?
   manageStock   Boolean?         @default(false)
   previousPrice Decimal?         @db.Decimal(10, 2)
-  baseProduct   String?
   isFeatured    Boolean          @default(false)
-  badges        String[]         // badges: ['Nuevo', 'Más vendido']
+  badges        String[]
   weight        String?
   depth         String?
   height        String?
@@ -273,29 +275,33 @@ model Product {
   category      Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   variants      ProductVariant[]
 
+  @@unique([storeId, name]) // Nombre de producto único dentro de la misma tienda
   @@index([storeId])
+  @@index([storeId, categoryId])
   @@map("products")
 }
 
 model ProductVariant {
-  id            String               @id @default(uuid())
+  id            String                 @id @default(uuid())
   productId     String
-  title         String               // "Talla", "Color"
-  isRequired    Boolean              @default(false)
-  selectionType VariantSelectionType @default(una)
+  title         String                 // "Talla", "Color", etc.
+  isRequired    Boolean                @default(false)
+  selectionType VariantSelectionType   @default(una)
   minSelections Int?
   maxSelections Int?
 
-  product       Product              @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product       Product                @relation(fields: [productId], references: [id], onDelete: Cascade)
   options       ProductVariantOption[]
 
+  @@unique([productId, title]) // Un producto no puede tener dos variantes con el mismo título
+  @@index([productId])
   @@map("product_variants")
 }
 
 model ProductVariantOption {
   id            String         @id @default(uuid())
   variantId     String
-  name          String         // "Talla S"
+  name          String         // "Talla S", "Talla M"
   price         Decimal        @default(0.00) @db.Decimal(10, 2)
   hasStock      Boolean        @default(true)
   stockQuantity Int?
@@ -303,54 +309,44 @@ model ProductVariantOption {
 
   variant       ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
 
+  @@unique([variantId, name]) // Dentro de una variante, los nombres de opción son únicos
+  @@index([variantId])
   @@map("product_variant_options")
 }
 
 // ----------------------------------------------------------------------------
-// CAMPOS ADICIONALES DEL PEDIDO (types.ts: OrderField, OrderFieldOption)
+// CAMPOS ADICIONALES DEL PEDIDO
 // ----------------------------------------------------------------------------
 
 model OrderField {
-  id                String             @id @default(uuid())
-  storeId           String
-  name              String
-  isActive          Boolean            @default(true)
-  isRequired        Boolean            @default(false)
-  description       String?
-  clientNote        String?
-  type              OrderFieldType?    @default(text)
-  shippingService   ShippingService?
-  fixedShippingCost Decimal?           @db.Decimal(10, 2)
+  id          String          @id @default(uuid())
+  storeId     String
+  name        String          // "Nombre completo", "Forma de pago", etc.
+  isActive    Boolean         @default(true)
+  isRequired  Boolean         @default(false)
+  description String?
+  clientNote  String?
+  type        OrderFieldType? @default(text)
 
-  store             Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  optionsWithNotes  OrderFieldOption[]
+  store       Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, name]) // Nombres de campo únicos por tienda
+  @@index([storeId])
   @@map("order_fields")
 }
 
-model OrderFieldOption {
-  id           String     @id @default(uuid())
-  orderFieldId String
-  label        String
-  note         String?
-
-  orderField   OrderField @relation(fields: [orderFieldId], references: [id], onDelete: Cascade)
-
-  @@map("order_field_options")
-}
-
 // ----------------------------------------------------------------------------
-// MÉTODOS DE PAGO (types.ts: PaymentMethodsConfig)
+// MÉTODOS DE PAGO (1 por método por tienda)
 // ----------------------------------------------------------------------------
 
 model StorePaymentMethod {
-  id               String                   @id @default(uuid())
+  id               String                  @id @default(uuid())
   storeId          String
-  methodKey        String                   // 'cash' | 'transfer' | 'coordinate' | 'yapePlin'
-  isActive         Boolean                  @default(true)
-  instructions     String?                  @db.Text
+  methodKey        String                  // 'cash' | 'transfer' | 'coordinate' | 'yapePlin'
+  isActive         Boolean                 @default(true)
+  instructions     String?                 @db.Text
 
-  // Transferencia
+  // Transferencia bancaria
   bankName         String?
   accountHolder    String?
   accountNumber    String?
@@ -360,57 +356,44 @@ model StorePaymentMethod {
   phone            String?
   holderName       String?
 
-  // PaymentOptionAdjustment (fieldConfig)
-  adjustmentOption PaymentAdjustmentOption  @default(ninguna_opcion)
-  adjustmentUnit   PaymentAdjustmentUnit    @default(dolar)
-  adjustmentAmount String                   @default("")
-  clientNote       String                   @default("")
+  // Ajuste por método (fieldConfig)
+  adjustmentOption PaymentAdjustmentOption @default(ninguna_opcion)
+  adjustmentUnit   PaymentAdjustmentUnit   @default(dolar)
+  adjustmentAmount String                  @default("")
+  clientNote       String                  @default("")
 
-  store            Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store            Store                   @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
-  @@unique([storeId, methodKey])
+  @@unique([storeId, methodKey]) // Un único registro por método de pago por tienda
+  @@index([storeId])
   @@map("store_payment_methods")
 }
 
 // ----------------------------------------------------------------------------
-// CUPONES (types.ts: Coupon)
+// CUPONES (Código único por tienda)
 // ----------------------------------------------------------------------------
 
 model Coupon {
   id             String     @id @default(uuid())
   storeId        String
-  code           String
+  code           String     // "VERANO2026"
   title          String?
   description    String?
   type           CouponType @default(percentage)
   value          Decimal    @db.Decimal(10, 2)
   minPurchase    Decimal?   @default(0.00) @db.Decimal(10, 2)
-  expirationDate String?    // expirationDate en Coupon es string
+  expirationDate String?
   isActive       Boolean    @default(true)
 
   store          Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
-  @@unique([storeId, code])
+  @@unique([storeId, code]) // Código de cupón único por tienda: si se elimina o renombra, queda libre
+  @@index([storeId])
   @@map("coupons")
 }
 
 // ----------------------------------------------------------------------------
-// ENLACES PERSONALIZADOS (types.ts: CustomLink)
-// ----------------------------------------------------------------------------
-
-model CustomLink {
-  id      String @id @default(uuid())
-  storeId String
-  title   String
-  url     String
-
-  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@map("custom_links")
-}
-
-// ----------------------------------------------------------------------------
-// TRANSACCIONES DE SALDO (types.ts: BalanceTransaction)
+// MOVIMIENTOS DE SALDO
 // ----------------------------------------------------------------------------
 
 model BalanceTransaction {
@@ -421,7 +404,7 @@ model BalanceTransaction {
   amount        Decimal                  @db.Decimal(10, 2)
   bonusAmount   Decimal?                 @db.Decimal(10, 2)
   totalCredit   Decimal?                 @db.Decimal(10, 2)
-  date          String                   // "04 Nov 2026, 14:32"
+  date          String
   status        BalanceTransactionStatus @default(pendiente_verificacion)
   receiptUrl    String?
   receiptName   String?
@@ -431,17 +414,20 @@ model BalanceTransaction {
 
   store         Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@index([storeId])
+  @@index([storeId, status])
+  @@index([storeId, operationCode])
   @@map("balance_transactions")
 }
 
 // ----------------------------------------------------------------------------
-// PEDIDOS (HomeView.tsx: Order, OrderItem)
+// PEDIDOS Y DETALLE
 // ----------------------------------------------------------------------------
 
 model Order {
-  id                    String      @id // "DEM-3Z8ZF"
+  id                    String      @id // Código de pedido único global ("DEM-3Z8ZF")
   storeId               String
-  dateStr               String      // "06 Nov - 08:23hs"
+  dateStr               String
   amount                Decimal     @db.Decimal(10, 2)
   currency              String      @default("PEN")
   status                OrderStatus @default(Pendiente)
@@ -456,6 +442,8 @@ model Order {
   store                 Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
   items                 OrderItem[]
 
+  @@index([storeId])
+  @@index([storeId, status])
   @@map("orders")
 }
 
@@ -468,5 +456,6 @@ model OrderItem {
 
   order    Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
+  @@index([orderId])
   @@map("order_items")
 }
