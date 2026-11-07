@@ -13,14 +13,12 @@ import {
 } from './mockData';
 import { Header } from './components/Header';
 import { BalanceModal } from './components/BalanceModal';
-import { ScreenSwitcher } from './components/ScreenSwitcher';
 import { HomeView } from './views/HomeView';
 import { ProductsView } from './views/ProductsView';
 import { ReportsView } from './views/ReportsView';
 import { SettingsView } from './views/SettingsView';
 import { PromoteView } from './views/PromoteView';
 import { LoginView } from './views/LoginView';
-import { OnboardingView } from './views/OnboardingView';
 
 export default function App() {
   const [screen, setScreen] = useState<AppScreen>('dashboard');
@@ -28,7 +26,6 @@ export default function App() {
   const [settings, setSettings] = useState<StoreSettings>(initialSettings);
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
-  const [deviceMode, setDeviceMode] = useState<'laptop' | 'mobile'>('laptop');
   const [balance, setBalance] = useState<number>(29.60);
   const [transactions, setTransactions] = useState<BalanceTransaction[]>(initialTransactions);
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
@@ -122,15 +119,6 @@ export default function App() {
             }}
           />
         )}
-
-        {screen === 'onboarding' && (
-          <OnboardingView
-            settings={settings}
-            onUpdateSettings={handleUpdateSettings}
-            onFinish={() => setScreen('dashboard')}
-            onSkip={() => setScreen('dashboard')}
-          />
-        )}
       </main>
 
       {/* Balance & Recharge Modal */}
@@ -145,41 +133,5 @@ export default function App() {
     </div>
   );
 
-  return (
-    <div className="min-h-screen bg-slate-950/5">
-      {deviceMode === 'laptop' ? (
-        appContent
-      ) : (
-        /* Mobile Device Frame */
-        <div className="min-h-screen py-6 px-3 flex flex-col items-center justify-start bg-slate-900/10">
-          <div className="w-full max-w-[390px] min-h-[812px] bg-white rounded-[44px] shadow-2xl border-[10px] border-slate-900 overflow-hidden relative flex flex-col my-auto">
-            {/* Dynamic Island / Speaker */}
-            <div className="h-6 bg-white w-full flex items-center justify-center pt-1.5 shrink-0">
-              <div className="w-24 h-4 bg-slate-900 rounded-full flex items-center justify-end pr-2">
-                <div className="w-1.5 h-1.5 rounded-full bg-slate-800" />
-              </div>
-            </div>
-
-            {/* Mobile View Scrollable Screen */}
-            <div className="flex-1 overflow-y-auto">
-              {appContent}
-            </div>
-
-            {/* Bottom Home Indicator */}
-            <div className="h-4 bg-white flex items-center justify-center shrink-0">
-              <div className="w-28 h-1 bg-slate-300 rounded-full" />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Floating Bottom Navigation to easily jump between all interfaces and laptop/mobile mode */}
-      <ScreenSwitcher
-        currentScreen={screen}
-        onSelectScreen={(s) => setScreen(s)}
-        deviceMode={deviceMode}
-        onToggleDeviceMode={(m) => setDeviceMode(m)}
-      />
-    </div>
-  );
+  return appContent;
 }

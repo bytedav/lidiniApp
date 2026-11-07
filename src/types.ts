@@ -7,8 +7,7 @@ export type MainTab =
 
 export type AppScreen = 
   | 'dashboard' 
-  | 'login' 
-  | 'onboarding';
+  | 'login';
 
 export type InicioSubTab = 'general' | 'pedidos';
 
