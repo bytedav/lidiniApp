@@ -16,7 +16,10 @@ import {
   syncStoreSettingsToSupabase, 
   syncProductToSupabase, 
   deleteProductFromSupabase,
-  syncCategoryRenameToSupabase 
+  syncCategoryRenameToSupabase,
+  addBalanceTransactionToSupabase,
+  updateOrderStatusInSupabase,
+  deleteOrderFromSupabase
 } from './services/storeService';
 import { Header } from './components/Header';
 import { BalanceModal } from './components/BalanceModal';
@@ -104,14 +107,23 @@ export default function App() {
 
   const handleAddTransaction = (tx: BalanceTransaction) => {
     setTransactions((prev) => [tx, ...prev]);
+    addBalanceTransactionToSupabase(tx, settings.username);
   };
 
   const handleDeductBalance = (amount: number) => {
-    setBalance((prev) => Math.max(0, +(prev - amount).toFixed(2)));
+    setBalance((prev) => {
+      const nextBal = Math.max(0, +(prev - amount).toFixed(2));
+      syncStoreSettingsToSupabase(settings.username, { balance: nextBal });
+      return nextBal;
+    });
   };
 
   const handleAddBalance = (amount: number) => {
-    setBalance((prev) => +(prev + amount).toFixed(2));
+    setBalance((prev) => {
+      const nextBal = +(prev + amount).toFixed(2);
+      syncStoreSettingsToSupabase(settings.username, { balance: nextBal });
+      return nextBal;
+    });
   };
 
   const pendingRechargesCount = transactions.filter((t) => t.status === 'pendiente_verificacion').length;
@@ -184,9 +196,11 @@ export default function App() {
                 orders={orders}
                 onUpdateOrderStatus={(orderId, newStatus) => {
                   setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o)));
+                  updateOrderStatusInSupabase(orderId, newStatus);
                 }}
                 onDeleteOrder={(orderId) => {
                   setOrders((prev) => prev.filter((o) => o.id !== orderId));
+                  deleteOrderFromSupabase(orderId);
                 }}
               />
             )}

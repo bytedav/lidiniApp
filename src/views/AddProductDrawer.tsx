@@ -958,7 +958,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             </div>
 
             {/* Submit button inside drawer */}
-            <div className="pt-4 sticky bottom-0 bg-white pb-2 border-t border-slate-100">
+            <div className="pt-6 pb-6 border-t border-slate-100 mt-6">
               <button
                 type="submit"
                 className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md transition-colors shadow-sm cursor-pointer"

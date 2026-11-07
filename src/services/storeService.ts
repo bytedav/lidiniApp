@@ -1,5 +1,17 @@
 import { supabase } from '../utils/supabase';
-import { Product, StoreSettings, OrderField, Coupon, DaySchedule, BalanceTransaction, Order, OrderStatus } from '../types';
+import { 
+  Product, 
+  StoreSettings, 
+  OrderField, 
+  Coupon, 
+  DaySchedule, 
+  DayOfWeek,
+  DayScheduleMode,
+  BalanceTransaction, 
+  Order, 
+  OrderStatus,
+  PaymentMethodsConfig 
+} from '../types';
 import { getStoreDataBySlug, initialProducts } from '../mockData';
 
 // ----------------------------------------------------------------------------
@@ -89,6 +101,7 @@ export async function loadStoreData(slug: string): Promise<{
   balance: number;
   transactions: BalanceTransaction[];
   orders: Order[];
+  subscription?: any;
 } | null> {
   const cleanSlug = slug.toLowerCase().trim();
 
@@ -124,10 +137,11 @@ export async function loadStoreData(slug: string): Promise<{
 
   let resolvedSettings: StoreSettings = { ...baseSettings };
   let resolvedProducts: Product[] = [...initialProducts];
-  let resolvedCategories: string[] = ['Calzado', 'Ropa'];
+  let resolvedCategories: string[] = ['Calzado', 'Ropa', 'Polos', 'Zapatillas Urbanas'];
   let resolvedBalance: number = baseSettings.balance || 29.60;
   let resolvedTransactions: BalanceTransaction[] = baseSettings.transactions || [];
   let resolvedOrders: Order[] = [];
+  let resolvedSubscription: any = null;
 
   try {
     if (storeRow) {
@@ -177,7 +191,8 @@ export async function loadStoreData(slug: string): Promise<{
       const { data: prodsData, error: prodsErr } = await supabase
         .from('products')
         .select('*, product_variants(*, product_variant_options(*))')
-        .eq('storeId', storeId);
+        .eq('storeId', storeId)
+        .order('createdAt', { ascending: true });
 
       if (!prodsErr && prodsData && prodsData.length > 0) {
         resolvedProducts = prodsData.map((p) => ({
@@ -223,17 +238,110 @@ export async function loadStoreData(slug: string): Promise<{
       const { data: catsData, error: catsErr } = await supabase
         .from('categories')
         .select('name')
-        .eq('storeId', storeId);
+        .eq('storeId', storeId)
+        .order('sortOrder', { ascending: true });
 
       if (!catsErr && catsData && catsData.length > 0) {
         resolvedCategories = catsData.map((c: any) => c.name);
       }
 
-      // 3. Consultar tabla order_fields
+      // 3. Consultar horarios de atención y rangos
+      const { data: schedData, error: schedErr } = await supabase
+        .from('day_schedules')
+        .select('*, time_ranges(*)')
+        .eq('storeId', storeId);
+
+      if (!schedErr && schedData && schedData.length > 0) {
+        resolvedSettings.businessHoursSchedule = schedData.map((s: any) => {
+          let dayName: DayOfWeek = s.day;
+          if (s.day === 'Miercoles') dayName = 'Miércoles';
+          if (s.day === 'Sabado') dayName = 'Sábado';
+
+          let mode: DayScheduleMode = 'con-horarios';
+          if (s.mode === 'abierto_24h') mode = 'abierto-24h';
+          if (s.mode === 'cerrado') mode = 'cerrado';
+
+          return {
+            day: dayName,
+            mode,
+            ranges: (s.time_ranges || []).map((r: any) => ({
+              id: r.id,
+              open: r.open,
+              close: r.close,
+            })),
+          };
+        });
+      }
+
+      // 4. Consultar métodos de pago
+      const { data: pmData, error: pmErr } = await supabase
+        .from('store_payment_methods')
+        .select('*')
+        .eq('storeId', storeId);
+
+      if (!pmErr && pmData && pmData.length > 0) {
+        const pmConfig: PaymentMethodsConfig = { ...resolvedSettings.paymentMethods };
+        for (const pm of pmData) {
+          const adjOption = pm.adjustmentOption === 'descuento' ? 'Descuento' : pm.adjustmentOption === 'recargo' ? 'Recargo' : 'Ninguna opción';
+          const adjUnit = pm.adjustmentUnit === 'porcentaje' ? '%' : '$';
+
+          if (pm.methodKey === 'cash' && pmConfig.cash) {
+            pmConfig.cash = {
+              ...pmConfig.cash,
+              isActive: pm.isActive,
+              instructions: pm.instructions || pmConfig.cash.instructions,
+              fieldConfig: {
+                option: adjOption,
+                unit: adjUnit,
+                amount: pm.adjustmentAmount || '',
+                clientNote: pm.clientNote || '',
+              },
+            };
+          } else if (pm.methodKey === 'transfer' && pmConfig.transfer) {
+            pmConfig.transfer = {
+              ...pmConfig.transfer,
+              isActive: pm.isActive,
+              bankName: pm.bankName || pmConfig.transfer.bankName,
+              accountHolder: pm.accountHolder || pmConfig.transfer.accountHolder,
+              accountNumber: pm.accountNumber || pmConfig.transfer.accountNumber,
+              cciOrAlias: pm.cciOrAlias || pmConfig.transfer.cciOrAlias,
+              fieldConfig: {
+                option: adjOption,
+                unit: adjUnit,
+                amount: pm.adjustmentAmount || '',
+                clientNote: pm.clientNote || '',
+              },
+            };
+          } else if (pm.methodKey === 'coordinate' && pmConfig.coordinate) {
+            pmConfig.coordinate = {
+              ...pmConfig.coordinate,
+              isActive: pm.isActive,
+              instructions: pm.instructions || pmConfig.coordinate.instructions,
+              fieldConfig: {
+                option: adjOption,
+                unit: adjUnit,
+                amount: pm.adjustmentAmount || '',
+                clientNote: pm.clientNote || '',
+              },
+            };
+          } else if (pm.methodKey === 'yapePlin' && pmConfig.yapePlin) {
+            pmConfig.yapePlin = {
+              ...pmConfig.yapePlin,
+              isActive: pm.isActive,
+              phone: pm.phone || pmConfig.yapePlin.phone,
+              holderName: pm.holderName || pmConfig.yapePlin.holderName,
+            };
+          }
+        }
+        resolvedSettings.paymentMethods = pmConfig;
+      }
+
+      // 5. Consultar tabla order_fields
       const { data: fieldsData, error: fieldsErr } = await supabase
         .from('order_fields')
         .select('*')
-        .eq('storeId', storeId);
+        .eq('storeId', storeId)
+        .order('sortOrder', { ascending: true });
 
       if (!fieldsErr && fieldsData && fieldsData.length > 0) {
         resolvedSettings.orderFields = fieldsData.map((f) => ({
@@ -244,10 +352,14 @@ export async function loadStoreData(slug: string): Promise<{
           description: f.description || '',
           clientNote: f.clientNote || '',
           type: f.type || 'text',
+          options: f.options || [],
+          optionsWithNotes: f.optionsWithNotes || undefined,
+          shippingService: f.shippingService || undefined,
+          fixedShippingCost: f.fixedShippingCost ? Number(f.fixedShippingCost) : undefined,
         }));
       }
 
-      // 4. Consultar tabla coupons
+      // 6. Consultar tabla coupons
       const { data: couponsData, error: coupErr } = await supabase
         .from('coupons')
         .select('*')
@@ -267,7 +379,18 @@ export async function loadStoreData(slug: string): Promise<{
         }));
       }
 
-      // 5. Consultar tabla balance_transactions
+      // 7. Consultar suscripción del comercio
+      const { data: subData } = await supabase
+        .from('subscriptions')
+        .select('*')
+        .eq('storeId', storeId)
+        .maybeSingle();
+
+      if (subData) {
+        resolvedSubscription = subData;
+      }
+
+      // 8. Consultar tabla balance_transactions
       const { data: txData, error: txErr } = await supabase
         .from('balance_transactions')
         .select('*')
@@ -292,11 +415,12 @@ export async function loadStoreData(slug: string): Promise<{
         }));
       }
 
-      // 6. Consultar tabla orders con items
+      // 9. Consultar tabla orders con items
       const { data: ordersData, error: ordersErr } = await supabase
         .from('orders')
         .select('*, order_items(*)')
-        .eq('storeId', storeId);
+        .eq('storeId', storeId)
+        .order('createdAt', { ascending: false });
 
       if (!ordersErr && ordersData && ordersData.length > 0) {
         resolvedOrders = ordersData.map((o) => ({
@@ -332,6 +456,7 @@ export async function loadStoreData(slug: string): Promise<{
     balance: resolvedBalance,
     transactions: resolvedTransactions,
     orders: resolvedOrders,
+    subscription: resolvedSubscription,
   };
 }
 
@@ -344,6 +469,10 @@ export async function syncStoreSettingsToSupabase(
   updatedSettings: Partial<StoreSettings>
 ): Promise<void> {
   try {
+    const { data: store } = await supabase.from('stores').select('id').eq('username', username).maybeSingle();
+    if (!store?.id) return;
+    const storeId = store.id;
+
     const payload: Record<string, any> = {};
     if (updatedSettings.businessName !== undefined) payload.businessName = updatedSettings.businessName;
     if (updatedSettings.description !== undefined) payload.description = updatedSettings.description;
@@ -362,7 +491,11 @@ export async function syncStoreSettingsToSupabase(
     if (updatedSettings.hideDecimals !== undefined) payload.hideDecimals = updatedSettings.hideDecimals;
     if (updatedSettings.groupingMode !== undefined) payload.groupingMode = updatedSettings.groupingMode;
     if (updatedSettings.layoutBlock !== undefined) payload.layoutBlock = updatedSettings.layoutBlock;
+    if (updatedSettings.logoUrl !== undefined) payload.logoUrl = updatedSettings.logoUrl;
+    if (updatedSettings.bannerUrl !== undefined) payload.bannerUrl = updatedSettings.bannerUrl;
+    if (updatedSettings.mobileBannerUrl !== undefined) payload.mobileBannerUrl = updatedSettings.mobileBannerUrl;
     if (updatedSettings.deliveryCost !== undefined) payload.deliveryCost = updatedSettings.deliveryCost;
+    if (updatedSettings.balance !== undefined) payload.balance = updatedSettings.balance;
     if (updatedSettings.minOrder !== undefined) {
       if (updatedSettings.minOrder.general !== undefined) payload.minOrderGeneral = updatedSettings.minOrder.general;
       if (updatedSettings.minOrder.pickup !== undefined) payload.minOrderPickup = updatedSettings.minOrder.pickup;
@@ -370,7 +503,102 @@ export async function syncStoreSettingsToSupabase(
     }
 
     if (Object.keys(payload).length > 0) {
-      await supabase.from('stores').update(payload).eq('username', username);
+      await supabase.from('stores').update(payload).eq('id', storeId);
+    }
+
+    // Sincronizar métodos de pago si se pasaron
+    if (updatedSettings.paymentMethods) {
+      const pm = updatedSettings.paymentMethods;
+      if (pm.cash) {
+        await supabase.from('store_payment_methods').upsert({
+          storeId,
+          methodKey: 'cash',
+          name: 'Efectivo',
+          isActive: pm.cash.isActive,
+          adjustmentOption: pm.cash.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.cash.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion',
+          adjustmentUnit: pm.cash.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
+          adjustmentAmount: pm.cash.fieldConfig?.amount || '',
+          clientNote: pm.cash.fieldConfig?.clientNote || '',
+        }, { onConflict: 'storeId, methodKey' });
+      }
+
+      if (pm.transfer) {
+        await supabase.from('store_payment_methods').upsert({
+          storeId,
+          methodKey: 'transfer',
+          name: 'Transferencia',
+          isActive: pm.transfer.isActive,
+          bankName: pm.transfer.bankName || null,
+          accountHolder: pm.transfer.accountHolder || null,
+          accountNumber: pm.transfer.accountNumber || null,
+          cciOrAlias: pm.transfer.cciOrAlias || null,
+          adjustmentOption: pm.transfer.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.transfer.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion',
+          adjustmentUnit: pm.transfer.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
+          adjustmentAmount: pm.transfer.fieldConfig?.amount || '',
+          clientNote: pm.transfer.fieldConfig?.clientNote || '',
+        }, { onConflict: 'storeId, methodKey' });
+      }
+
+      if (pm.coordinate) {
+        await supabase.from('store_payment_methods').upsert({
+          storeId,
+          methodKey: 'coordinate',
+          name: 'A coordinar',
+          isActive: pm.coordinate.isActive,
+          adjustmentOption: pm.coordinate.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.coordinate.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion',
+          adjustmentUnit: pm.coordinate.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
+          adjustmentAmount: pm.coordinate.fieldConfig?.amount || '',
+          clientNote: pm.coordinate.fieldConfig?.clientNote || '',
+        }, { onConflict: 'storeId, methodKey' });
+      }
+
+      if (pm.yapePlin) {
+        await supabase.from('store_payment_methods').upsert({
+          storeId,
+          methodKey: 'yapePlin',
+          name: 'Yape / Plin',
+          isActive: pm.yapePlin.isActive,
+          phone: pm.yapePlin.phone || null,
+          holderName: pm.yapePlin.holderName || null,
+        }, { onConflict: 'storeId, methodKey' });
+      }
+    }
+
+    // Sincronizar horarios de atención si se pasaron
+    if (updatedSettings.businessHoursSchedule && updatedSettings.businessHoursSchedule.length > 0) {
+      for (const sched of updatedSettings.businessHoursSchedule) {
+        let dbDay = sched.day as string;
+        if (dbDay === 'Miércoles') dbDay = 'Miercoles';
+        if (dbDay === 'Sábado') dbDay = 'Sabado';
+
+        let dbMode = 'con_horarios';
+        if (sched.mode === 'abierto-24h') dbMode = 'abierto_24h';
+        if (sched.mode === 'cerrado') dbMode = 'cerrado';
+
+        const { data: savedSched } = await supabase
+          .from('day_schedules')
+          .upsert({
+            storeId,
+            day: dbDay,
+            mode: dbMode,
+          }, { onConflict: 'storeId, day' })
+          .select('id')
+          .single();
+
+        if (savedSched?.id && sched.ranges) {
+          // Reemplazar rangos
+          await supabase.from('time_ranges').delete().eq('scheduleId', savedSched.id);
+          if (sched.ranges.length > 0) {
+            await supabase.from('time_ranges').insert(
+              sched.ranges.map((r) => ({
+                scheduleId: savedSched.id,
+                open: r.open,
+                close: r.close,
+              }))
+            );
+          }
+        }
+      }
     }
   } catch (err) {
     console.warn('Error sincronizando configuración con Supabase:', err);
@@ -622,4 +850,31 @@ export async function addBalanceTransactionToSupabase(
   } catch (err) {
     console.warn('Error registrando transacción en Supabase:', err);
   }
+}
+
+export async function submitFeedbackToSupabase(storeSlug: string, message: string): Promise<boolean> {
+  try {
+    const { data: store } = await supabase.from('stores').select('id, userId').eq('username', storeSlug).maybeSingle();
+    await supabase.from('feedbacks').insert({
+      storeId: store?.id || null,
+      userId: store?.userId || null,
+      message: message.trim(),
+    });
+    return true;
+  } catch (err) {
+    console.warn('Error enviando feedback:', err);
+    return false;
+  }
+}
+
+export async function fetchNewsFromSupabase(): Promise<any[]> {
+  try {
+    const { data, error } = await supabase.from('news').select('*').order('createdAt', { ascending: false });
+    if (!error && data) {
+      return data;
+    }
+  } catch (err) {
+    console.warn('Error consultando novedades:', err);
+  }
+  return [];
 }

@@ -4,7 +4,7 @@ import {
   StoreSettings,
   BalanceTransaction
 } from '../types';
-import { updateOrderStatusInSupabase, deleteOrderFromSupabase } from '../services/storeService';
+import { updateOrderStatusInSupabase, deleteOrderFromSupabase, submitFeedbackToSupabase } from '../services/storeService';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { 
   IoNotificationsOutline, 
@@ -493,6 +493,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     e.preventDefault();
     if (!feedbackText.trim()) return;
     setFeedbackSent(true);
+    submitFeedbackToSupabase(settings.username, feedbackText);
     setTimeout(() => {
       setFeedbackSent(false);
       setShowFeedbackModal(false);
