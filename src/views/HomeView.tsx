@@ -383,66 +383,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setPaymentSuccess(false);
   };
 
-  // Orders State con reactividad desde Supabase y fallback inicial
-  const [orders, setOrders] = useState<Order[]>(() => 
-    initialOrdersProp && initialOrdersProp.length > 0
-      ? initialOrdersProp
-      : [
-          {
-            id: 'DEM-3Z8ZF',
-            dateStr: '06 Nov - 08:23hs',
-            amount: 444.0,
-            currency: 'PEN',
-            status: 'Confirmado',
-            customerName: 'hols',
-            customerPhone: '+51 987 654 321',
-            paymentMethod: 'Efectivo',
-            deliveryMethod: 'Retiro en el comercio',
-            items: [
-              {
-                id: 'item-1',
-                name: 'demon dsjasjjdj djajdjdjjajjd kdak',
-                price: 444.0,
-                quantity: 1,
-              },
-            ],
-            additionalFieldValues: {
-              'Nombre completo': 'hols',
-              'Forma de pago': 'Efectivo',
-              'Método de entrega': 'Retiro en el comercio',
-            },
-          },
-          {
-            id: 'DEM-SE9AN',
-            dateStr: '06 Nov - 03:55hs',
-            amount: 444.0,
-            currency: 'PEN',
-            status: 'Entregado',
-            customerName: 'Cliente Demo',
-            customerPhone: '+51 987 654 321',
-            paymentMethod: 'Efectivo',
-            deliveryMethod: 'Retiro en el comercio',
-            items: [
-              {
-                id: 'item-2',
-                name: 'demon',
-                price: 444.0,
-                quantity: 1,
-              },
-            ],
-            additionalFieldValues: {
-              'Nombre completo': 'Cliente Demo',
-              'Forma de pago': 'Efectivo',
-              'Método de entrega': 'Retiro en el comercio',
-            },
-          },
-        ]
-  );
+  // Orders State con aislamiento estricto por tienda (sin compartir pedidos entre tiendas)
+  const [orders, setOrders] = useState<Order[]>(() => initialOrdersProp || []);
 
   useEffect(() => {
-    if (initialOrdersProp && initialOrdersProp.length > 0) {
-      setOrders(initialOrdersProp);
-    }
+    setOrders(initialOrdersProp || []);
   }, [initialOrdersProp]);
 
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);

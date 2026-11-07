@@ -129,72 +129,135 @@ export async function loadStoreData(slug: string): Promise<{
     return null;
   }
 
-  const baseSettings = fallbackSettings || {
-    ...getStoreDataBySlug('demon1')!,
-    username: storeRow?.username || cleanSlug,
-    businessName: storeRow?.businessName || cleanSlug,
-  };
+  // Configuración limpia base aislada por tenant (sin heredar datos privados de demon1)
+  const baseSettings: StoreSettings = storeRow ? {
+    businessName: storeRow.businessName || cleanSlug,
+    username: storeRow.username || cleanSlug,
+    description: storeRow.description ?? '',
+    category: storeRow.category ?? '',
+    whatsappNumber: storeRow.whatsappNumber ?? '',
+    personalPhone: storeRow.personalPhone ?? '',
+    country: storeRow.country ?? 'Perú',
+    email: storeRow.email ?? '',
+    address: storeRow.address ?? '',
+    highlightMessage: storeRow.highlightMessage ?? '',
+    keywords: storeRow.keywords ?? '',
+    hasBusinessHours: storeRow.hasBusinessHours ?? false,
+    businessHoursTimezone: storeRow.businessHoursTimezone ?? 'America/Lima',
+    businessHoursSchedule: [],
+    facebookPage: storeRow.facebookPage ?? '',
+    instagramUser: storeRow.instagramUser ?? '',
+    twitterUser: storeRow.twitterUser ?? '',
+    tiktokUser: storeRow.tiktokUser ?? '',
+    primaryColor: storeRow.primaryColor || '#1e5144',
+    isDarkMode: storeRow.isDarkMode ?? false,
+    hideDecimals: storeRow.hideDecimals ?? false,
+    groupingMode: storeRow.groupingMode || 'colapsada',
+    layoutBlock: storeRow.layoutBlock || 'horizontal',
+    logoUrl: storeRow.logoUrl || '',
+    bannerUrl: storeRow.bannerUrl || '',
+    mobileBannerUrl: storeRow.mobileBannerUrl || '',
+    deliveryCost: storeRow.deliveryCost ? Number(storeRow.deliveryCost) : undefined,
+    balance: storeRow.balance ? Number(storeRow.balance) : 0,
+    minOrder: {
+      general: storeRow.minOrderGeneral ? Number(storeRow.minOrderGeneral) : 0,
+      pickup: storeRow.minOrderPickup ? Number(storeRow.minOrderPickup) : undefined,
+      delivery: storeRow.minOrderDelivery ? Number(storeRow.minOrderDelivery) : undefined,
+    },
+    paymentMethods: {
+      cash: {
+        isActive: true,
+        instructions: 'Pago en efectivo al recibir el pedido.',
+        adjustment: { type: 'none', value: 0, clientNote: '' },
+        fieldConfig: { option: 'Ninguna opción', unit: '$', amount: '', clientNote: '' },
+      },
+      transfer: {
+        isActive: false,
+        bankName: '',
+        accountHolder: '',
+        accountNumber: '',
+        cciOrAlias: '',
+        adjustment: { type: 'none', value: 0, clientNote: '' },
+        fieldConfig: { option: 'Ninguna opción', unit: '$', amount: '', clientNote: '' },
+      },
+      coordinate: {
+        isActive: true,
+        instructions: 'A coordinar.',
+        adjustment: { type: 'none', value: 0, clientNote: '' },
+        fieldConfig: { option: 'Ninguna opción', unit: '$', amount: '', clientNote: '' },
+      },
+      yapePlin: {
+        isActive: false,
+        phone: storeRow.whatsappNumber || '',
+        holderName: storeRow.businessName || '',
+        adjustment: { type: 'none', value: 0, clientNote: '' },
+      },
+    },
+    orderFields: [],
+    coupons: [],
+    transactions: [],
+    links: [],
+  } : (fallbackSettings || {
+    businessName: cleanSlug,
+    username: cleanSlug,
+    description: '',
+    category: '',
+    whatsappNumber: '',
+    personalPhone: '',
+    country: 'Perú',
+    email: '',
+    address: '',
+    highlightMessage: '',
+    keywords: '',
+    hasBusinessHours: false,
+    businessHoursTimezone: 'America/Lima',
+    businessHoursSchedule: [],
+    facebookPage: '',
+    instagramUser: '',
+    twitterUser: '',
+    tiktokUser: '',
+    primaryColor: '#1e5144',
+    isDarkMode: false,
+    hideDecimals: false,
+    groupingMode: 'colapsada',
+    layoutBlock: 'horizontal',
+    logoUrl: '',
+    bannerUrl: '',
+    mobileBannerUrl: '',
+    balance: 0,
+    minOrder: { general: 0 },
+    paymentMethods: {
+      cash: { isActive: true },
+      transfer: { isActive: false },
+      coordinate: { isActive: true },
+      yapePlin: { isActive: false },
+    },
+    orderFields: [],
+    coupons: [],
+    transactions: [],
+    links: [],
+  });
 
   let resolvedSettings: StoreSettings = { ...baseSettings };
-  let resolvedProducts: Product[] = [...initialProducts];
-  let resolvedCategories: string[] = ['Calzado', 'Ropa', 'Polos', 'Zapatillas Urbanas'];
-  let resolvedBalance: number = baseSettings.balance || 29.60;
-  let resolvedTransactions: BalanceTransaction[] = baseSettings.transactions || [];
+  let resolvedProducts: Product[] = [];
+  let resolvedCategories: string[] = [];
+  let resolvedBalance: number = baseSettings.balance || 0;
+  let resolvedTransactions: BalanceTransaction[] = [];
   let resolvedOrders: Order[] = [];
   let resolvedSubscription: any = null;
 
   try {
     if (storeRow) {
-      resolvedSettings = {
-        ...resolvedSettings,
-        businessName: storeRow.businessName || resolvedSettings.businessName,
-        username: storeRow.username || resolvedSettings.username,
-        description: storeRow.description ?? resolvedSettings.description,
-        category: storeRow.category ?? resolvedSettings.category,
-        whatsappNumber: storeRow.whatsappNumber ?? resolvedSettings.whatsappNumber,
-        personalPhone: storeRow.personalPhone ?? resolvedSettings.personalPhone,
-        country: storeRow.country ?? resolvedSettings.country,
-        email: storeRow.email ?? resolvedSettings.email,
-        address: storeRow.address ?? resolvedSettings.address,
-        highlightMessage: storeRow.highlightMessage ?? resolvedSettings.highlightMessage,
-        keywords: storeRow.keywords ?? resolvedSettings.keywords,
-        hasBusinessHours: storeRow.hasBusinessHours ?? resolvedSettings.hasBusinessHours,
-        businessHoursTimezone: storeRow.businessHoursTimezone ?? resolvedSettings.businessHoursTimezone,
-        facebookPage: storeRow.facebookPage ?? resolvedSettings.facebookPage,
-        instagramUser: storeRow.instagramUser ?? resolvedSettings.instagramUser,
-        twitterUser: storeRow.twitterUser ?? resolvedSettings.twitterUser,
-        tiktokUser: storeRow.tiktokUser ?? resolvedSettings.tiktokUser,
-        primaryColor: storeRow.primaryColor || resolvedSettings.primaryColor,
-        isDarkMode: storeRow.isDarkMode ?? resolvedSettings.isDarkMode,
-        hideDecimals: storeRow.hideDecimals ?? resolvedSettings.hideDecimals,
-        groupingMode: storeRow.groupingMode || resolvedSettings.groupingMode,
-        layoutBlock: storeRow.layoutBlock || resolvedSettings.layoutBlock,
-        logoUrl: storeRow.logoUrl || resolvedSettings.logoUrl,
-        bannerUrl: storeRow.bannerUrl || resolvedSettings.bannerUrl,
-        mobileBannerUrl: storeRow.mobileBannerUrl || resolvedSettings.mobileBannerUrl,
-        deliveryCost: storeRow.deliveryCost ? Number(storeRow.deliveryCost) : resolvedSettings.deliveryCost,
-        balance: storeRow.balance ? Number(storeRow.balance) : resolvedSettings.balance,
-        minOrder: {
-          general: storeRow.minOrderGeneral ? Number(storeRow.minOrderGeneral) : resolvedSettings.minOrder.general,
-          pickup: storeRow.minOrderPickup ? Number(storeRow.minOrderPickup) : resolvedSettings.minOrder.pickup,
-          delivery: storeRow.minOrderDelivery ? Number(storeRow.minOrderDelivery) : resolvedSettings.minOrder.delivery,
-        },
-      };
-
-      if (storeRow.balance !== undefined && storeRow.balance !== null) {
-        resolvedBalance = Number(storeRow.balance);
-      }
-
       const storeId = storeRow.id;
 
-      // 2. Consultar tabla products con variantes y opciones
+      // 2. Consultar tabla products con variantes y opciones única y exclusivamente de esta tienda
       const { data: prodsData, error: prodsErr } = await supabase
         .from('products')
         .select('*, product_variants(*, product_variant_options(*))')
         .eq('storeId', storeId)
         .order('createdAt', { ascending: true });
 
-      if (!prodsErr && prodsData && prodsData.length > 0) {
+      if (!prodsErr && prodsData) {
         resolvedProducts = prodsData.map((p) => ({
           id: p.id,
           name: p.name,
@@ -234,7 +297,7 @@ export async function loadStoreData(slug: string): Promise<{
         }));
       }
 
-      // 2b. Consultar tabla categories de la tienda
+      // 2b. Consultar tabla categories única y exclusivamente de esta tienda
       const { data: catsData, error: catsErr } = await supabase
         .from('categories')
         .select('name')
@@ -243,6 +306,11 @@ export async function loadStoreData(slug: string): Promise<{
 
       if (!catsErr && catsData && catsData.length > 0) {
         resolvedCategories = catsData.map((c: any) => c.name);
+      } else if (resolvedProducts.length > 0) {
+        // Si no hay categorías explícitas, derivar solo de los productos propios de este tenant
+        resolvedCategories = Array.from(new Set(resolvedProducts.map((p) => p.category).filter(Boolean)));
+      } else {
+        resolvedCategories = [];
       }
 
       // 3. Consultar horarios de atención y rangos
@@ -795,6 +863,59 @@ export async function syncCategoryRenameToSupabase(
       .eq('categoryName', cleanOld);
   } catch (err) {
     console.warn('Error renombrando categoría en Supabase:', err);
+  }
+}
+
+export async function addCategoryToSupabase(
+  categoryName: string,
+  storeSlug: string
+): Promise<void> {
+  try {
+    const cleanCat = categoryName.trim();
+    if (!cleanCat) return;
+
+    const { data: store } = await supabase.from('stores').select('id').eq('username', storeSlug).maybeSingle();
+    if (!store?.id) return;
+
+    const newCatId = 'cat_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+    await supabase
+      .from('categories')
+      .upsert({
+        id: newCatId,
+        storeId: store.id,
+        name: cleanCat,
+      }, { onConflict: 'storeId, name' });
+  } catch (err) {
+    console.warn('Error agregando categoría a Supabase:', err);
+  }
+}
+
+export async function deleteCategoryFromSupabase(
+  categoryName: string,
+  storeSlug: string
+): Promise<void> {
+  try {
+    const cleanCat = categoryName.trim();
+    if (!cleanCat) return;
+
+    const { data: store } = await supabase.from('stores').select('id').eq('username', storeSlug).maybeSingle();
+    if (!store?.id) return;
+
+    // Eliminar categoría exclusiva de esta tienda
+    await supabase
+      .from('categories')
+      .delete()
+      .eq('storeId', store.id)
+      .eq('name', cleanCat);
+
+    // Actualizar productos de este tenant a categoría 'General'
+    await supabase
+      .from('products')
+      .update({ categoryName: 'General', categoryId: null })
+      .eq('storeId', store.id)
+      .eq('categoryName', cleanCat);
+  } catch (err) {
+    console.warn('Error eliminando categoría en Supabase:', err);
   }
 }
 

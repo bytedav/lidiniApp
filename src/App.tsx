@@ -17,6 +17,8 @@ import {
   syncProductToSupabase, 
   deleteProductFromSupabase,
   syncCategoryRenameToSupabase,
+  addCategoryToSupabase,
+  deleteCategoryFromSupabase,
   addBalanceTransactionToSupabase,
   updateOrderStatusInSupabase,
   deleteOrderFromSupabase
@@ -42,10 +44,10 @@ export default function App() {
   const [screen, setScreen] = useState<AppScreen>('login');
   const [activeTab, setActiveTab] = useState<MainTab>('inicio');
   const [settings, setSettings] = useState<StoreSettings>(() => getStoreDataBySlug('demon1')!);
-  const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [products, setProducts] = useState<Product[]>([]);
   const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
-  const [balance, setBalance] = useState<number>(29.60);
-  const [transactions, setTransactions] = useState<BalanceTransaction[]>(initialTransactions);
+  const [balance, setBalance] = useState<number>(0);
+  const [transactions, setTransactions] = useState<BalanceTransaction[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
@@ -61,15 +63,11 @@ export default function App() {
     }
 
     setSettings(data.settings);
-    setProducts(data.products);
-    if (data.categories && data.categories.length > 0) {
-      setCategories(data.categories);
-    }
-    setBalance(data.balance);
-    setTransactions(data.transactions);
-    if (data.orders && data.orders.length > 0) {
-      setOrders(data.orders);
-    }
+    setProducts(data.products || []);
+    setCategories(data.categories || []);
+    setBalance(data.balance || 0);
+    setTransactions(data.transactions || []);
+    setOrders(data.orders || []);
     setScreen('dashboard');
   };
 
@@ -101,6 +99,11 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    setProducts([]);
+    setCategories([]);
+    setTransactions([]);
+    setOrders([]);
+    setBalance(0);
     setScreen('login');
     window.history.pushState(null, '', '/');
   };
@@ -151,6 +154,21 @@ export default function App() {
   const handleRenameCategory = (oldName: string, newName: string) => {
     setCategories((prev) => prev.map((c) => (c === oldName ? newName : c)));
     syncCategoryRenameToSupabase(oldName, newName, settings.username);
+  };
+
+  const handleAddCategory = (catName: string) => {
+    const clean = catName.trim();
+    if (!clean || categories.includes(clean)) return;
+    setCategories((prev) => [...prev, clean]);
+    addCategoryToSupabase(clean, settings.username);
+  };
+
+  const handleDeleteCategory = (catName: string) => {
+    setCategories((prev) => prev.filter((c) => c !== catName));
+    setProducts((prev) =>
+      prev.map((p) => (p.category === catName ? { ...p, category: 'General' } : p))
+    );
+    deleteCategoryFromSupabase(catName, settings.username);
   };
 
   const handleDeleteProduct = (id: string) => {
@@ -212,6 +230,8 @@ export default function App() {
                 onDeleteProduct={handleDeleteProduct}
                 onUpdateProducts={handleUpdateProducts}
                 onRenameCategory={handleRenameCategory}
+                onAddCategory={handleAddCategory}
+                onDeleteCategory={handleDeleteCategory}
               />
             )}
             {activeTab === 'reportes' && <ReportsView orders={orders} />}

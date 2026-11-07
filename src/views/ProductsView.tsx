@@ -94,6 +94,8 @@ interface ProductsViewProps {
   onDeleteProduct: (id: string) => void;
   onUpdateProducts?: (products: Product[]) => void;
   onRenameCategory?: (oldName: string, newName: string) => void;
+  onAddCategory?: (categoryName: string) => void;
+  onDeleteCategory?: (categoryName: string) => void;
 }
 
 export const ProductsView: React.FC<ProductsViewProps> = ({
@@ -103,14 +105,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   onDeleteProduct,
   onUpdateProducts,
   onRenameCategory,
+  onAddCategory,
+  onDeleteCategory,
 }) => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('Categorías');
-  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({
-    denu: true,
-  });
+  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Dropdown states
@@ -130,12 +132,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [showImportCatalogModal, setShowImportCatalogModal] = useState(false);
   const [renameCategoryTarget, setRenameCategoryTarget] = useState<string | null>(null);
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [categoryToDelete, setCategoryToDelete] = useState<string | null>(null);
+  const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
+  const [newCategoryInput, setNewCategoryInput] = useState('');
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
 
   // Mass Price Update state (image_4fba3206.png / image_eabae908.png)
   const [priceAction, setPriceAction] = useState<'aumentar' | 'descontar'>('aumentar');
   const [priceTarget, setPriceTarget] = useState<'todos' | 'categoria'>('todos');
-  const [priceSelectedCat, setPriceSelectedCat] = useState('denu');
+  const [priceSelectedCat, setPriceSelectedCat] = useState('');
   const [priceUnit, setPriceUnit] = useState<'$' | '%'>('$');
   const [priceAmount, setPriceAmount] = useState('');
   const [applyBasePrice, setApplyBasePrice] = useState(true);
@@ -144,17 +149,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   // Mass Dimensions Update state (image_615112c4.png / image_ad3c1d17.png)
   const [dimTarget, setDimTarget] = useState<'todos' | 'categoria'>('todos');
-  const [dimSelectedCat, setDimSelectedCat] = useState('denu');
+  const [dimSelectedCat, setDimSelectedCat] = useState('');
   const [massWeight, setMassWeight] = useState('');
   const [massDepth, setMassDepth] = useState('');
   const [massHeight, setMassHeight] = useState('');
   const [massWidth, setMassWidth] = useState('');
   const [showCsvAccordion, setShowCsvAccordion] = useState(false);
 
-  // Group products by category (incluyendo categorías creadas en Supabase)
+  // Group products by category (categorías propias de este tenant)
   const categories = Array.from(new Set([
     ...(categoriesProp || []),
-    ...products.map((p) => p.category || 'General')
+    ...products.map((p) => p.category).filter(Boolean) as string[]
   ]));
 
   // Filtered products for mass stock update modal
@@ -540,6 +545,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <span>Ordenar alfabéticamente</span>
           </button>
 
+          {/* Nueva Categoría */}
+          <button
+            type="button"
+            onClick={() => setShowAddCategoryModal(true)}
+            title="Crear nueva categoría"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-emerald-50/40 border border-[#2e5b4f] text-[#1b4d3e] text-base font-semibold rounded-lg transition-colors cursor-pointer"
+          >
+            <IoAddOutline className="w-4 h-4 text-[#1b4d3e]" />
+            <span>Categoría</span>
+          </button>
+
           {/* + Agregar */}
           <button
             type="button"
@@ -626,6 +642,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         title="Copiar link de categoría"
                       >
                         {copiedId === `cat-${cat}` ? <IoCheckmarkOutline className="w-3.5 h-3.5 text-emerald-600" /> : <IoLinkOutline className="w-3.5 h-3.5" />}
+                      </button>
+
+                      {/* Delete category icon */}
+                      <button 
+                        onClick={() => setCategoryToDelete(cat)}
+                        className="text-slate-400 hover:text-rose-600 cursor-pointer p-1 transition-colors"
+                        title="Eliminar categoría"
+                      >
+                        <IoTrashOutline className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -1412,6 +1437,123 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 className="px-5 py-2 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034] transition-colors cursor-pointer"
               >
                 Confirmar cambio
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL: CREAR NUEVA CATEGORÍA
+          ======================================================== */}
+      {showAddCategoryModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">
+                Nueva categoría
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddCategoryModal(false);
+                  setNewCategoryInput('');
+                }}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-md"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Nombre de la categoría
+              </label>
+              <input
+                type="text"
+                value={newCategoryInput}
+                onChange={(e) => setNewCategoryInput(e.target.value)}
+                placeholder="Ej: Repuestos, Accesorios..."
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-900 outline-none focus:border-[#1b4d3e] focus:bg-white"
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && newCategoryInput.trim()) {
+                    if (onAddCategory) onAddCategory(newCategoryInput.trim());
+                    setShowAddCategoryModal(false);
+                    setNewCategoryInput('');
+                  }
+                }}
+              />
+            </div>
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddCategoryModal(false);
+                  setNewCategoryInput('');
+                }}
+                className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={!newCategoryInput.trim()}
+                onClick={() => {
+                  if (onAddCategory && newCategoryInput.trim()) {
+                    onAddCategory(newCategoryInput.trim());
+                  }
+                  setShowAddCategoryModal(false);
+                  setNewCategoryInput('');
+                }}
+                className="px-4 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Crear categoría
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          MODAL: CONFIRMAR ELIMINACIÓN DE CATEGORÍA
+          ======================================================== */}
+      {categoryToDelete && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">
+                ¿Eliminar categoría?
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCategoryToDelete(null)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-md"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Vas a eliminar la categoría <strong className="text-slate-900">"{categoryToDelete}"</strong> de tu tienda. Los productos asociados pasarán a la categoría general.
+            </p>
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setCategoryToDelete(null)}
+                className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onDeleteCategory && categoryToDelete) {
+                    onDeleteCategory(categoryToDelete);
+                  }
+                  setCategoryToDelete(null);
+                }}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+              >
+                Sí, eliminar
               </button>
             </div>
           </div>

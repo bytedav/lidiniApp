@@ -402,6 +402,20 @@ export const getStoreDataBySlug = (rawSlug: string): StoreSettings | null => {
   const matched = availableStores.find((s) => s.slug === cleanSlug);
 
   if (matched) {
+    if (matched.slug === 'demon1') {
+      return {
+        ...initialSettings,
+        username: matched.slug,
+        businessName: matched.businessName,
+        email: matched.email,
+        category: matched.category,
+        primaryColor: matched.primaryColor,
+        whatsappNumber: matched.phone,
+        personalPhone: matched.phone,
+        description: matched.description,
+      };
+    }
+
     return {
       ...initialSettings,
       username: matched.slug,
@@ -412,6 +426,35 @@ export const getStoreDataBySlug = (rawSlug: string): StoreSettings | null => {
       whatsappNumber: matched.phone,
       personalPhone: matched.phone,
       description: matched.description,
+      balance: 0,
+      transactions: [],
+      coupons: [],
+      links: [],
+      paymentMethods: {
+        cash: {
+          isActive: true,
+          instructions: 'Pago en efectivo al recibir el pedido.',
+          fieldConfig: { option: 'Ninguna opción', unit: '$', amount: '', clientNote: '' },
+        },
+        transfer: {
+          isActive: false,
+          bankName: '',
+          accountHolder: '',
+          accountNumber: '',
+          cciOrAlias: '',
+          fieldConfig: { option: 'Ninguna opción', unit: '$', amount: '', clientNote: '' },
+        },
+        coordinate: {
+          isActive: true,
+          instructions: 'A coordinar.',
+          fieldConfig: { option: 'Ninguna opción', unit: '$', amount: '', clientNote: '' },
+        },
+        yapePlin: {
+          isActive: false,
+          phone: matched.phone,
+          holderName: matched.businessName,
+        },
+      },
     };
   }
 

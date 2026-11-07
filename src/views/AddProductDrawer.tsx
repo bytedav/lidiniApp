@@ -25,14 +25,16 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   isOpen,
   onClose,
   onAddProduct,
-  existingCategories = ['denu', 'Chaquetas', 'Accesorios'],
+  existingCategories = [],
   initialProduct,
 }) => {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [previousPrice, setPreviousPrice] = useState('');
-  const [category, setCategory] = useState(existingCategories[0] || 'General');
+  const [category, setCategory] = useState(
+    initialProduct?.category || (existingCategories.length > 0 ? existingCategories[0] : '')
+  );
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
   const [isAvailable, setIsAvailable] = useState('Disponible:');
   const [hasStock, setHasStock] = useState(false);
@@ -65,7 +67,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setDescription(initialProduct.description || '');
       setPrice(initialProduct.price !== undefined ? initialProduct.price.toString() : '');
       setPreviousPrice(initialProduct.previousPrice !== undefined ? initialProduct.previousPrice.toString() : '');
-      setCategory(initialProduct.category || existingCategories[0] || 'General');
+      setCategory(initialProduct.category || (existingCategories.length > 0 ? existingCategories[0] : ''));
       setIsAvailable(initialProduct.productType || (initialProduct.isAvailable ? 'Disponible:' : 'Sin stock:'));
       setHasStock(initialProduct.hasStock || false);
       setStockQuantity(initialProduct.stockQuantity !== undefined ? initialProduct.stockQuantity.toString() : '');
@@ -102,7 +104,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setDescription('');
       setPrice('');
       setPreviousPrice('');
-      setCategory(existingCategories[0] || 'General');
+      setCategory(existingCategories.length > 0 ? existingCategories[0] : '');
       setIsAvailable('Disponible:');
       setHasStock(false);
       setStockQuantity('');
