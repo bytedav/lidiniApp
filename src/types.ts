@@ -220,10 +220,13 @@ export interface BalanceTransaction {
   type: 'recarga_yape' | 'recarga_transferencia' | 'pago_plan';
   title: string;
   amount: number;
+  bonusAmount?: number;
+  totalCredit?: number;
   date: string;
-  status: 'completado' | 'pendiente_verificacion';
+  status: 'completado' | 'pendiente_verificacion' | 'rechazado';
   receiptUrl?: string;
   receiptName?: string;
   operationCode?: string;
   planName?: string;
+  approvedAt?: string;
 }

@@ -79,6 +79,7 @@ interface HomeViewProps {
   settings: StoreSettings;
   onNavigateToTab: (tab: any, subtab?: string) => void;
   userBalance?: number;
+  pendingRechargesCount?: number;
   onAddTransaction?: (tx: BalanceTransaction) => void;
   onDeductBalance?: (amount: number) => void;
   onOpenBalanceModal?: () => void;
@@ -121,6 +122,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   settings,
   onNavigateToTab,
   userBalance = 29.60,
+  pendingRechargesCount = 0,
   onAddTransaction,
   onDeductBalance,
   onOpenBalanceModal,

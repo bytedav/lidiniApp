@@ -42,6 +42,8 @@ export default function App() {
     setBalance((prev) => +(prev + amount).toFixed(2));
   };
 
+  const pendingRechargesCount = transactions.filter((t) => t.status === 'pendiente_verificacion').length;
+
   const handleUpdateSettings = (newSettings: Partial<StoreSettings>) => {
     setSettings((prev) => ({ ...prev, ...newSettings }));
   };
@@ -71,6 +73,7 @@ export default function App() {
           onTabChange={(tab) => setActiveTab(tab)}
           storeSlug={settings.username}
           balance={balance}
+          pendingCount={pendingRechargesCount}
           onOpenBalance={() => setIsBalanceModalOpen(true)}
           onLogout={() => setScreen('login')}
           onOpenHelp={() => alert('Centro de ayuda de LIDINI: contáctanos por WhatsApp al +51 963 793 190')}
@@ -86,6 +89,7 @@ export default function App() {
                 settings={settings}
                 onNavigateToTab={handleNavigateToTab}
                 userBalance={balance}
+                pendingRechargesCount={pendingRechargesCount}
                 onAddTransaction={handleAddTransaction}
                 onDeductBalance={handleDeductBalance}
                 onOpenBalanceModal={() => setIsBalanceModalOpen(true)}

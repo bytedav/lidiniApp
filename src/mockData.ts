@@ -166,10 +166,13 @@ export const initialTransactions: BalanceTransaction[] = [
     type: 'recarga_yape',
     title: 'Recarga por Yape / Plin',
     amount: 50.00,
+    bonusAmount: 3.00,
+    totalCredit: 53.00,
     date: '04 Nov 2026, 14:32',
     status: 'completado',
     operationCode: '849201',
     receiptName: 'voucher_yape_50.png',
+    approvedAt: '04 Nov 2026, 14:35',
   },
   {
     id: 'tx-102',
