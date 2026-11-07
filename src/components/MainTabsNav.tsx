@@ -26,7 +26,7 @@ export const defaultMainTabs: MainTabItem[] = [
   { id: 'inicio', label: 'Inicio', icon: <IoHomeOutline className="w-4 h-4" /> },
   { id: 'productos', label: 'Productos', icon: <IoCubeOutline className="w-4 h-4" /> },
   { id: 'reportes', label: 'Reportes', icon: <IoBarChartOutline className="w-4 h-4" /> },
-  { id: 'configuracion', label: 'Configuración', icon: <IoSettingsOutline className="w-4 h-4" />, hideLabelOnMobile: true },
+  { id: 'configuracion', label: 'Configuración', icon: <IoSettingsOutline className="w-4 h-4" /> },
   { id: 'promocionar', label: 'Promocionar', icon: <IoShareSocialOutline className="w-4 h-4" /> },
 ];
 
