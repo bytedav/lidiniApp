@@ -41,11 +41,26 @@ export default function App() {
   };
 
   const initialSlug = getSlugFromPath();
-  const [screen, setScreen] = useState<AppScreen>('login');
-  const [activeTab, setActiveTab] = useState<MainTab>('inicio');
-  const [settings, setSettings] = useState<StoreSettings>(() => getStoreDataBySlug('demon1')!);
+  const [screen, setScreen] = useState<AppScreen>(() => (initialSlug ? 'dashboard' : 'login'));
+  const [activeTab, setActiveTab] = useState<MainTab>(() => {
+    if (typeof window !== 'undefined') {
+      const savedTab = localStorage.getItem('lidini_active_tab') as MainTab;
+      const validTabs: MainTab[] = ['inicio', 'productos', 'reportes', 'configuracion', 'promocionar'];
+      if (savedTab && validTabs.includes(savedTab)) return savedTab;
+    }
+    return 'inicio';
+  });
+  const [settings, setSettings] = useState<StoreSettings>(() => {
+    const slug = getSlugFromPath() || 'demon1';
+    return getStoreDataBySlug(slug) || getStoreDataBySlug('demon1')!;
+  });
   const [products, setProducts] = useState<Product[]>([]);
-  const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
+  const [settingsSubTab, setSettingsSubTab] = useState<any>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('lidini_settings_subtab') || 'informacion-general';
+    }
+    return 'informacion-general';
+  });
   const [balance, setBalance] = useState<number>(0);
   const [transactions, setTransactions] = useState<BalanceTransaction[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
@@ -195,10 +210,20 @@ export default function App() {
     deleteProductFromSupabase(id);
   };
 
-  const handleNavigateToTab = (tab: MainTab, subtab?: string) => {
+  const handleTabChange = (tab: MainTab) => {
     setActiveTab(tab);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('lidini_active_tab', tab);
+    }
+  };
+
+  const handleNavigateToTab = (tab: MainTab, subtab?: string) => {
+    handleTabChange(tab);
     if (tab === 'configuracion' && subtab) {
       setSettingsSubTab(subtab);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('lidini_settings_subtab', subtab);
+      }
     }
     setScreen('dashboard');
   };
@@ -208,7 +233,7 @@ export default function App() {
       {screen === 'dashboard' && (
         <Header
           activeTab={activeTab}
-          onTabChange={(tab) => setActiveTab(tab)}
+          onTabChange={handleTabChange}
           storeSlug={settings.username}
           balance={balance}
           pendingCount={pendingRechargesCount}

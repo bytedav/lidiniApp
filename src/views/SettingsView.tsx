@@ -115,7 +115,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onUpdateSettings,
   defaultSubTab = 'informacion-general',
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(defaultSubTab);
+  const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('lidini_settings_subtab') as ConfiguracionSubTab;
+      if (saved && ['informacion-general', 'cuenta', 'personalizacion', 'campos-adicionales', 'metodos-pago', 'cupones'].includes(saved)) {
+        return saved;
+      }
+    }
+    return defaultSubTab;
+  });
+
+  const handleSubTabChange = (tab: ConfiguracionSubTab) => {
+    setActiveSubTab(tab);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('lidini_settings_subtab', tab);
+    }
+  };
+
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -175,7 +191,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setEmail(settings.email || 'asoranaperu@gmail.com');
     setIsAccountDisabled(settings.isDisabled ?? false);
     if (settings.orderFields && settings.orderFields.length > 0) {
-      setOrderFields(settings.orderFields);
+      setOrderFields(JSON.parse(JSON.stringify(settings.orderFields)));
     }
     if (settings.coupons && settings.coupons.length > 0) {
       setCoupons(settings.coupons);
@@ -185,6 +201,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setCashActive(settings.paymentMethods.cash?.isActive ?? true);
       setTransferActive(settings.paymentMethods.transfer?.isActive ?? true);
       setCoordinateActive(settings.paymentMethods.coordinate?.isActive ?? true);
+      setYapePlinActive(settings.paymentMethods.yapePlin?.isActive ?? true);
+      setYapePlinPhone(settings.paymentMethods.yapePlin?.phone || settings.whatsappNumber || '');
+      setYapePlinHolder(settings.paymentMethods.yapePlin?.holderName || settings.businessName || '');
+      setTransferBankName(settings.paymentMethods.transfer?.bankName || 'BCP');
+      setTransferAccountHolder(settings.paymentMethods.transfer?.accountHolder || '');
+      setTransferAccountNumber(settings.paymentMethods.transfer?.accountNumber || '');
+      setTransferCciOrAlias(settings.paymentMethods.transfer?.cciOrAlias || '');
     }
     if (settings.minOrder) {
       setMinOrder(settings.minOrder);
@@ -275,8 +298,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [emailChangeNew, setEmailChangeNew] = useState(settings.email || 'asoranaperu@gmail.com');
   const [emailChangePassword, setEmailChangePassword] = useState('');
 
-  // Additional fields & New Field Modal
-  const [orderFields, setOrderFields] = useState<OrderField[]>(settings.orderFields || initialOrderFields);
+  const [orderFields, setOrderFields] = useState<OrderField[]>(() => {
+    return settings.orderFields && settings.orderFields.length > 0
+      ? JSON.parse(JSON.stringify(settings.orderFields))
+      : JSON.parse(JSON.stringify(initialOrderFields));
+  });
   const [expandedOrderFieldId, setExpandedOrderFieldId] = useState<string | null>(null);
   const [showUnsavedModal, setShowUnsavedModal] = useState(false);
   const [pendingSubTabChange, setPendingSubTabChange] = useState<ConfiguracionSubTab | null>(null);
@@ -344,6 +370,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     settings.paymentMethods?.coordinate?.fieldConfig?.clientNote || ''
   );
 
+  const [yapePlinActive, setYapePlinActive] = useState<boolean>(
+    settings.paymentMethods?.yapePlin?.isActive ?? true
+  );
+  const [yapePlinPhone, setYapePlinPhone] = useState<string>(
+    settings.paymentMethods?.yapePlin?.phone || settings.whatsappNumber || ''
+  );
+  const [yapePlinHolder, setYapePlinHolder] = useState<string>(
+    settings.paymentMethods?.yapePlin?.holderName || settings.businessName || ''
+  );
+
+  const [transferBankName, setTransferBankName] = useState<string>(
+    settings.paymentMethods?.transfer?.bankName || 'BCP'
+  );
+  const [transferAccountHolder, setTransferAccountHolder] = useState<string>(
+    settings.paymentMethods?.transfer?.accountHolder || ''
+  );
+  const [transferAccountNumber, setTransferAccountNumber] = useState<string>(
+    settings.paymentMethods?.transfer?.accountNumber || ''
+  );
+  const [transferCciOrAlias, setTransferCciOrAlias] = useState<string>(
+    settings.paymentMethods?.transfer?.cciOrAlias || ''
+  );
+
   // Minimum order & Coupons
   const [minOrder, setMinOrder] = useState<MinimumOrderConfig>(
     settings.minOrder || initialMinOrder
@@ -376,6 +425,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       transfer: {
         ...paymentMethods.transfer,
         isActive: transferActive,
+        bankName: transferBankName,
+        accountHolder: transferAccountHolder,
+        accountNumber: transferAccountNumber,
+        cciOrAlias: transferCciOrAlias,
         fieldConfig: {
           option: transferOption,
           unit: transferUnit,
@@ -392,6 +445,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           amount: coordinateAmount,
           clientNote: coordinateNote,
         },
+      },
+      yapePlin: {
+        ...paymentMethods.yapePlin,
+        isActive: yapePlinActive,
+        phone: yapePlinPhone,
+        holderName: yapePlinHolder,
       },
     };
     setPaymentMethods(updatedPaymentMethods);
@@ -443,6 +502,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setUsername(res.newUsername);
     }
 
+    setHasUnsavedFieldChanges(false);
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2500);
   };
@@ -489,7 +549,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Horizontal Subtabs Scrollbar */}
       <SubTabsNav<ConfiguracionSubTab>
         activeTab={activeSubTab}
-        onChange={setActiveSubTab}
+        onChange={handleSubTabChange}
         tabs={[
           { id: 'informacion-general', label: 'Información general' },
           { id: 'cuenta', label: 'Cuenta' },
@@ -1578,39 +1638,95 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         Esta opción podrás modificarla desde - métodos de pago -.
                       </p>
                     ) : (
-                      <div className="flex items-center justify-between pt-1">
-                        <label className="flex items-center gap-2 cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={field.isActive}
-                            onChange={(e) => {
-                              const updated = [...orderFields];
-                              updated[idx].isActive = e.target.checked;
-                              setOrderFields(updated);
-                              setHasUnsavedFieldChanges(true);
-                            }}
-                            className="w-3.5 h-3.5 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
-                          />
-                          <span className="text-xs text-slate-700 font-normal">Activar</span>
-                        </label>
-
-                        <div className="flex items-center gap-2 select-none">
-                          <span className="text-xs text-slate-700 font-normal">Obligatorio</span>
-                          <label className="relative inline-flex items-center cursor-pointer">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between pt-1">
+                          <label className="flex items-center gap-2 cursor-pointer select-none">
                             <input
                               type="checkbox"
-                              checked={field.isRequired}
+                              checked={field.isActive}
                               onChange={(e) => {
-                                const updated = [...orderFields];
-                                updated[idx].isRequired = e.target.checked;
+                                const updated = orderFields.map((f, i) =>
+                                  i === idx ? { ...f, isActive: e.target.checked } : { ...f }
+                                );
                                 setOrderFields(updated);
                                 setHasUnsavedFieldChanges(true);
                               }}
-                              className="sr-only peer"
+                              className="w-3.5 h-3.5 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                             />
-                            <div className="w-8 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
+                            <span className="text-xs text-slate-700 font-normal">Activar</span>
                           </label>
+
+                          <div className="flex items-center gap-2 select-none">
+                            <span className="text-xs text-slate-700 font-normal">Obligatorio</span>
+                            <label className="relative inline-flex items-center cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={field.isRequired}
+                                onChange={(e) => {
+                                  const updated = orderFields.map((f, i) =>
+                                    i === idx ? { ...f, isRequired: e.target.checked } : { ...f }
+                                  );
+                                  setOrderFields(updated);
+                                  setHasUnsavedFieldChanges(true);
+                                }}
+                                className="sr-only peer"
+                              />
+                              <div className="w-8 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
+                            </label>
+                          </div>
                         </div>
+
+                        {/* Detalles cuando el campo está expandido */}
+                        {isExpanded && (
+                          <div className="pt-2 border-t border-slate-100 space-y-2 animate-fade-in">
+                            {field.name === 'Método de entrega' ? (
+                              <div className="space-y-1 text-[11px] text-slate-600">
+                                <span className="font-semibold text-slate-700">Opciones de entrega habilitadas:</span>
+                                <div className="flex flex-col gap-1 pl-2">
+                                  <span>• Retiro en el comercio</span>
+                                  <span>• Envío a domicilio</span>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="space-y-1.5">
+                                <label className="text-[11px] text-slate-600 font-medium block">
+                                  Nota o instrucción para tus clientes (opcional)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={field.clientNote || ''}
+                                  placeholder="Ej: Solo disponible para entregas en horario comercial..."
+                                  onChange={(e) => {
+                                    const updated = orderFields.map((f, i) =>
+                                      i === idx ? { ...f, clientNote: e.target.value } : { ...f }
+                                    );
+                                    setOrderFields(updated);
+                                    setHasUnsavedFieldChanges(true);
+                                  }}
+                                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
+                                />
+                              </div>
+                            )}
+
+                            {/* Botón para eliminar campos creados por el usuario */}
+                            {!['Nombre completo', 'Forma de pago', 'Método de entrega', 'Dirección de envío', 'Aclaraciones del pedido'].includes(field.name) && (
+                              <div className="pt-1 flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const updated = orderFields.filter((_, i) => i !== idx);
+                                    setOrderFields(updated);
+                                    setHasUnsavedFieldChanges(true);
+                                  }}
+                                  className="text-rose-600 hover:text-rose-800 text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                                >
+                                  <IoTrashOutline className="w-3.5 h-3.5" />
+                                  <span>Eliminar campo</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -2006,18 +2122,120 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </label>
               </div>
 
+              {/* Card 2: Yape / Plin */}
+              <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-sm text-slate-900">Yape / Plin</h3>
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={yapePlinActive}
+                      onChange={(e) => setYapePlinActive(e.target.checked)}
+                      className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
+                    />
+                    <span className="text-xs font-medium text-slate-800">Activar</span>
+                  </label>
+                </div>
+                {yapePlinActive && (
+                  <div className="space-y-2 pt-1 border-t border-slate-100">
+                    <div>
+                      <label className="text-[11px] text-slate-600 font-medium block mb-1">
+                        Número de celular para Yape / Plin
+                      </label>
+                      <input
+                        type="text"
+                        value={yapePlinPhone}
+                        onChange={(e) => setYapePlinPhone(e.target.value)}
+                        placeholder="+51 987 654 321"
+                        className="w-full px-3 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-600 font-medium block mb-1">
+                        Nombre del titular de la cuenta
+                      </label>
+                      <input
+                        type="text"
+                        value={yapePlinHolder}
+                        onChange={(e) => setYapePlinHolder(e.target.value)}
+                        placeholder="Titular de la cuenta"
+                        className="w-full px-3 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Card 3: Transferencia */}
-              <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs">
-                <h3 className="font-bold text-sm text-slate-900 mb-2">Transferencia</h3>
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={transferActive}
-                    onChange={(e) => setTransferActive(e.target.checked)}
-                    className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
-                  />
-                  <span className="text-xs font-medium text-slate-800">Activar</span>
-                </label>
+              <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-sm text-slate-900">Transferencia</h3>
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={transferActive}
+                      onChange={(e) => setTransferActive(e.target.checked)}
+                      className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
+                    />
+                    <span className="text-xs font-medium text-slate-800">Activar</span>
+                  </label>
+                </div>
+                {transferActive && (
+                  <div className="space-y-2 pt-1 border-t border-slate-100">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[11px] text-slate-600 font-medium block mb-1">
+                          Banco / Entidad
+                        </label>
+                        <input
+                          type="text"
+                          value={transferBankName}
+                          onChange={(e) => setTransferBankName(e.target.value)}
+                          placeholder="Ej. BCP, BBVA, Interbank"
+                          className="w-full px-3 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] text-slate-600 font-medium block mb-1">
+                          Titular de la cuenta
+                        </label>
+                        <input
+                          type="text"
+                          value={transferAccountHolder}
+                          onChange={(e) => setTransferAccountHolder(e.target.value)}
+                          placeholder="Nombre y Apellidos / Empresa"
+                          className="w-full px-3 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[11px] text-slate-600 font-medium block mb-1">
+                          Número de cuenta
+                        </label>
+                        <input
+                          type="text"
+                          value={transferAccountNumber}
+                          onChange={(e) => setTransferAccountNumber(e.target.value)}
+                          placeholder="191-xxxxxxxx-0-xx"
+                          className="w-full px-3 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] text-slate-600 font-medium block mb-1">
+                          CCI o Alias interbancario
+                        </label>
+                        <input
+                          type="text"
+                          value={transferCciOrAlias}
+                          onChange={(e) => setTransferCciOrAlias(e.target.value)}
+                          placeholder="002-191-xxxxxxxxxxxx-xx"
+                          className="w-full px-3 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Card 4: A coordinar */}

@@ -12,7 +12,16 @@ import {
   OrderStatus,
   PaymentMethodsConfig 
 } from '../types';
-import { getStoreDataBySlug, initialProducts, availableStores } from '../mockData';
+import { 
+  getStoreDataBySlug, 
+  initialProducts, 
+  availableStores,
+  initialOrderFields,
+  initialPaymentMethods,
+  initialCoupons,
+  initialMinOrder,
+  initialSchedule
+} from '../mockData';
 
 // ----------------------------------------------------------------------------
 // SEGURIDAD & AUTENTICACIÓN
@@ -121,11 +130,24 @@ export async function loadStoreData(slug: string): Promise<{
     console.warn('Error consultando tienda en Supabase:', err);
   }
 
-  // 2. Verificar si coincide con una tienda conocida en seed
+  // 2. Verificar si coincide con una tienda conocida en seed o persistida localmente
+  let localData: any = null;
+  if (typeof window !== 'undefined') {
+    try {
+      const alias = localStorage.getItem('lidini_alias_' + cleanSlug);
+      const s = localStorage.getItem('lidini_store_' + cleanSlug) || (alias ? localStorage.getItem('lidini_store_' + alias) : null);
+      if (s) {
+        localData = JSON.parse(s);
+      }
+    } catch (e) {
+      // Ignorar errores de lectura
+    }
+  }
+
   const fallbackSettings = getStoreDataBySlug(cleanSlug);
 
-  // Si no existe en la base de datos NI es una tienda válida: retorna null para redirigir al login
-  if (!storeRow && !fallbackSettings) {
+  // Si no existe en Supabase NI en fallbackSettings NI en localData: redirigir
+  if (!storeRow && !fallbackSettings && !localData) {
     return null;
   }
 
@@ -196,8 +218,8 @@ export async function loadStoreData(slug: string): Promise<{
         adjustment: { type: 'none', value: 0, clientNote: '' },
       },
     },
-    orderFields: [],
-    coupons: [],
+    orderFields: fallbackSettings?.orderFields ? JSON.parse(JSON.stringify(fallbackSettings.orderFields)) : JSON.parse(JSON.stringify(initialOrderFields)),
+    coupons: fallbackSettings?.coupons ? JSON.parse(JSON.stringify(fallbackSettings.coupons)) : JSON.parse(JSON.stringify(initialCoupons)),
     transactions: [],
     links: [],
   } : (fallbackSettings || {
@@ -217,7 +239,7 @@ export async function loadStoreData(slug: string): Promise<{
     isPersonalPhoneVerified: false,
     hasBusinessHours: false,
     businessHoursTimezone: 'America/Lima',
-    businessHoursSchedule: [],
+    businessHoursSchedule: JSON.parse(JSON.stringify(initialSchedule)),
     facebookPage: '',
     instagramUser: '',
     twitterUser: '',
@@ -231,15 +253,10 @@ export async function loadStoreData(slug: string): Promise<{
     bannerUrl: '',
     mobileBannerUrl: '',
     balance: 0,
-    minOrder: { general: 0 },
-    paymentMethods: {
-      cash: { isActive: true },
-      transfer: { isActive: false },
-      coordinate: { isActive: true },
-      yapePlin: { isActive: false },
-    },
-    orderFields: [],
-    coupons: [],
+    minOrder: JSON.parse(JSON.stringify(initialMinOrder)),
+    paymentMethods: JSON.parse(JSON.stringify(initialPaymentMethods)),
+    orderFields: JSON.parse(JSON.stringify(initialOrderFields)),
+    coupons: JSON.parse(JSON.stringify(initialCoupons)),
     transactions: [],
     links: [],
   });
@@ -529,8 +546,53 @@ export async function loadStoreData(slug: string): Promise<{
       const localStoreStr = localStorage.getItem('lidini_store_' + cleanSlug) || localStorage.getItem('lidini_store_' + resolvedSettings.username);
       if (localStoreStr) {
         const localStore = JSON.parse(localStoreStr);
-        resolvedSettings = { ...resolvedSettings, ...localStore };
+        resolvedSettings = {
+          ...resolvedSettings,
+          ...localStore,
+          orderFields: (localStore.orderFields && Array.isArray(localStore.orderFields) && localStore.orderFields.length > 0) ? localStore.orderFields : resolvedSettings.orderFields,
+          paymentMethods: localStore.paymentMethods ? { ...resolvedSettings.paymentMethods, ...localStore.paymentMethods } : resolvedSettings.paymentMethods,
+          coupons: (localStore.coupons && Array.isArray(localStore.coupons)) ? localStore.coupons : resolvedSettings.coupons,
+          minOrder: localStore.minOrder ? { ...resolvedSettings.minOrder, ...localStore.minOrder } : resolvedSettings.minOrder,
+          businessHoursSchedule: (localStore.businessHoursSchedule && Array.isArray(localStore.businessHoursSchedule) && localStore.businessHoursSchedule.length > 0) ? localStore.businessHoursSchedule : resolvedSettings.businessHoursSchedule,
+        };
       }
+
+      const localFieldsStr = localStorage.getItem('lidini_order_fields_' + cleanSlug) || localStorage.getItem('lidini_order_fields_' + resolvedSettings.username);
+      if (localFieldsStr) {
+        const localFields = JSON.parse(localFieldsStr);
+        if (Array.isArray(localFields) && localFields.length > 0) {
+          resolvedSettings.orderFields = localFields;
+        }
+      }
+
+      const localPmStr = localStorage.getItem('lidini_payment_methods_' + cleanSlug) || localStorage.getItem('lidini_payment_methods_' + resolvedSettings.username);
+      if (localPmStr) {
+        const localPm = JSON.parse(localPmStr);
+        resolvedSettings.paymentMethods = { ...resolvedSettings.paymentMethods, ...localPm };
+      }
+
+      const localCouponsStr = localStorage.getItem('lidini_coupons_' + cleanSlug) || localStorage.getItem('lidini_coupons_' + resolvedSettings.username);
+      if (localCouponsStr) {
+        const localCoupons = JSON.parse(localCouponsStr);
+        if (Array.isArray(localCoupons) && localCoupons.length > 0) {
+          resolvedSettings.coupons = localCoupons;
+        }
+      }
+
+      const localMinStr = localStorage.getItem('lidini_min_order_' + cleanSlug) || localStorage.getItem('lidini_min_order_' + resolvedSettings.username);
+      if (localMinStr) {
+        const localMin = JSON.parse(localMinStr);
+        resolvedSettings.minOrder = { ...resolvedSettings.minOrder, ...localMin };
+      }
+
+      const localSchedStr = localStorage.getItem('lidini_schedule_' + cleanSlug) || localStorage.getItem('lidini_schedule_' + resolvedSettings.username);
+      if (localSchedStr) {
+        const localSched = JSON.parse(localSchedStr);
+        if (Array.isArray(localSched) && localSched.length > 0) {
+          resolvedSettings.businessHoursSchedule = localSched;
+        }
+      }
+
       const localProdsStr = localStorage.getItem('lidini_products_' + cleanSlug) || localStorage.getItem('lidini_products_' + resolvedSettings.username);
       if (localProdsStr) {
         const localProds = JSON.parse(localProdsStr);
@@ -548,6 +610,11 @@ export async function loadStoreData(slug: string): Promise<{
     } catch (e) {
       console.warn('Error leyendo cache local:', e);
     }
+  }
+
+  // Garantizar que orderFields nunca quede vacío
+  if (!resolvedSettings.orderFields || resolvedSettings.orderFields.length === 0) {
+    resolvedSettings.orderFields = JSON.parse(JSON.stringify(initialOrderFields));
   }
 
   return {
@@ -836,10 +903,44 @@ export async function syncStoreSettingsToSupabase(
     if (typeof window !== 'undefined') {
       try {
         const storedKey = 'lidini_store_' + targetUsername;
-        const prevDataStr = localStorage.getItem('lidini_store_' + currentSlug);
+        const prevDataStr = localStorage.getItem('lidini_store_' + currentSlug) || localStorage.getItem(storedKey);
         let prevData = prevDataStr ? JSON.parse(prevDataStr) : {};
         const merged = { ...prevData, ...updatedSettings, username: targetUsername };
         localStorage.setItem(storedKey, JSON.stringify(merged));
+        localStorage.setItem('lidini_store_' + currentSlug, JSON.stringify(merged));
+
+        // Registrar en lidini_all_stores
+        const allStoresStr = localStorage.getItem('lidini_all_stores');
+        const allStores: string[] = allStoresStr ? JSON.parse(allStoresStr) : ['demon1', 'tiendapepe', 'belisario'];
+        if (!allStores.includes(targetUsername)) {
+          allStores.push(targetUsername);
+        }
+        if (!allStores.includes(currentSlug)) {
+          allStores.push(currentSlug);
+        }
+        localStorage.setItem('lidini_all_stores', JSON.stringify(allStores));
+
+        // Sub-colecciones dedicadas para máxima persistencia y cero pérdida en recarga
+        if (updatedSettings.orderFields) {
+          localStorage.setItem('lidini_order_fields_' + targetUsername, JSON.stringify(updatedSettings.orderFields));
+          localStorage.setItem('lidini_order_fields_' + currentSlug, JSON.stringify(updatedSettings.orderFields));
+        }
+        if (updatedSettings.coupons) {
+          localStorage.setItem('lidini_coupons_' + targetUsername, JSON.stringify(updatedSettings.coupons));
+          localStorage.setItem('lidini_coupons_' + currentSlug, JSON.stringify(updatedSettings.coupons));
+        }
+        if (updatedSettings.paymentMethods) {
+          localStorage.setItem('lidini_payment_methods_' + targetUsername, JSON.stringify(updatedSettings.paymentMethods));
+          localStorage.setItem('lidini_payment_methods_' + currentSlug, JSON.stringify(updatedSettings.paymentMethods));
+        }
+        if (updatedSettings.minOrder) {
+          localStorage.setItem('lidini_min_order_' + targetUsername, JSON.stringify(updatedSettings.minOrder));
+          localStorage.setItem('lidini_min_order_' + currentSlug, JSON.stringify(updatedSettings.minOrder));
+        }
+        if (updatedSettings.businessHoursSchedule) {
+          localStorage.setItem('lidini_schedule_' + targetUsername, JSON.stringify(updatedSettings.businessHoursSchedule));
+          localStorage.setItem('lidini_schedule_' + currentSlug, JSON.stringify(updatedSettings.businessHoursSchedule));
+        }
 
         if (targetUsername !== currentSlug) {
           const prodsStr = localStorage.getItem('lidini_products_' + currentSlug);
@@ -848,8 +949,9 @@ export async function syncStoreSettingsToSupabase(
           const catsStr = localStorage.getItem('lidini_categories_' + currentSlug);
           if (catsStr) localStorage.setItem('lidini_categories_' + targetUsername, catsStr);
 
-          // Registrar alias
+          // Registrar alias bidireccional
           localStorage.setItem('lidini_alias_' + currentSlug, targetUsername);
+          localStorage.setItem('lidini_alias_' + targetUsername, targetUsername);
         }
       } catch (e) {
         console.warn('Error sincronizando localStorage:', e);

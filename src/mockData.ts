@@ -399,12 +399,53 @@ export const availableStores: StoreProfile[] = [
 
 export const getStoreDataBySlug = (rawSlug: string): StoreSettings | null => {
   const cleanSlug = rawSlug.toLowerCase().replace(/[^a-z0-9_-]/g, '');
-  const matched = availableStores.find((s) => s.slug === cleanSlug);
+  if (!cleanSlug) return null;
+
+  // 1. Verificar si existe alias registrado en el navegador
+  let effectiveSlug = cleanSlug;
+  if (typeof window !== 'undefined') {
+    try {
+      const alias = localStorage.getItem('lidini_alias_' + cleanSlug);
+      if (alias) {
+        effectiveSlug = alias;
+      }
+    } catch (e) {
+      // Ignorar errores de localStorage
+    }
+  }
+
+  // 2. Verificar si hay datos persistidos localmente para este slug
+  if (typeof window !== 'undefined') {
+    try {
+      const localStoreStr = localStorage.getItem('lidini_store_' + effectiveSlug) || localStorage.getItem('lidini_store_' + cleanSlug);
+      if (localStoreStr) {
+        const localData = JSON.parse(localStoreStr);
+        // Construir StoreSettings completo fusionando base limpia con localData
+        const baseClone: StoreSettings = JSON.parse(JSON.stringify(initialSettings));
+        return {
+          ...baseClone,
+          ...localData,
+          username: localData.username || effectiveSlug,
+          orderFields: localData.orderFields ? JSON.parse(JSON.stringify(localData.orderFields)) : baseClone.orderFields,
+          paymentMethods: localData.paymentMethods ? JSON.parse(JSON.stringify(localData.paymentMethods)) : baseClone.paymentMethods,
+          coupons: localData.coupons ? JSON.parse(JSON.stringify(localData.coupons)) : baseClone.coupons,
+          minOrder: localData.minOrder ? { ...baseClone.minOrder, ...localData.minOrder } : baseClone.minOrder,
+          businessHoursSchedule: localData.businessHoursSchedule ? JSON.parse(JSON.stringify(localData.businessHoursSchedule)) : baseClone.businessHoursSchedule,
+        };
+      }
+    } catch (e) {
+      console.warn('Error leyendo localStore en getStoreDataBySlug:', e);
+    }
+  }
+
+  // 3. Buscar en tiendas semilla preconfiguradas
+  const matched = availableStores.find((s) => s.slug === effectiveSlug || s.slug === cleanSlug);
 
   if (matched) {
+    const baseClone: StoreSettings = JSON.parse(JSON.stringify(initialSettings));
     if (matched.slug === 'demon1') {
       return {
-        ...initialSettings,
+        ...baseClone,
         username: matched.slug,
         businessName: matched.businessName,
         email: matched.email,
@@ -417,7 +458,7 @@ export const getStoreDataBySlug = (rawSlug: string): StoreSettings | null => {
     }
 
     return {
-      ...initialSettings,
+      ...baseClone,
       username: matched.slug,
       businessName: matched.businessName,
       email: matched.email,
@@ -456,6 +497,26 @@ export const getStoreDataBySlug = (rawSlug: string): StoreSettings | null => {
         },
       },
     };
+  }
+
+  // 4. Si es un slug dinámico pero existe en lista de tiendas registradas
+  if (typeof window !== 'undefined') {
+    try {
+      const allStoresStr = localStorage.getItem('lidini_all_stores');
+      if (allStoresStr) {
+        const allStores: string[] = JSON.parse(allStoresStr);
+        if (allStores.includes(effectiveSlug) || allStores.includes(cleanSlug)) {
+          const baseClone: StoreSettings = JSON.parse(JSON.stringify(initialSettings));
+          return {
+            ...baseClone,
+            username: effectiveSlug,
+            businessName: effectiveSlug,
+          };
+        }
+      }
+    } catch (e) {
+      // Ignorar
+    }
   }
 
   return null;
