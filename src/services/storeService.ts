@@ -14,18 +14,41 @@ import {
 } from '../types';
 import { 
   getStoreDataBySlug, 
-  initialProducts, 
-  initialCategories,
-  initialTransactions,
-  initialOrders,
   initialSubscriptionData,
-  availableStores,
   initialOrderFields,
   initialPaymentMethods,
   initialCoupons,
   initialMinOrder,
   initialSchedule
 } from '../mockData';
+
+// Funciones para limpiar datos mock heredados que pudieran existir en el almacenamiento local
+function cleanLegacyMockProducts(prods: Product[]): Product[] {
+  return (prods || []).filter(
+    (p) =>
+      p &&
+      p.id !== 'prod_demon_1' &&
+      p.id !== 'prod_demon_2' &&
+      p.id !== 'prod_demo_3' &&
+      p.id !== 'prod_test_4' &&
+      !p.name?.includes('demon dsjasjjdj') &&
+      p.name !== 'Producto Test Categoria Nueva'
+  );
+}
+
+function cleanLegacyMockOrders(ords: Order[]): Order[] {
+  return (ords || []).filter((o) => o && o.id !== 'DEM-3Z8ZF');
+}
+
+function cleanLegacyMockTransactions(txs: BalanceTransaction[]): BalanceTransaction[] {
+  return (txs || []).filter(
+    (t) => t && t.id !== 'tx_recarga_1' && t.id !== 'tx_recarga_2' && t.id !== 'tx_plan_3'
+  );
+}
+
+function cleanLegacyMockCoupons(coups: Coupon[]): Coupon[] {
+  return (coups || []).filter((c) => c && c.code !== 'DEEDE');
+}
 
 // ----------------------------------------------------------------------------
 // SEGURIDAD & AUTENTICACIÓN
@@ -79,15 +102,7 @@ export async function validateLoginCredentials(
     console.warn('Conexión con Supabase en espera. Usando verificación local.');
   }
 
-  // 2. Fallback de cuentas registradas y usuarios creados en la plataforma
-  const fallbackAccounts: Record<string, { pass: string; slug: string }> = {
-    'demon1@lidini.com': { pass: 'password123', slug: 'demon1' },
-    'asoranaperu@gmail.com': { pass: 'password123', slug: 'demon1' },
-    'pepe@tiendapepe.com': { pass: 'password123', slug: 'tiendapepe' },
-    'belisario@tienda.com': { pass: 'password123', slug: 'belisario' },
-  };
-
-  // Verificar primero si el usuario fue registrado localmente
+  // 2. Verificar si el usuario fue registrado en la plataforma (almacenamiento local)
   if (typeof window !== 'undefined') {
     try {
       const usersMapStr = localStorage.getItem('lidini_users');
@@ -104,11 +119,6 @@ export async function validateLoginCredentials(
     } catch (e) {
       // Ignorar
     }
-  }
-
-  const localAccount = fallbackAccounts[cleanEmail];
-  if (localAccount && localAccount.pass === cleanPassword) {
-    return { success: true, slug: localAccount.slug };
   }
 
   // Verificar si hay usuario registrado en tiendas guardadas
@@ -250,27 +260,27 @@ export async function loadStoreData(slug: string): Promise<{
     transactions: [],
     links: [],
   } : (fallbackSettings || {
-    businessName: cleanSlug === 'demon1' ? 'DEMON1 STORE' : cleanSlug,
+    businessName: cleanSlug,
     username: cleanSlug,
-    description: cleanSlug === 'demon1' ? 'Tu tienda en línea favorita con los mejores productos de moda y calzado.' : '',
+    description: '',
     category: 'Moda y accesorios',
-    keywords: 'ropa, zapatillas, moda, ofertas, calzado',
+    keywords: '',
     country: 'Perú',
-    whatsappNumber: '+51 987 654 321',
-    isWhatsappVerified: true,
-    personalPhone: '+51 987 654 321',
-    isPersonalPhoneVerified: true,
-    email: 'demon1@lidini.com',
-    address: 'Av. Larco 456, Miraflores, Lima',
-    highlightMessage: '¡Envíos gratis por compras mayores a S/ 150!',
+    whatsappNumber: '',
+    isWhatsappVerified: false,
+    personalPhone: '',
+    isPersonalPhoneVerified: false,
+    email: '',
+    address: '',
+    highlightMessage: '',
     isDisabled: false,
-    hasBusinessHours: true,
+    hasBusinessHours: false,
     businessHoursTimezone: 'America/Lima',
     businessHoursSchedule: JSON.parse(JSON.stringify(initialSchedule)),
-    facebookPage: 'demon1store',
-    instagramUser: 'demon1store',
-    twitterUser: 'demon1store',
-    tiktokUser: 'demon1store',
+    facebookPage: '',
+    instagramUser: '',
+    twitterUser: '',
+    tiktokUser: '',
     primaryColor: '#1e5144',
     isDarkMode: false,
     hideDecimals: false,
@@ -279,23 +289,23 @@ export async function loadStoreData(slug: string): Promise<{
     logoUrl: '',
     bannerUrl: '',
     mobileBannerUrl: '',
-    deliveryCost: 15,
-    balance: 29.60,
+    deliveryCost: 0,
+    balance: 0,
     minOrder: JSON.parse(JSON.stringify(initialMinOrder)),
     paymentMethods: JSON.parse(JSON.stringify(initialPaymentMethods)),
     orderFields: JSON.parse(JSON.stringify(initialOrderFields)),
-    coupons: JSON.parse(JSON.stringify(initialCoupons)),
-    transactions: JSON.parse(JSON.stringify(initialTransactions)),
+    coupons: [],
+    transactions: [],
     links: [],
   });
 
   let resolvedSettings: StoreSettings = { ...baseSettings };
   let resolvedProducts: Product[] = [];
   let resolvedCategories: string[] = [];
-  let resolvedBalance: number = baseSettings.balance ?? 29.60;
+  let resolvedBalance: number = baseSettings.balance ?? 0;
   let resolvedTransactions: BalanceTransaction[] = [];
   let resolvedOrders: Order[] = [];
-  let resolvedSubscription: any = cleanSlug === 'demon1' ? { ...initialSubscriptionData } : null;
+  let resolvedSubscription: any = null;
 
   // 3. Consultar tablas en Supabase si storeRow existe
   try {
@@ -618,60 +628,41 @@ export async function loadStoreData(slug: string): Promise<{
     }
   }
 
-  // 5. Cargar o inicializar productos
+  // 5. Cargar productos limpios de mock data
   if (localProds && localProds.length > 0) {
-    resolvedProducts = localProds;
-  } else if (resolvedProducts.length === 0) {
-    if (cleanSlug === 'demon1') {
-      resolvedProducts = JSON.parse(JSON.stringify(initialProducts));
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('lidini_products_' + cleanSlug, JSON.stringify(resolvedProducts));
-      }
-    }
+    const cleaned = cleanLegacyMockProducts(localProds);
+    resolvedProducts = cleaned;
+  } else {
+    resolvedProducts = cleanLegacyMockProducts(resolvedProducts);
   }
 
-  // 6. Cargar o inicializar categorías
+  // 6. Cargar categorías limpias
   if (localCats && localCats.length > 0) {
     resolvedCategories = localCats;
-  } else if (resolvedCategories.length === 0) {
-    if (cleanSlug === 'demon1') {
-      resolvedCategories = JSON.parse(JSON.stringify(initialCategories));
-    } else if (resolvedProducts.length > 0) {
-      resolvedCategories = Array.from(new Set(resolvedProducts.map((p) => p.category).filter(Boolean)));
-    }
+  } else if (resolvedCategories.length === 0 && resolvedProducts.length > 0) {
+    resolvedCategories = Array.from(new Set(resolvedProducts.map((p) => p.category).filter(Boolean)));
     if (typeof window !== 'undefined' && resolvedCategories.length > 0) {
       localStorage.setItem('lidini_categories_' + cleanSlug, JSON.stringify(resolvedCategories));
     }
   }
 
-  // 7. Cargar o inicializar movimientos de saldo
+  // 7. Cargar movimientos de saldo limpios
   if (localTx && localTx.length > 0) {
-    resolvedTransactions = localTx;
-  } else if (resolvedTransactions.length === 0 && cleanSlug === 'demon1') {
-    resolvedTransactions = JSON.parse(JSON.stringify(initialTransactions));
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('lidini_transactions_' + cleanSlug, JSON.stringify(resolvedTransactions));
-    }
+    resolvedTransactions = cleanLegacyMockTransactions(localTx);
+  } else {
+    resolvedTransactions = cleanLegacyMockTransactions(resolvedTransactions);
   }
 
-  // 8. Cargar o inicializar pedidos
+  // 8. Cargar pedidos limpios
   if (localOrders && localOrders.length > 0) {
-    resolvedOrders = localOrders;
-  } else if (resolvedOrders.length === 0 && cleanSlug === 'demon1') {
-    resolvedOrders = JSON.parse(JSON.stringify(initialOrders));
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('lidini_orders_' + cleanSlug, JSON.stringify(resolvedOrders));
-    }
+    resolvedOrders = cleanLegacyMockOrders(localOrders);
+  } else {
+    resolvedOrders = cleanLegacyMockOrders(resolvedOrders);
   }
 
-  // 9. Cargar o inicializar suscripción
+  // 9. Cargar suscripción
   if (localSub) {
     resolvedSubscription = localSub;
-  } else if (!resolvedSubscription && cleanSlug === 'demon1') {
-    resolvedSubscription = { ...initialSubscriptionData };
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('lidini_sub_' + cleanSlug, JSON.stringify(resolvedSubscription));
-    }
   }
 
   // Garantizar que campos esenciales no queden en blanco
@@ -749,14 +740,6 @@ export async function syncStoreSettingsToSupabase(
           }
         } catch (e) {
           // Ignorar
-        }
-
-        const otherSeed = availableStores.find((s) => s.slug === cleanNew && s.slug !== currentSlug);
-        if (otherSeed) {
-          return {
-            success: false,
-            error: `El nombre de usuario "${cleanNew}" ya está reservado por otra tienda. Por favor elige otro nombre.`,
-          };
         }
 
         targetUsername = cleanNew;
@@ -969,7 +952,7 @@ export async function syncStoreSettingsToSupabase(
 
         // Registrar en lista global de comercios
         const allStoresStr = localStorage.getItem('lidini_all_stores');
-        const allStores: string[] = allStoresStr ? JSON.parse(allStoresStr) : ['demon1', 'tiendapepe', 'belisario'];
+        const allStores: string[] = allStoresStr ? JSON.parse(allStoresStr) : [];
         if (!allStores.includes(targetUsername)) allStores.push(targetUsername);
         if (!allStores.includes(currentSlug)) allStores.push(currentSlug);
         localStorage.setItem('lidini_all_stores', JSON.stringify(allStores));
@@ -1034,7 +1017,8 @@ export async function syncProductToSupabase(product: Product, storeSlug: string)
   if (typeof window !== 'undefined') {
     try {
       const storedProds = localStorage.getItem('lidini_products_' + cleanSlug);
-      let list: Product[] = storedProds ? JSON.parse(storedProds) : JSON.parse(JSON.stringify(initialProducts));
+      let list: Product[] = storedProds ? JSON.parse(storedProds) : [];
+      list = cleanLegacyMockProducts(list);
       const idx = list.findIndex((p) => p.id === product.id);
       if (idx >= 0) {
         list[idx] = product;
@@ -1045,7 +1029,7 @@ export async function syncProductToSupabase(product: Product, storeSlug: string)
 
       if (product.category) {
         const storedCats = localStorage.getItem('lidini_categories_' + cleanSlug);
-        let cats: string[] = storedCats ? JSON.parse(storedCats) : JSON.parse(JSON.stringify(initialCategories));
+        let cats: string[] = storedCats ? JSON.parse(storedCats) : [];
         if (!cats.includes(product.category)) {
           cats.push(product.category);
           localStorage.setItem('lidini_categories_' + cleanSlug, JSON.stringify(cats));
@@ -1106,6 +1090,41 @@ export async function syncProductToSupabase(product: Product, storeSlug: string)
       height: product.height || null,
       width: product.width || null,
     });
+
+    // Sincronizar variantes y opciones
+    if (product.variants && Array.isArray(product.variants)) {
+      for (let vIdx = 0; vIdx < product.variants.length; vIdx++) {
+        const v = product.variants[vIdx];
+        const vId = v.id || `var_${Date.now()}_${vIdx}`;
+        await supabase.from('product_variants').upsert({
+          id: vId,
+          productId: product.id,
+          title: v.title,
+          isRequired: v.isRequired ?? false,
+          selectionType: v.selectionType || 'una',
+          minSelections: v.minSelections ?? null,
+          maxSelections: v.maxSelections ?? null,
+          sortOrder: vIdx,
+        });
+
+        if (v.options && Array.isArray(v.options)) {
+          for (let oIdx = 0; oIdx < v.options.length; oIdx++) {
+            const opt = v.options[oIdx];
+            const optId = opt.id || `opt_${Date.now()}_${oIdx}`;
+            await supabase.from('product_variant_options').upsert({
+              id: optId,
+              variantId: vId,
+              name: opt.name,
+              price: opt.price || 0,
+              hasStock: opt.hasStock ?? true,
+              stockQuantity: opt.stockQuantity ?? null,
+              visible: opt.visible ?? true,
+              sortOrder: oIdx,
+            });
+          }
+        }
+      }
+    }
   } catch (err) {
     console.warn('Error sincronizando producto con Supabase:', err);
   }
@@ -1114,7 +1133,7 @@ export async function syncProductToSupabase(product: Product, storeSlug: string)
 export async function deleteProductFromSupabase(productId: string, storeSlug?: string): Promise<void> {
   if (typeof window !== 'undefined') {
     try {
-      const keys = storeSlug ? ['lidini_products_' + storeSlug.toLowerCase().trim()] : ['lidini_products_demon1', 'lidini_products_tiendapepe', 'lidini_products_belisario'];
+      const keys = storeSlug ? ['lidini_products_' + storeSlug.toLowerCase().trim()] : [];
       for (const k of keys) {
         const stored = localStorage.getItem(k);
         if (stored) {
@@ -1143,7 +1162,7 @@ export async function addCategoryToSupabase(categoryName: string, storeSlug: str
   if (typeof window !== 'undefined') {
     try {
       const stored = localStorage.getItem('lidini_categories_' + cleanSlug);
-      let list: string[] = stored ? JSON.parse(stored) : JSON.parse(JSON.stringify(initialCategories));
+      let list: string[] = stored ? JSON.parse(stored) : [];
       if (!list.includes(cleanCat)) {
         list.push(cleanCat);
         localStorage.setItem('lidini_categories_' + cleanSlug, JSON.stringify(list));
@@ -1310,7 +1329,7 @@ export async function deleteOrderFieldFromSupabase(fieldName: string, storeSlug:
 export async function updateOrderStatusInSupabase(orderId: string, status: OrderStatus, storeSlug?: string): Promise<void> {
   if (typeof window !== 'undefined') {
     try {
-      const keys = storeSlug ? ['lidini_orders_' + storeSlug.toLowerCase().trim()] : ['lidini_orders_demon1', 'lidini_orders_tiendapepe', 'lidini_orders_belisario'];
+      const keys = storeSlug ? ['lidini_orders_' + storeSlug.toLowerCase().trim()] : [];
       for (const k of keys) {
         const stored = localStorage.getItem(k);
         if (stored) {
@@ -1334,7 +1353,7 @@ export async function updateOrderStatusInSupabase(orderId: string, status: Order
 export async function deleteOrderFromSupabase(orderId: string, storeSlug?: string): Promise<void> {
   if (typeof window !== 'undefined') {
     try {
-      const keys = storeSlug ? ['lidini_orders_' + storeSlug.toLowerCase().trim()] : ['lidini_orders_demon1', 'lidini_orders_tiendapepe', 'lidini_orders_belisario'];
+      const keys = storeSlug ? ['lidini_orders_' + storeSlug.toLowerCase().trim()] : [];
       for (const k of keys) {
         const stored = localStorage.getItem(k);
         if (stored) {
@@ -1356,13 +1375,68 @@ export async function deleteOrderFromSupabase(orderId: string, storeSlug?: strin
   }
 }
 
+export async function createOrderInSupabase(order: Order, storeSlug: string): Promise<boolean> {
+  const cleanSlug = storeSlug.toLowerCase().trim();
+
+  // 1. Guardar en almacenamiento local
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = localStorage.getItem('lidini_orders_' + cleanSlug);
+      let list: Order[] = stored ? JSON.parse(stored) : [];
+      list = cleanLegacyMockOrders(list);
+      localStorage.setItem('lidini_orders_' + cleanSlug, JSON.stringify([order, ...list]));
+    } catch (e) {
+      // Ignorar
+    }
+  }
+
+  // 2. Insertar en Supabase
+  try {
+    const { data: store } = await supabase.from('stores').select('id').eq('username', cleanSlug).maybeSingle();
+    if (!store?.id) return false;
+
+    await supabase.from('orders').insert({
+      id: order.id,
+      storeId: store.id,
+      dateStr: order.dateStr,
+      amount: order.amount,
+      currency: order.currency || 'PEN',
+      status: order.status || 'Pendiente',
+      customerName: order.customerName || null,
+      customerPhone: order.customerPhone || null,
+      paymentMethod: order.paymentMethod || null,
+      deliveryMethod: order.deliveryMethod || null,
+      shippingAddress: order.shippingAddress || null,
+      notes: order.notes || null,
+      additionalFieldValues: order.additionalFieldValues || null,
+    });
+
+    if (order.items && order.items.length > 0) {
+      await supabase.from('order_items').insert(
+        order.items.map((it) => ({
+          id: it.id,
+          orderId: order.id,
+          name: it.name,
+          price: it.price,
+          quantity: it.quantity || 1,
+        }))
+      );
+    }
+    return true;
+  } catch (err) {
+    console.warn('Error creando pedido en Supabase:', err);
+    return false;
+  }
+}
+
 export async function addBalanceTransactionToSupabase(tx: BalanceTransaction, storeSlug: string): Promise<void> {
   const cleanSlug = storeSlug.toLowerCase().trim();
 
   if (typeof window !== 'undefined') {
     try {
       const stored = localStorage.getItem('lidini_transactions_' + cleanSlug);
-      let list: BalanceTransaction[] = stored ? JSON.parse(stored) : JSON.parse(JSON.stringify(initialTransactions));
+      let list: BalanceTransaction[] = stored ? JSON.parse(stored) : [];
+      list = cleanLegacyMockTransactions(list);
       list = [tx, ...list.filter((t) => t.id !== tx.id)];
       localStorage.setItem('lidini_transactions_' + cleanSlug, JSON.stringify(list));
     } catch (e) {
@@ -1535,10 +1609,10 @@ export async function registerUserAndStore(
     console.warn('Verificación en Supabase offline, continuando con validación local.');
   }
 
-  // 2. Validar unicidad en almacenamiento local y comercios semilla
+  // 2. Validar unicidad en almacenamiento local
   if (typeof window !== 'undefined') {
     const allStoresStr = localStorage.getItem('lidini_all_stores');
-    const allStores: string[] = allStoresStr ? JSON.parse(allStoresStr) : ['demon1', 'tiendapepe', 'belisario'];
+    const allStores: string[] = allStoresStr ? JSON.parse(allStoresStr) : [];
     if (allStores.includes(cleanUsername)) {
       return {
         success: false,
@@ -1674,7 +1748,7 @@ export async function registerUserAndStore(
       localStorage.setItem('lidini_store_' + cleanUsername, JSON.stringify(newStoreSettings));
 
       const allStoresStr = localStorage.getItem('lidini_all_stores');
-      const allStores: string[] = allStoresStr ? JSON.parse(allStoresStr) : ['demon1', 'tiendapepe', 'belisario'];
+      const allStores: string[] = allStoresStr ? JSON.parse(allStoresStr) : [];
       if (!allStores.includes(cleanUsername)) {
         allStores.push(cleanUsername);
         localStorage.setItem('lidini_all_stores', JSON.stringify(allStores));

@@ -7,8 +7,7 @@ import {
   BalanceTransaction
 } from './types';
 import { 
-  initialProducts,
-  initialTransactions,
+  initialSettings,
   getStoreDataBySlug
 } from './mockData';
 import { 
@@ -70,8 +69,11 @@ export default function App() {
     return 'inicio';
   });
   const [settings, setSettings] = useState<StoreSettings>(() => {
-    const slug = initialRoute.slug || 'demon1';
-    return getStoreDataBySlug(slug) || getStoreDataBySlug('demon1')!;
+    if (initialRoute.slug) {
+      const loaded = getStoreDataBySlug(initialRoute.slug);
+      if (loaded) return loaded;
+    }
+    return { ...initialSettings };
   });
   const [products, setProducts] = useState<Product[]>([]);
   const [settingsSubTab, setSettingsSubTab] = useState<any>(() => {
@@ -168,7 +170,8 @@ export default function App() {
   }, []);
 
   const handleLoginSuccess = (slug: string) => {
-    const targetSlug = slug.toLowerCase().trim() || 'demon1';
+    const targetSlug = slug.toLowerCase().trim();
+    if (!targetSlug) return;
     if (typeof window !== 'undefined') {
       localStorage.setItem('lidini_active_user_slug', targetSlug);
     }

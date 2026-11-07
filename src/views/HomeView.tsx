@@ -410,24 +410,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
     const norm = (field.name || '').toLowerCase().trim();
     if (norm.includes('nombre')) {
-      return order.customerName || order.additionalFieldValues?.['Nombre completo'] || 'hols';
+      return order.customerName || order.additionalFieldValues?.['Nombre completo'] || '-';
     }
     if (norm.includes('pago')) {
-      return order.paymentMethod || order.additionalFieldValues?.['Forma de pago'] || 'Efectivo';
+      return order.paymentMethod || order.additionalFieldValues?.['Forma de pago'] || '-';
     }
     if (norm.includes('entrega')) {
-      return order.deliveryMethod || order.additionalFieldValues?.['Método de entrega'] || 'Retiro en el comercio';
+      return order.deliveryMethod || order.additionalFieldValues?.['Método de entrega'] || '-';
     }
     if (norm.includes('direcci')) {
-      return order.shippingAddress || order.additionalFieldValues?.['Dirección de envío'] || 'Av. Larco 450, Miraflores';
+      return order.shippingAddress || order.additionalFieldValues?.['Dirección de envío'] || '-';
     }
     if (norm.includes('aclaraci')) {
-      return order.notes || order.additionalFieldValues?.['Aclaraciones del pedido'] || 'Sin aclaraciones';
+      return order.notes || order.additionalFieldValues?.['Aclaraciones del pedido'] || '-';
     }
-    return order.additionalFieldValues?.[field.id] || order.additionalFieldValues?.[field.name] || 'Completado';
+    return order.additionalFieldValues?.[field.id] || order.additionalFieldValues?.[field.name] || '-';
   };
 
-  const storeUrl = `https://lidini.com/${settings.username || 'demon1'}`;
+  const storeUrl = `https://lidini.com/${settings.username || ''}`;
 
   const handleCopyLink = () => {
     navigator.clipboard?.writeText(storeUrl);

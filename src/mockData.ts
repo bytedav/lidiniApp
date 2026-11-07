@@ -92,42 +92,30 @@ export const initialOrderFields: OrderField[] = [
   },
 ];
 
-export const initialCoupons: Coupon[] = [
-  { 
-    id: 'c1', 
-    code: 'DEEDE',
-    title: 'de',
-    description: 'dsds', 
-    type: 'percentage', 
-    value: 50, 
-    minPurchase: 0, 
-    expirationDate: '',
-    isActive: true 
-  },
-];
+export const initialCoupons: Coupon[] = [];
 
 export const initialPaymentMethods: PaymentMethodsConfig = {
   cash: {
     isActive: true,
     instructions: 'Pago en efectivo al recibir el pedido.',
     adjustment: {
-      type: 'discount_pct',
+      type: 'none',
       value: 0,
-      clientNote: 'Abonar exacto si es posible',
+      clientNote: '',
     },
     fieldConfig: {
-      option: 'Descuento',
+      option: 'Ninguna opción',
       unit: '$',
       amount: '',
-      clientNote: 'Abonar exacto si es posible',
+      clientNote: '',
     },
   },
   transfer: {
-    isActive: true,
-    bankName: 'BCP',
-    accountHolder: 'jhon Doen james (BCP)',
-    accountNumber: '193-94827102-0-44',
-    cciOrAlias: '0021930094827102044',
+    isActive: false,
+    bankName: '',
+    accountHolder: '',
+    accountNumber: '',
+    cciOrAlias: '',
     adjustment: {
       type: 'none',
       value: 0,
@@ -156,9 +144,9 @@ export const initialPaymentMethods: PaymentMethodsConfig = {
     },
   },
   yapePlin: {
-    isActive: true,
-    phone: '+51 987 654 321',
-    holderName: 'Lidini Pagos S.A.C.',
+    isActive: false,
+    phone: '',
+    holderName: '',
     adjustment: {
       type: 'none',
       value: 0,
@@ -168,106 +156,45 @@ export const initialPaymentMethods: PaymentMethodsConfig = {
 };
 
 export const initialMinOrder: MinimumOrderConfig = {
-  general: 20,
-  pickup: 10,
-  delivery: 25,
+  general: 0,
+  pickup: 0,
+  delivery: 0,
 };
 
-export const initialTransactions: BalanceTransaction[] = [
-  {
-    id: 'tx_recarga_1',
-    type: 'recarga_transferencia',
-    title: 'Recarga por Transferencia Bancaria',
-    amount: 50.00,
-    bonusAmount: 3.00,
-    totalCredit: 53.00,
-    date: '07 nov. 2026, 03:36 a. m.',
-    status: 'pendiente_verificacion',
-    operationCode: 'o',
-  },
-  {
-    id: 'tx_recarga_2',
-    type: 'recarga_yape',
-    title: 'Recarga por Yape / Plin',
-    amount: 50.00,
-    bonusAmount: 3.00,
-    totalCredit: 53.00,
-    date: '04 Nov 2026, 14:32',
-    status: 'completado',
-    operationCode: '849201',
-    approvedAt: '04 Nov 2026, 14:35',
-  },
-  {
-    id: 'tx_plan_3',
-    type: 'pago_plan',
-    title: 'Pago Plan Comercial (Trimestral)',
-    amount: -20.40,
-    totalCredit: 20.40,
-    date: '04 Nov 2026, 14:40',
-    status: 'completado',
-    planName: 'PLAN_COMERCIAL',
-  },
-];
+export const initialTransactions: BalanceTransaction[] = [];
 
-export const initialOrders: Order[] = [
-  {
-    id: 'DEM-3Z8ZF',
-    dateStr: '06 Nov - 08:23hs',
-    amount: 444.00,
-    currency: 'PEN',
-    status: 'Confirmado',
-    customerName: 'hols',
-    customerPhone: '+51 987 654 321',
-    paymentMethod: 'Efectivo',
-    deliveryMethod: 'Retiro en el comercio',
-    shippingAddress: 'Av. Larco 456, Miraflores',
-    notes: 'Entregar en portería',
-    additionalFieldValues: {
-      'Nombre completo': 'hols',
-      'Forma de pago': 'Efectivo',
-      'Método de entrega': 'Retiro en el comercio',
-    },
-    items: [
-      {
-        id: 'it-1',
-        name: 'demon dsjasjjdj djajdjdjjajjd kdak',
-        price: 444.00,
-        quantity: 1,
-      },
-    ],
-  },
-];
+export const initialOrders: Order[] = [];
 
 export const initialSubscriptionData = {
   planName: 'PRUEBA_GRATUITA',
   billingCycle: 'trimestral',
-  planExpiryDate: '12/11/2026',
+  planExpiryDate: '',
   planIsActive: true,
-  isCancelled: true,
+  isCancelled: false,
   productLimit: null,
 };
 
 export const initialSettings: StoreSettings = {
-  businessName: 'DEMON1 STORE',
-  username: 'demon1',
-  description: 'Tu tienda en línea favorita con los mejores productos de moda y calzado.',
+  businessName: '',
+  username: '',
+  description: '',
   category: 'Moda y accesorios',
-  whatsappNumber: '+51 987 654 321',
-  isWhatsappVerified: true,
-  personalPhone: '+51 987 654 321',
-  isPersonalPhoneVerified: true,
+  whatsappNumber: '',
+  isWhatsappVerified: false,
+  personalPhone: '',
+  isPersonalPhoneVerified: false,
   country: 'Perú',
-  email: 'demon1@lidini.com',
-  address: 'Av. Larco 456, Miraflores, Lima',
-  highlightMessage: '¡Envíos gratis por compras mayores a S/ 150!',
-  keywords: 'ropa, zapatillas, moda, ofertas, calzado',
-  hasBusinessHours: true,
+  email: '',
+  address: '',
+  highlightMessage: '',
+  keywords: '',
+  hasBusinessHours: false,
   businessHoursTimezone: 'America/Lima',
   businessHoursSchedule: initialSchedule,
-  facebookPage: 'demon1store',
-  instagramUser: 'demon1store',
-  twitterUser: 'demon1store',
-  tiktokUser: 'demon1store',
+  facebookPage: '',
+  instagramUser: '',
+  twitterUser: '',
+  tiktokUser: '',
   primaryColor: '#1e5144',
   isDarkMode: false,
   hideDecimals: false,
@@ -278,15 +205,12 @@ export const initialSettings: StoreSettings = {
   logoUrl: '',
   orderFields: initialOrderFields,
   paymentMethods: initialPaymentMethods,
-  coupons: initialCoupons,
+  coupons: [],
   minOrder: initialMinOrder,
-  deliveryCost: 15,
-  balance: 29.60,
-  transactions: initialTransactions,
-  links: [
-    { id: 'l1', title: 'Mi sitio web', url: 'https://lidini.com/demon1' },
-    { id: 'l2', title: 'Instagram Oficial', url: 'https://instagram.com/demon1store' }
-  ],
+  deliveryCost: 0,
+  balance: 0,
+  transactions: [],
+  links: [],
 };
 
 export const colorPalette = [
@@ -303,100 +227,9 @@ export const colorPalette = [
   { name: 'Verde Esmeralda', hex: '#2f855a' },
 ];
 
-export const initialProducts: Product[] = [
-  {
-    id: 'prod_demon_1',
-    name: 'demon dsjasjjdj djajdjdjjajjd kdak',
-    price: 444.00,
-    previousPrice: 500.00,
-    category: 'Calzado',
-    description: 'Zapatilla urbana exclusiva modelo Demon 2026 con suela de alto impacto y acabados reforzados.',
-    imageUrl: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop&q=80',
-    images: ['https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop&q=80'],
-    productType: 'Disponible:',
-    isAvailable: true,
-    hasStock: true,
-    stockQuantity: 10,
-    manageStock: true,
-    isFeatured: true,
-    badges: ['Nuevo', 'Más vendido'],
-    weight: '0.8',
-    depth: '30',
-    height: '12',
-    width: '20',
-    variants: [
-      {
-        id: 'var-talle',
-        title: 'Talle',
-        isRequired: true,
-        selectionType: 'una',
-        options: [
-          { id: 'opt-m', name: 'M', price: 0, hasStock: true, stockQuantity: 5, visible: true },
-          { id: 'opt-l', name: 'L', price: 10, hasStock: true, stockQuantity: 3, visible: true },
-          { id: 'opt-xl', name: 'XL', price: 20, hasStock: true, stockQuantity: 2, visible: true },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'prod_demon_2',
-    name: 'demon',
-    price: 444.00,
-    category: 'Ropa',
-    description: 'Camiseta deportiva corte premium confeccionada en algodón pima peruano.',
-    imageUrl: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=600&auto=format&fit=crop&q=80',
-    images: ['https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=600&auto=format&fit=crop&q=80'],
-    productType: 'Disponible:',
-    isAvailable: true,
-    hasStock: true,
-    stockQuantity: 25,
-    manageStock: false,
-    isFeatured: false,
-    badges: [],
-    weight: '0.2',
-    depth: '25',
-    height: '2',
-    width: '20',
-    variants: [],
-  },
-  {
-    id: 'prod_demo_3',
-    name: 'demo',
-    price: 55.00,
-    category: 'Polos',
-    description: 'Polo urbano clásico 100% algodón.',
-    productType: 'Disponible:',
-    isAvailable: true,
-    hasStock: true,
-    stockQuantity: 15,
-    manageStock: false,
-    isFeatured: false,
-    badges: ['Nuevo'],
-    variants: [],
-  },
-  {
-    id: 'prod_test_4',
-    name: 'Producto Test Categoria Nueva',
-    price: 99.00,
-    category: 'Zapatillas Urbanas',
-    description: 'Zapatillas casuales de edición especial con tecnología de amortiguación.',
-    productType: 'Disponible:',
-    isAvailable: true,
-    hasStock: true,
-    stockQuantity: 8,
-    manageStock: false,
-    isFeatured: false,
-    badges: [],
-    variants: [],
-  },
-];
+export const initialProducts: Product[] = [];
 
-export const initialCategories: string[] = [
-  'Calzado',
-  'Ropa',
-  'Polos',
-  'Zapatillas Urbanas',
-];
+export const initialCategories: string[] = [];
 
 export const availableBadges = [
   { id: 'nuevo', label: 'Nuevo', emoji: '🆕' },
@@ -425,38 +258,7 @@ export interface StoreProfile {
   description: string;
 }
 
-export const availableStores: StoreProfile[] = [
-  {
-    slug: 'tiendapepe',
-    businessName: 'Pepe Store',
-    email: 'pepe@tiendapepe.com',
-    category: 'Moda y accesorios',
-    avatarChar: 'P',
-    primaryColor: '#2a9d8f',
-    phone: '+51 912 345 678',
-    description: 'Calidad y buenos precios en ropa y accesorios.',
-  },
-  {
-    slug: 'belisario',
-    businessName: 'Bodega Belisario',
-    email: 'belisario@tienda.com',
-    category: 'Gastronomía y Bebidas',
-    avatarChar: 'B',
-    primaryColor: '#e76f51',
-    phone: '+51 998 877 665',
-    description: 'Abarrotes y víveres frescos todos los días.',
-  },
-  {
-    slug: 'demon1',
-    businessName: 'DEMON1 STORE',
-    email: 'demon1@lidini.com',
-    category: 'Moda y accesorios',
-    avatarChar: 'D',
-    primaryColor: '#1e5144',
-    phone: '+51 987 654 321',
-    description: 'Tu tienda en línea favorita con los mejores productos de moda y calzado.',
-  },
-];
+export const availableStores: StoreProfile[] = [];
 
 export const getStoreDataBySlug = (rawSlug: string): StoreSettings | null => {
   const cleanSlug = rawSlug.toLowerCase().replace(/[^a-z0-9_-]/g, '');
@@ -503,75 +305,8 @@ export const getStoreDataBySlug = (rawSlug: string): StoreSettings | null => {
             : baseClone.businessHoursSchedule,
         };
       }
-    } catch (e) {
-      console.warn('Error leyendo localStore en getStoreDataBySlug:', e);
-    }
-  }
 
-  // 3. Buscar en tiendas semilla preconfiguradas
-  const matched = availableStores.find((s) => s.slug === effectiveSlug || s.slug === cleanSlug);
-
-  if (matched) {
-    const baseClone: StoreSettings = JSON.parse(JSON.stringify(initialSettings));
-    if (matched.slug === 'demon1') {
-      return {
-        ...baseClone,
-        username: matched.slug,
-        businessName: matched.businessName,
-        email: matched.email,
-        category: matched.category,
-        primaryColor: matched.primaryColor,
-        whatsappNumber: matched.phone,
-        personalPhone: matched.phone,
-        description: matched.description,
-      };
-    }
-
-    return {
-      ...baseClone,
-      username: matched.slug,
-      businessName: matched.businessName,
-      email: matched.email,
-      category: matched.category,
-      primaryColor: matched.primaryColor,
-      whatsappNumber: matched.phone,
-      personalPhone: matched.phone,
-      description: matched.description,
-      balance: matched.slug === 'tiendapepe' ? 50 : 15,
-      transactions: [],
-      coupons: [],
-      links: [],
-      paymentMethods: {
-        cash: {
-          isActive: true,
-          instructions: 'Pago en efectivo al recibir el pedido.',
-          fieldConfig: { option: 'Ninguna opción', unit: '$', amount: '', clientNote: '' },
-        },
-        transfer: {
-          isActive: false,
-          bankName: '',
-          accountHolder: '',
-          accountNumber: '',
-          cciOrAlias: '',
-          fieldConfig: { option: 'Ninguna opción', unit: '$', amount: '', clientNote: '' },
-        },
-        coordinate: {
-          isActive: true,
-          instructions: 'A coordinar.',
-          fieldConfig: { option: 'Ninguna opción', unit: '$', amount: '', clientNote: '' },
-        },
-        yapePlin: {
-          isActive: false,
-          phone: matched.phone,
-          holderName: matched.businessName,
-        },
-      },
-    };
-  }
-
-  // 4. Si es un slug dinámico registrado
-  if (typeof window !== 'undefined') {
-    try {
+      // Si es un comercio registrado en la lista
       const allStoresStr = localStorage.getItem('lidini_all_stores');
       if (allStoresStr) {
         const allStores: string[] = JSON.parse(allStoresStr);
@@ -585,7 +320,7 @@ export const getStoreDataBySlug = (rawSlug: string): StoreSettings | null => {
         }
       }
     } catch (e) {
-      // Ignorar
+      console.warn('Error leyendo localStore en getStoreDataBySlug:', e);
     }
   }
 

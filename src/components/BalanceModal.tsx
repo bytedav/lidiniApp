@@ -469,7 +469,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               ) : (
                 <div className="p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl space-y-2 text-xs text-blue-950">
                   <div className="font-bold text-blue-900 flex items-center justify-between">
-                    <span>jhon Doen james (BCP)</span>
+                    <span>Lidini Soles Oficial (BCP)</span>
                     <span className="text-[10px] text-blue-700 bg-blue-100 px-1.5 py-0.5 rounded font-semibold">
                       Soles
                     </span>

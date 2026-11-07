@@ -11,8 +11,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
   onSuccess,
   onNavigateToSignup,
 }) => {
-  const [email, setEmail] = useState('demon1@lidini.com');
-  const [password, setPassword] = useState('password123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [forgotEmailSent, setForgotEmailSent] = useState(false);
@@ -34,7 +34,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
     setIsLoading(false);
   };
 
-  const initialLetter = email ? email.charAt(0).toUpperCase() : 'D';
+  const initialLetter = email ? email.charAt(0).toUpperCase() : 'L';
 
   return (
     <div className="min-h-screen bg-[#eff5f2] flex flex-col justify-center items-center px-4 relative">
