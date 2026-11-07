@@ -85,6 +85,7 @@ export async function validateLoginCredentials(
 export async function loadStoreData(slug: string): Promise<{
   settings: StoreSettings;
   products: Product[];
+  categories: string[];
   balance: number;
   transactions: BalanceTransaction[];
   orders: Order[];
@@ -123,6 +124,7 @@ export async function loadStoreData(slug: string): Promise<{
 
   let resolvedSettings: StoreSettings = { ...baseSettings };
   let resolvedProducts: Product[] = [...initialProducts];
+  let resolvedCategories: string[] = ['Calzado', 'Ropa'];
   let resolvedBalance: number = baseSettings.balance || 29.60;
   let resolvedTransactions: BalanceTransaction[] = baseSettings.transactions || [];
   let resolvedOrders: Order[] = [];
@@ -171,10 +173,10 @@ export async function loadStoreData(slug: string): Promise<{
 
       const storeId = storeRow.id;
 
-      // 2. Consultar tabla products
+      // 2. Consultar tabla products con variantes y opciones
       const { data: prodsData, error: prodsErr } = await supabase
         .from('products')
-        .select('*')
+        .select('*, product_variants(*, product_variant_options(*))')
         .eq('storeId', storeId);
 
       if (!prodsErr && prodsData && prodsData.length > 0) {
@@ -194,12 +196,37 @@ export async function loadStoreData(slug: string): Promise<{
           previousPrice: p.previousPrice ? Number(p.previousPrice) : undefined,
           isFeatured: p.isFeatured ?? false,
           badges: p.badges || [],
-          variants: [],
+          variants: (p.product_variants || []).map((v: any) => ({
+            id: v.id,
+            title: v.title,
+            isRequired: v.isRequired ?? false,
+            selectionType: (v.selectionType as 'una' | 'ilimitadas' | 'definir') || 'una',
+            minSelections: v.minSelections ?? undefined,
+            maxSelections: v.maxSelections ?? undefined,
+            options: (v.product_variant_options || []).map((opt: any) => ({
+              id: opt.id,
+              name: opt.name,
+              price: Number(opt.price) || 0,
+              hasStock: opt.hasStock ?? false,
+              stockQuantity: opt.stockQuantity ?? undefined,
+              visible: opt.visible ?? true,
+            })),
+          })),
           weight: p.weight || undefined,
           depth: p.depth || undefined,
           height: p.height || undefined,
           width: p.width || undefined,
         }));
+      }
+
+      // 2b. Consultar tabla categories de la tienda
+      const { data: catsData, error: catsErr } = await supabase
+        .from('categories')
+        .select('name')
+        .eq('storeId', storeId);
+
+      if (!catsErr && catsData && catsData.length > 0) {
+        resolvedCategories = catsData.map((c: any) => c.name);
       }
 
       // 3. Consultar tabla order_fields
@@ -301,6 +328,7 @@ export async function loadStoreData(slug: string): Promise<{
   return {
     settings: resolvedSettings,
     products: resolvedProducts,
+    categories: resolvedCategories,
     balance: resolvedBalance,
     transactions: resolvedTransactions,
     orders: resolvedOrders,
@@ -354,30 +382,191 @@ export async function syncProductToSupabase(product: Product, storeSlug: string)
     const { data: store } = await supabase.from('stores').select('id').eq('username', storeSlug).maybeSingle();
     if (!store?.id) return;
 
+    const categoryName = (product.category || 'General').trim();
+    let categoryId: string | null = null;
+
+    // 1. Asegurar que la categoría exista en la tabla categories de Supabase
+    const { data: existingCat } = await supabase
+      .from('categories')
+      .select('id')
+      .eq('storeId', store.id)
+      .eq('name', categoryName)
+      .maybeSingle();
+
+    if (existingCat?.id) {
+      categoryId = existingCat.id;
+    } else {
+      const newCatId = 'cat_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+      const { data: createdCat, error: catErr } = await supabase
+        .from('categories')
+        .insert({
+          id: newCatId,
+          storeId: store.id,
+          name: categoryName,
+        })
+        .select('id')
+        .single();
+      if (!catErr && createdCat?.id) {
+        categoryId = createdCat.id;
+      }
+    }
+
+    // 2. Insertar o actualizar producto vinculado a la categoría
     await supabase.from('products').upsert({
       id: product.id,
       storeId: store.id,
+      categoryId: categoryId,
       name: product.name,
       price: product.price,
-      categoryName: product.category,
+      categoryName: categoryName,
       description: product.description || '',
       imageUrl: product.imageUrl || null,
       images: product.images || [],
       productType: product.productType || 'Disponible:',
       isAvailable: product.isAvailable,
       hasStock: product.hasStock,
-      stockQuantity: product.stockQuantity || null,
-      manageStock: product.manageStock || false,
-      previousPrice: product.previousPrice || null,
-      isFeatured: product.isFeatured || false,
+      stockQuantity: product.stockQuantity ?? null,
+      manageStock: product.manageStock ?? false,
+      previousPrice: product.previousPrice ?? null,
+      isFeatured: product.isFeatured ?? false,
       badges: product.badges || [],
       weight: product.weight || null,
       depth: product.depth || null,
       height: product.height || null,
       width: product.width || null,
     });
+
+    // 3. Sincronizar variantes y opciones
+    const isUuid = (str: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
+
+    // Obtener variantes existentes en base de datos para este producto
+    const { data: existingVariants } = await supabase
+      .from('product_variants')
+      .select('id, title')
+      .eq('productId', product.id);
+
+    const savedVariantIds: string[] = [];
+
+    if (product.variants && product.variants.length > 0) {
+      for (const v of product.variants) {
+        const variantPayload: any = {
+          productId: product.id,
+          title: v.title || 'Variante',
+          isRequired: v.isRequired ?? false,
+          selectionType: v.selectionType || 'una',
+          minSelections: v.minSelections ?? null,
+          maxSelections: v.maxSelections ?? null,
+        };
+
+        if (isUuid(v.id)) {
+          variantPayload.id = v.id;
+        }
+
+        const { data: savedVariant, error: vErr } = await supabase
+          .from('product_variants')
+          .upsert(variantPayload, { onConflict: 'productId, title' })
+          .select('id')
+          .single();
+
+        if (vErr || !savedVariant?.id) {
+          console.warn('Error guardando variante en Supabase:', vErr);
+          continue;
+        }
+
+        const variantId = savedVariant.id;
+        savedVariantIds.push(variantId);
+
+        // Obtener opciones existentes en DB para esta variante
+        const { data: existingOptions } = await supabase
+          .from('product_variant_options')
+          .select('id, name')
+          .eq('variantId', variantId);
+
+        const savedOptionIds: string[] = [];
+
+        if (v.options && v.options.length > 0) {
+          for (const opt of v.options) {
+            const optionPayload: any = {
+              variantId: variantId,
+              name: opt.name || 'Opción',
+              price: Number(opt.price) || 0,
+              hasStock: opt.hasStock ?? false,
+              stockQuantity: opt.hasStock ? (opt.stockQuantity ?? null) : null,
+              visible: opt.visible ?? true,
+            };
+
+            if (isUuid(opt.id)) {
+              optionPayload.id = opt.id;
+            }
+
+            const { data: savedOpt, error: optErr } = await supabase
+              .from('product_variant_options')
+              .upsert(optionPayload, { onConflict: 'variantId, name' })
+              .select('id')
+              .single();
+
+            if (optErr) {
+              console.warn('Error guardando opción de variante en Supabase:', optErr);
+            } else if (savedOpt?.id) {
+              savedOptionIds.push(savedOpt.id);
+            }
+          }
+        }
+
+        // Eliminar opciones que fueron eliminadas en la UI
+        if (existingOptions && existingOptions.length > 0) {
+          const optionsToDelete = existingOptions
+            .filter((eo) => !savedOptionIds.includes(eo.id))
+            .map((eo) => eo.id);
+
+          if (optionsToDelete.length > 0) {
+            await supabase.from('product_variant_options').delete().in('id', optionsToDelete);
+          }
+        }
+      }
+    }
+
+    // Eliminar variantes que fueron eliminadas en la UI
+    if (existingVariants && existingVariants.length > 0) {
+      const variantsToDelete = existingVariants
+        .filter((ev) => !savedVariantIds.includes(ev.id))
+        .map((ev) => ev.id);
+
+      if (variantsToDelete.length > 0) {
+        await supabase.from('product_variants').delete().in('id', variantsToDelete);
+      }
+    }
   } catch (err) {
-    console.warn('Error sincronizando producto con Supabase:', err);
+    console.warn('Error sincronizando producto y variantes con Supabase:', err);
+  }
+}
+
+export async function syncCategoryRenameToSupabase(
+  oldName: string,
+  newName: string,
+  storeSlug: string
+): Promise<void> {
+  try {
+    const cleanOld = oldName.trim();
+    const cleanNew = newName.trim();
+    if (!cleanOld || !cleanNew || cleanOld === cleanNew) return;
+
+    const { data: store } = await supabase.from('stores').select('id').eq('username', storeSlug).maybeSingle();
+    if (!store?.id) return;
+
+    await supabase
+      .from('categories')
+      .update({ name: cleanNew })
+      .eq('storeId', store.id)
+      .eq('name', cleanOld);
+
+    await supabase
+      .from('products')
+      .update({ categoryName: cleanNew })
+      .eq('storeId', store.id)
+      .eq('categoryName', cleanOld);
+  } catch (err) {
+    console.warn('Error renombrando categoría en Supabase:', err);
   }
 }
 

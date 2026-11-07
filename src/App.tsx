@@ -15,7 +15,8 @@ import {
   loadStoreData, 
   syncStoreSettingsToSupabase, 
   syncProductToSupabase, 
-  deleteProductFromSupabase 
+  deleteProductFromSupabase,
+  syncCategoryRenameToSupabase 
 } from './services/storeService';
 import { Header } from './components/Header';
 import { BalanceModal } from './components/BalanceModal';
@@ -43,6 +44,7 @@ export default function App() {
   const [balance, setBalance] = useState<number>(29.60);
   const [transactions, setTransactions] = useState<BalanceTransaction[]>(initialTransactions);
   const [orders, setOrders] = useState<any[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
 
   // Carga reactiva y verificación estricta de existencia en base de datos
@@ -57,6 +59,9 @@ export default function App() {
 
     setSettings(data.settings);
     setProducts(data.products);
+    if (data.categories && data.categories.length > 0) {
+      setCategories(data.categories);
+    }
     setBalance(data.balance);
     setTransactions(data.transactions);
     if (data.orders && data.orders.length > 0) {
@@ -118,7 +123,22 @@ export default function App() {
 
   const handleAddProduct = (newProd: Product) => {
     setProducts((prev) => [newProd, ...prev]);
+    if (newProd.category && !categories.includes(newProd.category)) {
+      setCategories((prev) => [...prev, newProd.category]);
+    }
     syncProductToSupabase(newProd, settings.username);
+  };
+
+  const handleUpdateProducts = (updatedProducts: Product[]) => {
+    setProducts(updatedProducts);
+    updatedProducts.forEach((p) => {
+      syncProductToSupabase(p, settings.username);
+    });
+  };
+
+  const handleRenameCategory = (oldName: string, newName: string) => {
+    setCategories((prev) => prev.map((c) => (c === oldName ? newName : c)));
+    syncCategoryRenameToSupabase(oldName, newName, settings.username);
   };
 
   const handleDeleteProduct = (id: string) => {
@@ -173,9 +193,11 @@ export default function App() {
             {activeTab === 'productos' && (
               <ProductsView
                 products={products}
+                categories={categories}
                 onAddProduct={handleAddProduct}
                 onDeleteProduct={handleDeleteProduct}
-                onUpdateProducts={(updated) => setProducts(updated)}
+                onUpdateProducts={handleUpdateProducts}
+                onRenameCategory={handleRenameCategory}
               />
             )}
             {activeTab === 'reportes' && <ReportsView orders={orders} />}

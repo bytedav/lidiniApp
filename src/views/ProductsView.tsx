@@ -89,16 +89,20 @@ export const BoldPlusIcon: React.FC<{ className?: string }> = ({ className = 'w-
 
 interface ProductsViewProps {
   products: Product[];
+  categories?: string[];
   onAddProduct: (product: Product) => void;
   onDeleteProduct: (id: string) => void;
   onUpdateProducts?: (products: Product[]) => void;
+  onRenameCategory?: (oldName: string, newName: string) => void;
 }
 
 export const ProductsView: React.FC<ProductsViewProps> = ({
   products,
+  categories: categoriesProp,
   onAddProduct,
   onDeleteProduct,
   onUpdateProducts,
+  onRenameCategory,
 }) => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -147,8 +151,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [massWidth, setMassWidth] = useState('');
   const [showCsvAccordion, setShowCsvAccordion] = useState(false);
 
-  // Group products by category
-  const categories = Array.from(new Set(products.map((p) => p.category || 'General')));
+  // Group products by category (incluyendo categorías creadas en Supabase)
+  const categories = Array.from(new Set([
+    ...(categoriesProp || []),
+    ...products.map((p) => p.category || 'General')
+  ]));
 
   // Filtered products for mass stock update modal
   const filteredStockProducts = products.filter((p) =>
@@ -277,13 +284,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   // Handle Category Rename
   const handleConfirmCategoryRename = () => {
     if (!renameCategoryTarget || !newCategoryName.trim() || !onUpdateProducts) return;
+    const cleanNewName = newCategoryName.trim();
     const updated = products.map((p) => {
       if (p.category === renameCategoryTarget) {
-        return { ...p, category: newCategoryName.trim() };
+        return { ...p, category: cleanNewName };
       }
       return p;
     });
     onUpdateProducts(updated);
+    if (onRenameCategory) {
+      onRenameCategory(renameCategoryTarget, cleanNewName);
+    }
     setRenameCategoryTarget(null);
     setNewCategoryName('');
   };

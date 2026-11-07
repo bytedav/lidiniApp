@@ -107,7 +107,7 @@ model TimeRange {
 }
 
 model Category {
-  id       String    @id @default(uuid())
+  id       String    @id @default(dbgenerated("gen_random_uuid()"))
   storeId  String
   name     String
   store    Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
@@ -120,7 +120,7 @@ model Category {
 }
 
 model Product {
-  id            String           @id @default(uuid())
+  id            String           @id @default(dbgenerated("gen_random_uuid()"))
   storeId       String
   categoryId    String?
   name          String
@@ -152,7 +152,7 @@ model Product {
 }
 
 model ProductVariant {
-  id            String                 @id @default(uuid())
+  id            String                 @id @default(dbgenerated("gen_random_uuid()"))
   productId     String
   title         String
   isRequired    Boolean                @default(false)
@@ -168,7 +168,7 @@ model ProductVariant {
 }
 
 model ProductVariantOption {
-  id            String         @id @default(uuid())
+  id            String         @id @default(dbgenerated("gen_random_uuid()"))
   variantId     String
   name          String
   price         Decimal        @default(0.00) @db.Decimal(10, 2)
