@@ -352,3 +352,79 @@ export const availableBadges = [
   { id: 'edicion-limitada', label: 'Edición limitada', emoji: '⏳' },
   { id: 'congelado', label: 'Congelado', emoji: '❄️' },
 ];
+
+export interface StoreProfile {
+  slug: string;
+  businessName: string;
+  email: string;
+  category: string;
+  avatarChar: string;
+  primaryColor: string;
+  phone: string;
+  description: string;
+}
+
+export const availableStores: StoreProfile[] = [
+  {
+    slug: 'tiendapepe',
+    businessName: 'Tienda Pepe',
+    email: 'pepe@tiendapepe.com',
+    category: 'Calzado y Ropa Urbana',
+    avatarChar: 'P',
+    primaryColor: '#2f855a',
+    phone: '+51912345678',
+    description: 'Ropa urbana, calzado deportivo y accesorios de moda con entrega rápida.',
+  },
+  {
+    slug: 'belisario',
+    businessName: 'Belisario',
+    email: 'contacto@belisario.pe',
+    category: 'Gastronomía & Pollos a la Brasa',
+    avatarChar: 'B',
+    primaryColor: '#e76f24',
+    phone: '+51987654321',
+    description: 'El mejor sabor tradicional a la brasa, guarniciones y delivery directo.',
+  },
+  {
+    slug: 'demon1',
+    businessName: 'demon11',
+    email: 'asoranaperu@gmail.com',
+    category: 'Moda y accesorios',
+    avatarChar: 'D',
+    primaryColor: '#2a9d8f',
+    phone: '+51963793190',
+    description: 'Armá tu tienda y recibí los pedidos via WhatsApp.',
+  },
+];
+
+export const getStoreDataBySlug = (rawSlug: string): StoreSettings => {
+  const cleanSlug = rawSlug.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  const matched = availableStores.find((s) => s.slug === cleanSlug);
+
+  if (matched) {
+    return {
+      ...initialSettings,
+      username: matched.slug,
+      businessName: matched.businessName,
+      email: matched.email,
+      category: matched.category,
+      primaryColor: matched.primaryColor,
+      whatsappNumber: matched.phone,
+      personalPhone: matched.phone,
+      description: matched.description,
+    };
+  }
+
+  // Format dynamic slug for display
+  const formattedName = cleanSlug
+    ? cleanSlug.charAt(0).toUpperCase() + cleanSlug.slice(1)
+    : 'Mi Tienda';
+
+  return {
+    ...initialSettings,
+    username: cleanSlug || 'demon1',
+    businessName: formattedName,
+    email: `${cleanSlug || 'tienda'}@lidini.com`,
+  };
+};
+

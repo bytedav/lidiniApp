@@ -1,104 +1,165 @@
-import { useState, useEffect } from 'react';
-import { supabase } from './utils/supabase';
-import LidiniApp from './LidiniApp';
-
-interface Todo {
-  id: string | number;
-  name?: string;
-  [key: string]: any;
-}
+import React, { useState, useEffect } from 'react';
+import { 
+  AppScreen, 
+  MainTab, 
+  StoreSettings, 
+  Product,
+  BalanceTransaction
+} from './types';
+import { 
+  initialProducts,
+  initialTransactions,
+  getStoreDataBySlug
+} from './mockData';
+import { Header } from './components/Header';
+import { BalanceModal } from './components/BalanceModal';
+import { HomeView } from './views/HomeView';
+import { ProductsView } from './views/ProductsView';
+import { ReportsView } from './views/ReportsView';
+import { SettingsView } from './views/SettingsView';
+import { PromoteView } from './views/PromoteView';
+import { LoginView } from './views/LoginView';
 
 export default function App() {
-  const [todos, setTodos] = useState<Todo[]>([]);
-  const [view, setView] = useState<'supabase' | 'lidini'>('supabase');
-  const [status, setStatus] = useState<string>('Consultando tabla "todos" en Supabase...');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const getSlugFromPath = (): string | null => {
+    if (typeof window === 'undefined') return null;
+    const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '');
+    if (!cleanPath || cleanPath === 'login') return null;
+    return cleanPath.split('/')[0];
+  };
+
+  const initialSlug = getSlugFromPath();
+  const [screen, setScreen] = useState<AppScreen>(initialSlug ? 'dashboard' : 'login');
+  const [activeTab, setActiveTab] = useState<MainTab>('inicio');
+  const [settings, setSettings] = useState<StoreSettings>(() => getStoreDataBySlug(initialSlug || 'demon1'));
+  const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
+  const [balance, setBalance] = useState<number>(29.60);
+  const [transactions, setTransactions] = useState<BalanceTransaction[]>(initialTransactions);
+  const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
 
   useEffect(() => {
-    async function getTodos() {
-      try {
-        const { data: todosData, error } = await supabase.from('todos').select();
-
-        if (error) {
-          setErrorMsg(error.message);
-          setStatus('Respuesta de Supabase');
-          return;
-        }
-
-        if (todosData) {
-          setTodos(todosData);
-          setStatus(`Conectado exitosamente (${todosData.length} registros)`);
-        }
-      } catch (err: any) {
-        setErrorMsg(err?.message || 'Error al conectar');
-        setStatus('Error de conexión');
+    const handlePopState = () => {
+      const slug = getSlugFromPath();
+      if (slug) {
+        setSettings(getStoreDataBySlug(slug));
+        setScreen('dashboard');
+      } else {
+        setScreen('login');
       }
-    }
-
-    getTodos();
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  if (view === 'lidini') {
-    return (
-      <div className="relative">
-        <div className="bg-slate-900 text-white px-4 py-2 flex items-center justify-between text-sm">
-          <span>Vista activa: <strong>LIDINI Catalog Store (Admin)</strong></span>
-          <button
-            onClick={() => setView('supabase')}
-            className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 rounded text-xs font-semibold cursor-pointer"
-          >
-            ← Volver a prueba Supabase (Todos)
-          </button>
-        </div>
-        <LidiniApp />
-      </div>
-    );
-  }
+  const handleLoginSuccess = (slug: string) => {
+    const targetSlug = slug.toLowerCase().trim() || 'demon1';
+    setSettings(getStoreDataBySlug(targetSlug));
+    setScreen('dashboard');
+    window.history.pushState(null, '', `/${targetSlug}`);
+  };
+
+  const handleLogout = () => {
+    setScreen('login');
+    window.history.pushState(null, '', '/');
+  };
+
+  const handleAddTransaction = (tx: BalanceTransaction) => {
+    setTransactions((prev) => [tx, ...prev]);
+  };
+
+  const handleDeductBalance = (amount: number) => {
+    setBalance((prev) => Math.max(0, +(prev - amount).toFixed(2)));
+  };
+
+  const handleAddBalance = (amount: number) => {
+    setBalance((prev) => +(prev + amount).toFixed(2));
+  };
+
+  const pendingRechargesCount = transactions.filter((t) => t.status === 'pendiente_verificacion').length;
+
+  const handleUpdateSettings = (newSettings: Partial<StoreSettings>) => {
+    setSettings((prev) => ({ ...prev, ...newSettings }));
+  };
+
+  const handleAddProduct = (newProd: Product) => {
+    setProducts((prev) => [newProd, ...prev]);
+  };
+
+  const handleDeleteProduct = (id: string) => {
+    setProducts((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  const handleNavigateToTab = (tab: MainTab, subtab?: string) => {
+    setActiveTab(tab);
+    if (tab === 'configuracion' && subtab) {
+      setSettingsSubTab(subtab);
+    }
+    setScreen('dashboard');
+  };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 p-6 max-w-2xl mx-auto font-sans">
-      <div className="flex items-center justify-between border-b border-slate-200 pb-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Prueba de Conexión Supabase</h1>
-          <p className="text-sm text-slate-500">Consulta a: <code className="bg-slate-200 px-1 py-0.5 rounded text-xs">todos</code></p>
-        </div>
-        <button
-          onClick={() => setView('lidini')}
-          className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-md shadow-sm transition-colors cursor-pointer"
-        >
-          Ver Tienda LIDINI →
-        </button>
-      </div>
+    <div className="min-h-full flex flex-col bg-[#f8fafc] text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900">
+      {screen === 'dashboard' && (
+        <Header
+          activeTab={activeTab}
+          onTabChange={(tab) => setActiveTab(tab)}
+          storeSlug={settings.username}
+          balance={balance}
+          pendingCount={pendingRechargesCount}
+          onOpenBalance={() => setIsBalanceModalOpen(true)}
+          onLogout={handleLogout}
+          onOpenHelp={() => alert(`Centro de ayuda de LIDINI: contáctanos por WhatsApp al +51 963 793 190`)}
+        />
+      )}
 
-      <div className="mb-4 p-3 rounded-md bg-white border border-slate-200 shadow-2xs">
-        <div className="text-xs font-medium text-slate-500 mb-1">Estado:</div>
-        <div className={`text-sm font-semibold ${errorMsg ? 'text-amber-600' : 'text-emerald-700'}`}>
-          {status}
-        </div>
-        {errorMsg && (
-          <p className="mt-2 text-xs text-slate-600 bg-amber-50 p-2.5 rounded border border-amber-200">
-            <strong>Nota:</strong> {errorMsg}. Si aún no has creado la tabla en tu proyecto de Supabase, puedes crearla en el SQL Editor con las columnas <code>id</code> y <code>name</code>.
-          </p>
+      <main className="flex-1 pb-16">
+        {screen === 'dashboard' && (
+          <>
+            {activeTab === 'inicio' && (
+              <HomeView
+                settings={settings}
+                onNavigateToTab={handleNavigateToTab}
+                userBalance={balance}
+                pendingRechargesCount={pendingRechargesCount}
+                onAddTransaction={handleAddTransaction}
+                onDeductBalance={handleDeductBalance}
+                onOpenBalanceModal={() => setIsBalanceModalOpen(true)}
+              />
+            )}
+            {activeTab === 'productos' && (
+              <ProductsView
+                products={products}
+                onAddProduct={handleAddProduct}
+                onDeleteProduct={handleDeleteProduct}
+                onUpdateProducts={(updated) => setProducts(updated)}
+              />
+            )}
+            {activeTab === 'reportes' && <ReportsView />}
+            {activeTab === 'configuracion' && (
+              <SettingsView
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                defaultSubTab={settingsSubTab}
+              />
+            )}
+            {activeTab === 'promocionar' && <PromoteView settings={settings} />}
+          </>
         )}
-      </div>
 
-      <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-xs">
-        <h2 className="text-base font-semibold mb-3 text-slate-800">Registros obtenidos:</h2>
-        {todos.length === 0 ? (
-          <p className="text-sm text-slate-500 italic py-2">
-            No hay registros cargados aún en la tabla <code>todos</code>.
-          </p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {todos.map((todo) => (
-              <li key={todo.id} className="py-2.5 px-2 hover:bg-slate-50 flex items-center justify-between">
-                <span className="font-medium text-slate-700">{todo.name || todo.title || `Item #${todo.id}`}</span>
-                <span className="text-xs text-slate-400">ID: {todo.id}</span>
-              </li>
-            ))}
-          </ul>
+        {screen === 'login' && (
+          <LoginView onSuccess={handleLoginSuccess} />
         )}
-      </div>
+      </main>
+
+      <BalanceModal
+        isOpen={isBalanceModalOpen}
+        onClose={() => setIsBalanceModalOpen(false)}
+        balance={balance}
+        transactions={transactions}
+        onAddTransaction={handleAddTransaction}
+        onAddBalance={handleAddBalance}
+      />
     </div>
   );
 }

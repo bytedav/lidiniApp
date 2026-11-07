@@ -8,7 +8,7 @@ interface LoginViewProps {
 export const LoginView: React.FC<LoginViewProps> = ({
   onSuccess,
 }) => {
-  const [email, setEmail] = useState('asoranaperu@gmail.com');
+  const [emailOrStore, setEmailOrStore] = useState('tiendapepe');
   const [password, setPassword] = useState('password123');
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
@@ -16,8 +16,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSuccess('demon1');
+    const clean = emailOrStore.trim().toLowerCase();
+    const slug = clean.includes('@') ? clean.split('@')[0] : clean;
+    onSuccess(slug.replace(/[^a-z0-9_-]/g, '') || 'demon1');
   };
+
+  const initialChar = (emailOrStore.trim() || 'D').charAt(0).toUpperCase();
 
   return (
     <div className="min-h-screen bg-[#eff5f2] flex flex-col justify-center items-center px-4 relative">
@@ -32,11 +36,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
               Ingresa el correo electrónico asociado a tu cuenta para enviarte un enlace de recuperación.
             </p>
             <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              type="text"
+              value={emailOrStore}
+              onChange={(e) => setEmailOrStore(e.target.value)}
               className="w-full px-3.5 py-2.5 text-base bg-[#edf2fa] rounded-lg border border-slate-300 outline-none focus:border-[#1e5144]"
-              placeholder="tu@email.com"
+              placeholder="tu@email.com o tu tienda"
             />
             {forgotEmailSent && (
               <p className="text-sm sm:text-base text-emerald-700 font-semibold bg-emerald-50 p-2.5 rounded">
@@ -66,24 +70,25 @@ export const LoginView: React.FC<LoginViewProps> = ({
         </div>
       )}
 
-      {/* Main Login Card matching image_333453d7.png */}
+      {/* Main Login Card */}
       <div className="w-full max-w-[390px] bg-white rounded-2xl shadow-[0_4px_25px_rgba(0,0,0,0.06)] p-7 pt-16 relative">
-        {/* Top overlapping circular avatar with D */}
-        <div className="w-24 h-24 rounded-full bg-[#9c155f] text-white flex items-center justify-center text-3xl font-light absolute -top-12 left-1/2 -translate-x-1/2 shadow-sm">
-          D
+        {/* Top overlapping circular avatar */}
+        <div className="w-24 h-24 rounded-full bg-[#1e5144] text-white flex items-center justify-center text-3xl font-light absolute -top-12 left-1/2 -translate-x-1/2 shadow-sm">
+          {initialChar}
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
-          {/* E-mail field */}
+          {/* E-mail / Tienda field */}
           <div>
             <label className="block text-base font-semibold text-slate-800 mb-1.5">
-              E-mail
+              E-mail o Tienda
             </label>
             <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              type="text"
+              value={emailOrStore}
+              onChange={(e) => setEmailOrStore(e.target.value)}
               className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-[#3b5998]/40 focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none transition-all font-normal"
+              placeholder="ej: tiendapepe, belisario"
               required
             />
           </div>
@@ -137,4 +142,3 @@ export const LoginView: React.FC<LoginViewProps> = ({
     </div>
   );
 };
-
