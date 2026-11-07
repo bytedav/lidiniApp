@@ -14,7 +14,7 @@ import {
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { colorPalette, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialSchedule } from '../mockData';
-import { deleteCouponFromSupabase } from '../services/storeService';
+import { deleteCouponFromSupabase, deleteOrderFieldFromSupabase } from '../services/storeService';
 import { 
   IoCheckmarkOutline, 
   IoAddOutline, 
@@ -126,6 +126,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   });
 
   const handleSubTabChange = (tab: ConfiguracionSubTab) => {
+    if (hasUnsavedFieldChanges && tab !== activeSubTab) {
+      setPendingSubTabChange(tab);
+      setShowUnsavedModal(true);
+      return;
+    }
     setActiveSubTab(tab);
     if (typeof window !== 'undefined') {
       localStorage.setItem('lidini_settings_subtab', tab);
@@ -208,6 +213,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setTransferAccountHolder(settings.paymentMethods.transfer?.accountHolder || '');
       setTransferAccountNumber(settings.paymentMethods.transfer?.accountNumber || '');
       setTransferCciOrAlias(settings.paymentMethods.transfer?.cciOrAlias || '');
+
+      setCashOption(settings.paymentMethods.cash?.fieldConfig?.option || 'Descuento');
+      setCashUnit(settings.paymentMethods.cash?.fieldConfig?.unit || '$');
+      setCashAmount(settings.paymentMethods.cash?.fieldConfig?.amount || '');
+      setCashNote(settings.paymentMethods.cash?.fieldConfig?.clientNote || '');
+
+      setTransferOption(settings.paymentMethods.transfer?.fieldConfig?.option || 'Ninguna opción');
+      setTransferUnit(settings.paymentMethods.transfer?.fieldConfig?.unit || '$');
+      setTransferAmount(settings.paymentMethods.transfer?.fieldConfig?.amount || '');
+      setTransferNote(settings.paymentMethods.transfer?.fieldConfig?.clientNote || '');
+
+      setCoordinateOption(settings.paymentMethods.coordinate?.fieldConfig?.option || 'Ninguna opción');
+      setCoordinateUnit(settings.paymentMethods.coordinate?.fieldConfig?.unit || '$');
+      setCoordinateAmount(settings.paymentMethods.coordinate?.fieldConfig?.amount || '');
+      setCoordinateNote(settings.paymentMethods.coordinate?.fieldConfig?.clientNote || '');
     }
     if (settings.minOrder) {
       setMinOrder(settings.minOrder);
@@ -1714,9 +1734,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    const fieldToDelete = orderFields[idx];
                                     const updated = orderFields.filter((_, i) => i !== idx);
                                     setOrderFields(updated);
                                     setHasUnsavedFieldChanges(true);
+                                    if (fieldToDelete?.name) {
+                                      deleteOrderFieldFromSupabase(fieldToDelete.name, username);
+                                    }
                                   }}
                                   className="text-rose-600 hover:text-rose-800 text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors"
                                 >
@@ -1937,16 +1961,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         /* Short/Long text matching image_dbdd1415.png */
                         <div className="space-y-3">
                           <div className="border-t border-slate-200" />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              alert('Se ha habilitado una nota explicativa para este campo.');
-                            }}
-                            className="text-xs font-semibold text-[#1b4d3e] hover:underline flex items-center gap-1 cursor-pointer"
-                          >
-                            <span>+</span>
-                            <span>Agregar nota al cliente</span>
-                          </button>
+                          <div className="space-y-1.5">
+                            <label className="text-[11px] text-slate-600 font-medium block">
+                              Nota o instrucción para tus clientes (opcional)
+                            </label>
+                            <input
+                              type="text"
+                              maxLength={70}
+                              value={newFieldNoteText}
+                              onChange={(e) => setNewFieldNoteText(e.target.value)}
+                              placeholder="Ej: Solo disponible para entregas en horario comercial..."
+                              className="w-full px-2.5 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
+                            />
+                            <div className="text-right text-[10px] text-slate-400 font-mono">
+                              {newFieldNoteText.length}/70
+                            </div>
+                          </div>
                           <div className="border-t border-slate-200" />
 
                           <div className="flex items-center justify-between pt-1">
@@ -2000,7 +2030,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               name: newFieldCustomName || 'Nuevo Campo',
                               isActive: newFieldIsActive,
                               isRequired: newFieldIsRequired,
-                              type: newFieldFormatChoice === 'Respuesta larga' ? 'textarea' : 'text',
+                              type: newFieldFormatChoice === 'Respuesta larga' 
+                                ? 'textarea' 
+                                : newFieldFormatChoice === 'Selección única' 
+                                ? 'radio' 
+                                : newFieldFormatChoice === 'Nota al cliente' 
+                                ? 'note' 
+                                : 'text',
                               clientNote: newFieldNoteText || undefined,
                             };
                             setOrderFields([...orderFields, newObj]);

@@ -66,6 +66,7 @@ export default function App() {
   const [orders, setOrders] = useState<any[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
+  const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
 
   // Carga reactiva y verificación estricta de existencia en base de datos
   const loadDataForSlug = async (slug: string) => {
@@ -207,7 +208,7 @@ export default function App() {
 
   const handleDeleteProduct = (id: string) => {
     setProducts((prev) => prev.filter((p) => p.id !== id));
-    deleteProductFromSupabase(id);
+    deleteProductFromSupabase(id, settings.username);
   };
 
   const handleTabChange = (tab: MainTab) => {
@@ -239,7 +240,7 @@ export default function App() {
           pendingCount={pendingRechargesCount}
           onOpenBalance={() => setIsBalanceModalOpen(true)}
           onLogout={handleLogout}
-          onOpenHelp={() => alert(`Centro de ayuda de LIDINI: contáctanos por WhatsApp al +51 963 793 190`)}
+          onOpenHelp={() => setIsHelpModalOpen(true)}
         />
       )}
 
@@ -258,11 +259,11 @@ export default function App() {
                 orders={orders}
                 onUpdateOrderStatus={(orderId, newStatus) => {
                   setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o)));
-                  updateOrderStatusInSupabase(orderId, newStatus);
+                  updateOrderStatusInSupabase(orderId, newStatus, settings.username);
                 }}
                 onDeleteOrder={(orderId) => {
                   setOrders((prev) => prev.filter((o) => o.id !== orderId));
-                  deleteOrderFromSupabase(orderId);
+                  deleteOrderFromSupabase(orderId, settings.username);
                 }}
               />
             )}
@@ -303,6 +304,42 @@ export default function App() {
         onAddTransaction={handleAddTransaction}
         onAddBalance={handleAddBalance}
       />
+
+      {/* Help Modal */}
+      {isHelpModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
+            <button
+              onClick={() => setIsHelpModalOpen(false)}
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-full hover:bg-slate-100"
+            >
+              ✕
+            </button>
+            <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-2xl font-bold">
+              💬
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Centro de Ayuda LIDINI</h3>
+              <p className="text-xs text-slate-600 mt-1">
+                ¿Necesitas soporte técnico o tienes dudas con tu tienda? Estamos listos para ayudarte vía WhatsApp oficial.
+              </p>
+            </div>
+            <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-lg text-emerald-900 font-medium flex items-center justify-between">
+              <span>WhatsApp de Soporte</span>
+              <span className="font-bold">+51 963 793 190</span>
+            </div>
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setIsHelpModalOpen(false)}
+                className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg cursor-pointer text-xs transition-colors"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

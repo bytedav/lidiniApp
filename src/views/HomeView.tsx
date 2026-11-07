@@ -178,6 +178,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
   const [paymentTxnId, setPaymentTxnId] = useState('');
+  const [actionToast, setActionToast] = useState<string | null>(null);
 
   const handleStartCheckout = (planId: 'inicial' | 'comercial' | 'premium') => {
     let monthlyRate = 5.00;
@@ -1585,7 +1586,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  alert(`Descargando comprobante PDF para el pedido ${selectedOrder.id}...`);
+                  setActionToast(`Descargando comprobante PDF para el pedido ${selectedOrder.id}...`);
+                  setTimeout(() => setActionToast(null), 3500);
                 }}
                 className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-md text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
               >
@@ -1611,7 +1613,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       type="button"
                       onClick={() => {
                         setShowComandaDropdown(false);
-                        alert(`Imprimiendo Comanda formato 80mm (ticket) para pedido ${selectedOrder.id}...`);
+                        setActionToast(`Imprimiendo Comanda formato 80mm (ticket) para pedido ${selectedOrder.id}...`);
+                        setTimeout(() => setActionToast(null), 3500);
                       }}
                       className="w-full px-3 py-2 text-left hover:bg-slate-100 text-slate-800 flex items-center gap-2 cursor-pointer"
                     >
@@ -1622,7 +1625,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       type="button"
                       onClick={() => {
                         setShowComandaDropdown(false);
-                        alert(`Imprimiendo Comanda formato A4 para pedido ${selectedOrder.id}...`);
+                        setActionToast(`Imprimiendo Comanda formato A4 para pedido ${selectedOrder.id}...`);
+                        setTimeout(() => setActionToast(null), 3500);
                       }}
                       className="w-full px-3 py-2 text-left hover:bg-slate-100 text-slate-800 flex items-center gap-2 cursor-pointer"
                     >
@@ -2290,6 +2294,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Action Toast notification */}
+      {actionToast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-5 py-2.5 rounded-full shadow-2xl text-xs font-medium flex items-center gap-2 animate-fade-in border border-slate-700">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span>{actionToast}</span>
         </div>
       )}
 

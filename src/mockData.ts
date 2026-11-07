@@ -1,4 +1,14 @@
-import { Product, StoreSettings, OrderField, Coupon, PaymentMethodsConfig, MinimumOrderConfig, DaySchedule, BalanceTransaction } from './types';
+import { 
+  Product, 
+  StoreSettings, 
+  OrderField, 
+  Coupon, 
+  PaymentMethodsConfig, 
+  MinimumOrderConfig, 
+  DaySchedule, 
+  BalanceTransaction,
+  Order
+} from './types';
 
 export const initialSchedule: DaySchedule[] = [
   {
@@ -52,6 +62,7 @@ export const initialOrderFields: OrderField[] = [
     name: 'Forma de pago', 
     isActive: true, 
     isRequired: true, 
+    type: 'radio',
     description: 'Esta opción podrás modificarla desde - métodos de pago -.',
   },
   { 
@@ -59,6 +70,8 @@ export const initialOrderFields: OrderField[] = [
     name: 'Método de entrega', 
     isActive: true, 
     isRequired: false, 
+    type: 'radio',
+    options: ['Retiro en el comercio', 'Envío a domicilio'],
     description: '',
   },
   { 
@@ -98,21 +111,21 @@ export const initialPaymentMethods: PaymentMethodsConfig = {
     isActive: true,
     instructions: 'Pago en efectivo al recibir el pedido.',
     adjustment: {
-      type: 'none',
+      type: 'discount_pct',
       value: 0,
-      clientNote: '',
+      clientNote: 'Abonar exacto si es posible',
     },
     fieldConfig: {
       option: 'Descuento',
       unit: '$',
       amount: '',
-      clientNote: '',
+      clientNote: 'Abonar exacto si es posible',
     },
   },
   transfer: {
     isActive: true,
-    bankName: 'BCP / Interbank',
-    accountHolder: 'DEMON1 TIENDA S.A.C.',
+    bankName: 'BCP',
+    accountHolder: 'jhon Doen james (BCP)',
     accountNumber: '193-94827102-0-44',
     cciOrAlias: '0021930094827102044',
     adjustment: {
@@ -144,8 +157,8 @@ export const initialPaymentMethods: PaymentMethodsConfig = {
   },
   yapePlin: {
     isActive: true,
-    phone: '+51 963 793 190',
-    holderName: 'DEMON1 STORE',
+    phone: '+51 987 654 321',
+    holderName: 'Lidini Pagos S.A.C.',
     adjustment: {
       type: 'none',
       value: 0,
@@ -155,14 +168,25 @@ export const initialPaymentMethods: PaymentMethodsConfig = {
 };
 
 export const initialMinOrder: MinimumOrderConfig = {
-  general: 0,
-  pickup: undefined,
-  delivery: undefined,
+  general: 20,
+  pickup: 10,
+  delivery: 25,
 };
 
 export const initialTransactions: BalanceTransaction[] = [
   {
-    id: 'tx-101',
+    id: 'tx_recarga_1',
+    type: 'recarga_transferencia',
+    title: 'Recarga por Transferencia Bancaria',
+    amount: 50.00,
+    bonusAmount: 3.00,
+    totalCredit: 53.00,
+    date: '07 nov. 2026, 03:36 a. m.',
+    status: 'pendiente_verificacion',
+    operationCode: 'o',
+  },
+  {
+    id: 'tx_recarga_2',
     type: 'recarga_yape',
     title: 'Recarga por Yape / Plin',
     amount: 50.00,
@@ -171,40 +195,80 @@ export const initialTransactions: BalanceTransaction[] = [
     date: '04 Nov 2026, 14:32',
     status: 'completado',
     operationCode: '849201',
-    receiptName: 'voucher_yape_50.png',
     approvedAt: '04 Nov 2026, 14:35',
   },
   {
-    id: 'tx-102',
+    id: 'tx_plan_3',
     type: 'pago_plan',
     title: 'Pago Plan Comercial (Trimestral)',
     amount: -20.40,
+    totalCredit: 20.40,
     date: '04 Nov 2026, 14:40',
     status: 'completado',
-    planName: 'PLAN COMERCIAL',
+    planName: 'PLAN_COMERCIAL',
   },
 ];
 
+export const initialOrders: Order[] = [
+  {
+    id: 'DEM-3Z8ZF',
+    dateStr: '06 Nov - 08:23hs',
+    amount: 444.00,
+    currency: 'PEN',
+    status: 'Confirmado',
+    customerName: 'hols',
+    customerPhone: '+51 987 654 321',
+    paymentMethod: 'Efectivo',
+    deliveryMethod: 'Retiro en el comercio',
+    shippingAddress: 'Av. Larco 456, Miraflores',
+    notes: 'Entregar en portería',
+    additionalFieldValues: {
+      'Nombre completo': 'hols',
+      'Forma de pago': 'Efectivo',
+      'Método de entrega': 'Retiro en el comercio',
+    },
+    items: [
+      {
+        id: 'it-1',
+        name: 'demon dsjasjjdj djajdjdjjajjd kdak',
+        price: 444.00,
+        quantity: 1,
+      },
+    ],
+  },
+];
+
+export const initialSubscriptionData = {
+  planName: 'PRUEBA_GRATUITA',
+  billingCycle: 'trimestral',
+  planExpiryDate: '12/11/2026',
+  planIsActive: true,
+  isCancelled: true,
+  productLimit: null,
+};
+
 export const initialSettings: StoreSettings = {
-  businessName: 'demon11',
+  businessName: 'DEMON1 STORE',
   username: 'demon1',
-  description: 'Armá tu tienda y recibí los pedidos via WhatsApp',
+  description: 'Tu tienda en línea favorita con los mejores productos de moda y calzado.',
   category: 'Moda y accesorios',
-  whatsappNumber: '+51963793190',
-  personalPhone: '+51963793190',
+  whatsappNumber: '+51 987 654 321',
+  isWhatsappVerified: true,
+  personalPhone: '+51 987 654 321',
+  isPersonalPhoneVerified: true,
   country: 'Perú',
-  email: 'asoranaperu@gmail.com',
-  address: 'Av. Eduardo Madero 470',
-  highlightMessage: 'Despachamos pedidos de lunes a viernes entre las 9 y las 18hs',
-  keywords: 'lidini, tienda, online, whatsapp, pedidos',
-  hasBusinessHours: false,
+  email: 'demon1@lidini.com',
+  address: 'Av. Larco 456, Miraflores, Lima',
+  highlightMessage: '¡Envíos gratis por compras mayores a S/ 150!',
+  keywords: 'ropa, zapatillas, moda, ofertas, calzado',
+  hasBusinessHours: true,
   businessHoursTimezone: 'America/Lima',
   businessHoursSchedule: initialSchedule,
-  facebookPage: 'lidini',
-  instagramUser: 'lidini',
-  twitterUser: 'lidini',
-  tiktokUser: 'lidini',
-  primaryColor: '#2a9d8f',
+  facebookPage: 'demon1store',
+  instagramUser: 'demon1store',
+  twitterUser: 'demon1store',
+  tiktokUser: 'demon1store',
+  primaryColor: '#1e5144',
   isDarkMode: false,
   hideDecimals: false,
   groupingMode: 'colapsada',
@@ -216,16 +280,17 @@ export const initialSettings: StoreSettings = {
   paymentMethods: initialPaymentMethods,
   coupons: initialCoupons,
   minOrder: initialMinOrder,
-  deliveryCost: 10,
+  deliveryCost: 15,
   balance: 29.60,
   transactions: initialTransactions,
   links: [
     { id: 'l1', title: 'Mi sitio web', url: 'https://lidini.com/demon1' },
-    { id: 'l2', title: 'Instagram Oficial', url: 'https://instagram.com/lidini' }
+    { id: 'l2', title: 'Instagram Oficial', url: 'https://instagram.com/demon1store' }
   ],
 };
 
 export const colorPalette = [
+  { name: 'Verde Pino Institucional', hex: '#1e5144' },
   { name: 'Ocre / Mostaza', hex: '#d99b26' },
   { name: 'Azul', hex: '#3182ce' },
   { name: 'Celeste / Cyan', hex: '#00b4d8' },
@@ -240,101 +305,97 @@ export const colorPalette = [
 
 export const initialProducts: Product[] = [
   {
-    id: 'prod-1',
-    name: 'Chaqueta de Cuero Vegetal demon',
-    price: 444.0,
-    category: 'Chaquetas',
-    description: 'Chaqueta de cuero vegetal premium con apliques metálicos y forro térmico suave.',
+    id: 'prod_demon_1',
+    name: 'demon dsjasjjdj djajdjdjjajjd kdak',
+    price: 444.00,
+    previousPrice: 500.00,
+    category: 'Calzado',
+    description: 'Zapatilla urbana exclusiva modelo Demon 2026 con suela de alto impacto y acabados reforzados.',
+    imageUrl: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop&q=80',
+    images: ['https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop&q=80'],
+    productType: 'Disponible:',
     isAvailable: true,
     hasStock: true,
+    stockQuantity: 10,
+    manageStock: true,
     isFeatured: true,
     badges: ['Nuevo', 'Más vendido'],
+    weight: '0.8',
+    depth: '30',
+    height: '12',
+    width: '20',
     variants: [
       {
-        id: 'var-1',
-        title: 'Talla',
+        id: 'var-talle',
+        title: 'Talle',
         isRequired: true,
         selectionType: 'una',
         options: [
-          { id: 'opt-t1', name: 'Talla S', price: 0, hasStock: true, visible: true },
-          { id: 'opt-t2', name: 'Talla M', price: 0, hasStock: true, visible: true },
-          { id: 'opt-t3', name: 'Talla L', price: 0, hasStock: true, visible: true },
-          { id: 'opt-t4', name: 'Talla XL (+S/ 15)', price: 15, hasStock: true, visible: true },
+          { id: 'opt-m', name: 'M', price: 0, hasStock: true, stockQuantity: 5, visible: true },
+          { id: 'opt-l', name: 'L', price: 10, hasStock: true, stockQuantity: 3, visible: true },
+          { id: 'opt-xl', name: 'XL', price: 20, hasStock: true, stockQuantity: 2, visible: true },
         ],
       },
     ],
   },
   {
-    id: 'prod-2',
-    name: 'Campera Oversize Denim Vintage',
-    price: 189.0,
-    category: 'Chaquetas',
-    description: 'Denim rígido 100% algodón lavado a la piedra con botones de metal reforzados.',
+    id: 'prod_demon_2',
+    name: 'demon',
+    price: 444.00,
+    category: 'Ropa',
+    description: 'Camiseta deportiva corte premium confeccionada en algodón pima peruano.',
+    imageUrl: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=600&auto=format&fit=crop&q=80',
+    images: ['https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=600&auto=format&fit=crop&q=80'],
+    productType: 'Disponible:',
     isAvailable: true,
     hasStock: true,
+    stockQuantity: 25,
+    manageStock: false,
     isFeatured: false,
-    badges: ['Edición limitada'],
-    variants: [
-      {
-        id: 'var-2',
-        title: 'Color',
-        isRequired: false,
-        selectionType: 'una',
-        options: [
-          { id: 'opt-c1', name: 'Azul Clásico', price: 0, hasStock: true, visible: true },
-          { id: 'opt-c2', name: 'Negro Desgastado', price: 10, hasStock: true, visible: true },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'prod-3',
-    name: 'Polo Heavy Cotton Boxy Fit',
-    price: 79.0,
-    category: 'Polos y Remeras',
-    description: 'Algodón peinado 240g con cuello redondo acanalado y corte boxy moderno.',
-    isAvailable: true,
-    hasStock: true,
-    isFeatured: true,
-    badges: ['Recomendado'],
-    variants: [
-      {
-        id: 'var-3',
-        title: 'Talla',
-        isRequired: true,
-        selectionType: 'una',
-        options: [
-          { id: 'opt-p1', name: 'M', price: 0, hasStock: true, visible: true },
-          { id: 'opt-p2', name: 'L', price: 0, hasStock: true, visible: true },
-          { id: 'opt-p3', name: 'XL', price: 0, hasStock: true, visible: true },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'prod-4',
-    name: 'Gorra Trucker Bordada Edición demon',
-    price: 55.0,
-    category: 'Accesorios',
-    description: 'Malla respirable trasera, visera curva y parche bordado en relieve frontal.',
-    isAvailable: true,
-    hasStock: true,
-    isFeatured: false,
-    badges: ['Artesanal'],
+    badges: [],
+    weight: '0.2',
+    depth: '25',
+    height: '2',
+    width: '20',
     variants: [],
   },
   {
-    id: 'prod-5',
-    name: 'Billetera Minimalista Cuero Vegano',
-    price: 49.0,
-    category: 'Accesorios',
-    description: 'Protección RFID, capacidad para 8 tarjetas y compartimento para billetes.',
+    id: 'prod_demo_3',
+    name: 'demo',
+    price: 55.00,
+    category: 'Polos',
+    description: 'Polo urbano clásico 100% algodón.',
+    productType: 'Disponible:',
     isAvailable: true,
     hasStock: true,
+    stockQuantity: 15,
+    manageStock: false,
     isFeatured: false,
-    badges: ['Vegano'],
+    badges: ['Nuevo'],
     variants: [],
   },
+  {
+    id: 'prod_test_4',
+    name: 'Producto Test Categoria Nueva',
+    price: 99.00,
+    category: 'Zapatillas Urbanas',
+    description: 'Zapatillas casuales de edición especial con tecnología de amortiguación.',
+    productType: 'Disponible:',
+    isAvailable: true,
+    hasStock: true,
+    stockQuantity: 8,
+    manageStock: false,
+    isFeatured: false,
+    badges: [],
+    variants: [],
+  },
+];
+
+export const initialCategories: string[] = [
+  'Calzado',
+  'Ropa',
+  'Polos',
+  'Zapatillas Urbanas',
 ];
 
 export const availableBadges = [
@@ -367,33 +428,33 @@ export interface StoreProfile {
 export const availableStores: StoreProfile[] = [
   {
     slug: 'tiendapepe',
-    businessName: 'Tienda Pepe',
+    businessName: 'Pepe Store',
     email: 'pepe@tiendapepe.com',
-    category: 'Calzado y Ropa Urbana',
+    category: 'Moda y accesorios',
     avatarChar: 'P',
-    primaryColor: '#2f855a',
-    phone: '+51912345678',
-    description: 'Ropa urbana, calzado deportivo y accesorios de moda con entrega rápida.',
+    primaryColor: '#2a9d8f',
+    phone: '+51 912 345 678',
+    description: 'Calidad y buenos precios en ropa y accesorios.',
   },
   {
     slug: 'belisario',
-    businessName: 'Belisario',
-    email: 'contacto@belisario.pe',
-    category: 'Gastronomía & Pollos a la Brasa',
+    businessName: 'Bodega Belisario',
+    email: 'belisario@tienda.com',
+    category: 'Gastronomía y Bebidas',
     avatarChar: 'B',
-    primaryColor: '#e76f24',
-    phone: '+51987654321',
-    description: 'El mejor sabor tradicional a la brasa, guarniciones y delivery directo.',
+    primaryColor: '#e76f51',
+    phone: '+51 998 877 665',
+    description: 'Abarrotes y víveres frescos todos los días.',
   },
   {
     slug: 'demon1',
-    businessName: 'demon11',
-    email: 'asoranaperu@gmail.com',
+    businessName: 'DEMON1 STORE',
+    email: 'demon1@lidini.com',
     category: 'Moda y accesorios',
     avatarChar: 'D',
-    primaryColor: '#2a9d8f',
-    phone: '+51963793190',
-    description: 'Armá tu tienda y recibí los pedidos via WhatsApp.',
+    primaryColor: '#1e5144',
+    phone: '+51 987 654 321',
+    description: 'Tu tienda en línea favorita con los mejores productos de moda y calzado.',
   },
 ];
 
@@ -420,17 +481,26 @@ export const getStoreDataBySlug = (rawSlug: string): StoreSettings | null => {
       const localStoreStr = localStorage.getItem('lidini_store_' + effectiveSlug) || localStorage.getItem('lidini_store_' + cleanSlug);
       if (localStoreStr) {
         const localData = JSON.parse(localStoreStr);
-        // Construir StoreSettings completo fusionando base limpia con localData
         const baseClone: StoreSettings = JSON.parse(JSON.stringify(initialSettings));
         return {
           ...baseClone,
           ...localData,
           username: localData.username || effectiveSlug,
-          orderFields: localData.orderFields ? JSON.parse(JSON.stringify(localData.orderFields)) : baseClone.orderFields,
-          paymentMethods: localData.paymentMethods ? JSON.parse(JSON.stringify(localData.paymentMethods)) : baseClone.paymentMethods,
-          coupons: localData.coupons ? JSON.parse(JSON.stringify(localData.coupons)) : baseClone.coupons,
-          minOrder: localData.minOrder ? { ...baseClone.minOrder, ...localData.minOrder } : baseClone.minOrder,
-          businessHoursSchedule: localData.businessHoursSchedule ? JSON.parse(JSON.stringify(localData.businessHoursSchedule)) : baseClone.businessHoursSchedule,
+          orderFields: (localData.orderFields && Array.isArray(localData.orderFields) && localData.orderFields.length > 0) 
+            ? JSON.parse(JSON.stringify(localData.orderFields)) 
+            : baseClone.orderFields,
+          paymentMethods: localData.paymentMethods 
+            ? JSON.parse(JSON.stringify(localData.paymentMethods)) 
+            : baseClone.paymentMethods,
+          coupons: (localData.coupons && Array.isArray(localData.coupons)) 
+            ? JSON.parse(JSON.stringify(localData.coupons)) 
+            : baseClone.coupons,
+          minOrder: localData.minOrder 
+            ? { ...baseClone.minOrder, ...localData.minOrder } 
+            : baseClone.minOrder,
+          businessHoursSchedule: (localData.businessHoursSchedule && Array.isArray(localData.businessHoursSchedule) && localData.businessHoursSchedule.length > 0) 
+            ? JSON.parse(JSON.stringify(localData.businessHoursSchedule)) 
+            : baseClone.businessHoursSchedule,
         };
       }
     } catch (e) {
@@ -467,7 +537,7 @@ export const getStoreDataBySlug = (rawSlug: string): StoreSettings | null => {
       whatsappNumber: matched.phone,
       personalPhone: matched.phone,
       description: matched.description,
-      balance: 0,
+      balance: matched.slug === 'tiendapepe' ? 50 : 15,
       transactions: [],
       coupons: [],
       links: [],
@@ -499,7 +569,7 @@ export const getStoreDataBySlug = (rawSlug: string): StoreSettings | null => {
     };
   }
 
-  // 4. Si es un slug dinámico pero existe en lista de tiendas registradas
+  // 4. Si es un slug dinámico registrado
   if (typeof window !== 'undefined') {
     try {
       const allStoresStr = localStorage.getItem('lidini_all_stores');
@@ -521,4 +591,3 @@ export const getStoreDataBySlug = (rawSlug: string): StoreSettings | null => {
 
   return null;
 };
-
