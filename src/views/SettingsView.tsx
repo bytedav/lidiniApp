@@ -202,7 +202,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [tiktokUser, setTiktokUser] = useState(settings.tiktokUser);
 
   // Customization
-  const [customizationTab, setCustomizationTab] = useState<'escritorio' | 'movil'>('escritorio');
   const [selectedColor, setSelectedColor] = useState(settings.primaryColor);
   const [isDarkMode, setIsDarkMode] = useState(settings.isDarkMode);
   const [hideDecimals, setHideDecimals] = useState(settings.hideDecimals);
@@ -1172,74 +1171,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* Logo e imagen de cabecera */}
           <div>
-            <div className="flex items-center justify-between mb-3">
+            <div className="mb-3">
               <span className="font-bold text-xs text-slate-900">Logo e imagen de cabecera</span>
-              <div className="flex rounded-md overflow-hidden bg-slate-100 p-0.5 border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setCustomizationTab('escritorio')}
-                  className={`px-3 py-1 rounded text-xs font-semibold cursor-pointer transition-colors ${
-                    customizationTab === 'escritorio' ? 'bg-[#1b4d3e] text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'
-                  }`}
-                >
-                  Escritorio
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCustomizationTab('movil')}
-                  className={`px-3 py-1 rounded text-xs font-semibold cursor-pointer transition-colors ${
-                    customizationTab === 'movil' ? 'bg-[#1b4d3e] text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'
-                  }`}
-                >
-                  Movil
-                </button>
-              </div>
             </div>
 
             <div className="space-y-4 mb-6">
               <div className="relative">
-                {customizationTab === 'escritorio' ? (
-                  bannerUrl ? (
-                    <div className="w-full h-36 rounded-xl overflow-hidden relative border border-slate-200">
-                      <img src={bannerUrl} alt="Portada Escritorio" className="w-full h-full object-cover" />
-                      <button
-                        onClick={() => setBannerUrl('')}
-                        className="absolute top-2 right-2 px-2 py-1 bg-black/60 text-white rounded text-[10px] hover:bg-black cursor-pointer"
-                      >
-                        Quitar portada
-                      </button>
-                    </div>
-                  ) : (
-                    <div 
-                      onClick={() => setBannerUrl('https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1200&q=80')}
-                      className="w-full h-44 bg-[#edf2f7] border border-dashed border-slate-400 rounded-lg flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200/80 transition-colors"
+                {bannerUrl ? (
+                  <div className="w-full h-36 rounded-xl overflow-hidden relative border border-slate-200">
+                    <img src={bannerUrl} alt="Portada" className="w-full h-full object-cover" />
+                    <button
+                      onClick={() => setBannerUrl('')}
+                      className="absolute top-2 right-2 px-2 py-1 bg-black/60 text-white rounded text-[10px] hover:bg-black cursor-pointer"
                     >
-                      <span className="text-xl font-light mb-0.5 text-slate-800">+</span>
-                      <span className="text-xs font-normal text-slate-800">Subir imagen</span>
-                      <span className="text-[11px] text-slate-600 mt-0.5 font-normal">1120 x 224</span>
-                    </div>
-                  )
+                      Quitar portada
+                    </button>
+                  </div>
                 ) : (
-                  mobileBannerUrl ? (
-                    <div className="w-full h-44 rounded-xl overflow-hidden relative border border-slate-200">
-                      <img src={mobileBannerUrl} alt="Portada Móvil" className="w-full h-full object-cover" />
-                      <button
-                        onClick={() => setMobileBannerUrl('')}
-                        className="absolute top-2 right-2 px-2 py-1 bg-black/60 text-white rounded text-[10px] hover:bg-black cursor-pointer"
-                      >
-                        Quitar portada móvil
-                      </button>
-                    </div>
-                  ) : (
-                    <div 
-                      onClick={() => setMobileBannerUrl('https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=800&q=80')}
-                      className="w-full h-44 bg-[#edf2f7] border border-dashed border-slate-400 rounded-lg flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200/80 transition-colors"
-                    >
-                      <span className="text-xl font-light mb-0.5 text-slate-800">+</span>
-                      <span className="text-xs font-normal text-slate-800">Subir imagen</span>
-                      <span className="text-[11px] text-slate-600 mt-0.5 font-normal">1120 x 224</span>
-                    </div>
-                  )
+                  <div 
+                    onClick={() => setBannerUrl('https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1200&q=80')}
+                    className="w-full h-44 bg-[#edf2f7] border border-dashed border-slate-400 rounded-lg flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200/80 transition-colors"
+                  >
+                    <span className="text-xl font-light mb-0.5 text-slate-800">+</span>
+                    <span className="text-xs font-normal text-slate-800">Subir imagen</span>
+                    <span className="text-[11px] text-slate-600 mt-0.5 font-normal">1120 x 224</span>
+                  </div>
                 )}
 
                 {/* Overlapping circular logo uploader matching image_366093a3.png */}
