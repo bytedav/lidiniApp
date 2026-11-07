@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   ConfiguracionSubTab, 
   StoreSettings, 
@@ -14,6 +14,7 @@ import {
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { colorPalette, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialSchedule } from '../mockData';
+import { deleteCouponFromSupabase } from '../services/storeService';
 import { 
   IoCheckmarkOutline, 
   IoAddOutline, 
@@ -105,7 +106,7 @@ const PaymentOptionDropdown: React.FC<PaymentOptionDropdownProps> = ({ value, on
 
 interface SettingsViewProps {
   settings: StoreSettings;
-  onUpdateSettings: (newSettings: Partial<StoreSettings>) => void;
+  onUpdateSettings: (newSettings: Partial<StoreSettings>) => Promise<{ success: boolean; error?: string; newUsername?: string }> | void;
   defaultSubTab?: ConfiguracionSubTab;
 }
 
@@ -116,13 +117,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(defaultSubTab);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
   // Form states
   const [businessName, setBusinessName] = useState(settings.businessName);
   const [username, setUsername] = useState(settings.username);
   const [description, setDescription] = useState(settings.description);
   const [whatsappNumber, setWhatsappNumber] = useState(settings.whatsappNumber);
+  const [isWhatsappVerified, setIsWhatsappVerified] = useState(settings.isWhatsappVerified ?? false);
   const [personalPhone, setPersonalPhone] = useState(settings.personalPhone);
+  const [isPersonalPhoneVerified, setIsPersonalPhoneVerified] = useState(settings.isPersonalPhoneVerified ?? false);
   const [address, setAddress] = useState(settings.address);
   const [highlightMessage, setHighlightMessage] = useState(settings.highlightMessage);
   const [category, setCategory] = useState(settings.category);
@@ -135,6 +139,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [businessHoursSchedule, setBusinessHoursSchedule] = useState<DaySchedule[]>(
     settings.businessHoursSchedule || initialSchedule
   );
+
+  // Sincronizar estados locales cuando settings se cargan desde Supabase/BD
+  useEffect(() => {
+    setBusinessName(settings.businessName || '');
+    setUsername(settings.username || '');
+    setDescription(settings.description || '');
+    setWhatsappNumber(settings.whatsappNumber || '');
+    setIsWhatsappVerified(settings.isWhatsappVerified ?? false);
+    setPersonalPhone(settings.personalPhone || '');
+    setIsPersonalPhoneVerified(settings.isPersonalPhoneVerified ?? false);
+    setAddress(settings.address || '');
+    setHighlightMessage(settings.highlightMessage || '');
+    setCategory(settings.category || 'Moda y accesorios');
+    setKeywords(settings.keywords || '');
+    setCountry(settings.country || 'Perú');
+    setHasBusinessHours(settings.hasBusinessHours ?? false);
+    setBusinessHoursTimezone(settings.businessHoursTimezone || 'America/Lima');
+    if (settings.businessHoursSchedule && settings.businessHoursSchedule.length > 0) {
+      setBusinessHoursSchedule(settings.businessHoursSchedule);
+    }
+    setFacebookPage(settings.facebookPage || '');
+    setInstagramUser(settings.instagramUser || '');
+    setTwitterUser(settings.twitterUser || '');
+    setTiktokUser(settings.tiktokUser || '');
+    setSelectedColor(settings.primaryColor || '#1e5144');
+    setIsDarkMode(settings.isDarkMode ?? false);
+    setHideDecimals(settings.hideDecimals ?? false);
+    setGroupingMode(settings.groupingMode || 'colapsada');
+    setLayoutBlock(settings.layoutBlock || 'horizontal');
+    setBannerUrl(settings.bannerUrl || '');
+    setMobileBannerUrl(settings.mobileBannerUrl || '');
+    setLogoUrl(settings.logoUrl || '');
+    setDeliveryCost(settings.deliveryCost ?? 10);
+    setEmail(settings.email || 'asoranaperu@gmail.com');
+    setIsAccountDisabled(settings.isDisabled ?? false);
+    if (settings.orderFields && settings.orderFields.length > 0) {
+      setOrderFields(settings.orderFields);
+    }
+    if (settings.coupons && settings.coupons.length > 0) {
+      setCoupons(settings.coupons);
+    }
+    if (settings.paymentMethods) {
+      setPaymentMethods(settings.paymentMethods);
+      setCashActive(settings.paymentMethods.cash?.isActive ?? true);
+      setTransferActive(settings.paymentMethods.transfer?.isActive ?? true);
+      setCoordinateActive(settings.paymentMethods.coordinate?.isActive ?? true);
+    }
+    if (settings.minOrder) {
+      setMinOrder(settings.minOrder);
+    }
+  }, [settings]);
 
   const handleDayModeChange = (dayName: string, mode: DayScheduleMode) => {
     setBusinessHoursSchedule((prev) =>
@@ -216,7 +271,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [email, setEmail] = useState(settings.email || 'asoranaperu@gmail.com');
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [showEnableAccountModal, setShowEnableAccountModal] = useState(false);
-  const [isAccountDisabled, setIsAccountDisabled] = useState(true);
+  const [isAccountDisabled, setIsAccountDisabled] = useState(settings.isDisabled ?? false);
   const [emailChangeNew, setEmailChangeNew] = useState(settings.email || 'asoranaperu@gmail.com');
   const [emailChangePassword, setEmailChangePassword] = useState('');
 
@@ -304,7 +359,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [newCouponMin, setNewCouponMin] = useState<number>(0);
   const [newCouponExpDate, setNewCouponExpDate] = useState<string>('');
 
-  const triggerSaveNotification = () => {
+  const triggerSaveNotification = async () => {
+    setErrorMessage('');
     const updatedPaymentMethods: PaymentMethodsConfig = {
       ...paymentMethods,
       cash: {
@@ -340,17 +396,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     };
     setPaymentMethods(updatedPaymentMethods);
 
-    onUpdateSettings({
+    const res: any = await onUpdateSettings({
       businessName,
       username,
       description,
       whatsappNumber,
+      isWhatsappVerified,
       personalPhone,
+      isPersonalPhoneVerified,
       address,
       highlightMessage,
       category,
       keywords,
       country,
+      isDisabled: isAccountDisabled,
       hasBusinessHours,
       businessHoursTimezone,
       businessHoursSchedule,
@@ -373,6 +432,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       coupons,
       minOrder,
     });
+
+    if (res && res.success === false) {
+      setErrorMessage(res.error || 'No se pudieron guardar los cambios.');
+      setTimeout(() => setErrorMessage(''), 6000);
+      return;
+    }
+
+    if (res?.newUsername) {
+      setUsername(res.newUsername);
+    }
+
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2500);
   };
@@ -399,9 +469,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleDeleteCoupon = (id: string) => {
+    const toDelete = coupons.find((c) => c.id === id);
     const updated = coupons.filter((c) => c.id !== id);
     setCoupons(updated);
     onUpdateSettings({ coupons: updated });
+    if (toDelete) {
+      deleteCouponFromSupabase(toDelete.id || toDelete.code, username);
+    }
   };
 
   const handleToggleCoupon = (id: string) => {
@@ -434,7 +508,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
           <div>
             <div className="font-bold text-xs leading-tight">Cambios guardados con éxito</div>
-            <div className="text-[11px] text-emerald-100 mt-0.5">Hola {email || 'asoranaperu@gmail.com'}</div>
+          </div>
+        </div>
+      )}
+
+      {/* Error Toast notification */}
+      {errorMessage && (
+        <div className="fixed top-5 right-5 z-50 bg-[#dc2626] text-white px-4 py-3 rounded-md shadow-2xl text-xs font-medium flex items-center gap-3 animate-fade-in border border-rose-400/40">
+          <div className="w-5 h-5 rounded-full border-2 border-white flex items-center justify-center shrink-0 font-bold text-xs">
+            !
+          </div>
+          <div>
+            <div className="font-bold text-xs leading-tight">Error al guardar</div>
+            <div className="text-[11px] text-rose-100 mt-0.5">{errorMessage}</div>
           </div>
         </div>
       )}
@@ -525,9 +611,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   />
                   <button
                     type="button"
-                    className="px-4 py-2 bg-[#1b4d3e] text-white text-xs font-semibold rounded hover:bg-[#164034] transition-colors cursor-pointer"
+                    onClick={() => {
+                      const next = !isWhatsappVerified;
+                      setIsWhatsappVerified(next);
+                      onUpdateSettings({ whatsappNumber, isWhatsappVerified: next });
+                    }}
+                    className={`px-4 py-2 text-xs font-semibold rounded transition-colors cursor-pointer ${
+                      isWhatsappVerified
+                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                        : 'bg-[#1b4d3e] text-white hover:bg-[#164034]'
+                    }`}
                   >
-                    Verificar
+                    {isWhatsappVerified ? '✓ Verificado' : 'Verificar'}
                   </button>
                 </div>
                 <p className="mt-1 text-[11px] text-slate-500">
@@ -549,9 +644,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   />
                   <button
                     type="button"
-                    className="px-4 py-2 bg-[#1b4d3e] text-white text-xs font-semibold rounded hover:bg-[#164034] transition-colors cursor-pointer"
+                    onClick={() => {
+                      const next = !isPersonalPhoneVerified;
+                      setIsPersonalPhoneVerified(next);
+                      onUpdateSettings({ personalPhone, isPersonalPhoneVerified: next });
+                    }}
+                    className={`px-4 py-2 text-xs font-semibold rounded transition-colors cursor-pointer ${
+                      isPersonalPhoneVerified
+                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                        : 'bg-[#1b4d3e] text-white hover:bg-[#164034]'
+                    }`}
                   >
-                    Verificar
+                    {isPersonalPhoneVerified ? '✓ Verificado' : 'Verificar'}
                   </button>
                 </div>
                 <p className="mt-1 text-[11px] text-slate-500">
@@ -1013,6 +1117,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       setShowEnableAccountModal(true);
                     } else {
                       setIsAccountDisabled(true);
+                      onUpdateSettings({ isDisabled: true });
                       setSavedSuccess(true);
                       setTimeout(() => setSavedSuccess(false), 2000);
                     }
@@ -1136,6 +1241,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     type="button"
                     onClick={() => {
                       setIsAccountDisabled(false);
+                      onUpdateSettings({ isDisabled: false });
                       setShowEnableAccountModal(false);
                       setSavedSuccess(true);
                       setTimeout(() => setSavedSuccess(false), 2000);

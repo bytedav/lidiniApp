@@ -213,6 +213,9 @@ export interface StoreSettings {
   links?: CustomLink[];
   balance?: number;
   transactions?: BalanceTransaction[];
+  isDisabled?: boolean;
+  isWhatsappVerified?: boolean;
+  isPersonalPhoneVerified?: boolean;
 }
 
 export interface BalanceTransaction {

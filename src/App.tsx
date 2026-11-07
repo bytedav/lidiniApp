@@ -54,7 +54,16 @@ export default function App() {
 
   // Carga reactiva y verificación estricta de existencia en base de datos
   const loadDataForSlug = async (slug: string) => {
-    const data = await loadStoreData(slug);
+    let targetSlug = slug.toLowerCase().trim();
+    if (typeof window !== 'undefined') {
+      const alias = localStorage.getItem('lidini_alias_' + targetSlug);
+      if (alias) {
+        targetSlug = alias;
+        window.history.replaceState(null, '', `/${alias}`);
+      }
+    }
+
+    const data = await loadStoreData(targetSlug);
     if (!data) {
       // La tienda no existe en la base de datos: redirigir inmediatamente a la raíz / y abrir Login
       window.history.replaceState(null, '', '/');
@@ -131,9 +140,19 @@ export default function App() {
 
   const pendingRechargesCount = transactions.filter((t) => t.status === 'pendiente_verificacion').length;
 
-  const handleUpdateSettings = (newSettings: Partial<StoreSettings>) => {
-    setSettings((prev) => ({ ...prev, ...newSettings }));
-    syncStoreSettingsToSupabase(settings.username, newSettings);
+  const handleUpdateSettings = async (
+    newSettings: Partial<StoreSettings>
+  ): Promise<{ success: boolean; error?: string; newUsername?: string }> => {
+    const res = await syncStoreSettingsToSupabase(settings.username, newSettings);
+    if (!res.success) {
+      return res;
+    }
+    const finalUsername = res.newUsername || newSettings.username || settings.username;
+    setSettings((prev) => ({ ...prev, ...newSettings, username: finalUsername }));
+    if (finalUsername !== settings.username) {
+      window.history.replaceState(null, '', `/${finalUsername}`);
+    }
+    return res;
   };
 
   const handleAddProduct = (newProd: Product) => {

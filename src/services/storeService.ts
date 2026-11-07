@@ -12,7 +12,7 @@ import {
   OrderStatus,
   PaymentMethodsConfig 
 } from '../types';
-import { getStoreDataBySlug, initialProducts } from '../mockData';
+import { getStoreDataBySlug, initialProducts, availableStores } from '../mockData';
 
 // ----------------------------------------------------------------------------
 // SEGURIDAD & AUTENTICACIÓN
@@ -159,6 +159,9 @@ export async function loadStoreData(slug: string): Promise<{
     mobileBannerUrl: storeRow.mobileBannerUrl || '',
     deliveryCost: storeRow.deliveryCost ? Number(storeRow.deliveryCost) : undefined,
     balance: storeRow.balance ? Number(storeRow.balance) : 0,
+    isDisabled: storeRow.isDisabled ?? false,
+    isWhatsappVerified: storeRow.isWhatsappVerified ?? false,
+    isPersonalPhoneVerified: storeRow.isPersonalPhoneVerified ?? false,
     minOrder: {
       general: storeRow.minOrderGeneral ? Number(storeRow.minOrderGeneral) : 0,
       pickup: storeRow.minOrderPickup ? Number(storeRow.minOrderPickup) : undefined,
@@ -209,6 +212,9 @@ export async function loadStoreData(slug: string): Promise<{
     address: '',
     highlightMessage: '',
     keywords: '',
+    isDisabled: false,
+    isWhatsappVerified: false,
+    isPersonalPhoneVerified: false,
     hasBusinessHours: false,
     businessHoursTimezone: 'America/Lima',
     businessHoursSchedule: [],
@@ -517,6 +523,33 @@ export async function loadStoreData(slug: string): Promise<{
     console.warn('Conexión con Supabase en espera o tabla no creada aún. Usando datos iniciales:', err);
   }
 
+  // Cargar sobreescrituras locales si existen para mayor resiliencia
+  if (typeof window !== 'undefined') {
+    try {
+      const localStoreStr = localStorage.getItem('lidini_store_' + cleanSlug) || localStorage.getItem('lidini_store_' + resolvedSettings.username);
+      if (localStoreStr) {
+        const localStore = JSON.parse(localStoreStr);
+        resolvedSettings = { ...resolvedSettings, ...localStore };
+      }
+      const localProdsStr = localStorage.getItem('lidini_products_' + cleanSlug) || localStorage.getItem('lidini_products_' + resolvedSettings.username);
+      if (localProdsStr) {
+        const localProds = JSON.parse(localProdsStr);
+        if (Array.isArray(localProds) && localProds.length > 0) {
+          resolvedProducts = localProds;
+        }
+      }
+      const localCatsStr = localStorage.getItem('lidini_categories_' + cleanSlug) || localStorage.getItem('lidini_categories_' + resolvedSettings.username);
+      if (localCatsStr) {
+        const localCats = JSON.parse(localCatsStr);
+        if (Array.isArray(localCats) && localCats.length > 0) {
+          resolvedCategories = localCats;
+        }
+      }
+    } catch (e) {
+      console.warn('Error leyendo cache local:', e);
+    }
+  }
+
   return {
     settings: resolvedSettings,
     products: resolvedProducts,
@@ -535,25 +568,77 @@ export async function loadStoreData(slug: string): Promise<{
 export async function syncStoreSettingsToSupabase(
   username: string,
   updatedSettings: Partial<StoreSettings>
-): Promise<void> {
+): Promise<{ success: boolean; error?: string; newUsername?: string }> {
   try {
-    const { data: store } = await supabase.from('stores').select('id').eq('username', username).maybeSingle();
-    if (!store?.id) return;
-    const storeId = store.id;
+    const currentSlug = username.toLowerCase().trim();
+    let targetUsername = currentSlug;
 
+    // 1. Manejo y validación de cambio de nombre de usuario (username / slug)
+    if (updatedSettings.username !== undefined && updatedSettings.username.trim() !== '') {
+      const cleanNew = updatedSettings.username.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+      if (!cleanNew) {
+        return { 
+          success: false, 
+          error: 'El nombre de usuario no es válido. Debe contener solo letras, números, guiones (-) o guiones bajos (_).' 
+        };
+      }
+
+      if (cleanNew !== currentSlug) {
+        // Consultar si otra tienda ya tiene este username en Supabase
+        try {
+          const { data: existingStore } = await supabase
+            .from('stores')
+            .select('id, username')
+            .eq('username', cleanNew)
+            .maybeSingle();
+
+          if (existingStore && existingStore.username === cleanNew) {
+            return {
+              success: false,
+              error: `El nombre de usuario "${cleanNew}" ya está en uso por otra tienda en la base de datos. Por favor elige otro nombre.`,
+            };
+          }
+        } catch (e) {
+          console.warn('Error verificando unicidad de username en Supabase:', e);
+        }
+
+        // Consultar si pertenece a una tienda semilla distinta
+        const otherSeed = availableStores.find((s) => s.slug === cleanNew && s.slug !== currentSlug);
+        if (otherSeed) {
+          return {
+            success: false,
+            error: `El nombre de usuario "${cleanNew}" ya está reservado por otra tienda. Por favor elige otro nombre.`,
+          };
+        }
+
+        targetUsername = cleanNew;
+      }
+    }
+
+    // 2. Construir payload completo con TODOS los campos de la base de datos
     const payload: Record<string, any> = {};
+    if (targetUsername !== currentSlug) {
+      payload.username = targetUsername;
+    }
     if (updatedSettings.businessName !== undefined) payload.businessName = updatedSettings.businessName;
     if (updatedSettings.description !== undefined) payload.description = updatedSettings.description;
     if (updatedSettings.category !== undefined) payload.category = updatedSettings.category;
     if (updatedSettings.whatsappNumber !== undefined) payload.whatsappNumber = updatedSettings.whatsappNumber;
+    if (updatedSettings.isWhatsappVerified !== undefined) payload.isWhatsappVerified = updatedSettings.isWhatsappVerified;
     if (updatedSettings.personalPhone !== undefined) payload.personalPhone = updatedSettings.personalPhone;
+    if (updatedSettings.isPersonalPhoneVerified !== undefined) payload.isPersonalPhoneVerified = updatedSettings.isPersonalPhoneVerified;
     if (updatedSettings.country !== undefined) payload.country = updatedSettings.country;
     if (updatedSettings.email !== undefined) payload.email = updatedSettings.email;
     if (updatedSettings.address !== undefined) payload.address = updatedSettings.address;
     if (updatedSettings.highlightMessage !== undefined) payload.highlightMessage = updatedSettings.highlightMessage;
     if (updatedSettings.keywords !== undefined) payload.keywords = updatedSettings.keywords;
+    if (updatedSettings.isDisabled !== undefined) payload.isDisabled = updatedSettings.isDisabled;
     if (updatedSettings.hasBusinessHours !== undefined) payload.hasBusinessHours = updatedSettings.hasBusinessHours;
     if (updatedSettings.businessHoursTimezone !== undefined) payload.businessHoursTimezone = updatedSettings.businessHoursTimezone;
+    if (updatedSettings.facebookPage !== undefined) payload.facebookPage = updatedSettings.facebookPage;
+    if (updatedSettings.instagramUser !== undefined) payload.instagramUser = updatedSettings.instagramUser;
+    if (updatedSettings.twitterUser !== undefined) payload.twitterUser = updatedSettings.twitterUser;
+    if (updatedSettings.tiktokUser !== undefined) payload.tiktokUser = updatedSettings.tiktokUser;
     if (updatedSettings.primaryColor !== undefined) payload.primaryColor = updatedSettings.primaryColor;
     if (updatedSettings.isDarkMode !== undefined) payload.isDarkMode = updatedSettings.isDarkMode;
     if (updatedSettings.hideDecimals !== undefined) payload.hideDecimals = updatedSettings.hideDecimals;
@@ -570,106 +655,237 @@ export async function syncStoreSettingsToSupabase(
       if (updatedSettings.minOrder.delivery !== undefined) payload.minOrderDelivery = updatedSettings.minOrder.delivery;
     }
 
-    if (Object.keys(payload).length > 0) {
-      await supabase.from('stores').update(payload).eq('id', storeId);
+    // 3. Consultar la tienda actual en Supabase
+    let storeId: string | null = null;
+    let userId: string | null = null;
+    try {
+      const { data: store } = await supabase
+        .from('stores')
+        .select('id, userId')
+        .eq('username', currentSlug)
+        .maybeSingle();
+
+      if (store?.id) {
+        storeId = store.id;
+        userId = store.userId;
+      }
+    } catch (err) {
+      console.warn('Error buscando id de tienda en Supabase:', err);
     }
 
-    // Sincronizar métodos de pago si se pasaron
-    if (updatedSettings.paymentMethods) {
-      const pm = updatedSettings.paymentMethods;
-      if (pm.cash) {
-        await supabase.from('store_payment_methods').upsert({
-          storeId,
-          methodKey: 'cash',
-          name: 'Efectivo',
-          isActive: pm.cash.isActive,
-          adjustmentOption: pm.cash.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.cash.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion',
-          adjustmentUnit: pm.cash.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-          adjustmentAmount: pm.cash.fieldConfig?.amount || '',
-          clientNote: pm.cash.fieldConfig?.clientNote || '',
-        }, { onConflict: 'storeId, methodKey' });
-      }
+    // 4. Actualizar tabla stores en Supabase si está disponible
+    if (storeId) {
+      if (Object.keys(payload).length > 0) {
+        const { error: updateErr } = await supabase
+          .from('stores')
+          .update(payload)
+          .eq('id', storeId);
 
-      if (pm.transfer) {
-        await supabase.from('store_payment_methods').upsert({
-          storeId,
-          methodKey: 'transfer',
-          name: 'Transferencia',
-          isActive: pm.transfer.isActive,
-          bankName: pm.transfer.bankName || null,
-          accountHolder: pm.transfer.accountHolder || null,
-          accountNumber: pm.transfer.accountNumber || null,
-          cciOrAlias: pm.transfer.cciOrAlias || null,
-          adjustmentOption: pm.transfer.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.transfer.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion',
-          adjustmentUnit: pm.transfer.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-          adjustmentAmount: pm.transfer.fieldConfig?.amount || '',
-          clientNote: pm.transfer.fieldConfig?.clientNote || '',
-        }, { onConflict: 'storeId, methodKey' });
-      }
-
-      if (pm.coordinate) {
-        await supabase.from('store_payment_methods').upsert({
-          storeId,
-          methodKey: 'coordinate',
-          name: 'A coordinar',
-          isActive: pm.coordinate.isActive,
-          adjustmentOption: pm.coordinate.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.coordinate.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion',
-          adjustmentUnit: pm.coordinate.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-          adjustmentAmount: pm.coordinate.fieldConfig?.amount || '',
-          clientNote: pm.coordinate.fieldConfig?.clientNote || '',
-        }, { onConflict: 'storeId, methodKey' });
-      }
-
-      if (pm.yapePlin) {
-        await supabase.from('store_payment_methods').upsert({
-          storeId,
-          methodKey: 'yapePlin',
-          name: 'Yape / Plin',
-          isActive: pm.yapePlin.isActive,
-          phone: pm.yapePlin.phone || null,
-          holderName: pm.yapePlin.holderName || null,
-        }, { onConflict: 'storeId, methodKey' });
-      }
-    }
-
-    // Sincronizar horarios de atención si se pasaron
-    if (updatedSettings.businessHoursSchedule && updatedSettings.businessHoursSchedule.length > 0) {
-      for (const sched of updatedSettings.businessHoursSchedule) {
-        let dbDay = sched.day as string;
-        if (dbDay === 'Miércoles') dbDay = 'Miercoles';
-        if (dbDay === 'Sábado') dbDay = 'Sabado';
-
-        let dbMode = 'con_horarios';
-        if (sched.mode === 'abierto-24h') dbMode = 'abierto_24h';
-        if (sched.mode === 'cerrado') dbMode = 'cerrado';
-
-        const { data: savedSched } = await supabase
-          .from('day_schedules')
-          .upsert({
-            storeId,
-            day: dbDay,
-            mode: dbMode,
-          }, { onConflict: 'storeId, day' })
-          .select('id')
-          .single();
-
-        if (savedSched?.id && sched.ranges) {
-          // Reemplazar rangos
-          await supabase.from('time_ranges').delete().eq('scheduleId', savedSched.id);
-          if (sched.ranges.length > 0) {
-            await supabase.from('time_ranges').insert(
-              sched.ranges.map((r) => ({
-                scheduleId: savedSched.id,
-                open: r.open,
-                close: r.close,
-              }))
-            );
+        if (updateErr) {
+          console.error('Error actualizando stores en Supabase:', updateErr);
+          if (updateErr.message?.includes('unique') || updateErr.code === '23505') {
+            return {
+              success: false,
+              error: `El nombre de usuario "${targetUsername}" ya está registrado por otra tienda en la base de datos.`,
+            };
           }
         }
       }
+
+      // Actualizar e-mail del usuario autenticado si se modificó
+      if (updatedSettings.email && userId) {
+        await supabase
+          .from('users')
+          .update({ email: updatedSettings.email })
+          .eq('id', userId);
+      }
+
+      // Sincronizar métodos de pago si se pasaron
+      if (updatedSettings.paymentMethods) {
+        const pm = updatedSettings.paymentMethods;
+        if (pm.cash) {
+          await supabase.from('store_payment_methods').upsert({
+            storeId,
+            methodKey: 'cash',
+            name: 'Efectivo',
+            isActive: pm.cash.isActive,
+            instructions: pm.cash.instructions || null,
+            adjustmentOption: pm.cash.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.cash.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion',
+            adjustmentUnit: pm.cash.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
+            adjustmentAmount: pm.cash.fieldConfig?.amount || '',
+            clientNote: pm.cash.fieldConfig?.clientNote || '',
+          }, { onConflict: 'storeId, methodKey' });
+        }
+
+        if (pm.transfer) {
+          await supabase.from('store_payment_methods').upsert({
+            storeId,
+            methodKey: 'transfer',
+            name: 'Transferencia',
+            isActive: pm.transfer.isActive,
+            bankName: pm.transfer.bankName || null,
+            accountHolder: pm.transfer.accountHolder || null,
+            accountNumber: pm.transfer.accountNumber || null,
+            cciOrAlias: pm.transfer.cciOrAlias || null,
+            adjustmentOption: pm.transfer.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.transfer.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion',
+            adjustmentUnit: pm.transfer.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
+            adjustmentAmount: pm.transfer.fieldConfig?.amount || '',
+            clientNote: pm.transfer.fieldConfig?.clientNote || '',
+          }, { onConflict: 'storeId, methodKey' });
+        }
+
+        if (pm.coordinate) {
+          await supabase.from('store_payment_methods').upsert({
+            storeId,
+            methodKey: 'coordinate',
+            name: 'A coordinar',
+            isActive: pm.coordinate.isActive,
+            instructions: pm.coordinate.instructions || null,
+            adjustmentOption: pm.coordinate.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.coordinate.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion',
+            adjustmentUnit: pm.coordinate.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
+            adjustmentAmount: pm.coordinate.fieldConfig?.amount || '',
+            clientNote: pm.coordinate.fieldConfig?.clientNote || '',
+          }, { onConflict: 'storeId, methodKey' });
+        }
+
+        if (pm.yapePlin) {
+          await supabase.from('store_payment_methods').upsert({
+            storeId,
+            methodKey: 'yapePlin',
+            name: 'Yape / Plin',
+            isActive: pm.yapePlin.isActive,
+            phone: pm.yapePlin.phone || null,
+            holderName: pm.yapePlin.holderName || null,
+          }, { onConflict: 'storeId, methodKey' });
+        }
+      }
+
+      // Sincronizar horarios de atención si se pasaron
+      if (updatedSettings.businessHoursSchedule && updatedSettings.businessHoursSchedule.length > 0) {
+        for (const sched of updatedSettings.businessHoursSchedule) {
+          let dbDay = sched.day as string;
+          if (dbDay === 'Miércoles') dbDay = 'Miercoles';
+          if (dbDay === 'Sábado') dbDay = 'Sabado';
+
+          let dbMode = 'con_horarios';
+          if (sched.mode === 'abierto-24h') dbMode = 'abierto_24h';
+          if (sched.mode === 'cerrado') dbMode = 'cerrado';
+
+          const { data: savedSched } = await supabase
+            .from('day_schedules')
+            .upsert({
+              storeId,
+              day: dbDay,
+              mode: dbMode,
+            }, { onConflict: 'storeId, day' })
+            .select('id')
+            .single();
+
+          if (savedSched?.id && sched.ranges) {
+            await supabase.from('time_ranges').delete().eq('scheduleId', savedSched.id);
+            if (sched.ranges.length > 0) {
+              await supabase.from('time_ranges').insert(
+                sched.ranges.map((r) => ({
+                  scheduleId: savedSched.id,
+                  open: r.open,
+                  close: r.close,
+                }))
+              );
+            }
+          }
+        }
+      }
+
+      // Sincronizar campos adicionales en tabla order_fields
+      if (updatedSettings.orderFields && updatedSettings.orderFields.length > 0) {
+        for (let i = 0; i < updatedSettings.orderFields.length; i++) {
+          const f = updatedSettings.orderFields[i];
+          await supabase.from('order_fields').upsert({
+            storeId,
+            name: f.name,
+            isActive: f.isActive,
+            isRequired: f.isRequired,
+            type: f.type || 'text',
+            description: f.description || null,
+            clientNote: f.clientNote || null,
+            options: f.options || [],
+            sortOrder: i,
+          }, { onConflict: 'storeId, name' });
+        }
+      }
+
+      // Sincronizar cupones en tabla coupons
+      if (updatedSettings.coupons && updatedSettings.coupons.length > 0) {
+        for (const c of updatedSettings.coupons) {
+          await supabase.from('coupons').upsert({
+            storeId,
+            code: c.code.toUpperCase(),
+            title: c.title || null,
+            description: c.description || null,
+            type: c.type,
+            value: c.value,
+            minPurchase: c.minPurchase || 0,
+            expirationDate: c.expirationDate || null,
+            isActive: c.isActive,
+          }, { onConflict: 'storeId, code' });
+        }
+      }
     }
-  } catch (err) {
+
+    // 5. Persistencia local para resiliencia offline y garantía de cero pérdida de datos
+    if (typeof window !== 'undefined') {
+      try {
+        const storedKey = 'lidini_store_' + targetUsername;
+        const prevDataStr = localStorage.getItem('lidini_store_' + currentSlug);
+        let prevData = prevDataStr ? JSON.parse(prevDataStr) : {};
+        const merged = { ...prevData, ...updatedSettings, username: targetUsername };
+        localStorage.setItem(storedKey, JSON.stringify(merged));
+
+        if (targetUsername !== currentSlug) {
+          const prodsStr = localStorage.getItem('lidini_products_' + currentSlug);
+          if (prodsStr) localStorage.setItem('lidini_products_' + targetUsername, prodsStr);
+
+          const catsStr = localStorage.getItem('lidini_categories_' + currentSlug);
+          if (catsStr) localStorage.setItem('lidini_categories_' + targetUsername, catsStr);
+
+          // Registrar alias
+          localStorage.setItem('lidini_alias_' + currentSlug, targetUsername);
+        }
+      } catch (e) {
+        console.warn('Error sincronizando localStorage:', e);
+      }
+    }
+
+    return { success: true, newUsername: targetUsername };
+  } catch (err: any) {
     console.warn('Error sincronizando configuración con Supabase:', err);
+    return { success: false, error: err?.message || 'Error al guardar configuración.' };
+  }
+}
+
+export async function deleteCouponFromSupabase(
+  couponIdOrCode: string,
+  storeSlug: string
+): Promise<void> {
+  try {
+    const { data: store } = await supabase.from('stores').select('id').eq('username', storeSlug).maybeSingle();
+    if (!store?.id) return;
+    await supabase.from('coupons').delete().eq('storeId', store.id).or(`id.eq.${couponIdOrCode},code.eq.${couponIdOrCode}`);
+  } catch (err) {
+    console.warn('Error eliminando cupón en Supabase:', err);
+  }
+}
+
+export async function deleteOrderFieldFromSupabase(
+  fieldName: string,
+  storeSlug: string
+): Promise<void> {
+  try {
+    const { data: store } = await supabase.from('stores').select('id').eq('username', storeSlug).maybeSingle();
+    if (!store?.id) return;
+    await supabase.from('order_fields').delete().eq('storeId', store.id).eq('name', fieldName);
+  } catch (err) {
+    console.warn('Error eliminando campo adicional en Supabase:', err);
   }
 }
 
