@@ -19,7 +19,7 @@ model User {
 }
 
 model Store {
-  id                    String               @id @default(uuid())
+  id                    String               @id @default(dbgenerated("gen_random_uuid()"))
   userId                String
   username              String               @unique
   businessName          String
@@ -52,7 +52,7 @@ model Store {
   minOrderPickup        Decimal?             @db.Decimal(10, 2)
   minOrderDelivery      Decimal?             @db.Decimal(10, 2)
   createdAt             DateTime             @default(now())
-  updatedAt             DateTime             @updatedAt
+  updatedAt             DateTime             @default(now()) @updatedAt
   transactions          BalanceTransaction[]
   categories            Category[]
   coupons               Coupon[]
