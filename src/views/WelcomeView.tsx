@@ -201,14 +201,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   Diseño
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => handleNextFromStep1(false)}
-                disabled={isSaving}
-                className="px-5 py-2 text-xs sm:text-sm font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-lg transition-colors cursor-pointer shadow-xs disabled:opacity-60"
-              >
-                {isSaving ? 'Guardando...' : 'Guardar'}
-              </button>
             </div>
 
             {/* Logo e imagen de cabecera */}
@@ -481,16 +473,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             ============================================================== */}
         {currentStep === 3 && (
           <div className="space-y-6 animate-fade-in text-slate-800">
-            {/* Header */}
-            <div className="border-b border-slate-100 pb-4">
-              <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                Horarios y Redes Sociales
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                Conecta tus canales para que tus clientes te descubran y sepan cuándo estás disponible.
-              </p>
-            </div>
-
             {/* Mi tienda tiene horario de atención matching image_c9f96e84.png */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
