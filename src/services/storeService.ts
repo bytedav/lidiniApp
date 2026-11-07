@@ -1534,27 +1534,28 @@ export async function atomicPayPlanWithBalance(
   planName: string,
   billingCycle: 'mensual' | 'trimestral' | 'anual',
   expiryDateStr?: string
-): Promise<{ success: boolean; newBalance?: number; error?: string; txId?: string }> {
+): Promise<{ success: boolean; newBalance?: number; error?: string; txId?: string; expiryDate?: string }> {
   const cleanSlug = username.toLowerCase().trim();
   const txId = 'TX-' + Date.now();
-  const now = new Date();
-  const dateStr = 'Hoy, ' + now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
 
-  // 1. Obtener balance local previo
-  let localCurrentBalance = 0;
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem('lidini_store_' + cleanSlug);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        localCurrentBalance = Number(parsed.balance || 0);
-      }
-    } catch (e) {}
+  // Calcular fecha de vencimiento dinámica según el ciclo de facturación
+  let calculatedExpiryIso: string | undefined = undefined;
+  if (expiryDateStr) {
+    const parsed = new Date(expiryDateStr);
+    if (!isNaN(parsed.getTime())) {
+      calculatedExpiryIso = parsed.toISOString();
+    }
   }
 
-  // 2. Intentar ejecutar en base de datos PostgreSQL / Supabase
+  if (!calculatedExpiryIso) {
+    const targetDate = new Date();
+    const monthsToAdd = billingCycle === 'anual' ? 12 : billingCycle === 'trimestral' ? 3 : 1;
+    targetDate.setMonth(targetDate.getMonth() + monthsToAdd);
+    calculatedExpiryIso = targetDate.toISOString();
+  }
+
   try {
-    // Intento A: Invocar función SQL transaccional pay_plan_with_balance si está instalada en la BD
+    // Invocación única y atómica a la función SQL transaccional en PostgreSQL
     const { data: rpcRes, error: rpcErr } = await supabase.rpc('pay_plan_with_balance', {
       p_username: cleanSlug,
       p_amount: amountPEN,
@@ -1562,125 +1563,46 @@ export async function atomicPayPlanWithBalance(
       p_tx_title: `Pago ${planName} (Saldo)`,
       p_plan_name: planName,
       p_billing_cycle: billingCycle,
-      p_expiry_date: expiryDateStr || '12/11/2026'
+      p_expiry_date: calculatedExpiryIso
     });
 
-    if (!rpcErr && rpcRes && rpcRes.success !== undefined) {
-      if (!rpcRes.success) {
-        return { success: false, error: rpcRes.error || 'Saldo insuficiente' };
-      }
-      const newBal = Number(rpcRes.newBalance);
-      // Actualizar localStorage
-      if (typeof window !== 'undefined') {
-        try {
-          const stored = localStorage.getItem('lidini_store_' + cleanSlug);
-          if (stored) {
-            const parsed = JSON.parse(stored);
-            parsed.balance = newBal;
-            localStorage.setItem('lidini_store_' + cleanSlug, JSON.stringify(parsed));
-          }
-        } catch (e) {}
-      }
-      return { success: true, newBalance: newBal, txId };
+    if (rpcErr) {
+      console.error('Error invocando pay_plan_with_balance:', rpcErr);
+      return { 
+        success: false, 
+        error: rpcErr.message || 'Error al procesar el pago del plan en el servidor.' 
+      };
     }
 
-    // Intento B: Si RPC no está configurado, ejecutar UPDATE atómico con WHERE balance >= amountPEN
-    // PostgREST: .update().eq('id', store.id).gte('balance', amountPEN)
-    const { data: storeRow } = await supabase
-      .from('stores')
-      .select('id, balance')
-      .eq('username', cleanSlug)
-      .maybeSingle();
-
-    if (storeRow) {
-      const currentDbBalance = Number(storeRow.balance || 0);
-      if (currentDbBalance < amountPEN) {
-        return {
-          success: false,
-          error: `Saldo insuficiente. Tu saldo actual es S/ ${currentDbBalance.toFixed(2)} y el plan cuesta S/ ${amountPEN.toFixed(2)}.`,
-        };
-      }
-
-      const calculatedNewBalance = +(currentDbBalance - amountPEN).toFixed(2);
-
-      // CRITICAL: WHERE balance >= amountPEN evita carreras y saldos negativos
-      const { data: updatedRows, error: updateError } = await supabase
-        .from('stores')
-        .update({ balance: calculatedNewBalance })
-        .eq('id', storeRow.id)
-        .gte('balance', amountPEN)
-        .select('id, balance');
-
-      if (updateError || !updatedRows || updatedRows.length === 0) {
-        return {
-          success: false,
-          error: 'No se pudo debitar el saldo. El saldo fue modificado concurrentemente o es insuficiente.',
-        };
-      }
-
-      const confirmedNewBalance = Number(updatedRows[0].balance);
-
-      // Registrar la transacción de balance
-      await supabase.from('balance_transactions').insert({
-        id: txId,
-        storeId: storeRow.id,
-        type: 'pago_plan',
-        title: `Pago ${planName} (Saldo)`,
-        amount: -amountPEN,
-        currency: 'PEN',
-        status: 'completado',
-        planName: planName,
-      });
-
-      // Actualizar suscripción
-      await supabase.from('subscriptions').upsert({
-        storeId: storeRow.id,
-        planName: planName === 'PLAN COMERCIAL' ? 'PLAN_COMERCIAL' : planName === 'PLAN PREMIUM' ? 'PLAN_PREMIUM' : 'PLAN_INICIAL',
-        billingCycle: billingCycle,
-        planExpiryDate: expiryDateStr || '12/11/2026',
-        planIsActive: true,
-        isCancelled: false,
-      });
-
-      // Sincronizar en localStorage
-      if (typeof window !== 'undefined') {
-        try {
-          const stored = localStorage.getItem('lidini_store_' + cleanSlug);
-          if (stored) {
-            const parsed = JSON.parse(stored);
-            parsed.balance = confirmedNewBalance;
-            localStorage.setItem('lidini_store_' + cleanSlug, JSON.stringify(parsed));
-          }
-        } catch (e) {}
-      }
-
-      return { success: true, newBalance: confirmedNewBalance, txId };
+    if (!rpcRes || typeof rpcRes !== 'object') {
+      return { 
+        success: false, 
+        error: 'Respuesta inválida del servidor al debitar saldo.' 
+      };
     }
-  } catch (err) {
-    console.warn('Error en transacción de saldo en Supabase:', err);
-  }
 
-  // Fallback offline / local
-  if (localCurrentBalance < amountPEN) {
+    if (!rpcRes.success) {
+      return { 
+        success: false, 
+        error: rpcRes.error || 'Saldo insuficiente o tienda no encontrada.' 
+      };
+    }
+
+    const confirmedNewBalance = Number(rpcRes.newBalance);
+
+    return { 
+      success: true, 
+      newBalance: confirmedNewBalance, 
+      txId: rpcRes.txId || txId,
+      expiryDate: rpcRes.expiryDate || calculatedExpiryIso
+    };
+  } catch (err: any) {
+    console.error('Error fatal procesando cobro atómico:', err);
     return {
       success: false,
-      error: `Saldo insuficiente. Tu saldo es S/ ${localCurrentBalance.toFixed(2)} y el plan cuesta S/ ${amountPEN.toFixed(2)}.`,
+      error: err?.message || 'Error de conexión al procesar el cobro. No se realizó ningún cargo.'
     };
   }
-
-  const nextLocalBal = +(localCurrentBalance - amountPEN).toFixed(2);
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem('lidini_store_' + cleanSlug);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        parsed.balance = nextLocalBal;
-        localStorage.setItem('lidini_store_' + cleanSlug, JSON.stringify(parsed));
-      }
-    } catch (e) {}
-  }
-
-  return { success: true, newBalance: nextLocalBal, txId };
 }
 
 export async function submitFeedbackToSupabase(storeSlug: string, message: string): Promise<boolean> {

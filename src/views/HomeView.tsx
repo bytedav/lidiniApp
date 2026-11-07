@@ -166,9 +166,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [planMaxProducts, setPlanMaxProducts] = useState(() =>
     subscription?.productLimit ? String(subscription.productLimit) : 'Sin límite.'
   );
-  const [planExpiryDate, setPlanExpiryDate] = useState(() =>
-    subscription?.planExpiryDate || '12/11/2026'
-  );
+  const [planExpiryDate, setPlanExpiryDate] = useState(() => {
+    if (!subscription?.planExpiryDate) return '';
+    const d = new Date(subscription.planExpiryDate);
+    return isNaN(d.getTime()) ? String(subscription.planExpiryDate) : d.toLocaleDateString('es-PE');
+  });
   const [planIsActive, setPlanIsActive] = useState(() =>
     subscription ? (subscription.planIsActive && !subscription.isCancelled) : true
   );
@@ -183,7 +185,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
       if (subscription.productLimit) setPlanMaxProducts(String(subscription.productLimit));
       else setPlanMaxProducts('Sin límite.');
 
-      if (subscription.planExpiryDate) setPlanExpiryDate(subscription.planExpiryDate);
+      if (subscription.planExpiryDate) {
+        const d = new Date(subscription.planExpiryDate);
+        setPlanExpiryDate(isNaN(d.getTime()) ? String(subscription.planExpiryDate) : d.toLocaleDateString('es-PE'));
+      }
       if (typeof subscription.planIsActive === 'boolean') {
         setPlanIsActive(subscription.planIsActive && !subscription.isCancelled);
       }
@@ -289,14 +294,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
       setIsProcessingPayment(true);
       setReceiptError('');
 
-      const expiryDate = planBillingCycle === 'mensual' ? '07/12/2026' : planBillingCycle === 'trimestral' ? '07/02/2027' : '07/11/2027';
-
       atomicPayPlanWithBalance(
         settings.username,
         totalPEN,
         checkoutPlan.name,
-        checkoutPlan.billingCycle,
-        expiryDate
+        checkoutPlan.billingCycle
       ).then((res) => {
         setIsProcessingPayment(false);
         if (!res.success) {
@@ -308,13 +310,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
         const txnId = res.txId || ('SALDO-' + Math.floor(100000 + Math.random() * 900000));
         setPaymentTxnId(txnId);
 
+        if (res.expiryDate) {
+          const d = new Date(res.expiryDate);
+          setPlanExpiryDate(isNaN(d.getTime()) ? res.expiryDate : d.toLocaleDateString('es-PE'));
+        }
+
         if (onDeductBalance) {
           onDeductBalance(totalPEN);
         }
         if (onAddTransaction) {
           onAddTransaction({
             id: txnId,
-            date: 'Hoy, ' + new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
+            date: new Date(),
             type: 'pago_plan',
             title: `Pago ${checkoutPlan.name} (Saldo)`,
             amount: -totalPEN,
@@ -322,9 +329,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
             planName: checkoutPlan.name
           });
         }
-      }).catch(() => {
+      }).catch((err) => {
         setIsProcessingPayment(false);
-        setReceiptError('Error procesando el débito atómico de saldo.');
+        setReceiptError(err?.message || 'Error procesando el débito atómico de saldo.');
       });
       return;
     }
