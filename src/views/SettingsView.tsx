@@ -451,7 +451,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </h2>
             <button
               onClick={triggerSaveNotification}
-              className="px-5 py-2 text-xs font-bold text-white bg-[#8ea89d] hover:bg-[#1b4d3e] rounded-md transition-colors shadow-2xs cursor-pointer"
+              className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer"
             >
               Guardar
             </button>
@@ -1164,7 +1164,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <button
               onClick={triggerSaveNotification}
-              className="px-5 py-2 text-xs font-bold text-white bg-[#8ea89d] hover:bg-[#1b4d3e] rounded-md transition-colors shadow-2xs cursor-pointer"
+              className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer"
             >
               Guardar
             </button>
@@ -1476,7 +1476,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <button
               onClick={triggerSaveNotification}
-              className="px-5 py-2 text-xs font-bold text-white bg-[#8ea89d] hover:bg-[#1b4d3e] rounded-md transition-colors shadow-2xs cursor-pointer"
+              className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer"
             >
               Guardar
             </button>
@@ -2531,7 +2531,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   type="button"
                   onClick={triggerSaveNotification}
-                  className="px-6 py-2.5 bg-[#8ea89d] hover:bg-[#1b4d3e] text-white text-xs font-bold rounded-md shadow-2xs transition-colors cursor-pointer"
+                  className="px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-md shadow-2xs transition-colors cursor-pointer"
                 >
                   Guardar
                 </button>

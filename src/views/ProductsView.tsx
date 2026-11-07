@@ -1304,7 +1304,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   setPriceNotification('¡Cambios de planilla procesados!');
                   setTimeout(() => setPriceNotification(null), 3000);
                 }}
-                className="px-5 py-2 rounded-xl bg-[#8ea89d] text-white text-xs font-bold hover:bg-[#1b4d3e] cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034] transition-colors cursor-pointer"
               >
                 Confirmar cambios
               </button>
@@ -1398,7 +1398,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <button
                 type="button"
                 onClick={handleConfirmCategoryRename}
-                className="px-5 py-2 rounded-xl bg-[#8ea89d] text-white text-xs font-bold hover:bg-[#1b4d3e] cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034] transition-colors cursor-pointer"
               >
                 Confirmar cambio
               </button>

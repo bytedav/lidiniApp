@@ -1424,7 +1424,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="submit"
                   disabled={feedbackSent}
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-[#8ea89d] hover:bg-[#1b4d3e] rounded transition-colors cursor-pointer flex items-center gap-1.5"
+                  className="px-4 py-1.5 text-xs font-semibold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded transition-colors cursor-pointer flex items-center gap-1.5"
                 >
                   {feedbackSent ? (
                     <>
@@ -1620,7 +1620,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 onClick={() => {
                   alert(`Descargando comprobante PDF para el pedido ${selectedOrder.id}...`);
                 }}
-                className="w-full py-2.5 bg-[#457364] hover:bg-[#386053] text-white font-bold rounded-md text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-md text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <IoDownloadOutline className="w-4 h-4" />
                 <span>Descargar PDF</span>
