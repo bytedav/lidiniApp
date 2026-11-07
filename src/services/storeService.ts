@@ -51,7 +51,7 @@ function cleanLegacyMockCoupons(coups: Coupon[]): Coupon[] {
 }
 
 // ----------------------------------------------------------------------------
-// SEGURIDAD & AUTENTICACIÓN
+// SEGURIDAD & AUTENTICACIÓN (SUPABASE AUTH)
 // ----------------------------------------------------------------------------
 
 export async function validateLoginCredentials(
@@ -66,91 +66,75 @@ export async function validateLoginCredentials(
   }
 
   try {
-    // 1. Buscar usuario en tabla users
-    const { data: user, error: userErr } = await supabase
+    // 1. Autenticación con Supabase Auth
+    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+      email: cleanEmail,
+      password: cleanPassword,
+    });
+
+    if (authError || !authData?.user) {
+      return { 
+        success: false, 
+        error: authError?.message || 'Correo o contraseña incorrectos.' 
+      };
+    }
+
+    const userId = authData.user.id;
+
+    // 2. Actualizar lastLoginAt en public.users
+    await supabase
       .from('users')
-      .select('id, email, passwordHash')
+      .update({ lastLoginAt: new Date().toISOString() })
+      .eq('id', userId);
+
+    // 3. Obtener el slug de la tienda del usuario a partir de auth.uid()
+    const { data: store, error: storeErr } = await supabase
+      .from('stores')
+      .select('username')
+      .eq('userId', userId)
+      .maybeSingle();
+
+    if (!storeErr && store?.username) {
+      return { success: true, slug: store.username };
+    }
+
+    // Fallback: si la tienda tenía el email registrado
+    const { data: storeByEmail } = await supabase
+      .from('stores')
+      .select('username')
       .eq('email', cleanEmail)
       .maybeSingle();
 
-    if (!userErr && user) {
-      if (user.passwordHash !== cleanPassword) {
-        return { success: false, error: 'Contraseña incorrecta.' };
-      }
-
-      // Actualizar lastLoginAt en la base de datos
-      await supabase
-        .from('users')
-        .update({ lastLoginAt: new Date().toISOString() })
-        .eq('id', user.id);
-
-      const { data: store, error: storeErr } = await supabase
-        .from('stores')
-        .select('username')
-        .eq('userId', user.id)
-        .maybeSingle();
-
-      if (!storeErr && store?.username) {
-        return { success: true, slug: store.username };
-      }
-
-      const { data: storeByEmail } = await supabase
-        .from('stores')
-        .select('username')
-        .eq('email', cleanEmail)
-        .maybeSingle();
-
-      if (storeByEmail?.username) {
-        return { success: true, slug: storeByEmail.username };
-      }
+    if (storeByEmail?.username) {
+      return { success: true, slug: storeByEmail.username };
     }
-  } catch (err) {
-    console.warn('Conexión con Supabase en espera. Usando verificación local.');
+
+    return { success: true, slug: '' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al iniciar sesión con Supabase Auth.' };
+  }
+}
+
+export async function sendPasswordResetEmail(email: string): Promise<{ success: boolean; error?: string }> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) {
+    return { success: false, error: 'Por favor ingresa tu correo electrónico.' };
   }
 
-  // 2. Verificar si el usuario fue registrado en la plataforma (almacenamiento local)
-  if (typeof window !== 'undefined') {
-    try {
-      const usersMapStr = localStorage.getItem('lidini_users');
-      if (usersMapStr) {
-        const usersMap = JSON.parse(usersMapStr);
-        if (usersMap[cleanEmail]) {
-          if (usersMap[cleanEmail].pass === cleanPassword) {
-            return { success: true, slug: usersMap[cleanEmail].slug };
-          } else {
-            return { success: false, error: 'Contraseña incorrecta.' };
-          }
-        }
-      }
-    } catch (e) {
-      // Ignorar
-    }
+  const redirectUrl = typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
+  const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+    redirectTo: redirectUrl,
+  });
+
+  if (error) {
+    return { success: false, error: error.message };
   }
 
-  // Verificar si hay usuario registrado en tiendas guardadas
-  if (typeof window !== 'undefined') {
-    try {
-      const allStoresStr = localStorage.getItem('lidini_all_stores');
-      const allStores: string[] = allStoresStr ? JSON.parse(allStoresStr) : [];
-      for (const st of allStores) {
-        const storedStr = localStorage.getItem('lidini_store_' + st);
-        if (storedStr) {
-          const stored = JSON.parse(storedStr);
-          if (stored.email?.toLowerCase() === cleanEmail) {
-            return { success: true, slug: stored.username || st };
-          }
-        }
-      }
-    } catch (e) {
-      // Ignorar
-    }
-  }
-
-  return { success: false, error: 'Correo o contraseña incorrectos.' };
+  return { success: true };
 }
 
 // ----------------------------------------------------------------------------
-// CARGA REACTIVA MULTI-TABLA DE LA TIENDA CON PERSISTENCIA ABSOLUTA
+// CARGA REACTIVA MULTI-TABLA DE LA TIENDA CON PERSISTENCIA
 // ----------------------------------------------------------------------------
 
 export async function loadStoreData(slug: string): Promise<{
@@ -163,9 +147,6 @@ export async function loadStoreData(slug: string): Promise<{
   subscription?: any;
 } | null> {
   const cleanSlug = slug.toLowerCase().trim();
-
-  // Limpieza en background de registros de otros países (solo Perú)
-  cleanupNonPeruStoresFromDatabase().catch(() => {});
 
   // 1. Consultar tabla stores en Supabase por username
   let storeRow: any = null;
@@ -1485,43 +1466,6 @@ export async function addBalanceTransactionToSupabase(tx: BalanceTransaction, st
 }
 
 /**
- * Elimina de la base de datos y almacenamiento local cualquier registro de otros países,
- * garantizando que la plataforma opere exclusivamente para Perú con moneda PEN (soles).
- */
-export async function cleanupNonPeruStoresFromDatabase(): Promise<void> {
-  // 1. En Supabase: borrar tiendas de otros países
-  try {
-    await supabase.from('stores').delete().neq('country', 'Perú');
-  } catch (err) {
-    // Silencioso si no hay conexión activa
-  }
-
-  // 2. En almacenamiento local: remover cualquier tienda que no sea de Perú
-  if (typeof window !== 'undefined') {
-    try {
-      const keys = Object.keys(localStorage);
-      for (const k of keys) {
-        if (k.startsWith('lidini_store_')) {
-          const raw = localStorage.getItem(k);
-          if (raw) {
-            const data = JSON.parse(raw);
-            if (data.country && data.country !== 'Perú') {
-              localStorage.removeItem(k);
-              const slug = k.replace('lidini_store_', '');
-              localStorage.removeItem('lidini_products_' + slug);
-              localStorage.removeItem('lidini_categories_' + slug);
-              localStorage.removeItem('lidini_transactions_' + slug);
-              localStorage.removeItem('lidini_orders_' + slug);
-              localStorage.removeItem('lidini_sub_' + slug);
-            }
-          }
-        }
-      }
-    } catch (e) {}
-  }
-}
-
-/**
  * Realiza el cobro de un plan con Saldo en Cuenta de manera ATÓMICA.
  * Clave técnica: ejecuta un UPDATE con WHERE balance >= amountPEN en la misma sentencia,
  * garantizando que dos cobros concurrentes nunca dejen el saldo en negativo.
@@ -1692,7 +1636,7 @@ export async function registerUserAndStore(
     return { success: false, error: 'La contraseña debe tener al menos 8 caracteres.' };
   }
 
-  // 1. Validar unicidad en Supabase si está disponible
+  // 1. Validar unicidad y registrar usuario con Supabase Auth
   try {
     const { data: existingStore } = await supabase
       .from('stores')
@@ -1707,59 +1651,33 @@ export async function registerUserAndStore(
       };
     }
 
-    const { data: existingUser } = await supabase
-      .from('users')
-      .select('id, email')
-      .eq('email', cleanEmail)
-      .maybeSingle();
-
-    if (existingUser) {
-      return {
-        success: false,
-        error: `El correo "${cleanEmail}" ya está registrado. Por favor inicia sesión.`,
-      };
-    }
-  } catch (err) {
-    console.warn('Verificación en Supabase offline, continuando con validación local.');
-  }
-
-  // 2. Validar unicidad en almacenamiento local
-  if (typeof window !== 'undefined') {
-    const allStoresStr = localStorage.getItem('lidini_all_stores');
-    const allStores: string[] = allStoresStr ? JSON.parse(allStoresStr) : [];
-    if (allStores.includes(cleanUsername)) {
-      return {
-        success: false,
-        error: `El nombre de usuario "${cleanUsername}" ya existe. Por favor elige otro enlace.`,
-      };
-    }
-
-    const usersMapStr = localStorage.getItem('lidini_users');
-    if (usersMapStr) {
-      const usersMap = JSON.parse(usersMapStr);
-      if (usersMap[cleanEmail]) {
-        return {
-          success: false,
-          error: `El correo "${cleanEmail}" ya está registrado. Por favor inicia sesión.`,
-        };
-      }
-    }
-  }
-
-  const newUserId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `usr_${Date.now()}`;
-  const newStoreId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `str_${Date.now()}`;
-
-  // 3. Crear registros en Supabase
-  try {
-    // A. Insertar usuario
-    await supabase.from('users').insert({
-      id: newUserId,
+    // Registro con Supabase Auth
+    const { data: authData, error: authError } = await supabase.auth.signUp({
       email: cleanEmail,
-      passwordHash: cleanPassword,
+      password: cleanPassword,
     });
 
-    // B. Insertar comercio
-    await supabase.from('stores').insert({
+    if (authError || !authData.user) {
+      return {
+        success: false,
+        error: authError?.message || `No se pudo registrar la cuenta en Supabase Auth.`,
+      };
+    }
+
+    const newUserId = authData.user.id;
+    const newStoreId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `str_${Date.now()}`;
+
+    // A. Asegurar fila en public.users
+    await supabase.from('users').upsert({
+      id: newUserId,
+      email: cleanEmail,
+      role: 'user',
+      isActive: true,
+      updatedAt: new Date().toISOString(),
+    }, { onConflict: 'id' });
+
+    // B. Insertar comercio vinculado a auth.users.id
+    const { error: storeInsertErr } = await supabase.from('stores').insert({
       id: newStoreId,
       userId: newUserId,
       username: cleanUsername,
@@ -1795,6 +1713,10 @@ export async function registerUserAndStore(
       minOrderGeneral: 0,
     });
 
+    if (storeInsertErr) {
+      return { success: false, error: storeInsertErr.message };
+    }
+
     // C. Insertar suscripción de prueba gratuita
     await supabase.from('subscriptions').insert({
       storeId: newStoreId,
@@ -1824,85 +1746,63 @@ export async function registerUserAndStore(
         sortOrder: 0,
       });
     }
-  } catch (err) {
-    console.warn('Error al guardar directamente en Supabase, aplicando resiliencia:', err);
+
+    // 2. Construir objeto StoreSettings
+    const newStoreSettings: StoreSettings = {
+      businessName: cleanBusinessName,
+      username: cleanUsername,
+      description: `Bienvenido a ${cleanBusinessName}. Explora nuestro catálogo y realiza tus pedidos directamente por WhatsApp.`,
+      category: cleanCategory,
+      keywords: cleanCategory,
+      country: cleanCountry,
+      whatsappNumber: cleanWhatsapp,
+      isWhatsappVerified: true,
+      personalPhone: cleanPhone,
+      isPersonalPhoneVerified: true,
+      email: cleanEmail,
+      address: '',
+      highlightMessage: '¡Bienvenido a nuestra tienda online!',
+      isDisabled: false,
+      hasBusinessHours: false,
+      businessHoursTimezone: 'America/Lima',
+      businessHoursSchedule: JSON.parse(JSON.stringify(initialSchedule)),
+      facebookPage: '',
+      instagramUser: '',
+      twitterUser: '',
+      tiktokUser: '',
+      primaryColor: '#1e5144',
+      isDarkMode: false,
+      hideDecimals: false,
+      groupingMode: 'colapsada',
+      layoutBlock: 'horizontal',
+      logoUrl: '',
+      bannerUrl: '',
+      mobileBannerUrl: '',
+      deliveryCost: 10,
+      balance: 29.60,
+      minOrder: JSON.parse(JSON.stringify(initialMinOrder)),
+      paymentMethods: JSON.parse(JSON.stringify(initialPaymentMethods)),
+      orderFields: JSON.parse(JSON.stringify(initialOrderFields)),
+      coupons: JSON.parse(JSON.stringify(initialCoupons)),
+      transactions: [],
+      links: [],
+    };
+
+    return { success: true, store: newStoreSettings };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al registrar comercio.' };
   }
+}
 
-  // 4. Construir objeto StoreSettings
-  const newStoreSettings: StoreSettings = {
-    businessName: cleanBusinessName,
-    username: cleanUsername,
-    description: `Bienvenido a ${cleanBusinessName}. Explora nuestro catálogo y realiza tus pedidos directamente por WhatsApp.`,
-    category: cleanCategory,
-    keywords: cleanCategory,
-    country: cleanCountry,
-    whatsappNumber: cleanWhatsapp,
-    isWhatsappVerified: true,
-    personalPhone: cleanPhone,
-    isPersonalPhoneVerified: true,
-    email: cleanEmail,
-    address: '',
-    highlightMessage: '¡Bienvenido a nuestra tienda online!',
-    isDisabled: false,
-    hasBusinessHours: false,
-    businessHoursTimezone: 'America/Lima',
-    businessHoursSchedule: JSON.parse(JSON.stringify(initialSchedule)),
-    facebookPage: '',
-    instagramUser: '',
-    twitterUser: '',
-    tiktokUser: '',
-    primaryColor: '#1e5144',
-    isDarkMode: false,
-    hideDecimals: false,
-    groupingMode: 'colapsada',
-    layoutBlock: 'horizontal',
-    logoUrl: '',
-    bannerUrl: '',
-    mobileBannerUrl: '',
-    deliveryCost: 10,
-    balance: 29.60,
-    minOrder: JSON.parse(JSON.stringify(initialMinOrder)),
-    paymentMethods: JSON.parse(JSON.stringify(initialPaymentMethods)),
-    orderFields: JSON.parse(JSON.stringify(initialOrderFields)),
-    coupons: JSON.parse(JSON.stringify(initialCoupons)),
-    transactions: [],
-    links: [],
-  };
+export async function getCurrentUserStoreSlug(): Promise<string | null> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.user) return null;
 
-  // 5. Persistencia local indestructible
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem('lidini_store_' + cleanUsername, JSON.stringify(newStoreSettings));
+  const { data: store } = await supabase
+    .from('stores')
+    .select('username')
+    .eq('userId', session.user.id)
+    .maybeSingle();
 
-      const allStoresStr = localStorage.getItem('lidini_all_stores');
-      const allStores: string[] = allStoresStr ? JSON.parse(allStoresStr) : [];
-      if (!allStores.includes(cleanUsername)) {
-        allStores.push(cleanUsername);
-        localStorage.setItem('lidini_all_stores', JSON.stringify(allStores));
-      }
-
-      const usersMapStr = localStorage.getItem('lidini_users');
-      const usersMap = usersMapStr ? JSON.parse(usersMapStr) : {};
-      usersMap[cleanEmail] = {
-        pass: cleanPassword,
-        slug: cleanUsername,
-        userId: newUserId,
-      };
-      localStorage.setItem('lidini_users', JSON.stringify(usersMap));
-
-      // Guardar categoría y estado inicial
-      const initialCats = cleanCategory ? [cleanCategory] : ['General'];
-      localStorage.setItem('lidini_categories_' + cleanUsername, JSON.stringify(initialCats));
-      localStorage.setItem('lidini_products_' + cleanUsername, JSON.stringify([]));
-      localStorage.setItem('lidini_transactions_' + cleanUsername, JSON.stringify([]));
-      localStorage.setItem('lidini_orders_' + cleanUsername, JSON.stringify([]));
-
-      // Guardar slug para el flujo de bienvenida
-      localStorage.setItem('lidini_just_registered_slug', cleanUsername);
-    } catch (e) {
-      console.warn('Error en persistencia local de registro:', e);
-    }
-  }
-
-  return { success: true, store: newStoreSettings };
+  return store?.username || null;
 }

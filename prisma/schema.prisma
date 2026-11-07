@@ -11,7 +11,6 @@ datasource db {
 model User {
   id                   String               @id @default(uuid())
   email                String               @unique
-  passwordHash         String
   role                 Role                 @default(user)
   isActive             Boolean              @default(true)
   notes                String?

@@ -22,6 +22,7 @@ import {
   updateOrderStatusInSupabase,
   deleteOrderFromSupabase
 } from './services/storeService';
+import { supabase } from './utils/supabase';
 import { Header } from './components/Header';
 import { BalanceModal } from './components/BalanceModal';
 import { HomeView } from './views/HomeView';
@@ -45,10 +46,8 @@ export default function App() {
     }
     if (cleanPath === 'welcome') {
       const justRegisteredSlug = localStorage.getItem('lidini_just_registered_slug');
-      const activeUserSlug = localStorage.getItem('lidini_active_user_slug');
-      const authorizedSlug = justRegisteredSlug || activeUserSlug;
-      if (authorizedSlug) {
-        return { screen: 'welcome', slug: authorizedSlug };
+      if (justRegisteredSlug) {
+        return { screen: 'welcome', slug: justRegisteredSlug };
       }
       // Acceso no autorizado: no está registrado ni logueado, redirige a la raíz / (login)
       window.history.replaceState(null, '', '/');
@@ -103,11 +102,7 @@ export default function App() {
 
     const data = await loadStoreData(targetSlug);
     if (!data) {
-      // La tienda no existe en la base de datos: redirigir inmediatamente a la raíz / y abrir Login
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('lidini_active_user_slug');
-      }
-      window.history.replaceState(null, '', '/');
+      window.history.replaceState(null, '', '/login');
       setScreen('login');
       return;
     }
@@ -119,31 +114,74 @@ export default function App() {
     setTransactions(data.transactions || []);
     setOrders(data.orders || []);
     setSubscription(data.subscription || null);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('lidini_active_user_slug', data.settings.username || targetSlug);
-    }
     setScreen('dashboard');
   };
 
   useEffect(() => {
     const route = getRouteInfo();
-    if (route.screen === 'signup') {
-      setScreen('signup');
-    } else if (route.screen === 'welcome') {
-      if (route.slug) {
-        loadStoreData(route.slug).then((d) => {
-          if (d) setSettings(d.settings);
-        });
-        setScreen('welcome');
+
+    // 1. Verificar sesión activa en Supabase Auth
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (session?.user) {
+        const { data: store } = await supabase
+          .from('stores')
+          .select('username')
+          .eq('userId', session.user.id)
+          .maybeSingle();
+
+        if (store?.username) {
+          loadDataForSlug(store.username);
+          if (route.screen === 'login' || route.screen === 'signup') {
+            window.history.replaceState(null, '', `/${store.username}`);
+          }
+          return;
+        }
+      }
+
+      // Sin sesión activa
+      if (route.screen === 'signup') {
+        setScreen('signup');
+      } else if (route.screen === 'welcome') {
+        if (route.slug) {
+          loadStoreData(route.slug).then((d) => {
+            if (d) setSettings(d.settings);
+          });
+          setScreen('welcome');
+        } else {
+          window.history.replaceState(null, '', '/login');
+          setScreen('login');
+        }
+      } else if (route.slug) {
+        loadDataForSlug(route.slug);
       } else {
-        window.history.replaceState(null, '', '/');
         setScreen('login');
       }
-    } else if (route.slug) {
-      loadDataForSlug(route.slug);
-    } else {
-      setScreen('login');
-    }
+    });
+
+    // 2. Suscribirse a cambios de estado de autenticación (login, logout)
+    const { data: { subscription: authSub } } = supabase.auth.onAuthStateChange(
+      async (event, session) => {
+        if (event === 'SIGNED_IN' && session?.user) {
+          const { data: store } = await supabase
+            .from('stores')
+            .select('username')
+            .eq('userId', session.user.id)
+            .maybeSingle();
+
+          if (store?.username) {
+            loadDataForSlug(store.username);
+            window.history.replaceState(null, '', `/${store.username}`);
+          }
+        } else if (event === 'SIGNED_OUT') {
+          setScreen('login');
+          window.history.replaceState(null, '', '/login');
+        }
+      }
+    );
+
+    return () => {
+      authSub.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -158,7 +196,7 @@ export default function App() {
           });
           setScreen('welcome');
         } else {
-          window.history.replaceState(null, '', '/');
+          window.history.replaceState(null, '', '/login');
           setScreen('login');
         }
       } else if (route.slug) {
@@ -174,9 +212,6 @@ export default function App() {
   const handleLoginSuccess = (slug: string) => {
     const targetSlug = slug.toLowerCase().trim();
     if (!targetSlug) return;
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('lidini_active_user_slug', targetSlug);
-    }
     loadDataForSlug(targetSlug);
     window.history.pushState(null, '', `/${targetSlug}`);
   };
@@ -197,7 +232,6 @@ export default function App() {
     setSettings(newStore);
     if (typeof window !== 'undefined') {
       localStorage.setItem('lidini_just_registered_slug', newStore.username);
-      localStorage.setItem('lidini_active_user_slug', newStore.username);
     }
     window.history.pushState(null, '', '/welcome');
     setScreen('welcome');
@@ -208,18 +242,14 @@ export default function App() {
     setSettings(updatedStore);
     if (typeof window !== 'undefined') {
       localStorage.removeItem('lidini_just_registered_slug');
-      localStorage.setItem('lidini_active_user_slug', updatedStore.username);
     }
     loadDataForSlug(updatedStore.username);
     window.history.pushState(null, '', `/${updatedStore.username}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleLogout = () => {
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('lidini_active_user_slug');
-      localStorage.removeItem('lidini_just_registered_slug');
-    }
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
     setProducts([]);
     setCategories([]);
     setTransactions([]);
@@ -227,7 +257,7 @@ export default function App() {
     setBalance(0);
     setSubscription(null);
     setScreen('login');
-    window.history.pushState(null, '', '/');
+    window.history.pushState(null, '', '/login');
   };
 
   const handleAddTransaction = (tx: BalanceTransaction) => {

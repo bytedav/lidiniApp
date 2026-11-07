@@ -12,7 +12,6 @@ async function main() {
     create: {
       id: 'usr_demon1',
       email: 'demon1@lidini.com',
-      passwordHash: 'password123',
     },
   });
 
@@ -22,7 +21,6 @@ async function main() {
     create: {
       id: 'usr_pepe',
       email: 'pepe@tiendapepe.com',
-      passwordHash: 'password123',
     },
   });
 
@@ -32,7 +30,6 @@ async function main() {
     create: {
       id: 'usr_belisario',
       email: 'belisario@tienda.com',
-      passwordHash: 'password123',
     },
   });
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { IoEyeOffOutline, IoEyeOutline } from 'react-icons/io5';
-import { validateLoginCredentials } from '../services/storeService';
+import { validateLoginCredentials, sendPasswordResetEmail } from '../services/storeService';
 
 interface LoginViewProps {
   onSuccess: (shopSlug: string) => void;
@@ -16,6 +16,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [forgotEmailSent, setForgotEmailSent] = useState(false);
+  const [forgotEmailError, setForgotEmailError] = useState<string | null>(null);
+  const [isSendingReset, setIsSendingReset] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -57,7 +59,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
             />
             {forgotEmailSent && (
               <p className="text-sm sm:text-base text-emerald-700 font-semibold bg-emerald-50 p-2.5 rounded">
-                ✓ Se ha enviado el correo de recuperación.
+                ✓ Se ha enviado el correo de recuperación. Revisa tu bandeja de entrada.
+              </p>
+            )}
+            {forgotEmailError && (
+              <p className="text-sm sm:text-base text-red-700 font-medium bg-red-50 p-2.5 rounded">
+                {forgotEmailError}
               </p>
             )}
             <div className="flex justify-end gap-2.5 pt-2">
@@ -66,6 +73,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 onClick={() => {
                   setShowForgotModal(false);
                   setForgotEmailSent(false);
+                  setForgotEmailError(null);
                 }}
                 className="px-4 py-2 text-base font-semibold text-slate-600 hover:text-slate-800 cursor-pointer"
               >
@@ -73,10 +81,21 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setForgotEmailSent(true)}
-                className="px-5 py-2 text-base font-bold text-white bg-[#1e5144] hover:bg-[#163f35] rounded-lg transition-colors cursor-pointer"
+                disabled={isSendingReset}
+                onClick={async () => {
+                  setIsSendingReset(true);
+                  setForgotEmailError(null);
+                  const res = await sendPasswordResetEmail(email);
+                  setIsSendingReset(false);
+                  if (res.success) {
+                    setForgotEmailSent(true);
+                  } else {
+                    setForgotEmailError(res.error || 'Error enviando enlace.');
+                  }
+                }}
+                className="px-5 py-2 text-base font-bold text-white bg-[#1e5144] hover:bg-[#163f35] rounded-lg transition-colors cursor-pointer disabled:opacity-60"
               >
-                Enviar enlace
+                {isSendingReset ? 'Enviando...' : 'Enviar enlace'}
               </button>
             </div>
           </div>
