@@ -18,7 +18,11 @@ const ALL_REPORT_STATUSES = [
   'Rechazado',
 ];
 
-export const ReportsView: React.FC = () => {
+interface ReportsViewProps {
+  orders?: any[];
+}
+
+export const ReportsView: React.FC<ReportsViewProps> = ({ orders = [] }) => {
   const [activeSubTab, setActiveSubTab] = useState<ReportesSubTab>('resumen');
   const [datePreset, setDatePreset] = useState<'ayer' | '7dias' | '30dias'>('ayer');
   const [startDate, setStartDate] = useState('2026-11-05');
@@ -277,7 +281,7 @@ export const ReportsView: React.FC = () => {
                 <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div className="text-xl font-extrabold text-slate-900">
-                S/ 0.00
+                S/ {orders.reduce((acc, o) => acc + (Number(o.amount) || 0), 0).toFixed(2)}
               </div>
             </div>
 
@@ -300,7 +304,7 @@ export const ReportsView: React.FC = () => {
                 <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div className="text-xl font-extrabold text-slate-900">
-                0
+                {orders.length}
               </div>
               <div className="text-[11px] text-slate-400 mt-1">0%</div>
             </div>
@@ -312,7 +316,7 @@ export const ReportsView: React.FC = () => {
                 <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div className="text-xl font-extrabold text-slate-900">
-                S/ 0.00
+                S/ {orders.length > 0 ? (orders.reduce((acc, o) => acc + (Number(o.amount) || 0), 0) / orders.length).toFixed(2) : '0.00'}
               </div>
               <div className="text-[11px] text-slate-400 mt-1">0%</div>
             </div>

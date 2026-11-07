@@ -397,7 +397,7 @@ export const availableStores: StoreProfile[] = [
   },
 ];
 
-export const getStoreDataBySlug = (rawSlug: string): StoreSettings => {
+export const getStoreDataBySlug = (rawSlug: string): StoreSettings | null => {
   const cleanSlug = rawSlug.toLowerCase().replace(/[^a-z0-9_-]/g, '');
   const matched = availableStores.find((s) => s.slug === cleanSlug);
 
@@ -415,16 +415,6 @@ export const getStoreDataBySlug = (rawSlug: string): StoreSettings => {
     };
   }
 
-  // Format dynamic slug for display
-  const formattedName = cleanSlug
-    ? cleanSlug.charAt(0).toUpperCase() + cleanSlug.slice(1)
-    : 'Mi Tienda';
-
-  return {
-    ...initialSettings,
-    username: cleanSlug || 'demon1',
-    businessName: formattedName,
-    email: `${cleanSlug || 'tienda'}@lidini.com`,
-  };
+  return null;
 };
 

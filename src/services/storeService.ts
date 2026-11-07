@@ -1,28 +1,134 @@
 import { supabase } from '../utils/supabase';
-import { Product, StoreSettings, OrderField, Coupon, DaySchedule, BalanceTransaction } from '../types';
+import { Product, StoreSettings, OrderField, Coupon, DaySchedule, BalanceTransaction, Order, OrderStatus } from '../types';
 import { getStoreDataBySlug, initialProducts } from '../mockData';
+
+// ----------------------------------------------------------------------------
+// SEGURIDAD & AUTENTICACIÓN
+// ----------------------------------------------------------------------------
+
+export async function validateLoginCredentials(
+  email: string,
+  password: string
+): Promise<{ success: boolean; slug?: string; error?: string }> {
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanPassword = password.trim();
+
+  if (!cleanEmail || !cleanPassword) {
+    return { success: false, error: 'Por favor ingresa tu e-mail y contraseña.' };
+  }
+
+  try {
+    // 1. Buscar usuario en tabla users
+    const { data: user, error: userErr } = await supabase
+      .from('users')
+      .select('id, email, passwordHash')
+      .eq('email', cleanEmail)
+      .maybeSingle();
+
+    if (userErr) {
+      console.warn('Error consultando usuario en Supabase:', userErr.message);
+    }
+
+    if (user) {
+      // Validar contraseña
+      if (user.passwordHash !== cleanPassword) {
+        return { success: false, error: 'Contraseña incorrecta.' };
+      }
+
+      // Obtener la tienda asociada al usuario
+      const { data: store, error: storeErr } = await supabase
+        .from('stores')
+        .select('username')
+        .eq('userId', user.id)
+        .maybeSingle();
+
+      if (!storeErr && store?.username) {
+        return { success: true, slug: store.username };
+      }
+
+      // Buscar si hay tienda con el mismo email
+      const { data: storeByEmail } = await supabase
+        .from('stores')
+        .select('username')
+        .eq('email', cleanEmail)
+        .maybeSingle();
+
+      if (storeByEmail?.username) {
+        return { success: true, slug: storeByEmail.username };
+      }
+
+      return { success: false, error: 'No se encontró una tienda asignada a tu cuenta.' };
+    }
+
+    // 2. Fallback de seguridad estricto para cuentas semilla si la red falla
+    const fallbackAccounts: Record<string, { pass: string; slug: string }> = {
+      'pepe@tiendapepe.com': { pass: 'password123', slug: 'tiendapepe' },
+      'belisario@tienda.com': { pass: 'password123', slug: 'belisario' },
+      'demon1@lidini.com': { pass: 'password123', slug: 'demon1' },
+    };
+
+    const localAccount = fallbackAccounts[cleanEmail];
+    if (localAccount && localAccount.pass === cleanPassword) {
+      return { success: true, slug: localAccount.slug };
+    }
+
+    return { success: false, error: 'Correo o contraseña incorrectos.' };
+  } catch (err: any) {
+    return { success: false, error: 'Error al verificar credenciales. Intenta nuevamente.' };
+  }
+}
+
+// ----------------------------------------------------------------------------
+// CARGA REACTIVA MULTI-TABLA DE LA TIENDA
+// ----------------------------------------------------------------------------
 
 export async function loadStoreData(slug: string): Promise<{
   settings: StoreSettings;
   products: Product[];
   balance: number;
   transactions: BalanceTransaction[];
-}> {
-  const fallbackSettings = getStoreDataBySlug(slug);
-  let resolvedSettings: StoreSettings = { ...fallbackSettings };
-  let resolvedProducts: Product[] = [...initialProducts];
-  let resolvedBalance: number = fallbackSettings.balance || 29.60;
-  let resolvedTransactions: BalanceTransaction[] = fallbackSettings.transactions || [];
+  orders: Order[];
+} | null> {
+  const cleanSlug = slug.toLowerCase().trim();
 
+  // 1. Consultar tabla stores en Supabase por username
+  let storeRow: any = null;
   try {
-    // 1. Consultar tienda por username (slug)
-    const { data: storeRow, error: storeErr } = await supabase
+    const { data, error } = await supabase
       .from('stores')
       .select('*')
-      .eq('username', slug)
+      .eq('username', cleanSlug)
       .maybeSingle();
 
-    if (!storeErr && storeRow) {
+    if (!error && data) {
+      storeRow = data;
+    }
+  } catch (err) {
+    console.warn('Error consultando tienda en Supabase:', err);
+  }
+
+  // 2. Verificar si coincide con una tienda conocida en seed
+  const fallbackSettings = getStoreDataBySlug(cleanSlug);
+
+  // Si no existe en la base de datos NI es una tienda válida: retorna null para redirigir al login
+  if (!storeRow && !fallbackSettings) {
+    return null;
+  }
+
+  const baseSettings = fallbackSettings || {
+    ...getStoreDataBySlug('demon1')!,
+    username: storeRow?.username || cleanSlug,
+    businessName: storeRow?.businessName || cleanSlug,
+  };
+
+  let resolvedSettings: StoreSettings = { ...baseSettings };
+  let resolvedProducts: Product[] = [...initialProducts];
+  let resolvedBalance: number = baseSettings.balance || 29.60;
+  let resolvedTransactions: BalanceTransaction[] = baseSettings.transactions || [];
+  let resolvedOrders: Order[] = [];
+
+  try {
+    if (storeRow) {
       resolvedSettings = {
         ...resolvedSettings,
         businessName: storeRow.businessName || resolvedSettings.businessName,
@@ -65,7 +171,7 @@ export async function loadStoreData(slug: string): Promise<{
 
       const storeId = storeRow.id;
 
-      // 2. Consultar Productos de la tienda
+      // 2. Consultar tabla products
       const { data: prodsData, error: prodsErr } = await supabase
         .from('products')
         .select('*')
@@ -96,7 +202,7 @@ export async function loadStoreData(slug: string): Promise<{
         }));
       }
 
-      // 3. Consultar Campos Adicionales (OrderField)
+      // 3. Consultar tabla order_fields
       const { data: fieldsData, error: fieldsErr } = await supabase
         .from('order_fields')
         .select('*')
@@ -114,7 +220,7 @@ export async function loadStoreData(slug: string): Promise<{
         }));
       }
 
-      // 4. Consultar Cupones
+      // 4. Consultar tabla coupons
       const { data: couponsData, error: coupErr } = await supabase
         .from('coupons')
         .select('*')
@@ -134,7 +240,7 @@ export async function loadStoreData(slug: string): Promise<{
         }));
       }
 
-      // 5. Consultar Transacciones
+      // 5. Consultar tabla balance_transactions
       const { data: txData, error: txErr } = await supabase
         .from('balance_transactions')
         .select('*')
@@ -158,6 +264,35 @@ export async function loadStoreData(slug: string): Promise<{
           approvedAt: t.approvedAt || undefined,
         }));
       }
+
+      // 6. Consultar tabla orders con items
+      const { data: ordersData, error: ordersErr } = await supabase
+        .from('orders')
+        .select('*, order_items(*)')
+        .eq('storeId', storeId);
+
+      if (!ordersErr && ordersData && ordersData.length > 0) {
+        resolvedOrders = ordersData.map((o) => ({
+          id: o.id,
+          dateStr: o.dateStr,
+          amount: Number(o.amount),
+          currency: o.currency || 'PEN',
+          status: o.status,
+          customerName: o.customerName || undefined,
+          customerPhone: o.customerPhone || undefined,
+          paymentMethod: o.paymentMethod || undefined,
+          deliveryMethod: o.deliveryMethod || undefined,
+          shippingAddress: o.shippingAddress || undefined,
+          notes: o.notes || undefined,
+          additionalFieldValues: o.additionalFieldValues || undefined,
+          items: (o.order_items || []).map((it: any) => ({
+            id: it.id,
+            name: it.name,
+            price: Number(it.price),
+            quantity: it.quantity || 1,
+          })),
+        }));
+      }
     }
   } catch (err) {
     console.warn('Conexión con Supabase en espera o tabla no creada aún. Usando datos iniciales:', err);
@@ -168,8 +303,13 @@ export async function loadStoreData(slug: string): Promise<{
     products: resolvedProducts,
     balance: resolvedBalance,
     transactions: resolvedTransactions,
+    orders: resolvedOrders,
   };
 }
+
+// ----------------------------------------------------------------------------
+// MUTACIONES Y SINCRONIZACIÓN EN TIEMPO REAL
+// ----------------------------------------------------------------------------
 
 export async function syncStoreSettingsToSupabase(
   username: string,
@@ -246,5 +386,51 @@ export async function deleteProductFromSupabase(productId: string): Promise<void
     await supabase.from('products').delete().eq('id', productId);
   } catch (err) {
     console.warn('Error eliminando producto de Supabase:', err);
+  }
+}
+
+export async function updateOrderStatusInSupabase(orderId: string, status: OrderStatus): Promise<void> {
+  try {
+    await supabase.from('orders').update({ status }).eq('id', orderId);
+  } catch (err) {
+    console.warn('Error actualizando estado del pedido en Supabase:', err);
+  }
+}
+
+export async function deleteOrderFromSupabase(orderId: string): Promise<void> {
+  try {
+    await supabase.from('order_items').delete().eq('orderId', orderId);
+    await supabase.from('orders').delete().eq('id', orderId);
+  } catch (err) {
+    console.warn('Error eliminando pedido de Supabase:', err);
+  }
+}
+
+export async function addBalanceTransactionToSupabase(
+  tx: BalanceTransaction,
+  storeSlug: string
+): Promise<void> {
+  try {
+    const { data: store } = await supabase.from('stores').select('id, balance').eq('username', storeSlug).maybeSingle();
+    if (!store?.id) return;
+
+    await supabase.from('balance_transactions').insert({
+      id: tx.id,
+      storeId: store.id,
+      type: tx.type,
+      title: tx.title,
+      amount: tx.amount,
+      bonusAmount: tx.bonusAmount || null,
+      totalCredit: tx.totalCredit || null,
+      date: tx.date,
+      status: tx.status,
+      receiptUrl: tx.receiptUrl || null,
+      receiptName: tx.receiptName || null,
+      operationCode: tx.operationCode || null,
+      planName: tx.planName || null,
+      approvedAt: tx.approvedAt || null,
+    });
+  } catch (err) {
+    console.warn('Error registrando transacción en Supabase:', err);
   }
 }

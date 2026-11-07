@@ -230,3 +230,36 @@ export interface BalanceTransaction {
   planName?: string;
   approvedAt?: string;
 }
+
+export type OrderStatus = 
+  | 'Pendiente' 
+  | 'Confirmado' 
+  | 'Cobrado' 
+  | 'Enviado' 
+  | 'Entregado' 
+  | 'Cancelado' 
+  | 'Rechazado' 
+  | 'Histórico';
+
+export interface OrderItem {
+  id: string;
+  name: string;
+  price: number;
+  quantity: number;
+}
+
+export interface Order {
+  id: string;
+  dateStr: string;
+  amount: number;
+  currency: string;
+  status: OrderStatus;
+  items: OrderItem[];
+  customerName?: string;
+  customerPhone?: string;
+  paymentMethod?: string;
+  deliveryMethod?: string;
+  shippingAddress?: string;
+  notes?: string;
+  additionalFieldValues?: Record<string, string>;
+}

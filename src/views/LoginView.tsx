@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { IoEyeOffOutline, IoEyeOutline } from 'react-icons/io5';
-import { availableStores } from '../mockData';
+import { validateLoginCredentials } from '../services/storeService';
 
 interface LoginViewProps {
   onSuccess: (shopSlug: string) => void;
@@ -9,22 +9,27 @@ interface LoginViewProps {
 export const LoginView: React.FC<LoginViewProps> = ({
   onSuccess,
 }) => {
-  const [email, setEmail] = useState('pepe@tiendapepe.com');
+  const [email, setEmail] = useState('demon1@lidini.com');
   const [password, setPassword] = useState('password123');
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [forgotEmailSent, setForgotEmailSent] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanEmail = email.trim().toLowerCase();
-    const matched = availableStores.find(
-      (s) => s.email.toLowerCase() === cleanEmail || cleanEmail.includes(s.slug)
-    );
-    const slug = matched
-      ? matched.slug
-      : (cleanEmail.split('@')[0].replace(/[^a-z0-9_-]/g, '') || 'demon1');
-    onSuccess(slug);
+    setIsLoading(true);
+    setErrorMessage(null);
+
+    const result = await validateLoginCredentials(email, password);
+
+    if (result.success && result.slug) {
+      onSuccess(result.slug);
+    } else {
+      setErrorMessage(result.error || 'Credenciales incorrectas.');
+    }
+    setIsLoading(false);
   };
 
   const initialLetter = email ? email.charAt(0).toUpperCase() : 'D';
@@ -84,6 +89,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
+          {errorMessage && (
+            <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg font-medium text-center">
+              {errorMessage}
+            </div>
+          )}
+
           {/* E-mail field */}
           <div>
             <label className="block text-base font-semibold text-slate-800 mb-1.5">
@@ -92,7 +103,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
             <input
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (errorMessage) setErrorMessage(null);
+              }}
               className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-[#3b5998]/40 focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none transition-all font-normal"
               placeholder="tu@email.com"
               required
@@ -117,7 +131,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <input
                 type={showPassword ? 'text' : 'password'}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (errorMessage) setErrorMessage(null);
+                }}
                 className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-transparent focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none transition-all pr-11 font-normal"
                 required
               />
@@ -139,9 +156,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
           {/* Submit button */}
           <button
             type="submit"
-            className="w-full mt-6 py-3.5 bg-[#1e5144] hover:bg-[#163f35] text-white font-bold rounded-lg text-base shadow-xs transition-colors cursor-pointer"
+            disabled={isLoading}
+            className="w-full mt-6 py-3.5 bg-[#1e5144] hover:bg-[#163f35] text-white font-bold rounded-lg text-base shadow-xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            Ingresar
+            {isLoading ? 'Ingresando...' : 'Ingresar'}
           </button>
         </form>
       </div>

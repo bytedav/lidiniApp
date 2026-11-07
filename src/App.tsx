@@ -35,27 +35,41 @@ export default function App() {
   };
 
   const initialSlug = getSlugFromPath();
-  const [screen, setScreen] = useState<AppScreen>(initialSlug ? 'dashboard' : 'login');
+  const [screen, setScreen] = useState<AppScreen>('login');
   const [activeTab, setActiveTab] = useState<MainTab>('inicio');
-  const [settings, setSettings] = useState<StoreSettings>(() => getStoreDataBySlug(initialSlug || 'demon1'));
+  const [settings, setSettings] = useState<StoreSettings>(() => getStoreDataBySlug('demon1')!);
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
   const [balance, setBalance] = useState<number>(29.60);
   const [transactions, setTransactions] = useState<BalanceTransaction[]>(initialTransactions);
+  const [orders, setOrders] = useState<any[]>([]);
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
 
-  // Carga reactiva de datos desde Supabase
+  // Carga reactiva y verificación estricta de existencia en base de datos
   const loadDataForSlug = async (slug: string) => {
     const data = await loadStoreData(slug);
+    if (!data) {
+      // La tienda no existe en la base de datos: redirigir inmediatamente a la raíz / y abrir Login
+      window.history.replaceState(null, '', '/');
+      setScreen('login');
+      return;
+    }
+
     setSettings(data.settings);
     setProducts(data.products);
     setBalance(data.balance);
     setTransactions(data.transactions);
+    if (data.orders && data.orders.length > 0) {
+      setOrders(data.orders);
+    }
+    setScreen('dashboard');
   };
 
   useEffect(() => {
     if (initialSlug) {
       loadDataForSlug(initialSlug);
+    } else {
+      setScreen('login');
     }
   }, []);
 
@@ -64,7 +78,6 @@ export default function App() {
       const slug = getSlugFromPath();
       if (slug) {
         loadDataForSlug(slug);
-        setScreen('dashboard');
       } else {
         setScreen('login');
       }
@@ -76,7 +89,6 @@ export default function App() {
   const handleLoginSuccess = (slug: string) => {
     const targetSlug = slug.toLowerCase().trim() || 'demon1';
     loadDataForSlug(targetSlug);
-    setScreen('dashboard');
     window.history.pushState(null, '', `/${targetSlug}`);
   };
 
@@ -149,6 +161,13 @@ export default function App() {
                 onAddTransaction={handleAddTransaction}
                 onDeductBalance={handleDeductBalance}
                 onOpenBalanceModal={() => setIsBalanceModalOpen(true)}
+                orders={orders}
+                onUpdateOrderStatus={(orderId, newStatus) => {
+                  setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o)));
+                }}
+                onDeleteOrder={(orderId) => {
+                  setOrders((prev) => prev.filter((o) => o.id !== orderId));
+                }}
               />
             )}
             {activeTab === 'productos' && (
@@ -159,7 +178,7 @@ export default function App() {
                 onUpdateProducts={(updated) => setProducts(updated)}
               />
             )}
-            {activeTab === 'reportes' && <ReportsView />}
+            {activeTab === 'reportes' && <ReportsView orders={orders} />}
             {activeTab === 'configuracion' && (
               <SettingsView
                 settings={settings}

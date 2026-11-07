@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   InicioSubTab, 
   StoreSettings,
   BalanceTransaction
 } from '../types';
+import { updateOrderStatusInSupabase, deleteOrderFromSupabase } from '../services/storeService';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { 
   IoNotificationsOutline, 
@@ -83,6 +84,9 @@ interface HomeViewProps {
   onAddTransaction?: (tx: BalanceTransaction) => void;
   onDeductBalance?: (amount: number) => void;
   onOpenBalanceModal?: () => void;
+  orders?: Order[];
+  onUpdateOrderStatus?: (orderId: string, newStatus: OrderStatus) => void;
+  onDeleteOrder?: (orderId: string) => void;
 }
 
 const STATUS_DESCRIPTIONS: Record<OrderStatus, string> = {
@@ -126,6 +130,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onAddTransaction,
   onDeductBalance,
   onOpenBalanceModal,
+  orders: initialOrdersProp,
+  onUpdateOrderStatus,
+  onDeleteOrder,
 }) => {
   const [subTab, setSubTab] = useState<InicioSubTab>('general');
   const [reportPeriod, setReportPeriod] = useState('Ayer');
@@ -376,57 +383,67 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setPaymentSuccess(false);
   };
 
-  // Orders State matching screenshots image_d7e9919f.png and Captura_de_pantalla_2026-11-06_082349_c26ea971.png
-  const [orders, setOrders] = useState<Order[]>([
-    {
-      id: 'DEM-3Z8ZF',
-      dateStr: '06 Nov - 08:23hs',
-      amount: 444.0,
-      currency: 'PEN',
-      status: 'Confirmado',
-      customerName: 'hols',
-      customerPhone: '+51 987 654 321',
-      paymentMethod: 'Efectivo',
-      deliveryMethod: 'Retiro en el comercio',
-      items: [
-        {
-          id: 'item-1',
-          name: 'demon dsjasjjdj djajdjdjjajjd kdak',
-          price: 444.0,
-          quantity: 1,
-        },
-      ],
-      additionalFieldValues: {
-        'Nombre completo': 'hols',
-        'Forma de pago': 'Efectivo',
-        'Método de entrega': 'Retiro en el comercio',
-      },
-    },
-    {
-      id: 'DEM-SE9AN',
-      dateStr: '06 Nov - 03:55hs',
-      amount: 444.0,
-      currency: 'PEN',
-      status: 'Entregado',
-      customerName: 'Cliente Demo',
-      customerPhone: '+51 987 654 321',
-      paymentMethod: 'Efectivo',
-      deliveryMethod: 'Retiro en el comercio',
-      items: [
-        {
-          id: 'item-2',
-          name: 'demon',
-          price: 444.0,
-          quantity: 1,
-        },
-      ],
-      additionalFieldValues: {
-        'Nombre completo': 'Cliente Demo',
-        'Forma de pago': 'Efectivo',
-        'Método de entrega': 'Retiro en el comercio',
-      },
-    },
-  ]);
+  // Orders State con reactividad desde Supabase y fallback inicial
+  const [orders, setOrders] = useState<Order[]>(() => 
+    initialOrdersProp && initialOrdersProp.length > 0
+      ? initialOrdersProp
+      : [
+          {
+            id: 'DEM-3Z8ZF',
+            dateStr: '06 Nov - 08:23hs',
+            amount: 444.0,
+            currency: 'PEN',
+            status: 'Confirmado',
+            customerName: 'hols',
+            customerPhone: '+51 987 654 321',
+            paymentMethod: 'Efectivo',
+            deliveryMethod: 'Retiro en el comercio',
+            items: [
+              {
+                id: 'item-1',
+                name: 'demon dsjasjjdj djajdjdjjajjd kdak',
+                price: 444.0,
+                quantity: 1,
+              },
+            ],
+            additionalFieldValues: {
+              'Nombre completo': 'hols',
+              'Forma de pago': 'Efectivo',
+              'Método de entrega': 'Retiro en el comercio',
+            },
+          },
+          {
+            id: 'DEM-SE9AN',
+            dateStr: '06 Nov - 03:55hs',
+            amount: 444.0,
+            currency: 'PEN',
+            status: 'Entregado',
+            customerName: 'Cliente Demo',
+            customerPhone: '+51 987 654 321',
+            paymentMethod: 'Efectivo',
+            deliveryMethod: 'Retiro en el comercio',
+            items: [
+              {
+                id: 'item-2',
+                name: 'demon',
+                price: 444.0,
+                quantity: 1,
+              },
+            ],
+            additionalFieldValues: {
+              'Nombre completo': 'Cliente Demo',
+              'Forma de pago': 'Efectivo',
+              'Método de entrega': 'Retiro en el comercio',
+            },
+          },
+        ]
+  );
+
+  useEffect(() => {
+    if (initialOrdersProp && initialOrdersProp.length > 0) {
+      setOrders(initialOrdersProp);
+    }
+  }, [initialOrdersProp]);
 
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
@@ -492,6 +509,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
     setActiveTableStatusOrderId(null);
     setShowModalStatusDropdown(false);
+    updateOrderStatusInSupabase(orderId, newStatus);
+    if (onUpdateOrderStatus) onUpdateOrderStatus(orderId, newStatus);
   };
 
   const handleAcceptOrder = (orderId: string) => {
@@ -508,6 +527,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
       setSelectedOrder(null);
     }
     setActiveMenuOrderId(null);
+    deleteOrderFromSupabase(orderId);
+    if (onDeleteOrder) onDeleteOrder(orderId);
   };
 
   const handleToggleSelectAll = () => {
