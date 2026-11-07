@@ -266,19 +266,11 @@ export default function App() {
   };
 
   const handleDeductBalance = (amount: number) => {
-    setBalance((prev) => {
-      const nextBal = Math.max(0, +(prev - amount).toFixed(2));
-      syncStoreSettingsToSupabase(settings.username, { balance: nextBal });
-      return nextBal;
-    });
+    setBalance((prev) => Math.max(0, +(prev - amount).toFixed(2)));
   };
 
   const handleAddBalance = (amount: number) => {
-    setBalance((prev) => {
-      const nextBal = +(prev + amount).toFixed(2);
-      syncStoreSettingsToSupabase(settings.username, { balance: nextBal });
-      return nextBal;
-    });
+    setBalance((prev) => +(prev + amount).toFixed(2));
   };
 
   const pendingRechargesCount = transactions.filter((t) => t.status === 'pendiente_verificacion').length;

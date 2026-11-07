@@ -772,7 +772,6 @@ export async function syncStoreSettingsToSupabase(
     if (updatedSettings.bannerUrl !== undefined) payload.bannerUrl = updatedSettings.bannerUrl;
     if (updatedSettings.mobileBannerUrl !== undefined) payload.mobileBannerUrl = updatedSettings.mobileBannerUrl;
     if (updatedSettings.deliveryCost !== undefined) payload.deliveryCost = updatedSettings.deliveryCost;
-    if (updatedSettings.balance !== undefined) payload.balance = updatedSettings.balance;
     if (updatedSettings.minOrder !== undefined) {
       if (updatedSettings.minOrder.general !== undefined) payload.minOrderGeneral = updatedSettings.minOrder.general;
       if (updatedSettings.minOrder.pickup !== undefined) payload.minOrderPickup = updatedSettings.minOrder.pickup;

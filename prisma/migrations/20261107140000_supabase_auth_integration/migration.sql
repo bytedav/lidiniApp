@@ -49,3 +49,56 @@ BEGIN
       FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
   END IF;
 END $$;
+
+-- 4. Migrar usuarios existentes en public.users a auth.users automáticamente si aún no están en auth.users
+DO $$
+DECLARE
+  v_user RECORD;
+  v_auth_id UUID;
+  v_default_password TEXT := 'Lidini2026#Temporal';
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'auth' AND table_name = 'users') THEN
+    CREATE EXTENSION IF NOT EXISTS pgcrypto;
+    FOR v_user IN SELECT id, email FROM public.users LOOP
+      SELECT id INTO v_auth_id FROM auth.users WHERE email = v_user.email;
+      
+      IF v_auth_id IS NULL THEN
+        v_auth_id := gen_random_uuid();
+        INSERT INTO auth.users (
+          instance_id,
+          id,
+          aud,
+          role,
+          email,
+          encrypted_password,
+          email_confirmed_at,
+          created_at,
+          updated_at,
+          raw_app_meta_data,
+          raw_user_meta_data,
+          is_super_admin
+        ) VALUES (
+          '00000000-0000-0000-0000-000000000000',
+          v_auth_id,
+          'authenticated',
+          'authenticated',
+          v_user.email,
+          crypt(v_default_password, gen_salt('bf')),
+          NOW(),
+          NOW(),
+          NOW(),
+          '{"provider":"email","providers":["email"]}',
+          '{}',
+          false
+        );
+      END IF;
+
+      -- Actualizar ID en public.users y foreign keys en stores
+      IF v_user.id != v_auth_id::text THEN
+        UPDATE public.stores SET "userId" = v_auth_id::text WHERE "userId" = v_user.id;
+        UPDATE public.users SET id = v_auth_id::text WHERE id = v_user.id;
+      END IF;
+    END LOOP;
+  END IF;
+END $$;
+

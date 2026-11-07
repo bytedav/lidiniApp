@@ -86,10 +86,11 @@ export interface AdminFeedbackItem {
 
 export async function fetchSaaSMetrics() {
   try {
-    // 1. Tiendas totales
+    // 1. Tiendas totales (excluyendo eliminadas)
     const { data: stores, error: storesErr } = await supabase
       .from('stores')
-      .select('id, balance, isDisabled');
+      .select('id, balance, isDisabled')
+      .is('deletedAt', null);
 
     const totalStores = stores?.length || 0;
     const activeStores = stores?.filter((s) => !s.isDisabled).length || 0;
@@ -175,6 +176,8 @@ export async function fetchAllStoresForAdmin(
       `)
       .order('createdAt', { ascending: false });
 
+    query = query.is('deletedAt', null);
+
     if (statusFilter === 'activas') {
       query = query.eq('isDisabled', false);
     } else if (statusFilter === 'inactivas') {
@@ -230,35 +233,25 @@ export async function fetchAllStoresForAdmin(
   }
 }
 
-// Desactivar / Activar Tienda
+// Desactivar / Activar Tienda vía RPC en el servidor
 export async function toggleStoreStatus(
   storeId: string,
   newDisabledState: boolean,
   reason?: string,
-  adminUserId?: string
+  _adminUserId?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const { error } = await supabase
-      .from('stores')
-      .update({
-        isDisabled: newDisabledState,
-        disabledReason: newDisabledState ? (reason || 'Desactivado por el administrador del SaaS') : null,
-        updatedAt: new Date().toISOString(),
-      })
-      .eq('id', storeId);
-
-    if (error) {
-      return { success: false, error: error.message };
-    }
-
-    // Registrar en auditoría
-    await logAdminAction({
-      adminUserId,
-      action: newDisabledState ? 'DESACTIVAR_EMPRESA' : 'ACTIVAR_EMPRESA',
-      targetEntity: 'Store',
-      targetId: storeId,
-      details: { isDisabled: newDisabledState, reason },
+    const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
+    const { data, error } = await supabase.rpc('admin_toggle_store', {
+      p_store_id: storeId,
+      p_disabled: newDisabledState,
+      p_reason: reason || '',
+      p_user_agent: userAgent,
     });
+
+    if (error || !data?.success) {
+      return { success: false, error: error?.message || data?.error || 'Error al cambiar estado' };
+    }
 
     return { success: true };
   } catch (err: any) {
@@ -266,26 +259,23 @@ export async function toggleStoreStatus(
   }
 }
 
-// Eliminar Tienda por SuperAdmin
+// Eliminar Tienda por SuperAdmin vía RPC en el servidor (Soft Delete)
 export async function deleteStoreByAdmin(
   storeId: string,
   storeUsername: string,
-  adminUserId?: string
+  _adminUserId?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const { error } = await supabase.from('stores').delete().eq('id', storeId);
-    if (error) {
-      return { success: false, error: error.message };
-    }
-
-    await logAdminAction({
-      adminUserId,
-      action: 'ELIMINAR_EMPRESA',
-      targetEntity: 'Store',
-      targetId: storeId,
-      targetName: storeUsername,
-      details: { deletedAt: new Date().toISOString() },
+    const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
+    const { data, error } = await supabase.rpc('admin_delete_store', {
+      p_store_id: storeId,
+      p_hard_delete: false,
+      p_user_agent: userAgent,
     });
+
+    if (error || !data?.success) {
+      return { success: false, error: error?.message || data?.error || 'Error al eliminar tienda' };
+    }
 
     // Limpiar localStorage si era la tienda activa
     if (typeof window !== 'undefined') {
@@ -303,98 +293,32 @@ export async function deleteStoreByAdmin(
 }
 
 // ----------------------------------------------------------------------------
-// AGREGAR O AJUSTAR SALDO MANUALMENTE A UNA EMPRESA
+// AGREGAR O AJUSTAR SALDO MANUALMENTE A UNA EMPRESA VÍA RPC EN EL SERVIDOR
 // ----------------------------------------------------------------------------
 
 export async function addManualBalanceToStore(
   storeId: string,
-  storeUsername: string,
+  _storeUsername: string,
   amount: number,
   bonusAmount: number = 0,
   reason: string,
-  adminUserId?: string
+  _adminUserId?: string
 ): Promise<{ success: boolean; newBalance?: number; error?: string }> {
   try {
-    const totalCredit = +(amount + bonusAmount).toFixed(2);
-    if (totalCredit === 0) {
-      return { success: false, error: 'El monto ingresado no puede ser cero' };
-    }
-
-    // 1. Actualización atómica con control de concurrencia optimista (CAS)
-    let updatedBal = 0;
-    let updateSuccess = false;
-
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const { data: store, error: storeErr } = await supabase
-        .from('stores')
-        .select('id, balance')
-        .eq('id', storeId)
-        .single();
-
-      if (storeErr || !store) {
-        return { success: false, error: 'No se encontró la empresa indicada' };
-      }
-
-      const currentBal = Number(store.balance) || 0;
-      if (totalCredit < 0 && currentBal < Math.abs(totalCredit)) {
-        return { success: false, error: `Saldo insuficiente. El saldo actual es S/ ${currentBal.toFixed(2)}` };
-      }
-      updatedBal = Math.max(0, +(currentBal + totalCredit).toFixed(2));
-
-      // Actualizar condicionando a que el balance coincida con el leído para evitar escrituras concurrentes perdidas
-      const { data: updRows, error: updErr } = await supabase
-        .from('stores')
-        .update({ balance: updatedBal, updatedAt: new Date().toISOString() })
-        .eq('id', storeId)
-        .eq('balance', store.balance)
-        .select('id');
-
-      if (!updErr && updRows && updRows.length > 0) {
-        updateSuccess = true;
-        break;
-      }
-    }
-
-    if (!updateSuccess) {
-      return { success: false, error: 'No se pudo actualizar el saldo por alta concurrencia. Por favor reintenta.' };
-    }
-
-    // 3. Registrar transacción
-    const txId = 'ADM-' + Math.floor(100000 + Math.random() * 900000);
-    const dateFormatted = new Date().toLocaleDateString('es-PE', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
+    const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
+    const { data, error } = await supabase.rpc('admin_add_balance', {
+      p_store_id: storeId,
+      p_amount: amount,
+      p_bonus: bonusAmount,
+      p_reason: reason,
+      p_user_agent: userAgent,
     });
 
-    await supabase.from('balance_transactions').insert({
-      id: txId,
-      storeId: storeId,
-      type: 'recarga_manual_admin',
-      title: totalCredit >= 0 ? 'Acreditación manual del Administrador' : 'Ajuste de saldo del Administrador',
-      amount: amount,
-      bonusAmount: bonusAmount > 0 ? bonusAmount : null,
-      totalCredit: totalCredit,
-      date: dateFormatted,
-      status: 'completado',
-      adminNotes: reason,
-      adminUserId: adminUserId || null,
-      approvedAt: dateFormatted,
-    });
+    if (error || !data?.success) {
+      return { success: false, error: error?.message || data?.error || 'Error al agregar saldo' };
+    }
 
-    // 4. Log en auditoría
-    await logAdminAction({
-      adminUserId,
-      action: 'AGREGAR_SALDO_MANUAL',
-      targetEntity: 'Store',
-      targetId: storeId,
-      targetName: storeUsername,
-      details: { amount, bonusAmount, totalCredit, newBalance: updatedBal, reason },
-    });
-
-    return { success: true, newBalance: updatedBal };
+    return { success: true, newBalance: Number(data.newBalance) };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al agregar saldo' };
   }
@@ -443,89 +367,20 @@ export async function reviewRechargeTransaction(
   txId: string,
   newStatus: 'completado' | 'rechazado',
   adminNotes?: string,
-  adminUserId?: string
+  _adminUserId?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    // 1. Obtener transacción
-    const { data: tx, error: txErr } = await supabase
-      .from('balance_transactions')
-      .select('*, stores(id, balance, username)')
-      .eq('id', txId)
-      .single();
-
-    if (txErr || !tx) {
-      return { success: false, error: 'Transacción no encontrada' };
-    }
-
-    if (tx.status === newStatus) {
-      return { success: true };
-    }
-
-    const nowFormatted = new Date().toLocaleDateString('es-PE', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
+    const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
+    const { data, error } = await supabase.rpc('admin_review_recharge', {
+      p_tx_id: txId,
+      p_approve: newStatus === 'completado',
+      p_notes: adminNotes || '',
+      p_user_agent: userAgent,
     });
 
-    // 2. Si se aprueba, acreditar saldo en stores usando CAS (optimistic concurrency)
-    if (newStatus === 'completado' && tx.status !== 'completado') {
-      const creditToAdd = Number(tx.totalCredit || tx.amount) || 0;
-      let credSuccess = false;
-
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const { data: stRow } = await supabase
-          .from('stores')
-          .select('balance')
-          .eq('id', tx.storeId)
-          .single();
-
-        const currentBal = Number(stRow?.balance) || 0;
-        const newBal = +(currentBal + creditToAdd).toFixed(2);
-
-        const { data: updSt, error: updStErr } = await supabase
-          .from('stores')
-          .update({ balance: newBal, updatedAt: new Date().toISOString() })
-          .eq('id', tx.storeId)
-          .eq('balance', stRow?.balance ?? 0)
-          .select('id');
-
-        if (!updStErr && updSt && updSt.length > 0) {
-          credSuccess = true;
-          break;
-        }
-      }
-
-      if (!credSuccess) {
-        return { success: false, error: 'Conflicto de concurrencia al acreditar saldo. Por favor reintenta.' };
-      }
+    if (error || !data?.success) {
+      return { success: false, error: error?.message || data?.error || 'Error al procesar recarga' };
     }
-
-    // 3. Actualizar transacción
-    const { error: updErr } = await supabase
-      .from('balance_transactions')
-      .update({
-        status: newStatus,
-        approvedAt: newStatus === 'completado' ? nowFormatted : null,
-        adminNotes: adminNotes || null,
-        adminUserId: adminUserId || null,
-      })
-      .eq('id', txId);
-
-    if (updErr) {
-      return { success: false, error: updErr.message };
-    }
-
-    // 4. Log auditoría
-    await logAdminAction({
-      adminUserId,
-      action: newStatus === 'completado' ? 'APROBAR_RECARGA' : 'RECHAZAR_RECARGA',
-      targetEntity: 'BalanceTransaction',
-      targetId: txId,
-      targetName: tx.stores?.username,
-      details: { amount: tx.amount, totalCredit: tx.totalCredit, newStatus, adminNotes },
-    });
 
     return { success: true };
   } catch (err: any) {
@@ -642,43 +497,19 @@ export async function fetchSaaSPlans(): Promise<AdminPlanItem[]> {
 export async function updateSaaSPlan(
   planId: string,
   updated: Partial<AdminPlanItem>,
-  adminUserId?: string
+  _adminUserId?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const payload: any = {
-      name: updated.name,
-      maxProducts: updated.maxProducts,
-      productLimit: updated.productLimit,
-      monthlyRatePEN: updated.monthlyRatePEN,
-      trimestralMonthlyRatePEN: updated.trimestralMonthlyRatePEN,
-      trimestralTotalPricePEN: updated.trimestralTotalPricePEN,
-      trimestralOriginalPricePEN: updated.trimestralOriginalPricePEN,
-      trimestralDiscountPercent: updated.trimestralDiscountPercent,
-      anualMonthlyRatePEN: updated.anualMonthlyRatePEN,
-      anualTotalPricePEN: updated.anualTotalPricePEN,
-      anualOriginalPricePEN: updated.anualOriginalPricePEN,
-      anualDiscountPercent: updated.anualDiscountPercent,
-      features: updated.features,
-      isActive: updated.isActive,
-      updatedAt: new Date().toISOString(),
-    };
-
-    const { error } = await supabase
-      .from('plans')
-      .upsert({ id: planId, planKey: updated.planKey || planId.replace('plan_', ''), ...payload });
-
-    if (error) {
-      return { success: false, error: error.message };
-    }
-
-    await logAdminAction({
-      adminUserId,
-      action: 'EDITAR_PLAN',
-      targetEntity: 'PlanConfig',
-      targetId: planId,
-      targetName: updated.name,
-      details: payload,
+    const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
+    const { data, error } = await supabase.rpc('admin_update_plan', {
+      p_plan_id: planId,
+      p_plan_data: updated,
+      p_user_agent: userAgent,
     });
+
+    if (error || !data?.success) {
+      return { success: false, error: error?.message || data?.error || 'Error al actualizar plan' };
+    }
 
     return { success: true };
   } catch (err: any) {
@@ -687,7 +518,7 @@ export async function updateSaaSPlan(
 }
 
 // ----------------------------------------------------------------------------
-// ENVIAR / ADMINISTRAR NOVEDADES (news)
+// ENVIAR / ADMINISTRAR NOVEDADES (news) VÍA RPC EN EL SERVIDOR
 // ----------------------------------------------------------------------------
 
 export async function fetchAdminNews(): Promise<AdminNewsItem[]> {
@@ -724,48 +555,37 @@ export async function createAdminNews(
     dateStr?: string;
     targetAudience?: string;
   },
-  adminUserId?: string
+  _adminUserId?: string
 ): Promise<{ success: boolean; news?: AdminNewsItem; error?: string }> {
   try {
-    const dateStr =
-      newsData.dateStr ||
-      new Date().toLocaleDateString('es-PE', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      });
-
-    const newRow = {
-      badge: newsData.badge || 'NUEVO',
-      title: newsData.title.trim(),
-      description: newsData.description.trim(),
-      dateStr: dateStr,
-      targetAudience: newsData.targetAudience || 'todos',
-      isPublished: true,
-      authorId: adminUserId || null,
-      createdAt: new Date().toISOString(),
-    };
-
-    const { data, error } = await supabase
-      .from('news')
-      .insert(newRow)
-      .select('*')
-      .single();
-
-    if (error || !data) {
-      return { success: false, error: error?.message || 'Error al guardar novedad' };
-    }
-
-    await logAdminAction({
-      adminUserId,
-      action: 'PUBLICAR_NOVEDAD',
-      targetEntity: 'NewsItem',
-      targetId: data.id,
-      targetName: data.title,
-      details: { badge: data.badge, targetAudience: data.targetAudience },
+    const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
+    const { data, error } = await supabase.rpc('admin_save_news', {
+      p_news_id: null,
+      p_badge: newsData.badge || 'NUEVO',
+      p_title: newsData.title.trim(),
+      p_description: newsData.description.trim(),
+      p_target_audience: newsData.targetAudience || 'todos',
+      p_is_published: true,
+      p_user_agent: userAgent,
     });
 
-    return { success: true, news: data };
+    if (error || !data?.success) {
+      return { success: false, error: error?.message || data?.error || 'Error al crear novedad' };
+    }
+
+    return {
+      success: true,
+      news: {
+        id: data.id,
+        badge: newsData.badge || 'NUEVO',
+        title: newsData.title.trim(),
+        description: newsData.description.trim(),
+        dateStr: newsData.dateStr || new Date().toLocaleDateString('es-PE'),
+        targetAudience: newsData.targetAudience || 'todos',
+        isPublished: true,
+        createdAt: new Date().toISOString(),
+      },
+    };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al crear novedad' };
   }
@@ -774,27 +594,23 @@ export async function createAdminNews(
 export async function updateAdminNews(
   id: string,
   updated: Partial<AdminNewsItem>,
-  adminUserId?: string
+  _adminUserId?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const { error } = await supabase
-      .from('news')
-      .update({
-        ...updated,
-        updatedAt: new Date().toISOString(),
-      })
-      .eq('id', id);
-
-    if (error) return { success: false, error: error.message };
-
-    await logAdminAction({
-      adminUserId,
-      action: 'EDITAR_NOVEDAD',
-      targetEntity: 'NewsItem',
-      targetId: id,
-      targetName: updated.title,
-      details: updated,
+    const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
+    const { data, error } = await supabase.rpc('admin_save_news', {
+      p_news_id: id,
+      p_badge: updated.badge || 'NUEVO',
+      p_title: updated.title?.trim() || '',
+      p_description: updated.description?.trim() || '',
+      p_target_audience: updated.targetAudience || 'todos',
+      p_is_published: updated.isPublished ?? true,
+      p_user_agent: userAgent,
     });
+
+    if (error || !data?.success) {
+      return { success: false, error: error?.message || data?.error || 'Error al actualizar novedad' };
+    }
 
     return { success: true };
   } catch (err: any) {
@@ -804,18 +620,18 @@ export async function updateAdminNews(
 
 export async function deleteAdminNews(
   id: string,
-  adminUserId?: string
+  _adminUserId?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const { error } = await supabase.from('news').delete().eq('id', id);
-    if (error) return { success: false, error: error.message };
-
-    await logAdminAction({
-      adminUserId,
-      action: 'ELIMINAR_NOVEDAD',
-      targetEntity: 'NewsItem',
-      targetId: id,
+    const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
+    const { data, error } = await supabase.rpc('admin_delete_news', {
+      p_news_id: id,
+      p_user_agent: userAgent,
     });
+
+    if (error || !data?.success) {
+      return { success: false, error: error?.message || data?.error || 'Error al eliminar novedad' };
+    }
 
     return { success: true };
   } catch (err: any) {

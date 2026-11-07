@@ -65,6 +65,7 @@ model Store {
   minOrderPickup          Decimal?               @db.Decimal(10, 2)
   minOrderDelivery        Decimal?               @db.Decimal(10, 2)
   planConfigId            String?
+  deletedAt               DateTime?
   createdAt               DateTime               @default(now())
   updatedAt               DateTime               @updatedAt
 
@@ -82,6 +83,7 @@ model Store {
   feedbacks               Feedback[]
 
   @@index([userId])
+  @@index([deletedAt])
   @@map("stores")
 }
 
