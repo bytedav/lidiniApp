@@ -1,7 +1,6 @@
 // ============================================================================
-// LIDINI - ESQUEMA DE BASE DE DATOS RELACIONAL AUDITADO (PostgreSQL / Prisma)
-// Auditoría completa del Frontend: Catálogo, Horarios, Pagos, Cupones, Métricas,
-// Formularios dinámicos, Importaciones masivas y Feedback.
+// LIDINI - ESQUEMA 1:1 EXTRAÍDO ESTRICTAMENTE DEL FRONTEND (types.ts y mockData.ts)
+// Solo entidades, campos y tipos que existen en el código fuente.
 // ============================================================================
 
 generator client {
@@ -15,46 +14,8 @@ datasource db {
 }
 
 // ----------------------------------------------------------------------------
-// ENUMS
+// ENUMS (Extraídos de types.ts y mockData.ts)
 // ----------------------------------------------------------------------------
-
-enum UserRole {
-  MERCHANT // Dueño de tienda
-  ADMIN    // Superadministrador de la plataforma
-}
-
-enum PlanName {
-  PRUEBA_GRATUITA
-  PLAN_INICIAL
-  PLAN_COMERCIAL
-  PLAN_PREMIUM
-}
-
-enum BillingCycle {
-  MENSUAL
-  TRIMESTRAL
-  ANUAL
-}
-
-enum SubscriptionStatus {
-  ACTIVE
-  EXPIRED
-  TRIAL
-  CANCELLED
-}
-
-enum TransactionType {
-  RECARGA_YAPE
-  RECARGA_TRANSFERENCIA
-  PAGO_PLAN
-  AJUSTE_MANUAL
-}
-
-enum TransactionStatus {
-  COMPLETADO
-  PENDIENTE_VERIFICACION
-  RECHAZADO
-}
 
 enum DayOfWeek {
   Lunes
@@ -66,98 +27,102 @@ enum DayOfWeek {
   Domingo
 }
 
-enum ScheduleMode {
-  CON_HORARIOS
-  ABIERTO_24H
-  CERRADO
+enum DayScheduleMode {
+  con_horarios
+  abierto_24h
+  cerrado
 }
 
 enum GroupingMode {
-  FLUIDA
-  COLAPSADA
+  fluida
+  colapsada
 }
 
 enum LayoutBlock {
-  VERTICAL
-  HORIZONTAL
+  vertical
+  horizontal
 }
 
 enum VariantSelectionType {
-  UNA
-  ILIMITADAS
-  DEFINIR
+  una
+  ilimitadas
+  definir
 }
 
 enum OrderFieldType {
-  TEXT
-  TEXTAREA
-  RADIO
-  NOTE
+  text
+  textarea
+  radio
+  note
 }
 
-enum ShippingServiceType {
-  SIN_CARGO
-  COORDINAR
-  COSTO_FIJO
+enum ShippingService {
+  sin_cargo
+  coordinar
+  costo_fijo
 }
 
-enum PaymentMethodType {
-  CASH        // Efectivo contra entrega
-  TRANSFER    // Transferencia bancaria (BCP, Interbank, BBVA, etc.)
-  COORDINATE  // A coordinar con el comercio
-  YAPE_PLIN   // Billeteras digitales Yape / Plin
+enum PaymentAdjustmentOption {
+  ninguna_opcion
+  descuento
+  recargo
 }
 
-enum AdjustmentType {
-  NONE
-  DESCUENTO
-  RECARGO
-}
-
-enum AdjustmentUnit {
-  PERCENT // '%'
-  FIXED   // '$' o 'S/'
+enum PaymentAdjustmentUnit {
+  dolar // '$'
+  porcentaje // '%'
 }
 
 enum CouponType {
-  PERCENTAGE
-  FIXED
+  percentage
+  fixed
+}
+
+enum BalanceTransactionType {
+  recarga_yape
+  recarga_transferencia
+  pago_plan
+}
+
+enum BalanceTransactionStatus {
+  completado
+  pendiente_verificacion
+  rechazado
 }
 
 enum OrderStatus {
-  PENDIENTE
-  CONFIRMADO
-  COBRADO
-  ENVIADO
-  ENTREGADO
-  CANCELADO
-  RECHAZADO
-  HISTORICO
+  Pendiente
+  Confirmado
+  Cobrado
+  Enviado
+  Entregado
+  Cancelado
+  Rechazado
+  Historico
 }
 
-enum AnnouncementBadge {
-  NUEVO
-  MEJORA
+enum PlanName {
+  PRUEBA_GRATUITA
+  PLAN_INICIAL
+  PLAN_COMERCIAL
+  PLAN_PREMIUM
 }
 
-enum ImportStatus {
-  PENDIENTE
-  COMPLETADO
-  FALLIDO
+enum BillingCycle {
+  mensual
+  trimestral
+  anual
 }
 
 // ----------------------------------------------------------------------------
-// USUARIOS Y MULTI-TENANCY (TIENDAS POR SLUG)
+// USUARIO Y TIENDA (StoreSettings)
 // ----------------------------------------------------------------------------
 
 model User {
-  id           String    @id @default(uuid())
-  email        String    @unique
+  id           String   @id @default(uuid())
+  email        String   @unique
   passwordHash String
-  name         String
-  role         UserRole  @default(MERCHANT)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt    DateTime @default(now())
 
   stores       Store[]
 
@@ -167,187 +132,116 @@ model User {
 model Store {
   id                    String            @id @default(uuid())
   userId                String
-  slug                  String            @unique // ej: tiendapepe, belisario, demon1
-  businessName          String            // Nombre público de la tienda
-  description           String?           @db.Text
-  category              String?           // Categoría comercial
-  whatsappNumber        String            // Número para WhatsApp checkout (+51...)
-  personalPhone         String?
+  username              String            @unique // slug (ej: tiendapepe, belisario, demon1)
+  businessName          String
+  description           String            @default("") @db.Text
+  category              String            @default("")
+  whatsappNumber        String            @default("")
+  personalPhone         String            @default("")
   country               String            @default("Perú")
-  email                 String?
-  address               String?
-  highlightMessage      String?           // Mensaje destacado superior
-  keywords              String?           // Palabras clave SEO
-
-  // Personalización visual
+  email                 String            @default("")
+  address               String            @default("")
+  highlightMessage      String            @default("")
+  keywords              String            @default("")
+  hasBusinessHours      Boolean           @default(false)
+  businessHoursTimezone String            @default("America/Lima")
+  facebookPage          String            @default("")
+  instagramUser         String            @default("")
+  twitterUser           String            @default("")
+  tiktokUser            String            @default("")
   primaryColor          String            @default("#2a9d8f")
   isDarkMode            Boolean           @default(false)
   hideDecimals          Boolean           @default(false)
-  groupingMode          GroupingMode      @default(COLAPSADA)
-  layoutBlock           LayoutBlock       @default(HORIZONTAL)
+  groupingMode          GroupingMode      @default(colapsada)
+  layoutBlock           LayoutBlock       @default(horizontal)
   logoUrl               String?
   bannerUrl             String?
   mobileBannerUrl       String?
+  deliveryCost          Decimal?          @db.Decimal(10, 2)
+  balance               Decimal           @default(0.00) @db.Decimal(10, 2)
 
-  // Redes sociales
-  facebookPage          String?
-  instagramUser         String?
-  twitterUser           String?
-  tiktokUser            String?
-
-  // Saldo, costos de envío y montos mínimos por pedido
-  balance               Decimal           @default(0.00) @db.Decimal(12, 2)
-  currency              String            @default("PEN")
-  deliveryCost          Decimal           @default(0.00) @db.Decimal(10, 2)
+  // MinimumOrderConfig (types.ts: MinimumOrderConfig)
   minOrderGeneral       Decimal           @default(0.00) @db.Decimal(10, 2)
   minOrderPickup        Decimal?          @db.Decimal(10, 2)
   minOrderDelivery      Decimal?          @db.Decimal(10, 2)
 
-  // Horarios de atención
-  hasBusinessHours      Boolean           @default(false)
-  businessHoursTimezone String            @default("America/Lima")
-
-  // Estado de la cuenta / Tienda pausada
-  isActive              Boolean           @default(true)
-  isAccountDisabled     Boolean           @default(false)
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
 
-  // Relaciones
   user                  User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  subscriptions         Subscription[]
-  transactions          BalanceTransaction[]
-  schedules             StoreSchedule[]
+  schedules             DaySchedule[]
   categories            Category[]
   products              Product[]
   orderFields           OrderField[]
   paymentMethods        StorePaymentMethod[]
   coupons               Coupon[]
-  customLinks           CustomLink[]
-  customers             Customer[]
+  links                 CustomLink[]
+  transactions          BalanceTransaction[]
   orders                Order[]
-  dailyMetrics          DailyStoreMetric[]
-  importLogs            CatalogImportLog[]
-  feedbacks             StoreFeedback[]
+  subscription          Subscription?
 
-  @@index([slug])
-  @@index([userId])
+  @@index([username])
   @@map("stores")
 }
 
 // ----------------------------------------------------------------------------
-// PLANES Y BILLETERA (SALDO)
+// PLAN Y SUSCRIPCIÓN (HomeView.tsx: currentPlan, planBillingCycle, planExpiryDate)
 // ----------------------------------------------------------------------------
 
-model Plan {
-  id                 String         @id @default(uuid())
-  name               PlanName       @unique
-  displayName        String
-  maxProducts        Int?           // null = sin límite
-  monthlyRateUsd     Decimal        @db.Decimal(8, 2)
-  quarterlyRateUsd   Decimal        @db.Decimal(8, 2)
-  annualRateUsd      Decimal        @db.Decimal(8, 2)
-  features           String[]
-  badgeBgColor       String
-  badgeTextColor     String
-  createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
-
-  subscriptions      Subscription[]
-
-  @@map("plans")
-}
-
 model Subscription {
-  id           String             @id @default(uuid())
-  storeId      String
-  planId       String
-  status       SubscriptionStatus @default(TRIAL)
-  billingCycle BillingCycle       @default(TRIMESTRAL)
-  startedAt    DateTime           @default(now())
-  expiresAt    DateTime
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
+  id             String       @id @default(uuid())
+  storeId        String       @unique
+  planName       PlanName     @default(PRUEBA_GRATUITA)
+  billingCycle   BillingCycle @default(trimestral)
+  planExpiryDate String?      // "12/11/2026"
+  planIsActive   Boolean      @default(false)
 
-  store        Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  plan         Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  store          Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
-  @@index([storeId])
-  @@index([planId])
   @@map("subscriptions")
 }
 
-model BalanceTransaction {
-  id            String            @id @default(uuid())
-  storeId       String
-  type          TransactionType
-  title         String
-  amount        Decimal           @db.Decimal(10, 2)
-  bonusAmount   Decimal           @default(0.00) @db.Decimal(10, 2)
-  totalCredit   Decimal           @default(0.00) @db.Decimal(10, 2)
-  status        TransactionStatus @default(PENDIENTE_VERIFICACION)
-  operationCode String?
-  receiptUrl    String?
-  receiptName   String?
-  planName      String?
-  approvedAt    DateTime?
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
-
-  store         Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@index([storeId])
-  @@index([status])
-  @@map("balance_transactions")
-}
-
 // ----------------------------------------------------------------------------
-// HORARIOS SEMANALES
+// HORARIOS (types.ts: DaySchedule, TimeRange)
 // ----------------------------------------------------------------------------
 
-model StoreSchedule {
-  id        String              @id @default(uuid())
+model DaySchedule {
+  id        String          @id @default(uuid())
   storeId   String
   day       DayOfWeek
-  mode      ScheduleMode        @default(CON_HORARIOS)
-  createdAt DateTime            @default(now())
-  updatedAt DateTime            @updatedAt
+  mode      DayScheduleMode @default(con_horarios)
 
-  store     Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  ranges    ScheduleTimeRange[]
+  store     Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  ranges    TimeRange[]
 
   @@unique([storeId, day])
-  @@map("store_schedules")
+  @@map("day_schedules")
 }
 
-model ScheduleTimeRange {
-  id         String        @id @default(uuid())
+model TimeRange {
+  id         String      @id @default(uuid())
   scheduleId String
-  openTime   String        // "09:00"
-  closeTime  String        // "18:00"
+  open       String      // "09:00"
+  close      String      // "18:00"
 
-  schedule   StoreSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  schedule   DaySchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
 
-  @@map("schedule_time_ranges")
+  @@map("time_ranges")
 }
 
 // ----------------------------------------------------------------------------
-// CATÁLOGO: CATEGORÍAS, PRODUCTOS, VARIANTES Y ETIQUETAS
+// PRODUCTOS Y VARIANTES (types.ts: Product, ProductVariant, ProductVariantOption)
 // ----------------------------------------------------------------------------
 
 model Category {
-  id        String    @id @default(uuid())
-  storeId   String
-  name      String
-  sortOrder Int       @default(0)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id       String    @id @default(uuid())
+  storeId  String
+  name     String
 
-  store     Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  products  Product[]
+  store    Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  products Product[]
 
   @@unique([storeId, name])
-  @@index([storeId])
   @@map("categories")
 }
 
@@ -356,109 +250,64 @@ model Product {
   storeId       String
   categoryId    String?
   name          String
-  description   String?          @db.Text
   price         Decimal          @db.Decimal(10, 2)
-  previousPrice Decimal?         @db.Decimal(10, 2) // Precio tachado
-  productType   String?          // "Disponible:", "Sin stock:", "Promocional:"
+  categoryName  String           // category string en types.ts
+  description   String?          @db.Text
+  imageUrl      String?
+  images        String[]         // images array
+  productType   String?          // "Disponible:", "Sin stock:", etc.
   isAvailable   Boolean          @default(true)
   hasStock      Boolean          @default(true)
-  manageStock   Boolean          @default(false)
   stockQuantity Int?
+  manageStock   Boolean?         @default(false)
+  previousPrice Decimal?         @db.Decimal(10, 2)
+  baseProduct   String?
   isFeatured    Boolean          @default(false)
-  sortOrder     Int              @default(0)
-
-  // Medidas y dimensiones
+  badges        String[]         // badges: ['Nuevo', 'Más vendido']
   weight        String?
   depth         String?
   height        String?
   width         String?
 
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
-
   store         Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
   category      Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  images        ProductImage[]
-  badges        ProductBadge[]
   variants      ProductVariant[]
-  orderItems    OrderItem[]
 
   @@index([storeId])
-  @@index([categoryId])
   @@map("products")
-}
-
-model ProductImage {
-  id        String   @id @default(uuid())
-  productId String
-  url       String
-  sortOrder Int      @default(0)
-  isPrimary Boolean  @default(false)
-
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-
-  @@index([productId])
-  @@map("product_images")
-}
-
-model Badge {
-  id        String         @id // "nuevo", "mas-vendido", "vegano", etc.
-  label     String
-  emoji     String
-
-  products  ProductBadge[]
-
-  @@map("badges")
-}
-
-model ProductBadge {
-  productId String
-  badgeId   String
-
-  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  badge     Badge   @relation(fields: [badgeId], references: [id], onDelete: Cascade)
-
-  @@id([productId, badgeId])
-  @@map("product_badges")
 }
 
 model ProductVariant {
   id            String               @id @default(uuid())
   productId     String
-  title         String               // "Talla", "Color", "Adicionales"
+  title         String               // "Talla", "Color"
   isRequired    Boolean              @default(false)
-  selectionType VariantSelectionType @default(UNA)
+  selectionType VariantSelectionType @default(una)
   minSelections Int?
   maxSelections Int?
-  sortOrder     Int                  @default(0)
-  createdAt     DateTime             @default(now())
-  updatedAt     DateTime             @updatedAt
 
   product       Product              @relation(fields: [productId], references: [id], onDelete: Cascade)
   options       ProductVariantOption[]
 
-  @@index([productId])
   @@map("product_variants")
 }
 
 model ProductVariantOption {
   id            String         @id @default(uuid())
   variantId     String
-  name          String
-  priceDelta    Decimal        @default(0.00) @db.Decimal(10, 2)
+  name          String         // "Talla S"
+  price         Decimal        @default(0.00) @db.Decimal(10, 2)
   hasStock      Boolean        @default(true)
   stockQuantity Int?
   visible       Boolean        @default(true)
-  sortOrder     Int            @default(0)
 
   variant       ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
 
-  @@index([variantId])
   @@map("product_variant_options")
 }
 
 // ----------------------------------------------------------------------------
-// FORMULARIO DE CHECKOUT Y CAMPOS DINÁMICOS
+// CAMPOS ADICIONALES DEL PEDIDO (types.ts: OrderField, OrderFieldOption)
 // ----------------------------------------------------------------------------
 
 model OrderField {
@@ -469,17 +318,13 @@ model OrderField {
   isRequired        Boolean            @default(false)
   description       String?
   clientNote        String?
-  type              OrderFieldType     @default(TEXT)
-  shippingService   ShippingServiceType?
+  type              OrderFieldType?    @default(text)
+  shippingService   ShippingService?
   fixedShippingCost Decimal?           @db.Decimal(10, 2)
-  sortOrder         Int                @default(0)
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
 
   store             Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  options           OrderFieldOption[]
+  optionsWithNotes  OrderFieldOption[]
 
-  @@index([storeId])
   @@map("order_fields")
 }
 
@@ -488,7 +333,6 @@ model OrderFieldOption {
   orderFieldId String
   label        String
   note         String?
-  sortOrder    Int        @default(0)
 
   orderField   OrderField @relation(fields: [orderFieldId], references: [id], onDelete: Cascade)
 
@@ -496,17 +340,17 @@ model OrderFieldOption {
 }
 
 // ----------------------------------------------------------------------------
-// MÉTODOS DE PAGO Y AJUSTES
+// MÉTODOS DE PAGO (types.ts: PaymentMethodsConfig)
 // ----------------------------------------------------------------------------
 
 model StorePaymentMethod {
-  id               String            @id @default(uuid())
+  id               String                   @id @default(uuid())
   storeId          String
-  type             PaymentMethodType
-  isActive         Boolean           @default(true)
-  instructions     String?           @db.Text
+  methodKey        String                   // 'cash' | 'transfer' | 'coordinate' | 'yapePlin'
+  isActive         Boolean                  @default(true)
+  instructions     String?                  @db.Text
 
-  // Transferencia bancaria
+  // Transferencia
   bankName         String?
   accountHolder    String?
   accountNumber    String?
@@ -515,26 +359,21 @@ model StorePaymentMethod {
   // Yape / Plin
   phone            String?
   holderName       String?
-  qrImageUrl       String?
 
-  // Ajuste por método
-  adjustmentOption AdjustmentType    @default(NONE)
-  adjustmentUnit   AdjustmentUnit    @default(PERCENT)
-  adjustmentAmount Decimal           @default(0.00) @db.Decimal(10, 2)
-  clientNote       String?
+  // PaymentOptionAdjustment (fieldConfig)
+  adjustmentOption PaymentAdjustmentOption  @default(ninguna_opcion)
+  adjustmentUnit   PaymentAdjustmentUnit    @default(dolar)
+  adjustmentAmount String                   @default("")
+  clientNote       String                   @default("")
 
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
+  store            Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
-  store            Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@unique([storeId, type])
-  @@index([storeId])
+  @@unique([storeId, methodKey])
   @@map("store_payment_methods")
 }
 
 // ----------------------------------------------------------------------------
-// CUPONES Y ENLACES
+// CUPONES (types.ts: Coupon)
 // ----------------------------------------------------------------------------
 
 model Coupon {
@@ -543,167 +382,91 @@ model Coupon {
   code           String
   title          String?
   description    String?
-  type           CouponType @default(PERCENTAGE)
+  type           CouponType @default(percentage)
   value          Decimal    @db.Decimal(10, 2)
-  minPurchase    Decimal    @default(0.00) @db.Decimal(10, 2)
-  expirationDate DateTime?
-  maxUses        Int?
-  usedCount      Int        @default(0)
+  minPurchase    Decimal?   @default(0.00) @db.Decimal(10, 2)
+  expirationDate String?    // expirationDate en Coupon es string
   isActive       Boolean    @default(true)
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
 
   store          Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  orders         Order[]
 
   @@unique([storeId, code])
-  @@index([storeId])
   @@map("coupons")
 }
 
+// ----------------------------------------------------------------------------
+// ENLACES PERSONALIZADOS (types.ts: CustomLink)
+// ----------------------------------------------------------------------------
+
 model CustomLink {
-  id        String   @id @default(uuid())
-  storeId   String
-  title     String
-  url       String
-  sortOrder Int      @default(0)
+  id      String @id @default(uuid())
+  storeId String
+  title   String
+  url     String
 
-  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
-  @@index([storeId])
   @@map("custom_links")
 }
 
 // ----------------------------------------------------------------------------
-// PEDIDOS Y CLIENTES
+// TRANSACCIONES DE SALDO (types.ts: BalanceTransaction)
 // ----------------------------------------------------------------------------
 
-model Customer {
-  id        String   @id @default(uuid())
-  storeId   String
-  name      String
-  phone     String
-  email     String?
-  address   String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+model BalanceTransaction {
+  id            String                   @id @default(uuid())
+  storeId       String
+  type          BalanceTransactionType
+  title         String
+  amount        Decimal                  @db.Decimal(10, 2)
+  bonusAmount   Decimal?                 @db.Decimal(10, 2)
+  totalCredit   Decimal?                 @db.Decimal(10, 2)
+  date          String                   // "04 Nov 2026, 14:32"
+  status        BalanceTransactionStatus @default(pendiente_verificacion)
+  receiptUrl    String?
+  receiptName   String?
+  operationCode String?
+  planName      String?
+  approvedAt    String?
 
-  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  orders    Order[]
+  store         Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
-  @@index([storeId])
-  @@index([phone])
-  @@map("customers")
+  @@map("balance_transactions")
 }
 
+// ----------------------------------------------------------------------------
+// PEDIDOS (HomeView.tsx: Order, OrderItem)
+// ----------------------------------------------------------------------------
+
 model Order {
-  id                    String      @id // ej: "DEM-3Z8ZF"
+  id                    String      @id // "DEM-3Z8ZF"
   storeId               String
-  customerId            String?
-  orderNumber           Int         @default(autoincrement())
-  status                OrderStatus @default(PENDIENTE)
-
-  customerName          String
-  customerPhone         String
-  customerEmail         String?
-  shippingAddress       String?
-  deliveryMethod        String?
-  paymentMethod         String?
-
-  subtotal              Decimal     @db.Decimal(10, 2)
-  discountAmount        Decimal     @default(0.00) @db.Decimal(10, 2)
-  shippingCost          Decimal     @default(0.00) @db.Decimal(10, 2)
-  totalAmount           Decimal     @db.Decimal(10, 2)
+  dateStr               String      // "06 Nov - 08:23hs"
+  amount                Decimal     @db.Decimal(10, 2)
   currency              String      @default("PEN")
-
-  couponId              String?
+  status                OrderStatus @default(Pendiente)
+  customerName          String?
+  customerPhone         String?
+  paymentMethod         String?
+  deliveryMethod        String?
+  shippingAddress       String?
   notes                 String?     @db.Text
   additionalFieldValues Json?
 
-  createdAt             DateTime    @default(now())
-  updatedAt             DateTime    @updatedAt
-
   store                 Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  customer              Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  coupon                Coupon?     @relation(fields: [couponId], references: [id], onDelete: SetNull)
   items                 OrderItem[]
 
-  @@index([storeId])
-  @@index([status])
-  @@index([createdAt])
   @@map("orders")
 }
 
 model OrderItem {
-  id               String   @id @default(uuid())
-  orderId          String
-  productId        String?
-  productName      String
-  unitPrice        Decimal  @db.Decimal(10, 2)
-  quantity         Int      @default(1)
-  totalPrice       Decimal  @db.Decimal(10, 2)
-  selectedVariants Json?
+  id       String  @id @default(uuid())
+  orderId  String
+  name     String
+  price    Decimal @db.Decimal(10, 2)
+  quantity Int     @default(1)
 
-  order            Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product          Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  order    Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
-  @@index([orderId])
   @@map("order_items")
-}
-
-// ----------------------------------------------------------------------------
-// MÉTRICAS, REPORTES E IMPORTACIONES MASIVAS
-// ----------------------------------------------------------------------------
-
-model DailyStoreMetric {
-  id           String   @id @default(uuid())
-  storeId      String
-  date         DateTime @db.Date
-  visitsCount  Int      @default(0)
-  ordersCount  Int      @default(0)
-  revenueTotal Decimal  @default(0.00) @db.Decimal(12, 2)
-
-  store        Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@unique([storeId, date])
-  @@index([storeId])
-  @@map("daily_store_metrics")
-}
-
-model CatalogImportLog {
-  id               String       @id @default(uuid())
-  storeId          String
-  fileName         String
-  status           ImportStatus @default(PENDIENTE)
-  recordsProcessed Int          @default(0)
-  errorMessage     String?
-  createdAt        DateTime     @default(now())
-
-  store            Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@index([storeId])
-  @@map("catalog_import_logs")
-}
-
-model StoreFeedback {
-  id        String   @id @default(uuid())
-  storeId   String
-  content   String   @db.Text
-  createdAt DateTime @default(now())
-
-  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@index([storeId])
-  @@map("store_feedbacks")
-}
-
-model PlatformAnnouncement {
-  id          String            @id @default(uuid())
-  badge       AnnouncementBadge @default(NUEVO)
-  badgeColor  String?
-  title       String
-  description String            @db.Text
-  publishedAt DateTime          @default(now())
-
-  @@map("platform_announcements")
 }
