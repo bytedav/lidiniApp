@@ -11,6 +11,12 @@ import {
   initialTransactions,
   getStoreDataBySlug
 } from './mockData';
+import { 
+  loadStoreData, 
+  syncStoreSettingsToSupabase, 
+  syncProductToSupabase, 
+  deleteProductFromSupabase 
+} from './services/storeService';
 import { Header } from './components/Header';
 import { BalanceModal } from './components/BalanceModal';
 import { HomeView } from './views/HomeView';
@@ -38,11 +44,26 @@ export default function App() {
   const [transactions, setTransactions] = useState<BalanceTransaction[]>(initialTransactions);
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
 
+  // Carga reactiva de datos desde Supabase
+  const loadDataForSlug = async (slug: string) => {
+    const data = await loadStoreData(slug);
+    setSettings(data.settings);
+    setProducts(data.products);
+    setBalance(data.balance);
+    setTransactions(data.transactions);
+  };
+
+  useEffect(() => {
+    if (initialSlug) {
+      loadDataForSlug(initialSlug);
+    }
+  }, []);
+
   useEffect(() => {
     const handlePopState = () => {
       const slug = getSlugFromPath();
       if (slug) {
-        setSettings(getStoreDataBySlug(slug));
+        loadDataForSlug(slug);
         setScreen('dashboard');
       } else {
         setScreen('login');
@@ -54,7 +75,7 @@ export default function App() {
 
   const handleLoginSuccess = (slug: string) => {
     const targetSlug = slug.toLowerCase().trim() || 'demon1';
-    setSettings(getStoreDataBySlug(targetSlug));
+    loadDataForSlug(targetSlug);
     setScreen('dashboard');
     window.history.pushState(null, '', `/${targetSlug}`);
   };
@@ -80,14 +101,17 @@ export default function App() {
 
   const handleUpdateSettings = (newSettings: Partial<StoreSettings>) => {
     setSettings((prev) => ({ ...prev, ...newSettings }));
+    syncStoreSettingsToSupabase(settings.username, newSettings);
   };
 
   const handleAddProduct = (newProd: Product) => {
     setProducts((prev) => [newProd, ...prev]);
+    syncProductToSupabase(newProd, settings.username);
   };
 
   const handleDeleteProduct = (id: string) => {
     setProducts((prev) => prev.filter((p) => p.id !== id));
+    deleteProductFromSupabase(id);
   };
 
   const handleNavigateToTab = (tab: MainTab, subtab?: string) => {
