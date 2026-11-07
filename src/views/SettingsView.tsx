@@ -707,7 +707,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   />
                 </div>
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Tu dirección será: https://lidini.com/{username || 'demon1'}
+                  Tu dirección será: https://lidini.com/{username || 'mitienda'}
                 </p>
               </div>
 

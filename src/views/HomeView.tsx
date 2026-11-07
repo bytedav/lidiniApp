@@ -9,7 +9,8 @@ import {
   updateOrderStatusInSupabase, 
   deleteOrderFromSupabase, 
   submitFeedbackToSupabase,
-  atomicPayPlanWithBalance
+  atomicPayPlanWithBalance,
+  fetchNewsFromSupabase
 } from '../services/storeService';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { 
@@ -84,6 +85,7 @@ interface Order {
 
 interface HomeViewProps {
   settings: StoreSettings;
+  subscription?: any;
   onNavigateToTab: (tab: any, subtab?: string) => void;
   userBalance?: number;
   pendingRechargesCount?: number;
@@ -130,6 +132,7 @@ const PLURAL_STATUS_MAP: Record<OrderStatus, string> = {
 
 export const HomeView: React.FC<HomeViewProps> = ({
   settings,
+  subscription,
   onNavigateToTab,
   userBalance = 29.60,
   pendingRechargesCount = 0,
@@ -151,11 +154,41 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
 
-  // Subscription Plan & Payment State
-  const [currentPlan, setCurrentPlan] = useState<'PRUEBA GRATUITA' | 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM'>('PRUEBA GRATUITA');
-  const [planMaxProducts, setPlanMaxProducts] = useState('Sin límite.');
-  const [planExpiryDate, setPlanExpiryDate] = useState('12/11/2026');
-  const [planIsActive, setPlanIsActive] = useState(false);
+  // Subscription Plan & Payment State - dynamically derived from database subscription
+  const [currentPlan, setCurrentPlan] = useState<'PRUEBA GRATUITA' | 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM'>(() => {
+    if (subscription?.planName) {
+      if (subscription.planName === 'PLAN_INICIAL') return 'PLAN INICIAL';
+      if (subscription.planName === 'PLAN_COMERCIAL') return 'PLAN COMERCIAL';
+      if (subscription.planName === 'PLAN_PREMIUM') return 'PLAN PREMIUM';
+    }
+    return 'PRUEBA GRATUITA';
+  });
+  const [planMaxProducts, setPlanMaxProducts] = useState(() =>
+    subscription?.productLimit ? String(subscription.productLimit) : 'Sin límite.'
+  );
+  const [planExpiryDate, setPlanExpiryDate] = useState(() =>
+    subscription?.planExpiryDate || '12/11/2026'
+  );
+  const [planIsActive, setPlanIsActive] = useState(() =>
+    subscription ? (subscription.planIsActive && !subscription.isCancelled) : true
+  );
+
+  useEffect(() => {
+    if (subscription) {
+      if (subscription.planName === 'PLAN_INICIAL') setCurrentPlan('PLAN INICIAL');
+      else if (subscription.planName === 'PLAN_COMERCIAL') setCurrentPlan('PLAN COMERCIAL');
+      else if (subscription.planName === 'PLAN_PREMIUM') setCurrentPlan('PLAN PREMIUM');
+      else setCurrentPlan('PRUEBA GRATUITA');
+
+      if (subscription.productLimit) setPlanMaxProducts(String(subscription.productLimit));
+      else setPlanMaxProducts('Sin límite.');
+
+      if (subscription.planExpiryDate) setPlanExpiryDate(subscription.planExpiryDate);
+      if (typeof subscription.planIsActive === 'boolean') {
+        setPlanIsActive(subscription.planIsActive && !subscription.isCancelled);
+      }
+    }
+  }, [subscription]);
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [planBillingCycle, setPlanBillingCycle] = useState<'mensual' | 'trimestral' | 'anual'>('trimestral');
   const [selectedMobilePlan, setSelectedMobilePlan] = useState<'inicial' | 'comercial' | 'premium'>('inicial');
@@ -490,121 +523,56 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const pendingCount = orders.filter((o) => o.status === 'Pendiente').length;
 
 
-  // Real announcements extracted from the uploaded screenshot sequence
-  const novedadesList = [
-    {
-      badge: 'NUEVO',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
-      date: '04 nov 2026',
-      title: 'Ordená las variantes de tus productos',
-      desc: 'Ahora podés elegir en qué orden se muestran las variantes de cada producto en tu tienda. Abrí el producto, arrastrá cada variante desde el ícono ⠿ hasta el lugar que quieras y guardá los cambios. Tus clientes las van a ver en ese mismo orden, tanto en la tienda como al pedir por WhatsApp.',
-    },
-    {
-      badge: 'MEJORA',
-      badgeColor: 'bg-sky-100 text-sky-800',
-      date: '04 nov 2026',
-      title: 'Borrá tu búsqueda con un solo toque',
-      desc: 'Ahora el buscador de productos de tu tienda tiene una ✕ a la derecha. Tus clientes pueden tocarla para borrar todo lo que escribieron y empezar una búsqueda nueva, sin tener que borrar letra por letra. Además, el buscador ahora ocupa todo el ancho de la barra en cualquier pantalla. No tenés que configurar nada: ya está activo en todas las tiendas',
-    },
-    {
-      badge: 'NUEVO',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
-      date: '28 oct 2026',
-      title: 'Nuevas banderitas para tus productos',
-      desc: 'Marcá tus productos como Nuevo, Vegano, Sin TACC y más. Elegí hasta 3 por producto y se van a ver arriba del nombre en tu tienda.',
-    },
-    {
-      badge: 'NUEVO',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
-      date: '21 oct 2026',
-      title: 'Ahora podés mostrar tus precios sin decimales',
-      desc: 'Activá "Ocultar decimales" en Personalización → Diseño y tus clientes van a ver los precios sin centavos. Solo disponible si ningún producto tiene precios con decimales.',
-    },
-    {
-      badge: 'NUEVO',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
-      date: '30 sep 2026',
-      title: '¡Tenemos Modo oscuro!',
-      desc: 'En la tienda, sus clientes van a poder elegir entre navegar en modo claro y modo oscuro. Además, ustedes podrán elegir el modo default en el cual cargue la tienda para sus clientes. Este modo lo pueden elegir en: Configuración → Personalización.',
-    },
-    {
-      badge: 'MEJORA',
-      badgeColor: 'bg-sky-100 text-sky-800',
-      date: '18 sep 2026',
-      title: '¡Mejoramos el formulario de tus productos!',
-      desc: 'Ahora la sección de "Peso y dimensiones" viene colapsada en el formulario de tus productos, quitando ruido visual en el mismo.',
-    },
-    {
-      badge: 'MEJORA',
-      badgeColor: 'bg-sky-100 text-sky-800',
-      date: '14 sep 2026',
-      title: '¡Mejoramos la subida de imágenes de tus productos!',
-      desc: 'Ya podes subir de a varias imagenes al mismo tiempo, evitando seleccionar una a una. Por otro lado, hemos estado mejorando el sistema de carga eliminando errores que producía el mismo.',
-    },
-    {
-      badge: 'NUEVO',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
-      date: '02 sep 2026',
-      title: '¡Ordena las categorías por orden alfabético con solo un botón!',
-      desc: 'Agregamos un botón en la sección de Productos para ordenarlos alfabeticamente en cada categoría sin tener que ordenarlos uno a uno.',
-    },
-    {
-      badge: 'NUEVO',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
-      date: '26 ago 2026',
-      title: '¡Tenemos seguimiento de pedidos!',
-      desc: 'En el envío de mensaje por WhatsApp con los detalles del pedido, se agregó una URL donde sus clientes podrán seguir los estados de sus ordenes y sus actualizaciones. Exclusivo para tiendas con plan pago.',
-    },
-    {
-      badge: 'NUEVO',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
-      date: '10 ago 2026',
-      title: '¡Ya se pueden editar los nombres de las categorías!',
-      desc: 'En la sección de Productos, al lado del nombre de la categoría, tenés la posibilidad de editar el nombre de la categoría en caso de que quieras modificarlo.',
-    },
-    {
-      badge: 'NUEVO',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
-      date: '10 ago 2026',
-      title: '¡Ahora podes mirar más facil tus productos sin stock!',
-      desc: 'En la sección de Productos, en caso de tener algún producto sin stock, este será avisado y podrá ser visualizado de forma más rápida, aplicando filtro sobre estos.',
-    },
-    {
-      badge: 'NUEVO',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
-      date: '01 jul 2026',
-      title: '¡Los carritos de tus usuarios son guardados!',
-      desc: 'A partir de hoy, al recargar la página, el carrito se guarda sin perder todos los productos agregados. Por otro lado, hemos agregado una capa de verificación para las ordenes y evitar que los usuarios compren con precios viejos.',
-    },
-    {
-      badge: 'NUEVO',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
-      date: '01 jul 2026',
-      title: '¡Ordena las imágenes dentro de un producto como quieras!',
-      desc: 'A partir de hoy, podes ordenar las imágenes de un producto y elegir de que forma se van a visualizar en tu tienda.',
-    },
-    {
-      badge: 'NUEVO',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
-      date: '24 jun 2026',
-      title: '¡Todos los reportes de tu tienda en un mismo lugar!',
-      desc: 'En la sección de Reportes, podes encontrar distintas estadisticas y métricas sobre tu tienda, relacionado a visitas, recaudaciones y ordenes, todo en un mismo lugar.',
-    },
-    {
-      badge: 'MEJORA',
-      badgeColor: 'bg-sky-100 text-sky-800',
-      date: '14 may 2026',
-      title: 'Edición masiva por planilla más completa',
-      desc: 'Ya no es solo para precios. Desde la planilla Excel ahora podés actualizar también el precio anterior, el stock, si gestionás stock y la disponibilidad de cada producto. Las celdas que no aplican a un ítem quedan bloqueadas.',
-    },
-    {
-      badge: 'NUEVO',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
-      date: '06 may 2026',
-      title: 'Horarios de atención',
-      desc: 'Ahora podés configurar los horarios en que tu tienda recibe pedidos, definir rangos por día o marcar atención 24 hs.',
-    },
-  ];
+  // Dynamic announcements fetched from Supabase 'news' table (no mock fallback)
+  const [novedadesList, setNovedadesList] = useState<any[]>([]);
+  const [isLoadingNews, setIsLoadingNews] = useState<boolean>(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    setIsLoadingNews(true);
+    fetchNewsFromSupabase()
+      .then((data) => {
+        if (isMounted) {
+          setNovedadesList(Array.isArray(data) ? data : []);
+          setIsLoadingNews(false);
+        }
+      })
+      .catch((err) => {
+        console.warn('Error cargando novedades desde la base de datos:', err);
+        if (isMounted) {
+          setNovedadesList([]);
+          setIsLoadingNews(false);
+        }
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Dynamic report metrics computed from actual store orders in the database
+  const reportSalesCount = orders.filter((o) => o.status !== 'Cancelado' && o.status !== 'Rechazado').length;
+  const reportTotalAmount = orders
+    .filter((o) => o.status !== 'Cancelado' && o.status !== 'Rechazado')
+    .reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+  const reportAvgTicket = reportSalesCount > 0 ? (reportTotalAmount / reportSalesCount).toFixed(2) : '0.00';
+
+  const productSalesMap = new Map<string, { count: number; total: number }>();
+  orders
+    .filter((o) => o.status !== 'Cancelado' && o.status !== 'Rechazado')
+    .forEach((o) => {
+      (o.items || []).forEach((item) => {
+        const key = item.name;
+        const current = productSalesMap.get(key) || { count: 0, total: 0 };
+        productSalesMap.set(key, {
+          count: current.count + (item.quantity || 1),
+          total: current.total + (Number(item.price) || 0) * (item.quantity || 1),
+        });
+      });
+    });
+
+  const topSoldProducts = Array.from(productSalesMap.entries())
+    .map(([name, data]) => ({ name, ...data }))
+    .sort((a, b) => b.count - a.count);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -1384,24 +1352,40 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             {/* Announcements List */}
             <div className="overflow-y-auto flex-1 p-6 space-y-6 text-xs text-slate-700 divide-y divide-slate-100">
-              {novedadesList.map((item, idx) => (
-                <div key={idx} className={idx > 0 ? 'pt-5 space-y-2' : 'space-y-2'}>
-                  <div className="flex items-center gap-2">
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded tracking-wide ${item.badgeColor}`}>
-                      {item.badge}
-                    </span>
-                    <span className="text-[11px] text-slate-400 font-medium">
-                      {item.date}
-                    </span>
-                  </div>
-                  <h4 className="font-bold text-slate-900 text-xs sm:text-sm leading-snug">
-                    {item.title}
-                  </h4>
-                  <p className="text-slate-600 text-xs leading-relaxed">
-                    {item.desc}
-                  </p>
+              {isLoadingNews ? (
+                <div className="py-16 flex flex-col items-center justify-center text-slate-400 gap-2">
+                  <div className="w-5 h-5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+                  <span className="text-xs">Cargando novedades...</span>
                 </div>
-              ))}
+              ) : novedadesList.length > 0 ? (
+                novedadesList.map((item, idx) => (
+                  <div key={item.id || idx} className={idx > 0 ? 'pt-5 space-y-2' : 'space-y-2'}>
+                    <div className="flex items-center gap-2">
+                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded tracking-wide ${
+                        item.badge === 'MEJORA'
+                          ? 'bg-sky-100 text-sky-800'
+                          : 'bg-emerald-100 text-emerald-800'
+                      }`}>
+                        {item.badge || 'NUEVO'}
+                      </span>
+                      <span className="text-[11px] text-slate-400 font-medium">
+                        {item.dateStr || item.date || ''}
+                      </span>
+                    </div>
+                    <h4 className="font-bold text-slate-900 text-xs sm:text-sm leading-snug">
+                      {item.title}
+                    </h4>
+                    <p className="text-slate-600 text-xs leading-relaxed">
+                      {item.description || item.desc || ''}
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <div className="py-16 text-center text-slate-400 space-y-1">
+                  <p className="text-xs font-semibold text-slate-600">No hay novedades registradas</p>
+                  <p className="text-[11px] text-slate-400">Las nuevas publicaciones aparecerán aquí cuando estén disponibles en la base de datos.</p>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1633,7 +1617,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="relative">
               <IoNotificationsOutline className="w-4.5 h-4.5 text-emerald-800" />
               <span className="absolute -top-1.5 -right-2 bg-red-500 text-white text-[9px] font-bold px-1 rounded-full">
-                37
+                Nuevo
               </span>
             </div>
           </button>
@@ -1670,7 +1654,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </span>
                   <div className="text-right">
                     <span className="font-bold text-sm text-slate-900">
-                      {reportPeriod === 'Ayer' ? '0' : '2'}
+                      0
                     </span>
                     <span className="block text-[10px] text-slate-400">0%</span>
                   </div>
@@ -1682,10 +1666,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </span>
                   <div className="text-right">
                     <span className="font-bold text-sm text-slate-900">
-                      {reportPeriod === 'Ayer' ? '0' : '1'}
+                      {reportSalesCount}
                     </span>
                     <span className="block text-[10px] text-slate-400">
-                      {reportPeriod === 'Ayer' ? '0%' : '100%'}
+                      0%
                     </span>
                   </div>
                 </div>
@@ -1696,7 +1680,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </span>
                   <div className="text-right">
                     <span className="font-bold text-sm text-slate-900">
-                      {reportPeriod === 'Ayer' ? 'S/ 0.00' : 'S/ 444.00'}
+                      S/ {reportAvgTicket}
                     </span>
                     <span className="block text-[10px] text-slate-400">0%</span>
                   </div>
@@ -1704,7 +1688,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             </div>
 
-            {/* Card: Productos más vendidos (matching image_95b55e11.png) */}
+            {/* Card: Productos más vendidos (matching real orders data) */}
             <div className="bg-[#f0fdf4]/50 border border-emerald-100 rounded-xl p-5">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-base font-bold text-slate-900">Productos más vendidos</h3>
@@ -1718,14 +1702,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <option value="Últimos 7 días">Últimos 7 días</option>
                 </select>
               </div>
-              {reportPeriod === 'Ayer' ? (
+              {topSoldProducts.length === 0 ? (
                 <div className="py-2 text-xs text-slate-500">
                   No se registraron ventas en este período.
                 </div>
               ) : (
-                <div className="flex items-center justify-between py-2 text-xs border-b border-slate-100">
-                  <span className="font-semibold text-slate-800">demon</span>
-                  <span className="font-bold text-slate-900">1 venta (S/ 444.00)</span>
+                <div className="space-y-1.5 divide-y divide-slate-100">
+                  {topSoldProducts.slice(0, 5).map((prod, idx) => (
+                    <div key={idx} className={`flex items-center justify-between text-xs ${idx > 0 ? 'pt-2' : 'pb-1'}`}>
+                      <span className="font-semibold text-slate-800">{prod.name}</span>
+                      <span className="font-bold text-slate-900">
+                        {prod.count} {prod.count === 1 ? 'venta' : 'ventas'} (S/ {prod.total.toFixed(2)})
+                      </span>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

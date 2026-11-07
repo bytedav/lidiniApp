@@ -1,9 +1,8 @@
-import React from 'react';
 import { 
   IoHelpCircleOutline, 
   IoLogOutOutline, 
-  IoOpenOutline,
-  IoWalletOutline
+  IoOpenOutline, 
+  IoWalletOutline 
 } from 'react-icons/io5';
 import { MainTab } from '../types';
 import { MainTabsNav } from './MainTabsNav';
@@ -70,7 +69,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2 sm:gap-4">
           <LidiniLogo size={24} />
           <a
-            href={`https://lidini.com/${storeSlug || 'demon1'}`}
+            href={`https://lidini.com/${storeSlug || ''}`}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-1.5 px-3 py-1.5 text-sm sm:text-base font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors border border-slate-200/80 cursor-pointer"
@@ -80,7 +79,7 @@ export const Header: React.FC<HeaderProps> = ({
           </a>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-4 text-base font-medium text-slate-700">
+        <div className="flex items-center gap-2 sm:gap-3 text-base font-medium text-slate-700">
           {/* Botón SALDO con icono, texto y contador de pendientes */}
           <button
             type="button"

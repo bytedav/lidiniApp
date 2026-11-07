@@ -26,7 +26,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
   const [printedFormat, setPrintedFormat] = useState<'menu' | 'tienda'>('menu');
   const [printedSlideIndex, setPrintedSlideIndex] = useState(0);
 
-  const storeUrl = `https://lidini.com/${settings.username || 'demon1'}`;
+  const storeUrl = `https://lidini.com/${settings.username || ''}`;
 
   const handleCopy = (text: string, type: 'store' | 'bio') => {
     navigator.clipboard?.writeText(text);

@@ -292,7 +292,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ orders = [] }) => {
                 <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div className="text-xl font-extrabold text-slate-900">
-                {datePreset === '7dias' ? '4' : '0'}
+                0
               </div>
               <div className="text-[11px] text-slate-400 mt-1">0%</div>
             </div>

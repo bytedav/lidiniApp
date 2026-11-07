@@ -1707,36 +1707,14 @@ export async function submitFeedbackToSupabase(storeSlug: string, message: strin
 export async function fetchNewsFromSupabase(): Promise<any[]> {
   try {
     const { data, error } = await supabase.from('news').select('*').order('createdAt', { ascending: false });
-    if (!error && data && data.length > 0) {
+    if (!error && Array.isArray(data)) {
       return data;
     }
   } catch (err) {
-    // Ignorar
+    console.warn('Error al consultar tabla news en Supabase:', err);
   }
 
-  return [
-    {
-      id: 'news_1',
-      badge: 'NUEVO',
-      dateStr: '04 nov 2026',
-      title: 'Ordená las variantes de tus productos',
-      description: 'Ahora podés elegir en qué orden se muestran las variantes de cada producto en tu tienda. Abrí el producto, arrastrá cada variante desde el ícono hasta el lugar que quieras y guardá los cambios.',
-    },
-    {
-      id: 'news_2',
-      badge: 'MEJORA',
-      dateStr: '04 nov 2026',
-      title: 'Borrá tu búsqueda con un solo toque',
-      description: 'Ahora el buscador de productos de tu tienda tiene una X a la derecha. Tus clientes pueden tocarla para borrar todo lo que escribieron y empezar una búsqueda nueva.',
-    },
-    {
-      id: 'news_3',
-      badge: 'NUEVO',
-      dateStr: '28 oct 2026',
-      title: 'Nuevas banderitas para tus productos',
-      description: 'Marcá tus productos como Nuevo, Vegano, Sin TACC y más. Elegí hasta 3 por producto y se van a ver arriba del nombre en tu tienda.',
-    },
-  ];
+  return [];
 }
 
 // ----------------------------------------------------------------------------

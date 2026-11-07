@@ -86,6 +86,7 @@ export default function App() {
   const [transactions, setTransactions] = useState<BalanceTransaction[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
+  const [subscription, setSubscription] = useState<any>(null);
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
 
@@ -117,6 +118,7 @@ export default function App() {
     setBalance(data.balance || 0);
     setTransactions(data.transactions || []);
     setOrders(data.orders || []);
+    setSubscription(data.subscription || null);
     if (typeof window !== 'undefined') {
       localStorage.setItem('lidini_active_user_slug', data.settings.username || targetSlug);
     }
@@ -223,6 +225,7 @@ export default function App() {
     setTransactions([]);
     setOrders([]);
     setBalance(0);
+    setSubscription(null);
     setScreen('login');
     window.history.pushState(null, '', '/');
   };
@@ -342,6 +345,7 @@ export default function App() {
             {activeTab === 'inicio' && (
               <HomeView
                 settings={settings}
+                subscription={subscription}
                 onNavigateToTab={handleNavigateToTab}
                 userBalance={balance}
                 pendingRechargesCount={pendingRechargesCount}
