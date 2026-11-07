@@ -2146,16 +2146,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               {/* Card 1: Efectivo */}
               <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs">
-                <h3 className="font-bold text-sm text-slate-900 mb-2">Efectivo</h3>
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={cashActive}
-                    onChange={(e) => setCashActive(e.target.checked)}
-                    className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
-                  />
-                  <span className="text-xs font-medium text-slate-800">Activar</span>
-                </label>
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-sm text-slate-900">Efectivo</h3>
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={cashActive}
+                      onChange={(e) => setCashActive(e.target.checked)}
+                      className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
+                    />
+                    <span className="text-xs font-medium text-slate-800">Activar</span>
+                  </label>
+                </div>
               </div>
 
               {/* Card 2: Yape / Plin */}
@@ -2276,16 +2278,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               {/* Card 4: A coordinar */}
               <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs">
-                <h3 className="font-bold text-sm text-slate-900 mb-2">A coordinar</h3>
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={coordinateActive}
-                    onChange={(e) => setCoordinateActive(e.target.checked)}
-                    className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
-                  />
-                  <span className="text-xs font-medium text-slate-800">Activar</span>
-                </label>
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-sm text-slate-900">A coordinar</h3>
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={coordinateActive}
+                      onChange={(e) => setCoordinateActive(e.target.checked)}
+                      className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
+                    />
+                    <span className="text-xs font-medium text-slate-800">Activar</span>
+                  </label>
+                </div>
               </div>
 
             </div>

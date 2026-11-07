@@ -4,10 +4,12 @@ import { validateLoginCredentials } from '../services/storeService';
 
 interface LoginViewProps {
   onSuccess: (shopSlug: string) => void;
+  onNavigateToSignup?: () => void;
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onSuccess,
+  onNavigateToSignup,
 }) => {
   const [email, setEmail] = useState('demon1@lidini.com');
   const [password, setPassword] = useState('password123');
@@ -161,6 +163,19 @@ export const LoginView: React.FC<LoginViewProps> = ({
           >
             {isLoading ? 'Ingresando...' : 'Ingresar'}
           </button>
+
+          {/* Link to Signup */}
+          {onNavigateToSignup && (
+            <div className="text-center pt-2">
+              <button
+                type="button"
+                onClick={onNavigateToSignup}
+                className="text-xs sm:text-sm text-slate-700 hover:text-slate-950 font-medium cursor-pointer transition-colors"
+              >
+                ¿No tienes cuenta? <span className="text-[#1e5144] font-bold underline">Crea tu cuenta gratis</span>
+              </button>
+            </div>
+          )}
         </form>
       </div>
     </div>

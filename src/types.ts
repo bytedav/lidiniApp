@@ -7,7 +7,9 @@ export type MainTab =
 
 export type AppScreen = 
   | 'dashboard' 
-  | 'login';
+  | 'login'
+  | 'signup'
+  | 'welcome';
 
 export type InicioSubTab = 'general' | 'pedidos';
 
@@ -178,6 +180,9 @@ export interface DaySchedule {
   ranges: TimeRange[];
 }
 
+export type GroupingMode = 'fluida' | 'colapsada';
+export type LayoutBlock = 'vertical' | 'horizontal';
+
 export interface StoreSettings {
   businessName: string;
   username: string;
@@ -200,8 +205,8 @@ export interface StoreSettings {
   primaryColor: string;
   isDarkMode: boolean;
   hideDecimals: boolean;
-  groupingMode: 'fluida' | 'colapsada';
-  layoutBlock: 'vertical' | 'horizontal';
+  groupingMode: GroupingMode;
+  layoutBlock: LayoutBlock;
   logoUrl?: string;
   bannerUrl?: string;
   mobileBannerUrl?: string;

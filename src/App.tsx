@@ -31,17 +31,29 @@ import { ReportsView } from './views/ReportsView';
 import { SettingsView } from './views/SettingsView';
 import { PromoteView } from './views/PromoteView';
 import { LoginView } from './views/LoginView';
+import { SignupView } from './views/SignupView';
+import { WelcomeView } from './views/WelcomeView';
 
 export default function App() {
-  const getSlugFromPath = (): string | null => {
-    if (typeof window === 'undefined') return null;
-    const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '');
-    if (!cleanPath || cleanPath === 'login') return null;
-    return cleanPath.split('/')[0];
+  const getRouteInfo = (): { screen: AppScreen; slug: string | null } => {
+    if (typeof window === 'undefined') return { screen: 'login', slug: null };
+    const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+    if (!cleanPath || cleanPath === 'login') {
+      return { screen: 'login', slug: null };
+    }
+    if (cleanPath === 'signup') {
+      return { screen: 'signup', slug: null };
+    }
+    if (cleanPath === 'welcome') {
+      const justRegisteredSlug = localStorage.getItem('lidini_just_registered_slug');
+      return { screen: 'welcome', slug: justRegisteredSlug || 'demon1' };
+    }
+    const slug = cleanPath.split('/')[0];
+    return { screen: 'dashboard', slug };
   };
 
-  const initialSlug = getSlugFromPath();
-  const [screen, setScreen] = useState<AppScreen>(() => (initialSlug ? 'dashboard' : 'login'));
+  const initialRoute = getRouteInfo();
+  const [screen, setScreen] = useState<AppScreen>(initialRoute.screen);
   const [activeTab, setActiveTab] = useState<MainTab>(() => {
     if (typeof window !== 'undefined') {
       const savedTab = localStorage.getItem('lidini_active_tab') as MainTab;
@@ -51,7 +63,7 @@ export default function App() {
     return 'inicio';
   });
   const [settings, setSettings] = useState<StoreSettings>(() => {
-    const slug = getSlugFromPath() || 'demon1';
+    const slug = initialRoute.slug || 'demon1';
     return getStoreDataBySlug(slug) || getStoreDataBySlug('demon1')!;
   });
   const [products, setProducts] = useState<Product[]>([]);
@@ -97,8 +109,18 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (initialSlug) {
-      loadDataForSlug(initialSlug);
+    const route = getRouteInfo();
+    if (route.screen === 'signup') {
+      setScreen('signup');
+    } else if (route.screen === 'welcome') {
+      if (route.slug) {
+        loadStoreData(route.slug).then((d) => {
+          if (d) setSettings(d.settings);
+        });
+      }
+      setScreen('welcome');
+    } else if (route.slug) {
+      loadDataForSlug(route.slug);
     } else {
       setScreen('login');
     }
@@ -106,9 +128,13 @@ export default function App() {
 
   useEffect(() => {
     const handlePopState = () => {
-      const slug = getSlugFromPath();
-      if (slug) {
-        loadDataForSlug(slug);
+      const route = getRouteInfo();
+      if (route.screen === 'signup') {
+        setScreen('signup');
+      } else if (route.screen === 'welcome') {
+        setScreen('welcome');
+      } else if (route.slug) {
+        loadDataForSlug(route.slug);
       } else {
         setScreen('login');
       }
@@ -121,6 +147,35 @@ export default function App() {
     const targetSlug = slug.toLowerCase().trim() || 'demon1';
     loadDataForSlug(targetSlug);
     window.history.pushState(null, '', `/${targetSlug}`);
+  };
+
+  const handleNavigateToSignup = () => {
+    window.history.pushState(null, '', '/signup');
+    setScreen('signup');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNavigateToLogin = () => {
+    window.history.pushState(null, '', '/login');
+    setScreen('login');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSignupSuccess = (newStore: StoreSettings) => {
+    setSettings(newStore);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('lidini_just_registered_slug', newStore.username);
+    }
+    window.history.pushState(null, '', '/welcome');
+    setScreen('welcome');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleWelcomeFinish = (updatedStore: StoreSettings) => {
+    setSettings(updatedStore);
+    loadDataForSlug(updatedStore.username);
+    window.history.pushState(null, '', `/${updatedStore.username}`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleLogout = () => {
@@ -291,8 +346,25 @@ export default function App() {
           </>
         )}
 
+        {screen === 'signup' && (
+          <SignupView
+            onSuccess={handleSignupSuccess}
+            onNavigateToLogin={handleNavigateToLogin}
+          />
+        )}
+
+        {screen === 'welcome' && (
+          <WelcomeView
+            store={settings}
+            onFinish={handleWelcomeFinish}
+          />
+        )}
+
         {screen === 'login' && (
-          <LoginView onSuccess={handleLoginSuccess} />
+          <LoginView
+            onSuccess={handleLoginSuccess}
+            onNavigateToSignup={handleNavigateToSignup}
+          />
         )}
       </main>
 

@@ -79,7 +79,7 @@ export async function validateLoginCredentials(
     console.warn('Conexión con Supabase en espera. Usando verificación local.');
   }
 
-  // 2. Fallback de cuentas registradas
+  // 2. Fallback de cuentas registradas y usuarios creados en la plataforma
   const fallbackAccounts: Record<string, { pass: string; slug: string }> = {
     'demon1@lidini.com': { pass: 'password123', slug: 'demon1' },
     'asoranaperu@gmail.com': { pass: 'password123', slug: 'demon1' },
@@ -87,12 +87,31 @@ export async function validateLoginCredentials(
     'belisario@tienda.com': { pass: 'password123', slug: 'belisario' },
   };
 
+  // Verificar primero si el usuario fue registrado localmente
+  if (typeof window !== 'undefined') {
+    try {
+      const usersMapStr = localStorage.getItem('lidini_users');
+      if (usersMapStr) {
+        const usersMap = JSON.parse(usersMapStr);
+        if (usersMap[cleanEmail]) {
+          if (usersMap[cleanEmail].pass === cleanPassword) {
+            return { success: true, slug: usersMap[cleanEmail].slug };
+          } else {
+            return { success: false, error: 'Contraseña incorrecta.' };
+          }
+        }
+      }
+    } catch (e) {
+      // Ignorar
+    }
+  }
+
   const localAccount = fallbackAccounts[cleanEmail];
   if (localAccount && localAccount.pass === cleanPassword) {
     return { success: true, slug: localAccount.slug };
   }
 
-  // Verificar si hay usuario registrado en localStorage
+  // Verificar si hay usuario registrado en tiendas guardadas
   if (typeof window !== 'undefined') {
     try {
       const allStoresStr = localStorage.getItem('lidini_all_stores');
@@ -1437,4 +1456,252 @@ export async function fetchNewsFromSupabase(): Promise<any[]> {
       description: 'Marcá tus productos como Nuevo, Vegano, Sin TACC y más. Elegí hasta 3 por producto y se van a ver arriba del nombre en tu tienda.',
     },
   ];
+}
+
+// ----------------------------------------------------------------------------
+// REGISTRO DE NUEVO COMERCIO Y CUENTA DE USUARIO (/signup)
+// ----------------------------------------------------------------------------
+
+export interface RegisterData {
+  businessName: string;
+  username: string;
+  category: string;
+  whatsappNumber: string;
+  personalPhone: string;
+  country: string;
+  email: string;
+  password: string;
+}
+
+export async function registerUserAndStore(
+  data: RegisterData
+): Promise<{ success: boolean; store?: StoreSettings; error?: string }> {
+  const cleanEmail = data.email.trim().toLowerCase();
+  const cleanPassword = data.password.trim();
+  const cleanUsername = data.username.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+  const cleanBusinessName = data.businessName.trim();
+  const cleanCategory = data.category.trim();
+  const cleanWhatsapp = data.whatsappNumber.trim();
+  const cleanPhone = data.personalPhone.trim() || cleanWhatsapp;
+  const cleanCountry = data.country.trim() || 'Perú';
+
+  if (!cleanBusinessName) {
+    return { success: false, error: 'Por favor ingresa el nombre de tu comercio.' };
+  }
+  if (!cleanUsername || cleanUsername.length < 3) {
+    return { success: false, error: 'El nombre de usuario debe tener al menos 3 caracteres (letras, números o guiones).' };
+  }
+  if (!cleanCategory) {
+    return { success: false, error: 'Por favor selecciona el rubro de tu comercio.' };
+  }
+  if (!cleanWhatsapp) {
+    return { success: false, error: 'Por favor ingresa tu número de WhatsApp para recibir pedidos.' };
+  }
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    return { success: false, error: 'Por favor ingresa un correo electrónico válido.' };
+  }
+  if (cleanPassword.length < 8) {
+    return { success: false, error: 'La contraseña debe tener al menos 8 caracteres.' };
+  }
+
+  // 1. Validar unicidad en Supabase si está disponible
+  try {
+    const { data: existingStore } = await supabase
+      .from('stores')
+      .select('id, username')
+      .eq('username', cleanUsername)
+      .maybeSingle();
+
+    if (existingStore) {
+      return {
+        success: false,
+        error: `El nombre de usuario "${cleanUsername}" ya está registrado. Por favor elige otro enlace.`,
+      };
+    }
+
+    const { data: existingUser } = await supabase
+      .from('users')
+      .select('id, email')
+      .eq('email', cleanEmail)
+      .maybeSingle();
+
+    if (existingUser) {
+      return {
+        success: false,
+        error: `El correo "${cleanEmail}" ya está registrado. Por favor inicia sesión.`,
+      };
+    }
+  } catch (err) {
+    console.warn('Verificación en Supabase offline, continuando con validación local.');
+  }
+
+  // 2. Validar unicidad en almacenamiento local y comercios semilla
+  if (typeof window !== 'undefined') {
+    const allStoresStr = localStorage.getItem('lidini_all_stores');
+    const allStores: string[] = allStoresStr ? JSON.parse(allStoresStr) : ['demon1', 'tiendapepe', 'belisario'];
+    if (allStores.includes(cleanUsername)) {
+      return {
+        success: false,
+        error: `El nombre de usuario "${cleanUsername}" ya existe. Por favor elige otro enlace.`,
+      };
+    }
+
+    const usersMapStr = localStorage.getItem('lidini_users');
+    if (usersMapStr) {
+      const usersMap = JSON.parse(usersMapStr);
+      if (usersMap[cleanEmail]) {
+        return {
+          success: false,
+          error: `El correo "${cleanEmail}" ya está registrado. Por favor inicia sesión.`,
+        };
+      }
+    }
+  }
+
+  const newUserId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `usr_${Date.now()}`;
+  const newStoreId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `str_${Date.now()}`;
+
+  // 3. Crear registros en Supabase
+  try {
+    // A. Insertar usuario
+    await supabase.from('users').insert({
+      id: newUserId,
+      email: cleanEmail,
+      passwordHash: cleanPassword,
+    });
+
+    // B. Insertar comercio
+    await supabase.from('stores').insert({
+      id: newStoreId,
+      userId: newUserId,
+      username: cleanUsername,
+      businessName: cleanBusinessName,
+      description: `Bienvenido a ${cleanBusinessName}. Explora nuestro catálogo y realiza tus pedidos directamente por WhatsApp.`,
+      category: cleanCategory,
+      keywords: cleanCategory,
+      country: cleanCountry,
+      whatsappNumber: cleanWhatsapp,
+      isWhatsappVerified: true,
+      personalPhone: cleanPhone,
+      isPersonalPhoneVerified: true,
+      email: cleanEmail,
+      address: '',
+      highlightMessage: '¡Bienvenido a nuestra tienda online!',
+      isDisabled: false,
+      hasBusinessHours: false,
+      businessHoursTimezone: 'America/Lima',
+      facebookPage: '',
+      instagramUser: '',
+      twitterUser: '',
+      tiktokUser: '',
+      primaryColor: '#1e5144',
+      isDarkMode: false,
+      hideDecimals: false,
+      groupingMode: 'colapsada',
+      layoutBlock: 'horizontal',
+      logoUrl: '',
+      bannerUrl: '',
+      mobileBannerUrl: '',
+      deliveryCost: 10,
+      balance: 29.60,
+      minOrderGeneral: 0,
+    });
+
+    // C. Insertar suscripción de prueba gratuita
+    await supabase.from('subscriptions').insert({
+      storeId: newStoreId,
+      planName: 'PRUEBA_GRATUITA',
+      billingCycle: 'trimestral',
+      planIsActive: true,
+    });
+
+    // D. Insertar categoría inicial
+    if (cleanCategory) {
+      await supabase.from('categories').insert({
+        storeId: newStoreId,
+        name: cleanCategory,
+        sortOrder: 0,
+      });
+    }
+  } catch (err) {
+    console.warn('Error al guardar directamente en Supabase, aplicando resiliencia:', err);
+  }
+
+  // 4. Construir objeto StoreSettings
+  const newStoreSettings: StoreSettings = {
+    businessName: cleanBusinessName,
+    username: cleanUsername,
+    description: `Bienvenido a ${cleanBusinessName}. Explora nuestro catálogo y realiza tus pedidos directamente por WhatsApp.`,
+    category: cleanCategory,
+    keywords: cleanCategory,
+    country: cleanCountry,
+    whatsappNumber: cleanWhatsapp,
+    isWhatsappVerified: true,
+    personalPhone: cleanPhone,
+    isPersonalPhoneVerified: true,
+    email: cleanEmail,
+    address: '',
+    highlightMessage: '¡Bienvenido a nuestra tienda online!',
+    isDisabled: false,
+    hasBusinessHours: false,
+    businessHoursTimezone: 'America/Lima',
+    businessHoursSchedule: JSON.parse(JSON.stringify(initialSchedule)),
+    facebookPage: '',
+    instagramUser: '',
+    twitterUser: '',
+    tiktokUser: '',
+    primaryColor: '#1e5144',
+    isDarkMode: false,
+    hideDecimals: false,
+    groupingMode: 'colapsada',
+    layoutBlock: 'horizontal',
+    logoUrl: '',
+    bannerUrl: '',
+    mobileBannerUrl: '',
+    deliveryCost: 10,
+    balance: 29.60,
+    minOrder: JSON.parse(JSON.stringify(initialMinOrder)),
+    paymentMethods: JSON.parse(JSON.stringify(initialPaymentMethods)),
+    orderFields: JSON.parse(JSON.stringify(initialOrderFields)),
+    coupons: JSON.parse(JSON.stringify(initialCoupons)),
+    transactions: [],
+    links: [],
+  };
+
+  // 5. Persistencia local indestructible
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem('lidini_store_' + cleanUsername, JSON.stringify(newStoreSettings));
+
+      const allStoresStr = localStorage.getItem('lidini_all_stores');
+      const allStores: string[] = allStoresStr ? JSON.parse(allStoresStr) : ['demon1', 'tiendapepe', 'belisario'];
+      if (!allStores.includes(cleanUsername)) {
+        allStores.push(cleanUsername);
+        localStorage.setItem('lidini_all_stores', JSON.stringify(allStores));
+      }
+
+      const usersMapStr = localStorage.getItem('lidini_users');
+      const usersMap = usersMapStr ? JSON.parse(usersMapStr) : {};
+      usersMap[cleanEmail] = {
+        pass: cleanPassword,
+        slug: cleanUsername,
+        userId: newUserId,
+      };
+      localStorage.setItem('lidini_users', JSON.stringify(usersMap));
+
+      // Guardar categoría y estado inicial
+      const initialCats = cleanCategory ? [cleanCategory] : ['General'];
+      localStorage.setItem('lidini_categories_' + cleanUsername, JSON.stringify(initialCats));
+      localStorage.setItem('lidini_products_' + cleanUsername, JSON.stringify([]));
+      localStorage.setItem('lidini_transactions_' + cleanUsername, JSON.stringify([]));
+      localStorage.setItem('lidini_orders_' + cleanUsername, JSON.stringify([]));
+
+      // Guardar slug para el flujo de bienvenida
+      localStorage.setItem('lidini_just_registered_slug', cleanUsername);
+    } catch (e) {
+      console.warn('Error en persistencia local de registro:', e);
+    }
+  }
+
+  return { success: true, store: newStoreSettings };
 }
