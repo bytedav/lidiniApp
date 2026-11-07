@@ -34,8 +34,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   const [primaryColor, setPrimaryColor] = useState(store.primaryColor || '#1e5144');
   const [bannerUrl, setBannerUrl] = useState(store.bannerUrl || '');
   const [logoUrl, setLogoUrl] = useState(store.logoUrl || '');
-  const [isDarkMode, setIsDarkMode] = useState(store.isDarkMode ?? false);
-  const [hideDecimals, setHideDecimals] = useState(store.hideDecimals ?? false);
 
   // Step 2: Estructura states (matching image_2f8388e3.png)
   const [groupingMode, setGroupingMode] = useState<GroupingMode>(store.groupingMode || 'colapsada');
@@ -66,8 +64,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
         primaryColor,
         bannerUrl,
         logoUrl,
-        isDarkMode,
-        hideDecimals,
       });
     }
     setCurrentStep(2);
@@ -127,22 +123,8 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
   return (
     <div className="min-h-screen bg-[#f3f7f5] py-8 px-4 sm:px-6 flex flex-col items-center">
-      {/* Top Brand & Stepper Progress */}
+      {/* Stepper Progress */}
       <div className="w-full max-w-2xl mb-6">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-[#1e5144] text-white flex items-center justify-center font-black text-sm">
-              L
-            </div>
-            <span className="font-bold text-slate-900 tracking-wide text-sm sm:text-base">
-              LIDINI <span className="text-slate-400 font-normal">| Configuración guiada</span>
-            </span>
-          </div>
-          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
-            Paso {currentStep} de 4
-          </span>
-        </div>
-
         {/* Stepper bar */}
         <div className="grid grid-cols-4 gap-2">
           {[
@@ -297,44 +279,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   );
                 })}
               </div>
-            </div>
-
-            {/* Modo oscuro matching image_832c2bcb.png */}
-            <div className="space-y-1 pt-2">
-              <span className="block font-bold text-xs sm:text-sm text-slate-900">Modo oscuro</span>
-              <div className="flex items-center gap-3">
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={isDarkMode}
-                    onChange={(e) => setIsDarkMode(e.target.checked)}
-                    className="sr-only peer"
-                  />
-                  <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-                </label>
-              </div>
-              <p className="text-[11px] text-slate-500">
-                Tu tienda se muestra con fondo oscuro. Tus clientes pueden cambiarlo desde la tienda.
-              </p>
-            </div>
-
-            {/* Ocultar decimales matching image_832c2bcb.png */}
-            <div className="space-y-1">
-              <span className="block font-bold text-xs sm:text-sm text-slate-900">Ocultar decimales</span>
-              <div className="flex items-center gap-3">
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={hideDecimals}
-                    onChange={(e) => setHideDecimals(e.target.checked)}
-                    className="sr-only peer"
-                  />
-                  <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-                </label>
-              </div>
-              <p className="text-[11px] text-slate-500">
-                Tus clientes ven los precios de tu tienda sin decimales.
-              </p>
             </div>
 
             {/* Bottom Actions */}
@@ -549,18 +493,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
                 </label>
               </div>
-              <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                Si lo desactivas, tu tienda estará disponible a toda hora. Los días que no configures quedarán abiertos las 24 horas.
-              </p>
-
-              {hasBusinessHours && (
-                <div className="p-3.5 bg-emerald-50/70 border border-emerald-200/60 rounded-xl text-xs text-emerald-900 mt-2">
-                  <div className="font-semibold mb-1">✓ Horario estándar activo (Lunes a Sábado: 09:00 - 19:00)</div>
-                  <div className="text-emerald-700 text-[11px]">
-                    Podrás editar horas por día o marcar días cerrados más adelante desde Configuración &gt; Información general.
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Redes Sociales matching image_c9f96e84.png */}
