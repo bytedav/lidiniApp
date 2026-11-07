@@ -2882,7 +2882,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               <input
                                 type="text"
                                 placeholder="dd/mm/aaaa 📅"
-                                value={coupon.expirationDate || ''}
+                                value={typeof coupon.expirationDate === 'string' ? coupon.expirationDate : coupon.expirationDate ? new Date(coupon.expirationDate).toLocaleDateString('es-PE') : ''}
                                 onChange={(e) => {
                                   const updated = [...coupons];
                                   updated[idx].expirationDate = e.target.value;

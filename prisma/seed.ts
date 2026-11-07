@@ -104,7 +104,7 @@ async function main() {
     update: {
       planName: 'PRUEBA_GRATUITA',
       billingCycle: 'trimestral',
-      planExpiryDate: '12/11/2026',
+      planExpiryDate: new Date('2026-11-12T00:00:00.000Z'),
       planIsActive: true,
       isCancelled: true,
       productLimit: null,
@@ -113,7 +113,7 @@ async function main() {
       storeId: storeDemon1.id,
       planName: 'PRUEBA_GRATUITA',
       billingCycle: 'trimestral',
-      planExpiryDate: '12/11/2026',
+      planExpiryDate: new Date('2026-11-12T00:00:00.000Z'),
       planIsActive: true,
       isCancelled: true,
       productLimit: null,
@@ -359,7 +359,7 @@ async function main() {
       isActive: true,
       adjustmentOption: 'descuento' as const,
       adjustmentUnit: 'dolar' as const,
-      adjustmentAmount: '',
+      adjustmentAmount: null,
       clientNote: 'Abonar exacto si es posible',
     },
     {
@@ -373,7 +373,7 @@ async function main() {
       cciOrAlias: '0021930094827102044',
       adjustmentOption: 'ninguna_opcion' as const,
       adjustmentUnit: 'dolar' as const,
-      adjustmentAmount: '',
+      adjustmentAmount: null,
       clientNote: '',
     },
     {
@@ -383,7 +383,7 @@ async function main() {
       isActive: true,
       adjustmentOption: 'ninguna_opcion' as const,
       adjustmentUnit: 'dolar' as const,
-      adjustmentAmount: '',
+      adjustmentAmount: null,
       clientNote: '',
     },
     {
@@ -395,7 +395,7 @@ async function main() {
       holderName: 'Lidini Pagos S.A.C.',
       adjustmentOption: 'ninguna_opcion' as const,
       adjustmentUnit: 'dolar' as const,
-      adjustmentAmount: '',
+      adjustmentAmount: null,
       clientNote: '',
     },
   ];
@@ -485,7 +485,7 @@ async function main() {
       amount: 50.00,
       bonusAmount: 3.00,
       totalCredit: 53.00,
-      date: '07 nov. 2026, 03:36 a. m.',
+      date: new Date('2026-11-07T03:36:00.000Z'),
       status: 'pendiente_verificacion',
       operationCode: 'o',
     },
@@ -502,10 +502,10 @@ async function main() {
       amount: 50.00,
       bonusAmount: 3.00,
       totalCredit: 53.00,
-      date: '04 Nov 2026, 14:32',
+      date: new Date('2026-11-04T14:32:00.000Z'),
       status: 'completado',
       operationCode: '849201',
-      approvedAt: '04 Nov 2026, 14:35',
+      approvedAt: new Date('2026-11-04T14:35:00.000Z'),
     },
   });
 
@@ -519,7 +519,7 @@ async function main() {
       title: 'Pago Plan Comercial (Trimestral)',
       amount: 20.40,
       totalCredit: 20.40,
-      date: '04 Nov 2026, 14:40',
+      date: new Date('2026-11-04T14:40:00.000Z'),
       status: 'completado',
       planName: 'PLAN_COMERCIAL',
     },
@@ -532,7 +532,7 @@ async function main() {
     create: {
       id: 'DEM-3Z8ZF',
       storeId: storeDemon1.id,
-      dateStr: '06 Nov - 08:23hs',
+      dateStr: new Date('2026-11-06T08:23:00.000Z'),
       amount: 444.00,
       currency: 'PEN',
       status: 'Confirmado',
@@ -564,23 +564,26 @@ async function main() {
     {
       id: 'news_1',
       badge: 'NUEVO',
-      dateStr: '04 nov 2026',
+      dateStr: new Date('2026-11-04T00:00:00.000Z'),
       title: 'Ordená las variantes de tus productos',
       description: 'Ahora podés elegir en qué orden se muestran las variantes de cada producto en tu tienda. Abrí el producto, arrastrá cada variante desde el ícono hasta el lugar que quieras y guardá los cambios. Tus clientes las van a ver en ese mismo orden, tanto en la tienda como al pedir por WhatsApp.',
+      targetAudience: 'todos' as const,
     },
     {
       id: 'news_2',
       badge: 'MEJORA',
-      dateStr: '04 nov 2026',
+      dateStr: new Date('2026-11-04T00:00:00.000Z'),
       title: 'Borrá tu búsqueda con un solo toque',
       description: 'Ahora el buscador de productos de tu tienda tiene una X a la derecha. Tus clientes pueden tocarla para borrar todo lo que escribieron y empezar una búsqueda nueva, sin tener que borrar letra por letra. Además, el buscador ahora ocupa todo el ancho de la barra en cualquier pantalla.',
+      targetAudience: 'todos' as const,
     },
     {
       id: 'news_3',
       badge: 'NUEVO',
-      dateStr: '28 oct 2026',
+      dateStr: new Date('2026-10-28T00:00:00.000Z'),
       title: 'Nuevas banderitas para tus productos',
       description: 'Marcá tus productos como Nuevo, Vegano, Sin TACC y más. Elegí hasta 3 por producto y se van a ver arriba del nombre en tu tienda.',
+      targetAudience: 'todos' as const,
     },
   ];
 

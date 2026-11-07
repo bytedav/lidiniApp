@@ -102,7 +102,7 @@ export interface Coupon {
   type: 'percentage' | 'fixed';
   value: number;
   minPurchase?: number;
-  expirationDate?: string;
+  expirationDate?: string | Date | null;
   isActive: boolean;
 }
 
@@ -225,18 +225,21 @@ export interface StoreSettings {
 
 export interface BalanceTransaction {
   id: string;
-  type: 'recarga_yape' | 'recarga_transferencia' | 'pago_plan';
+  storeId?: string;
+  type: 'recarga_yape' | 'recarga_transferencia' | 'pago_plan' | 'recarga_manual_admin' | 'ajuste_admin';
   title: string;
   amount: number;
   bonusAmount?: number;
   totalCredit?: number;
-  date: string;
+  date: string | Date;
   status: 'completado' | 'pendiente_verificacion' | 'rechazado';
   receiptUrl?: string;
   receiptName?: string;
   operationCode?: string;
   planName?: string;
-  approvedAt?: string;
+  approvedAt?: string | Date | null;
+  adminNotes?: string | null;
+  adminUserId?: string | null;
 }
 
 export type OrderStatus = 
@@ -251,6 +254,8 @@ export type OrderStatus =
 
 export interface OrderItem {
   id: string;
+  orderId?: string;
+  productId?: string | null;
   name: string;
   price: number;
   quantity: number;
@@ -258,7 +263,7 @@ export interface OrderItem {
 
 export interface Order {
   id: string;
-  dateStr: string;
+  dateStr: string | Date;
   amount: number;
   currency: string;
   status: OrderStatus;
@@ -270,7 +275,33 @@ export interface Order {
   shippingAddress?: string;
   notes?: string;
   additionalFieldValues?: Record<string, string>;
+  createdAt?: string | Date;
 }
+
+export type Role = 'user' | 'admin' | 'superadmin';
+export type NewsTargetAudience = 'todos' | 'inicial' | 'comercial' | 'premium';
+export type AdminAuditAction = 
+  | 'AGREGAR_SALDO'
+  | 'AGREGAR_SALDO_MANUAL'
+  | 'EDITAR_PLAN'
+  | 'DESACTIVAR_EMPRESA'
+  | 'ACTIVAR_EMPRESA'
+  | 'ELIMINAR_EMPRESA'
+  | 'CREAR_NOVEDAD'
+  | 'PUBLICAR_NOVEDAD'
+  | 'EDITAR_NOVEDAD'
+  | 'ELIMINAR_NOVEDAD'
+  | 'APROBAR_RECARGA'
+  | 'RECHAZAR_RECARGA';
+
+export type AdminAuditTargetEntity =
+  | 'Store'
+  | 'Plan'
+  | 'PlanConfig'
+  | 'News'
+  | 'NewsItem'
+  | 'User'
+  | 'BalanceTransaction';
 
 export interface PlanPricingDetail {
   monthlyRatePEN: number;

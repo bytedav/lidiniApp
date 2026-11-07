@@ -78,6 +78,12 @@ export async function validateLoginCredentials(
         return { success: false, error: 'Contraseña incorrecta.' };
       }
 
+      // Actualizar lastLoginAt en la base de datos
+      await supabase
+        .from('users')
+        .update({ lastLoginAt: new Date().toISOString() })
+        .eq('id', user.id);
+
       const { data: store, error: storeErr } = await supabase
         .from('stores')
         .select('username')
@@ -426,7 +432,7 @@ export async function loadStoreData(slug: string): Promise<{
               fieldConfig: {
                 option: adjOption,
                 unit: adjUnit,
-                amount: pm.adjustmentAmount || '',
+                amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
                 clientNote: pm.clientNote || '',
               },
             };
@@ -441,7 +447,7 @@ export async function loadStoreData(slug: string): Promise<{
               fieldConfig: {
                 option: adjOption,
                 unit: adjUnit,
-                amount: pm.adjustmentAmount || '',
+                amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
                 clientNote: pm.clientNote || '',
               },
             };
@@ -453,7 +459,7 @@ export async function loadStoreData(slug: string): Promise<{
               fieldConfig: {
                 option: adjOption,
                 unit: adjUnit,
-                amount: pm.adjustmentAmount || '',
+                amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
                 clientNote: pm.clientNote || '',
               },
             };
@@ -824,7 +830,7 @@ export async function syncStoreSettingsToSupabase(
               instructions: pm.cash.instructions || null,
               adjustmentOption: pm.cash.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.cash.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion',
               adjustmentUnit: pm.cash.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-              adjustmentAmount: pm.cash.fieldConfig?.amount || '',
+              adjustmentAmount: pm.cash.fieldConfig?.amount && !isNaN(Number(pm.cash.fieldConfig.amount)) ? Number(pm.cash.fieldConfig.amount) : null,
               clientNote: pm.cash.fieldConfig?.clientNote || '',
             }, { onConflict: 'storeId, methodKey' });
           }
@@ -841,7 +847,7 @@ export async function syncStoreSettingsToSupabase(
               cciOrAlias: pm.transfer.cciOrAlias || null,
               adjustmentOption: pm.transfer.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.transfer.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion',
               adjustmentUnit: pm.transfer.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-              adjustmentAmount: pm.transfer.fieldConfig?.amount || '',
+              adjustmentAmount: pm.transfer.fieldConfig?.amount && !isNaN(Number(pm.transfer.fieldConfig.amount)) ? Number(pm.transfer.fieldConfig.amount) : null,
               clientNote: pm.transfer.fieldConfig?.clientNote || '',
             }, { onConflict: 'storeId, methodKey' });
           }
@@ -855,7 +861,7 @@ export async function syncStoreSettingsToSupabase(
               instructions: pm.coordinate.instructions || null,
               adjustmentOption: pm.coordinate.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.coordinate.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion',
               adjustmentUnit: pm.coordinate.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-              adjustmentAmount: pm.coordinate.fieldConfig?.amount || '',
+              adjustmentAmount: pm.coordinate.fieldConfig?.amount && !isNaN(Number(pm.coordinate.fieldConfig.amount)) ? Number(pm.coordinate.fieldConfig.amount) : null,
               clientNote: pm.coordinate.fieldConfig?.clientNote || '',
             }, { onConflict: 'storeId, methodKey' });
           }
@@ -1424,6 +1430,7 @@ export async function createOrderInSupabase(order: Order, storeSlug: string): Pr
         order.items.map((it) => ({
           id: it.id,
           orderId: order.id,
+          productId: it.productId || null,
           name: it.name,
           price: it.price,
           quantity: it.quantity || 1,
@@ -1874,7 +1881,20 @@ export async function registerUserAndStore(
       planIsActive: true,
     });
 
-    // D. Insertar categoría inicial
+    // D. Registrar transacción contable del saldo inicial promocional
+    await supabase.from('balance_transactions').insert({
+      id: 'tx_bienvenida_' + newStoreId.slice(0, 8),
+      storeId: newStoreId,
+      type: 'recarga_manual_admin',
+      title: 'Bono inicial de bienvenida',
+      amount: 29.60,
+      totalCredit: 29.60,
+      date: new Date().toISOString(),
+      status: 'completado',
+      adminNotes: 'Saldo promocional de bienvenida al registrar la tienda.',
+    });
+
+    // E. Insertar categoría inicial
     if (cleanCategory) {
       await supabase.from('categories').insert({
         storeId: newStoreId,

@@ -66,6 +66,8 @@ export interface AdminAuditLogItem {
   targetId?: string;
   targetName?: string;
   details?: any;
+  ip?: string | null;
+  userAgent?: string | null;
   createdAt: string;
 }
 
@@ -318,28 +320,43 @@ export async function addManualBalanceToStore(
       return { success: false, error: 'El monto ingresado no puede ser cero' };
     }
 
-    // 1. Obtener saldo actual
-    const { data: store, error: storeErr } = await supabase
-      .from('stores')
-      .select('id, balance')
-      .eq('id', storeId)
-      .single();
+    // 1. Actualización atómica con control de concurrencia optimista (CAS)
+    let updatedBal = 0;
+    let updateSuccess = false;
 
-    if (storeErr || !store) {
-      return { success: false, error: 'No se encontró la empresa indicada' };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data: store, error: storeErr } = await supabase
+        .from('stores')
+        .select('id, balance')
+        .eq('id', storeId)
+        .single();
+
+      if (storeErr || !store) {
+        return { success: false, error: 'No se encontró la empresa indicada' };
+      }
+
+      const currentBal = Number(store.balance) || 0;
+      if (totalCredit < 0 && currentBal < Math.abs(totalCredit)) {
+        return { success: false, error: `Saldo insuficiente. El saldo actual es S/ ${currentBal.toFixed(2)}` };
+      }
+      updatedBal = Math.max(0, +(currentBal + totalCredit).toFixed(2));
+
+      // Actualizar condicionando a que el balance coincida con el leído para evitar escrituras concurrentes perdidas
+      const { data: updRows, error: updErr } = await supabase
+        .from('stores')
+        .update({ balance: updatedBal, updatedAt: new Date().toISOString() })
+        .eq('id', storeId)
+        .eq('balance', store.balance)
+        .select('id');
+
+      if (!updErr && updRows && updRows.length > 0) {
+        updateSuccess = true;
+        break;
+      }
     }
 
-    const currentBal = Number(store.balance) || 0;
-    const updatedBal = Math.max(0, +(currentBal + totalCredit).toFixed(2));
-
-    // 2. Actualizar saldo
-    const { error: updErr } = await supabase
-      .from('stores')
-      .update({ balance: updatedBal, updatedAt: new Date().toISOString() })
-      .eq('id', storeId);
-
-    if (updErr) {
-      return { success: false, error: updErr.message };
+    if (!updateSuccess) {
+      return { success: false, error: 'No se pudo actualizar el saldo por alta concurrencia. Por favor reintenta.' };
     }
 
     // 3. Registrar transacción
@@ -452,16 +469,37 @@ export async function reviewRechargeTransaction(
       minute: '2-digit',
     });
 
-    // 2. Si se aprueba, acreditar saldo en stores
+    // 2. Si se aprueba, acreditar saldo en stores usando CAS (optimistic concurrency)
     if (newStatus === 'completado' && tx.status !== 'completado') {
       const creditToAdd = Number(tx.totalCredit || tx.amount) || 0;
-      const currentBal = Number(tx.stores?.balance) || 0;
-      const newBal = +(currentBal + creditToAdd).toFixed(2);
+      let credSuccess = false;
 
-      await supabase
-        .from('stores')
-        .update({ balance: newBal, updatedAt: new Date().toISOString() })
-        .eq('id', tx.storeId);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { data: stRow } = await supabase
+          .from('stores')
+          .select('balance')
+          .eq('id', tx.storeId)
+          .single();
+
+        const currentBal = Number(stRow?.balance) || 0;
+        const newBal = +(currentBal + creditToAdd).toFixed(2);
+
+        const { data: updSt, error: updStErr } = await supabase
+          .from('stores')
+          .update({ balance: newBal, updatedAt: new Date().toISOString() })
+          .eq('id', tx.storeId)
+          .eq('balance', stRow?.balance ?? 0)
+          .select('id');
+
+        if (!updStErr && updSt && updSt.length > 0) {
+          credSuccess = true;
+          break;
+        }
+      }
+
+      if (!credSuccess) {
+        return { success: false, error: 'Conflicto de concurrencia al acreditar saldo. Por favor reintenta.' };
+      }
     }
 
     // 3. Actualizar transacción
@@ -824,8 +862,14 @@ export async function logAdminAction(params: {
   targetId?: string;
   targetName?: string;
   details?: any;
+  ip?: string;
+  userAgent?: string;
 }) {
   try {
+    const resolvedUserAgent =
+      params.userAgent ||
+      (typeof navigator !== 'undefined' ? navigator.userAgent : null);
+
     await supabase.from('admin_audit_logs').insert({
       id: 'log_' + Math.floor(100000 + Math.random() * 900000),
       adminUserId: params.adminUserId || null,
@@ -834,6 +878,8 @@ export async function logAdminAction(params: {
       targetId: params.targetId || null,
       targetName: params.targetName || null,
       details: params.details || null,
+      ip: params.ip || null,
+      userAgent: resolvedUserAgent,
       createdAt: new Date().toISOString(),
     });
   } catch (err) {
