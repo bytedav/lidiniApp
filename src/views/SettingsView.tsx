@@ -1954,219 +1954,229 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex-1 p-5 space-y-5">
                   <h3 className="font-bold text-base text-slate-900">Medios de Pago</h3>
 
-                  {/* Section 1: Efectivo */}
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-slate-800 font-normal">Efectivo</span>
-                      <PaymentOptionDropdown
-                        value={cashOption}
-                        onChange={(opt) => setCashOption(opt)}
-                      />
+                  {!cashActive && !transferActive && !coordinateActive ? (
+                    <div className="py-8 text-center text-slate-500 text-xs bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                      No hay medios de pago activados. Activa al menos una opción en la columna izquierda para configurar sus recargos o descuentos.
                     </div>
+                  ) : (
+                    <div className="space-y-5 divide-y divide-slate-100">
+                      {/* Section 1: Efectivo */}
+                      {cashActive && (
+                        <div className="space-y-2.5 first:pt-0 pt-5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm text-slate-800 font-normal">Efectivo</span>
+                            <PaymentOptionDropdown
+                              value={cashOption}
+                              onChange={(opt) => setCashOption(opt)}
+                            />
+                          </div>
 
-                    {cashOption !== 'Ninguna opción' && (
-                      <>
-                        <div className="flex items-center bg-[#edf2f7] rounded overflow-hidden">
-                          <input
-                            type="text"
-                            value={cashAmount}
-                            onChange={(e) => setCashAmount(e.target.value)}
-                            placeholder={cashOption === 'Descuento' ? '$ de recargo' : '$ de recargo'}
-                            className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
-                          />
-                          <div className="flex items-stretch border-l border-slate-200">
-                            <button
-                              type="button"
-                              onClick={() => setCashUnit('$')}
-                              className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                cashUnit === '$'
-                                    ? 'bg-[#1b4d3e] text-white'
-                                    : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
-                              }`}
-                            >
-                              $
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setCashUnit('%')}
-                              className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                cashUnit === '%'
-                                    ? 'bg-[#1b4d3e] text-white'
-                                    : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
-                              }`}
-                            >
-                              %
-                            </button>
+                          {cashOption !== 'Ninguna opción' && (
+                            <>
+                              <div className="flex items-center bg-[#edf2f7] rounded overflow-hidden">
+                                <input
+                                  type="text"
+                                  value={cashAmount}
+                                  onChange={(e) => setCashAmount(e.target.value)}
+                                  placeholder={cashOption === 'Descuento' ? '$ de recargo' : '$ de recargo'}
+                                  className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                                />
+                                <div className="flex items-stretch border-l border-slate-200">
+                                  <button
+                                    type="button"
+                                    onClick={() => setCashUnit('$')}
+                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                      cashUnit === '$'
+                                          ? 'bg-[#1b4d3e] text-white'
+                                          : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    $
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setCashUnit('%')}
+                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                      cashUnit === '%'
+                                          ? 'bg-[#1b4d3e] text-white'
+                                          : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    %
+                                  </button>
+                                </div>
+                              </div>
+
+                              <p className="text-[11px] text-slate-500">
+                                {cashOption === 'Descuento'
+                                  ? 'Se descontará del total a pagar y se notificará al cliente'
+                                  : 'Se sumará al total a pagar y se notificará al cliente'}
+                              </p>
+                            </>
+                          )}
+
+                          {/* Nota al cliente */}
+                          <div className="flex items-center bg-[#edf2f7] rounded px-3 py-2">
+                            <input
+                              type="text"
+                              maxLength={35}
+                              value={cashNote}
+                              onChange={(e) => setCashNote(e.target.value)}
+                              placeholder="Nota al cliente"
+                              className="flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                            />
+                            <span className="text-[11px] text-slate-400 font-mono ml-2">
+                              {cashNote.length}/35
+                            </span>
                           </div>
                         </div>
+                      )}
 
-                        <p className="text-[11px] text-slate-500">
-                          {cashOption === 'Descuento'
-                            ? 'Se descontará del total a pagar y se notificará al cliente'
-                            : 'Se sumará al total a pagar y se notificará al cliente'}
-                        </p>
-                      </>
-                    )}
+                      {/* Section 2: Transferencia */}
+                      {transferActive && (
+                        <div className="space-y-2.5 first:pt-0 pt-5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm text-slate-800 font-normal">Transferencia</span>
+                            <PaymentOptionDropdown
+                              value={transferOption}
+                              onChange={(opt) => setTransferOption(opt)}
+                            />
+                          </div>
 
-                    {/* Nota al cliente */}
-                    <div className="flex items-center bg-[#edf2f7] rounded px-3 py-2">
-                      <input
-                        type="text"
-                        maxLength={35}
-                        value={cashNote}
-                        onChange={(e) => setCashNote(e.target.value)}
-                        placeholder="Nota al cliente"
-                        className="flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
-                      />
-                      <span className="text-[11px] text-slate-400 font-mono ml-2">
-                        {cashNote.length}/35
-                      </span>
-                    </div>
-                  </div>
+                          {transferOption !== 'Ninguna opción' && (
+                            <>
+                              <div className="flex items-center bg-[#edf2f7] rounded overflow-hidden">
+                                <input
+                                  type="text"
+                                  value={transferAmount}
+                                  onChange={(e) => setTransferAmount(e.target.value)}
+                                  placeholder={transferOption === 'Descuento' ? '$ de recargo' : '$ de recargo'}
+                                  className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                                />
+                                <div className="flex items-stretch border-l border-slate-200">
+                                  <button
+                                    type="button"
+                                    onClick={() => setTransferUnit('$')}
+                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                      transferUnit === '$'
+                                        ? 'bg-[#1b4d3e] text-white'
+                                        : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    $
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setTransferUnit('%')}
+                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                      transferUnit === '%'
+                                        ? 'bg-[#1b4d3e] text-white'
+                                        : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    %
+                                  </button>
+                                </div>
+                              </div>
 
-                  <div className="border-t border-slate-100" />
+                              <p className="text-[11px] text-slate-500">
+                                {transferOption === 'Descuento'
+                                  ? 'Se descontará del total a pagar y se notificará al cliente'
+                                  : 'Se sumará al total a pagar y se notificará al cliente'}
+                              </p>
+                            </>
+                          )}
 
-                  {/* Section 2: Transferencia */}
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-slate-800 font-normal">Transferencia</span>
-                      <PaymentOptionDropdown
-                        value={transferOption}
-                        onChange={(opt) => setTransferOption(opt)}
-                      />
-                    </div>
-
-                    {transferOption !== 'Ninguna opción' && (
-                      <>
-                        <div className="flex items-center bg-[#edf2f7] rounded overflow-hidden">
-                          <input
-                            type="text"
-                            value={transferAmount}
-                            onChange={(e) => setTransferAmount(e.target.value)}
-                            placeholder={transferOption === 'Descuento' ? '$ de recargo' : '$ de recargo'}
-                            className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
-                          />
-                          <div className="flex items-stretch border-l border-slate-200">
-                            <button
-                              type="button"
-                              onClick={() => setTransferUnit('$')}
-                              className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                transferUnit === '$'
-                                  ? 'bg-[#1b4d3e] text-white'
-                                  : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
-                              }`}
-                            >
-                              $
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setTransferUnit('%')}
-                              className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                transferUnit === '%'
-                                  ? 'bg-[#1b4d3e] text-white'
-                                  : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
-                              }`}
-                            >
-                              %
-                            </button>
+                          {/* Nota al cliente */}
+                          <div className="flex items-center bg-[#edf2f7] rounded px-3 py-2">
+                            <input
+                              type="text"
+                              maxLength={35}
+                              value={transferNote}
+                              onChange={(e) => setTransferNote(e.target.value)}
+                              placeholder="Nota al cliente"
+                              className="flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                            />
+                            <span className="text-[11px] text-slate-400 font-mono ml-2">
+                              {transferNote.length}/35
+                            </span>
                           </div>
                         </div>
+                      )}
 
-                        <p className="text-[11px] text-slate-500">
-                          {transferOption === 'Descuento'
-                            ? 'Se descontará del total a pagar y se notificará al cliente'
-                            : 'Se sumará al total a pagar y se notificará al cliente'}
-                        </p>
-                      </>
-                    )}
+                      {/* Section 3: A coordinar */}
+                      {coordinateActive && (
+                        <div className="space-y-2.5 first:pt-0 pt-5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm text-slate-800 font-normal">A coordinar</span>
+                            <PaymentOptionDropdown
+                              value={coordinateOption}
+                              onChange={(opt) => setCoordinateOption(opt)}
+                            />
+                          </div>
 
-                    {/* Nota al cliente */}
-                    <div className="flex items-center bg-[#edf2f7] rounded px-3 py-2">
-                      <input
-                        type="text"
-                        maxLength={35}
-                        value={transferNote}
-                        onChange={(e) => setTransferNote(e.target.value)}
-                        placeholder="Nota al cliente"
-                        className="flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
-                      />
-                      <span className="text-[11px] text-slate-400 font-mono ml-2">
-                        {transferNote.length}/35
-                      </span>
-                    </div>
-                  </div>
+                          {coordinateOption !== 'Ninguna opción' && (
+                            <>
+                              <div className="flex items-center bg-[#edf2f7] rounded overflow-hidden">
+                                <input
+                                  type="text"
+                                  value={coordinateAmount}
+                                  onChange={(e) => setCoordinateAmount(e.target.value)}
+                                  placeholder={coordinateOption === 'Descuento' ? '$ de recargo' : '$ de recargo'}
+                                  className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                                />
+                                <div className="flex items-stretch border-l border-slate-200">
+                                  <button
+                                    type="button"
+                                    onClick={() => setCoordinateUnit('$')}
+                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                      coordinateUnit === '$'
+                                        ? 'bg-[#1b4d3e] text-white'
+                                        : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    $
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setCoordinateUnit('%')}
+                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                      coordinateUnit === '%'
+                                        ? 'bg-[#1b4d3e] text-white'
+                                        : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    %
+                                  </button>
+                                </div>
+                              </div>
 
-                  <div className="border-t border-slate-100" />
+                              <p className="text-[11px] text-slate-500">
+                                {coordinateOption === 'Descuento'
+                                  ? 'Se descontará del total a pagar y se notificará al cliente'
+                                  : 'Se sumará al total a pagar y se notificará al cliente'}
+                              </p>
+                            </>
+                          )}
 
-                  {/* Section 3: A coordinar */}
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-slate-800 font-normal">A coordinar</span>
-                      <PaymentOptionDropdown
-                        value={coordinateOption}
-                        onChange={(opt) => setCoordinateOption(opt)}
-                      />
-                    </div>
-
-                    {coordinateOption !== 'Ninguna opción' && (
-                      <>
-                        <div className="flex items-center bg-[#edf2f7] rounded overflow-hidden">
-                          <input
-                            type="text"
-                            value={coordinateAmount}
-                            onChange={(e) => setCoordinateAmount(e.target.value)}
-                            placeholder={coordinateOption === 'Descuento' ? '$ de recargo' : '$ de recargo'}
-                            className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
-                          />
-                          <div className="flex items-stretch border-l border-slate-200">
-                            <button
-                              type="button"
-                              onClick={() => setCoordinateUnit('$')}
-                              className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                coordinateUnit === '$'
-                                  ? 'bg-[#1b4d3e] text-white'
-                                  : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
-                              }`}
-                            >
-                              $
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setCoordinateUnit('%')}
-                              className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                coordinateUnit === '%'
-                                  ? 'bg-[#1b4d3e] text-white'
-                                  : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
-                              }`}
-                            >
-                              %
-                            </button>
+                          {/* Nota al cliente */}
+                          <div className="flex items-center bg-[#edf2f7] rounded px-3 py-2">
+                            <input
+                              type="text"
+                              maxLength={35}
+                              value={coordinateNote}
+                              onChange={(e) => setCoordinateNote(e.target.value)}
+                              placeholder="Nota al cliente"
+                              className="flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                            />
+                            <span className="text-[11px] text-slate-400 font-mono ml-2">
+                              {coordinateNote.length}/35
+                            </span>
                           </div>
                         </div>
-
-                        <p className="text-[11px] text-slate-500">
-                          {coordinateOption === 'Descuento'
-                            ? 'Se descontará del total a pagar y se notificará al cliente'
-                            : 'Se sumará al total a pagar y se notificará al cliente'}
-                        </p>
-                      </>
-                    )}
-
-                    {/* Nota al cliente */}
-                    <div className="flex items-center bg-[#edf2f7] rounded px-3 py-2">
-                      <input
-                        type="text"
-                        maxLength={35}
-                        value={coordinateNote}
-                        onChange={(e) => setCoordinateNote(e.target.value)}
-                        placeholder="Nota al cliente"
-                        className="flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
-                      />
-                      <span className="text-[11px] text-slate-400 font-mono ml-2">
-                        {coordinateNote.length}/35
-                      </span>
+                      )}
                     </div>
-                  </div>
+                  )}
 
                 </div>
               </div>

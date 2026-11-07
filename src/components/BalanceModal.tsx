@@ -288,16 +288,6 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                 <div className="text-3xl sm:text-4xl font-extrabold tracking-tight">
                   S/ {balance.toFixed(2)}
                 </div>
-                <div className="pt-1 flex items-center justify-between text-xs text-emerald-100/90 border-t border-emerald-600/30">
-                  <span>Recarga con montos fijos para obtener saldo extra de regalo.</span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('recargar')}
-                    className="font-bold underline hover:text-white cursor-pointer"
-                  >
-                    + Recargar
-                  </button>
-                </div>
               </div>
 
               {/* Transactions History */}
@@ -430,7 +420,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                       <IoQrCodeOutline className="w-5 h-5 text-purple-700" />
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-slate-900">Yape / Plin</div>
+                      <div className="text-xs font-bold text-slate-900">YAPE</div>
                     </div>
                   </button>
 
@@ -447,7 +437,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                       <IoWalletOutline className="w-5 h-5 text-blue-700" />
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-slate-900">Transferencia BCP</div>
+                      <div className="text-xs font-bold text-slate-900">TRANSFERENCIA</div>
                     </div>
                   </button>
                 </div>
@@ -463,7 +453,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
                     <div className="space-y-0.5 flex-1">
                       <div className="text-[11px] text-purple-800">
-                        Titular: <strong className="text-purple-950">Lidini Pagos S.A.C.</strong>
+                        <strong className="text-purple-950">Lidini Pagos S.A.C.</strong>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="font-extrabold text-sm sm:text-base text-purple-950 font-mono tracking-wide">
@@ -482,16 +472,13 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                           )}
                         </button>
                       </div>
-                      <div className="text-[10px] text-purple-700">
-                        Realiza el pago y copia el número de operación que figura en tu comprobante.
-                      </div>
                     </div>
                   </div>
                 </div>
               ) : (
                 <div className="p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl space-y-2 text-xs text-blue-950">
                   <div className="font-bold text-blue-900 flex items-center justify-between">
-                    <span>Banco de Crédito del Perú (BCP)</span>
+                    <span>jhon Doen james (BCP)</span>
                     <span className="text-[10px] text-blue-700 bg-blue-100 px-1.5 py-0.5 rounded font-semibold">
                       Soles
                     </span>
@@ -530,9 +517,6 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                           )}
                         </button>
                       </div>
-                    </div>
-                    <div className="text-[10px] text-blue-800 pt-0.5">
-                      Titular: <strong>LIDINI PAGOS S.A.C.</strong> • RUC: 20608945123
                     </div>
                   </div>
                 </div>
