@@ -925,17 +925,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <span>Ordenar alfabéticamente</span>
           </button>
 
-          {/* Nueva Categoría */}
-          <button
-            type="button"
-            onClick={() => setShowAddCategoryModal(true)}
-            title="Crear nueva categoría"
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-emerald-50/40 border border-[#2e5b4f] text-[#1b4d3e] text-base font-semibold rounded-lg transition-colors cursor-pointer"
-          >
-            <IoAddOutline className="w-4 h-4 text-[#1b4d3e]" />
-            <span>Categoría</span>
-          </button>
-
           {/* + Agregar */}
           <button
             type="button"
@@ -957,62 +946,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </button>
         </div>
       </div>
-
-      {/* Barra Informativa de Capacidad y Estado del Plan */}
-      {effectiveProductLimit !== null && (
-        <div className={`p-3 sm:p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs transition-colors ${
-          isLimitReached 
-            ? 'bg-amber-50 border-amber-300 text-amber-900 shadow-xs' 
-            : 'bg-white border-slate-200 text-slate-700 shadow-2xs'
-        }`}>
-          <div className="flex items-center gap-2.5">
-            <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-              isLimitReached ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-[#1b4d3e]'
-            }`}>
-              {isLimitReached ? (
-                <IoAlertCircleOutline className="w-4 h-4" />
-              ) : (
-                <IoCubeOutline className="w-4 h-4" />
-              )}
-            </div>
-            <div>
-              <span className="font-semibold text-slate-800">
-                Capacidad de catálogo ({planDisplayName}):{' '}
-              </span>
-              <span className="font-bold text-slate-900">
-                {activeUnarchivedCount} de {effectiveProductLimit} productos activos usados
-              </span>
-              {archivedCount > 0 && (
-                <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
-                  <IoArchiveOutline className="w-3 h-3 text-amber-700" />
-                  {archivedCount} archivados
-                </span>
-              )}
-              {isLimitReached && (
-                <span className="ml-2 inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-200 text-amber-900 uppercase tracking-wide">
-                  Límite alcanzado
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] text-emerald-800 bg-emerald-50 px-2 py-1 rounded-md font-medium border border-emerald-200/60 hidden md:inline">
-              ✓ Todos los servicios ilimitados
-            </span>
-            {onOpenPlanModal && (
-              <button
-                type="button"
-                onClick={onOpenPlanModal}
-                className="text-xs font-bold text-[#1b4d3e] hover:text-[#153e32] underline hover:no-underline flex items-center gap-1 cursor-pointer shrink-0"
-              >
-                <span>{isLimitReached || archivedCount > 0 ? 'Aumentar capacidad' : 'Mejorar plan'}</span>
-                <span>&rarr;</span>
-              </button>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Banner de alerta si existen productos archivados */}
       {archivedCount > 0 && (
@@ -2018,77 +1951,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 className="px-5 py-2 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034] transition-colors cursor-pointer"
               >
                 Confirmar cambio
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================
-          MODAL: CREAR NUEVA CATEGORÍA
-          ======================================================== */}
-      {showAddCategoryModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
-                Nueva categoría
-              </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAddCategoryModal(false);
-                  setNewCategoryInput('');
-                }}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-md"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Nombre de la categoría
-              </label>
-              <input
-                type="text"
-                value={newCategoryInput}
-                onChange={(e) => setNewCategoryInput(e.target.value)}
-                placeholder="Ej: Repuestos, Accesorios..."
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-900 outline-none focus:border-[#1b4d3e] focus:bg-white"
-                autoFocus
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && newCategoryInput.trim()) {
-                    if (onAddCategory) onAddCategory(newCategoryInput.trim());
-                    setShowAddCategoryModal(false);
-                    setNewCategoryInput('');
-                  }
-                }}
-              />
-            </div>
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAddCategoryModal(false);
-                  setNewCategoryInput('');
-                }}
-                className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={!newCategoryInput.trim()}
-                onClick={() => {
-                  if (onAddCategory && newCategoryInput.trim()) {
-                    onAddCategory(newCategoryInput.trim());
-                  }
-                  setShowAddCategoryModal(false);
-                  setNewCategoryInput('');
-                }}
-                className="px-4 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-              >
-                Crear categoría
               </button>
             </div>
           </div>
