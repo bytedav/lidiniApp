@@ -644,6 +644,7 @@ app.post('/api/products/sync', async (req, res) => {
     }
 
     const hasStk = product.hasStock ?? false;
+    const tracksStock = hasStk || (product.manageStock ?? false);
     const isPromo = product.productType === 'Promocional:';
 
     // Sanitización estricta de imágenes: nunca guardar blob: ni data: en PostgreSQL
@@ -676,8 +677,8 @@ app.post('/api/products/sync', async (req, res) => {
         productType: product.productType || 'Disponible:',
         isAvailable: product.isAvailable ?? true,
         hasStock: hasStk,
-        stockQuantity: hasStk ? (product.stockQuantity ?? null) : null,
-        manageStock: hasStk ? (product.manageStock ?? false) : false,
+        stockQuantity: tracksStock ? (product.stockQuantity ?? null) : null,
+        manageStock: tracksStock ? (product.manageStock ?? false) : false,
         previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
         isFeatured: product.isFeatured ?? false,
         badges: product.badges || [],
@@ -700,8 +701,8 @@ app.post('/api/products/sync', async (req, res) => {
         productType: product.productType || 'Disponible:',
         isAvailable: product.isAvailable ?? true,
         hasStock: hasStk,
-        stockQuantity: hasStk ? (product.stockQuantity ?? null) : null,
-        manageStock: hasStk ? (product.manageStock ?? false) : false,
+        stockQuantity: tracksStock ? (product.stockQuantity ?? null) : null,
+        manageStock: tracksStock ? (product.manageStock ?? false) : false,
         previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
         isFeatured: product.isFeatured ?? false,
         badges: product.badges || [],

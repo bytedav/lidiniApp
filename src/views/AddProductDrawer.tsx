@@ -76,7 +76,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setPreviousPrice(initialProduct.previousPrice !== undefined ? initialProduct.previousPrice.toString() : '');
       setCategory(initialProduct.category || (existingCategories.length > 0 ? existingCategories[0] : ''));
       setIsAvailable(initialProduct.productType || (initialProduct.isAvailable ? 'Disponible:' : 'Sin stock:'));
-      setHasStock(initialProduct.hasStock || false);
+      setHasStock(initialProduct.manageStock || initialProduct.hasStock || false);
       setStockQuantity(initialProduct.stockQuantity !== undefined ? initialProduct.stockQuantity.toString() : '');
       setIsFeatured(initialProduct.isFeatured || false);
       setSelectedBadges(initialProduct.badges || []);
@@ -201,7 +201,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       name: '',
       price: 0,
       hasStock: false,
-      stockQuantity: 0,
+      stockQuantity: undefined,
       visible: true,
     });
     setVariants(updated);
@@ -232,7 +232,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         isRequired: true,
         selectionType: 'una',
         options: [
-          { id: `opt-${Date.now()}-1`, name: '', price: 0, hasStock: false, stockQuantity: 0, visible: true },
+          { id: `opt-${Date.now()}-1`, name: '', price: 0, hasStock: false, stockQuantity: undefined, visible: true },
         ],
       },
     ]);
@@ -266,7 +266,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           .map((o) => ({
             ...o,
             name: o.name.trim(),
-            stockQuantity: o.hasStock && o.stockQuantity ? Number(o.stockQuantity) : undefined,
+            stockQuantity: o.hasStock && o.stockQuantity !== undefined && o.stockQuantity !== null ? Number(o.stockQuantity) : undefined,
           })),
       }))
       .filter((v) => v.title.length > 0 || v.options.length > 0);
@@ -286,8 +286,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       images: cleanImgs,
       productType: isAvailable,
       isAvailable: isAvailable === 'Disponible:' || isAvailable === 'Promocional:',
-      hasStock,
-      stockQuantity: hasStock && stockQuantity ? parseInt(stockQuantity, 10) : undefined,
+      // Con cantidad => el producto CONTROLA stock (se descuenta por pedido). Sin cantidad => ilimitado.
+      hasStock: hasStock && !(stockQuantity !== '' && parseInt(stockQuantity, 10) === 0),
+      stockQuantity: hasStock && stockQuantity !== '' && !isNaN(parseInt(stockQuantity, 10)) ? parseInt(stockQuantity, 10) : undefined,
+      manageStock: hasStock && stockQuantity !== '' && !isNaN(parseInt(stockQuantity, 10)),
       isFeatured,
       badges: selectedBadges,
       variants: cleanedVariants,
@@ -1012,10 +1014,12 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                   <div className="space-y-1 animate-fade-in pl-1">
                                     <input
                                       type="number"
-                                      value={opt.stockQuantity ?? 0}
+                                      value={opt.stockQuantity ?? ''}
+                                      placeholder="Ilimitado"
                                       onChange={(e) => {
                                         const updated = [...variants];
-                                        updated[vIdx].options[oIdx].stockQuantity = parseInt(e.target.value) || 0;
+                                        const raw = e.target.value.trim();
+                                        updated[vIdx].options[oIdx].stockQuantity = raw === '' ? undefined : Math.max(0, parseInt(raw, 10) || 0);
                                         setVariants(updated);
                                         setIsDirty(true);
                                       }}

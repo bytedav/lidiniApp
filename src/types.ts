@@ -264,6 +264,8 @@ export interface OrderItem {
   name: string;
   price: number;
   quantity: number;
+  /** IDs de las opciones de variante elegidas (para descontar su stock por pedido) */
+  variantOptionIds?: string[];
 }
 
 export interface Order {

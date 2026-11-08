@@ -105,13 +105,13 @@ interface HomeViewProps {
 }
 
 const STATUS_DESCRIPTIONS: Record<OrderStatus, string> = {
-  Pendiente: 'Requiere la aprobación del administrador del comercio.',
-  Confirmado: 'Indica que el pedido fue aceptado y está en proceso de preparación.',
+  Pendiente: 'Requiere la aprobación del administrador del comercio. No descuenta stock.',
+  Confirmado: 'Indica que el pedido fue aceptado y está en proceso de preparación. Descuenta el stock.',
   Cobrado: 'El pago del pedido fue recibido y acreditado.',
   Enviado: 'El pedido ha sido despachado y está en camino al cliente.',
   Entregado: 'El cliente ha recibido satisfactoriamente su pedido.',
-  Cancelado: 'El pedido fue cancelado antes de su entrega.',
-  Rechazado: 'El pedido fue rechazado por el comercio.',
+  Cancelado: 'El pedido fue cancelado antes de su entrega. Devuelve el stock descontado.',
+  Rechazado: 'El pedido fue rechazado por el comercio. Devuelve el stock descontado.',
   Histórico: 'Pedido archivado de períodos anteriores.',
 };
 

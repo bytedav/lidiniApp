@@ -333,6 +333,8 @@ model Order {
   shippingAddress       String?
   notes                 String?
   additionalFieldValues Json?
+  /// true = el pedido ya descontó stock (lo gestiona el trigger orders_after_status_stock)
+  stockCommitted        Boolean     @default(false)
   createdAt             DateTime    @default(now())
   items                 OrderItem[]
   store                 Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
@@ -350,6 +352,11 @@ model OrderItem {
   price     Decimal  @db.Decimal(10, 2)
   quantity  Int      @default(1)
   productId String?
+  /// Cantidad realmente descontada del stock (para devolver exactamente lo mismo)
+  stockDeducted Int  @default(0)
+  /// Opciones de variante elegidas (las envía el checkout) y lo descontado de cada una
+  variantOptionIds    String[] @default([])
+  optionStockDeducted Json     @default("{}")
   order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product   Product? @relation(fields: [productId], references: [id])
 

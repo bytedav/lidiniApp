@@ -1122,7 +1122,7 @@ export async function loadStoreData(slug: string): Promise<{
           dateStr: o.dateStr,
           amount: Number(o.amount),
           currency: o.currency || 'PEN',
-          status: o.status,
+          status: orderStatusFromDb(o.status),
           customerName: o.customerName || undefined,
           customerPhone: o.customerPhone || undefined,
           paymentMethod: o.paymentMethod || undefined,
@@ -1135,6 +1135,8 @@ export async function loadStoreData(slug: string): Promise<{
             name: it.name,
             price: Number(it.price),
             quantity: it.quantity || 1,
+            productId: it.productId || null,
+            variantOptionIds: it.variantOptionIds || [],
           })),
         }));
       }
@@ -1680,6 +1682,8 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
     }
 
     const hasStk = product.hasStock ?? false;
+    // Un producto con control de stock agotado (hasStock=false, manageStock=true) conserva su cantidad
+    const tracksStock = hasStk || (product.manageStock ?? false);
     const isPromo = product.productType === 'Promocional:';
 
     await supabase.from('products').upsert({
@@ -1695,8 +1699,8 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
       productType: product.productType || 'Disponible:',
       isAvailable: product.isAvailable,
       hasStock: hasStk,
-      stockQuantity: hasStk ? (product.stockQuantity ?? null) : null,
-      manageStock: hasStk ? (product.manageStock ?? false) : false,
+      stockQuantity: tracksStock ? (product.stockQuantity ?? null) : null,
+      manageStock: tracksStock ? (product.manageStock ?? false) : false,
       previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
       isFeatured: product.isFeatured ?? false,
       badges: product.badges || [],
@@ -1898,11 +1902,25 @@ export async function deleteOrderFieldFromSupabase(fieldName: string, storeSlug:
   }
 }
 
-export async function updateOrderStatusInSupabase(orderId: string, status: OrderStatus, _storeSlug?: string): Promise<void> {
+// La UI usa "Histórico" (con tilde) pero el enum de PostgreSQL es "Historico".
+const orderStatusToDb = (s: OrderStatus): string => (s === 'Histórico' ? 'Historico' : s);
+const orderStatusFromDb = (s: string): OrderStatus => (s === 'Historico' ? 'Histórico' : (s as OrderStatus));
+
+/**
+ * Cambia el estado. El stock lo descuenta/devuelve el trigger orders_after_status_stock
+ * en la base de datos según el estado (ver migración 20261108080000_order_stock_by_status).
+ */
+export async function updateOrderStatusInSupabase(orderId: string, status: OrderStatus, _storeSlug?: string): Promise<boolean> {
   try {
-    await supabase.from('orders').update({ status }).eq('id', orderId);
+    const { error } = await supabase.from('orders').update({ status: orderStatusToDb(status) }).eq('id', orderId);
+    if (error) {
+      console.warn('No se pudo actualizar el estado del pedido:', error.message);
+      return false;
+    }
+    return true;
   } catch (err) {
     console.warn('Error actualizando estado del pedido en Supabase:', err);
+    return false;
   }
 }
 
@@ -1927,7 +1945,7 @@ export async function createOrderInSupabase(order: Order, storeSlug: string): Pr
       dateStr: order.dateStr,
       amount: order.amount,
       currency: order.currency || 'PEN',
-      status: order.status || 'Pendiente',
+      status: orderStatusToDb(order.status || 'Pendiente'),
       customerName: order.customerName || null,
       customerPhone: order.customerPhone || null,
       paymentMethod: order.paymentMethod || null,
@@ -1946,6 +1964,7 @@ export async function createOrderInSupabase(order: Order, storeSlug: string): Pr
           name: it.name,
           price: it.price,
           quantity: it.quantity || 1,
+          variantOptionIds: it.variantOptionIds || [],
         }))
       );
     }
