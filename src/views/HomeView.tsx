@@ -1167,14 +1167,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 {/* Body scrollable */}
                 <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
-                  <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                      Confirmación y Pago
-                    </span>
-                    <h3 className="text-xl font-black text-slate-900 mt-1">
-                      {checkoutPlan.name}
-                    </h3>
-                  </div>
 
                   {/* Resumen del Pedido Card (selected elements removed) */}
                   <div className="bg-slate-50 border border-slate-200 rounded-xl p-4.5 space-y-4">
@@ -1186,9 +1178,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         Facturación {checkoutPlan.billingCycle}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-600">
-                      {checkoutPlan.maxProducts}
-                    </p>
 
                     <div className="space-y-2 text-xs border-t border-slate-200 pt-3">
                       <div className="flex justify-between text-slate-600">
@@ -1229,19 +1218,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <span className="text-sm font-extrabold text-slate-900 bg-white px-2 py-0.5 rounded border border-emerald-200 shadow-2xs">
                           S/ {userBalance.toFixed(2)}
                         </span>
-                      </div>
-
-                      <div className="text-xs space-y-1 text-slate-600 border-t border-emerald-100 pt-2">
-                        <div className="flex justify-between">
-                          <span>Costo del plan:</span>
-                          <span className="font-bold text-slate-900">S/ {checkoutPlan.totalPrice.toFixed(2)} PEN</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Saldo después de la activación:</span>
-                          <span className={`font-bold ${userBalance >= checkoutPlan.totalPrice ? 'text-emerald-700' : 'text-rose-600'}`}>
-                            S/ {(userBalance - checkoutPlan.totalPrice).toFixed(2)} PEN
-                          </span>
-                        </div>
                       </div>
 
                       {userBalance >= checkoutPlan.totalPrice ? (
@@ -1290,7 +1266,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       ) : (
                         <>
                           <IoWalletOutline className="w-4 h-4" />
-                          <span>Pagar S/ {checkoutPlan.totalPrice.toFixed(2)} PEN y Activar Plan</span>
+                          <span>Activar Plan</span>
                         </>
                       )}
                     </button>
