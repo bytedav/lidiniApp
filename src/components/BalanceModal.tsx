@@ -660,7 +660,6 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                 )}
               </div>
 
-
               {/* Submit Button */}
               <div className="pt-2">
                 <button
