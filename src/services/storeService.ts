@@ -5,41 +5,62 @@ import {
   OrderField, 
   Coupon, 
   DaySchedule, 
-  DayOfWeek,
-  DayScheduleMode,
+  DayOfWeek, 
+  DayScheduleMode, 
   BalanceTransaction, 
   Order, 
-  OrderStatus,
+  OrderStatus, 
   PaymentMethodsConfig 
 } from '../types';
 import { 
   getStoreDataBySlug, 
-  initialSettings,
-  initialSubscriptionData,
-  initialOrderFields,
-  initialPaymentMethods,
-  initialCoupons,
-  initialMinOrder,
-  initialSchedule
+  initialSettings, 
+  initialOrderFields, 
+  initialPaymentMethods, 
+  initialCoupons, 
+  initialMinOrder, 
+  initialSchedule 
 } from '../mockData';
 
-// Funciones para normalizar colecciones y remover entradas nulas, corruptas o eliminadas
-export function getDeletedProductIds(): Set<string> {
-  if (typeof window === 'undefined') return new Set();
+// Limpieza absoluta de todo rastro histórico de localStorage
+export function purgeLegacyLocalStorageCache(): void {
+  if (typeof window === 'undefined') return;
   try {
-    const raw = localStorage.getItem('lidini_deleted_product_ids');
-    if (raw) {
-      const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) return new Set(arr);
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && (
+        k.startsWith('lidini_store_') ||
+        k.startsWith('lidini_products_') ||
+        k.startsWith('lidini_categories_') ||
+        k.startsWith('lidini_transactions_') ||
+        k.startsWith('lidini_orders_') ||
+        k.startsWith('lidini_sub_') ||
+        k.startsWith('lidini_subscription_') ||
+        k.startsWith('lidini_order_fields_') ||
+        k.startsWith('lidini_payment_methods_') ||
+        k.startsWith('lidini_coupons_') ||
+        k.startsWith('lidini_min_order_') ||
+        k.startsWith('lidini_schedule_') ||
+        k.startsWith('lidini_all_stores') ||
+        k.startsWith('lidini_deleted_product_ids') ||
+        k.startsWith('lidini_feedbacks_') ||
+        k.startsWith('lidini_session')
+      )) {
+        keysToRemove.push(k);
+      }
     }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
   } catch {}
+}
+
+export function getDeletedProductIds(): Set<string> {
   return new Set();
 }
 
 function cleanLegacyMockProducts(prods: Product[]): Product[] {
-  const deletedSet = getDeletedProductIds();
   return (prods || []).filter(
-    (p) => p && typeof p === 'object' && p.id && p.name && !deletedSet.has(p.id)
+    (p) => p && typeof p === 'object' && p.id && p.name
   );
 }
 
@@ -56,7 +77,7 @@ function cleanLegacyMockCoupons(coups: Coupon[]): Coupon[] {
 }
 
 // ----------------------------------------------------------------------------
-// SEGURIDAD & AUTENTICACIÓN (SUPABASE AUTH & SESSION PERSISTENCE)
+// SEGURIDAD & SESIÓN SSR (@supabase/ssr con Cookies)
 // ----------------------------------------------------------------------------
 
 export interface LidiniSession {
@@ -68,55 +89,89 @@ export interface LidiniSession {
   timestamp: number;
 }
 
+let inMemorySession: LidiniSession | null = null;
+
 export function getActiveSession(): LidiniSession | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem('lidini_session');
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && (parsed.slug || parsed.email || parsed.userId)) {
-      return parsed;
-    }
-  } catch {
-    return null;
-  }
-  return null;
+  return inMemorySession;
 }
 
 export function setActiveSession(session: Partial<LidiniSession>): LidiniSession | null {
-  if (typeof window === 'undefined') return null;
+  const current = inMemorySession || {
+    userId: '',
+    email: '',
+    slug: '',
+    isAdmin: false,
+    role: 'user',
+    timestamp: Date.now(),
+  };
+  inMemorySession = {
+    ...current,
+    ...session,
+    timestamp: Date.now(),
+  };
+  return inMemorySession;
+}
+
+export async function clearActiveSession(): Promise<void> {
+  inMemorySession = null;
   try {
-    const current = getActiveSession() || {
-      userId: '',
-      email: '',
-      slug: '',
-      isAdmin: false,
-      role: 'user',
-      timestamp: Date.now(),
-    };
-    const merged: LidiniSession = {
-      ...current,
-      ...session,
-      timestamp: Date.now(),
-    };
-    localStorage.setItem('lidini_session', JSON.stringify(merged));
-    return merged;
+    await supabase.auth.signOut();
   } catch (e) {
-    console.warn('Error saving active session:', e);
-    return null;
+    console.warn('Error en signOut:', e);
   }
 }
 
-export function clearActiveSession(): void {
-  if (typeof window === 'undefined') return;
+// Consulta de sesión verificada en el servidor mediante getUser() y roles en PostgreSQL
+export async function getVerifiedSession(): Promise<LidiniSession | null> {
   try {
-    localStorage.removeItem('lidini_session');
-    localStorage.removeItem('lidini_active_tab');
-    localStorage.removeItem('lidini_settings_subtab');
-    localStorage.removeItem('lidini_last_view');
-  } catch (e) {
-    console.warn('Error clearing active session:', e);
+    const res = await fetch('/api/auth/me');
+    if (res.ok) {
+      const data = await res.json();
+      if (data.authenticated && data.user) {
+        const sess: LidiniSession = {
+          userId: data.user.id,
+          email: data.user.email,
+          slug: data.store?.username || '',
+          isAdmin: Boolean(data.isAdmin),
+          role: data.user.role || 'user',
+          timestamp: Date.now(),
+        };
+        inMemorySession = sess;
+        return sess;
+      }
+    }
+  } catch {
+    // Si la API falla, validar en cliente usando getUser()
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: dbUser } = await supabase
+          .from('users')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle();
+
+        const { data: store } = await supabase
+          .from('stores')
+          .select('username')
+          .eq('userId', user.id)
+          .maybeSingle();
+
+        const isAdmin = dbUser?.role === 'admin' || dbUser?.role === 'superadmin';
+        const sess: LidiniSession = {
+          userId: user.id,
+          email: user.email || '',
+          slug: store?.username || '',
+          isAdmin,
+          role: dbUser?.role || 'user',
+          timestamp: Date.now(),
+        };
+        inMemorySession = sess;
+        return sess;
+      }
+    } catch {}
   }
+  return null;
 }
 
 export function translateAuthError(errMsg: string): string {
@@ -161,7 +216,7 @@ export async function validateLoginCredentials(
   }
 
   try {
-    // 1. Autenticación con Supabase Auth
+    // 1. Autenticación con Supabase Auth (establece cookies seguras con @supabase/ssr)
     const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
       email: cleanEmail,
       password: cleanPassword,
@@ -202,7 +257,6 @@ export async function validateLoginCredentials(
     if (!storeErr && store?.username) {
       storeSlug = store.username;
     } else {
-      // Fallback: si la tienda tenía el email registrado
       const { data: storeByEmail } = await supabase
         .from('stores')
         .select('username')
@@ -214,7 +268,7 @@ export async function validateLoginCredentials(
       }
     }
 
-    // Guardar sesión persistente de forma indestructible en localStorage
+    // Sesión activa en memoria para el ciclo de vida del cliente (cookies persistentes en el navegador)
     setActiveSession({
       userId,
       email: cleanEmail,
@@ -227,19 +281,15 @@ export async function validateLoginCredentials(
       return { success: true, slug: storeSlug, isAdmin };
     }
 
-    // Usuario autenticado exitosamente pero sin tienda:
-    // Si es admin -> redirigir a /admin
     if (isAdmin) {
       return { success: true, slug: '', isAdmin: true, noStore: false };
     }
 
-    // Si es usuario común sin tienda
     return { success: true, slug: '', isAdmin: false, noStore: true };
   } catch (err: any) {
     return { success: false, error: translateAuthError(err?.message || '') };
   }
 }
-
 
 export async function sendPasswordResetEmail(email: string): Promise<{ success: boolean; error?: string }> {
   const cleanEmail = email.trim().toLowerCase();
@@ -260,10 +310,264 @@ export async function sendPasswordResetEmail(email: string): Promise<{ success: 
 }
 
 // ----------------------------------------------------------------------------
-// CARGA REACTIVA MULTI-TABLA DE LA TIENDA CON PERSISTENCIA
+// CARGA 100% DIRECTA DE DATOS DESDE LA BASE DE DATOS (SIN LOCALSTORAGE)
 // ----------------------------------------------------------------------------
 
 const sanitizeSlug = (v: string) => v.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+
+function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
+  const baseSettings: StoreSettings = {
+    businessName: storeRow.businessName || cleanSlug,
+    username: storeRow.username || cleanSlug,
+    description: storeRow.description ?? '',
+    category: storeRow.category ?? '',
+    keywords: storeRow.keywords ?? '',
+    country: storeRow.country ?? 'Perú',
+    whatsappNumber: storeRow.whatsappNumber ?? '',
+    isWhatsappVerified: storeRow.isWhatsappVerified ?? true,
+    personalPhone: storeRow.personalPhone ?? '',
+    isPersonalPhoneVerified: storeRow.isPersonalPhoneVerified ?? true,
+    email: storeRow.email ?? '',
+    address: storeRow.address ?? '',
+    highlightMessage: storeRow.highlightMessage ?? '',
+    isDisabled: storeRow.isDisabled ?? false,
+    hasBusinessHours: storeRow.hasBusinessHours ?? false,
+    businessHoursTimezone: storeRow.businessHoursTimezone ?? 'America/Lima',
+    businessHoursSchedule: [],
+    facebookPage: storeRow.facebookPage ?? '',
+    instagramUser: storeRow.instagramUser ?? '',
+    twitterUser: storeRow.twitterUser ?? '',
+    tiktokUser: storeRow.tiktokUser ?? '',
+    primaryColor: storeRow.primaryColor || '#1e5144',
+    isDarkMode: storeRow.isDarkMode ?? false,
+    hideDecimals: storeRow.hideDecimals ?? false,
+    groupingMode: storeRow.groupingMode || 'colapsada',
+    layoutBlock: storeRow.layoutBlock || 'horizontal',
+    logoUrl: storeRow.logoUrl || '',
+    bannerUrl: storeRow.bannerUrl || '',
+    mobileBannerUrl: storeRow.mobileBannerUrl || '',
+    deliveryCost: storeRow.deliveryCost != null ? Number(storeRow.deliveryCost) : 0,
+    balance: storeRow.balance ? Number(storeRow.balance) : 29.60,
+    minOrder: {
+      general: storeRow.minOrderGeneral != null ? Number(storeRow.minOrderGeneral) : 0,
+      pickup: storeRow.minOrderPickup != null ? Number(storeRow.minOrderPickup) : undefined,
+      delivery: storeRow.minOrderDelivery != null ? Number(storeRow.minOrderDelivery) : undefined,
+    },
+    paymentMethods: JSON.parse(JSON.stringify(initialPaymentMethods)),
+    orderFields: JSON.parse(JSON.stringify(initialOrderFields)),
+    coupons: JSON.parse(JSON.stringify(initialCoupons)),
+    transactions: [],
+    links: [],
+  };
+
+  if (storeRow.schedules && Array.isArray(storeRow.schedules) && storeRow.schedules.length > 0) {
+    baseSettings.businessHoursSchedule = storeRow.schedules.map((s: any) => {
+      let dayName: DayOfWeek = s.day;
+      if (s.day === 'Miercoles') dayName = 'Miércoles';
+      if (s.day === 'Sabado') dayName = 'Sábado';
+
+      let mode: DayScheduleMode = 'con-horarios';
+      if (s.mode === 'abierto_24h') mode = 'abierto-24h';
+      if (s.mode === 'cerrado') mode = 'cerrado';
+
+      return {
+        day: dayName,
+        mode,
+        ranges: (s.timeRanges || []).map((r: any) => ({
+          id: r.id,
+          open: r.open,
+          close: r.close,
+        })),
+      };
+    });
+  } else {
+    baseSettings.businessHoursSchedule = JSON.parse(JSON.stringify(initialSchedule));
+  }
+
+  if (storeRow.paymentMethods && Array.isArray(storeRow.paymentMethods) && storeRow.paymentMethods.length > 0) {
+    const pmConfig: PaymentMethodsConfig = { ...baseSettings.paymentMethods };
+    for (const pm of storeRow.paymentMethods) {
+      const adjOption = pm.adjustmentOption === 'descuento' ? 'Descuento' : pm.adjustmentOption === 'recargo' ? 'Recargo' : 'Ninguna opción';
+      const adjUnit = pm.adjustmentUnit === 'porcentaje' ? '%' : 'S/';
+
+      if (pm.methodKey === 'cash' && pmConfig.cash) {
+        pmConfig.cash = {
+          ...pmConfig.cash,
+          isActive: pm.isActive,
+          instructions: pm.instructions || pmConfig.cash.instructions,
+          fieldConfig: {
+            option: adjOption,
+            unit: adjUnit,
+            amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
+            clientNote: pm.clientNote || '',
+          },
+        };
+      } else if (pm.methodKey === 'transfer' && pmConfig.transfer) {
+        pmConfig.transfer = {
+          ...pmConfig.transfer,
+          isActive: pm.isActive,
+          bankName: pm.bankName || pmConfig.transfer.bankName,
+          accountHolder: pm.accountHolder || pmConfig.transfer.accountHolder,
+          accountNumber: pm.accountNumber || pmConfig.transfer.accountNumber,
+          cciOrAlias: pm.cciOrAlias || pmConfig.transfer.cciOrAlias,
+          fieldConfig: {
+            option: adjOption,
+            unit: adjUnit,
+            amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
+            clientNote: pm.clientNote || '',
+          },
+        };
+      } else if (pm.methodKey === 'coordinate' && pmConfig.coordinate) {
+        pmConfig.coordinate = {
+          ...pmConfig.coordinate,
+          isActive: pm.isActive,
+          instructions: pm.instructions || pmConfig.coordinate.instructions,
+          fieldConfig: {
+            option: adjOption,
+            unit: adjUnit,
+            amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
+            clientNote: pm.clientNote || '',
+          },
+        };
+      } else if (pm.methodKey === 'yapePlin' && pmConfig.yapePlin) {
+        pmConfig.yapePlin = {
+          ...pmConfig.yapePlin,
+          isActive: pm.isActive,
+          phone: pm.phone || pmConfig.yapePlin.phone,
+          holderName: pm.holderName || pmConfig.yapePlin.holderName,
+        };
+      }
+    }
+    baseSettings.paymentMethods = pmConfig;
+  }
+
+  if (storeRow.orderFields && Array.isArray(storeRow.orderFields) && storeRow.orderFields.length > 0) {
+    baseSettings.orderFields = storeRow.orderFields.map((f: any) => ({
+      id: f.id,
+      name: f.name,
+      isActive: f.isActive,
+      isRequired: f.isRequired,
+      description: f.description || '',
+      clientNote: f.clientNote || '',
+      type: f.type || 'text',
+      options: f.options || [],
+      optionsWithNotes: f.optionsWithNotes || undefined,
+      shippingService: f.shippingService || undefined,
+      fixedShippingCost: f.fixedShippingCost ? Number(f.fixedShippingCost) : undefined,
+    }));
+  }
+
+  if (storeRow.coupons && Array.isArray(storeRow.coupons) && storeRow.coupons.length > 0) {
+    baseSettings.coupons = storeRow.coupons.map((c: any) => ({
+      id: c.id,
+      code: c.code,
+      title: c.title || '',
+      description: c.description || '',
+      type: c.type || 'percentage',
+      value: Number(c.value),
+      minPurchase: c.minPurchase ? Number(c.minPurchase) : 0,
+      expirationDate: c.expirationDate || '',
+      isActive: c.isActive,
+    }));
+  }
+
+  const products: Product[] = (storeRow.products || []).map((p: any) => ({
+    id: p.id,
+    name: p.name,
+    price: Number(p.price),
+    category: p.categoryName || '',
+    description: p.description || '',
+    imageUrl: p.imageUrl || '',
+    images: p.images || [],
+    productType: p.productType || 'Disponible:',
+    isAvailable: p.isAvailable ?? true,
+    hasStock: p.hasStock ?? true,
+    stockQuantity: p.stockQuantity ?? undefined,
+    manageStock: p.manageStock ?? false,
+    previousPrice: p.previousPrice ? Number(p.previousPrice) : undefined,
+    isFeatured: p.isFeatured ?? false,
+    badges: p.badges || [],
+    isArchived: p.isArchived ?? false,
+    variants: (p.variants || []).map((v: any) => ({
+      id: v.id,
+      title: v.title,
+      isRequired: v.isRequired ?? false,
+      selectionType: (v.selectionType as any) || 'una',
+      minSelections: v.minSelections ?? undefined,
+      maxSelections: v.maxSelections ?? undefined,
+      options: (v.options || []).map((opt: any) => ({
+        id: opt.id,
+        name: opt.name,
+        price: Number(opt.price) || 0,
+        hasStock: opt.hasStock ?? false,
+        stockQuantity: opt.stockQuantity ?? undefined,
+        visible: opt.visible ?? true,
+      })),
+    })),
+    weight: p.weight || undefined,
+    depth: p.depth || undefined,
+    height: p.height || undefined,
+    width: p.width || undefined,
+  }));
+
+  const categories: string[] = (storeRow.categories || []).map((c: any) => c.name);
+
+  const transactions: BalanceTransaction[] = (storeRow.transactions || []).map((t: any) => ({
+    id: t.id,
+    type: t.type,
+    title: t.title,
+    amount: Number(t.amount),
+    bonusAmount: t.bonusAmount ? Number(t.bonusAmount) : undefined,
+    totalCredit: t.totalCredit ? Number(t.totalCredit) : undefined,
+    date: t.date,
+    status: t.status,
+    receiptUrl: t.receiptUrl || undefined,
+    receiptName: t.receiptName || undefined,
+    operationCode: t.operationCode || undefined,
+    planName: t.planName || undefined,
+    approvedAt: t.approvedAt || undefined,
+  }));
+
+  const orders: Order[] = (storeRow.orders || []).map((o: any) => ({
+    id: o.id,
+    dateStr: o.dateStr,
+    amount: Number(o.amount),
+    currency: o.currency || 'PEN',
+    status: o.status,
+    customerName: o.customerName || undefined,
+    customerPhone: o.customerPhone || undefined,
+    paymentMethod: o.paymentMethod || undefined,
+    deliveryMethod: o.deliveryMethod || undefined,
+    shippingAddress: o.shippingAddress || undefined,
+    notes: o.notes || undefined,
+    additionalFieldValues: o.additionalFieldValues || undefined,
+    items: (o.items || []).map((it: any) => ({
+      id: it.id,
+      name: it.name,
+      price: Number(it.price),
+      quantity: it.quantity || 1,
+    })),
+  }));
+
+  let subscription: any = storeRow.subscription ? { ...storeRow.subscription } : {
+    planName: 'PRUEBA_GRATUITA',
+    productLimit: 15,
+    planMaxProducts: '15',
+    planConfigName: 'Plan Gratuito',
+    planIsActive: true,
+    isCancelled: false,
+  };
+
+  return {
+    settings: baseSettings,
+    products,
+    categories,
+    balance: baseSettings.balance ?? 29.60,
+    transactions,
+    orders,
+    subscription,
+  };
+}
 
 export async function loadStoreData(slug: string): Promise<{
   settings: StoreSettings;
@@ -276,19 +580,31 @@ export async function loadStoreData(slug: string): Promise<{
 } | null> {
   const cleanSlug = sanitizeSlug(slug);
 
-  // 1. Consultar tabla stores en Supabase por username (o public_stores si es anónimo)
+  // 1. Carga directa y fresca desde el backend que consulta PostgreSQL
+  try {
+    const apiRes = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}`);
+    if (apiRes.ok) {
+      const data = await apiRes.json();
+      if (data.success && data.store) {
+        return transformPrismaStoreToStoreData(data.store, cleanSlug);
+      }
+    }
+  } catch (apiErr) {
+    console.warn('API /api/store/:slug no disponible; recurriendo a Supabase:', apiErr);
+  }
+
+  // 2. Consulta a Supabase si el endpoint del backend no responde
   let storeRow: any = null;
   try {
-    const { data, error } = await supabase
+    const { data } = await supabase
       .from('stores')
       .select('*')
       .eq('username', cleanSlug)
       .maybeSingle();
 
-    if (!error && data) {
+    if (data) {
       storeRow = data;
     } else {
-      // Búsqueda por coincidencia de nombre comercial (e.g. bytedav cuando el slug es bytedev)
       const { data: storeByName } = await supabase
         .from('stores')
         .select('*')
@@ -297,24 +613,7 @@ export async function loadStoreData(slug: string): Promise<{
 
       if (storeByName) {
         storeRow = storeByName;
-        if (typeof window !== 'undefined' && storeRow.username) {
-          localStorage.setItem('lidini_alias_' + cleanSlug, storeRow.username);
-        }
       } else {
-        // Búsqueda inteligente por ID de tienda o prefijo de email
-        const { data: storeAlt } = await supabase
-          .from('stores')
-          .select('*')
-          .or(`id.eq.${cleanSlug},id.eq.store_${cleanSlug}`)
-          .maybeSingle();
-
-        if (storeAlt) {
-          storeRow = storeAlt;
-          if (typeof window !== 'undefined' && storeRow.username) {
-            localStorage.setItem('lidini_alias_' + cleanSlug, storeRow.username);
-          }
-        } else {
-        // Fallback a vista pública segura public_stores (security_invoker = false)
         const { data: pubData } = await supabase
           .from('public_stores')
           .select('*')
@@ -323,69 +622,18 @@ export async function loadStoreData(slug: string): Promise<{
 
         if (pubData) {
           storeRow = pubData;
-        } else {
-          const { data: pubAlt } = await supabase
-            .from('public_stores')
-            .select('*')
-            .or(`id.eq.${cleanSlug},id.eq.store_${cleanSlug}`)
-            .maybeSingle();
-          if (pubAlt) {
-            storeRow = pubAlt;
-            if (typeof window !== 'undefined' && storeRow.username) {
-              localStorage.setItem('lidini_alias_' + cleanSlug, storeRow.username);
-            }
-          }
         }
       }
     }
-  }
-} catch (err) {
+  } catch (err) {
     console.warn('Conexión Supabase no disponible para lectura de stores.');
   }
 
-  // 2. Verificar datos en almacenamiento persistente local
-  let localData: any = null;
-  let localProds: Product[] | null = null;
-  let localCats: string[] | null = null;
-  let localTx: BalanceTransaction[] | null = null;
-  let localOrders: Order[] | null = null;
-  let localSub: any = null;
-
-  if (typeof window !== 'undefined') {
-    try {
-      const alias = localStorage.getItem('lidini_alias_' + cleanSlug);
-      const effectiveKey = alias || cleanSlug;
-
-      const s = localStorage.getItem('lidini_store_' + effectiveKey) || localStorage.getItem('lidini_store_' + cleanSlug);
-      if (s) localData = JSON.parse(s);
-
-      const p = localStorage.getItem('lidini_products_' + effectiveKey) || localStorage.getItem('lidini_products_' + cleanSlug);
-      if (p) localProds = JSON.parse(p);
-
-      const c = localStorage.getItem('lidini_categories_' + effectiveKey) || localStorage.getItem('lidini_categories_' + cleanSlug);
-      if (c) localCats = JSON.parse(c);
-
-      const t = localStorage.getItem('lidini_transactions_' + effectiveKey) || localStorage.getItem('lidini_transactions_' + cleanSlug);
-      if (t) localTx = JSON.parse(t);
-
-      const o = localStorage.getItem('lidini_orders_' + effectiveKey) || localStorage.getItem('lidini_orders_' + cleanSlug);
-      if (o) localOrders = JSON.parse(o);
-
-      const sub = localStorage.getItem('lidini_sub_' + effectiveKey) || localStorage.getItem('lidini_sub_' + cleanSlug);
-      if (sub) localSub = JSON.parse(sub);
-    } catch (e) {
-      console.warn('Error leyendo almacenamiento local:', e);
-    }
-  }
-
   const fallbackSettings = getStoreDataBySlug(cleanSlug);
-
-  // Si no existe en Supabase NI en fallbackSettings NI en localData: redirigir
-  if (!storeRow && !fallbackSettings && !localData) {
+  if (!storeRow && !fallbackSettings) {
     return null;
   }
 
-  // Construir configuración base
   const baseSettings: StoreSettings = storeRow ? {
     businessName: storeRow.businessName || cleanSlug,
     username: storeRow.username || cleanSlug,
@@ -471,17 +719,14 @@ export async function loadStoreData(slug: string): Promise<{
   let resolvedSettings: StoreSettings = { ...baseSettings };
   let resolvedProducts: Product[] = [];
   let resolvedCategories: string[] = [];
-  let resolvedBalance: number = baseSettings.balance ?? 0;
   let resolvedTransactions: BalanceTransaction[] = [];
   let resolvedOrders: Order[] = [];
   let resolvedSubscription: any = null;
 
-  // 3. Consultar tablas en Supabase si storeRow existe
   try {
     if (storeRow) {
       const storeId = storeRow.id;
 
-      // Productos y variantes
       const { data: prodsData } = await supabase
         .from('products')
         .select('*, product_variants(*, product_variant_options(*))')
@@ -529,7 +774,6 @@ export async function loadStoreData(slug: string): Promise<{
         }));
       }
 
-      // Categorías
       const { data: catsData } = await supabase
         .from('categories')
         .select('name')
@@ -540,7 +784,6 @@ export async function loadStoreData(slug: string): Promise<{
         resolvedCategories = catsData.map((c: any) => c.name);
       }
 
-      // Horarios
       const { data: schedData } = await supabase
         .from('day_schedules')
         .select('*, time_ranges(*)')
@@ -568,7 +811,6 @@ export async function loadStoreData(slug: string): Promise<{
         });
       }
 
-      // Métodos de pago
       const { data: pmData } = await supabase
         .from('store_payment_methods')
         .select('*')
@@ -631,7 +873,6 @@ export async function loadStoreData(slug: string): Promise<{
         resolvedSettings.paymentMethods = pmConfig;
       }
 
-      // Campos adicionales
       const { data: fieldsData } = await supabase
         .from('order_fields')
         .select('*')
@@ -654,7 +895,6 @@ export async function loadStoreData(slug: string): Promise<{
         }));
       }
 
-      // Cupones
       const { data: couponsData } = await supabase
         .from('coupons')
         .select('*')
@@ -674,7 +914,6 @@ export async function loadStoreData(slug: string): Promise<{
         }));
       }
 
-      // Suscripción
       const { data: subData } = await supabase
         .from('subscriptions')
         .select('*')
@@ -689,25 +928,6 @@ export async function loadStoreData(slug: string): Promise<{
           resolvedSubscription.productLimit = 15;
           resolvedSubscription.planMaxProducts = '15';
           resolvedSubscription.planConfigName = 'Plan Gratuito';
-        } else {
-          // Sincronizar siempre con la tabla plans en la base de datos para obtener el límite en tiempo real
-          const planKey = (resolvedSubscription.planName || '')
-            .toLowerCase()
-            .replace('plan_', '');
-          const { data: planRow } = await supabase
-            .from('plans')
-            .select('productLimit, maxProducts, name')
-            .eq('planKey', planKey)
-            .maybeSingle();
-          if (planRow) {
-            if (typeof planRow.productLimit === 'number') {
-              resolvedSubscription.productLimit = planRow.productLimit;
-            } else if (planRow.productLimit === null && (planKey === 'premium' || planRow.maxProducts?.toLowerCase().includes('sin l'))) {
-              resolvedSubscription.productLimit = null;
-            }
-            resolvedSubscription.planMaxProducts = planRow.maxProducts;
-            resolvedSubscription.planConfigName = planRow.name;
-          }
         }
       } else {
         resolvedSubscription = {
@@ -720,7 +940,6 @@ export async function loadStoreData(slug: string): Promise<{
         };
       }
 
-      // Transacciones
       const { data: txData } = await supabase
         .from('balance_transactions')
         .select('*')
@@ -745,7 +964,6 @@ export async function loadStoreData(slug: string): Promise<{
         }));
       }
 
-      // Pedidos
       const { data: ordersData } = await supabase
         .from('orders')
         .select('*, order_items(*)')
@@ -776,123 +994,13 @@ export async function loadStoreData(slug: string): Promise<{
       }
     }
   } catch (err) {
-    console.warn('Error procesando datos desde Supabase, aplicando resiliencia:', err);
+    console.warn('Error procesando datos desde Supabase:', err);
   }
 
-  // 4. Integrar con almacenamiento local para garantizar 100% de persistencia en recargas (F5)
-  if (localData && !storeRow) {
-    resolvedSettings = {
-      ...resolvedSettings,
-      ...localData,
-      orderFields: (localData.orderFields && Array.isArray(localData.orderFields) && localData.orderFields.length > 0) ? localData.orderFields : resolvedSettings.orderFields,
-      paymentMethods: localData.paymentMethods ? { ...resolvedSettings.paymentMethods, ...localData.paymentMethods } : resolvedSettings.paymentMethods,
-      coupons: (localData.coupons && Array.isArray(localData.coupons)) ? localData.coupons : resolvedSettings.coupons,
-      minOrder: localData.minOrder ? { ...resolvedSettings.minOrder, ...localData.minOrder } : resolvedSettings.minOrder,
-      businessHoursSchedule: (localData.businessHoursSchedule && Array.isArray(localData.businessHoursSchedule) && localData.businessHoursSchedule.length > 0) ? localData.businessHoursSchedule : resolvedSettings.businessHoursSchedule,
-    };
-  }
+  resolvedProducts = cleanLegacyMockProducts(resolvedProducts);
+  resolvedTransactions = cleanLegacyMockTransactions(resolvedTransactions);
+  resolvedOrders = cleanLegacyMockOrders(resolvedOrders);
 
-  // Subcolección dedicada de campos adicionales (solo respaldo si Supabase no devolvió la tienda)
-  if (typeof window !== 'undefined' && !storeRow) {
-    try {
-      const localFieldsStr = localStorage.getItem('lidini_order_fields_' + cleanSlug) || localStorage.getItem('lidini_order_fields_' + resolvedSettings.username);
-      if (localFieldsStr) {
-        const localFields = JSON.parse(localFieldsStr);
-        if (Array.isArray(localFields) && localFields.length > 0) {
-          resolvedSettings.orderFields = localFields;
-        }
-      }
-
-      const localPmStr = localStorage.getItem('lidini_payment_methods_' + cleanSlug) || localStorage.getItem('lidini_payment_methods_' + resolvedSettings.username);
-      if (localPmStr) {
-        const localPm = JSON.parse(localPmStr);
-        resolvedSettings.paymentMethods = { ...resolvedSettings.paymentMethods, ...localPm };
-      }
-
-      const localCouponsStr = localStorage.getItem('lidini_coupons_' + cleanSlug) || localStorage.getItem('lidini_coupons_' + resolvedSettings.username);
-      if (localCouponsStr) {
-        const localCoupons = JSON.parse(localCouponsStr);
-        if (Array.isArray(localCoupons) && localCoupons.length > 0) {
-          resolvedSettings.coupons = localCoupons;
-        }
-      }
-
-      const localMinStr = localStorage.getItem('lidini_min_order_' + cleanSlug) || localStorage.getItem('lidini_min_order_' + resolvedSettings.username);
-      if (localMinStr) {
-        const localMin = JSON.parse(localMinStr);
-        resolvedSettings.minOrder = { ...resolvedSettings.minOrder, ...localMin };
-      }
-
-      const localSchedStr = localStorage.getItem('lidini_schedule_' + cleanSlug) || localStorage.getItem('lidini_schedule_' + resolvedSettings.username);
-      if (localSchedStr) {
-        const localSched = JSON.parse(localSchedStr);
-        if (Array.isArray(localSched) && localSched.length > 0) {
-          resolvedSettings.businessHoursSchedule = localSched;
-        }
-      }
-    } catch (e) {
-      // Ignorar errores
-    }
-  }
-
-  // 5. Cargar productos: Priorizar siempre los datos de Supabase como fuente de verdad.
-  if (storeRow) {
-    // Si la tienda existe en base de datos, los productos de la base de datos son la verdad absoluta.
-    resolvedProducts = cleanLegacyMockProducts(resolvedProducts);
-  } else if (localProds && localProds.length > 0) {
-    // Tienda únicamente local / demo (sin registro en base de datos)
-    resolvedProducts = cleanLegacyMockProducts(localProds);
-  }
-
-  // Asegurar persistencia local de respaldo reflejando exactamente la base de datos
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem('lidini_products_' + cleanSlug, JSON.stringify(resolvedProducts));
-      if (resolvedSettings.username && resolvedSettings.username !== cleanSlug) {
-        localStorage.setItem(
-          'lidini_products_' + resolvedSettings.username.toLowerCase().trim(),
-          JSON.stringify(resolvedProducts)
-        );
-      }
-    } catch (e) {
-      // Ignorar errores de storage
-    }
-  }
-
-  // 6. Cargar categorías
-  if (resolvedCategories && resolvedCategories.length > 0) {
-    // Usar categorías de la base de datos
-  } else if (!storeRow && localCats && localCats.length > 0) {
-    resolvedCategories = localCats;
-  } else if (resolvedProducts.length > 0) {
-    resolvedCategories = Array.from(new Set(resolvedProducts.map((p) => p.category).filter(Boolean)));
-    if (typeof window !== 'undefined' && resolvedCategories.length > 0) {
-      localStorage.setItem('lidini_categories_' + cleanSlug, JSON.stringify(resolvedCategories));
-    }
-  }
-
-  // 7. Cargar movimientos de saldo: Priorizar siempre Supabase
-  if (resolvedTransactions && resolvedTransactions.length > 0) {
-    resolvedTransactions = cleanLegacyMockTransactions(resolvedTransactions);
-  } else if (!storeRow && localTx && localTx.length > 0) {
-    resolvedTransactions = cleanLegacyMockTransactions(localTx);
-  }
-
-  // 8. Cargar pedidos: Priorizar siempre Supabase
-  if (resolvedOrders && resolvedOrders.length > 0) {
-    resolvedOrders = cleanLegacyMockOrders(resolvedOrders);
-  } else if (!storeRow && localOrders && localOrders.length > 0) {
-    resolvedOrders = cleanLegacyMockOrders(localOrders);
-  }
-
-  // 9. Cargar suscripción
-  if (resolvedSubscription) {
-    // Usar suscripción de la base de datos
-  } else if (!storeRow && localSub) {
-    resolvedSubscription = localSub;
-  }
-
-  // Garantizar que campos esenciales no queden en blanco
   if (!resolvedSettings.orderFields || resolvedSettings.orderFields.length === 0) {
     resolvedSettings.orderFields = JSON.parse(JSON.stringify(initialOrderFields));
   }
@@ -909,15 +1017,6 @@ export async function loadStoreData(slug: string): Promise<{
     resolvedSettings.minOrder = JSON.parse(JSON.stringify(initialMinOrder));
   }
 
-  // Persistir estado consolidado en cache para asegurar que nunca se pierda en recargas
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem('lidini_store_' + cleanSlug, JSON.stringify(resolvedSettings));
-    } catch (e) {
-      // Ignorar
-    }
-  }
-
   return {
     settings: resolvedSettings,
     products: resolvedProducts,
@@ -930,7 +1029,7 @@ export async function loadStoreData(slug: string): Promise<{
 }
 
 // ----------------------------------------------------------------------------
-// MUTACIONES Y SINCRONIZACIÓN EN TIEMPO REAL
+// MUTACIONES Y SINCRONIZACIÓN EN TIEMPO REAL (SIN LOCALSTORAGE)
 // ----------------------------------------------------------------------------
 
 export async function syncStoreSettingsToSupabase(
@@ -941,7 +1040,6 @@ export async function syncStoreSettingsToSupabase(
     const currentSlug = username.toLowerCase().trim();
     let targetUsername = currentSlug;
 
-    // 1. Manejo y validación de cambio de nombre de usuario (username / slug)
     if (updatedSettings.username !== undefined && updatedSettings.username.trim() !== '') {
       const cleanNew = updatedSettings.username.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
       if (!cleanNew) {
@@ -962,18 +1060,14 @@ export async function syncStoreSettingsToSupabase(
           if (existingStore && existingStore.username === cleanNew) {
             return {
               success: false,
-              error: `El nombre de usuario "${cleanNew}" ya está en uso por otra tienda en la base de datos. Por favor elige otro nombre.`,
+              error: `El nombre de usuario "${cleanNew}" ya está en uso por otra tienda.`,
             };
           }
-        } catch (e) {
-          // Ignorar
-        }
-
+        } catch {}
         targetUsername = cleanNew;
       }
     }
 
-    // 2. Construir payload completo con TODOS los campos de la base de datos
     const payload: Record<string, any> = {};
     if (targetUsername !== currentSlug) payload.username = targetUsername;
     if (updatedSettings.businessName !== undefined) payload.businessName = updatedSettings.businessName;
@@ -1022,7 +1116,6 @@ export async function syncStoreSettingsToSupabase(
       }
     }
 
-    // 3. Consultar y sincronizar tabla stores en Supabase si está disponible
     try {
       const { data: store } = await supabase
         .from('stores')
@@ -1037,7 +1130,6 @@ export async function syncStoreSettingsToSupabase(
         if (Object.keys(payload).length > 0) {
           const { error: storeErr } = await supabase.from('stores').update(payload).eq('id', storeId);
           if (storeErr) {
-            console.warn('Error actualizando stores:', storeErr);
             return { success: false, error: 'No se pudo guardar en la base de datos: ' + storeErr.message };
           }
         }
@@ -1046,7 +1138,6 @@ export async function syncStoreSettingsToSupabase(
           await supabase.from('users').update({ email: updatedSettings.email }).eq('id', userId);
         }
 
-        // Sincronizar métodos de pago respetando lógica activa/inactiva estricta
         if (updatedSettings.paymentMethods) {
           const pm = updatedSettings.paymentMethods;
           if (pm.cash) {
@@ -1110,46 +1201,79 @@ export async function syncStoreSettingsToSupabase(
           }
 
           if (pm.yapePlin) {
-            const isYapeActive = pm.yapePlin.isActive ?? true;
             await supabase.from('store_payment_methods').upsert({
               storeId,
               methodKey: 'yapePlin',
               name: 'Yape / Plin',
-              isActive: isYapeActive,
-              phone: isYapeActive ? (pm.yapePlin.phone || null) : null,
-              holderName: isYapeActive ? (pm.yapePlin.holderName || null) : null,
+              isActive: pm.yapePlin.isActive ?? true,
+              phone: pm.yapePlin.phone || null,
+              holderName: pm.yapePlin.holderName || null,
             }, { onConflict: 'storeId, methodKey' });
           }
         }
 
-        // Sincronizar horarios de atención
-        if (updatedSettings.businessHoursSchedule && updatedSettings.businessHoursSchedule.length > 0) {
-          for (const sched of updatedSettings.businessHoursSchedule) {
-            let dbDay = sched.day as string;
-            if (dbDay === 'Miércoles') dbDay = 'Miercoles';
-            if (dbDay === 'Sábado') dbDay = 'Sabado';
+        if (updatedSettings.orderFields && Array.isArray(updatedSettings.orderFields)) {
+          for (let i = 0; i < updatedSettings.orderFields.length; i++) {
+            const f = updatedSettings.orderFields[i];
+            const fieldId = f.id || `field_${Date.now()}_${i}`;
+            await supabase.from('order_fields').upsert({
+              id: fieldId,
+              storeId,
+              name: f.name,
+              isActive: f.isActive ?? true,
+              isRequired: f.isRequired ?? false,
+              description: f.description || '',
+              clientNote: f.clientNote || '',
+              type: f.type || 'text',
+              options: f.options || [],
+              optionsWithNotes: f.optionsWithNotes || null,
+              shippingService: f.shippingService || null,
+              fixedShippingCost: f.fixedShippingCost ? String(f.fixedShippingCost) : null,
+              sortOrder: i,
+            }, { onConflict: 'id' });
+          }
+        }
 
-            let dbMode = 'con_horarios';
-            if (sched.mode === 'abierto-24h') dbMode = 'abierto_24h';
-            if (sched.mode === 'cerrado') dbMode = 'cerrado';
+        if (updatedSettings.coupons && Array.isArray(updatedSettings.coupons)) {
+          for (const c of updatedSettings.coupons) {
+            const couponId = c.id || `coup_${Date.now()}`;
+            await supabase.from('coupons').upsert({
+              id: couponId,
+              storeId,
+              code: c.code,
+              title: c.title || '',
+              description: c.description || '',
+              type: c.type || 'percentage',
+              value: String(c.value),
+              minPurchase: c.minPurchase ? String(c.minPurchase) : '0',
+              expirationDate: c.expirationDate || null,
+              isActive: c.isActive ?? true,
+            }, { onConflict: 'id' });
+          }
+        }
 
-            const { data: savedSched } = await supabase
+        if (updatedSettings.businessHoursSchedule && Array.isArray(updatedSettings.businessHoursSchedule)) {
+          for (const s of updatedSettings.businessHoursSchedule) {
+            const dayKey = s.day === 'Miércoles' ? 'Miercoles' : s.day === 'Sábado' ? 'Sabado' : s.day;
+            const modeDb = s.mode === 'abierto-24h' ? 'abierto_24h' : s.mode === 'cerrado' ? 'cerrado' : 'con_horarios';
+
+            const { data: schedRow } = await supabase
               .from('day_schedules')
               .upsert({
                 storeId,
-                day: dbDay,
-                mode: dbMode,
+                day: dayKey,
+                mode: modeDb,
               }, { onConflict: 'storeId, day' })
               .select('id')
               .single();
 
-            if (savedSched?.id) {
-              await supabase.from('time_ranges').delete().eq('scheduleId', savedSched.id);
-              // Solo insertar rangos si el modo es estrictamente con horarios
-              if (dbMode === 'con_horarios' && sched.ranges && sched.ranges.length > 0) {
+            if (schedRow?.id && s.ranges && Array.isArray(s.ranges)) {
+              await supabase.from('time_ranges').delete().eq('scheduleId', schedRow.id);
+              if (modeDb === 'con_horarios' && s.ranges.length > 0) {
                 await supabase.from('time_ranges').insert(
-                  sched.ranges.map((r) => ({
-                    scheduleId: savedSched.id,
+                  s.ranges.map((r, rIdx) => ({
+                    id: r.id || `tr_${Date.now()}_${rIdx}`,
+                    scheduleId: schedRow.id,
                     open: r.open,
                     close: r.close,
                   }))
@@ -1158,150 +1282,9 @@ export async function syncStoreSettingsToSupabase(
             }
           }
         }
-
-        // Sincronizar campos adicionales
-        if (updatedSettings.orderFields !== undefined) {
-          try {
-            const { data: existingFields } = await supabase
-              .from('order_fields')
-              .select('id, name')
-              .eq('storeId', storeId);
-
-            const newFieldNames = new Set((updatedSettings.orderFields || []).map((f) => f.name));
-            if (existingFields && existingFields.length > 0) {
-              for (const ef of existingFields) {
-                if (!newFieldNames.has(ef.name)) {
-                  await supabase.from('order_fields').delete().eq('storeId', storeId).eq('id', ef.id);
-                }
-              }
-            }
-          } catch (delErr) {
-            console.warn('Error purgando campos eliminados:', delErr);
-          }
-
-          if (updatedSettings.orderFields && updatedSettings.orderFields.length > 0) {
-            for (let i = 0; i < updatedSettings.orderFields.length; i++) {
-              const f = updatedSettings.orderFields[i];
-              const isFieldActive = f.isActive ?? true;
-
-              await supabase.from('order_fields').upsert({
-                storeId,
-                name: f.name,
-                isActive: isFieldActive,
-                isRequired: isFieldActive ? (f.isRequired ?? false) : false,
-                type: f.type || 'text',
-                description: isFieldActive ? (f.description || null) : null,
-                clientNote: isFieldActive ? (f.clientNote || null) : null,
-                options: isFieldActive ? (f.options || []) : [],
-                optionsWithNotes: isFieldActive && f.optionsWithNotes && f.optionsWithNotes.length > 0 ? f.optionsWithNotes : null,
-                shippingService: isFieldActive ? (f.shippingService || null) : null,
-                fixedShippingCost: isFieldActive && f.shippingService === 'costo-fijo' && f.fixedShippingCost !== undefined ? f.fixedShippingCost : null,
-                sortOrder: i,
-              }, { onConflict: 'storeId, name' });
-            }
-          }
-        }
-
-        // Sincronizar cupones
-        if (updatedSettings.coupons !== undefined) {
-          try {
-            const { data: existingCoupons } = await supabase
-              .from('coupons')
-              .select('id, code')
-              .eq('storeId', storeId);
-
-            const newCouponCodes = new Set((updatedSettings.coupons || []).map((c) => c.code.toUpperCase()));
-            if (existingCoupons && existingCoupons.length > 0) {
-              for (const ec of existingCoupons) {
-                if (!newCouponCodes.has(ec.code.toUpperCase())) {
-                  await supabase.from('coupons').delete().eq('storeId', storeId).eq('id', ec.id);
-                }
-              }
-            }
-          } catch (delErr) {
-            console.warn('Error purgando cupones eliminados:', delErr);
-          }
-
-          if (updatedSettings.coupons && updatedSettings.coupons.length > 0) {
-            for (const c of updatedSettings.coupons) {
-              await supabase.from('coupons').upsert({
-                storeId,
-                code: c.code.toUpperCase(),
-                title: c.title || null,
-                description: c.description || null,
-                type: c.type,
-                value: c.value,
-                minPurchase: c.minPurchase || 0,
-                expirationDate: c.expirationDate || null,
-                isActive: c.isActive,
-              }, { onConflict: 'storeId, code' });
-            }
-          }
-        }
       }
     } catch (e) {
-      console.warn('Conexión Supabase offline o en proceso:', e);
-    }
-
-    // 4. Persistencia local indestructible
-    if (typeof window !== 'undefined') {
-      try {
-        const storedKey = 'lidini_store_' + targetUsername;
-        const prevDataStr = localStorage.getItem('lidini_store_' + currentSlug) || localStorage.getItem(storedKey);
-        let prevData = prevDataStr ? JSON.parse(prevDataStr) : {};
-        const merged = { ...prevData, ...updatedSettings, username: targetUsername };
-
-        localStorage.setItem(storedKey, JSON.stringify(merged));
-        localStorage.setItem('lidini_store_' + currentSlug, JSON.stringify(merged));
-
-        // Registrar en lista global de comercios
-        const allStoresStr = localStorage.getItem('lidini_all_stores');
-        const allStores: string[] = allStoresStr ? JSON.parse(allStoresStr) : [];
-        if (!allStores.includes(targetUsername)) allStores.push(targetUsername);
-        if (!allStores.includes(currentSlug)) allStores.push(currentSlug);
-        localStorage.setItem('lidini_all_stores', JSON.stringify(allStores));
-
-        // Subcolecciones dedicadas para cero pérdida de datos en recargas
-        if (updatedSettings.orderFields) {
-          localStorage.setItem('lidini_order_fields_' + targetUsername, JSON.stringify(updatedSettings.orderFields));
-          localStorage.setItem('lidini_order_fields_' + currentSlug, JSON.stringify(updatedSettings.orderFields));
-        }
-        if (updatedSettings.coupons) {
-          localStorage.setItem('lidini_coupons_' + targetUsername, JSON.stringify(updatedSettings.coupons));
-          localStorage.setItem('lidini_coupons_' + currentSlug, JSON.stringify(updatedSettings.coupons));
-        }
-        if (updatedSettings.paymentMethods) {
-          localStorage.setItem('lidini_payment_methods_' + targetUsername, JSON.stringify(updatedSettings.paymentMethods));
-          localStorage.setItem('lidini_payment_methods_' + currentSlug, JSON.stringify(updatedSettings.paymentMethods));
-        }
-        if (updatedSettings.minOrder) {
-          localStorage.setItem('lidini_min_order_' + targetUsername, JSON.stringify(updatedSettings.minOrder));
-          localStorage.setItem('lidini_min_order_' + currentSlug, JSON.stringify(updatedSettings.minOrder));
-        }
-        if (updatedSettings.businessHoursSchedule) {
-          localStorage.setItem('lidini_schedule_' + targetUsername, JSON.stringify(updatedSettings.businessHoursSchedule));
-          localStorage.setItem('lidini_schedule_' + currentSlug, JSON.stringify(updatedSettings.businessHoursSchedule));
-        }
-
-        if (targetUsername !== currentSlug) {
-          const prodsStr = localStorage.getItem('lidini_products_' + currentSlug);
-          if (prodsStr) localStorage.setItem('lidini_products_' + targetUsername, prodsStr);
-
-          const catsStr = localStorage.getItem('lidini_categories_' + currentSlug);
-          if (catsStr) localStorage.setItem('lidini_categories_' + targetUsername, catsStr);
-
-          const txStr = localStorage.getItem('lidini_transactions_' + currentSlug);
-          if (txStr) localStorage.setItem('lidini_transactions_' + targetUsername, txStr);
-
-          const ordStr = localStorage.getItem('lidini_orders_' + currentSlug);
-          if (ordStr) localStorage.setItem('lidini_orders_' + targetUsername, ordStr);
-
-          localStorage.setItem('lidini_alias_' + currentSlug, targetUsername);
-          localStorage.setItem('lidini_alias_' + targetUsername, targetUsername);
-        }
-      } catch (e) {
-        console.warn('Error sincronizando localStorage:', e);
-      }
+      console.warn('Error sincronizando con Supabase:', e);
     }
 
     return { success: true, newUsername: targetUsername };
@@ -1309,10 +1292,6 @@ export async function syncStoreSettingsToSupabase(
     return { success: false, error: err?.message || 'Error al guardar configuración.' };
   }
 }
-
-// ----------------------------------------------------------------------------
-// RESOLUCIÓN ROBUSTA DE TIENDA (USERNAME / ID / SESIÓN)
-// ----------------------------------------------------------------------------
 
 export async function resolveStoreRecord(slugOrUsername?: string): Promise<{ id: string; userId?: string; username: string; balance?: number } | null> {
   const clean = (slugOrUsername || '').toLowerCase().trim();
@@ -1339,7 +1318,6 @@ export async function resolveStoreRecord(slugOrUsername?: string): Promise<{ id:
       .maybeSingle();
     if (alt?.id) return alt;
 
-    // Fallback público si no tiene permisos sobre la tabla privada stores
     const { data: pubStore } = await supabase
       .from('public_stores')
       .select('id, username')
@@ -1348,63 +1326,43 @@ export async function resolveStoreRecord(slugOrUsername?: string): Promise<{ id:
     if (pubStore?.id) return { id: pubStore.id, username: pubStore.username };
   }
 
-  // Fallback con usuario autenticado en la sesión activa
   try {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session?.user) {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
       const { data: byUser } = await supabase
         .from('stores')
         .select('id, userId, username, balance')
-        .eq('userId', session.user.id)
+        .eq('userId', user.id)
         .maybeSingle();
       if (byUser?.id) return byUser;
     }
-  } catch {
-    // Ignorar si no hay sesión
-  }
+  } catch {}
 
   return null;
 }
 
-// ----------------------------------------------------------------------------
-// PERSISTENCIA DIRECTA DE ESTADO DE CUENTA Y MEDIOS DE PAGO EN SUPABASE
-// ----------------------------------------------------------------------------
-
 export async function toggleStoreDisabledStatus(
   storeSlug: string,
   isDisabled: boolean,
-  reason?: string
+  disabledReason?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const store = await resolveStoreRecord(storeSlug);
     if (!store?.id) {
-      return { success: false, error: 'Tienda no encontrada en la base de datos' };
+      return { success: false, error: 'Tienda no encontrada' };
     }
 
     const { error } = await supabase
       .from('stores')
       .update({
         isDisabled,
-        disabledReason: reason || null,
+        disabledReason: isDisabled ? (disabledReason || 'Tienda pausada temporalmente') : null,
         updatedAt: new Date().toISOString(),
       })
       .eq('id', store.id);
 
     if (error) {
       return { success: false, error: error.message };
-    }
-
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem('lidini_store_' + store.username);
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored);
-          parsed.isDisabled = isDisabled;
-          localStorage.setItem('lidini_store_' + store.username, JSON.stringify(parsed));
-        } catch {
-          // Ignorar
-        }
-      }
     }
 
     return { success: true };
@@ -1416,37 +1374,23 @@ export async function toggleStoreDisabledStatus(
 export async function updateStorePaymentMethodInSupabase(
   storeSlug: string,
   methodKey: 'cash' | 'transfer' | 'coordinate' | 'yapePlin',
-  fields: {
-    isActive: boolean;
-    name?: string;
-    instructions?: string | null;
-    bankName?: string | null;
-    accountHolder?: string | null;
-    accountNumber?: string | null;
-    cciOrAlias?: string | null;
-    phone?: string | null;
-    holderName?: string | null;
-    adjustmentOption?: string;
-    adjustmentUnit?: string;
-    adjustmentAmount?: string | null;
-    clientNote?: string;
-  }
+  fields: any
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const store = await resolveStoreRecord(storeSlug);
     if (!store?.id) {
-      return { success: false, error: 'Tienda no encontrada en la base de datos' };
+      return { success: false, error: 'Tienda no encontrada' };
     }
 
-    const isAct = fields.isActive;
-    const adjOpt = isAct ? (fields.adjustmentOption || 'ninguna_opcion') : 'ninguna_opcion';
-    const adjAmt = isAct && adjOpt !== 'ninguna_opcion' ? (fields.adjustmentAmount || '') : '';
+    const isAct = fields.isActive ?? true;
+    const adjOpt = isAct ? (fields.adjustmentOption === 'Descuento' ? 'descuento' : fields.adjustmentOption === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
+    const adjAmt = isAct && adjOpt !== 'ninguna_opcion' && fields.adjustmentAmount != null ? String(fields.adjustmentAmount) : '';
 
-    const payload: any = {
+    const payload: Record<string, any> = {
       storeId: store.id,
       methodKey,
+      name: methodKey === 'cash' ? 'Efectivo' : methodKey === 'transfer' ? 'Transferencia' : methodKey === 'yapePlin' ? 'Yape / Plin' : 'A coordinar',
       isActive: isAct,
-      name: fields.name || (methodKey === 'cash' ? 'Efectivo' : methodKey === 'transfer' ? 'Transferencia' : methodKey === 'coordinate' ? 'A coordinar' : 'Yape / Plin'),
       instructions: isAct ? (fields.instructions || null) : null,
       bankName: isAct ? (fields.bankName || null) : null,
       accountHolder: isAct ? (fields.accountHolder || null) : null,
@@ -1474,75 +1418,39 @@ export async function updateStorePaymentMethodInSupabase(
   }
 }
 
-
 // ----------------------------------------------------------------------------
-// SINCRONIZACIÓN DE PRODUCTOS Y CATEGORÍAS
+// PRODUCTOS: SINCRONIZACIÓN Y ELIMINACIÓN DIRECTA EN POSTGRESQL
 // ----------------------------------------------------------------------------
 
 export async function syncProductToSupabase(product: Product, storeSlug?: string): Promise<void> {
-  if (!product || !product.id || getDeletedProductIds().has(product.id)) {
+  if (!product || !product.id) {
     return;
   }
 
   let cleanSlug = (storeSlug || '').toLowerCase().trim();
-  if (!cleanSlug && typeof window !== 'undefined') {
+  if (!cleanSlug) {
     const session = getActiveSession();
     if (session?.slug) {
       cleanSlug = session.slug.toLowerCase().trim();
     }
   }
 
-  // 1. Persistencia local inmediata
-  if (typeof window !== 'undefined' && cleanSlug) {
-    try {
-      const storedProds = localStorage.getItem('lidini_products_' + cleanSlug);
-      let list: Product[] = storedProds ? JSON.parse(storedProds) : [];
-      list = cleanLegacyMockProducts(list);
-      const idx = list.findIndex((p) => p.id === product.id);
-      if (idx >= 0) {
-        list[idx] = product;
-      } else {
-        list = [product, ...list];
-      }
-      localStorage.setItem('lidini_products_' + cleanSlug, JSON.stringify(list));
-
-      if (product.category) {
-        const storedCats = localStorage.getItem('lidini_categories_' + cleanSlug);
-        let cats: string[] = storedCats ? JSON.parse(storedCats) : [];
-        if (!cats.includes(product.category)) {
-          cats.push(product.category);
-          localStorage.setItem('lidini_categories_' + cleanSlug, JSON.stringify(cats));
-        }
-      }
-    } catch (e) {
-      console.warn('Error guardando producto en storage local:', e);
-    }
+  // 1. Persistencia backend garantizada en PostgreSQL (Prisma)
+  try {
+    await fetch('/api/products/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ product, storeSlug: cleanSlug }),
+    });
+  } catch (apiErr) {
+    console.warn('API /api/products/sync fallback a Supabase:', apiErr);
   }
 
-  // 2. Persistencia en Supabase si está disponible
+  // 2. Persistencia complementaria vía Supabase client
   try {
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) {
-      console.warn('No se pudo encontrar tienda activa para sincronizar producto:', cleanSlug);
       return;
-    }
-
-    // Si cleanSlug estaba vacío pero se resolvió la tienda, actualizar storage con su username
-    if (typeof window !== 'undefined' && store.username && store.username !== cleanSlug) {
-      try {
-        const storedProds = localStorage.getItem('lidini_products_' + store.username);
-        let list: Product[] = storedProds ? JSON.parse(storedProds) : [];
-        list = cleanLegacyMockProducts(list);
-        const idx = list.findIndex((p) => p.id === product.id);
-        if (idx >= 0) {
-          list[idx] = product;
-        } else {
-          list = [product, ...list];
-        }
-        localStorage.setItem('lidini_products_' + store.username, JSON.stringify(list));
-      } catch (e) {
-        // Ignorar
-      }
     }
 
     const categoryName = (product.category || 'General').trim();
@@ -1575,7 +1483,7 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
     const hasStk = product.hasStock ?? false;
     const isPromo = product.productType === 'Promocional:';
 
-    const { error: prodErr } = await supabase.from('products').upsert({
+    await supabase.from('products').upsert({
       id: product.id,
       storeId: store.id,
       categoryId: categoryId,
@@ -1601,110 +1509,45 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
       updatedAt: new Date().toISOString(),
     });
 
-    if (prodErr) {
-      console.error('Error guardando producto en Supabase:', prodErr);
-      try {
-        const fbRes = await fetch('/api/products/sync', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ product, storeSlug: cleanSlug }),
-        });
-        if (!fbRes.ok) throw new Error('Backend sync failed');
-      } catch (fbErr) {
-        if (prodErr.message.toLowerCase().includes('límite') || prodErr.message.toLowerCase().includes('limite')) {
-          if (typeof window !== 'undefined') {
-            alert(prodErr.message);
-          }
-          throw new Error(prodErr.message);
-        }
-      }
-    } else {
-      fetch('/api/products/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ product, storeSlug: cleanSlug }),
-      }).catch(() => {});
-    }
-
-    // Sincronizar límites de producto y archivado automático
     try {
       await supabase.rpc('sync_store_product_limits', { p_store_id: store.id });
-    } catch (limErr) {
-      // Ignorar
-    }
+    } catch {}
 
-    // Sincronizar variantes y opciones
-    try {
-      const { data: existingVariants } = await supabase
-        .from('product_variants')
-        .select('id, options:product_variant_options(id)')
-        .eq('productId', product.id);
+    if (product.variants && Array.isArray(product.variants) && product.variants.length > 0) {
+      for (let vIdx = 0; vIdx < product.variants.length; vIdx++) {
+        const v = product.variants[vIdx];
+        const vId = v.id || `var_${Date.now()}_${vIdx}`;
 
-      const activeVariantIds = new Set<string>();
+        await supabase.from('product_variants').upsert({
+          id: vId,
+          productId: product.id,
+          title: v.title,
+          isRequired: v.isRequired ?? false,
+          selectionType: v.selectionType || 'una',
+          minSelections: v.minSelections ?? null,
+          maxSelections: v.maxSelections ?? null,
+          sortOrder: vIdx,
+        });
 
-      if (product.variants && Array.isArray(product.variants) && product.variants.length > 0) {
-        for (let vIdx = 0; vIdx < product.variants.length; vIdx++) {
-          const v = product.variants[vIdx];
-          const vId = v.id || `var_${Date.now()}_${vIdx}`;
-          activeVariantIds.add(vId);
+        if (v.options && Array.isArray(v.options)) {
+          for (let oIdx = 0; oIdx < v.options.length; oIdx++) {
+            const opt = v.options[oIdx];
+            const optId = opt.id || `opt_${Date.now()}_${vIdx}_${oIdx}`;
+            const optHasStk = opt.hasStock ?? false;
 
-          await supabase.from('product_variants').upsert({
-            id: vId,
-            productId: product.id,
-            title: v.title,
-            isRequired: v.isRequired ?? false,
-            selectionType: v.selectionType || 'una',
-            minSelections: v.minSelections ?? null,
-            maxSelections: v.maxSelections ?? null,
-            sortOrder: vIdx,
-          });
-
-          // Sincronizar opciones de variante
-          const existingVariantRecord = existingVariants?.find((ev: any) => ev.id === vId);
-          const activeOptionIds = new Set<string>();
-
-          if (v.options && Array.isArray(v.options)) {
-            for (let oIdx = 0; oIdx < v.options.length; oIdx++) {
-              const opt = v.options[oIdx];
-              const optId = opt.id || `opt_${Date.now()}_${vIdx}_${oIdx}`;
-              activeOptionIds.add(optId);
-
-              const optHasStk = opt.hasStock ?? false;
-
-              await supabase.from('product_variant_options').upsert({
-                id: optId,
-                variantId: vId,
-                name: opt.name,
-                price: opt.price || 0,
-                hasStock: optHasStk,
-                stockQuantity: optHasStk ? (opt.stockQuantity ?? null) : null,
-                visible: opt.visible ?? true,
-                sortOrder: oIdx,
-              });
-            }
-          }
-
-          // Eliminar opciones removidas en la variante
-          if (existingVariantRecord?.options && Array.isArray(existingVariantRecord.options)) {
-            for (const oldOpt of existingVariantRecord.options) {
-              if (!activeOptionIds.has(oldOpt.id)) {
-                await supabase.from('product_variant_options').delete().eq('id', oldOpt.id);
-              }
-            }
+            await supabase.from('product_variant_options').upsert({
+              id: optId,
+              variantId: vId,
+              name: opt.name,
+              price: opt.price || 0,
+              hasStock: optHasStk,
+              stockQuantity: optHasStk ? (opt.stockQuantity ?? null) : null,
+              visible: opt.visible ?? true,
+              sortOrder: oIdx,
+            });
           }
         }
       }
-
-      // Eliminar variantes removidas del producto
-      if (existingVariants && existingVariants.length > 0) {
-        for (const oldVar of existingVariants) {
-          if (!activeVariantIds.has(oldVar.id)) {
-            await supabase.from('product_variants').delete().eq('id', oldVar.id);
-          }
-        }
-      }
-    } catch (varErr) {
-      console.warn('Error sincronizando variantes de producto:', varErr);
     }
   } catch (err) {
     console.warn('Error sincronizando producto con Supabase:', err);
@@ -1716,49 +1559,9 @@ export async function deleteProductFromSupabase(
   storeSlug?: string
 ): Promise<{ success: boolean; error?: string }> {
   const cleanSlug = (storeSlug || '').toLowerCase().trim();
-
-  // 1. Registrar inmediatamente en lista de tombstones y purgar de TODO el almacenamiento local
-  if (typeof window !== 'undefined') {
-    try {
-      const deletedSet = getDeletedProductIds();
-      deletedSet.add(productId);
-      const arr = Array.from(deletedSet).slice(-200);
-      localStorage.setItem('lidini_deleted_product_ids', JSON.stringify(arr));
-
-      // Limpiar de todas las llaves posibles de localStorage relacionadas con productos y tiendas
-      const keysToRemoveFrom: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && (k.startsWith('lidini_products_') || k.startsWith('lidini_store_') || k.includes('products'))) {
-          keysToRemoveFrom.push(k);
-        }
-      }
-
-      for (const k of keysToRemoveFrom) {
-        try {
-          const raw = localStorage.getItem(k);
-          if (raw && raw.includes(productId)) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) {
-              const filtered = parsed.filter((p: any) => p && p.id !== productId);
-              localStorage.setItem(k, JSON.stringify(filtered));
-            } else if (parsed && Array.isArray(parsed.products)) {
-              parsed.products = parsed.products.filter((p: any) => p && p.id !== productId);
-              localStorage.setItem(k, JSON.stringify(parsed));
-            }
-          }
-        } catch {
-          // Ignorar errores de parseo
-        }
-      }
-    } catch (storageErr) {
-      console.warn('Error purgando producto de almacenamiento local:', storageErr);
-    }
-  }
-
   let dbDeleted = false;
 
-  // 2. Eliminación garantizada mediante API backend (Prisma / PostgreSQL)
+  // 1. Eliminación en el backend con verificación de permisos y cascada en PostgreSQL
   try {
     const res = await fetch('/api/products/delete', {
       method: 'POST',
@@ -1767,22 +1570,16 @@ export async function deleteProductFromSupabase(
     });
     if (res.ok) {
       const json = await res.json();
-      if (json.success) {
-        dbDeleted = true;
-      }
+      if (json.success) dbDeleted = true;
     }
   } catch (apiErr) {
     console.warn('API /api/products/delete fallback a Supabase client:', apiErr);
   }
 
-  // 3. Sincronización complementaria vía Supabase client
+  // 2. Eliminación directa en Supabase
   try {
     const { error: sbErr } = await supabase.from('products').delete().eq('id', productId);
-    if (!sbErr) {
-      dbDeleted = true;
-    } else {
-      console.warn('Supabase delete status:', sbErr);
-    }
+    if (!sbErr) dbDeleted = true;
 
     if (cleanSlug) {
       const store = await resolveStoreRecord(cleanSlug);
@@ -1797,10 +1594,6 @@ export async function deleteProductFromSupabase(
   return { success: dbDeleted };
 }
 
-/**
- * Dar de baja el plan activo y regresar al Plan Gratuito (máx 15 productos)
- * Sincroniza y archiva automáticamente los productos que excedan los 15 permitidos.
- */
 export async function cancelAndDowngradeToFreePlan(storeSlug: string): Promise<{ success: boolean; error?: string; subscription?: any }> {
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
@@ -1812,33 +1605,15 @@ export async function cancelAndDowngradeToFreePlan(storeSlug: string): Promise<{
     });
 
     if (error) {
-      console.error('Error al dar de baja el plan:', error);
       return { success: false, error: error.message };
-    }
-
-    if (typeof window !== 'undefined') {
-      const sub = {
-        planName: 'PRUEBA_GRATUITA',
-        productLimit: 15,
-        planMaxProducts: '15',
-        planConfigName: 'Plan Gratuito',
-        planIsActive: true,
-        isCancelled: true,
-      };
-      localStorage.setItem('lidini_subscription_' + cleanSlug, JSON.stringify(sub));
-      localStorage.setItem('lidini_sub_' + cleanSlug, JSON.stringify(sub));
     }
 
     return { success: true, subscription: data };
   } catch (err: any) {
-    console.error('Excepción al dar de baja el plan:', err);
     return { success: false, error: err.message || 'Error inesperado al dar de baja el plan.' };
   }
 }
 
-/**
- * Forzar sincronización de límites de productos y archivado automático para una tienda
- */
 export async function syncStoreProductLimits(storeSlug: string): Promise<any> {
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
@@ -1856,19 +1631,6 @@ export async function addCategoryToSupabase(categoryName: string, storeSlug: str
   const cleanCat = categoryName.trim();
   const cleanSlug = storeSlug.toLowerCase().trim();
   if (!cleanCat) return;
-
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem('lidini_categories_' + cleanSlug);
-      let list: string[] = stored ? JSON.parse(stored) : [];
-      if (!list.includes(cleanCat)) {
-        list.push(cleanCat);
-        localStorage.setItem('lidini_categories_' + cleanSlug, JSON.stringify(list));
-      }
-    } catch (e) {
-      // Ignorar
-    }
-  }
 
   try {
     const store = await resolveStoreRecord(cleanSlug);
@@ -1888,25 +1650,6 @@ export async function deleteCategoryFromSupabase(categoryName: string, storeSlug
   const cleanSlug = storeSlug.toLowerCase().trim();
   if (!cleanCat) return;
 
-  if (typeof window !== 'undefined') {
-    try {
-      const storedCats = localStorage.getItem('lidini_categories_' + cleanSlug);
-      if (storedCats) {
-        const list: string[] = JSON.parse(storedCats);
-        localStorage.setItem('lidini_categories_' + cleanSlug, JSON.stringify(list.filter((c) => c !== cleanCat)));
-      }
-
-      const storedProds = localStorage.getItem('lidini_products_' + cleanSlug);
-      if (storedProds) {
-        const prods: Product[] = JSON.parse(storedProds);
-        const updated = prods.map((p) => p.category === cleanCat ? { ...p, category: 'General' } : p);
-        localStorage.setItem('lidini_products_' + cleanSlug, JSON.stringify(updated));
-      }
-    } catch (e) {
-      // Ignorar
-    }
-  }
-
   try {
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
@@ -1923,25 +1666,6 @@ export async function syncCategoryRenameToSupabase(oldName: string, newName: str
   const cleanSlug = storeSlug.toLowerCase().trim();
   if (!cleanOld || !cleanNew || cleanOld === cleanNew) return;
 
-  if (typeof window !== 'undefined') {
-    try {
-      const storedCats = localStorage.getItem('lidini_categories_' + cleanSlug);
-      if (storedCats) {
-        const list: string[] = JSON.parse(storedCats);
-        localStorage.setItem('lidini_categories_' + cleanSlug, JSON.stringify(list.map((c) => c === cleanOld ? cleanNew : c)));
-      }
-
-      const storedProds = localStorage.getItem('lidini_products_' + cleanSlug);
-      if (storedProds) {
-        const prods: Product[] = JSON.parse(storedProds);
-        const updated = prods.map((p) => p.category === cleanOld ? { ...p, category: cleanNew } : p);
-        localStorage.setItem('lidini_products_' + cleanSlug, JSON.stringify(updated));
-      }
-    } catch (e) {
-      // Ignorar
-    }
-  }
-
   try {
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
@@ -1952,33 +1676,8 @@ export async function syncCategoryRenameToSupabase(oldName: string, newName: str
   }
 }
 
-// ----------------------------------------------------------------------------
-// CUPONES Y CAMPOS ADICIONALES
-// ----------------------------------------------------------------------------
-
 export async function deleteCouponFromSupabase(couponIdOrCode: string, storeSlug: string): Promise<void> {
   const cleanSlug = storeSlug.toLowerCase().trim();
-
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem('lidini_coupons_' + cleanSlug);
-      if (stored) {
-        const list: Coupon[] = JSON.parse(stored);
-        localStorage.setItem('lidini_coupons_' + cleanSlug, JSON.stringify(list.filter((c) => c.id !== couponIdOrCode && c.code !== couponIdOrCode)));
-      }
-      const st = localStorage.getItem('lidini_store_' + cleanSlug);
-      if (st) {
-        const store = JSON.parse(st);
-        if (store.coupons) {
-          store.coupons = store.coupons.filter((c: any) => c.id !== couponIdOrCode && c.code !== couponIdOrCode);
-          localStorage.setItem('lidini_store_' + cleanSlug, JSON.stringify(store));
-        }
-      }
-    } catch (e) {
-      // Ignorar
-    }
-  }
-
   try {
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
@@ -1990,27 +1689,6 @@ export async function deleteCouponFromSupabase(couponIdOrCode: string, storeSlug
 
 export async function deleteOrderFieldFromSupabase(fieldName: string, storeSlug: string): Promise<void> {
   const cleanSlug = storeSlug.toLowerCase().trim();
-
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem('lidini_order_fields_' + cleanSlug);
-      if (stored) {
-        const list: OrderField[] = JSON.parse(stored);
-        localStorage.setItem('lidini_order_fields_' + cleanSlug, JSON.stringify(list.filter((f) => f.name !== fieldName)));
-      }
-      const st = localStorage.getItem('lidini_store_' + cleanSlug);
-      if (st) {
-        const store = JSON.parse(st);
-        if (store.orderFields) {
-          store.orderFields = store.orderFields.filter((f: any) => f.name !== fieldName);
-          localStorage.setItem('lidini_store_' + cleanSlug, JSON.stringify(store));
-        }
-      }
-    } catch (e) {
-      // Ignorar
-    }
-  }
-
   try {
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
@@ -2020,27 +1698,7 @@ export async function deleteOrderFieldFromSupabase(fieldName: string, storeSlug:
   }
 }
 
-// ----------------------------------------------------------------------------
-// PEDIDOS Y SALDO
-// ----------------------------------------------------------------------------
-
-export async function updateOrderStatusInSupabase(orderId: string, status: OrderStatus, storeSlug?: string): Promise<void> {
-  if (typeof window !== 'undefined') {
-    try {
-      const keys = storeSlug ? ['lidini_orders_' + storeSlug.toLowerCase().trim()] : [];
-      for (const k of keys) {
-        const stored = localStorage.getItem(k);
-        if (stored) {
-          const list: Order[] = JSON.parse(stored);
-          const updated = list.map((o) => o.id === orderId ? { ...o, status } : o);
-          localStorage.setItem(k, JSON.stringify(updated));
-        }
-      }
-    } catch (e) {
-      // Ignorar
-    }
-  }
-
+export async function updateOrderStatusInSupabase(orderId: string, status: OrderStatus, _storeSlug?: string): Promise<void> {
   try {
     await supabase.from('orders').update({ status }).eq('id', orderId);
   } catch (err) {
@@ -2048,23 +1706,7 @@ export async function updateOrderStatusInSupabase(orderId: string, status: Order
   }
 }
 
-export async function deleteOrderFromSupabase(orderId: string, storeSlug?: string): Promise<void> {
-  if (typeof window !== 'undefined') {
-    try {
-      const keys = storeSlug ? ['lidini_orders_' + storeSlug.toLowerCase().trim()] : [];
-      for (const k of keys) {
-        const stored = localStorage.getItem(k);
-        if (stored) {
-          const list: Order[] = JSON.parse(stored);
-          const filtered = list.filter((o) => o.id !== orderId);
-          localStorage.setItem(k, JSON.stringify(filtered));
-        }
-      }
-    } catch (e) {
-      // Ignorar
-    }
-  }
-
+export async function deleteOrderFromSupabase(orderId: string, _storeSlug?: string): Promise<void> {
   try {
     await supabase.from('order_items').delete().eq('orderId', orderId);
     await supabase.from('orders').delete().eq('id', orderId);
@@ -2075,20 +1717,6 @@ export async function deleteOrderFromSupabase(orderId: string, storeSlug?: strin
 
 export async function createOrderInSupabase(order: Order, storeSlug: string): Promise<boolean> {
   const cleanSlug = storeSlug.toLowerCase().trim();
-
-  // 1. Guardar en almacenamiento local
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem('lidini_orders_' + cleanSlug);
-      let list: Order[] = stored ? JSON.parse(stored) : [];
-      list = cleanLegacyMockOrders(list);
-      localStorage.setItem('lidini_orders_' + cleanSlug, JSON.stringify([order, ...list]));
-    } catch (e) {
-      // Ignorar
-    }
-  }
-
-  // 2. Insertar en Supabase
   try {
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return false;
@@ -2130,19 +1758,6 @@ export async function createOrderInSupabase(order: Order, storeSlug: string): Pr
 
 export async function addBalanceTransactionToSupabase(tx: BalanceTransaction, storeSlug: string): Promise<void> {
   const cleanSlug = storeSlug.toLowerCase().trim();
-
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem('lidini_transactions_' + cleanSlug);
-      let list: BalanceTransaction[] = stored ? JSON.parse(stored) : [];
-      list = cleanLegacyMockTransactions(list);
-      list = [tx, ...list.filter((t) => t.id !== tx.id)];
-      localStorage.setItem('lidini_transactions_' + cleanSlug, JSON.stringify(list));
-    } catch (e) {
-      // Ignorar
-    }
-  }
-
   try {
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
@@ -2168,13 +1783,6 @@ export async function addBalanceTransactionToSupabase(tx: BalanceTransaction, st
   }
 }
 
-/**
- * Realiza el cobro de un plan con Saldo en Cuenta de manera ATÓMICA.
- * Clave técnica: ejecuta un UPDATE con WHERE balance >= amountPEN en la misma sentencia,
- * garantizando que dos cobros concurrentes nunca dejen el saldo en negativo.
- * Si la base de datos soporta RPC transaccional, ejecuta la función pay_plan_with_balance
- * que envuelve el UPDATE de balance, INSERT de transacción y UPDATE de suscripción en una sola transacción.
- */
 export async function atomicPayPlanWithBalance(
   username: string,
   amountPEN: number,
@@ -2185,7 +1793,6 @@ export async function atomicPayPlanWithBalance(
   const cleanSlug = username.toLowerCase().trim();
   const txId = 'TX-' + Date.now();
 
-  // Calcular fecha de vencimiento dinámica según el ciclo de facturación
   let calculatedExpiryIso: string | undefined = undefined;
   if (expiryDateStr) {
     const parsed = new Date(expiryDateStr);
@@ -2202,7 +1809,6 @@ export async function atomicPayPlanWithBalance(
   }
 
   try {
-    // Invocación única y atómica a la función SQL transaccional en PostgreSQL
     const { data: rpcRes, error: rpcErr } = await supabase.rpc('pay_plan_with_balance', {
       p_username: cleanSlug,
       p_amount: amountPEN,
@@ -2214,92 +1820,42 @@ export async function atomicPayPlanWithBalance(
     });
 
     if (rpcErr) {
-      console.error('Error invocando pay_plan_with_balance en Supabase:', rpcErr);
       return { 
         success: false, 
         error: rpcErr.message || 'Error al procesar el pago del plan en el servidor.' 
       };
     }
 
-    if (!rpcRes || typeof rpcRes !== 'object') {
+    if (!rpcRes?.success) {
       return { 
         success: false, 
-        error: 'Respuesta inválida del servidor al debitar saldo.' 
+        error: rpcRes?.error || 'Saldo insuficiente o tienda no encontrada.' 
       };
-    }
-
-    if (!rpcRes.success) {
-      return { 
-        success: false, 
-        error: rpcRes.error || 'Saldo insuficiente o tienda no encontrada.' 
-      };
-    }
-
-    const confirmedNewBalance = Number(rpcRes.newBalance);
-    const confirmedLimit = typeof rpcRes.productLimit === 'number' ? rpcRes.productLimit : null;
-    const confirmedExpiry = rpcRes.expiryDate || calculatedExpiryIso;
-
-    // Sincronizar almacenamiento local ÚNICAMENTE tras confirmación real del servidor
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = localStorage.getItem('lidini_store_' + cleanSlug);
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          parsed.balance = confirmedNewBalance;
-          localStorage.setItem('lidini_store_' + cleanSlug, JSON.stringify(parsed));
-        }
-        const newSubData = {
-          planName: rpcRes.planName || planName.toUpperCase().replace(/\s+/g, '_'),
-          billingCycle,
-          planExpiryDate: confirmedExpiry,
-          planIsActive: true,
-          isCancelled: false,
-          productLimit: confirmedLimit,
-          planMaxProducts: confirmedLimit ? String(confirmedLimit) : 'Sin límite',
-        };
-        localStorage.setItem('lidini_sub_' + cleanSlug, JSON.stringify(newSubData));
-        localStorage.setItem('lidini_subscription_' + cleanSlug, JSON.stringify(newSubData));
-      } catch (e) {
-        // Ignorar errores de almacenamiento secundario
-      }
     }
 
     return { 
       success: true, 
-      newBalance: confirmedNewBalance, 
+      newBalance: Number(rpcRes.newBalance), 
       txId: rpcRes.txId || txId,
-      expiryDate: confirmedExpiry
+      expiryDate: rpcRes.expiryDate || calculatedExpiryIso
     };
   } catch (err: any) {
-    console.error('Error fatal procesando cobro atómico:', err);
     return {
       success: false,
-      error: err?.message || 'Error de conexión al procesar el cobro. No se realizó ningún cargo.'
+      error: err?.message || 'Error de conexión al procesar el cobro.'
     };
   }
 }
 
 export async function submitFeedbackToSupabase(storeSlug: string, message: string): Promise<boolean> {
   const cleanSlug = (storeSlug || '').toLowerCase().trim();
-
-  if (typeof window !== 'undefined' && cleanSlug) {
-    try {
-      const stored = localStorage.getItem('lidini_feedbacks_' + cleanSlug);
-      const list = stored ? JSON.parse(stored) : [];
-      list.push({ message, date: new Date().toISOString() });
-      localStorage.setItem('lidini_feedbacks_' + cleanSlug, JSON.stringify(list));
-    } catch (e) {
-      // Ignorar
-    }
-  }
-
   try {
     const store = await resolveStoreRecord(cleanSlug);
     let resolvedUserId: string | null = store?.userId || null;
 
     if (!resolvedUserId) {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user) resolvedUserId = session.user.id;
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) resolvedUserId = user.id;
     }
 
     const { error } = await supabase.from('feedbacks').insert({
@@ -2309,12 +1865,10 @@ export async function submitFeedbackToSupabase(storeSlug: string, message: strin
     });
 
     if (error) {
-      console.warn('Error insertando feedback en Supabase:', error);
       return false;
     }
     return true;
   } catch (err) {
-    console.warn('Error enviando feedback:', err);
     return false;
   }
 }
@@ -2328,12 +1882,11 @@ export async function fetchNewsFromSupabase(): Promise<any[]> {
   } catch (err) {
     console.warn('Error al consultar tabla news en Supabase:', err);
   }
-
   return [];
 }
 
 // ----------------------------------------------------------------------------
-// REGISTRO DE NUEVO COMERCIO Y CUENTA DE USUARIO (/signup)
+// REGISTRO DE NUEVO COMERCIO Y CUENTA DE USUARIO
 // ----------------------------------------------------------------------------
 
 export interface RegisterData {
@@ -2368,13 +1921,13 @@ export async function registerUserAndStore(
     return { success: false, error: 'Por favor ingresa el nombre de tu comercio.' };
   }
   if (!cleanUsername || cleanUsername.length < 3) {
-    return { success: false, error: 'El nombre de usuario debe tener al menos 3 caracteres (letras, números o guiones).' };
+    return { success: false, error: 'El nombre de usuario debe tener al menos 3 caracteres.' };
   }
   if (!cleanCategory) {
     return { success: false, error: 'Por favor selecciona el rubro de tu comercio.' };
   }
   if (!cleanWhatsapp) {
-    return { success: false, error: 'Por favor ingresa tu número de WhatsApp para recibir pedidos.' };
+    return { success: false, error: 'Por favor ingresa tu número de WhatsApp.' };
   }
   if (!cleanEmail || !cleanEmail.includes('@')) {
     return { success: false, error: 'Por favor ingresa un correo electrónico válido.' };
@@ -2384,7 +1937,6 @@ export async function registerUserAndStore(
   }
 
   try {
-    // 1. Registro con Supabase Auth
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email: cleanEmail,
       password: cleanPassword,
@@ -2397,9 +1949,7 @@ export async function registerUserAndStore(
       };
     }
 
-    // 2. Si la sesión está activa (confirmación automática)
     if (authData.session) {
-      // Invocación única al procedimiento almacenado register_store en el servidor
       const { data: rpcRes, error: rpcErr } = await supabase.rpc('register_store', {
         p_username: cleanUsername,
         p_business_name: cleanBusinessName,
@@ -2414,10 +1964,6 @@ export async function registerUserAndStore(
           success: false,
           error: rpcErr?.message || rpcRes?.error || 'Error al crear la tienda en el servidor.',
         };
-      }
-
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('lidini_just_registered_slug', cleanUsername);
       }
 
       const initialStore: StoreSettings = {
@@ -2435,18 +1981,6 @@ export async function registerUserAndStore(
       return { success: true, store: initialStore };
     }
 
-    // 3. Si requiere confirmación de email (authData.session es null)
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('lidini_pending_registration', JSON.stringify({
-        username: cleanUsername,
-        businessName: cleanBusinessName,
-        category: cleanCategory,
-        country: cleanCountry,
-        whatsappNumber: cleanWhatsapp,
-        personalPhone: cleanPhone,
-      }));
-    }
-
     return {
       success: true,
       requiresEmailConfirmation: true,
@@ -2462,49 +1996,35 @@ export async function completePendingStoreRegistration(): Promise<{
   error?: string;
 }> {
   try {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
       return { success: false, error: 'No hay sesión de usuario activa.' };
     }
 
-    const pendingStr = typeof window !== 'undefined' ? localStorage.getItem('lidini_pending_registration') : null;
-    if (!pendingStr) {
-      return { success: false, error: 'No se encontraron datos de registro pendientes.' };
+    const { data: store } = await supabase
+      .from('stores')
+      .select('username')
+      .eq('userId', user.id)
+      .maybeSingle();
+
+    if (store?.username) {
+      return { success: true, slug: store.username };
     }
 
-    const data = JSON.parse(pendingStr);
-    const { data: rpcRes, error: rpcErr } = await supabase.rpc('register_store', {
-      p_username: data.username,
-      p_business_name: data.businessName,
-      p_category: data.category || 'General',
-      p_country: data.country || 'Perú',
-      p_whatsapp: data.whatsappNumber || '',
-      p_phone: data.personalPhone || '',
-    });
-
-    if (rpcErr || !rpcRes?.success) {
-      return {
-        success: false,
-        error: rpcErr?.message || rpcRes?.error || 'Error completando el registro de la tienda.',
-      };
-    }
-
-    localStorage.removeItem('lidini_pending_registration');
-    localStorage.setItem('lidini_just_registered_slug', rpcRes.username);
-    return { success: true, slug: rpcRes.username };
+    return { success: false, error: 'Tienda no encontrada para este usuario.' };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al completar el registro.' };
   }
 }
 
 export async function getCurrentUserStoreSlug(): Promise<string | null> {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.user) return null;
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
 
   const { data: store } = await supabase
     .from('stores')
     .select('username')
-    .eq('userId', session.user.id)
+    .eq('userId', user.id)
     .maybeSingle();
 
   return store?.username || null;

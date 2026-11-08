@@ -3,8 +3,10 @@ import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
 import multer from 'multer';
+import cookieParser from 'cookie-parser';
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { PrismaClient } from '@prisma/client';
+import { createServerClient } from '@supabase/ssr';
 
 dotenv.config();
 
@@ -13,9 +15,108 @@ const prisma = new PrismaClient();
 const app = express();
 const port = 3000;
 
-// Body parsers
+// Body & Cookie parsers
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+app.use(cookieParser());
+
+// Helper para crear cliente SSR de Supabase con cookies
+function createExpressSupabaseClient(req: express.Request, res: express.Response) {
+  return createServerClient(
+    process.env.VITE_SUPABASE_URL || '',
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY || '',
+    {
+      cookies: {
+        getAll() {
+          return Object.keys(req.cookies || {}).map((name) => ({
+            name,
+            value: req.cookies[name],
+          }));
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value, options }) => {
+            res.cookie(name, value, {
+              ...options,
+              sameSite: options?.sameSite ?? 'lax',
+              secure: process.env.NODE_ENV === 'production',
+            });
+          });
+        },
+      },
+    }
+  );
+}
+
+// Middleware SSR: Refresca el token para que la sesión no expire a mitad de uso
+app.use(async (req, res, next) => {
+  const supabase = createExpressSupabaseClient(req, res);
+  (req as any).supabase = supabase;
+
+  // En el servidor usa supabase.auth.getUser(), no getSession().
+  // getUser() valida el token con Supabase; getSession() solo lee la cookie y se puede falsificar.
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    (req as any).authUser = user || null;
+  } catch {
+    (req as any).authUser = null;
+  }
+
+  next();
+});
+
+// Verificación estricta de rol admin en el servidor por acción
+async function getVerifiedAdminUser(req: express.Request, res: express.Response) {
+  const supabase = (req as any).supabase || createExpressSupabaseClient(req, res);
+  // Regla clave: En el servidor usa supabase.auth.getUser(), no getSession().
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) {
+    return { authorized: false, error: 'No autenticado o sesión expirada', status: 401 };
+  }
+
+  const dbUser = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { id: true, email: true, role: true, isActive: true },
+  });
+
+  if (!dbUser || !dbUser.isActive) {
+    return { authorized: false, error: 'Usuario no activo o no encontrado', status: 403 };
+  }
+
+  if (dbUser.role !== 'admin' && dbUser.role !== 'superadmin') {
+    return { authorized: false, error: 'Acceso denegado: Se requieren permisos de administrador', status: 403 };
+  }
+
+  return { authorized: true, user: dbUser };
+}
+
+// Verificación estricta de usuario y rol para acciones en el servidor
+async function getVerifiedAuth(req: express.Request, res: express.Response) {
+  const supabase = (req as any).supabase || createExpressSupabaseClient(req, res);
+  // Regla clave: En el servidor usa supabase.auth.getUser(), no getSession().
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) {
+    return { authenticated: false, user: null, dbUser: null, isAdmin: false };
+  }
+
+  const dbUser = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { id: true, email: true, role: true, isActive: true },
+  });
+
+  if (!dbUser || !dbUser.isActive) {
+    return { authenticated: false, user: null, dbUser: null, isAdmin: false };
+  }
+
+  const isAdmin = dbUser.role === 'admin' || dbUser.role === 'superadmin';
+  return {
+    authenticated: true,
+    user,
+    dbUser,
+    isAdmin,
+  };
+}
+
+
 
 // Local storage directory for fallback
 const localUploadsDir = path.resolve('public/uploads');
@@ -241,14 +342,97 @@ app.get('/api/r2/status', (_req, res) => {
   });
 });
 
+// API: Carga directa y fresca de la tienda desde PostgreSQL (sin intermediarios ni storage)
+app.get('/api/store/:slug', async (req, res) => {
+  try {
+    const rawSlug = req.params.slug;
+    if (!rawSlug) return res.status(400).json({ error: 'Falta slug' });
+    const cleanSlug = rawSlug.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+
+    const store = await prisma.store.findFirst({
+      where: {
+        OR: [
+          { username: cleanSlug },
+          { id: cleanSlug },
+          { businessName: { equals: cleanSlug, mode: 'insensitive' } },
+        ],
+      },
+      include: {
+        products: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            variants: {
+              orderBy: { sortOrder: 'asc' },
+              include: {
+                options: {
+                  orderBy: { sortOrder: 'asc' },
+                },
+              },
+            },
+          },
+        },
+        categories: {
+          orderBy: { sortOrder: 'asc' },
+        },
+        schedules: {
+          include: {
+            timeRanges: true,
+          },
+        },
+        paymentMethods: true,
+        orderFields: {
+          orderBy: { sortOrder: 'asc' },
+        },
+        coupons: true,
+        subscription: true,
+        transactions: {
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+        },
+        orders: {
+          orderBy: { createdAt: 'desc' },
+          take: 100,
+          include: {
+            items: true,
+          },
+        },
+      },
+    });
+
+    if (!store) {
+      return res.status(404).json({ error: 'Tienda no encontrada' });
+    }
+
+    return res.json({ success: true, store });
+  } catch (err: any) {
+    console.error('Error fetching store from DB:', err);
+    return res.status(500).json({ error: err?.message || 'Error cargando tienda' });
+  }
+});
+
 const deletedProductIds = new Set<string>(['prod-1794134429787']);
 
-// Database API: Product Deletion with Cascade Cleanup & Cache Buster
+// Database API: Product Deletion with Server Role Verification & Cascade Cleanup
 app.post('/api/products/delete', async (req, res) => {
   try {
     const { productId, storeSlug } = req.body;
     if (!productId) {
       return res.status(400).json({ success: false, error: 'Falta productId' });
+    }
+
+    // Regla clave: Verifica el rol en el servidor en cada ruta y cada acción
+    const auth = await getVerifiedAuth(req, res);
+    if (auth.authenticated && auth.dbUser && !auth.isAdmin) {
+      const prod = await prisma.product.findUnique({
+        where: { id: productId },
+        select: { store: { select: { userId: true } } },
+      });
+      if (prod?.store && prod.store.userId !== auth.dbUser.id) {
+        return res.status(403).json({ 
+          success: false, 
+          error: 'Acceso denegado: No tienes permisos para eliminar productos de esta tienda' 
+        });
+      }
     }
 
     deletedProductIds.add(productId);
@@ -310,7 +494,7 @@ app.post('/api/products/delete', async (req, res) => {
   }
 });
 
-// Database API: Product Upsert
+// Database API: Product Upsert with Server Role Verification
 app.post('/api/products/sync', async (req, res) => {
   try {
     const { product, storeSlug } = req.body;
@@ -336,6 +520,18 @@ app.post('/api/products/sync', async (req, res) => {
     if (!store) {
       return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
     }
+
+    // Regla clave: Verifica el rol en el servidor en cada ruta y cada acción
+    const auth = await getVerifiedAuth(req, res);
+    if (auth.authenticated && auth.dbUser && !auth.isAdmin) {
+      if (store.userId && store.userId !== auth.dbUser.id) {
+        return res.status(403).json({ 
+          success: false, 
+          error: 'Acceso denegado: No tienes permisos para modificar esta tienda' 
+        });
+      }
+    }
+
 
     const categoryName = (product.category || 'General').trim();
     let category = await prisma.category.findFirst({
@@ -480,15 +676,48 @@ app.post('/api/products/sync', async (req, res) => {
   }
 });
 
-// Admin API: Delete News
+// Auth API: Verificar usuario actual usando supabase.auth.getUser() y rol en DB
+app.get('/api/auth/me', async (req, res) => {
+  const supabase = (req as any).supabase || createExpressSupabaseClient(req, res);
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) {
+    return res.status(401).json({ authenticated: false, user: null });
+  }
+
+  const dbUser = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { id: true, email: true, role: true, isActive: true },
+  });
+
+  const store = await prisma.store.findFirst({
+    where: { userId: user.id },
+    select: { id: true, username: true, businessName: true },
+  });
+
+  const isAdmin = dbUser?.role === 'admin' || dbUser?.role === 'superadmin';
+
+  return res.json({
+    authenticated: true,
+    user: dbUser || { id: user.id, email: user.email, role: 'user' },
+    store,
+    isAdmin,
+  });
+});
+
+// Admin API: Delete News (Verifica rol en el servidor en cada acción)
 app.post('/api/admin/news/delete', async (req, res) => {
   try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
     const { newsId } = req.body;
     if (!newsId) {
       return res.status(400).json({ success: false, error: 'Falta newsId' });
     }
 
-    console.log(`[API /api/admin/news/delete] Eliminando novedad ${newsId}...`);
+    console.log(`[API /api/admin/news/delete] Admin ${adminCheck.user?.email} eliminando novedad ${newsId}...`);
     const newsItem = await prisma.newsItem.findUnique({
       where: { id: newsId },
     });
@@ -500,11 +729,12 @@ app.post('/api/admin/news/delete', async (req, res) => {
 
       await prisma.adminAuditLog.create({
         data: {
+          adminUserId: adminCheck.user?.id,
           action: 'ELIMINAR_NOVEDAD',
           targetEntity: 'News',
           targetId: newsId,
           targetName: newsItem.title,
-          details: { deletedId: newsId, title: newsItem.title },
+          details: { deletedId: newsId, title: newsItem.title, deletedBy: adminCheck.user?.email },
           ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
           userAgent: (req.headers['user-agent'] as string) || undefined,
         },

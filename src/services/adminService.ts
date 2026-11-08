@@ -767,15 +767,37 @@ export async function checkIsAdmin(): Promise<{
   email?: string;
 }> {
   try {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) {
+    // 1. Verificación primaria en el servidor con cookies SSR (@supabase/ssr)
+    // El servidor valida el token con supabase.auth.getUser() y consulta el rol directamente en PostgreSQL
+    try {
+      const srvRes = await fetch('/api/auth/me', {
+        headers: { 'Accept': 'application/json' },
+      });
+      if (srvRes.ok) {
+        const srvData = await srvRes.json();
+        if (srvData?.authenticated && srvData?.user) {
+          return {
+            isAdmin: Boolean(srvData.isAdmin),
+            user: srvData.user,
+            role: srvData.user.role,
+            email: srvData.user.email,
+          };
+        }
+      }
+    } catch {
+      // Continuar con verificación cliente si el endpoint no responde
+    }
+
+    // 2. Verificación cliente usando getUser() (valida token con Supabase, NO getSession())
+    const { data: { user }, error: userErr } = await supabase.auth.getUser();
+    if (userErr || !user) {
       return { isAdmin: false, user: null };
     }
 
-    const userId = session.user.id;
-    const email = session.user.email || '';
+    const userId = user.id;
+    const email = user.email || '';
 
-    // 1. Probar RPC public.is_admin()
+    // Probar RPC is_admin
     try {
       const { data: rpcResult, error: rpcErr } = await supabase.rpc('is_admin');
       if (!rpcErr && typeof rpcResult === 'boolean' && rpcResult === true) {
@@ -787,16 +809,15 @@ export async function checkIsAdmin(): Promise<{
 
         return {
           isAdmin: true,
-          user: session.user,
+          user,
           role: userRow?.role || 'admin',
           email,
         };
       }
     } catch {
-      // Ignorar fallo de RPC si no existe o falla y continuar con fallback
+      // Continuar con consulta a tabla users
     }
 
-    // 2. Consulta directa a public.users
     const { data: userRow } = await supabase
       .from('users')
       .select('id, email, role, isActive')
@@ -807,8 +828,8 @@ export async function checkIsAdmin(): Promise<{
     const isSuperOrAdmin = (role === 'admin' || role === 'superadmin') && userRow?.isActive !== false;
 
     return {
-      isAdmin: !!isSuperOrAdmin,
-      user: session.user,
+      isAdmin: Boolean(isSuperOrAdmin),
+      user,
       role: role || 'user',
       email: userRow?.email || email,
     };

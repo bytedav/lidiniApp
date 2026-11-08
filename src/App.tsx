@@ -23,7 +23,9 @@ import {
   deleteOrderFromSupabase,
   getActiveSession,
   setActiveSession,
-  clearActiveSession
+  clearActiveSession,
+  purgeLegacyLocalStorageCache,
+  getVerifiedSession
 } from './services/storeService';
 import { deleteImageFromR2 } from './services/r2Service';
 import { supabase } from './utils/supabase';
@@ -44,7 +46,6 @@ export default function App() {
   const getRouteInfo = (): { screen: AppScreen; slug: string | null } => {
     if (typeof window === 'undefined') return { screen: 'login', slug: null };
     const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-    const storedSession = getActiveSession();
 
     if (cleanPath === 'signup') {
       return { screen: 'signup', slug: null };
@@ -53,30 +54,12 @@ export default function App() {
       return { screen: 'admin', slug: null };
     }
     if (cleanPath === 'welcome') {
-      const justRegisteredSlug = localStorage.getItem('lidini_just_registered_slug');
-      if (justRegisteredSlug) {
-        return { screen: 'welcome', slug: justRegisteredSlug };
-      }
-      return { screen: 'login', slug: null };
+      return { screen: 'welcome', slug: null };
     }
 
     if (cleanPath && cleanPath !== 'login') {
       const slug = cleanPath.split('/')[0];
       return { screen: 'dashboard', slug };
-    }
-
-    // Si cleanPath es la raíz / o /login, pero el usuario tiene sesión activa persistente:
-    if (storedSession) {
-      const lastView = localStorage.getItem('lidini_last_view');
-      if (storedSession.isAdmin && lastView === 'admin') {
-        return { screen: 'admin', slug: null };
-      }
-      if (storedSession.slug) {
-        return { screen: 'dashboard', slug: storedSession.slug };
-      }
-      if (storedSession.isAdmin) {
-        return { screen: 'admin', slug: null };
-      }
     }
 
     return { screen: 'login', slug: null };
@@ -85,14 +68,7 @@ export default function App() {
   const initialRoute = getRouteInfo();
   const [screen, setScreen] = useState<AppScreen>(initialRoute.screen);
 
-  const [activeTab, setActiveTab] = useState<MainTab>(() => {
-    if (typeof window !== 'undefined') {
-      const savedTab = localStorage.getItem('lidini_active_tab') as MainTab;
-      const validTabs: MainTab[] = ['inicio', 'productos', 'reportes', 'configuracion', 'promocionar'];
-      if (savedTab && validTabs.includes(savedTab)) return savedTab;
-    }
-    return 'inicio';
-  });
+  const [activeTab, setActiveTab] = useState<MainTab>('inicio');
   const [settings, setSettings] = useState<StoreSettings>(() => {
     if (initialRoute.slug) {
       const loaded = getStoreDataBySlug(initialRoute.slug);
@@ -101,12 +77,7 @@ export default function App() {
     return { ...initialSettings };
   });
   const [products, setProducts] = useState<Product[]>([]);
-  const [settingsSubTab, setSettingsSubTab] = useState<any>(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('lidini_settings_subtab') || 'informacion-general';
-    }
-    return 'informacion-general';
-  });
+  const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
   const [balance, setBalance] = useState<number>(0);
   const [transactions, setTransactions] = useState<BalanceTransaction[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
@@ -119,14 +90,7 @@ export default function App() {
 
   // Carga reactiva y verificación estricta de existencia en base de datos
   const loadDataForSlug = async (slug: string) => {
-    let targetSlug = slug.toLowerCase().trim();
-    if (typeof window !== 'undefined') {
-      const alias = localStorage.getItem('lidini_alias_' + targetSlug);
-      if (alias) {
-        targetSlug = alias;
-        window.history.replaceState(null, '', `/${alias}`);
-      }
-    }
+    const targetSlug = slug.toLowerCase().trim();
 
     const data = await loadStoreData(targetSlug);
     if (!data) {
@@ -146,60 +110,82 @@ export default function App() {
   };
 
   useEffect(() => {
+    // Purgar inmediatamente cualquier cache residual o datos antiguos en localStorage
+    purgeLegacyLocalStorageCache();
+
     const route = getRouteInfo();
 
-    // 1. Verificar sesión activa y rol en Supabase Auth
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (session?.user) {
-        const adminCheck = await checkIsAdmin();
-        setIsUserAdmin(adminCheck.isAdmin);
+    // 1. Validar sesión del usuario con el servidor vía cookies y supabase.auth.getUser()
+    getVerifiedSession().then(async (verified) => {
+      if (verified) {
+        setIsUserAdmin(verified.isAdmin);
 
         if (route.screen === 'admin') {
-          supabase
-            .from('stores')
-            .select('username')
-            .eq('userId', session.user.id)
-            .maybeSingle()
-            .then(({ data: store }) => {
-              if (store?.username) {
-                loadStoreData(store.username).then((d) => {
-                  if (d) setSettings(d.settings);
-                });
-              }
-            });
-          setScreen('admin');
-          return;
+          if (verified.isAdmin) {
+            setScreen('admin');
+            return;
+          } else {
+            // Usuario sin rol de admin intentando acceder a /admin
+            setScreen('dashboard');
+            if (verified.slug) {
+              loadDataForSlug(verified.slug);
+              window.history.replaceState(null, '', `/${verified.slug}`);
+            }
+            return;
+          }
         }
 
-        const { data: store } = await supabase
-          .from('stores')
-          .select('username')
-          .eq('userId', session.user.id)
-          .maybeSingle();
-
-        if (store?.username) {
-          loadDataForSlug(store.username);
+        if (verified.slug) {
+          loadDataForSlug(verified.slug);
           if (route.screen === 'login' || route.screen === 'signup') {
-            window.history.replaceState(null, '', `/${store.username}`);
+            window.history.replaceState(null, '', `/${verified.slug}`);
           }
           return;
-        } else if (adminCheck.isAdmin) {
-          // Administrador sin tienda directa -> abrir panel /admin
+        } else if (verified.isAdmin) {
           setScreen('admin');
           window.history.replaceState(null, '', '/admin');
           return;
         }
       } else {
-        setIsUserAdmin(false);
-        if (route.screen === 'admin') {
-          // Usuario no autenticado intentando acceder a /admin -> redirigir a login con aviso
-          window.history.replaceState(null, '', '/login?next=admin');
-          setScreen('login');
-          return;
+        // Fallback directo a supabase.auth.getUser() (NUNCA getSession en el servidor)
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const adminCheck = await checkIsAdmin();
+          setIsUserAdmin(adminCheck.isAdmin);
+
+          const { data: store } = await supabase
+            .from('stores')
+            .select('username')
+            .eq('userId', user.id)
+            .maybeSingle();
+
+          if (route.screen === 'admin' && adminCheck.isAdmin) {
+            setScreen('admin');
+            return;
+          }
+
+          if (store?.username) {
+            loadDataForSlug(store.username);
+            if (route.screen === 'login' || route.screen === 'signup') {
+              window.history.replaceState(null, '', `/${store.username}`);
+            }
+            return;
+          } else if (adminCheck.isAdmin) {
+            setScreen('admin');
+            window.history.replaceState(null, '', '/admin');
+            return;
+          }
+        } else {
+          setIsUserAdmin(false);
+          if (route.screen === 'admin') {
+            window.history.replaceState(null, '', '/login?next=admin');
+            setScreen('login');
+            return;
+          }
         }
       }
 
-      // Sin sesión activa
+      // Rutas públicas o sin sesión activa
       if (route.screen === 'signup') {
         setScreen('signup');
       } else if (route.screen === 'welcome') {
@@ -218,6 +204,7 @@ export default function App() {
         setScreen('login');
       }
     });
+
 
     // 2. Suscribirse a cambios de estado de autenticación (login, logout, recuperación)
     const { data: { subscription: authSub } } = supabase.auth.onAuthStateChange(
