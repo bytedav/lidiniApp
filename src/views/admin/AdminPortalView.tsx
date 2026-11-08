@@ -144,6 +144,10 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   const [newNewsDesc, setNewNewsDesc] = useState('');
   const [isSubmittingNews, setIsSubmittingNews] = useState(false);
 
+  // 8. Confirmar Eliminación de Novedad
+  const [newsToDelete, setNewsToDelete] = useState<AdminNewsItem | null>(null);
+  const [isDeletingNews, setIsDeletingNews] = useState(false);
+
   // Notificación tipo toast
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
@@ -447,17 +451,23 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     }
   };
 
-  // Manejador de eliminación de novedad
-  const handleDeleteNews = async (id: string) => {
-    if (!confirm('¿Seguro que deseas eliminar este comunicado?')) return;
-    const res = await deleteAdminNews(id, adminUser?.id);
-    if (res.success) {
-      showToast('Comunicado eliminado');
-      loadNews();
-      loadMetrics();
-      loadAuditLogs();
-    } else {
-      showToast(res.error || 'Error al eliminar', 'error');
+  // Manejador de confirmación de eliminación de novedad
+  const handleConfirmDeleteNews = async () => {
+    if (!newsToDelete) return;
+    try {
+      setIsDeletingNews(true);
+      const res = await deleteAdminNews(newsToDelete.id, adminUser?.id);
+      if (res.success) {
+        showToast('Comunicado eliminado con éxito');
+        setNewsToDelete(null);
+        loadNews();
+        loadMetrics();
+        loadAuditLogs();
+      } else {
+        showToast(res.error || 'Error al eliminar comunicado', 'error');
+      }
+    } finally {
+      setIsDeletingNews(false);
     }
   };
 
@@ -617,7 +627,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             isLoading={newsLoading}
             onRefresh={loadNews}
             onOpenCreate={() => setIsCreateNewsOpen(true)}
-            onDeleteNews={handleDeleteNews}
+            onDeleteNews={(item) => setNewsToDelete(item)}
           />
         )}
 
@@ -1225,6 +1235,81 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 className="px-4 py-2 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition shadow-2xs disabled:opacity-50"
               >
                 {isSubmittingNews ? 'Publicando...' : 'Publicar Ahora'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 8. Modal: Confirmar Eliminación de Novedad */}
+      {newsToDelete && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <IoMegaphoneOutline className="w-5 h-5 text-rose-600" />
+                ¿Eliminar este comunicado?
+              </h3>
+              <button
+                type="button"
+                disabled={isDeletingNews}
+                onClick={() => setNewsToDelete(null)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-md transition"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1.5">
+              <div className="flex items-center gap-2">
+                {(() => {
+                  const cfg = NEWS_BADGE_CONFIG[newsToDelete.badge] || {
+                    bg: 'bg-emerald-100',
+                    text: 'text-emerald-800',
+                    border: 'border-emerald-200',
+                  };
+                  return (
+                    <span
+                      className={`px-2 py-0.5 text-[10px] font-extrabold uppercase rounded border ${cfg.bg} ${cfg.text} ${cfg.border}`}
+                    >
+                      {newsToDelete.badge}
+                    </span>
+                  );
+                })()}
+                <span className="text-xs font-bold text-slate-800">{newsToDelete.title}</span>
+              </div>
+              <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed">
+                {newsToDelete.description}
+              </p>
+            </div>
+
+            <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+              Esta novedad dejará de mostrarse en los catálogos y paneles de los usuarios. Esta acción no se puede deshacer.
+            </p>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={isDeletingNews}
+                onClick={() => setNewsToDelete(null)}
+                className="px-4 py-2 border border-slate-300 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingNews}
+                onClick={handleConfirmDeleteNews}
+                className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs sm:text-sm font-semibold transition shadow-xs cursor-pointer flex items-center gap-2 disabled:opacity-75"
+              >
+                {isDeletingNews ? (
+                  <>
+                    <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Eliminando...</span>
+                  </>
+                ) : (
+                  <span>Sí, eliminar</span>
+                )}
               </button>
             </div>
           </div>

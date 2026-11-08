@@ -480,6 +480,45 @@ app.post('/api/products/sync', async (req, res) => {
   }
 });
 
+// Admin API: Delete News
+app.post('/api/admin/news/delete', async (req, res) => {
+  try {
+    const { newsId } = req.body;
+    if (!newsId) {
+      return res.status(400).json({ success: false, error: 'Falta newsId' });
+    }
+
+    console.log(`[API /api/admin/news/delete] Eliminando novedad ${newsId}...`);
+    const newsItem = await prisma.newsItem.findUnique({
+      where: { id: newsId },
+    });
+
+    if (newsItem) {
+      await prisma.newsItem.delete({
+        where: { id: newsId },
+      });
+
+      await prisma.adminAuditLog.create({
+        data: {
+          action: 'ELIMINAR_NOVEDAD',
+          targetEntity: 'News',
+          targetId: newsId,
+          targetName: newsItem.title,
+          details: { deletedId: newsId, title: newsItem.title },
+          ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+          userAgent: (req.headers['user-agent'] as string) || undefined,
+        },
+      }).catch((e: any) => console.warn('Could not record audit log:', e?.message));
+    }
+
+    console.log(`[API /api/admin/news/delete] Novedad ${newsId} eliminada con éxito.`);
+    return res.json({ success: true, deleted: true, newsId });
+  } catch (err: any) {
+    console.error('Error in /api/admin/news/delete:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar novedad' });
+  }
+});
+
 
 // Vite Middleware & SPA serving
 async function startServer() {

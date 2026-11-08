@@ -14,7 +14,7 @@ interface AdminNovedadesProps {
   isLoading: boolean;
   onRefresh: () => void;
   onOpenCreate: () => void;
-  onDeleteNews: (id: string) => void;
+  onDeleteNews: (news: AdminNewsItem) => void;
 }
 
 export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
@@ -107,9 +107,9 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
               </div>
 
               <button
-                onClick={() => onDeleteNews(item.id)}
+                onClick={() => onDeleteNews(item)}
                 title="Eliminar comunicado"
-                className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition shrink-0"
+                className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition shrink-0 cursor-pointer"
               >
                 <IoTrashOutline className="w-4 h-4" />
               </button>

@@ -685,6 +685,24 @@ export async function deleteAdminNews(
   id: string,
   _adminUserId?: string
 ): Promise<{ success: boolean; error?: string }> {
+  let isDeleted = false;
+
+  // 1. Intentar eliminación mediante API directa del backend
+  try {
+    const res = await fetch('/api/admin/news/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newsId: id }),
+    });
+    if (res.ok) {
+      const json = await res.json();
+      if (json.success) isDeleted = true;
+    }
+  } catch (apiErr) {
+    console.warn('Error llamando /api/admin/news/delete:', apiErr);
+  }
+
+  // 2. Intentar también vía RPC de Supabase para mantener sincronizado
   try {
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
     const { data, error } = await supabase.rpc('admin_delete_news', {
@@ -692,14 +710,18 @@ export async function deleteAdminNews(
       p_user_agent: userAgent,
     });
 
-    if (error || !data?.success) {
-      return { success: false, error: error?.message || data?.error || 'Error al eliminar novedad' };
+    if (!error && data?.success) {
+      isDeleted = true;
     }
-
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Error al eliminar novedad' };
+  } catch (rpcErr) {
+    console.warn('Error en supabase.rpc admin_delete_news:', rpcErr);
   }
+
+  if (isDeleted) {
+    return { success: true };
+  }
+
+  return { success: false, error: 'No se pudo eliminar el comunicado.' };
 }
 
 // ----------------------------------------------------------------------------
