@@ -59,10 +59,10 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                 <span
                   className={`px-2.5 py-1 rounded-full text-xs font-bold ${
                     plan.planKey === 'premium'
-                      ? 'bg-purple-100 text-purple-800'
+                      ? 'bg-[#a855f7] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
                       : plan.planKey === 'comercial'
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-emerald-100 text-emerald-800'
+                      ? 'bg-[#ff7b72] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
+                      : 'bg-[#86efac] text-slate-800 font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
                   }`}
                 >
                   {plan.name}

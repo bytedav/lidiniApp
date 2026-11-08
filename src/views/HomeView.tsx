@@ -769,7 +769,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             }}
           />
 
-          <div className="bg-white w-full sm:w-[540px] md:w-[600px] h-full shadow-2xl border-l border-slate-200 relative flex flex-col z-10 overflow-hidden">
+          <div className="bg-white w-full sm:w-[680px] md:w-[820px] lg:w-[960px] max-w-full h-full shadow-2xl border-l border-slate-200 relative flex flex-col z-10 overflow-hidden">
             
             {/* Top Close Button (for plan selection view) */}
             {!checkoutPlan && (
@@ -996,17 +996,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       {selectedMobilePlan === 'inicial' ? (
                         <>
                           <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> pedidos por WhatsApp, catálogo, carrito, variantes y métricas.{' '}
-                          <u className="underline font-semibold text-slate-900">Incluye {plansConfig.inicial.maxProducts.toLowerCase()}</u>
                         </>
                       ) : selectedMobilePlan === 'comercial' ? (
                         <>
                           <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> pedidos por WhatsApp, catálogo, stock, edición masiva y reportes.{' '}
-                          <u className="underline font-semibold text-slate-900">Incluye {plansConfig.comercial.maxProducts.toLowerCase()}</u>
                         </>
                       ) : (
                         <>
                           <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> máxima capacidad para negocios con alta rotación y gran catálogo.{' '}
-                          <u className="underline font-semibold text-slate-900">Incluye {plansConfig.premium.maxProducts.toLowerCase()}</u>
                         </>
                       )}
                     </p>
@@ -1144,12 +1141,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         </div>
                         <p className="text-xs text-slate-700 leading-relaxed mb-4">
                           <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> pedidos por WhatsApp, catálogo, carrito, variantes y métricas.{' '}
-                          <u className="underline font-semibold text-slate-900">Incluye {plansConfig.inicial.maxProducts.toLowerCase()}</u>
                         </p>
                         <div className="space-y-1 text-[11px] text-slate-600 mb-5 border-t border-slate-100 pt-2.5">
                           <div className="flex items-center gap-1.5 font-bold text-slate-900">
                             <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                            <span>{plansConfig.inicial.maxProducts}</span>
+                            <span>{plansConfig.inicial.maxProducts} Productos</span>
                           </div>
                           <div className="flex items-center gap-1.5">
                             <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -1183,12 +1179,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         </div>
                         <p className="text-xs text-slate-700 leading-relaxed mb-4">
                           <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> pedidos por WhatsApp, catálogo, stock, edición masiva y reportes.{' '}
-                          <u className="underline font-semibold text-slate-900">Incluye {plansConfig.comercial.maxProducts.toLowerCase()}</u>
                         </p>
                         <div className="space-y-1 text-[11px] text-slate-600 mb-5 border-t border-slate-100 pt-2.5">
                           <div className="flex items-center gap-1.5 font-bold text-slate-900">
                             <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                            <span>{plansConfig.comercial.maxProducts}</span>
+                            <span>{plansConfig.comercial.maxProducts} Productos</span>
                           </div>
                           <div className="flex items-center gap-1.5">
                             <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -1222,12 +1217,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         </div>
                         <p className="text-xs text-slate-700 leading-relaxed mb-4">
                           <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> máxima capacidad para negocios con alta rotación y gran catálogo.{' '}
-                          <u className="underline font-semibold text-slate-900">Incluye {plansConfig.premium.maxProducts.toLowerCase()}</u>
                         </p>
                         <div className="space-y-1 text-[11px] text-slate-600 mb-5 border-t border-slate-100 pt-2.5">
                           <div className="flex items-center gap-1.5 font-bold text-slate-900">
                             <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                            <span>{plansConfig.premium.maxProducts}</span>
+                            <span>{plansConfig.premium.maxProducts} de Productos</span>
                           </div>
                           <div className="flex items-center gap-1.5">
                             <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -1964,12 +1958,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <span className="text-xs font-bold text-slate-700">Tu plan:</span>
                   <span className={`px-2 py-0.5 text-[11px] font-extrabold rounded ${
                     currentPlan === 'PLAN INICIAL'
-                      ? 'bg-emerald-100 text-emerald-800'
+                      ? 'bg-[#86efac] text-slate-800 font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
                       : currentPlan === 'PLAN COMERCIAL'
-                      ? 'bg-rose-100 text-rose-800'
+                      ? 'bg-[#ff7b72] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
                       : currentPlan === 'PLAN PREMIUM'
-                      ? 'bg-purple-100 text-purple-800'
-                      : 'bg-emerald-100 text-emerald-800'
+                      ? 'bg-[#a855f7] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
+                      : 'bg-[#a855f7] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
                   }`}>
                     {currentPlan}
                   </span>

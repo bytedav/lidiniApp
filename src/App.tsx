@@ -58,6 +58,27 @@ const getRouteScreen = (): AppScreen => {
   return 'dashboard';
 };
 
+// Normaliza la URL a la ruta canónica de la pantalla (solo si el path es distinto).
+// Evita que se queden en la barra rutas inventadas como /demo2 o /cualquiercosa.
+const normPath = (p: string) => p.replace(/\/+$/, '') || '/';
+const setCanonicalUrl = (path: string) => {
+  if (typeof window === 'undefined') return;
+  if (normPath(window.location.pathname) !== normPath(path)) {
+    window.history.replaceState(null, '', path);
+  }
+};
+
+// Rutas válidas de la app. Cualquier otra ruta se reescribe a '/' al instante,
+// sin esperar a que responda el servidor (así nunca se queda una URL inventada en la barra).
+const KNOWN_PATHS = new Set(['/', '/login', '/signup', '/welcome', '/admin']);
+const normalizeUnknownUrl = () => {
+  if (typeof window === 'undefined') return;
+  const { pathname, search, hash } = window.location;
+  if (!KNOWN_PATHS.has(normPath(pathname).toLowerCase())) {
+    window.history.replaceState(null, '', '/' + search + hash);
+  }
+};
+
 export default function App() {
   const initialScreen = getRouteScreen();
   // Mientras no se verifique la sesión no se pinta nada protegido (evita ver el panel sin sesión)
@@ -113,6 +134,7 @@ export default function App() {
 
   // Decide qué pantalla mostrar según la URL y la sesión verificada en el servidor.
   const resolveRoute = async () => {
+    normalizeUnknownUrl();
     const route = getRouteScreen();
     const verified = await getVerifiedSession();
     if (recoveryRef.current) return; // flujo "nueva contraseña": no redirigir
@@ -122,16 +144,19 @@ export default function App() {
     if (verified) {
       if (route === 'admin' && verified.isAdmin) {
         setScreen('admin');
+        setCanonicalUrl('/admin');
         return;
       }
       if (verified.slug) {
         const ok = await loadDataForSlug(verified.slug);
         if (ok) {
           setScreen('dashboard');
+          setCanonicalUrl(PANEL_PATH);
           return;
         }
       } else if (verified.isAdmin) {
         setScreen('admin');
+        setCanonicalUrl('/admin');
         return;
       }
     }
@@ -140,17 +165,25 @@ export default function App() {
     resetStoreState();
     if (route === 'signup') {
       setScreen('signup');
+      setCanonicalUrl('/signup');
     } else if (route === 'welcome' && settingsRef.current.username) {
       setScreen('welcome');
+      setCanonicalUrl('/welcome');
     } else if (route === 'admin') {
+      // Se conserva /admin para que el login sepa que se pidió el panel admin
       setScreen('login');
+      setCanonicalUrl('/admin');
     } else {
       setScreen('login');
+      // '/' y '/login' se respetan; cualquier otra ruta inventada vuelve a la raíz
+      if (route !== 'login') setCanonicalUrl('/');
+      else setCanonicalUrl(window.location.pathname.toLowerCase().startsWith('/login') ? '/login' : '/');
     }
   };
 
   useEffect(() => {
     purgeLegacyLocalStorageCache();
+    normalizeUnknownUrl();
 
     let cancelled = false;
     resolveRoute()

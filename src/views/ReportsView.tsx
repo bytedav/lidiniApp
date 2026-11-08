@@ -240,9 +240,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
             Reportes y Estadísticas
           </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Métricas calculadas directamente de las órdenes registradas en tu base de datos.
-          </p>
         </div>
       </div>
 
