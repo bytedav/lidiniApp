@@ -259,7 +259,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [showMobileFeatures, setShowMobileFeatures] = useState(false);
   const [plansConfig, setPlansConfig] = useState(PLANS_CONFIG);
 
+  // Cargar configuración de planes únicamente bajo demanda cuando el usuario abre el modal de cambio de plan
   useEffect(() => {
+    if (!showPlanModal) return;
     supabase
       .from('plans')
       .select('*')
@@ -309,7 +311,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           setPlansConfig(newConfig);
         }
       });
-  }, []);
+  }, [showPlanModal]);
 
   // Checkout & Payment State (Yape / Transferencia / Saldo con precio en Soles)
   const [checkoutPlan, setCheckoutPlan] = useState<{

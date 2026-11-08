@@ -112,12 +112,43 @@ export function setActiveSession(session: Partial<LidiniSession>): LidiniSession
   return inMemorySession;
 }
 
+let isClearingSession = false;
+
 export async function clearActiveSession(): Promise<void> {
+  if (isClearingSession) return;
+  isClearingSession = true;
   inMemorySession = null;
+
   try {
-    await supabase.auth.signOut();
+    // 1. Invalida sesión y cookies en el servidor
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+    }).catch(() => {});
+
+    // 2. Limpieza de Supabase client con timeout de seguridad para evitar bloqueos
+    await Promise.race([
+      supabase.auth.signOut().catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 800)),
+    ]);
+
+    // 3. Limpieza de storage
+    if (typeof window !== 'undefined') {
+      try {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.startsWith('sb-') || k.includes('auth-token') || k.startsWith('lidini_session'))) {
+            keysToRemove.push(k);
+          }
+        }
+        keysToRemove.forEach((k) => localStorage.removeItem(k));
+      } catch {}
+    }
   } catch (e) {
-    console.warn('Error en signOut:', e);
+    console.warn('Error en clearActiveSession:', e);
+  } finally {
+    isClearingSession = false;
   }
 }
 

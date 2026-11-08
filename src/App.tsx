@@ -141,41 +141,11 @@ export default function App() {
           return;
         }
       } else {
-        // Fallback directo a supabase.auth.getUser() (NUNCA getSession en el servidor)
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user) {
-          const adminCheck = await checkIsAdmin();
-          setIsUserAdmin(adminCheck.isAdmin);
-
-          const { data: store } = await supabase
-            .from('stores')
-            .select('username')
-            .eq('userId', user.id)
-            .maybeSingle();
-
-          if (route.screen === 'admin' && adminCheck.isAdmin) {
-            setScreen('admin');
-            return;
-          }
-
-          if (store?.username) {
-            loadDataForSlug(store.username);
-            if (route.screen === 'login' || route.screen === 'signup') {
-              window.history.replaceState(null, '', `/${store.username}`);
-            }
-            return;
-          } else if (adminCheck.isAdmin) {
-            setScreen('admin');
-            window.history.replaceState(null, '', '/admin');
-            return;
-          }
-        } else {
-          setIsUserAdmin(false);
-          if (route.screen === 'admin') {
-            window.history.replaceState(null, '', '/login?next=admin');
-            setScreen('login');
-            return;
-          }
+        setIsUserAdmin(false);
+        if (route.screen === 'admin') {
+          window.history.replaceState(null, '', '/login?next=admin');
+          setScreen('login');
+          return;
         }
       }
 
@@ -198,7 +168,6 @@ export default function App() {
         setScreen('login');
       }
     });
-
 
     // 2. Suscribirse a cambios de estado de autenticación (login, logout, recuperación)
     const { data: { subscription: authSub } } = supabase.auth.onAuthStateChange(
@@ -235,7 +204,6 @@ export default function App() {
             window.history.replaceState(null, '', '/admin');
           }
         } else if (event === 'SIGNED_OUT') {
-          clearActiveSession();
           setIsUserAdmin(false);
           setIsPasswordRecoveryMode(false);
           setScreen('login');
@@ -310,16 +278,20 @@ export default function App() {
   };
 
   const handleLogout = async () => {
-    clearActiveSession();
-    await supabase.auth.signOut();
+    // 1. Limpieza de estado local inmediata para respuesta instantánea de la UI
+    setScreen('login');
+    setIsUserAdmin(false);
+    setIsPasswordRecoveryMode(false);
     setProducts([]);
     setCategories([]);
     setTransactions([]);
     setOrders([]);
     setBalance(0);
     setSubscription(null);
-    setScreen('login');
-    window.history.pushState(null, '', '/login');
+    window.history.replaceState(null, '', '/login');
+
+    // 2. Limpiar sesión en servidor y cliente de forma segura y sin bloqueos
+    await clearActiveSession();
   };
 
   const handleAddTransaction = (tx: BalanceTransaction) => {

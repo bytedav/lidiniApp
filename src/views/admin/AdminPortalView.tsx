@@ -174,13 +174,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       setIsCheckingAuth(false);
 
       if (authRes.isAdmin) {
-        loadMetrics();
-        loadStores();
-        loadRecharges();
-        loadPlans();
-        loadNews();
-        loadFeedbacks();
-        loadAuditLogs();
+        // Solo cargamos la métrica principal; el tab activo cargará su propia data bajo demanda
       }
     };
 
@@ -246,7 +240,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     setAuditLogsLoading(false);
   };
 
-  // Recargar datos automáticamente al cambiar de pestaña
+  // Recargar datos bajo demanda: solo la información que necesita la pestaña activa
   useEffect(() => {
     if (!isAdmin) return;
     if (activeTab === 'resumen') {
@@ -268,13 +262,17 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     }
   }, [activeTab, isAdmin]);
 
-  // Hooks para cambios de filtros
+  // Hooks para cambios de filtros (solo cuando la pestaña correspondiente está activa)
   useEffect(() => {
-    if (isAdmin) loadStores();
+    if (isAdmin && activeTab === 'tiendas') {
+      loadStores();
+    }
   }, [storesSearch, storesFilter]);
 
   useEffect(() => {
-    if (isAdmin) loadRecharges();
+    if (isAdmin && activeTab === 'recargas') {
+      loadRecharges();
+    }
   }, [rechargesFilter]);
 
   // Manejador de agregar saldo manual

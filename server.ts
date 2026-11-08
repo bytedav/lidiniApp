@@ -93,8 +93,19 @@ async function extractVerifiedUser(req: express.Request, res: express.Response) 
   return null;
 }
 
-// Middleware SSR: Refresca el token para que la sesión no expire a mitad de uso
-app.use(async (req, res, next) => {
+// Middleware SSR: Solo se ejecuta para rutas /api protegidas, NUNCA para assets de Vite ni endpoints públicos
+app.use('/api', async (req, res, next) => {
+  const p = req.path;
+  // Omitir endpoints públicos o de login/logout para no generar llamadas remotas innecesarias a Supabase
+  if (
+    p === '/auth/login' ||
+    p === '/auth/logout' ||
+    p === '/r2/status' ||
+    p.startsWith('/store/')
+  ) {
+    return next();
+  }
+
   const supabase = createExpressSupabaseClient(req, res);
   (req as any).supabase = supabase;
 
@@ -884,6 +895,30 @@ app.get('/api/auth/me', async (req, res) => {
     store,
     isAdmin,
   });
+});
+
+// Auth API: Cerrar sesión en el servidor y limpiar todas las cookies
+app.post('/api/auth/logout', async (req, res) => {
+  try {
+    const supabase = createExpressSupabaseClient(req, res);
+    await supabase.auth.signOut().catch(() => {});
+
+    const cookies = req.cookies || {};
+    for (const cookieName of Object.keys(cookies)) {
+      if (
+        cookieName.startsWith('sb-') ||
+        cookieName.includes('auth-token') ||
+        cookieName.includes('supabase')
+      ) {
+        res.clearCookie(cookieName, { path: '/' });
+      }
+    }
+
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.warn('Error en /api/auth/logout:', err);
+    return res.json({ success: true });
+  }
 });
 
 // Admin API: Delete News (Verifica rol en el servidor en cada acción)
