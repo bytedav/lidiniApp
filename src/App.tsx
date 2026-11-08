@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from './hooks/useUnsavedChanges';
 import React, { useState, useEffect, useRef } from 'react';
 import { useLiveSync } from './hooks/useLiveSync';
 import { processAuthRedirect } from './services/authRedirect';
@@ -93,6 +94,7 @@ export default function App() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const [activeTab, setActiveTab] = useState<MainTab>('inicio');
+  const { requestLeave } = useUnsavedChanges();
   const [settings, setSettings] = useState<StoreSettings>(() => ({ ...initialSettings }));
   const [products, setProducts] = useState<Product[]>([]);
   const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
@@ -656,16 +658,20 @@ export default function App() {
     await trackWrite(() => deleteProductFromSupabase(id, settings.username));
   };
 
+  // Salir de una pestaña con cambios sin guardar muestra el modal único de "Cambios sin guardar".
   const handleTabChange = (tab: MainTab) => {
-    setActiveTab(tab);
+    if (tab === activeTab) return;
+    requestLeave(() => setActiveTab(tab));
   };
 
   const handleNavigateToTab = (tab: MainTab, subtab?: string) => {
-    handleTabChange(tab);
-    if (tab === 'configuracion' && subtab) {
-      setSettingsSubTab(subtab);
-    }
-    setScreen('dashboard');
+    requestLeave(() => {
+      setActiveTab(tab);
+      if (tab === 'configuracion' && subtab) {
+        setSettingsSubTab(subtab);
+      }
+      setScreen('dashboard');
+    });
   };
 
   if (booting) {
@@ -748,7 +754,7 @@ export default function App() {
                 products={products}
                 categories={categories}
                 subscription={subscription}
-                onOpenPlanModal={() => setActiveTab('inicio')}
+                onOpenPlanModal={() => handleTabChange('inicio')}
                 onAddProduct={handleAddProduct}
                 onDeleteProduct={handleDeleteProduct}
                 onUpdateProducts={handleUpdateProducts}

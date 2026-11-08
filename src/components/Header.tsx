@@ -82,7 +82,6 @@ export const Header: React.FC<HeaderProps> = ({
           
           {isAdminMode ? (
             <div className="flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md text-xs font-bold uppercase tracking-wider">
-              <IoShieldCheckmarkOutline className="w-3.5 h-3.5 text-emerald-700" />
               <span>{adminRole ? adminRole.toUpperCase() : 'ADMIN'}</span>
             </div>
           ) : (
@@ -137,7 +136,6 @@ export const Header: React.FC<HeaderProps> = ({
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#164e43] hover:bg-[#164034] text-white font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-xs"
               title="Panel Administrativo Central (/admin)"
             >
-              <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
               <span className="font-bold text-[11px] sm:text-xs tracking-wider">ADMIN</span>
             </button>
           )}

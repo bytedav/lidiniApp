@@ -13,6 +13,7 @@ import {
   IoAlertCircleOutline
 } from 'react-icons/io5';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
+import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
 
 interface AddProductDrawerProps {
   isOpen: boolean;
@@ -65,7 +66,24 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
   // Dirty state tracking for close confirmation modal
   const [isDirty, setIsDirty] = useState(false);
-  const [showDiscardModal, setShowDiscardModal] = useState(false);
+  const { requestLeave } = useUnsavedChanges();
+  const formRef = useRef<HTMLFormElement>(null);
+  const submittedRef = useRef(false);
+
+  // Modal único de "Cambios sin guardar" (compartido con el resto de la app).
+  useUnsavedGuard({
+    isDirty,
+    // "Aceptar" en el modal = guardar el producto (con la misma validación del formulario).
+    save: () => {
+      const form = formRef.current;
+      if (!form) return false;
+      if (!form.reportValidity()) return false;
+      submittedRef.current = false;
+      form.requestSubmit();
+      return submittedRef.current;
+    },
+    discard: () => setIsDirty(false),
+  });
 
   // Load product if editing
   useEffect(() => {
@@ -139,6 +157,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   }, [initialProduct, isOpen]);
 
   if (!isOpen) return null;
+
+  const handleRequestClose = () => requestLeave(onClose);
 
   const handleToggleBadge = (badgeLabel: string) => {
     setIsDirty(true);
@@ -243,14 +263,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     }));
   };
 
-  const handleRequestClose = () => {
-    if (isDirty) {
-      setShowDiscardModal(true);
-    } else {
-      onClose();
-    }
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!initialProduct && isLimitReached) {
@@ -298,6 +310,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       height,
       width,
     };
+    submittedRef.current = true;
     onAddProduct(newProduct);
     setIsDirty(false);
     onClose();
@@ -322,7 +335,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           </div>
 
           {/* Form Body */}
-          <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 sm:space-y-6 flex-1 text-xs overflow-x-hidden">
+          <form ref={formRef} onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 sm:space-y-6 flex-1 text-xs overflow-x-hidden">
             
             {/* Limit Reached Warning banner */}
             {!initialProduct && isLimitReached && (
@@ -799,18 +812,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                         >
                           <IoCloseOutline className="w-4 h-4" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleVariantCollapse(v.id)}
-                          className="text-slate-500 hover:text-slate-800 cursor-pointer p-1 shrink-0 rounded hover:bg-slate-200/50 transition-colors"
-                          title={isCollapsed ? 'Expandir variante' : 'Colapsar variante'}
-                        >
-                          {isCollapsed ? (
-                            <IoChevronDownOutline className="w-4 h-4 text-slate-500 shrink-0" />
-                          ) : (
-                            <IoChevronUpOutline className="w-4 h-4 text-slate-500 shrink-0" />
-                          )}
-                        </button>
                       </div>
                     </div>
 
@@ -1077,47 +1078,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           </form>
         </div>
       </div>
-
-      {/* Confirmation Modal: Descartar cambios sin guardar */}
-      {showDiscardModal && (
-        <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
-            <div className="w-12 h-12 rounded-full bg-amber-100 flex items-center justify-center text-amber-600 mx-auto">
-              <IoAlertCircleOutline className="w-6 h-6" />
-            </div>
-            
-            <div className="text-center space-y-2">
-              <h3 className="text-base font-bold text-slate-900">
-                ¿Descartar los cambios?
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Tienes modificaciones sin guardar. Si sales ahora, se perderán los cambios realizados.
-              </p>
-            </div>
-
-            <div className="flex gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowDiscardModal(false)}
-                className="flex-1 py-2.5 px-3 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Continuar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowDiscardModal(false);
-                  setIsDirty(false);
-                  onClose();
-                }}
-                className="flex-1 py-2.5 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold cursor-pointer"
-              >
-                Descartar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 };

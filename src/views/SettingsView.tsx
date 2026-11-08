@@ -13,6 +13,7 @@ import {
   TimeRange
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
+import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { colorPalette, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialSchedule } from '../mockData';
 import { 
   deleteCouponFromSupabase, 
@@ -137,20 +138,54 @@ interface SettingsViewProps {
   defaultSubTab?: ConfiguracionSubTab;
 }
 
-export const SettingsView: React.FC<SettingsViewProps> = ({
+interface SettingsViewInnerProps extends SettingsViewProps {
+  onSubTabChange: (tab: ConfiguracionSubTab) => void;
+  onResetForm: () => void;
+}
+
+/**
+ * Envoltorio: al "Descartar" cambios se vuelve a montar el formulario con los datos guardados,
+ * así los valores editados no se quedan en pantalla (ni se guardan después por accidente).
+ */
+export const SettingsView: React.FC<SettingsViewProps> = (props) => {
+  const [resetKey, setResetKey] = useState(0);
+  const subTabRef = useRef<ConfiguracionSubTab>(props.defaultSubTab ?? 'informacion-general');
+  return (
+    <SettingsViewInner
+      key={resetKey}
+      {...props}
+      defaultSubTab={subTabRef.current}
+      onSubTabChange={(tab) => {
+        subTabRef.current = tab;
+      }}
+      onResetForm={() => setResetKey((k) => k + 1)}
+    />
+  );
+};
+
+const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   settings,
   onUpdateSettings,
   defaultSubTab = 'informacion-general',
+  onSubTabChange,
+  onResetForm,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(defaultSubTab);
+  const { requestLeave } = useUnsavedChanges();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const pendingTargetSubTabRef = useRef<ConfiguracionSubTab | null>(null);
+
+  useEffect(() => {
+    onSubTabChange(activeSubTab);
+  }, [activeSubTab]);
 
   const handleSubTabChange = (tab: ConfiguracionSubTab) => {
-    if (hasUnsavedFieldChanges && tab !== activeSubTab) {
-      setPendingSubTabChange(tab);
-      setShowUnsavedModal(true);
-      return;
-    }
-    setActiveSubTab(tab);
+    if (tab === activeSubTab) return;
+    pendingTargetSubTabRef.current = tab;
+    requestLeave(() => {
+      pendingTargetSubTabRef.current = null;
+      setActiveSubTab(tab);
+    });
   };
 
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -473,8 +508,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       : JSON.parse(JSON.stringify(initialOrderFields));
   });
   const [expandedOrderFieldId, setExpandedOrderFieldId] = useState<string | null>(null);
-  const [showUnsavedModal, setShowUnsavedModal] = useState(false);
-  const [pendingSubTabChange, setPendingSubTabChange] = useState<ConfiguracionSubTab | null>(null);
   const [hasUnsavedFieldChanges, setHasUnsavedFieldChanges] = useState(false);
   const [addingNewField, setAddingNewField] = useState(false);
   const [newFieldFormatChoice, setNewFieldFormatChoice] = useState<'Respuesta corta' | 'Respuesta larga' | 'Selección única' | 'Nota al cliente' | null>(null);
@@ -589,7 +622,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [newCouponMin, setNewCouponMin] = useState<number>(0);
   const [newCouponExpDate, setNewCouponExpDate] = useState<string>('');
 
-  const triggerSaveNotification = async () => {
+  const triggerSaveNotification = async (): Promise<boolean> => {
     setErrorMessage('');
     const updatedPaymentMethods: PaymentMethodsConfig = {
       ...paymentMethods,
@@ -688,7 +721,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (res && res.success === false) {
       setErrorMessage(res.error || 'No se pudieron guardar los cambios.');
       setTimeout(() => setErrorMessage(''), 6000);
-      return;
+      return false;
     }
 
     if (res?.newUsername) {
@@ -698,7 +731,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setHasUnsavedFieldChanges(false);
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2500);
+    return true;
   };
+
+  // Cualquier edición en un campo de Configuración marca el formulario como "sin guardar"
+  // (antes solo ocurría en "Campos adicionales"). Se limpia al guardar o al descartar.
+  useEffect(() => {
+    const markDirty = (e: Event) => {
+      const t = e.target as HTMLElement | null;
+      if (!t || !rootRef.current?.contains(t)) return;
+      if (t.closest('[data-dirty-ignore]')) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) setHasUnsavedFieldChanges(true);
+    };
+    document.addEventListener('input', markDirty, true);
+    document.addEventListener('change', markDirty, true);
+    return () => {
+      document.removeEventListener('input', markDirty, true);
+      document.removeEventListener('change', markDirty, true);
+    };
+  }, []);
+
+  useUnsavedGuard({
+    isDirty: hasUnsavedFieldChanges,
+    save: triggerSaveNotification,
+    discard: () => {
+      setHasUnsavedFieldChanges(false);
+      onSubTabChange(pendingTargetSubTabRef.current ?? activeSubTab);
+      pendingTargetSubTabRef.current = null;
+      onResetForm();
+    },
+  });
 
   const handleAddCoupon = () => {
     if (!newCouponCode.trim()) return;
@@ -738,7 +800,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <div ref={rootRef} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       {/* Horizontal Subtabs Scrollbar */}
       <SubTabsNav<ConfiguracionSubTab>
         activeTab={activeSubTab}
@@ -2331,59 +2393,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span className="text-base font-bold">+</span>
             </button>
           </div>
-
-          {/* Modal Cambios sin guardar matching image_8f752b09.png */}
-          {showUnsavedModal && (
-            <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-              <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
-                <button
-                  onClick={() => setShowUnsavedModal(false)}
-                  className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded border border-slate-200"
-                >
-                  <IoCloseOutline className="w-4 h-4" />
-                </button>
-
-                <h3 className="text-lg font-bold text-slate-900">
-                  Cambios sin guardar
-                </h3>
-                <p className="text-xs text-slate-700 leading-relaxed">
-                  Si sales ahora, perderás los últimos cambios realizados. ¡Guarda los cambios para no perder tu trabajo!
-                </p>
-
-                <div className="flex items-center justify-end gap-2 pt-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowUnsavedModal(false);
-                      setHasUnsavedFieldChanges(false);
-                      if (pendingSubTabChange) {
-                        setActiveSubTab(pendingSubTabChange);
-                        setPendingSubTabChange(null);
-                      }
-                    }}
-                    className="px-4 py-2 bg-[#edf2f7] text-slate-700 font-bold rounded hover:bg-slate-200 cursor-pointer text-xs transition-colors"
-                  >
-                    Descartar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerSaveNotification();
-                      setShowUnsavedModal(false);
-                      setHasUnsavedFieldChanges(false);
-                      if (pendingSubTabChange) {
-                        setActiveSubTab(pendingSubTabChange);
-                        setPendingSubTabChange(null);
-                      }
-                    }}
-                    className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
-                  >
-                    Aceptar
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
       )}
 
