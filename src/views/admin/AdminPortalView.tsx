@@ -187,29 +187,29 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     setMetrics(m);
   };
 
-  const loadStores = async () => {
-    setStoresLoading(true);
+  const loadStores = async (silent = false) => {
+    if (!silent) setStoresLoading(true);
     const data = await fetchAllStoresForAdmin(storesSearch, storesFilter);
     setStores(data);
     setStoresLoading(false);
   };
 
-  const loadRecharges = async () => {
-    setRechargesLoading(true);
+  const loadRecharges = async (silent = false) => {
+    if (!silent) setRechargesLoading(true);
     const data = await fetchAllRechargeTransactions(rechargesFilter);
     setRecharges(data);
     setRechargesLoading(false);
   };
 
-  const loadPlans = async () => {
-    setPlansLoading(true);
+  const loadPlans = async (silent = false) => {
+    if (!silent) setPlansLoading(true);
     const data = await fetchSaaSPlans();
     setPlans(data);
     setPlansLoading(false);
   };
 
-  const loadNews = async () => {
-    setNewsLoading(true);
+  const loadNews = async (silent = false) => {
+    if (!silent) setNewsLoading(true);
     try {
       const [data, badges] = await Promise.all([
         fetchAdminNews(),
@@ -226,15 +226,15 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     }
   };
 
-  const loadFeedbacks = async () => {
-    setFeedbacksLoading(true);
+  const loadFeedbacks = async (silent = false) => {
+    if (!silent) setFeedbacksLoading(true);
     const data = await fetchAdminFeedbacks();
     setFeedbacks(data);
     setFeedbacksLoading(false);
   };
 
-  const loadAuditLogs = async () => {
-    setAuditLogsLoading(true);
+  const loadAuditLogs = async (silent = false) => {
+    if (!silent) setAuditLogsLoading(true);
     const data = await fetchAdminAuditLogs();
     setAuditLogs(data);
     setAuditLogsLoading(false);
@@ -261,6 +261,46 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       loadAuditLogs();
     }
   }, [activeTab, isAdmin]);
+
+  // Actualización automática (AJAX silencioso) de la pestaña activa, sin parpadeos ni recargar la página.
+  // Se pausa cuando hay un modal abierto para no interferir con lo que el admin está haciendo.
+  const anyModalOpen = Boolean(
+    storeForBalance || storeForDelete || txForReview || planForEdit || isCreateNewsOpen || newsToDelete || viewingReceiptUrl
+  );
+
+  const refreshActiveTab = () => {
+    if (!isAdmin || document.visibilityState !== 'visible' || anyModalOpen) return;
+    if (activeTab === 'resumen') {
+      loadMetrics();
+      loadStores(true);
+      loadRecharges(true);
+    } else if (activeTab === 'tiendas') {
+      loadStores(true);
+    } else if (activeTab === 'recargas') {
+      loadRecharges(true);
+    } else if (activeTab === 'planes') {
+      loadPlans(true);
+    } else if (activeTab === 'novedades') {
+      loadNews(true);
+    } else if (activeTab === 'feedbacks') {
+      loadFeedbacks(true);
+    } else if (activeTab === 'auditoria') {
+      loadAuditLogs(true);
+    }
+  };
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    const interval = window.setInterval(refreshActiveTab, 10000);
+    document.addEventListener('visibilitychange', refreshActiveTab);
+    window.addEventListener('focus', refreshActiveTab);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshActiveTab);
+      window.removeEventListener('focus', refreshActiveTab);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, activeTab, anyModalOpen, storesSearch, storesFilter, rechargesFilter]);
 
   // Hooks para cambios de filtros (solo cuando la pestaña correspondiente está activa)
   useEffect(() => {

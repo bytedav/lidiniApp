@@ -300,6 +300,130 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen, settings.username]);
 
+  // Sincronización en vivo de productos (con variantes), categorías, pedidos y plan.
+  // No toca `settings` para no pisar formularios que el usuario esté editando.
+  const pendingWritesRef = useRef(0);
+  const lastWriteAtRef = useRef(0);
+  const isSyncingCatalogRef = useRef(false);
+
+  // Envuelve cualquier escritura a la BD: mientras haya una en curso no se sobrescribe el estado local.
+  const trackWrite = async <T,>(job: () => Promise<T> | T): Promise<T> => {
+    pendingWritesRef.current += 1;
+    try {
+      return await job();
+    } finally {
+      pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
+      lastWriteAtRef.current = Date.now();
+      // al terminar la escritura, se refleja lo que realmente quedó guardado
+      window.setTimeout(() => { syncCatalog(); }, 400);
+    }
+  };
+
+  // Si el usuario está editando formularios en Configuración, no se reemplazan sus campos con datos remotos.
+  // La marca se limpia al guardar o al salir de la pestaña (al volver, el formulario carga lo más reciente).
+  const settingsDirtyRef = useRef(false);
+  const activeTabRef = useRef<MainTab>('inicio');
+  activeTabRef.current = activeTab;
+
+  useEffect(() => {
+    const markDirty = (e: Event) => {
+      if (activeTabRef.current !== 'configuracion') return;
+      const t = e.target as HTMLElement | null;
+      if (t && ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) settingsDirtyRef.current = true;
+    };
+    document.addEventListener('input', markDirty, true);
+    document.addEventListener('change', markDirty, true);
+    return () => {
+      document.removeEventListener('input', markDirty, true);
+      document.removeEventListener('change', markDirty, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'configuracion') settingsDirtyRef.current = false;
+  }, [activeTab]);
+
+  const sameJson = (a: unknown, b: unknown) => {
+    try { return JSON.stringify(a) === JSON.stringify(b); } catch { return false; }
+  };
+
+  const syncCatalog = async () => {
+    const slug = settingsRef.current.username;
+    if (!slug || isSyncingCatalogRef.current) return;
+    if (pendingWritesRef.current > 0) return;
+    if (Date.now() - lastWriteAtRef.current < 1500) return;
+    isSyncingCatalogRef.current = true;
+    try {
+      const fresh = await loadStoreData(slug);
+      // Si durante la consulta empezó otra escritura, se descarta este resultado
+      if (!fresh || pendingWritesRef.current > 0) return;
+      // Configuración (datos del negocio, horarios, medios de pago, campos del pedido, cupones, apariencia)
+      if (!(activeTabRef.current === 'configuracion' && settingsDirtyRef.current)) {
+        setSettings((prev) => {
+          const strip = (s: StoreSettings) => ({ ...s, balance: 0, transactions: [] });
+          return sameJson(strip(prev), strip(fresh.settings)) ? prev : { ...fresh.settings, balance: prev.balance };
+        });
+      }
+      setProducts((prev) => (sameJson(prev, fresh.products || []) ? prev : fresh.products || []));
+      setCategories((prev) => (sameJson(prev, fresh.categories || []) ? prev : fresh.categories || []));
+      setOrders((prev) => (sameJson(prev, fresh.orders || []) ? prev : fresh.orders || []));
+      setSubscription((prev: any) => (sameJson(prev, fresh.subscription || null) ? prev : fresh.subscription || null));
+      if (typeof fresh.balance === 'number') setBalance((prev) => (prev === fresh.balance ? prev : fresh.balance));
+      if (fresh.transactions) {
+        setTransactions((prev) => (sameJson(prev, fresh.transactions) ? prev : fresh.transactions));
+      }
+    } finally {
+      isSyncingCatalogRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (screen !== 'dashboard' || !settings.username) return;
+
+    const tick = () => {
+      if (document.visibilityState === 'visible') syncCatalog();
+    };
+    // Más frecuente en Inicio y Reportes, donde llegan pedidos nuevos
+    const interval = window.setInterval(tick, activeTab === 'inicio' || activeTab === 'reportes' ? 8000 : 15000);
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('focus', tick);
+
+    // Realtime opcional por tabla: si no está habilitado, queda el polling
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let cancelled = false;
+    refreshBalanceData(settings.username).then((r) => {
+      if (cancelled || !r?.storeId) return;
+      try {
+        channel = supabase
+          .channel(`catalog-sync-${r.storeId}`)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'products', filter: `storeId=eq.${r.storeId}` }, () => syncCatalog())
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `storeId=eq.${r.storeId}` }, () => syncCatalog())
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'categories', filter: `storeId=eq.${r.storeId}` }, () => syncCatalog())
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `id=eq.${r.storeId}` }, () => syncCatalog())
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'store_payment_methods', filter: `storeId=eq.${r.storeId}` }, () => syncCatalog())
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'day_schedules', filter: `storeId=eq.${r.storeId}` }, () => syncCatalog())
+          .subscribe();
+      } catch (e) {
+        console.warn('Realtime de catálogo no disponible:', e);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('focus', tick);
+      if (channel) supabase.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, settings.username, activeTab]);
+
+  // Al cambiar de pestaña del panel, se refresca al instante lo que se va a mostrar
+  useEffect(() => {
+    if (screen === 'dashboard') syncCatalog();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
+
   // Al abrir el modal de saldo, refrescar al instante
   useEffect(() => {
     if (isBalanceModalOpen) {
@@ -423,6 +547,7 @@ export default function App() {
     if (!res.success) {
       return res;
     }
+    settingsDirtyRef.current = false;
     const finalUsername = res.newUsername || newSettings.username || settings.username;
     setSettings((prev) => ({ ...prev, ...newSettings, username: finalUsername }));
     return res;
@@ -438,26 +563,24 @@ export default function App() {
       setCategories((prev) => [...prev, finalProd.category]);
     }
     const targetSlug = settings.username || getActiveSession()?.slug || '';
-    syncProductToSupabase(finalProd, targetSlug);
+    trackWrite(() => syncProductToSupabase(finalProd, targetSlug));
   };
 
   const handleUpdateProducts = (updatedProducts: Product[]) => {
     setProducts(updatedProducts);
-    updatedProducts.forEach((p) => {
-      syncProductToSupabase(p, settings.username);
-    });
+    trackWrite(() => Promise.all(updatedProducts.map((p) => syncProductToSupabase(p, settings.username))));
   };
 
   const handleRenameCategory = (oldName: string, newName: string) => {
     setCategories((prev) => prev.map((c) => (c === oldName ? newName : c)));
-    syncCategoryRenameToSupabase(oldName, newName, settings.username);
+    trackWrite(() => syncCategoryRenameToSupabase(oldName, newName, settings.username));
   };
 
   const handleAddCategory = (catName: string) => {
     const clean = catName.trim();
     if (!clean || categories.includes(clean)) return;
     setCategories((prev) => [...prev, clean]);
-    addCategoryToSupabase(clean, settings.username);
+    trackWrite(() => addCategoryToSupabase(clean, settings.username));
   };
 
   const handleDeleteCategory = (catName: string) => {
@@ -465,7 +588,7 @@ export default function App() {
     setProducts((prev) =>
       prev.map((p) => (p.category === catName ? { ...p, category: 'General' } : p))
     );
-    deleteCategoryFromSupabase(catName, settings.username);
+    trackWrite(() => deleteCategoryFromSupabase(catName, settings.username));
   };
 
   const handleDeleteProduct = async (id: string) => {
@@ -480,7 +603,7 @@ export default function App() {
       });
     }
     setProducts((prev) => prev.filter((p) => p.id !== id));
-    await deleteProductFromSupabase(id, settings.username);
+    await trackWrite(() => deleteProductFromSupabase(id, settings.username));
   };
 
   const handleTabChange = (tab: MainTab) => {
@@ -546,11 +669,11 @@ export default function App() {
                 orders={orders}
                 onUpdateOrderStatus={(orderId, newStatus) => {
                   setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o)));
-                  updateOrderStatusInSupabase(orderId, newStatus, settings.username);
+                  trackWrite(() => updateOrderStatusInSupabase(orderId, newStatus, settings.username));
                 }}
                 onDeleteOrder={(orderId) => {
                   setOrders((prev) => prev.filter((o) => o.id !== orderId));
-                  deleteOrderFromSupabase(orderId, settings.username);
+                  trackWrite(() => deleteOrderFromSupabase(orderId, settings.username));
                 }}
                 onUpdateSubscription={async (newSub) => {
                   setSubscription(newSub);
