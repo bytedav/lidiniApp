@@ -12,6 +12,7 @@ import {
   atomicPayPlanWithBalance,
   fetchNewsFromSupabase
 } from '../services/storeService';
+import { supabase } from '../utils/supabase';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { 
   IoNotificationsOutline, 
@@ -198,6 +199,59 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [planBillingCycle, setPlanBillingCycle] = useState<'mensual' | 'trimestral' | 'anual'>('trimestral');
   const [selectedMobilePlan, setSelectedMobilePlan] = useState<'inicial' | 'comercial' | 'premium'>('inicial');
   const [showMobileFeatures, setShowMobileFeatures] = useState(false);
+  const [plansConfig, setPlansConfig] = useState(PLANS_CONFIG);
+
+  useEffect(() => {
+    supabase
+      .from('plans')
+      .select('*')
+      .order('sortOrder', { ascending: true })
+      .then(({ data }: any) => {
+        if (data && data.length > 0) {
+          const newConfig = { ...PLANS_CONFIG };
+          data.forEach((p: any) => {
+            const key = p.planKey as 'inicial' | 'comercial' | 'premium';
+            if (newConfig[key]) {
+              newConfig[key] = {
+                ...newConfig[key],
+                name: p.name,
+                maxProducts: p.maxProducts || (p.productLimit ? `Hasta ${p.productLimit} productos.` : 'Sin límite.'),
+                pricing: {
+                  mensual: {
+                    monthlyRatePEN: Number(p.monthlyRatePEN) || newConfig[key].pricing.mensual.monthlyRatePEN,
+                    monthlyRateCents: Math.round((Number(p.monthlyRatePEN) || 0) * 100),
+                    totalPricePEN: Number(p.monthlyRatePEN) || newConfig[key].pricing.mensual.totalPricePEN,
+                    totalPriceCents: Math.round((Number(p.monthlyRatePEN) || 0) * 100),
+                    originalPricePEN: Number(p.monthlyRatePEN) || newConfig[key].pricing.mensual.originalPricePEN,
+                    originalPriceCents: Math.round((Number(p.monthlyRatePEN) || 0) * 100),
+                    discountPercent: 0,
+                  },
+                  trimestral: {
+                    monthlyRatePEN: Number(p.trimestralMonthlyRatePEN) || newConfig[key].pricing.trimestral.monthlyRatePEN,
+                    monthlyRateCents: Math.round((Number(p.trimestralMonthlyRatePEN) || 0) * 100),
+                    totalPricePEN: Number(p.trimestralTotalPricePEN) || newConfig[key].pricing.trimestral.totalPricePEN,
+                    totalPriceCents: Math.round((Number(p.trimestralTotalPricePEN) || 0) * 100),
+                    originalPricePEN: Number(p.trimestralOriginalPricePEN) || newConfig[key].pricing.trimestral.originalPricePEN,
+                    originalPriceCents: Math.round((Number(p.trimestralOriginalPricePEN) || 0) * 100),
+                    discountPercent: p.trimestralDiscountPercent ?? newConfig[key].pricing.trimestral.discountPercent,
+                  },
+                  anual: {
+                    monthlyRatePEN: Number(p.anualMonthlyRatePEN) || newConfig[key].pricing.anual.monthlyRatePEN,
+                    monthlyRateCents: Math.round((Number(p.anualMonthlyRatePEN) || 0) * 100),
+                    totalPricePEN: Number(p.anualTotalPricePEN) || newConfig[key].pricing.anual.totalPricePEN,
+                    totalPriceCents: Math.round((Number(p.anualTotalPricePEN) || 0) * 100),
+                    originalPricePEN: Number(p.anualOriginalPricePEN) || newConfig[key].pricing.anual.originalPricePEN,
+                    originalPriceCents: Math.round((Number(p.anualOriginalPricePEN) || 0) * 100),
+                    discountPercent: p.anualDiscountPercent ?? newConfig[key].pricing.anual.discountPercent,
+                  },
+                },
+              };
+            }
+          });
+          setPlansConfig(newConfig);
+        }
+      });
+  }, []);
 
   // Checkout & Payment State (Yape / Transferencia / Saldo con precio en Soles)
   const [checkoutPlan, setCheckoutPlan] = useState<{
@@ -228,7 +282,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [actionToast, setActionToast] = useState<string | null>(null);
 
   const handleStartCheckout = (planId: 'inicial' | 'comercial' | 'premium') => {
-    const plan = PLANS_CONFIG[planId];
+    const plan = plansConfig[planId];
     const pricing = plan.pricing[planBillingCycle];
 
     setCheckoutPlan({
@@ -810,30 +864,30 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <div>
                       <div className="flex items-baseline justify-center gap-1">
                         <span className="text-3xl font-black text-[#1b4d3e] tracking-tight">
-                          S/ {PLANS_CONFIG[selectedMobilePlan].pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
+                          S/ {plansConfig[selectedMobilePlan].pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
                         </span>
                         <span className="text-xs text-slate-500 font-medium ml-1">/Mes</span>
                       </div>
                       <div className="text-xs text-slate-600 mt-1">
-                        Total a pagar S/ {PLANS_CONFIG[selectedMobilePlan].pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
+                        Total a pagar S/ {plansConfig[selectedMobilePlan].pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
                       </div>
                     </div>
 
                     <p className="text-xs text-slate-700 leading-relaxed text-left px-2">
                       {selectedMobilePlan === 'inicial' ? (
                         <>
-                          <strong className="font-bold text-slate-900">Administra tu propia tienda online</strong> y aumenta las ventas de tu negocio tomando pedidos ilimitados por WhatsApp.{' '}
-                          <u className="underline font-semibold text-slate-900">Incluye hasta 50 productos.</u>
+                          <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> pedidos por WhatsApp, catálogo, carrito, variantes y métricas.{' '}
+                          <u className="underline font-semibold text-slate-900">Incluye {plansConfig.inicial.maxProducts.toLowerCase()}</u>
                         </>
                       ) : selectedMobilePlan === 'comercial' ? (
                         <>
-                          <strong className="font-bold text-slate-900">¡Ahorra tiempo administrando tu negocio!</strong> Gestiona tus productos, precios y stock con nuevas herramientas.{' '}
-                          <u className="underline font-semibold text-slate-900">Incluye hasta 100 productos.</u>
+                          <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> pedidos por WhatsApp, catálogo, stock, edición masiva y reportes.{' '}
+                          <u className="underline font-semibold text-slate-900">Incluye {plansConfig.comercial.maxProducts.toLowerCase()}</u>
                         </>
                       ) : (
                         <>
-                          <strong className="font-bold text-slate-900">Despega tus ventas con Facebook e Instagram Shop</strong>, controla tus pedidos en tiempo real y conoce mejor a tus clientes.{' '}
-                          <u className="underline font-semibold text-slate-900">Incluye productos ilimitados.</u>
+                          <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> máxima capacidad para negocios con alta rotación y gran catálogo.{' '}
+                          <u className="underline font-semibold text-slate-900">Incluye {plansConfig.premium.maxProducts.toLowerCase()}</u>
                         </>
                       )}
                     </p>
@@ -856,39 +910,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         onClick={() => setShowMobileFeatures(!showMobileFeatures)}
                         className="w-full py-2 px-3 bg-slate-100 hover:bg-slate-200/80 rounded-md text-xs font-medium text-slate-600 flex items-center justify-between cursor-pointer transition-colors"
                       >
-                        <span>Ver funcionalidades</span>
+                        <span>Ver beneficios y servicios</span>
                         <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-500 transition-transform ${showMobileFeatures ? 'rotate-180' : ''}`} />
                       </button>
 
                       {showMobileFeatures && (
                         <div className="mt-2 text-left bg-slate-50 border border-slate-200/80 rounded-md p-3 text-xs space-y-2 animate-fade-in">
-                          {(selectedMobilePlan === 'inicial'
-                            ? [
-                                'Pedidos ilimitados por WhatsApp',
-                                'Incluye hasta 50 productos',
-                                'Catálogo online y carrito de compras',
-                                'Subdominio personalizado lidini.com/tunegocio',
-                                'Diseños impresos y código QR',
-                              ]
-                            : selectedMobilePlan === 'comercial'
-                            ? [
-                                'Todo lo incluido en Plan Inicial',
-                                'Incluye hasta 100 productos',
-                                'Control de stock y variantes',
-                                'Edición masiva de productos por Excel',
-                                'Reportes de ventas y estadísticas',
-                              ]
-                            : [
-                                'Todo lo incluido en Plan Comercial',
-                                'Productos ilimitados',
-                                'Integración con Facebook & Instagram Shop',
-                                'Múltiples métodos de pago automáticos',
-                                'Soporte prioritario 24/7',
-                              ]
-                          ).map((feat, idx) => (
+                          {[
+                            `Capacidad: ${plansConfig[selectedMobilePlan].maxProducts}`,
+                            'Todos los servicios habilitados de forma ilimitada',
+                            'Pedidos ilimitados por WhatsApp',
+                            'Catálogo online y carrito de compras',
+                            'Variantes, control de stock y edición masiva',
+                            'Métricas, reportes, cupones y métodos de pago',
+                            'Soporte prioritario y subdominio propio'
+                          ].map((feat, idx) => (
                             <div key={idx} className="flex items-center gap-2 text-slate-700">
                               <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                              <span>{feat}</span>
+                              <span className={idx === 0 ? 'font-bold text-slate-900' : ''}>{feat}</span>
                             </div>
                           ))}
                         </div>
@@ -977,17 +1016,31 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <div>
                         <div className="mb-1">
                           <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
-                            S/ {PLANS_CONFIG.inicial.pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
+                            S/ {plansConfig.inicial.pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
                           </span>
                           <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
                         </div>
                         <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
-                          Total a pagar S/ {PLANS_CONFIG.inicial.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
+                          Total a pagar S/ {plansConfig.inicial.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
                         </div>
-                        <p className="text-xs text-slate-700 leading-relaxed mb-6">
-                          <strong className="font-bold text-slate-900">Administra tu propia tienda online</strong> y aumenta las ventas de tu negocio tomando pedidos ilimitados por WhatsApp.{' '}
-                          <u className="underline font-semibold text-slate-900">Incluye hasta 50 productos.</u>
+                        <p className="text-xs text-slate-700 leading-relaxed mb-4">
+                          <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> pedidos por WhatsApp, catálogo, carrito, variantes y métricas.{' '}
+                          <u className="underline font-semibold text-slate-900">Incluye {plansConfig.inicial.maxProducts.toLowerCase()}</u>
                         </p>
+                        <div className="space-y-1 text-[11px] text-slate-600 mb-5 border-t border-slate-100 pt-2.5">
+                          <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                            <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>{plansConfig.inicial.maxProducts}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>Servicios 100% ilimitados</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>Pedidos por WhatsApp ilimitados</span>
+                          </div>
+                        </div>
                       </div>
                       <button
                         onClick={() => handleStartCheckout('inicial')}
@@ -1002,17 +1055,31 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <div>
                         <div className="mb-1">
                           <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
-                            S/ {PLANS_CONFIG.comercial.pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
+                            S/ {plansConfig.comercial.pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
                           </span>
                           <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
                         </div>
                         <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
-                          Total a pagar S/ {PLANS_CONFIG.comercial.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
+                          Total a pagar S/ {plansConfig.comercial.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
                         </div>
-                        <p className="text-xs text-slate-700 leading-relaxed mb-6">
-                          <strong className="font-bold text-slate-900">¡Ahorra tiempo administrando tu negocio!</strong> Gestiona tus productos, precios y stock con nuevas herramientas.{' '}
-                          <u className="underline font-semibold text-slate-900">Incluye hasta 100 productos.</u>
+                        <p className="text-xs text-slate-700 leading-relaxed mb-4">
+                          <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> pedidos por WhatsApp, catálogo, stock, edición masiva y reportes.{' '}
+                          <u className="underline font-semibold text-slate-900">Incluye {plansConfig.comercial.maxProducts.toLowerCase()}</u>
                         </p>
+                        <div className="space-y-1 text-[11px] text-slate-600 mb-5 border-t border-slate-100 pt-2.5">
+                          <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                            <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>{plansConfig.comercial.maxProducts}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>Servicios 100% ilimitados</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>Pedidos por WhatsApp ilimitados</span>
+                          </div>
+                        </div>
                       </div>
                       <button
                         onClick={() => handleStartCheckout('comercial')}
@@ -1027,17 +1094,31 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <div>
                         <div className="mb-1">
                           <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
-                            S/ {PLANS_CONFIG.premium.pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
+                            S/ {plansConfig.premium.pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
                           </span>
                           <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
                         </div>
                         <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
-                          Total a pagar S/ {PLANS_CONFIG.premium.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
+                          Total a pagar S/ {plansConfig.premium.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
                         </div>
-                        <p className="text-xs text-slate-700 leading-relaxed mb-6">
-                          <strong className="font-bold text-slate-900">Despega tus ventas con Facebook e Instagram Shop</strong>, controla tus pedidos en tiempo real y conoce mejor a tus clientes.{' '}
-                          <u className="underline font-semibold text-slate-900">Incluye productos ilimitados.</u>
+                        <p className="text-xs text-slate-700 leading-relaxed mb-4">
+                          <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> máxima capacidad para negocios con alta rotación y gran catálogo.{' '}
+                          <u className="underline font-semibold text-slate-900">Incluye {plansConfig.premium.maxProducts.toLowerCase()}</u>
                         </p>
+                        <div className="space-y-1 text-[11px] text-slate-600 mb-5 border-t border-slate-100 pt-2.5">
+                          <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                            <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>{plansConfig.premium.maxProducts}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>Servicios 100% ilimitados</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>Pedidos por WhatsApp ilimitados</span>
+                          </div>
+                        </div>
                       </div>
                       <button
                         onClick={() => handleStartCheckout('premium')}

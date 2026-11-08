@@ -171,7 +171,7 @@ export const initialSubscriptionData = {
   planExpiryDate: '',
   planIsActive: true,
   isCancelled: false,
-  productLimit: null,
+  productLimit: 25,
 };
 
 export const initialSettings: StoreSettings = {

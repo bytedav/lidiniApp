@@ -190,9 +190,26 @@ export async function fetchAllStoresForAdmin(
       return [];
     }
 
+    const { data: plansData } = await supabase.from('plans').select('planKey, productLimit');
+    const plansLimitMap: Record<string, number | null> = {};
+    if (plansData) {
+      plansData.forEach((p: any) => {
+        plansLimitMap[p.planKey] = p.productLimit;
+      });
+    }
+
     let items: AdminStoreItem[] = data.map((st: any) => {
       const sub = Array.isArray(st.subscriptions) ? st.subscriptions[0] : st.subscriptions;
-      const defaultLimit = sub?.planName === 'PLAN_INICIAL' ? 50 : null;
+      const planKey = (sub?.planName || '')
+        .toLowerCase()
+        .replace('plan_', '')
+        .replace('prueba_gratuita', 'inicial');
+
+      const defaultLimit = (planKey === 'inicial') ? 25 : (planKey === 'comercial') ? 50 : null;
+      const resolvedLimit = typeof plansLimitMap[planKey] === 'number'
+        ? plansLimitMap[planKey]
+        : (planKey === 'premium' ? null : (typeof sub?.productLimit === 'number' ? sub.productLimit : defaultLimit));
+
       return {
         id: st.id,
         userId: st.userId,
@@ -210,7 +227,7 @@ export async function fetchAllStoresForAdmin(
         billingCycle: sub?.billingCycle || 'trimestral',
         planExpiryDate: sub?.planExpiryDate || '',
         planIsActive: sub?.planIsActive ?? true,
-        productLimit: typeof sub?.productLimit === 'number' ? sub.productLimit : defaultLimit,
+        productLimit: resolvedLimit,
         productCount: Number(st.products?.[0]?.count ?? 0),
         orderCount: Number(st.orders?.[0]?.count ?? 0),
         createdAt: st.createdAt ? new Date(st.createdAt).toLocaleDateString('es-PE') : '',

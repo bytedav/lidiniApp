@@ -332,17 +332,17 @@ export const PLANS_CONFIG: Record<'inicial' | 'comercial' | 'premium', PlanDefin
   inicial: {
     id: 'inicial',
     name: 'PLAN INICIAL',
-    maxProducts: 'Hasta 50 productos.',
+    maxProducts: 'Hasta 25 productos.',
     badgeBg: 'bg-[#86efac]',
     badgeText: 'text-slate-800',
     pricing: {
       mensual: {
-        monthlyRatePEN: 19.00,
-        monthlyRateCents: 1900,
-        totalPricePEN: 19.00,
-        totalPriceCents: 1900,
-        originalPricePEN: 19.00,
-        originalPriceCents: 1900,
+        monthlyRatePEN: 15.00,
+        monthlyRateCents: 1500,
+        totalPricePEN: 15.00,
+        totalPriceCents: 1500,
+        originalPricePEN: 15.00,
+        originalPriceCents: 1500,
         discountPercent: 0,
       },
       trimestral: {
@@ -368,7 +368,7 @@ export const PLANS_CONFIG: Record<'inicial' | 'comercial' | 'premium', PlanDefin
   comercial: {
     id: 'comercial',
     name: 'PLAN COMERCIAL',
-    maxProducts: 'Hasta 100 productos.',
+    maxProducts: 'Hasta 50 productos.',
     badgeBg: 'bg-[#ff7b72]',
     badgeText: 'text-white',
     pricing: {

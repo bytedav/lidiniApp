@@ -665,7 +665,28 @@ export async function loadStoreData(slug: string): Promise<{
         .eq('storeId', storeId)
         .maybeSingle();
 
-      if (subData) resolvedSubscription = subData;
+      if (subData) {
+        resolvedSubscription = { ...subData };
+        // Sincronizar siempre con la tabla plans en la base de datos para obtener el límite en tiempo real
+        const planKey = (resolvedSubscription.planName || '')
+          .toLowerCase()
+          .replace('plan_', '')
+          .replace('prueba_gratuita', 'inicial');
+        const { data: planRow } = await supabase
+          .from('plans')
+          .select('productLimit, maxProducts, name')
+          .eq('planKey', planKey)
+          .maybeSingle();
+        if (planRow) {
+          if (typeof planRow.productLimit === 'number') {
+            resolvedSubscription.productLimit = planRow.productLimit;
+          } else if (planRow.productLimit === null && (planKey === 'premium' || planRow.maxProducts?.toLowerCase().includes('sin l'))) {
+            resolvedSubscription.productLimit = null;
+          }
+          resolvedSubscription.planMaxProducts = planRow.maxProducts;
+          resolvedSubscription.planConfigName = planRow.name;
+        }
+      }
 
       // Transacciones
       const { data: txData } = await supabase
@@ -1426,7 +1447,7 @@ export async function syncProductToSupabase(product: Product, storeSlug: string)
       if (createdCat?.id) categoryId = createdCat.id;
     }
 
-    await supabase.from('products').upsert({
+    const { error: prodErr } = await supabase.from('products').upsert({
       id: product.id,
       storeId: store.id,
       categoryId: categoryId,
@@ -1449,6 +1470,16 @@ export async function syncProductToSupabase(product: Product, storeSlug: string)
       height: product.height || null,
       width: product.width || null,
     });
+
+    if (prodErr) {
+      console.error('Error guardando producto en Supabase:', prodErr);
+      if (prodErr.message.toLowerCase().includes('límite') || prodErr.message.toLowerCase().includes('limite')) {
+        if (typeof window !== 'undefined') {
+          alert(prodErr.message);
+        }
+        throw new Error(prodErr.message);
+      }
+    }
 
     // Sincronizar variantes y opciones
     try {

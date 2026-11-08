@@ -226,6 +226,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!initialProduct && isLimitReached) {
+      alert(`Has alcanzado el límite de ${effectiveLimit || ''} productos de tu plan. No puedes agregar más productos sin ampliar tu plan.`);
+      return;
+    }
     const cleanedVariants = variants
       .map((v) => ({
         ...v,

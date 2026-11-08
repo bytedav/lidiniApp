@@ -19,7 +19,8 @@ import {
   IoCloseOutline,
   IoDownloadOutline,
   IoCheckmarkCircle,
-  IoHelpCircleOutline
+  IoHelpCircleOutline,
+  IoAlertCircleOutline
 } from 'react-icons/io5';
 
 // Custom icons matching pixel-perfect toolbar specification (image_dee2ad36.png)
@@ -126,12 +127,21 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     }
     const rawPlan = (subscription?.planName || '').toUpperCase();
     if (rawPlan.includes('INICIAL') || rawPlan === 'PRUEBA_GRATUITA') {
-      return 50;
+      return 25;
     }
     if (rawPlan.includes('COMERCIAL')) {
-      return typeof subscription?.productLimit === 'number' ? subscription.productLimit : null;
+      return 50;
     }
     return null; // Premium u otros sin límite
+  })();
+
+  const planDisplayName = (() => {
+    const raw = (subscription?.planName || '').toUpperCase();
+    if (raw.includes('INICIAL')) return 'Plan Inicial';
+    if (raw.includes('COMERCIAL')) return 'Plan Comercial';
+    if (raw.includes('PREMIUM')) return 'Plan Premium';
+    if (raw === 'PRUEBA_GRATUITA') return 'Prueba Gratuita';
+    return subscription?.planName || 'Plan Actual';
   })();
 
   const isLimitReached = effectiveProductLimit !== null && products.length >= effectiveProductLimit;
@@ -498,7 +508,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         const catIdx = headers.findIndex((h) => h.includes('cat'));
         const stockIdx = headers.findIndex((h) => h.includes('stock'));
 
-        const newProds: Product[] = [];
+        let newProds: Product[] = [];
         const newCategories = new Set<string>();
 
         for (let i = 1; i < parsed.length; i++) {
@@ -534,6 +544,21 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           };
 
           newProds.push(prod);
+        }
+
+        // Validar límite de productos del plan antes de importar
+        if (effectiveProductLimit !== null) {
+          const remainingSlots = Math.max(0, effectiveProductLimit - products.length);
+          if (remainingSlots <= 0) {
+            setShowImportCatalogModal(false);
+            setShowLimitModal(true);
+            alert(`No es posible importar nuevos productos. Tu ${planDisplayName} permite hasta ${effectiveProductLimit} productos y ya cuentas con ${products.length} productos registrados. Mejora tu plan para ampliar tu catálogo.`);
+            return;
+          }
+          if (newProds.length > remainingSlots) {
+            alert(`El archivo contiene ${newProds.length} productos, pero tu plan dispone de ${remainingSlots} cupo(s) disponible(s) (máximo: ${effectiveProductLimit}). Solo se importarán los primeros ${remainingSlots} productos.`);
+            newProds = newProds.slice(0, remainingSlots);
+          }
         }
 
         // Register new categories in Supabase
@@ -903,14 +928,74 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           {/* + Agregar */}
           <button
             type="button"
-            onClick={() => setIsDrawerOpen(true)}
-            className="flex items-center gap-1.5 px-4.5 py-2 bg-[#1b4d3e] hover:bg-[#153e32] text-white text-base font-bold rounded-lg transition-colors shadow-xs cursor-pointer"
+            onClick={() => {
+              if (isLimitReached) {
+                setShowLimitModal(true);
+              } else {
+                setEditingProduct(null);
+                setIsDrawerOpen(true);
+              }
+            }}
+            className={`flex items-center gap-1.5 px-4.5 py-2 ${
+              isLimitReached ? 'bg-amber-700 hover:bg-amber-800' : 'bg-[#1b4d3e] hover:bg-[#153e32]'
+            } text-white text-base font-bold rounded-lg transition-colors shadow-xs cursor-pointer`}
+            title={isLimitReached ? "Límite de productos alcanzado" : "Agregar producto"}
           >
             <BoldPlusIcon className="w-4 h-4 text-white" />
             <span>Agregar</span>
           </button>
         </div>
       </div>
+
+      {/* Barra Informativa de Capacidad y Estado del Plan */}
+      {effectiveProductLimit !== null && (
+        <div className={`p-3 sm:p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs transition-colors ${
+          isLimitReached 
+            ? 'bg-amber-50 border-amber-300 text-amber-900 shadow-xs' 
+            : 'bg-white border-slate-200 text-slate-700 shadow-2xs'
+        }`}>
+          <div className="flex items-center gap-2.5">
+            <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+              isLimitReached ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-[#1b4d3e]'
+            }`}>
+              {isLimitReached ? (
+                <IoAlertCircleOutline className="w-4 h-4" />
+              ) : (
+                <IoCubeOutline className="w-4 h-4" />
+              )}
+            </div>
+            <div>
+              <span className="font-semibold text-slate-800">
+                Capacidad de catálogo ({planDisplayName}):{' '}
+              </span>
+              <span className="font-bold text-slate-900">
+                {products.length} de {effectiveProductLimit} productos usados
+              </span>
+              {isLimitReached && (
+                <span className="ml-2 inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-200 text-amber-900 uppercase tracking-wide">
+                  Límite alcanzado
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-emerald-800 bg-emerald-50 px-2 py-1 rounded-md font-medium border border-emerald-200/60 hidden md:inline">
+              ✓ Todos los servicios ilimitados
+            </span>
+            {onOpenPlanModal && (
+              <button
+                type="button"
+                onClick={onOpenPlanModal}
+                className="text-xs font-bold text-[#1b4d3e] hover:text-[#153e32] underline hover:no-underline flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <span>{isLimitReached ? 'Aumentar capacidad' : 'Mejorar plan'}</span>
+                <span>&rarr;</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Main product list or Empty State */}
       {products.length === 0 ? (
@@ -926,7 +1011,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               para comenzar a recibir pedidos.
             </p>
             <button
-              onClick={() => setIsDrawerOpen(true)}
+              onClick={() => {
+                if (isLimitReached) {
+                  setShowLimitModal(true);
+                } else {
+                  setEditingProduct(null);
+                  setIsDrawerOpen(true);
+                }
+              }}
               className="flex items-center gap-1.5 px-4 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-lg hover:bg-[#164034] transition-colors cursor-pointer"
             >
               <IoAddOutline className="w-3.5 h-3.5" />
@@ -1046,6 +1138,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               </button>
                               <button 
                                 onClick={() => {
+                                  if (isLimitReached) {
+                                    setShowLimitModal(true);
+                                    return;
+                                  }
                                   onAddProduct({
                                     ...prod,
                                     id: `prod-${Date.now()}`,
@@ -2021,6 +2117,65 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         </div>
       )}
 
+      {/* Modal de Límite de Productos Alcanzado */}
+      {showLimitModal && (
+        <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-5 animate-scale-in">
+            <div className="flex items-start justify-between">
+              <div className="w-12 h-12 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
+                <IoAlertCircleOutline className="w-7 h-7" />
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLimitModal(false)}
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer transition-colors"
+                title="Cerrar"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-lg font-bold text-slate-900">
+                Límite de productos alcanzado
+              </h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Tu <strong>{planDisplayName}</strong> permite publicar hasta <strong>{effectiveProductLimit} productos</strong> y ya cuentas con <strong>{products.length} productos</strong> registrados.
+              </p>
+              <div className="p-3 bg-emerald-50/70 border border-emerald-200/80 rounded-xl text-xs text-emerald-950 space-y-1.5 mt-3">
+                <p className="font-semibold flex items-center gap-1.5 text-emerald-900">
+                  <IoCheckmarkCircle className="w-4 h-4 text-emerald-700 shrink-0" />
+                  Todos tus servicios están 100% habilitados
+                </p>
+                <p className="text-emerald-800 text-[11px] leading-relaxed">
+                  Cuentas con pedidos por WhatsApp ilimitados, catálogo online, todos los métodos de pago, variantes, control de inventario y métricas. Para poder agregar más productos a tu catálogo, mejora tu plan en cualquier momento.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLimitModal(false);
+                  if (onOpenPlanModal) onOpenPlanModal();
+                }}
+                className="flex-1 py-2.5 px-4 bg-[#1b4d3e] hover:bg-[#153e32] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
+              >
+                <span>Ver Planes y Mejorar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLimitModal(false)}
+                className="py-2.5 px-4 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Entendido
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Add / Edit Product Drawer */}
       <AddProductDrawer
         isOpen={isDrawerOpen}
@@ -2040,6 +2195,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         }}
         existingCategories={categories}
         initialProduct={editingProduct}
+        isLimitReached={isLimitReached}
+        effectiveLimit={effectiveProductLimit}
       />
     </div>
   );
