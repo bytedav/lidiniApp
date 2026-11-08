@@ -11,12 +11,13 @@ datasource db {
 model User {
   id                   String               @id @default(uuid())
   email                String               @unique
+  passwordHash         String?
   role                 Role                 @default(user)
   isActive             Boolean              @default(true)
   notes                String?
   lastLoginAt          DateTime?
   createdAt            DateTime             @default(now())
-  updatedAt            DateTime             @updatedAt
+  updatedAt            DateTime             @default(now()) @updatedAt
   stores               Store[]
   feedbacks            Feedback[]
   adminLogs            AdminAuditLog[]
@@ -67,7 +68,7 @@ model Store {
   planConfigId            String?
   deletedAt               DateTime?
   createdAt               DateTime               @default(now())
-  updatedAt               DateTime               @updatedAt
+  updatedAt               DateTime               @default(now()) @updatedAt
 
   user                    User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   planConfig              PlanConfig?            @relation(fields: [planConfigId], references: [id], onDelete: SetNull)
@@ -92,7 +93,7 @@ model Subscription {
   storeId        String       @unique
   planName       PlanName     @default(PRUEBA_GRATUITA)
   billingCycle   BillingCycle @default(trimestral)
-  planExpiryDate DateTime?
+  planExpiryDate String?
   planIsActive   Boolean      @default(true)
   isCancelled    Boolean      @default(false)
   productLimit   Int?
@@ -248,7 +249,7 @@ model StorePaymentMethod {
   holderName       String?
   adjustmentOption PaymentAdjustmentOption @default(ninguna_opcion)
   adjustmentUnit   PaymentAdjustmentUnit   @default(dolar)
-  adjustmentAmount Decimal?                @db.Decimal(10, 2)
+  adjustmentAmount String?                 @default("")
   clientNote       String                  @default("")
   store            Store                   @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
@@ -266,7 +267,7 @@ model Coupon {
   type           CouponType @default(percentage)
   value          Decimal    @db.Decimal(10, 2)
   minPurchase    Decimal?   @default(0.00) @db.Decimal(10, 2)
-  expirationDate DateTime?
+  expirationDate String?
   isActive       Boolean    @default(true)
   store          Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
@@ -283,13 +284,13 @@ model BalanceTransaction {
   amount        Decimal                  @db.Decimal(10, 2)
   bonusAmount   Decimal?                 @db.Decimal(10, 2)
   totalCredit   Decimal?                 @db.Decimal(10, 2)
-  date          DateTime?
+  date          String?
   status        BalanceTransactionStatus @default(pendiente_verificacion)
   receiptUrl    String?
   receiptName   String?
   operationCode String?
   planName      String?
-  approvedAt    DateTime?
+  approvedAt    String?
   adminNotes    String?
   adminUserId   String?
   createdAt     DateTime                 @default(now())
@@ -306,7 +307,7 @@ model BalanceTransaction {
 model Order {
   id                    String      @id @default(uuid())
   storeId               String
-  dateStr               DateTime?
+  dateStr               String?
   amount                Decimal     @db.Decimal(10, 2)
   currency              String      @default("PEN")
   status                OrderStatus @default(Pendiente)
@@ -357,14 +358,14 @@ model Feedback {
 model NewsItem {
   id             String             @id @default(uuid())
   badge          String             @default("NUEVO")
-  dateStr        DateTime?
+  dateStr        String?
   title          String
   description    String
   targetAudience NewsTargetAudience @default(todos)
   isPublished    Boolean            @default(true)
   authorId       String?
   createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  updatedAt      DateTime           @default(now()) @updatedAt
   author         User?              @relation(fields: [authorId], references: [id], onDelete: SetNull)
 
   @@index([authorId])
@@ -392,7 +393,7 @@ model PlanConfig {
   isActive                   Boolean        @default(true)
   sortOrder                  Int            @default(0)
   createdAt                  DateTime       @default(now())
-  updatedAt                  DateTime       @updatedAt
+  updatedAt                  DateTime       @default(now()) @updatedAt
   stores                     Store[]
   subscriptions              Subscription[]
 
@@ -423,7 +424,7 @@ model PlatformSetting {
   key         String   @unique
   value       Json
   description String?
-  updatedAt   DateTime @updatedAt
+  updatedAt   DateTime @default(now()) @updatedAt
 
   @@map("platform_settings")
 }
