@@ -15,7 +15,6 @@ model User {
   createdAt            DateTime             @default(now())
   updatedAt            DateTime             @default(now()) @updatedAt
   isActive             Boolean              @default(true)
-  lastLoginAt          DateTime?
   role                 Role                 @default(user)
   adminLogs            AdminAuditLog[]
   approvedTransactions BalanceTransaction[] @relation("AdminBalanceTransactions")
@@ -253,7 +252,7 @@ model StorePaymentMethod {
   phone            String?
   adjustmentOption PaymentAdjustmentOption @default(ninguna_opcion)
   adjustmentUnit   PaymentAdjustmentUnit   @default(dolar)
-  adjustmentAmount String?                 @default("")
+  adjustmentAmount Decimal?                @db.Decimal(10, 2)
   clientNote       String                  @default("")
   name             String?
   store            Store                   @relation(fields: [storeId], references: [id], onDelete: Cascade)
@@ -290,7 +289,6 @@ model BalanceTransaction {
   title         String
   amount        Decimal                  @db.Decimal(10, 2)
   bonusAmount   Decimal?                 @db.Decimal(10, 2)
-  date          String?
   status        BalanceTransactionStatus @default(pendiente_verificacion)
   receiptUrl    String?
   receiptName   String?
@@ -314,7 +312,6 @@ model BalanceTransaction {
 model Order {
   id                    String      @id @default(dbgenerated("(gen_random_uuid())::text"))
   storeId               String
-  dateStr               String?
   amount                Decimal     @db.Decimal(10, 2)
   currency              String      @default("PEN")
   status                OrderStatus @default(Pendiente)
@@ -375,7 +372,6 @@ model Feedback {
 model NewsItem {
   id             String             @id @default(dbgenerated("(gen_random_uuid())::text"))
   badge          NewsBadge          @default(NUEVO)
-  dateStr        String?
   title          String
   description    String
   createdAt      DateTime           @default(now())
@@ -397,7 +393,6 @@ model PlanConfig {
   id                         String         @id @default(dbgenerated("(gen_random_uuid())::text"))
   planKey                    String         @unique
   name                       String
-  maxProducts                String         @default("Sin límite.")
   productLimit               Int?
   badgeBg                    String         @default("bg-[#86efac]")
   badgeText                  String         @default("text-slate-800")
@@ -438,17 +433,6 @@ model AdminAuditLog {
   @@index([action])
   @@index([createdAt])
   @@map("admin_audit_logs")
-}
-
-/// GLOBAL, solo administradores.
-model PlatformSetting {
-  id          String   @id @default(dbgenerated("(gen_random_uuid())::text"))
-  key         String   @unique
-  value       Json
-  description String?
-  updatedAt   DateTime @default(now()) @updatedAt
-
-  @@map("platform_settings")
 }
 
 enum Role {

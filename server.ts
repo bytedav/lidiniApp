@@ -808,17 +808,6 @@ app.post('/api/auth/login', async (req, res) => {
 
     const user = authData.user;
 
-    // Actualizar lastLoginAt en PostgreSQL
-    await prisma.user.updateMany({
-      where: {
-        OR: [
-          { id: user.id },
-          { email: { equals: cleanEmail, mode: 'insensitive' } },
-        ],
-      },
-      data: { lastLoginAt: new Date() },
-    }).catch(() => {});
-
     // Consultar usuario y rol en PostgreSQL
     const dbUser = await prisma.user.findFirst({
       where: {
@@ -1105,7 +1094,6 @@ app.post('/api/admin/recharges/review', async (req, res) => {
       const newsItem = await prisma.newsItem.create({
         data: {
           badge: effectiveBadge as any,
-          dateStr: new Date().toISOString(),
           title: `Recarga Rechazada (S/ ${Number(tx.amount).toFixed(2)})`,
           description: newsDesc,
           targetAudience: 'todos',

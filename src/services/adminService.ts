@@ -530,7 +530,7 @@ export async function fetchSaaSPlans(): Promise<AdminPlanItem[]> {
         id: p.id,
         planKey: p.planKey,
         name: p.name,
-        maxProducts: p.maxProducts || 'Sin límite.',
+        maxProducts: p.productLimit ? `Hasta ${p.productLimit} productos.` : 'Sin límite.',
         productLimit: p.productLimit ?? null,
         badgeBg: p.badgeBg || 'bg-[#86efac]',
         badgeText: p.badgeText || 'text-slate-800',
@@ -613,7 +613,7 @@ export async function fetchAdminNews(): Promise<AdminNewsItem[]> {
     return data.map((n: any) => ({
       id: n.id,
       badge: n.badge || 'NUEVO',
-      dateStr: n.dateStr || '',
+      dateStr: n.dateStr || (n.createdAt ? new Date(n.createdAt).toLocaleDateString('es-PE') : ''),
       title: n.title,
       description: n.description,
       targetAudience: n.targetAudience || 'todos',

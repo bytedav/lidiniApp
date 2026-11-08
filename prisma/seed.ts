@@ -529,7 +529,6 @@ async function main() {
     create: {
       id: 'DEM-3Z8ZF',
       storeId: storeDemon1.id,
-      dateStr: '2026-11-06T08:23:00.000Z',
       amount: 444.00,
       currency: 'PEN',
       status: 'Confirmado',
@@ -561,7 +560,6 @@ async function main() {
     {
       id: 'news_1',
       badge: NewsBadge.NUEVO,
-      dateStr: '2026-11-04T00:00:00.000Z',
       title: 'Ordená las variantes de tus productos',
       description: 'Ahora podés elegir en qué orden se muestran las variantes de cada producto en tu tienda. Abrí el producto, arrastrá cada variante desde el ícono hasta el lugar que quieras y guardá los cambios. Tus clientes las van a ver en ese mismo orden, tanto en la tienda como al pedir por WhatsApp.',
       targetAudience: 'todos' as const,
@@ -569,7 +567,6 @@ async function main() {
     {
       id: 'news_2',
       badge: NewsBadge.MEJORA,
-      dateStr: '2026-11-04T00:00:00.000Z',
       title: 'Borrá tu búsqueda con un solo toque',
       description: 'Ahora el buscador de productos de tu tienda tiene una X a la derecha. Tus clientes pueden tocarla para borrar todo lo que escribieron y empezar una búsqueda nueva, sin tener que borrar letra por letra. Además, el buscador ahora ocupa todo el ancho de la barra en cualquier pantalla.',
       targetAudience: 'todos' as const,
@@ -577,7 +574,6 @@ async function main() {
     {
       id: 'news_3',
       badge: NewsBadge.NUEVO,
-      dateStr: '2026-10-28T00:00:00.000Z',
       title: 'Nuevas banderitas para tus productos',
       description: 'Marcá tus productos como Nuevo, Vegano, Sin TACC y más. Elegí hasta 3 por producto y se van a ver arriba del nombre en tu tienda.',
       targetAudience: 'todos' as const,

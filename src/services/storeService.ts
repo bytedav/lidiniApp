@@ -382,12 +382,6 @@ export async function validateLoginCredentials(
 
     const userId = authData.user.id;
 
-    // Actualizar lastLoginAt
-    await supabase
-      .from('users')
-      .update({ lastLoginAt: new Date().toISOString() })
-      .eq('id', userId);
-
     // Consultar /api/auth/me para obtener datos frescos de PostgreSQL
     let storeSlug = '';
     let isAdmin = false;
@@ -706,7 +700,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     amount: Number(t.amount),
     bonusAmount: t.bonusAmount ? Number(t.bonusAmount) : undefined,
     totalCredit: t.totalCredit ? Number(t.totalCredit) : (Number(t.amount) + Number(t.bonusAmount || 0)),
-    date: t.date,
+    date: t.date || (t.createdAt ? new Date(t.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE')),
     status: t.status,
     receiptUrl: t.receiptUrl || undefined,
     receiptName: t.receiptName || undefined,
@@ -717,7 +711,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
 
   const orders: Order[] = (storeRow.orders || []).map((o: any) => ({
     id: o.id,
-    dateStr: o.dateStr,
+    dateStr: o.dateStr || (o.createdAt ? new Date(o.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE')),
     amount: Number(o.amount),
     currency: o.currency || 'PEN',
     status: o.status,
@@ -1129,7 +1123,7 @@ export async function loadStoreData(slug: string): Promise<{
       if (ordersData && ordersData.length > 0) {
         resolvedOrders = ordersData.map((o) => ({
           id: o.id,
-          dateStr: o.dateStr,
+          dateStr: o.dateStr || (o.createdAt ? new Date(o.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE')),
           amount: Number(o.amount),
           currency: o.currency || 'PEN',
           status: orderStatusFromDb(o.status),
@@ -1540,7 +1534,7 @@ export async function refreshBalanceData(
       amount: Number(t.amount),
       bonusAmount: t.bonusAmount ? Number(t.bonusAmount) : undefined,
       totalCredit: t.totalCredit ? Number(t.totalCredit) : (Number(t.amount) + Number(t.bonusAmount || 0)),
-      date: t.date,
+      date: t.date || (t.createdAt ? new Date(t.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE')),
       status: t.status,
       receiptUrl: t.receiptUrl || undefined,
       receiptName: t.receiptName || undefined,
@@ -1599,7 +1593,7 @@ export async function updateStorePaymentMethodInSupabase(
 
     const isAct = fields.isActive ?? true;
     const adjOpt = isAct ? (fields.adjustmentOption === 'Descuento' ? 'descuento' : fields.adjustmentOption === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
-    const adjAmt = isAct && adjOpt !== 'ninguna_opcion' && fields.adjustmentAmount != null ? String(fields.adjustmentAmount) : '';
+    const adjAmt = isAct && adjOpt !== 'ninguna_opcion' && fields.adjustmentAmount != null && fields.adjustmentAmount !== '' ? Number(fields.adjustmentAmount) : null;
 
     const payload: Record<string, any> = {
       storeId: store.id,
@@ -1955,7 +1949,6 @@ export async function createOrderInSupabase(order: Order, storeSlug: string): Pr
     await supabase.from('orders').insert({
       id: order.id,
       storeId: store.id,
-      dateStr: order.dateStr,
       amount: order.amount,
       currency: order.currency || 'PEN',
       status: orderStatusToDb(order.status || 'Pendiente'),
@@ -2001,7 +1994,6 @@ export async function addBalanceTransactionToSupabase(tx: BalanceTransaction, st
       title: tx.title,
       amount: tx.amount,
       bonusAmount: tx.bonusAmount || null,
-      date: tx.date,
       status: tx.status,
       receiptUrl: tx.receiptUrl || null,
       receiptName: tx.receiptName || null,
