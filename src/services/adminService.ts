@@ -17,6 +17,7 @@ export interface AdminStoreItem {
   billingCycle?: string;
   planExpiryDate?: string;
   planIsActive?: boolean;
+  productLimit?: number | null;
   productCount: number;
   orderCount: number;
   createdAt: string;
@@ -169,7 +170,7 @@ export async function fetchAllStoresForAdmin(
         disabledReason,
         adminNotes,
         createdAt,
-        subscriptions(planName, billingCycle, planExpiryDate, planIsActive),
+        subscriptions(planName, billingCycle, planExpiryDate, planIsActive, productLimit),
         products(count),
         orders(count)
       `)
@@ -191,6 +192,7 @@ export async function fetchAllStoresForAdmin(
 
     let items: AdminStoreItem[] = data.map((st: any) => {
       const sub = Array.isArray(st.subscriptions) ? st.subscriptions[0] : st.subscriptions;
+      const defaultLimit = sub?.planName === 'PLAN_INICIAL' ? 50 : null;
       return {
         id: st.id,
         userId: st.userId,
@@ -208,6 +210,7 @@ export async function fetchAllStoresForAdmin(
         billingCycle: sub?.billingCycle || 'trimestral',
         planExpiryDate: sub?.planExpiryDate || '',
         planIsActive: sub?.planIsActive ?? true,
+        productLimit: typeof sub?.productLimit === 'number' ? sub.productLimit : defaultLimit,
         productCount: Number(st.products?.[0]?.count ?? 0),
         orderCount: Number(st.orders?.[0]?.count ?? 0),
         createdAt: st.createdAt ? new Date(st.createdAt).toLocaleDateString('es-PE') : '',

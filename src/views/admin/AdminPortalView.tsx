@@ -370,13 +370,30 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     if (!planForEdit) return;
     setIsSubmittingPlan(true);
 
-    const res = await updateSaaSPlan(planForEdit.id, editPlanData, adminUser?.id);
+    let computedLimit: number | null = null;
+    if (editPlanData.maxProducts) {
+      const lower = editPlanData.maxProducts.toLowerCase();
+      if (!lower.includes('sin l') && !lower.includes('ilimitad')) {
+        const match = editPlanData.maxProducts.match(/(\d+)/);
+        if (match) {
+          computedLimit = parseInt(match[1], 10);
+        }
+      }
+    }
+
+    const payload = {
+      ...editPlanData,
+      productLimit: computedLimit,
+    };
+
+    const res = await updateSaaSPlan(planForEdit.id, payload, adminUser?.id);
     setIsSubmittingPlan(false);
 
     if (res.success) {
       showToast(`Plan ${planForEdit.name} actualizado correctamente`);
       setPlanForEdit(null);
       loadPlans();
+      loadStores();
       loadAuditLogs();
     } else {
       showToast(res.error || 'Error al actualizar plan', 'error');

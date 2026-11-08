@@ -19,6 +19,8 @@ interface AddProductDrawerProps {
   onAddProduct: (product: Product) => void;
   existingCategories?: string[];
   initialProduct?: Product | null;
+  isLimitReached?: boolean;
+  effectiveLimit?: number | null;
 }
 
 export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
@@ -27,6 +29,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   onAddProduct,
   existingCategories = [],
   initialProduct,
+  isLimitReached = false,
+  effectiveLimit,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
@@ -277,6 +281,19 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           {/* Form Body */}
           <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 sm:space-y-6 flex-1 text-xs overflow-x-hidden">
             
+            {/* Limit Reached Warning banner */}
+            {!initialProduct && isLimitReached && (
+              <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-3 text-amber-900 animate-fade-in">
+                <IoAlertCircleOutline className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-bold text-xs">Límite de productos alcanzado</p>
+                  <p className="text-[11px] text-amber-800 leading-relaxed">
+                    Tu plan actual permite hasta {effectiveLimit} productos y ya has alcanzado la capacidad máxima. Para agregar nuevos productos a tu catálogo, debes mejorar tu plan.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* 1. Imágenes con soporte multi-imagen */}
             <div>
               <label className="block font-bold text-slate-800 mb-2">Imagen</label>
@@ -994,9 +1011,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             <div className="pt-6 pb-6 border-t border-slate-100 mt-6">
               <button
                 type="submit"
-                className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md transition-colors shadow-sm cursor-pointer"
+                disabled={!initialProduct && isLimitReached}
+                className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md transition-colors shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {initialProduct ? 'Guardar cambios' : 'Agregar producto'}
+                {initialProduct ? 'Guardar cambios' : (!initialProduct && isLimitReached ? 'Límite de productos alcanzado' : 'Agregar producto')}
               </button>
             </div>
           </form>

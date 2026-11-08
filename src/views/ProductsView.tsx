@@ -96,6 +96,8 @@ interface ProductsViewProps {
   onRenameCategory?: (oldName: string, newName: string) => void;
   onAddCategory?: (categoryName: string) => void;
   onDeleteCategory?: (categoryName: string) => void;
+  subscription?: any;
+  onOpenPlanModal?: () => void;
 }
 
 export const ProductsView: React.FC<ProductsViewProps> = ({
@@ -107,6 +109,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   onRenameCategory,
   onAddCategory,
   onDeleteCategory,
+  subscription,
+  onOpenPlanModal,
 }) => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -114,6 +118,24 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('Categorías');
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Cálculo de límite de productos según el plan activo
+  const effectiveProductLimit: number | null = (() => {
+    if (typeof subscription?.productLimit === 'number') {
+      return subscription.productLimit;
+    }
+    const rawPlan = (subscription?.planName || '').toUpperCase();
+    if (rawPlan.includes('INICIAL') || rawPlan === 'PRUEBA_GRATUITA') {
+      return 50;
+    }
+    if (rawPlan.includes('COMERCIAL')) {
+      return typeof subscription?.productLimit === 'number' ? subscription.productLimit : null;
+    }
+    return null; // Premium u otros sin límite
+  })();
+
+  const isLimitReached = effectiveProductLimit !== null && products.length >= effectiveProductLimit;
+  const [showLimitModal, setShowLimitModal] = useState(false);
 
   // Dropdown states
   const [isEditMenuOpen, setIsEditMenuOpen] = useState(false);
@@ -742,9 +764,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => setIsDrawerOpen(true)}
-                className="w-8 h-8 rounded-lg bg-[#1b4d3e] hover:bg-[#153e32] text-white flex items-center justify-center cursor-pointer shadow-xs transition-colors"
-                title="Agregar producto"
+                onClick={() => {
+                  if (isLimitReached) {
+                    setShowLimitModal(true);
+                  } else {
+                    setEditingProduct(null);
+                    setIsDrawerOpen(true);
+                  }
+                }}
+                className={`w-8 h-8 rounded-lg ${
+                  isLimitReached ? 'bg-amber-600 hover:bg-amber-700' : 'bg-[#1b4d3e] hover:bg-[#153e32]'
+                } text-white flex items-center justify-center cursor-pointer shadow-xs transition-colors`}
+                title={isLimitReached ? "Límite de productos alcanzado" : "Agregar producto"}
               >
                 <BoldPlusIcon className="w-4 h-4 text-white" />
               </button>

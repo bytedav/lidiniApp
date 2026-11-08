@@ -200,8 +200,12 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
 
                     {/* Contenido (Productos y Pedidos) */}
                     <td className="py-3.5 px-4 text-center">
-                      <div className="text-[11px] font-medium text-slate-700">
-                        {store.productCount} prods
+                      <div className={`text-[11px] font-medium ${
+                        store.productLimit && store.productCount >= store.productLimit
+                          ? 'text-amber-700 font-bold'
+                          : 'text-slate-700'
+                      }`}>
+                        {store.productCount}{store.productLimit ? ` / ${store.productLimit}` : ''} prods
                       </div>
                       <div className="text-[10px] text-slate-400">
                         {store.orderCount} pedidos
