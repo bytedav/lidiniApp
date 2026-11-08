@@ -578,6 +578,7 @@ async function run() {
       v_id TEXT := COALESCE(NULLIF(p_news_id, ''), gen_random_uuid()::TEXT);
       v_real_ip TEXT;
       v_action "AdminAuditAction";
+      v_badge "NewsBadge";
     BEGIN
       IF NOT public.is_admin() THEN
         RAISE EXCEPTION 'Acceso denegado: Se requieren permisos de administrador.';
@@ -589,10 +590,21 @@ async function run() {
         v_real_ip := '127.0.0.1';
       END;
 
-      IF p_news_id IS NOT NULL AND p_news_id <> '' THEN
+      -- Validate and cast badge to NewsBadge enum
+      BEGIN
+        IF p_badge IS NOT NULL AND TRIM(p_badge) <> '' THEN
+          v_badge := UPPER(TRIM(p_badge))::"NewsBadge";
+        ELSE
+          v_badge := 'NUEVO'::"NewsBadge";
+        END IF;
+      EXCEPTION WHEN OTHERS THEN
+        v_badge := 'NUEVO'::"NewsBadge";
+      END;
+
+      IF p_news_id IS NOT NULL AND TRIM(p_news_id) <> '' THEN
         v_action := 'EDITAR_NOVEDAD'::"AdminAuditAction";
         UPDATE public.news
-        SET badge = COALESCE(p_badge, badge),
+        SET badge = COALESCE(v_badge, badge),
             title = COALESCE(p_title, title),
             description = COALESCE(p_description, description),
             "targetAudience" = COALESCE(p_target_audience::"NewsTargetAudience", "targetAudience"),
@@ -605,7 +617,7 @@ async function run() {
           id, badge, "dateStr", title, description, "targetAudience", "isPublished", "authorId", "createdAt", "updatedAt"
         ) VALUES (
           v_id,
-          COALESCE(p_badge, 'NUEVO'),
+          v_badge,
           TO_CHAR(NOW(), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
           p_title,
           p_description,
