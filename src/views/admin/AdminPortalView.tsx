@@ -1,0 +1,1171 @@
+import React, { useState, useEffect } from 'react';
+import {
+  IoShieldCheckmarkOutline,
+  IoStorefrontOutline,
+  IoWalletOutline,
+  IoReceiptOutline,
+  IoLayersOutline,
+  IoMegaphoneOutline,
+  IoChatbubbleEllipsesOutline,
+  IoCloseOutline,
+  IoCheckmarkOutline,
+  IoAlertCircleOutline,
+  IoLogOutOutline,
+  IoArrowBackOutline,
+  IoAddOutline,
+  IoRemoveOutline
+} from 'react-icons/io5';
+import { Header } from '../../components/Header';
+import {
+  checkIsAdmin,
+  fetchSaaSMetrics,
+  fetchAllStoresForAdmin,
+  fetchAllRechargeTransactions,
+  fetchSaaSPlans,
+  fetchAdminNews,
+  fetchAdminFeedbacks,
+  fetchAdminAuditLogs,
+  toggleStoreStatus,
+  deleteStoreByAdmin,
+  addManualBalanceToStore,
+  reviewRechargeTransaction,
+  updateSaaSPlan,
+  createAdminNews,
+  deleteAdminNews,
+  AdminStoreItem,
+  AdminPlanItem,
+  AdminNewsItem,
+  AdminFeedbackItem,
+  AdminAuditLogItem
+} from '../../services/adminService';
+import { AdminResumen } from './AdminResumen';
+import { AdminTiendas } from './AdminTiendas';
+import { AdminRecargas } from './AdminRecargas';
+import { AdminPlanes } from './AdminPlanes';
+import { AdminNovedades } from './AdminNovedades';
+import { AdminFeedbacks } from './AdminFeedbacks';
+import { AdminAuditoria } from './AdminAuditoria';
+
+interface AdminPortalViewProps {
+  onNavigateToCatalog: () => void;
+  onNavigateToLogin: () => void;
+  onLogout: () => void;
+}
+
+export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
+  onNavigateToCatalog,
+  onNavigateToLogin,
+  onLogout,
+}) => {
+  // Estado de permisos y autenticación
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminUser, setAdminUser] = useState<any>(null);
+  const [adminRole, setAdminRole] = useState<string>('admin');
+
+  // Pestaña activa
+  const [activeTab, setActiveTab] = useState<string>('resumen');
+
+  // Datos
+  const [metrics, setMetrics] = useState({
+    totalStores: 0,
+    activeStores: 0,
+    disabledStores: 0,
+    totalCirculatingBalance: 0,
+    activeSubs: 0,
+    commercialSubs: 0,
+    premiumSubs: 0,
+    pendingRecharges: 0,
+    totalNews: 0,
+  });
+
+  const [stores, setStores] = useState<AdminStoreItem[]>([]);
+  const [storesLoading, setStoresLoading] = useState(false);
+  const [storesSearch, setStoresSearch] = useState('');
+  const [storesFilter, setStoresFilter] = useState('todas');
+
+  const [recharges, setRecharges] = useState<any[]>([]);
+  const [rechargesLoading, setRechargesLoading] = useState(false);
+  const [rechargesFilter, setRechargesFilter] = useState('pendientes');
+
+  const [plans, setPlans] = useState<AdminPlanItem[]>([]);
+  const [plansLoading, setPlansLoading] = useState(false);
+
+  const [newsList, setNewsList] = useState<AdminNewsItem[]>([]);
+  const [newsLoading, setNewsLoading] = useState(false);
+
+  const [feedbacks, setFeedbacks] = useState<AdminFeedbackItem[]>([]);
+  const [feedbacksLoading, setFeedbacksLoading] = useState(false);
+
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLogItem[]>([]);
+  const [auditLogsLoading, setAuditLogsLoading] = useState(false);
+
+  // Estados de Modales
+  // 1. Agregar Saldo
+  const [storeForBalance, setStoreForBalance] = useState<AdminStoreItem | null>(null);
+  const [balanceAmount, setBalanceAmount] = useState<number>(50);
+  const [balanceBonus, setBalanceBonus] = useState<number>(0);
+  const [balanceReason, setBalanceReason] = useState<string>('Acreditación manual por soporte');
+  const [isSubmittingBalance, setIsSubmittingBalance] = useState(false);
+
+  // 2. Suspender / Activar Tienda
+  const [storeForToggle, setStoreForToggle] = useState<AdminStoreItem | null>(null);
+  const [toggleReason, setToggleReason] = useState<string>('');
+  const [isSubmittingToggle, setIsSubmittingToggle] = useState(false);
+
+  // 3. Eliminar Tienda
+  const [storeForDelete, setStoreForDelete] = useState<AdminStoreItem | null>(null);
+  const [isSubmittingDelete, setIsSubmittingDelete] = useState(false);
+
+  // 4. Ver Voucher
+  const [viewingReceiptUrl, setViewingReceiptUrl] = useState<string | null>(null);
+  const [viewingReceiptTitle, setViewingReceiptTitle] = useState<string>('');
+
+  // 5. Revisar Recarga (Aprobar / Rechazar)
+  const [txForReview, setTxForReview] = useState<any | null>(null);
+  const [reviewIsApprove, setReviewIsApprove] = useState<boolean>(true);
+  const [reviewNotes, setReviewNotes] = useState<string>('');
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+
+  // 6. Editar Plan
+  const [planForEdit, setPlanForEdit] = useState<AdminPlanItem | null>(null);
+  const [editPlanData, setEditPlanData] = useState<Partial<AdminPlanItem>>({});
+  const [isSubmittingPlan, setIsSubmittingPlan] = useState(false);
+
+  // 7. Crear Novedad
+  const [isCreateNewsOpen, setIsCreateNewsOpen] = useState(false);
+  const [newNewsTitle, setNewNewsTitle] = useState('');
+  const [newNewsBadge, setNewNewsBadge] = useState('NUEVO');
+  const [newNewsAudience, setNewNewsAudience] = useState('todos');
+  const [newNewsDesc, setNewNewsDesc] = useState('');
+  const [isSubmittingNews, setIsSubmittingNews] = useState(false);
+
+  // Notificación tipo toast
+  const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+    setToastMessage({ text, type });
+    setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  // 1. Verificación inicial de rol
+  useEffect(() => {
+    const verifyAuth = async () => {
+      setIsCheckingAuth(true);
+      const authRes = await checkIsAdmin();
+      if (!authRes.user) {
+        // Redirigir a login
+        onNavigateToLogin();
+        return;
+      }
+
+      setIsAdmin(authRes.isAdmin);
+      setAdminUser(authRes.user);
+      setAdminRole(authRes.role || 'user');
+      setIsCheckingAuth(false);
+
+      if (authRes.isAdmin) {
+        loadMetrics();
+        loadStores();
+        loadRecharges();
+        loadPlans();
+        loadNews();
+        loadFeedbacks();
+        loadAuditLogs();
+      }
+    };
+
+    verifyAuth();
+  }, []);
+
+  // Recargas de datos
+  const loadMetrics = async () => {
+    const m = await fetchSaaSMetrics();
+    setMetrics(m);
+  };
+
+  const loadStores = async () => {
+    setStoresLoading(true);
+    const data = await fetchAllStoresForAdmin(storesSearch, storesFilter);
+    setStores(data);
+    setStoresLoading(false);
+  };
+
+  const loadRecharges = async () => {
+    setRechargesLoading(true);
+    const data = await fetchAllRechargeTransactions(rechargesFilter);
+    setRecharges(data);
+    setRechargesLoading(false);
+  };
+
+  const loadPlans = async () => {
+    setPlansLoading(true);
+    const data = await fetchSaaSPlans();
+    setPlans(data);
+    setPlansLoading(false);
+  };
+
+  const loadNews = async () => {
+    setNewsLoading(true);
+    const data = await fetchAdminNews();
+    setNewsList(data);
+    setNewsLoading(false);
+  };
+
+  const loadFeedbacks = async () => {
+    setFeedbacksLoading(true);
+    const data = await fetchAdminFeedbacks();
+    setFeedbacks(data);
+    setFeedbacksLoading(false);
+  };
+
+  const loadAuditLogs = async () => {
+    setAuditLogsLoading(true);
+    const data = await fetchAdminAuditLogs();
+    setAuditLogs(data);
+    setAuditLogsLoading(false);
+  };
+
+  // Hooks para cambios de filtros
+  useEffect(() => {
+    if (isAdmin) loadStores();
+  }, [storesSearch, storesFilter]);
+
+  useEffect(() => {
+    if (isAdmin) loadRecharges();
+  }, [rechargesFilter]);
+
+  // Manejador de agregar saldo manual
+  const handleConfirmAddBalance = async () => {
+    if (!storeForBalance) return;
+    setIsSubmittingBalance(true);
+
+    const res = await addManualBalanceToStore(
+      storeForBalance.id,
+      storeForBalance.username,
+      balanceAmount,
+      balanceBonus,
+      balanceReason,
+      adminUser?.id
+    );
+
+    setIsSubmittingBalance(false);
+    if (res.success) {
+      showToast(`Se acreditaron S/ ${balanceAmount} a ${storeForBalance.businessName}`);
+      setStoreForBalance(null);
+      loadStores();
+      loadMetrics();
+      loadAuditLogs();
+    } else {
+      showToast(res.error || 'Error al agregar saldo', 'error');
+    }
+  };
+
+  // Manejador de suspender/activar tienda
+  const handleConfirmToggleStatus = async () => {
+    if (!storeForToggle) return;
+    setIsSubmittingToggle(true);
+
+    const newDisabled = !storeForToggle.isDisabled;
+    const res = await toggleStoreStatus(
+      storeForToggle.id,
+      newDisabled,
+      toggleReason,
+      adminUser?.id
+    );
+
+    setIsSubmittingToggle(false);
+    if (res.success) {
+      showToast(
+        newDisabled
+          ? `Tienda ${storeForToggle.businessName} suspendida correctamente`
+          : `Tienda ${storeForToggle.businessName} reactivada correctamente`
+      );
+      setStoreForToggle(null);
+      setToggleReason('');
+      loadStores();
+      loadMetrics();
+      loadAuditLogs();
+    } else {
+      showToast(res.error || 'Error al cambiar estado', 'error');
+    }
+  };
+
+  // Manejador de eliminar tienda
+  const handleConfirmDeleteStore = async () => {
+    if (!storeForDelete) return;
+    setIsSubmittingDelete(true);
+
+    const res = await deleteStoreByAdmin(
+      storeForDelete.id,
+      storeForDelete.username,
+      adminUser?.id
+    );
+
+    setIsSubmittingDelete(false);
+    if (res.success) {
+      showToast(`Tienda ${storeForDelete.businessName} eliminada del sistema`);
+      setStoreForDelete(null);
+      loadStores();
+      loadMetrics();
+      loadAuditLogs();
+    } else {
+      showToast(res.error || 'Error al eliminar tienda', 'error');
+    }
+  };
+
+  // Manejador de revisión de recargas (Aprobar o Rechazar)
+  const handleConfirmReviewRecharge = async () => {
+    if (!txForReview) return;
+    setIsSubmittingReview(true);
+
+    const res = await reviewRechargeTransaction(
+      txForReview.id,
+      reviewIsApprove ? 'completado' : 'rechazado',
+      reviewNotes,
+      adminUser?.id
+    );
+
+    setIsSubmittingReview(false);
+    if (res.success) {
+      showToast(
+        reviewIsApprove
+          ? 'Recarga aprobada y saldo acreditado con éxito.'
+          : 'Comprobante rechazado.'
+      );
+      setTxForReview(null);
+      setReviewNotes('');
+      loadRecharges();
+      loadMetrics();
+      loadAuditLogs();
+    } else {
+      showToast(res.error || 'Error al procesar comprobante', 'error');
+    }
+  };
+
+  // Manejador de edición de plan
+  const handleConfirmEditPlan = async () => {
+    if (!planForEdit) return;
+    setIsSubmittingPlan(true);
+
+    const res = await updateSaaSPlan(planForEdit.id, editPlanData, adminUser?.id);
+    setIsSubmittingPlan(false);
+
+    if (res.success) {
+      showToast(`Plan ${planForEdit.name} actualizado correctamente`);
+      setPlanForEdit(null);
+      loadPlans();
+      loadAuditLogs();
+    } else {
+      showToast(res.error || 'Error al actualizar plan', 'error');
+    }
+  };
+
+  // Manejador de creación de novedad
+  const handleConfirmCreateNews = async () => {
+    if (!newNewsTitle.trim() || !newNewsDesc.trim()) {
+      showToast('Por favor completa el título y la descripción', 'error');
+      return;
+    }
+
+    setIsSubmittingNews(true);
+    const res = await createAdminNews(
+      {
+        title: newNewsTitle,
+        badge: newNewsBadge,
+        description: newNewsDesc,
+        targetAudience: newNewsAudience,
+      },
+      adminUser?.id
+    );
+
+    setIsSubmittingNews(false);
+    if (res.success) {
+      showToast('Novedad publicada para los usuarios');
+      setIsCreateNewsOpen(false);
+      setNewNewsTitle('');
+      setNewNewsDesc('');
+      loadNews();
+      loadMetrics();
+      loadAuditLogs();
+    } else {
+      showToast(res.error || 'Error al crear novedad', 'error');
+    }
+  };
+
+  // Manejador de eliminación de novedad
+  const handleDeleteNews = async (id: string) => {
+    if (!confirm('¿Seguro que deseas eliminar este comunicado?')) return;
+    const res = await deleteAdminNews(id, adminUser?.id);
+    if (res.success) {
+      showToast('Comunicado eliminado');
+      loadNews();
+      loadMetrics();
+      loadAuditLogs();
+    } else {
+      showToast(res.error || 'Error al eliminar', 'error');
+    }
+  };
+
+  // Pantalla de carga mientras se verifica el rol
+  if (isCheckingAuth) {
+    return (
+      <div className="min-h-screen bg-[#f8fafc] flex flex-col items-center justify-center p-4">
+        <div className="w-12 h-12 rounded-full border-4 border-[#164e43]/20 border-t-[#164e43] animate-spin mb-4" />
+        <h3 className="text-sm font-bold text-slate-800">Verificando credenciales de administración...</h3>
+        <p className="text-xs text-slate-500 mt-1">Conectando de forma segura con el servidor</p>
+      </div>
+    );
+  }
+
+  // Pantalla de acceso denegado si no es admin
+  if (!isAdmin) {
+    return (
+      <div className="min-h-screen bg-[#f8fafc] flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200/80 shadow-md p-6 text-center space-y-4">
+          <div className="w-14 h-14 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto border border-rose-100">
+            <IoAlertCircleOutline className="w-8 h-8" />
+          </div>
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">Acceso No Autorizado</h2>
+            <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+              Tu cuenta ({adminUser?.email || 'Usuario'}) no cuenta con privilegios de administrador para acceder a este panel.
+            </p>
+          </div>
+          <div className="pt-2 flex flex-col gap-2">
+            <button
+              onClick={onNavigateToCatalog}
+              className="w-full py-2.5 px-4 bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold rounded-xl transition shadow-2xs flex items-center justify-center gap-2"
+            >
+              <IoArrowBackOutline className="w-4 h-4" />
+              <span>Volver a Mi Tienda / Catálogo</span>
+            </button>
+            <button
+              onClick={onLogout}
+              className="w-full py-2 px-4 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-xl border border-slate-200/70 transition"
+            >
+              Cerrar Sesión
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Definición de pestañas del panel administrativo
+  const adminTabs = [
+    { id: 'resumen', label: 'Resumen', icon: <IoShieldCheckmarkOutline className="w-4 h-4" /> },
+    { id: 'tiendas', label: 'Empresas', icon: <IoStorefrontOutline className="w-4 h-4" /> },
+    { id: 'recargas', label: 'Recargas', icon: <IoReceiptOutline className="w-4 h-4" />, badge: metrics.pendingRecharges },
+    { id: 'planes', label: 'Tarifas y Planes', icon: <IoLayersOutline className="w-4 h-4" /> },
+    { id: 'novedades', label: 'Novedades', icon: <IoMegaphoneOutline className="w-4 h-4" /> },
+    { id: 'feedbacks', label: 'Feedbacks', icon: <IoChatbubbleEllipsesOutline className="w-4 h-4" /> },
+    { id: 'auditoria', label: 'Auditoría', icon: <IoShieldCheckmarkOutline className="w-4 h-4" /> },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[#f8fafc] text-slate-800 pb-12">
+      {/* Toast Notificación */}
+      {toastMessage && (
+        <div
+          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 animate-fade-in ${
+            toastMessage.type === 'success'
+              ? 'bg-emerald-900 text-white border-emerald-700'
+              : 'bg-rose-900 text-white border-rose-700'
+          }`}
+        >
+          {toastMessage.type === 'success' ? (
+            <IoCheckmarkOutline className="w-4 h-4 text-emerald-400" />
+          ) : (
+            <IoAlertCircleOutline className="w-4 h-4 text-rose-400" />
+          )}
+          <span>{toastMessage.text}</span>
+        </div>
+      )}
+
+      {/* Header Reutilizado */}
+      <Header
+        activeTab={activeTab as any}
+        onTabChange={(tab) => setActiveTab(tab)}
+        balance={0}
+        onOpenBalance={() => {}}
+        onNavigateToCatalog={onNavigateToCatalog}
+        onLogout={onLogout}
+        isAdminMode={true}
+        adminRole={adminRole}
+        tabs={adminTabs}
+      />
+
+      {/* Contenedor Principal */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6">
+        {activeTab === 'resumen' && (
+          <AdminResumen
+            metrics={metrics}
+            feedbacks={feedbacks}
+            onNavigateTab={(tab) => setActiveTab(tab)}
+            onOpenCreateNews={() => setIsCreateNewsOpen(true)}
+          />
+        )}
+
+        {activeTab === 'tiendas' && (
+          <AdminTiendas
+            stores={stores}
+            isLoading={storesLoading}
+            searchQuery={storesSearch}
+            setSearchQuery={setStoresSearch}
+            statusFilter={storesFilter}
+            setStatusFilter={setStoresFilter}
+            onRefresh={loadStores}
+            onAddBalance={(st) => {
+              setStoreForBalance(st);
+              setBalanceAmount(50);
+              setBalanceBonus(0);
+              setBalanceReason('Acreditación manual por soporte');
+            }}
+            onToggleStatus={(st) => {
+              setStoreForToggle(st);
+              setToggleReason('');
+            }}
+            onDeleteStore={(st) => setStoreForDelete(st)}
+          />
+        )}
+
+        {activeTab === 'recargas' && (
+          <AdminRecargas
+            recharges={recharges}
+            isLoading={rechargesLoading}
+            statusFilter={rechargesFilter}
+            setStatusFilter={setRechargesFilter}
+            onRefresh={loadRecharges}
+            onViewReceipt={(url, title) => {
+              setViewingReceiptUrl(url);
+              setViewingReceiptTitle(title);
+            }}
+            onReview={(tx, isApprove) => {
+              setTxForReview(tx);
+              setReviewIsApprove(isApprove);
+              setReviewNotes('');
+            }}
+          />
+        )}
+
+        {activeTab === 'planes' && (
+          <AdminPlanes
+            plans={plans}
+            isLoading={plansLoading}
+            onRefresh={loadPlans}
+            onEditPlan={(p) => {
+              setPlanForEdit(p);
+              setEditPlanData({ ...p });
+            }}
+          />
+        )}
+
+        {activeTab === 'novedades' && (
+          <AdminNovedades
+            newsList={newsList}
+            isLoading={newsLoading}
+            onRefresh={loadNews}
+            onOpenCreate={() => setIsCreateNewsOpen(true)}
+            onDeleteNews={handleDeleteNews}
+          />
+        )}
+
+        {activeTab === 'feedbacks' && (
+          <AdminFeedbacks
+            feedbacks={feedbacks}
+            isLoading={feedbacksLoading}
+            onRefresh={loadFeedbacks}
+          />
+        )}
+
+        {activeTab === 'auditoria' && (
+          <AdminAuditoria
+            logs={auditLogs}
+            isLoading={auditLogsLoading}
+            onRefresh={loadAuditLogs}
+          />
+        )}
+      </main>
+
+      {/* =========================================================================
+          MODALES DE INTERACCIÓN ADMINISTRATIVA
+          ========================================================================= */}
+
+      {/* 1. Modal: Agregar Saldo Manual */}
+      {storeForBalance && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2">
+                <IoWalletOutline className="w-5 h-5 text-[#164e43]" />
+                <h4 className="font-bold text-slate-800 text-sm">
+                  Acreditar Saldo a {storeForBalance.businessName}
+                </h4>
+              </div>
+              <button
+                onClick={() => setStoreForBalance(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-4">
+              <div className="text-xs text-slate-500">
+                Saldo actual de la empresa:{' '}
+                <span className="font-bold font-mono text-slate-800">
+                  S/ {Number(storeForBalance.balance || 0).toFixed(2)}
+                </span>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Monto Principal (S/):
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  step="0.10"
+                  value={balanceAmount}
+                  onChange={(e) => setBalanceAmount(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 focus:border-[#164e43] text-slate-800 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Monto de Bono o Regalo (Opcional S/):
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.10"
+                  value={balanceBonus}
+                  onChange={(e) => setBalanceBonus(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 focus:border-[#164e43] text-slate-800 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Motivo o Justificación:
+                </label>
+                <textarea
+                  rows={2}
+                  value={balanceReason}
+                  onChange={(e) => setBalanceReason(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 focus:border-[#164e43] text-slate-800"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                onClick={() => setStoreForBalance(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition"
+              >
+                Cancelar
+              </button>
+              <button
+                disabled={isSubmittingBalance}
+                onClick={handleConfirmAddBalance}
+                className="px-4 py-2 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition shadow-2xs disabled:opacity-50"
+              >
+                {isSubmittingBalance ? 'Acreditando...' : 'Confirmar Acreditación'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2. Modal: Suspender / Activar Tienda */}
+      {storeForToggle && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <h4 className="font-bold text-slate-800 text-sm">
+                {storeForToggle.isDisabled ? 'Reactivar Tienda' : 'Suspender Tienda'}
+              </h4>
+              <button
+                onClick={() => setStoreForToggle(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <p className="text-xs text-slate-600">
+                {storeForToggle.isDisabled
+                  ? `¿Deseas reactivar el catálogo de ${storeForToggle.businessName}? El comercio volverá a ser visible para sus clientes.`
+                  : `¿Estás seguro de suspender el catálogo de ${storeForToggle.businessName}? Los clientes no podrán realizar pedidos mientras esté suspendido.`}
+              </p>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Motivo de la acción:
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Ej: Incumplimiento de términos o solicitud del comercio..."
+                  value={toggleReason}
+                  onChange={(e) => setToggleReason(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                onClick={() => setStoreForToggle(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition"
+              >
+                Cancelar
+              </button>
+              <button
+                disabled={isSubmittingToggle}
+                onClick={handleConfirmToggleStatus}
+                className={`px-4 py-2 text-xs font-bold text-white rounded-lg transition shadow-2xs disabled:opacity-50 ${
+                  storeForToggle.isDisabled
+                    ? 'bg-[#164e43] hover:bg-[#123e35]'
+                    : 'bg-rose-700 hover:bg-rose-800'
+                }`}
+              >
+                {isSubmittingToggle
+                  ? 'Guardando...'
+                  : storeForToggle.isDisabled
+                  ? 'Reactivar'
+                  : 'Suspender'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. Modal: Eliminar Tienda */}
+      {storeForDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-xl shadow-xl border border-rose-200 w-full max-w-md overflow-hidden animate-scale-up">
+            <div className="p-4 border-b border-rose-100 flex items-center justify-between bg-rose-50">
+              <h4 className="font-bold text-rose-900 text-sm">
+                Confirmar Eliminación de Empresa
+              </h4>
+              <button
+                onClick={() => setStoreForDelete(null)}
+                className="p-1 rounded-lg text-rose-400 hover:text-rose-700 hover:bg-rose-200/50 transition"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <p className="text-xs text-slate-700 leading-relaxed">
+                ¿Estás seguro de eliminar la empresa{' '}
+                <span className="font-bold text-slate-900">
+                  {storeForDelete.businessName} (/{storeForDelete.username})
+                </span>
+                ? La tienda se marcará como eliminada y se desvinculará del catálogo público.
+              </p>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                onClick={() => setStoreForDelete(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition"
+              >
+                Cancelar
+              </button>
+              <button
+                disabled={isSubmittingDelete}
+                onClick={handleConfirmDeleteStore}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-700 hover:bg-rose-800 rounded-lg transition shadow-2xs disabled:opacity-50"
+              >
+                {isSubmittingDelete ? 'Eliminando...' : 'Eliminar Empresa'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. Modal: Visualización de Voucher */}
+      {viewingReceiptUrl && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-100 max-w-lg w-full overflow-hidden animate-scale-up">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <h4 className="font-bold text-slate-800 text-sm">
+                Comprobante: {viewingReceiptTitle}
+              </h4>
+              <button
+                onClick={() => setViewingReceiptUrl(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 max-h-[70vh] overflow-auto flex items-center justify-center bg-slate-100/50">
+              <img
+                src={viewingReceiptUrl}
+                alt="Comprobante de Pago"
+                className="max-h-[60vh] max-w-full rounded-lg object-contain shadow-2xs"
+              />
+            </div>
+
+            <div className="p-3 bg-slate-50 border-t border-slate-100 flex justify-between items-center">
+              <a
+                href={viewingReceiptUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-bold text-[#164e43] hover:underline"
+              >
+                Abrir en pestaña nueva ↗
+              </a>
+              <button
+                onClick={() => setViewingReceiptUrl(null)}
+                className="px-3 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5. Modal: Aprobar / Rechazar Recarga */}
+      {txForReview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <h4 className="font-bold text-slate-800 text-sm">
+                {reviewIsApprove ? 'Aprobar Recarga de Saldo' : 'Rechazar Comprobante de Recarga'}
+              </h4>
+              <button
+                onClick={() => setTxForReview(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <div className="bg-slate-50 p-3 rounded-lg border border-slate-100 text-xs space-y-1">
+                <div>
+                  <span className="text-slate-500">Comercio: </span>
+                  <span className="font-bold text-slate-800">{txForReview.storeName}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500">Monto Solicitado: </span>
+                  <span className="font-bold font-mono text-slate-800">
+                    S/ {Number(txForReview.amount || 0).toFixed(2)}
+                  </span>
+                </div>
+                {Number(txForReview.bonusAmount || 0) > 0 && (
+                  <div>
+                    <span className="text-slate-500">Bono: </span>
+                    <span className="font-bold font-mono text-emerald-700">
+                      + S/ {Number(txForReview.bonusAmount).toFixed(2)}
+                    </span>
+                  </div>
+                )}
+                <div>
+                  <span className="text-slate-500">Operación: </span>
+                  <span className="font-mono text-slate-800">{txForReview.operationCode || 'N/A'}</span>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Notas u Observaciones del Administrador:
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder={
+                    reviewIsApprove
+                      ? 'Opcional: N° de confirmación interna o nota...'
+                      : 'Motivo del rechazo (ej: Comprobante ilegible, monto no coincide...)'
+                  }
+                  value={reviewNotes}
+                  onChange={(e) => setReviewNotes(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                onClick={() => setTxForReview(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition"
+              >
+                Cancelar
+              </button>
+              <button
+                disabled={isSubmittingReview}
+                onClick={handleConfirmReviewRecharge}
+                className={`px-4 py-2 text-xs font-bold text-white rounded-lg transition shadow-2xs disabled:opacity-50 ${
+                  reviewIsApprove
+                    ? 'bg-[#164e43] hover:bg-[#123e35]'
+                    : 'bg-rose-700 hover:bg-rose-800'
+                }`}
+              >
+                {isSubmittingReview
+                  ? 'Procesando...'
+                  : reviewIsApprove
+                  ? 'Confirmar Aprobación'
+                  : 'Confirmar Rechazo'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6. Modal: Editar Plan */}
+      {planForEdit && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-lg overflow-hidden animate-scale-up">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <h4 className="font-bold text-slate-800 text-sm">
+                Editar Tarifas y Beneficios: {planForEdit.name}
+              </h4>
+              <button
+                onClick={() => setPlanForEdit(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 max-h-[75vh] overflow-y-auto">
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Nombre Público:</label>
+                <input
+                  type="text"
+                  value={editPlanData.name || ''}
+                  onChange={(e) => setEditPlanData({ ...editPlanData, name: e.target.value })}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Tarifa Mensual (S/):
+                  </label>
+                  <input
+                    type="number"
+                    step="0.10"
+                    value={editPlanData.monthlyRatePEN ?? 0}
+                    onChange={(e) =>
+                      setEditPlanData({ ...editPlanData, monthlyRatePEN: Number(e.target.value) })
+                    }
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Capacidad / Límite:
+                  </label>
+                  <input
+                    type="text"
+                    value={editPlanData.maxProducts || ''}
+                    onChange={(e) =>
+                      setEditPlanData({ ...editPlanData, maxProducts: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Total Trimestral (S/):
+                  </label>
+                  <input
+                    type="number"
+                    step="0.10"
+                    value={editPlanData.trimestralTotalPricePEN ?? 0}
+                    onChange={(e) =>
+                      setEditPlanData({
+                        ...editPlanData,
+                        trimestralTotalPricePEN: Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Descuento Trimestral (%):
+                  </label>
+                  <input
+                    type="number"
+                    value={editPlanData.trimestralDiscountPercent ?? 0}
+                    onChange={(e) =>
+                      setEditPlanData({
+                        ...editPlanData,
+                        trimestralDiscountPercent: Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Total Anual (S/):
+                  </label>
+                  <input
+                    type="number"
+                    step="0.10"
+                    value={editPlanData.anualTotalPricePEN ?? 0}
+                    onChange={(e) =>
+                      setEditPlanData({
+                        ...editPlanData,
+                        anualTotalPricePEN: Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Descuento Anual (%):
+                  </label>
+                  <input
+                    type="number"
+                    value={editPlanData.anualDiscountPercent ?? 0}
+                    onChange={(e) =>
+                      setEditPlanData({
+                        ...editPlanData,
+                        anualDiscountPercent: Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                onClick={() => setPlanForEdit(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition"
+              >
+                Cancelar
+              </button>
+              <button
+                disabled={isSubmittingPlan}
+                onClick={handleConfirmEditPlan}
+                className="px-4 py-2 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition shadow-2xs disabled:opacity-50"
+              >
+                {isSubmittingPlan ? 'Guardando...' : 'Guardar Cambios'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 7. Modal: Crear Novedad */}
+      {isCreateNewsOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2">
+                <IoMegaphoneOutline className="w-5 h-5 text-[#164e43]" />
+                <h4 className="font-bold text-slate-800 text-sm">
+                  Publicar Nueva Novedad
+                </h4>
+              </div>
+              <button
+                onClick={() => setIsCreateNewsOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Título del Comunicado:
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej: Nuevos métodos de pago con QR disponibles"
+                  value={newNewsTitle}
+                  onChange={(e) => setNewNewsTitle(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Etiqueta (Badge):
+                  </label>
+                  <input
+                    type="text"
+                    value={newNewsBadge}
+                    onChange={(e) => setNewNewsBadge(e.target.value.toUpperCase())}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-bold uppercase"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Audiencia Objetivo:
+                  </label>
+                  <select
+                    value={newNewsAudience}
+                    onChange={(e) => setNewNewsAudience(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-medium"
+                  >
+                    <option value="todos">Todos los Planes</option>
+                    <option value="inicial">Solo Plan Inicial</option>
+                    <option value="comercial">Solo Plan Comercial</option>
+                    <option value="premium">Solo Plan Premium</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Descripción / Contenido:
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="Escribe el mensaje o anuncio que verán los usuarios en su panel..."
+                  value={newNewsDesc}
+                  onChange={(e) => setNewNewsDesc(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 leading-relaxed"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                onClick={() => setIsCreateNewsOpen(false)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition"
+              >
+                Cancelar
+              </button>
+              <button
+                disabled={isSubmittingNews}
+                onClick={handleConfirmCreateNews}
+                className="px-4 py-2 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition shadow-2xs disabled:opacity-50"
+              >
+                {isSubmittingNews ? 'Publicando...' : 'Publicar Ahora'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

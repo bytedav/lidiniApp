@@ -14,6 +14,7 @@ import {
 } from '../types';
 import { 
   getStoreDataBySlug, 
+  initialSettings,
   initialSubscriptionData,
   initialOrderFields,
   initialPaymentMethods,
@@ -54,10 +55,40 @@ function cleanLegacyMockCoupons(coups: Coupon[]): Coupon[] {
 // SEGURIDAD & AUTENTICACIÓN (SUPABASE AUTH)
 // ----------------------------------------------------------------------------
 
+export function translateAuthError(errMsg: string): string {
+  if (!errMsg) return 'Ocurrió un error al procesar la solicitud. Inténtalo de nuevo.';
+  const lower = errMsg.toLowerCase();
+  if (lower.includes('invalid login credentials') || lower.includes('invalid_grant')) {
+    return 'Correo o contraseña incorrectos.';
+  }
+  if (lower.includes('email not confirmed') || lower.includes('email_not_confirmed')) {
+    return 'Debes confirmar tu correo electrónico antes de ingresar.';
+  }
+  if (lower.includes('user not found')) {
+    return 'No existe ninguna cuenta registrada con este correo.';
+  }
+  if (lower.includes('too many requests') || lower.includes('rate limit')) {
+    return 'Demasiados intentos fallidos. Por favor espera unos momentos antes de reintentar.';
+  }
+  if (lower.includes('password is too short')) {
+    return 'La contraseña debe tener al menos 8 caracteres.';
+  }
+  if (lower.includes('user already registered')) {
+    return 'Este correo electrónico ya se encuentra registrado.';
+  }
+  return 'No se pudo completar la operación. Verifica tus datos e intenta nuevamente.';
+}
+
 export async function validateLoginCredentials(
   email: string,
   password: string
-): Promise<{ success: boolean; slug?: string; error?: string }> {
+): Promise<{
+  success: boolean;
+  slug?: string;
+  isAdmin?: boolean;
+  noStore?: boolean;
+  error?: string;
+}> {
   const cleanEmail = email.trim().toLowerCase();
   const cleanPassword = password.trim();
 
@@ -75,7 +106,7 @@ export async function validateLoginCredentials(
     if (authError || !authData?.user) {
       return { 
         success: false, 
-        error: authError?.message || 'Correo o contraseña incorrectos.' 
+        error: translateAuthError(authError?.message || '') 
       };
     }
 
@@ -87,7 +118,16 @@ export async function validateLoginCredentials(
       .update({ lastLoginAt: new Date().toISOString() })
       .eq('id', userId);
 
-    // 3. Obtener el slug de la tienda del usuario a partir de auth.uid()
+    // 3. Verificar si el usuario tiene rol administrativo
+    const { data: userRow } = await supabase
+      .from('users')
+      .select('role')
+      .eq('id', userId)
+      .maybeSingle();
+
+    const isAdmin = userRow?.role === 'admin' || userRow?.role === 'superadmin';
+
+    // 4. Obtener el slug de la tienda del usuario a partir de auth.uid()
     const { data: store, error: storeErr } = await supabase
       .from('stores')
       .select('username')
@@ -95,7 +135,7 @@ export async function validateLoginCredentials(
       .maybeSingle();
 
     if (!storeErr && store?.username) {
-      return { success: true, slug: store.username };
+      return { success: true, slug: store.username, isAdmin };
     }
 
     // Fallback: si la tienda tenía el email registrado
@@ -106,12 +146,19 @@ export async function validateLoginCredentials(
       .maybeSingle();
 
     if (storeByEmail?.username) {
-      return { success: true, slug: storeByEmail.username };
+      return { success: true, slug: storeByEmail.username, isAdmin };
     }
 
-    return { success: true, slug: '' };
+    // Usuario autenticado exitosamente pero sin tienda:
+    // Si es admin -> redirigir a /admin
+    if (isAdmin) {
+      return { success: true, slug: '', isAdmin: true, noStore: false };
+    }
+
+    // Si es usuario común sin tienda
+    return { success: true, slug: '', isAdmin: false, noStore: true };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Error al iniciar sesión con Supabase Auth.' };
+    return { success: false, error: translateAuthError(err?.message || '') };
   }
 }
 
@@ -148,7 +195,7 @@ export async function loadStoreData(slug: string): Promise<{
 } | null> {
   const cleanSlug = slug.toLowerCase().trim();
 
-  // 1. Consultar tabla stores en Supabase por username
+  // 1. Consultar tabla stores en Supabase por username (o public_stores si es anónimo)
   let storeRow: any = null;
   try {
     const { data, error } = await supabase
@@ -158,11 +205,17 @@ export async function loadStoreData(slug: string): Promise<{
       .maybeSingle();
 
     if (!error && data) {
-      if (data.country && data.country !== 'Perú') {
-        // Ignorar y limpiar si no es de Perú
-        storeRow = null;
-      } else {
-        storeRow = data;
+      storeRow = data;
+    } else {
+      // Fallback a vista pública segura public_stores (security_invoker = false)
+      const { data: pubData } = await supabase
+        .from('public_stores')
+        .select('*')
+        .eq('username', cleanSlug)
+        .maybeSingle();
+
+      if (pubData) {
+        storeRow = pubData;
       }
     }
   } catch (err) {
@@ -1606,7 +1659,12 @@ export interface RegisterData {
 
 export async function registerUserAndStore(
   data: RegisterData
-): Promise<{ success: boolean; store?: StoreSettings; error?: string }> {
+): Promise<{
+  success: boolean;
+  store?: StoreSettings;
+  requiresEmailConfirmation?: boolean;
+  error?: string;
+}> {
   const cleanEmail = data.email.trim().toLowerCase();
   const cleanPassword = data.password.trim();
   const cleanUsername = data.username.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
@@ -1635,22 +1693,8 @@ export async function registerUserAndStore(
     return { success: false, error: 'La contraseña debe tener al menos 8 caracteres.' };
   }
 
-  // 1. Validar unicidad y registrar usuario con Supabase Auth
   try {
-    const { data: existingStore } = await supabase
-      .from('stores')
-      .select('id, username')
-      .eq('username', cleanUsername)
-      .maybeSingle();
-
-    if (existingStore) {
-      return {
-        success: false,
-        error: `El nombre de usuario "${cleanUsername}" ya está registrado. Por favor elige otro enlace.`,
-      };
-    }
-
-    // Registro con Supabase Auth
+    // 1. Registro con Supabase Auth
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email: cleanEmail,
       password: cleanPassword,
@@ -1659,137 +1703,107 @@ export async function registerUserAndStore(
     if (authError || !authData.user) {
       return {
         success: false,
-        error: authError?.message || `No se pudo registrar la cuenta en Supabase Auth.`,
+        error: translateAuthError(authError?.message || 'No se pudo registrar la cuenta.'),
       };
     }
 
-    const newUserId = authData.user.id;
-    const newStoreId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `str_${Date.now()}`;
-
-    // A. Asegurar fila en public.users
-    await supabase.from('users').upsert({
-      id: newUserId,
-      email: cleanEmail,
-      role: 'user',
-      isActive: true,
-      updatedAt: new Date().toISOString(),
-    }, { onConflict: 'id' });
-
-    // B. Insertar comercio vinculado a auth.users.id
-    const { error: storeInsertErr } = await supabase.from('stores').insert({
-      id: newStoreId,
-      userId: newUserId,
-      username: cleanUsername,
-      businessName: cleanBusinessName,
-      description: `Bienvenido a ${cleanBusinessName}. Explora nuestro catálogo y realiza tus pedidos directamente por WhatsApp.`,
-      category: cleanCategory,
-      keywords: cleanCategory,
-      country: cleanCountry,
-      whatsappNumber: cleanWhatsapp,
-      isWhatsappVerified: true,
-      personalPhone: cleanPhone,
-      isPersonalPhoneVerified: true,
-      email: cleanEmail,
-      address: '',
-      highlightMessage: '¡Bienvenido a nuestra tienda online!',
-      isDisabled: false,
-      hasBusinessHours: false,
-      businessHoursTimezone: 'America/Lima',
-      facebookPage: '',
-      instagramUser: '',
-      twitterUser: '',
-      tiktokUser: '',
-      primaryColor: '#1e5144',
-      isDarkMode: false,
-      hideDecimals: false,
-      groupingMode: 'colapsada',
-      layoutBlock: 'horizontal',
-      logoUrl: '',
-      bannerUrl: '',
-      mobileBannerUrl: '',
-      deliveryCost: 10,
-      balance: 29.60,
-      minOrderGeneral: 0,
-    });
-
-    if (storeInsertErr) {
-      return { success: false, error: storeInsertErr.message };
-    }
-
-    // C. Insertar suscripción de prueba gratuita
-    await supabase.from('subscriptions').insert({
-      storeId: newStoreId,
-      planName: 'PRUEBA_GRATUITA',
-      billingCycle: 'trimestral',
-      planIsActive: true,
-    });
-
-    // D. Registrar transacción contable del saldo inicial promocional
-    await supabase.from('balance_transactions').insert({
-      id: 'tx_bienvenida_' + newStoreId.slice(0, 8),
-      storeId: newStoreId,
-      type: 'recarga_manual_admin',
-      title: 'Bono inicial de bienvenida',
-      amount: 29.60,
-      totalCredit: 29.60,
-      date: new Date().toISOString(),
-      status: 'completado',
-      adminNotes: 'Saldo promocional de bienvenida al registrar la tienda.',
-    });
-
-    // E. Insertar categoría inicial
-    if (cleanCategory) {
-      await supabase.from('categories').insert({
-        storeId: newStoreId,
-        name: cleanCategory,
-        sortOrder: 0,
+    // 2. Si la sesión está activa (confirmación automática)
+    if (authData.session) {
+      // Invocación única al procedimiento almacenado register_store en el servidor
+      const { data: rpcRes, error: rpcErr } = await supabase.rpc('register_store', {
+        p_username: cleanUsername,
+        p_business_name: cleanBusinessName,
+        p_category: cleanCategory,
+        p_country: cleanCountry,
+        p_whatsapp: cleanWhatsapp,
+        p_phone: cleanPhone,
       });
+
+      if (rpcErr || !rpcRes?.success) {
+        return {
+          success: false,
+          error: rpcErr?.message || rpcRes?.error || 'Error al crear la tienda en el servidor.',
+        };
+      }
+
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('lidini_just_registered_slug', cleanUsername);
+      }
+
+      const initialStore: StoreSettings = {
+        ...initialSettings,
+        username: cleanUsername,
+        businessName: cleanBusinessName,
+        category: cleanCategory,
+        country: cleanCountry,
+        whatsappNumber: cleanWhatsapp,
+        personalPhone: cleanPhone,
+        email: cleanEmail,
+        balance: Number(rpcRes.initialBalance) || 29.60,
+      };
+
+      return { success: true, store: initialStore };
     }
 
-    // 2. Construir objeto StoreSettings
-    const newStoreSettings: StoreSettings = {
-      businessName: cleanBusinessName,
-      username: cleanUsername,
-      description: `Bienvenido a ${cleanBusinessName}. Explora nuestro catálogo y realiza tus pedidos directamente por WhatsApp.`,
-      category: cleanCategory,
-      keywords: cleanCategory,
-      country: cleanCountry,
-      whatsappNumber: cleanWhatsapp,
-      isWhatsappVerified: true,
-      personalPhone: cleanPhone,
-      isPersonalPhoneVerified: true,
-      email: cleanEmail,
-      address: '',
-      highlightMessage: '¡Bienvenido a nuestra tienda online!',
-      isDisabled: false,
-      hasBusinessHours: false,
-      businessHoursTimezone: 'America/Lima',
-      businessHoursSchedule: JSON.parse(JSON.stringify(initialSchedule)),
-      facebookPage: '',
-      instagramUser: '',
-      twitterUser: '',
-      tiktokUser: '',
-      primaryColor: '#1e5144',
-      isDarkMode: false,
-      hideDecimals: false,
-      groupingMode: 'colapsada',
-      layoutBlock: 'horizontal',
-      logoUrl: '',
-      bannerUrl: '',
-      mobileBannerUrl: '',
-      deliveryCost: 10,
-      balance: 29.60,
-      minOrder: JSON.parse(JSON.stringify(initialMinOrder)),
-      paymentMethods: JSON.parse(JSON.stringify(initialPaymentMethods)),
-      orderFields: JSON.parse(JSON.stringify(initialOrderFields)),
-      coupons: JSON.parse(JSON.stringify(initialCoupons)),
-      transactions: [],
-      links: [],
-    };
+    // 3. Si requiere confirmación de email (authData.session es null)
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('lidini_pending_registration', JSON.stringify({
+        username: cleanUsername,
+        businessName: cleanBusinessName,
+        category: cleanCategory,
+        country: cleanCountry,
+        whatsappNumber: cleanWhatsapp,
+        personalPhone: cleanPhone,
+      }));
+    }
 
-    return { success: true, store: newStoreSettings };
+    return {
+      success: true,
+      requiresEmailConfirmation: true,
+    };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al registrar comercio.' };
+  }
+}
+
+export async function completePendingStoreRegistration(): Promise<{
+  success: boolean;
+  slug?: string;
+  error?: string;
+}> {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.user) {
+      return { success: false, error: 'No hay sesión de usuario activa.' };
+    }
+
+    const pendingStr = typeof window !== 'undefined' ? localStorage.getItem('lidini_pending_registration') : null;
+    if (!pendingStr) {
+      return { success: false, error: 'No se encontraron datos de registro pendientes.' };
+    }
+
+    const data = JSON.parse(pendingStr);
+    const { data: rpcRes, error: rpcErr } = await supabase.rpc('register_store', {
+      p_username: data.username,
+      p_business_name: data.businessName,
+      p_category: data.category || 'General',
+      p_country: data.country || 'Perú',
+      p_whatsapp: data.whatsappNumber || '',
+      p_phone: data.personalPhone || '',
+    });
+
+    if (rpcErr || !rpcRes?.success) {
+      return {
+        success: false,
+        error: rpcErr?.message || rpcRes?.error || 'Error completando el registro de la tienda.',
+      };
+    }
+
+    localStorage.removeItem('lidini_pending_registration');
+    localStorage.setItem('lidini_just_registered_slug', rpcRes.username);
+    return { success: true, slug: rpcRes.username };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al completar el registro.' };
   }
 }
 

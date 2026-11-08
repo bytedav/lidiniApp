@@ -8,7 +8,7 @@
 -- Reemplaza 'tu_email@ejemplo.com' con tu correo real de acceso:
 DO $$
 DECLARE
-  v_target_email TEXT := 'neiser6023@gmail.com'; -- Coloca tu email aquí
+  v_target_email TEXT := 'tu_email@ejemplo.com'; -- <--- REEMPLAZA CON EL CORREO DEL ADMINISTRADOR
   v_user_id TEXT;
 BEGIN
   -- 1. Buscar el usuario por email

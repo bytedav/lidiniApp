@@ -1,15 +1,24 @@
 import React, { useState } from 'react';
-import { IoEyeOffOutline, IoEyeOutline } from 'react-icons/io5';
-import { validateLoginCredentials, sendPasswordResetEmail } from '../services/storeService';
+import { IoEyeOffOutline, IoEyeOutline, IoKeyOutline } from 'react-icons/io5';
+import { supabase } from '../utils/supabase';
+import {
+  validateLoginCredentials,
+  sendPasswordResetEmail,
+  completePendingStoreRegistration
+} from '../services/storeService';
 
 interface LoginViewProps {
   onSuccess: (shopSlug: string) => void;
   onNavigateToSignup?: () => void;
+  isPasswordRecoveryMode?: boolean;
+  onPasswordRecoveryFinished?: () => void;
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onSuccess,
   onNavigateToSignup,
+  isPasswordRecoveryMode = false,
+  onPasswordRecoveryFinished,
 }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -20,24 +29,177 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [isSendingReset, setIsSendingReset] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
+
+  // Estados para modo "Nueva Contraseña" (PASSWORD_RECOVERY)
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [recoverySuccess, setRecoverySuccess] = useState(false);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setErrorMessage(null);
+    setInfoMessage(null);
 
     const result = await validateLoginCredentials(email, password);
 
-    if (result.success && result.slug) {
-      onSuccess(result.slug);
+    if (result.success) {
+      if (result.slug) {
+        onSuccess(result.slug);
+        return;
+      }
+
+      if (result.isAdmin) {
+        window.history.pushState(null, '', '/admin');
+        window.location.reload();
+        return;
+      }
+
+      if (result.noStore) {
+        // Intentar autocompletar alta pendiente si el usuario confirmó email
+        const pending = await completePendingStoreRegistration();
+        if (pending.success && pending.slug) {
+          onSuccess(pending.slug);
+          return;
+        }
+        setInfoMessage('Tu cuenta no tiene una tienda asociada. Por favor completa el alta o contacta a soporte.');
+      }
     } else {
-      setErrorMessage(result.error || 'Credenciales incorrectas.');
+      setErrorMessage(result.error || 'Correo o contraseña incorrectos.');
     }
     setIsLoading(false);
   };
 
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRecoveryError(null);
+
+    if (newPassword.length < 8) {
+      setRecoveryError('La contraseña debe tener al menos 8 caracteres.');
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setRecoveryError('Las contraseñas no coinciden. Por favor verifica.');
+      return;
+    }
+
+    setIsUpdatingPassword(true);
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+
+      if (error) {
+        setRecoveryError(error.message || 'No se pudo actualizar la contraseña.');
+      } else {
+        setRecoverySuccess(true);
+        setTimeout(() => {
+          if (onPasswordRecoveryFinished) {
+            onPasswordRecoveryFinished();
+          } else {
+            window.location.href = '/login';
+          }
+        }, 2000);
+      }
+    } catch (err: any) {
+      setRecoveryError(err?.message || 'Error al actualizar la contraseña.');
+    } finally {
+      setIsUpdatingPassword(false);
+    }
+  };
+
   const initialLetter = email ? email.charAt(0).toUpperCase() : 'L';
 
+  // =========================================================================
+  // VISTA: PANTALLA "NUEVA CONTRASEÑA" (PASSWORD_RECOVERY)
+  // =========================================================================
+  if (isPasswordRecoveryMode) {
+    return (
+      <main className="min-h-screen flex-1 bg-[#eff5f2] flex flex-col justify-center items-center px-4 py-16 sm:py-20 relative">
+        <div className="w-full max-w-[390px] bg-white rounded-2xl shadow-[0_4px_25px_rgba(0,0,0,0.06)] p-7 pt-16 relative">
+          <div className="w-24 h-24 rounded-full bg-[#1e5144] text-white flex items-center justify-center text-3xl font-light absolute -top-12 left-1/2 -translate-x-1/2 shadow-sm">
+            <IoKeyOutline className="w-10 h-10" />
+          </div>
+
+          <div className="text-center mb-6">
+            <h2 className="text-xl font-bold text-slate-900">Nueva contraseña</h2>
+            <p className="text-sm text-slate-600 mt-1">
+              Ingresa tu nueva clave de acceso de al menos 8 caracteres.
+            </p>
+          </div>
+
+          {recoverySuccess ? (
+            <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-center text-sm font-semibold space-y-2">
+              <p>✓ ¡Contraseña actualizada con éxito!</p>
+              <p className="text-xs text-emerald-600">Redirigiendo a inicio de sesión...</p>
+            </div>
+          ) : (
+            <form onSubmit={handleUpdatePassword} className="space-y-4">
+              {recoveryError && (
+                <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg font-medium text-center">
+                  {recoveryError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-sm font-semibold text-slate-800 mb-1">
+                  Nueva contraseña
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    type={showNewPassword ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-transparent focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none pr-11 font-normal"
+                    placeholder="Mínimo 8 caracteres"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword(!showNewPassword)}
+                    className="absolute right-3 text-slate-500 hover:text-slate-800 p-1"
+                  >
+                    {showNewPassword ? <IoEyeOffOutline className="w-5 h-5" /> : <IoEyeOutline className="w-5 h-5" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-slate-800 mb-1">
+                  Confirmar contraseña
+                </label>
+                <input
+                  type={showNewPassword ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-transparent focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none font-normal"
+                  placeholder="Repite tu contraseña"
+                  required
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={isUpdatingPassword}
+                className="w-full py-3.5 px-4 rounded-xl text-base font-bold text-white bg-[#1e5144] hover:bg-[#164034] transition-colors cursor-pointer shadow-sm disabled:opacity-60"
+              >
+                {isUpdatingPassword ? 'Guardando contraseña...' : 'Guardar nueva contraseña'}
+              </button>
+            </form>
+          )}
+        </div>
+      </main>
+    );
+  }
+
+  // =========================================================================
+  // VISTA: LOGIN REGULAR
+  // =========================================================================
   return (
     <main className="min-h-screen flex-1 bg-[#eff5f2] flex flex-col justify-center items-center px-4 py-16 sm:py-20 relative">
       {/* Forgot Password Modal */}
@@ -116,6 +278,21 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </div>
           )}
 
+          {infoMessage && (
+            <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-lg font-medium text-center space-y-2">
+              <p>{infoMessage}</p>
+              {onNavigateToSignup && (
+                <button
+                  type="button"
+                  onClick={onNavigateToSignup}
+                  className="px-3 py-1 bg-[#1e5144] text-white text-xs font-bold rounded-md hover:bg-[#164034]"
+                >
+                  Crear mi tienda ahora
+                </button>
+              )}
+            </div>
+          )}
+
           {/* E-mail field */}
           <div>
             <label className="block text-base font-semibold text-slate-800 mb-1.5">
@@ -127,6 +304,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               onChange={(e) => {
                 setEmail(e.target.value);
                 if (errorMessage) setErrorMessage(null);
+                if (infoMessage) setInfoMessage(null);
               }}
               className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-[#3b5998]/40 focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none transition-all font-normal"
               placeholder="tu@email.com"
@@ -155,6 +333,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 onChange={(e) => {
                   setPassword(e.target.value);
                   if (errorMessage) setErrorMessage(null);
+                  if (infoMessage) setInfoMessage(null);
                 }}
                 className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-transparent focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none transition-all pr-11 font-normal"
                 required
@@ -162,13 +341,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 text-slate-800 hover:text-slate-950 p-1 cursor-pointer"
-                title={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+                className="absolute right-3 text-slate-500 hover:text-slate-800 cursor-pointer p-1"
+                aria-label={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
               >
                 {showPassword ? (
-                  <IoEyeOutline className="w-5 h-5 text-slate-800" />
+                  <IoEyeOffOutline className="w-5 h-5" />
                 ) : (
-                  <IoEyeOffOutline className="w-5 h-5 text-slate-800" />
+                  <IoEyeOutline className="w-5 h-5" />
                 )}
               </button>
             </div>
@@ -178,24 +357,25 @@ export const LoginView: React.FC<LoginViewProps> = ({
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full mt-6 py-3.5 bg-[#1e5144] hover:bg-[#163f35] text-white font-bold rounded-lg text-base shadow-xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            className="w-full py-3.5 px-4 rounded-xl text-base font-bold text-white bg-[#1e5144] hover:bg-[#163f35] transition-colors cursor-pointer shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            {isLoading ? 'Ingresando...' : 'Ingresar'}
+            {isLoading ? 'Iniciando sesión...' : 'Iniciar sesión'}
           </button>
-
-          {/* Link to Signup */}
-          {onNavigateToSignup && (
-            <div className="text-center pt-2">
-              <button
-                type="button"
-                onClick={onNavigateToSignup}
-                className="text-xs sm:text-sm text-slate-700 hover:text-slate-950 font-medium cursor-pointer transition-colors"
-              >
-                ¿No tienes cuenta? <span className="text-[#1e5144] font-bold underline">Crea tu cuenta gratis</span>
-              </button>
-            </div>
-          )}
         </form>
+
+        {/* Bottom register link */}
+        {onNavigateToSignup && (
+          <div className="mt-7 text-center border-t border-slate-100 pt-5">
+            <span className="text-slate-600 text-base">¿No tienes una cuenta? </span>
+            <button
+              type="button"
+              onClick={onNavigateToSignup}
+              className="text-[#1e5144] font-bold text-base hover:underline cursor-pointer"
+            >
+              Crea tu tienda gratis
+            </button>
+          </div>
+        )}
       </div>
     </main>
   );

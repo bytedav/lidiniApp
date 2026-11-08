@@ -47,6 +47,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [emailConfirmationSent, setEmailConfirmationSent] = useState(false);
 
   // Auto-generate username slug from business name if user hasn't explicitly edited username
   const handleBusinessNameChange = (val: string) => {
@@ -135,14 +136,45 @@ export const SignupView: React.FC<SignupViewProps> = ({
     };
 
     const res = await registerUserAndStore(payload);
+    setIsLoading(false);
 
-    if (res.success && res.store) {
-      onSuccess(res.store);
+    if (res.success) {
+      if (res.store) {
+        onSuccess(res.store);
+      } else if (res.requiresEmailConfirmation) {
+        setEmailConfirmationSent(true);
+      }
     } else {
       setErrorMessage(res.error || 'Ocurrió un error al crear la cuenta. Por favor intenta de nuevo.');
-      setIsLoading(false);
     }
   };
+
+  if (emailConfirmationSent) {
+    return (
+      <main className="min-h-screen flex-1 bg-[#34a853]/15 py-10 px-4 sm:px-6 flex flex-col justify-center items-center">
+        <div className="w-full max-w-[480px] bg-white rounded-2xl shadow-[0_10px_35px_rgba(0,0,0,0.07)] border border-slate-100 p-8 text-center space-y-4">
+          <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center text-3xl mx-auto">
+            ✉️
+          </div>
+          <h2 className="text-2xl font-bold text-slate-900">Revisa tu correo electrónico</h2>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Hemos enviado un enlace de confirmación a <strong className="text-slate-800">{email}</strong>. 
+            Por favor haz clic en el enlace para verificar tu cuenta.
+          </p>
+          <div className="p-3 bg-emerald-50 rounded-xl text-xs text-emerald-800 font-medium">
+            Una vez confirmado tu correo, tu tienda quedará lista y podrás iniciar sesión directamente.
+          </div>
+          <button
+            type="button"
+            onClick={onNavigateToLogin}
+            className="w-full py-3 px-4 rounded-xl text-base font-bold text-white bg-[#1e5144] hover:bg-[#164034] transition-colors cursor-pointer"
+          >
+            Ir a Iniciar Sesión
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen flex-1 bg-[#34a853]/15 py-10 px-4 sm:px-6 flex flex-col justify-center items-center">

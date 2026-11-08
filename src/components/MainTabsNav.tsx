@@ -9,15 +9,16 @@ import {
 import { MainTab } from '../types';
 
 export interface MainTabItem {
-  id: MainTab;
+  id: string;
   label: string;
   icon: React.ReactNode;
+  badge?: number;
   hideLabelOnMobile?: boolean;
 }
 
 export interface MainTabsNavProps {
-  activeTab: MainTab;
-  onTabChange: (tab: MainTab) => void;
+  activeTab: string;
+  onTabChange: (tab: any) => void;
   className?: string;
   tabs?: MainTabItem[];
 }
@@ -58,6 +59,11 @@ export const MainTabsNav: React.FC<MainTabsNavProps> = ({
                 <span className={tab.hideLabelOnMobile ? 'hidden md:inline' : 'inline'}>
                   {tab.label}
                 </span>
+                {typeof tab.badge === 'number' && tab.badge > 0 && (
+                  <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full leading-none">
+                    {tab.badge}
+                  </span>
+                )}
               </button>
             );
           })}

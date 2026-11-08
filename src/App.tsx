@@ -33,7 +33,8 @@ import { PromoteView } from './views/PromoteView';
 import { LoginView } from './views/LoginView';
 import { SignupView } from './views/SignupView';
 import { WelcomeView } from './views/WelcomeView';
-import { AdminPortalView } from './views/AdminPortalView';
+import { AdminPortalView } from './views/admin/AdminPortalView';
+import { checkIsAdmin } from './services/adminService';
 
 export default function App() {
   const getRouteInfo = (): { screen: AppScreen; slug: string | null } => {
@@ -92,6 +93,8 @@ export default function App() {
   const [subscription, setSubscription] = useState<any>(null);
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
+  const [isUserAdmin, setIsUserAdmin] = useState<boolean>(false);
+  const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState<boolean>(false);
 
   // Carga reactiva y verificación estricta de existencia en base de datos
   const loadDataForSlug = async (slug: string) => {
@@ -124,14 +127,17 @@ export default function App() {
   useEffect(() => {
     const route = getRouteInfo();
 
-    // 1. Verificar sesión activa en Supabase Auth
+    // 1. Verificar sesión activa y rol en Supabase Auth
     supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (route.screen === 'admin') {
-        setScreen('admin');
-        return;
-      }
-
       if (session?.user) {
+        const adminCheck = await checkIsAdmin();
+        setIsUserAdmin(adminCheck.isAdmin);
+
+        if (route.screen === 'admin') {
+          setScreen('admin');
+          return;
+        }
+
         const { data: store } = await supabase
           .from('stores')
           .select('username')
@@ -143,6 +149,19 @@ export default function App() {
           if (route.screen === 'login' || route.screen === 'signup') {
             window.history.replaceState(null, '', `/${store.username}`);
           }
+          return;
+        } else if (adminCheck.isAdmin) {
+          // Administrador sin tienda directa -> abrir panel /admin
+          setScreen('admin');
+          window.history.replaceState(null, '', '/admin');
+          return;
+        }
+      } else {
+        setIsUserAdmin(false);
+        if (route.screen === 'admin') {
+          // Usuario no autenticado intentando acceder a /admin -> redirigir a login con aviso
+          window.history.replaceState(null, '', '/login?next=admin');
+          setScreen('login');
           return;
         }
       }
@@ -167,16 +186,27 @@ export default function App() {
       }
     });
 
-    // 2. Suscribirse a cambios de estado de autenticación (login, logout)
+    // 2. Suscribirse a cambios de estado de autenticación (login, logout, recuperación)
     const { data: { subscription: authSub } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
-        const currentRoute = getRouteInfo();
-        if (currentRoute.screen === 'admin') {
-          setScreen('admin');
+        if (event === 'PASSWORD_RECOVERY') {
+          setIsPasswordRecoveryMode(true);
+          setScreen('login');
+          window.history.replaceState(null, '', '/login');
           return;
         }
 
+        const currentRoute = getRouteInfo();
+
         if (event === 'SIGNED_IN' && session?.user) {
+          const adminCheck = await checkIsAdmin();
+          setIsUserAdmin(adminCheck.isAdmin);
+
+          if (currentRoute.screen === 'admin') {
+            setScreen('admin');
+            return;
+          }
+
           const { data: store } = await supabase
             .from('stores')
             .select('username')
@@ -186,8 +216,13 @@ export default function App() {
           if (store?.username) {
             loadDataForSlug(store.username);
             window.history.replaceState(null, '', `/${store.username}`);
+          } else if (adminCheck.isAdmin) {
+            setScreen('admin');
+            window.history.replaceState(null, '', '/admin');
           }
         } else if (event === 'SIGNED_OUT') {
+          setIsUserAdmin(false);
+          setIsPasswordRecoveryMode(false);
           setScreen('login');
           window.history.replaceState(null, '', '/login');
         }
@@ -376,10 +411,14 @@ export default function App() {
             balance={balance}
             pendingCount={pendingRechargesCount}
             onOpenBalance={() => setIsBalanceModalOpen(true)}
-            onNavigateToAdmin={() => {
-              window.history.pushState(null, '', '/admin');
-              setScreen('admin');
-            }}
+            onNavigateToAdmin={
+              isUserAdmin
+                ? () => {
+                    window.history.pushState(null, '', '/admin');
+                    setScreen('admin');
+                  }
+                : undefined
+            }
             onLogout={handleLogout}
             onOpenHelp={() => setIsHelpModalOpen(true)}
           />
@@ -449,13 +488,16 @@ export default function App() {
         <LoginView
           onSuccess={handleLoginSuccess}
           onNavigateToSignup={handleNavigateToSignup}
+          isPasswordRecoveryMode={isPasswordRecoveryMode}
+          onPasswordRecoveryFinished={() => {
+            setIsPasswordRecoveryMode(false);
+          }}
         />
       )}
 
       {screen === 'admin' && (
         <AdminPortalView
-          currentStoreSlug={settings?.username || null}
-          onNavigateHome={() => {
+          onNavigateToCatalog={() => {
             if (settings?.username) {
               window.history.pushState(null, '', `/${settings.username}`);
               setScreen('dashboard');
@@ -464,6 +506,11 @@ export default function App() {
               setScreen('login');
             }
           }}
+          onNavigateToLogin={() => {
+            window.history.pushState(null, '', '/login?next=admin');
+            setScreen('login');
+          }}
+          onLogout={handleLogout}
         />
       )}
 
