@@ -19,6 +19,7 @@ import {
   addCategoryToSupabase,
   deleteCategoryFromSupabase,
   addBalanceTransactionToSupabase,
+  refreshBalanceData,
   updateOrderStatusInSupabase,
   deleteOrderFromSupabase,
   getActiveSession,
@@ -225,6 +226,89 @@ export default function App() {
     };
   }, []);
 
+  // Sincronización en vivo del saldo y movimientos (sin recargar la página):
+  // - Realtime de Supabase (si está habilitado en las tablas)
+  // - Polling cada 8 s mientras la pestaña está visible (respaldo siempre activo)
+  // - Refresco inmediato al volver a la pestaña y al abrir el modal de saldo
+  const isSyncingBalanceRef = useRef(false);
+  const lastLocalTxAtRef = useRef(0);
+
+  const syncBalance = async () => {
+    const slug = settingsRef.current.username;
+    if (!slug || isSyncingBalanceRef.current) return;
+    // Evita pisar el estado optimista justo después de crear una recarga local
+    if (Date.now() - lastLocalTxAtRef.current < 2500) return;
+    isSyncingBalanceRef.current = true;
+    try {
+      const fresh = await refreshBalanceData(slug);
+      if (!fresh) return;
+      setBalance((prev) => (prev === fresh.balance ? prev : fresh.balance));
+      setTransactions((prev) => {
+        const same =
+          prev.length === fresh.transactions.length &&
+          prev.every((t, i) => {
+            const f = fresh.transactions[i];
+            return f && t.id === f.id && t.status === f.status && t.amount === f.amount;
+          });
+        return same ? prev : fresh.transactions;
+      });
+    } finally {
+      isSyncingBalanceRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (screen !== 'dashboard' || !settings.username) return;
+
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let cancelled = false;
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') syncBalance();
+    };
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') syncBalance();
+    }, 8000);
+
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+
+    // Realtime opcional (si la tabla no está en la publicación, simplemente no dispara y queda el polling)
+    refreshBalanceData(settings.username).then((r) => {
+      if (cancelled || !r?.storeId) return;
+      try {
+        channel = supabase
+          .channel(`balance-sync-${r.storeId}`)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `id=eq.${r.storeId}` }, () => syncBalance())
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'balance_transactions', filter: `storeId=eq.${r.storeId}` }, () => syncBalance())
+          .subscribe();
+      } catch (e) {
+        console.warn('Realtime de saldo no disponible:', e);
+      }
+    });
+
+    syncBalance();
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+      if (channel) supabase.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, settings.username]);
+
+  // Al abrir el modal de saldo, refrescar al instante
+  useEffect(() => {
+    if (isBalanceModalOpen) {
+      lastLocalTxAtRef.current = 0;
+      syncBalance();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isBalanceModalOpen]);
+
   // Botón "atrás/adelante": siempre se vuelve a verificar la sesión en el servidor
   useEffect(() => {
     const handlePopState = () => {
@@ -315,7 +399,11 @@ export default function App() {
 
   const handleAddTransaction = (tx: BalanceTransaction) => {
     setTransactions((prev) => [tx, ...prev]);
-    addBalanceTransactionToSupabase(tx, settings.username);
+    lastLocalTxAtRef.current = Date.now();
+    addBalanceTransactionToSupabase(tx, settings.username).finally(() => {
+      lastLocalTxAtRef.current = 0;
+      syncBalance();
+    });
   };
 
   const handleDeductBalance = (amount: number) => {

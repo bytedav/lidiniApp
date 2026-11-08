@@ -528,7 +528,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     bannerUrl: storeRow.bannerUrl || '',
     mobileBannerUrl: storeRow.mobileBannerUrl || '',
     deliveryCost: storeRow.deliveryCost != null ? Number(storeRow.deliveryCost) : 0,
-    balance: storeRow.balance ? Number(storeRow.balance) : 29.60,
+    balance: storeRow.balance != null ? Number(storeRow.balance) : 29.60,
     minOrder: {
       general: storeRow.minOrderGeneral != null ? Number(storeRow.minOrderGeneral) : 0,
       pickup: storeRow.minOrderPickup != null ? Number(storeRow.minOrderPickup) : undefined,
@@ -848,7 +848,7 @@ export async function loadStoreData(slug: string): Promise<{
     bannerUrl: storeRow.bannerUrl || '',
     mobileBannerUrl: storeRow.mobileBannerUrl || '',
     deliveryCost: storeRow.deliveryCost != null ? Number(storeRow.deliveryCost) : 0,
-    balance: storeRow.balance ? Number(storeRow.balance) : 29.60,
+    balance: storeRow.balance != null ? Number(storeRow.balance) : 29.60,
     minOrder: {
       general: storeRow.minOrderGeneral != null ? Number(storeRow.minOrderGeneral) : 0,
       pickup: storeRow.minOrderPickup != null ? Number(storeRow.minOrderPickup) : undefined,
@@ -1493,6 +1493,50 @@ export async function resolveStoreRecord(slugOrUsername?: string): Promise<{ id:
   } catch {}
 
   return null;
+}
+
+// ----------------------------------------------------------------------------
+// REFRESCO LIGERO DE SALDO + MOVIMIENTOS (AJAX, sin recargar la página)
+// ----------------------------------------------------------------------------
+export async function refreshBalanceData(
+  slug: string
+): Promise<{ storeId: string; balance: number; transactions: BalanceTransaction[] } | null> {
+  try {
+    const store = await resolveStoreRecord(slug);
+    if (!store?.id) return null;
+
+    const [{ data: storeRow, error: storeErr }, { data: txData, error: txErr }] = await Promise.all([
+      supabase.from('stores').select('balance').eq('id', store.id).maybeSingle(),
+      supabase
+        .from('balance_transactions')
+        .select('*')
+        .eq('storeId', store.id)
+        .order('createdAt', { ascending: false }),
+    ]);
+
+    if (storeErr || txErr || !storeRow) return null;
+
+    const transactions: BalanceTransaction[] = (txData || []).map((t: any) => ({
+      id: t.id,
+      type: t.type,
+      title: t.title,
+      amount: Number(t.amount),
+      bonusAmount: t.bonusAmount ? Number(t.bonusAmount) : undefined,
+      totalCredit: t.totalCredit ? Number(t.totalCredit) : undefined,
+      date: t.date,
+      status: t.status,
+      receiptUrl: t.receiptUrl || undefined,
+      receiptName: t.receiptName || undefined,
+      operationCode: t.operationCode || undefined,
+      planName: t.planName || undefined,
+      approvedAt: t.approvedAt || undefined,
+    }));
+
+    return { storeId: store.id, balance: Number(storeRow.balance) || 0, transactions };
+  } catch (e) {
+    console.warn('No se pudo refrescar el saldo:', e);
+    return null;
+  }
 }
 
 export async function toggleStoreDisabledStatus(

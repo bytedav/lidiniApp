@@ -1033,7 +1033,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       {showMobileFeatures && (
                         <div className="mt-2 text-left bg-slate-50 border border-slate-200/80 rounded-md p-3 text-xs space-y-2 animate-fade-in">
                           {[
-                            `Capacidad: ${plansConfig[selectedMobilePlan].maxProducts}`,
+                            `Capacidad: ${plansConfig[selectedMobilePlan].maxProducts} Productos`,
                             'Todos los servicios habilitados de forma ilimitada',
                             'Pedidos ilimitados por WhatsApp',
                             'Catálogo online y carrito de compras',
@@ -1963,7 +1963,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       ? 'bg-[#ff7b72] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
                       : currentPlan === 'PLAN PREMIUM'
                       ? 'bg-[#a855f7] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
-                      : 'bg-[#a855f7] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
+                      : 'bg-emerald-100 text-emerald-800'
                   }`}>
                     {currentPlan}
                   </span>
