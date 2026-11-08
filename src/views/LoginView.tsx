@@ -170,7 +170,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           {recoverySuccess ? (
             <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-center text-sm font-semibold space-y-2">
               <p>✓ ¡Contraseña actualizada con éxito!</p>
-              <p className="text-xs text-emerald-600">Redirigiendo a inicio de sesión...</p>
+              <p className="text-xs text-emerald-600">Entrando a tu panel...</p>
             </div>
           ) : (
             <form onSubmit={handleUpdatePassword} className="space-y-4">

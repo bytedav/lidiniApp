@@ -22,6 +22,7 @@ import {
 } from '../services/storeService';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { supabase } from '../utils/supabase';
+import { authRedirectUrl } from '../services/authRedirect';
 import { 
   IoCheckmarkOutline, 
   IoAddOutline, 
@@ -1357,7 +1358,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       setEmail(cleanEmail);
                       onUpdateSettings({ email: cleanEmail });
                       try {
-                        await supabase.auth.updateUser({ email: cleanEmail });
+                        await supabase.auth.updateUser({ email: cleanEmail }, { emailRedirectTo: authRedirectUrl('email_change') });
                       } catch (err) {
                         console.warn('Error sincronizando correo con Supabase Auth:', err);
                       }

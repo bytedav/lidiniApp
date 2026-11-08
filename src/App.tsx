@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLiveSync } from './hooks/useLiveSync';
+import { processAuthRedirect } from './services/authRedirect';
 import { 
   AppScreen, 
   MainTab, 
@@ -27,7 +28,8 @@ import {
   setActiveSession,
   clearActiveSession,
   purgeLegacyLocalStorageCache,
-  getVerifiedSession
+  getVerifiedSession,
+  completePendingStoreRegistration
 } from './services/storeService';
 import { deleteImageFromR2 } from './services/r2Service';
 import { supabase } from './utils/supabase';
@@ -41,6 +43,7 @@ import { PromoteView } from './views/PromoteView';
 import { LoginView } from './views/LoginView';
 import { SignupView } from './views/SignupView';
 import { WelcomeView } from './views/WelcomeView';
+import { AuthResultView, AuthResultKind } from './views/AuthResultView';
 import { AdminPortalView } from './views/admin/AdminPortalView';
 import { checkIsAdmin } from './services/adminService';
 
@@ -55,6 +58,7 @@ const getRouteScreen = (): AppScreen => {
   if (first === 'signup') return 'signup';
   if (first === 'admin') return 'admin';
   if (first === 'welcome') return 'welcome';
+  if (first === 'auth') return 'login'; // enlaces de correo (/auth/...): los procesa processAuthRedirect
   if (first === '' || first === 'login') return 'login';
   // Cualquier otra ruta se resuelve contra la sesión
   return 'dashboard';
@@ -101,6 +105,15 @@ export default function App() {
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
   const [isUserAdmin, setIsUserAdmin] = useState<boolean>(false);
   const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState<boolean>(false);
+  // Aviso global (resultado de enlaces de correo: confirmado, vencido, contraseña actualizada...)
+  // Pantalla de resultado de enlaces de correo (confirmado, correo actualizado, enlace no válido)
+  const [authResult, setAuthResult] = useState<{ kind: AuthResultKind; message?: string } | null>(null);
+  const [authNotice, setAuthNotice] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+  useEffect(() => {
+    if (!authNotice) return;
+    const t = window.setTimeout(() => setAuthNotice(null), authNotice.type === 'error' ? 15000 : 9000);
+    return () => window.clearTimeout(t);
+  }, [authNotice]);
 
   const recoveryRef = useRef(false);
   const settingsRef = useRef<StoreSettings>(settings);
@@ -183,12 +196,92 @@ export default function App() {
     }
   };
 
+  // Procesa los enlaces de los correos de Supabase (confirmar registro, recuperar contraseña,
+  // invitación, cambio de correo). Devuelve true si ya decidió la pantalla a mostrar.
+  const handleAuthRedirect = async (): Promise<boolean> => {
+    const outcome = await processAuthRedirect();
+    if (!outcome) return false;
+
+    // Enlace vencido / usado / abierto en otro navegador
+    if (!outcome.ok) {
+      resetStoreState();
+      setAuthResult({ kind: 'link_error', message: outcome.message });
+      setScreen('auth-result');
+      setCanonicalUrl('/login');
+      return true;
+    }
+
+    // Recuperación de contraseña o invitación: el usuario debe elegir una contraseña
+    if (outcome.needsPassword) {
+      recoveryRef.current = true;
+      setIsPasswordRecoveryMode(true);
+      setAuthNotice({
+        type: 'info',
+        text: outcome.flow === 'invite'
+          ? 'Invitación aceptada. Crea una contraseña para activar tu cuenta.'
+          : 'Elige tu nueva contraseña.',
+      });
+      setScreen('login');
+      setCanonicalUrl('/login');
+      return true;
+    }
+
+    // Registro confirmado en este mismo navegador: se crea la tienda con los datos guardados y se pasa a la bienvenida
+    if (outcome.flow === 'signup' && outcome.hasSession) {
+      const pending = await completePendingStoreRegistration();
+      if (pending.success && pending.slug) {
+        const ok = await loadDataForSlug(pending.slug);
+        if (ok) {
+          setIsUserAdmin(false);
+          if (pending.created) {
+            setAuthNotice({ type: 'success', text: '¡Correo confirmado! Tu tienda está lista.' });
+            setScreen('welcome');
+            setCanonicalUrl('/welcome');
+          } else {
+            setAuthNotice({ type: 'success', text: '¡Correo confirmado! Bienvenido de nuevo.' });
+            setScreen('dashboard');
+            setCanonicalUrl(PANEL_PATH);
+          }
+          return true;
+        }
+      }
+      resetStoreState();
+      setAuthNotice({
+        type: 'error',
+        text: pending.error
+          ? `Tu correo quedó confirmado, pero no pudimos crear la tienda: ${pending.error}`
+          : 'Tu correo quedó confirmado, pero no pudimos cargar tu tienda. Inicia sesión para continuar.',
+      });
+      setScreen('login');
+      setCanonicalUrl('/login');
+      return true;
+    }
+
+    // Confirmación o cambio de correo abiertos sin sesión (otro navegador): pantalla de resultado
+    if (!outcome.hasSession && (outcome.flow === 'signup' || outcome.flow === 'email_change')) {
+      resetStoreState();
+      setAuthResult({ kind: outcome.flow === 'signup' ? 'confirmed' : 'email_changed' });
+      setScreen('auth-result');
+      setCanonicalUrl('/login');
+      return true;
+    }
+
+    // Cambio de correo con sesión o magic link: se continúa con la ruta normal
+    setAuthNotice({
+      type: 'success',
+      text: outcome.message
+        || (outcome.flow === 'email_change' ? 'Tu correo fue actualizado.' : 'Sesión iniciada correctamente.'),
+    });
+    return false;
+  };
+
   useEffect(() => {
     purgeLegacyLocalStorageCache();
     normalizeUnknownUrl();
 
     let cancelled = false;
-    resolveRoute()
+    handleAuthRedirect()
+      .then((handled) => (handled ? undefined : resolveRoute()))
       .catch((e) => {
         console.warn('Error resolviendo la ruta inicial:', e);
         setScreen('login');
@@ -693,6 +786,17 @@ export default function App() {
         />
       )}
 
+      {screen === 'auth-result' && authResult && (
+        <AuthResultView
+          kind={authResult.kind}
+          message={authResult.message}
+          onContinue={() => {
+            setAuthResult(null);
+            handleNavigateToLogin();
+          }}
+        />
+      )}
+
       {screen === 'login' && (
         <LoginView
           onSuccess={handleLoginSuccess}
@@ -700,9 +804,36 @@ export default function App() {
           onNavigateToSignup={handleNavigateToSignup}
           isPasswordRecoveryMode={isPasswordRecoveryMode}
           onPasswordRecoveryFinished={() => {
+            // La sesión de recuperación/invitación ya está activa: se entra directo al panel
+            recoveryRef.current = false;
             setIsPasswordRecoveryMode(false);
+            setAuthNotice({ type: 'success', text: 'Contraseña guardada. ¡Listo!' });
+            resolveRoute().catch(() => setScreen('login'));
           }}
         />
+      )}
+
+      {authNotice && (
+        <div
+          role="status"
+          className={`fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[calc(100%-2rem)] max-w-md rounded-xl px-4 py-3 shadow-lg border text-sm font-semibold flex items-start gap-3 ${
+            authNotice.type === 'error'
+              ? 'bg-red-50 border-red-200 text-red-800'
+              : authNotice.type === 'info'
+              ? 'bg-sky-50 border-sky-200 text-sky-800'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+          }`}
+        >
+          <span className="flex-1">{authNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setAuthNotice(null)}
+            aria-label="Cerrar aviso"
+            className="opacity-60 hover:opacity-100 cursor-pointer leading-none text-base"
+          >
+            ✕
+          </button>
+        </div>
       )}
 
       {screen === 'admin' && (

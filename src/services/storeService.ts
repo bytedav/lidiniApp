@@ -1,4 +1,5 @@
 import { supabase } from '../utils/supabase';
+import { authRedirectUrl } from './authRedirect';
 import { 
   Product, 
   StoreSettings, 
@@ -477,7 +478,7 @@ export async function sendPasswordResetEmail(email: string): Promise<{ success: 
     return { success: false, error: 'Por favor ingresa tu correo electrónico.' };
   }
 
-  const redirectUrl = typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
+  const redirectUrl = typeof window !== 'undefined' ? authRedirectUrl('recovery') : undefined;
   const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
     redirectTo: redirectUrl,
   });
@@ -2162,9 +2163,24 @@ export async function registerUserAndStore(
   }
 
   try {
+    // Los datos de la tienda viajan en los metadatos del usuario: si el correo requiere confirmación,
+    // la tienda se crea al volver del enlace (completePendingStoreRegistration).
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email: cleanEmail,
       password: cleanPassword,
+      options: {
+        emailRedirectTo: authRedirectUrl('signup'),
+        data: {
+          pending_store: {
+            username: cleanUsername,
+            businessName: cleanBusinessName,
+            category: cleanCategory,
+            country: cleanCountry,
+            whatsapp: cleanWhatsapp,
+            phone: cleanPhone,
+          },
+        },
+      },
     });
 
     if (authError || !authData.user) {
@@ -2218,6 +2234,8 @@ export async function registerUserAndStore(
 export async function completePendingStoreRegistration(): Promise<{
   success: boolean;
   slug?: string;
+  /** true si la tienda se acaba de crear en esta llamada (primer ingreso tras confirmar el correo). */
+  created?: boolean;
   error?: string;
 }> {
   try {
@@ -2233,7 +2251,32 @@ export async function completePendingStoreRegistration(): Promise<{
       .maybeSingle();
 
     if (store?.username) {
-      return { success: true, slug: store.username };
+      return { success: true, slug: store.username, created: false };
+    }
+
+    // Registro pendiente: se creó la cuenta pero la tienda esperaba la confirmación del correo.
+    const pendingStore = (user.user_metadata as any)?.pending_store;
+    if (pendingStore?.username && pendingStore?.businessName) {
+      const { data: rpcRes, error: rpcErr } = await supabase.rpc('register_store', {
+        p_username: String(pendingStore.username),
+        p_business_name: String(pendingStore.businessName),
+        p_category: String(pendingStore.category || 'General'),
+        p_country: String(pendingStore.country || 'Perú'),
+        p_whatsapp: String(pendingStore.whatsapp || ''),
+        p_phone: String(pendingStore.phone || pendingStore.whatsapp || ''),
+      });
+
+      if (rpcErr || !rpcRes?.success) {
+        return {
+          success: false,
+          error: rpcErr?.message || rpcRes?.error || 'No se pudo crear la tienda. Inténtalo de nuevo.',
+        };
+      }
+
+      // Limpia el registro pendiente para no reintentarlo
+      try { await supabase.auth.updateUser({ data: { pending_store: null } }); } catch { /* no crítico */ }
+
+      return { success: true, slug: String(pendingStore.username).toLowerCase().trim(), created: true };
     }
 
     return { success: false, error: 'Tienda no encontrada para este usuario.' };

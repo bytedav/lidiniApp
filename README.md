@@ -51,6 +51,26 @@ VITE_SUPABASE_PUBLISHABLE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 - **Globales:** `plans` y `news` son visibles para todas las empresas; solo un administrador las modifica, y únicamente mediante RPC (`admin_update_plan`, `admin_save_news`, `admin_delete_news`).
 - El saldo, las suscripciones y la auditoría solo se escriben desde RPC `SECURITY DEFINER`.
 
+## Redirecciones de los correos de Supabase Auth
+
+Cada correo vuelve a una ruta propia que procesa `src/services/authRedirect.ts`:
+
+| Correo | Ruta | Qué hace la web |
+| --- | --- | --- |
+| Confirmar registro | `/auth/confirm` | Crea la tienda con los datos guardados en el registro y abre la bienvenida |
+| Recuperar contraseña | `/auth/recovery` | Pide la nueva contraseña y entra al panel |
+| Invitación | `/auth/invite` | Pide crear contraseña y entra al panel |
+| Cambio de correo | `/auth/email-change` | Confirma el cambio y muestra un aviso |
+| Magic link | cualquiera | Inicia sesión |
+
+Enlaces vencidos, ya usados o abiertos en otro navegador muestran un aviso claro en el login.
+
+**Configuración en Supabase → Authentication → URL Configuration:**
+
+- *Site URL:* la URL pública de la web (p. ej. `https://tu-dominio.com`).
+- *Redirect URLs:* `https://tu-dominio.com/**` y `http://localhost:3000/**`.
+- Para invitaciones masivas define `APP_URL` en el entorno antes de ejecutar `scripts/invite_legacy_users.ts`.
+
 ## Actualización en vivo (sin recargar la página)
 
 El hook `src/hooks/useLiveSync.ts` combina Realtime de Supabase (con *debounce* para agrupar ráfagas) y un polling de respaldo (8 s si Realtime no conecta, 30 s como seguridad si conecta). También re-sincroniza al volver a la pestaña, recuperar el foco, volver la red o reconectar el canal.

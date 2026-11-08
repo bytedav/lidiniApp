@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { IoEyeOffOutline, IoEyeOutline, IoChevronDownOutline, IoCheckmarkCircle } from 'react-icons/io5';
+import { IoEyeOffOutline, IoEyeOutline, IoChevronDownOutline, IoCheckmarkCircle, IoMailOutline } from 'react-icons/io5';
 import { registerUserAndStore, RegisterData } from '../services/storeService';
 import { StoreSettings } from '../types';
 
@@ -150,24 +150,30 @@ export const SignupView: React.FC<SignupViewProps> = ({
   };
 
   if (emailConfirmationSent) {
+    // Mismo estilo que la pantalla "Nueva contraseña"
     return (
-      <main className="min-h-screen flex-1 bg-[#34a853]/15 py-10 px-4 sm:px-6 flex flex-col justify-center items-center">
-        <div className="w-full max-w-[480px] bg-white rounded-2xl shadow-[0_10px_35px_rgba(0,0,0,0.07)] border border-slate-100 p-8 text-center space-y-4">
-          <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center text-3xl mx-auto">
-            ✉️
+      <main className="min-h-screen flex-1 bg-[#eff5f2] flex flex-col justify-center items-center px-4 py-16 sm:py-20 relative">
+        <div className="w-full max-w-[390px] bg-white rounded-2xl shadow-[0_4px_25px_rgba(0,0,0,0.06)] p-7 pt-16 relative">
+          <div className="w-24 h-24 rounded-full bg-[#1e5144] text-white flex items-center justify-center absolute -top-12 left-1/2 -translate-x-1/2 shadow-sm">
+            <IoMailOutline className="w-10 h-10" />
           </div>
-          <h2 className="text-2xl font-bold text-slate-900">Revisa tu correo electrónico</h2>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            Hemos enviado un enlace de confirmación a <strong className="text-slate-800">{email}</strong>. 
-            Por favor haz clic en el enlace para verificar tu cuenta.
-          </p>
-          <div className="p-3 bg-emerald-50 rounded-xl text-xs text-emerald-800 font-medium">
+
+          <div className="text-center mb-6">
+            <h2 className="text-xl font-bold text-slate-900">Revisa tu correo electrónico</h2>
+            <p className="text-sm text-slate-600 mt-1">
+              Hemos enviado un enlace de confirmación a <strong className="text-slate-800">{email}</strong>.
+              Por favor haz clic en el enlace para verificar tu cuenta.
+            </p>
+          </div>
+
+          <div className="p-3 mb-5 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-800 text-center text-sm font-semibold">
             Una vez confirmado tu correo, tu tienda quedará lista y podrás iniciar sesión directamente.
           </div>
+
           <button
             type="button"
             onClick={onNavigateToLogin}
-            className="w-full py-3 px-4 rounded-xl text-base font-bold text-white bg-[#1e5144] hover:bg-[#164034] transition-colors cursor-pointer"
+            className="w-full py-3.5 px-4 rounded-xl text-base font-bold text-white bg-[#1e5144] hover:bg-[#164034] transition-colors cursor-pointer shadow-sm"
           >
             Ir a Iniciar Sesión
           </button>

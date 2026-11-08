@@ -10,6 +10,7 @@ export type AppScreen =
   | 'login'
   | 'signup'
   | 'welcome'
+  | 'auth-result'
   | 'admin';
 
 export type InicioSubTab = 'general' | 'pedidos';

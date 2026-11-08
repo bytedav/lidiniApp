@@ -67,7 +67,7 @@ async function main() {
       cleanEmail,
       {
         data: { role: user.role || 'user' },
-        redirectTo: `${process.env.APP_URL || 'http://localhost:3000'}/login`,
+        redirectTo: `${process.env.APP_URL || 'http://localhost:3000'}/auth/invite`,
       }
     );
 
