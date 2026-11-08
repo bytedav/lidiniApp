@@ -40,6 +40,10 @@ CREATE TRIGGER trg_prevent_direct_store_balance_update
   FOR EACH ROW EXECUTE FUNCTION public.prevent_direct_store_balance_update();
 
 -- 2. Función segura pay_plan_with_balance
+DROP FUNCTION IF EXISTS public.pay_plan_with_balance(TEXT, NUMERIC, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMP WITH TIME ZONE);
+DROP FUNCTION IF EXISTS public.pay_plan_with_balance(TEXT, NUMERIC, TEXT, TEXT, TEXT, TEXT, TIMESTAMP WITH TIME ZONE);
+DROP FUNCTION IF EXISTS public.pay_plan_with_balance(TEXT, DECIMAL, TEXT, TEXT, TEXT, TEXT, TIMESTAMP WITH TIME ZONE);
+
 CREATE OR REPLACE FUNCTION public.pay_plan_with_balance(
   p_username TEXT,
   p_amount NUMERIC,
@@ -216,10 +220,11 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
-REVOKE EXECUTE ON FUNCTION public.pay_plan_with_balance FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.pay_plan_with_balance TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.pay_plan_with_balance(TEXT, NUMERIC, TEXT, TEXT, TEXT, TEXT, TIMESTAMP WITH TIME ZONE) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.pay_plan_with_balance(TEXT, NUMERIC, TEXT, TEXT, TEXT, TEXT, TIMESTAMP WITH TIME ZONE) TO authenticated, service_role;
 
 -- 3. Función RPC atómica register_store
+DROP FUNCTION IF EXISTS public.register_store(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT);
 CREATE OR REPLACE FUNCTION public.register_store(
   p_username TEXT,
   p_business_name TEXT,
@@ -396,5 +401,5 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
-REVOKE EXECUTE ON FUNCTION public.register_store FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.register_store TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.register_store(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.register_store(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) TO authenticated, service_role;

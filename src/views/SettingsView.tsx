@@ -1140,7 +1140,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                   <div className="absolute -bottom-6 left-4">
                     <div className="w-14 h-14 rounded-full bg-slate-700 text-white flex items-center justify-center text-xs font-black shadow-md border-2 border-white">
-                      URBN
+                      LOGO
                     </div>
                   </div>
                   {/* Social icons row */}

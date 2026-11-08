@@ -19,6 +19,7 @@ import { SubTabsNav } from '../components/SubTabsNav';
 import { 
   IoNotificationsOutline, 
   IoHelpCircleOutline, 
+  IoAlertCircleOutline,
   IoCheckmarkCircleOutline, 
   IoColorPaletteOutline, 
   IoCubeOutline, 
@@ -1937,8 +1938,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     </button>
                     <p className="text-[11px] text-slate-500 leading-relaxed">
                       {subscription?.isCancelled
-                        ? 'Tu plan anterior fue dado de baja. Estás en el Plan Gratuito (máx. 15 productos). Los productos excedentes están archivados.'
-                        : 'Plan Gratuito activo (hasta 15 productos). Los productos que superen este límite quedarán archivados.'}
+                        ? 'Plan Gratuito activo (hasta 15 productos). Los productos que superen este límite quedarán archivados.'}
                     </p>
                   </>
                 ) : (
@@ -1946,7 +1946,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <button 
                       type="button"
                       onClick={() => setShowCancelPlanModal(true)}
-                      className="px-2.5 py-1 text-[11px] text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 font-medium rounded transition-colors cursor-pointer mb-2"
+                      className="px-2.5 py-1 text-[11px] text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 font-medium rounded transition-colors cursor-pointer mb-2"
                     >
                       Dar de baja
                     </button>

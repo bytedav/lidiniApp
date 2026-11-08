@@ -93,15 +93,14 @@ BEGIN
       "productLimit" = 15,
       "planIsActive" = true,
       "isCancelled" = true,
-      "planConfigId" = NULL,
-      "updatedAt" = NOW()
+      "planConfigId" = NULL
   WHERE "storeId" = p_store_id;
 
   IF NOT FOUND THEN
     INSERT INTO public.subscriptions (
-      id, "storeId", "planName", "billingCycle", "productLimit", "planIsActive", "isCancelled", "createdAt", "updatedAt"
+      id, "storeId", "planName", "billingCycle", "productLimit", "planIsActive", "isCancelled"
     ) VALUES (
-      'sub_' || p_store_id, p_store_id, 'PRUEBA_GRATUITA', 'mensual', 15, true, true, NOW(), NOW()
+      'sub_' || p_store_id, p_store_id, 'PRUEBA_GRATUITA', 'mensual', 15, true, true
     );
   END IF;
 
@@ -254,8 +253,7 @@ BEGIN
       "planIsActive" = true,
       "isCancelled" = false,
       "productLimit" = EXCLUDED."productLimit",
-      "planConfigId" = EXCLUDED."planConfigId",
-      "updatedAt" = NOW();
+      "planConfigId" = EXCLUDED."planConfigId";
 
   -- Sincronizar automáticamente activación/archivado de productos según el nuevo límite
   PERFORM public.sync_store_product_limits(v_store.id);
@@ -271,5 +269,5 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
-REVOKE EXECUTE ON FUNCTION public.pay_plan_with_balance FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.pay_plan_with_balance TO authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.pay_plan_with_balance(TEXT, NUMERIC, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMP WITH TIME ZONE) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.pay_plan_with_balance(TEXT, NUMERIC, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMP WITH TIME ZONE) TO authenticated, service_role;

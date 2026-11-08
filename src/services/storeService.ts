@@ -1306,6 +1306,14 @@ export async function resolveStoreRecord(slugOrUsername?: string): Promise<{ id:
       .or(`id.eq.${sanitizeSlug(clean)},id.eq.store_${sanitizeSlug(clean)}`)
       .maybeSingle();
     if (alt?.id) return alt;
+
+    // Fallback público si no tiene permisos sobre la tabla privada stores
+    const { data: pubStore } = await supabase
+      .from('public_stores')
+      .select('id, username')
+      .or(`username.eq.${clean},id.eq.${sanitizeSlug(clean)},id.eq.store_${sanitizeSlug(clean)}`)
+      .maybeSingle();
+    if (pubStore?.id) return { id: pubStore.id, username: pubStore.username };
   }
 
   // Fallback con usuario autenticado en la sesión activa
