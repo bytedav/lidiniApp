@@ -112,44 +112,84 @@ export function setActiveSession(session: Partial<LidiniSession>): LidiniSession
   return inMemorySession;
 }
 
-let isClearingSession = false;
+// Evita que una promesa colgada bloquee la UI para siempre
+function withTimeout<T>(promise: PromiseLike<T>, ms: number, fallback: T | null): Promise<T | null> {
+  return new Promise<T | null>((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    promise.then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      () => { clearTimeout(timer); resolve(fallback); }
+    );
+  });
+}
 
-export async function clearActiveSession(): Promise<void> {
-  if (isClearingSession) return;
-  isClearingSession = true;
-  inMemorySession = null;
+function isAuthStorageKey(k: string): boolean {
+  return k.startsWith('sb-') || k.includes('auth-token') || k.includes('supabase') || k.startsWith('lidini_session');
+}
+
+// Borra cookies y storage de autenticación del navegador (incluye cookies en chunks sb-xxx-auth-token.0/.1)
+function wipeBrowserAuthStorage(): void {
+  if (typeof window === 'undefined') return;
 
   try {
-    // 1. Invalida sesión y cookies en el servidor
-    await fetch('/api/auth/logout', {
-      method: 'POST',
-      credentials: 'include',
-    }).catch(() => {});
-
-    // 2. Limpieza de Supabase client con timeout de seguridad para evitar bloqueos
-    await Promise.race([
-      supabase.auth.signOut().catch(() => {}),
-      new Promise((resolve) => setTimeout(resolve, 800)),
-    ]);
-
-    // 3. Limpieza de storage
-    if (typeof window !== 'undefined') {
-      try {
-        const keysToRemove: string[] = [];
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (k && (k.startsWith('sb-') || k.includes('auth-token') || k.startsWith('lidini_session'))) {
-            keysToRemove.push(k);
-          }
-        }
-        keysToRemove.forEach((k) => localStorage.removeItem(k));
-      } catch {}
+    for (const store of [window.localStorage, window.sessionStorage]) {
+      const keys: string[] = [];
+      for (let i = 0; i < store.length; i++) {
+        const k = store.key(i);
+        if (k && isAuthStorageKey(k)) keys.push(k);
+      }
+      keys.forEach((k) => store.removeItem(k));
     }
-  } catch (e) {
-    console.warn('Error en clearActiveSession:', e);
-  } finally {
-    isClearingSession = false;
-  }
+  } catch {}
+
+  try {
+    const host = window.location.hostname;
+    const domains = ['', `; domain=${host}`, `; domain=.${host}`];
+    const attrs = ['', '; Secure; SameSite=None', '; SameSite=Lax'];
+    document.cookie.split(';').forEach((raw) => {
+      const name = raw.split('=')[0].trim();
+      if (!name || !isAuthStorageKey(name)) return;
+      for (const d of domains) {
+        for (const a of attrs) {
+          document.cookie = `${name}=; Max-Age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${d}${a}`;
+        }
+      }
+    });
+  } catch {}
+}
+
+let clearingPromise: Promise<void> | null = null;
+
+// Cierre de sesión completo: servidor (revoca sesión y borra cookies) + cliente Supabase + storage/cookies locales
+export function clearActiveSession(): Promise<void> {
+  if (clearingPromise) return clearingPromise;
+
+  clearingPromise = (async () => {
+    inMemorySession = null;
+
+    // 1. Servidor: invalida la sesión y expira las cookies
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 5000);
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        signal: ctrl.signal,
+      }).catch(() => {});
+      clearTimeout(timer);
+    } catch {}
+
+    // 2. Cliente Supabase (solo esta sesión), con timeout de seguridad
+    await withTimeout(supabase.auth.signOut({ scope: 'local' }), 3000, null);
+
+    // 3. Garantía final: sin cookies ni tokens residuales en el navegador
+    wipeBrowserAuthStorage();
+  })().finally(() => {
+    clearingPromise = null;
+  });
+
+  return clearingPromise;
 }
 
 // Consulta de sesión verificada en el servidor mediante getUser() y roles en PostgreSQL
@@ -157,14 +197,16 @@ export async function getVerifiedSession(): Promise<LidiniSession | null> {
   try {
     let authHeader = '';
     try {
-      const { data } = await supabase.auth.getSession();
-      if (data?.session?.access_token) {
-        authHeader = `Bearer ${data.session.access_token}`;
+      const sessionResult = await withTimeout(supabase.auth.getSession(), 4000, null);
+      if (sessionResult?.data?.session?.access_token) {
+        authHeader = `Bearer ${sessionResult.data.session.access_token}`;
       }
     } catch {}
 
     const res = await fetch('/api/auth/me', {
       credentials: 'include',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10000),
       headers: {
         'Accept': 'application/json',
         ...(authHeader ? { 'Authorization': authHeader } : {}),
@@ -267,6 +309,7 @@ export async function validateLoginCredentials(
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: cleanEmail, password: cleanPassword }),
+      signal: AbortSignal.timeout(20000),
     });
 
     const srvData = await srvRes.json().catch(() => null);
@@ -277,16 +320,25 @@ export async function validateLoginCredentials(
       const effectiveAdmin = Boolean(isAdmin);
 
       // Sincronizar sesión en el cliente Supabase
+      // (con timeout: la sesión por cookies ya quedó creada por el servidor, no debe bloquear el login)
       if (session?.access_token && session?.refresh_token) {
-        await supabase.auth.setSession({
-          access_token: session.access_token,
-          refresh_token: session.refresh_token,
-        }).catch(() => {});
+        await withTimeout(
+          supabase.auth.setSession({
+            access_token: session.access_token,
+            refresh_token: session.refresh_token,
+          }),
+          5000,
+          null
+        );
       } else {
-        await supabase.auth.signInWithPassword({
-          email: cleanEmail,
-          password: cleanPassword,
-        }).catch(() => {});
+        await withTimeout(
+          supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password: cleanPassword,
+          }),
+          5000,
+          null
+        );
       }
 
       setActiveSession({

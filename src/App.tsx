@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   AppScreen, 
   MainTab, 
@@ -42,31 +42,28 @@ import { WelcomeView } from './views/WelcomeView';
 import { AdminPortalView } from './views/admin/AdminPortalView';
 import { checkIsAdmin } from './services/adminService';
 
+// Rutas de la app. El panel del negocio vive en la raíz '/' (sin slug ni /panel en la URL):
+// el negocio se obtiene de la sesión verificada en el servidor, no de la URL.
+const PANEL_PATH = '/';
+
+const getRouteScreen = (): AppScreen => {
+  if (typeof window === 'undefined') return 'login';
+  const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  const first = cleanPath.split('/')[0];
+  if (first === 'signup') return 'signup';
+  if (first === 'admin') return 'admin';
+  if (first === 'welcome') return 'welcome';
+  if (first === '' || first === 'login') return 'login';
+  // Cualquier otra ruta se resuelve contra la sesión
+  return 'dashboard';
+};
+
 export default function App() {
-  const getRouteInfo = (): { screen: AppScreen; slug: string | null } => {
-    if (typeof window === 'undefined') return { screen: 'login', slug: null };
-    const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-
-    if (cleanPath === 'signup') {
-      return { screen: 'signup', slug: null };
-    }
-    if (cleanPath === 'admin') {
-      return { screen: 'admin', slug: null };
-    }
-    if (cleanPath === 'welcome') {
-      return { screen: 'welcome', slug: null };
-    }
-
-    if (cleanPath && cleanPath !== 'login') {
-      const slug = cleanPath.split('/')[0];
-      return { screen: 'dashboard', slug };
-    }
-
-    return { screen: 'login', slug: null };
-  };
-
-  const initialRoute = getRouteInfo();
-  const [screen, setScreen] = useState<AppScreen>(initialRoute.screen);
+  const initialScreen = getRouteScreen();
+  // Mientras no se verifique la sesión no se pinta nada protegido (evita ver el panel sin sesión)
+  const [booting, setBooting] = useState<boolean>(initialScreen !== 'signup');
+  const [screen, setScreen] = useState<AppScreen>(initialScreen === 'signup' ? 'signup' : 'login');
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const [activeTab, setActiveTab] = useState<MainTab>('inicio');
   const [settings, setSettings] = useState<StoreSettings>(() => ({ ...initialSettings }));
@@ -82,16 +79,27 @@ export default function App() {
   const [isUserAdmin, setIsUserAdmin] = useState<boolean>(false);
   const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState<boolean>(false);
 
-  // Carga reactiva y verificación estricta de existencia en base de datos
-  const loadDataForSlug = async (slug: string) => {
-    const targetSlug = slug.toLowerCase().trim();
+  const recoveryRef = useRef(false);
+  const settingsRef = useRef<StoreSettings>(settings);
+  settingsRef.current = settings;
+
+  const resetStoreState = () => {
+    setProducts([]);
+    setCategories([]);
+    setTransactions([]);
+    setOrders([]);
+    setBalance(0);
+    setSubscription(null);
+    setSettings({ ...initialSettings });
+  };
+
+  // Carga los datos del negocio. NO toca la URL ni la pantalla: eso lo decide quien llama.
+  const loadDataForSlug = async (slug: string): Promise<boolean> => {
+    const targetSlug = (slug || '').toLowerCase().trim();
+    if (!targetSlug) return false;
 
     const data = await loadStoreData(targetSlug);
-    if (!data) {
-      window.history.replaceState(null, '', '/login');
-      setScreen('login');
-      return;
-    }
+    if (!data) return false;
 
     setSettings(data.settings);
     setProducts(data.products || []);
@@ -100,155 +108,112 @@ export default function App() {
     setTransactions(data.transactions || []);
     setOrders(data.orders || []);
     setSubscription(data.subscription || null);
-    setScreen('dashboard');
+    return true;
+  };
+
+  // Decide qué pantalla mostrar según la URL y la sesión verificada en el servidor.
+  const resolveRoute = async () => {
+    const route = getRouteScreen();
+    const verified = await getVerifiedSession();
+    if (recoveryRef.current) return; // flujo "nueva contraseña": no redirigir
+
+    setIsUserAdmin(Boolean(verified?.isAdmin));
+
+    if (verified) {
+      if (route === 'admin' && verified.isAdmin) {
+        setScreen('admin');
+        return;
+      }
+      if (verified.slug) {
+        const ok = await loadDataForSlug(verified.slug);
+        if (ok) {
+          setScreen('dashboard');
+          return;
+        }
+      } else if (verified.isAdmin) {
+        setScreen('admin');
+        return;
+      }
+    }
+
+    // Sin sesión (o sesión sin negocio asociado): solo rutas públicas
+    resetStoreState();
+    if (route === 'signup') {
+      setScreen('signup');
+    } else if (route === 'welcome' && settingsRef.current.username) {
+      setScreen('welcome');
+    } else if (route === 'admin') {
+      setScreen('login');
+    } else {
+      setScreen('login');
+    }
   };
 
   useEffect(() => {
-    // Purgar inmediatamente cualquier cache residual o datos antiguos en localStorage
     purgeLegacyLocalStorageCache();
 
-    const route = getRouteInfo();
+    let cancelled = false;
+    resolveRoute()
+      .catch((e) => {
+        console.warn('Error resolviendo la ruta inicial:', e);
+        setScreen('login');
+      })
+      .finally(() => {
+        if (!cancelled) setBooting(false);
+      });
 
-    // 1. Validar sesión del usuario con el servidor vía cookies y supabase.auth.getUser()
-    getVerifiedSession().then(async (verified) => {
-      if (verified) {
-        setIsUserAdmin(verified.isAdmin);
-
-        if (route.screen === 'admin') {
-          if (verified.isAdmin) {
-            setScreen('admin');
-            return;
-          } else {
-            // Usuario sin rol de admin intentando acceder a /admin
-            setScreen('dashboard');
-            if (verified.slug) {
-              loadDataForSlug(verified.slug);
-              window.history.replaceState(null, '', `/${verified.slug}`);
-            }
-            return;
-          }
-        }
-
-        if (verified.slug) {
-          loadDataForSlug(verified.slug);
-          if (route.screen === 'login' || route.screen === 'signup') {
-            window.history.replaceState(null, '', `/${verified.slug}`);
-          }
-          return;
-        } else if (verified.isAdmin) {
-          setScreen('admin');
-          window.history.replaceState(null, '', '/admin');
-          return;
-        }
-      } else {
-        setIsUserAdmin(false);
-        if (route.screen === 'admin') {
-          window.history.replaceState(null, '', '/login?next=admin');
-          setScreen('login');
-          return;
-        }
+    // IMPORTANTE: este callback debe ser síncrono y NO llamar a supabase.* ni a fetch con await.
+    // Hacerlo dentro de onAuthStateChange provoca un deadlock con el lock interno de auth
+    // (signInWithPassword/setSession quedaban esperando y el login se quedaba en "Iniciando sesión...").
+    const { data: { subscription: authSub } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        recoveryRef.current = true;
+        setIsPasswordRecoveryMode(true);
+        setScreen('login');
+        setBooting(false);
+        return;
       }
 
-      // Rutas públicas o sin sesión activa
-      if (route.screen === 'signup') {
-        setScreen('signup');
-      } else if (route.screen === 'welcome') {
-        if (route.slug) {
-          loadStoreData(route.slug).then((d) => {
-            if (d) setSettings(d.settings);
-          });
-          setScreen('welcome');
-        } else {
-          window.history.replaceState(null, '', '/login');
+      if (event === 'SIGNED_OUT') {
+        setIsUserAdmin(false);
+        setIsPasswordRecoveryMode(false);
+        recoveryRef.current = false;
+        resetStoreState();
+        const current = getRouteScreen();
+        if (current === 'dashboard' || current === 'admin') {
           setScreen('login');
         }
-      } else if (route.slug) {
-        loadDataForSlug(route.slug);
-      } else {
-        setScreen('login');
       }
     });
 
-    // 2. Suscribirse a cambios de estado de autenticación (login, logout, recuperación)
-    const { data: { subscription: authSub } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        if (event === 'PASSWORD_RECOVERY') {
-          setIsPasswordRecoveryMode(true);
-          setScreen('login');
-          window.history.replaceState(null, '', '/login');
-          return;
-        }
-
-        const currentRoute = getRouteInfo();
-
-        if (event === 'SIGNED_IN' && session?.user) {
-          const adminCheck = await checkIsAdmin();
-          setIsUserAdmin(adminCheck.isAdmin);
-
-          if (currentRoute.screen === 'admin') {
-            setScreen('admin');
-            return;
-          }
-
-          const { data: store } = await supabase
-            .from('stores')
-            .select('username')
-            .eq('userId', session.user.id)
-            .maybeSingle();
-
-          if (store?.username) {
-            loadDataForSlug(store.username);
-            window.history.replaceState(null, '', `/${store.username}`);
-          } else if (adminCheck.isAdmin) {
-            setScreen('admin');
-            window.history.replaceState(null, '', '/admin');
-          }
-        } else if (event === 'SIGNED_OUT') {
-          setIsUserAdmin(false);
-          setIsPasswordRecoveryMode(false);
-          setScreen('login');
-          window.history.replaceState(null, '', '/login');
-        }
-      }
-    );
-
     return () => {
+      cancelled = true;
       authSub.unsubscribe();
     };
   }, []);
 
+  // Botón "atrás/adelante": siempre se vuelve a verificar la sesión en el servidor
   useEffect(() => {
     const handlePopState = () => {
-      const route = getRouteInfo();
-      if (route.screen === 'admin') {
-        setScreen('admin');
-      } else if (route.screen === 'signup') {
-        setScreen('signup');
-      } else if (route.screen === 'welcome') {
-        if (route.slug) {
-          loadStoreData(route.slug).then((d) => {
-            if (d) setSettings(d.settings);
-          });
-          setScreen('welcome');
-        } else {
-          window.history.replaceState(null, '', '/login');
-          setScreen('login');
-        }
-      } else if (route.slug) {
-        loadDataForSlug(route.slug);
-      } else {
-        setScreen('login');
-      }
+      resolveRoute().catch(() => setScreen('login'));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const handleLoginSuccess = (slug: string) => {
-    const targetSlug = slug.toLowerCase().trim();
-    if (!targetSlug) return;
-    loadDataForSlug(targetSlug);
-    window.history.pushState(null, '', `/${targetSlug}`);
+  const handleLoginSuccess = async (slug: string, isAdmin: boolean = false): Promise<boolean> => {
+    const ok = await loadDataForSlug(slug);
+    if (!ok) return false;
+    setIsUserAdmin(isAdmin);
+    setScreen('dashboard');
+    window.history.pushState(null, '', PANEL_PATH);
+    return true;
+  };
+
+  const handleAdminLoginSuccess = () => {
+    setIsUserAdmin(true);
+    setScreen('admin');
+    window.history.pushState(null, '', '/admin');
   };
 
   const handleNavigateToSignup = () => {
@@ -270,28 +235,49 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleWelcomeFinish = (updatedStore: StoreSettings) => {
+  const handleWelcomeFinish = async (updatedStore: StoreSettings) => {
     setSettings(updatedStore);
-    loadDataForSlug(updatedStore.username);
-    window.history.pushState(null, '', `/${updatedStore.username}`);
+    const ok = await loadDataForSlug(updatedStore.username);
+    if (ok) {
+      setScreen('dashboard');
+      window.history.pushState(null, '', PANEL_PATH);
+    } else {
+      setScreen('login');
+      window.history.pushState(null, '', '/');
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  // Cierre de sesión REAL: invalida la sesión en el servidor, borra cookies/almacenamiento
+  // del navegador y recarga la app desde /login para descartar cualquier estado en memoria.
   const handleLogout = async () => {
-    // 1. Limpieza de estado local inmediata para respuesta instantánea de la UI
-    setScreen('login');
-    setIsUserAdmin(false);
-    setIsPasswordRecoveryMode(false);
-    setProducts([]);
-    setCategories([]);
-    setTransactions([]);
-    setOrders([]);
-    setBalance(0);
-    setSubscription(null);
-    window.history.replaceState(null, '', '/login');
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await clearActiveSession();
+    } catch (e) {
+      console.warn('Error cerrando sesión:', e);
+    }
+    window.location.replace('/');
+  };
 
-    // 2. Limpiar sesión en servidor y cliente de forma segura y sin bloqueos
-    await clearActiveSession();
+  const handleNavigateToCatalog = () => {
+    if (settings.username) {
+      window.history.pushState(null, '', PANEL_PATH);
+      setScreen('dashboard');
+      return;
+    }
+    const slug = getActiveSession()?.slug;
+    if (slug) {
+      loadDataForSlug(slug).then((ok) => {
+        if (ok) {
+          window.history.pushState(null, '', PANEL_PATH);
+          setScreen('dashboard');
+        }
+      });
+    } else {
+      window.alert('Tu cuenta de administrador no tiene un negocio asociado.');
+    }
   };
 
   const handleAddTransaction = (tx: BalanceTransaction) => {
@@ -318,9 +304,6 @@ export default function App() {
     }
     const finalUsername = res.newUsername || newSettings.username || settings.username;
     setSettings((prev) => ({ ...prev, ...newSettings, username: finalUsername }));
-    if (finalUsername !== settings.username) {
-      window.history.replaceState(null, '', `/${finalUsername}`);
-    }
     return res;
   };
 
@@ -391,8 +374,22 @@ export default function App() {
     setScreen('dashboard');
   };
 
+  if (booting) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#eff5f2]">
+        <div className="w-10 h-10 rounded-full border-4 border-[#1e5144]/20 border-t-[#1e5144] animate-spin" />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc] text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900">
+      {isLoggingOut && (
+        <div className="fixed inset-0 z-[100] bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center gap-3">
+          <div className="w-10 h-10 rounded-full border-4 border-[#1e5144]/20 border-t-[#1e5144] animate-spin" />
+          <p className="text-sm font-semibold text-slate-700">Cerrando sesión...</p>
+        </div>
+      )}
       {screen === 'dashboard' && (
         <>
           <Header
@@ -498,6 +495,7 @@ export default function App() {
       {screen === 'login' && (
         <LoginView
           onSuccess={handleLoginSuccess}
+          onAdminSuccess={handleAdminLoginSuccess}
           onNavigateToSignup={handleNavigateToSignup}
           isPasswordRecoveryMode={isPasswordRecoveryMode}
           onPasswordRecoveryFinished={() => {
@@ -508,15 +506,7 @@ export default function App() {
 
       {screen === 'admin' && (
         <AdminPortalView
-          onNavigateToCatalog={() => {
-            if (settings?.username) {
-              window.history.pushState(null, '', `/${settings.username}`);
-              setScreen('dashboard');
-            } else {
-              window.history.pushState(null, '', '/login');
-              setScreen('login');
-            }
-          }}
+          onNavigateToCatalog={handleNavigateToCatalog}
           onNavigateToLogin={() => {
             window.history.pushState(null, '', '/login?next=admin');
             setScreen('login');

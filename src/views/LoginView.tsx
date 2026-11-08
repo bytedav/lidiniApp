@@ -8,7 +8,8 @@ import {
 } from '../services/storeService';
 
 interface LoginViewProps {
-  onSuccess: (shopSlug: string) => void;
+  onSuccess: (shopSlug: string, isAdmin?: boolean) => Promise<boolean> | boolean | void;
+  onAdminSuccess?: () => void;
   onNavigateToSignup?: () => void;
   isPasswordRecoveryMode?: boolean;
   onPasswordRecoveryFinished?: () => void;
@@ -16,6 +17,7 @@ interface LoginViewProps {
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onSuccess,
+  onAdminSuccess,
   onNavigateToSignup,
   isPasswordRecoveryMode = false,
   onPasswordRecoveryFinished,
@@ -39,34 +41,50 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
+  const goToAdmin = () => {
+    if (onAdminSuccess) {
+      onAdminSuccess();
+    } else {
+      window.history.pushState(null, '', '/admin');
+      window.location.reload();
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setIsLoading(true);
     setErrorMessage(null);
     setInfoMessage(null);
 
-    const result = await validateLoginCredentials(email, password);
+    try {
+      const result = await validateLoginCredentials(email, password);
 
-    if (result.success) {
+      if (!result.success) {
+        setErrorMessage(result.error || 'Correo o contraseña incorrectos.');
+        return;
+      }
+
       const isNextAdmin = typeof window !== 'undefined' && (
         window.location.pathname.toLowerCase().includes('admin') ||
         window.location.search.toLowerCase().includes('next=admin')
       );
 
       if (result.isAdmin && isNextAdmin) {
-        window.history.pushState(null, '', '/admin');
-        window.location.reload();
+        goToAdmin();
         return;
       }
 
       if (result.slug) {
-        onSuccess(result.slug);
+        const ok = await onSuccess(result.slug, Boolean(result.isAdmin));
+        if (ok === false) {
+          setErrorMessage('No se pudo cargar tu tienda. Inténtalo de nuevo en unos segundos.');
+        }
         return;
       }
 
       if (result.isAdmin) {
-        window.history.pushState(null, '', '/admin');
-        window.location.reload();
+        goToAdmin();
         return;
       }
 
@@ -74,15 +92,20 @@ export const LoginView: React.FC<LoginViewProps> = ({
         // Intentar autocompletar alta pendiente si el usuario confirmó email
         const pending = await completePendingStoreRegistration();
         if (pending.success && pending.slug) {
-          onSuccess(pending.slug);
+          const ok = await onSuccess(pending.slug, false);
+          if (ok === false) {
+            setErrorMessage('No se pudo cargar tu tienda. Inténtalo de nuevo en unos segundos.');
+          }
           return;
         }
         setInfoMessage('Tu cuenta no tiene una tienda asociada. Por favor completa el alta o contacta a soporte.');
       }
-    } else {
-      setErrorMessage(result.error || 'Correo o contraseña incorrectos.');
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'No se pudo iniciar sesión. Inténtalo nuevamente.');
+    } finally {
+      // Siempre liberar el botón (antes quedaba en "Iniciando sesión..." si algo fallaba o tardaba)
+      setIsLoading(false);
     }
-    setIsLoading(false);
   };
 
   const handleUpdatePassword = async (e: React.FormEvent) => {

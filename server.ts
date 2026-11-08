@@ -13,7 +13,7 @@ dotenv.config();
 const prisma = new PrismaClient();
 
 const app = express();
-const port = 3000;
+const port = Number(process.env.PORT) || 3000;
 
 // CORS middleware para soporte completo en iframe y orígenes externos
 app.use((req, res, next) => {
@@ -57,6 +57,8 @@ function createExpressSupabaseClient(req: express.Request, res: express.Response
           }));
         },
         setAll(cookiesToSet) {
+          // Si la respuesta ya se envió (p. ej. por timeout) no se pueden fijar más cookies
+          if (res.headersSent) return;
           cookiesToSet.forEach(({ name, value, options }) => {
             res.cookie(name, value, {
               ...options,
@@ -95,6 +97,8 @@ async function extractVerifiedUser(req: express.Request, res: express.Response) 
 
 // Middleware SSR: Solo se ejecuta para rutas /api protegidas, NUNCA para assets de Vite ni endpoints públicos
 app.use('/api', async (req, res, next) => {
+  // Las respuestas de la API (sesión, usuario, tienda) nunca deben quedar en caché
+  res.setHeader('Cache-Control', 'no-store');
   const p = req.path;
   // Omitir endpoints públicos o de login/logout para no generar llamadas remotas innecesarias a Supabase
   if (
@@ -897,28 +901,35 @@ app.get('/api/auth/me', async (req, res) => {
   });
 });
 
-// Auth API: Cerrar sesión en el servidor y limpiar todas las cookies
+// Auth API: Cerrar sesión en el servidor y limpiar todas las cookies de autenticación
 app.post('/api/auth/logout', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+
+  // 1. Revocar la sesión actual en Supabase (solo este dispositivo), sin bloquear si tarda
   try {
     const supabase = createExpressSupabaseClient(req, res);
-    await supabase.auth.signOut().catch(() => {});
-
-    const cookies = req.cookies || {};
-    for (const cookieName of Object.keys(cookies)) {
-      if (
-        cookieName.startsWith('sb-') ||
-        cookieName.includes('auth-token') ||
-        cookieName.includes('supabase')
-      ) {
-        res.clearCookie(cookieName, { path: '/' });
-      }
-    }
-
-    return res.json({ success: true });
-  } catch (err: any) {
-    console.warn('Error en /api/auth/logout:', err);
-    return res.json({ success: true });
+    await Promise.race([
+      supabase.auth.signOut({ scope: 'local' }).catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 4000)),
+    ]);
+  } catch (err) {
+    console.warn('Error revocando sesión en /api/auth/logout:', err);
   }
+
+  // 2. Expirar explícitamente TODAS las cookies de auth (incluye chunks sb-xxx-auth-token.0/.1),
+  //    con los mismos atributos con los que se crearon para que el navegador las elimine
+  if (!res.headersSent) {
+    const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
+    const names = Object.keys(req.cookies || {}).filter(
+      (n) => n.startsWith('sb-') || n.includes('auth-token') || n.includes('supabase')
+    );
+    for (const name of names) {
+      res.clearCookie(name, { path: '/', httpOnly: false, secure: isHttps, sameSite: isHttps ? 'none' : 'lax' });
+      res.clearCookie(name, { path: '/' });
+    }
+  }
+
+  return res.json({ success: true });
 });
 
 // Admin API: Delete News (Verifica rol en el servidor en cada acción)
