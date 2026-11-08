@@ -20,7 +20,10 @@ import {
   deleteCategoryFromSupabase,
   addBalanceTransactionToSupabase,
   updateOrderStatusInSupabase,
-  deleteOrderFromSupabase
+  deleteOrderFromSupabase,
+  getActiveSession,
+  setActiveSession,
+  clearActiveSession
 } from './services/storeService';
 import { supabase } from './utils/supabase';
 import { Header } from './components/Header';
@@ -40,9 +43,8 @@ export default function App() {
   const getRouteInfo = (): { screen: AppScreen; slug: string | null } => {
     if (typeof window === 'undefined') return { screen: 'login', slug: null };
     const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-    if (!cleanPath || cleanPath === 'login') {
-      return { screen: 'login', slug: null };
-    }
+    const storedSession = getActiveSession();
+
     if (cleanPath === 'signup') {
       return { screen: 'signup', slug: null };
     }
@@ -54,16 +56,34 @@ export default function App() {
       if (justRegisteredSlug) {
         return { screen: 'welcome', slug: justRegisteredSlug };
       }
-      // Acceso no autorizado: no está registrado ni logueado, redirige a la raíz / (login)
-      window.history.replaceState(null, '', '/');
       return { screen: 'login', slug: null };
     }
-    const slug = cleanPath.split('/')[0];
-    return { screen: 'dashboard', slug };
+
+    if (cleanPath && cleanPath !== 'login') {
+      const slug = cleanPath.split('/')[0];
+      return { screen: 'dashboard', slug };
+    }
+
+    // Si cleanPath es la raíz / o /login, pero el usuario tiene sesión activa persistente:
+    if (storedSession) {
+      const lastView = localStorage.getItem('lidini_last_view');
+      if (storedSession.isAdmin && lastView === 'admin') {
+        return { screen: 'admin', slug: null };
+      }
+      if (storedSession.slug) {
+        return { screen: 'dashboard', slug: storedSession.slug };
+      }
+      if (storedSession.isAdmin) {
+        return { screen: 'admin', slug: null };
+      }
+    }
+
+    return { screen: 'login', slug: null };
   };
 
   const initialRoute = getRouteInfo();
   const [screen, setScreen] = useState<AppScreen>(initialRoute.screen);
+
   const [activeTab, setActiveTab] = useState<MainTab>(() => {
     if (typeof window !== 'undefined') {
       const savedTab = localStorage.getItem('lidini_active_tab') as MainTab;
@@ -233,6 +253,7 @@ export default function App() {
             window.history.replaceState(null, '', '/admin');
           }
         } else if (event === 'SIGNED_OUT') {
+          clearActiveSession();
           setIsUserAdmin(false);
           setIsPasswordRecoveryMode(false);
           setScreen('login');
@@ -313,6 +334,7 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    clearActiveSession();
     await supabase.auth.signOut();
     setProducts([]);
     setCategories([]);

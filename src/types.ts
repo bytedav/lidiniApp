@@ -220,6 +220,7 @@ export interface StoreSettings {
   balance?: number;
   transactions?: BalanceTransaction[];
   isDisabled?: boolean;
+  disabledReason?: string;
   isWhatsappVerified?: boolean;
   isPersonalPhoneVerified?: boolean;
 }

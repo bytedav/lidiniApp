@@ -14,7 +14,12 @@ import {
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { colorPalette, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialSchedule } from '../mockData';
-import { deleteCouponFromSupabase, deleteOrderFieldFromSupabase } from '../services/storeService';
+import { 
+  deleteCouponFromSupabase, 
+  deleteOrderFieldFromSupabase, 
+  toggleStoreDisabledStatus, 
+  updateStorePaymentMethodInSupabase 
+} from '../services/storeService';
 import { supabase } from '../utils/supabase';
 import { 
   IoCheckmarkOutline, 
@@ -362,6 +367,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [email, setEmail] = useState(settings.email || 'asoranaperu@gmail.com');
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [showEnableAccountModal, setShowEnableAccountModal] = useState(false);
+  const [showDisableAccountModal, setShowDisableAccountModal] = useState(false);
   const [isAccountDisabled, setIsAccountDisabled] = useState(settings.isDisabled ?? false);
   const [emailChangeNew, setEmailChangeNew] = useState(settings.email || 'asoranaperu@gmail.com');
   const [emailChangePassword, setEmailChangePassword] = useState('');
@@ -1240,10 +1246,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     if (isAccountDisabled) {
                       setShowEnableAccountModal(true);
                     } else {
-                      setIsAccountDisabled(true);
-                      onUpdateSettings({ isDisabled: true });
-                      setSavedSuccess(true);
-                      setTimeout(() => setSavedSuccess(false), 2000);
+                      setShowDisableAccountModal(true);
                     }
                   }}
                   className={`px-5 py-2.5 rounded border text-xs font-semibold cursor-pointer transition-colors ${
@@ -1252,7 +1255,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       : 'border-rose-300 text-rose-700 bg-rose-50 hover:bg-rose-100'
                   }`}
                 >
-                  {isAccountDisabled ? 'Habilitar cuenta' : 'Deshabilitar mi tienda'}
+                  {isAccountDisabled ? 'Habilitar cuenta' : 'Deshabilitar cuenta'}
                 </button>
               </div>
             </div>
@@ -1341,7 +1344,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           )}
 
-          {/* Modal Habilitar Cuenta matching image_e9bdd890.png */}
+          {/* Modal Habilitar Cuenta matching image_e9bdd890.png and image_44cbb6b6.png */}
           {showEnableAccountModal && (
             <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
               <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
@@ -1369,12 +1372,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       setIsAccountDisabled(false);
-                      onUpdateSettings({ isDisabled: false });
+                      await toggleStoreDisabledStatus(username, false);
+                      await onUpdateSettings({ isDisabled: false });
                       setShowEnableAccountModal(false);
                       setSavedSuccess(true);
-                      setTimeout(() => setSavedSuccess(false), 2000);
+                      setTimeout(() => setSavedSuccess(false), 2500);
                     }}
                     className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
                   >
@@ -1384,6 +1388,52 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </div>
           )}
+
+          {/* Modal Deshabilitar Cuenta */}
+          {showDisableAccountModal && (
+            <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+              <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
+                <button
+                  onClick={() => setShowDisableAccountModal(false)}
+                  className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded border border-slate-200"
+                >
+                  <IoCloseOutline className="w-4 h-4" />
+                </button>
+
+                <h3 className="text-lg font-bold text-slate-900">
+                  Deshabilitar cuenta
+                </h3>
+                <p className="text-xs text-slate-700 leading-relaxed">
+                  Al deshabilitar tu cuenta, tu tienda NO será visible para tus clientes y no podrán hacer pedidos hasta que la vuelvas a habilitar.
+                </p>
+
+                <div className="flex items-center justify-end gap-2 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowDisableAccountModal(false)}
+                    className="px-5 py-2 bg-[#edf2f7] text-slate-700 font-bold rounded hover:bg-slate-200 cursor-pointer text-xs transition-colors"
+                  >
+                    Volver
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setIsAccountDisabled(true);
+                      await toggleStoreDisabledStatus(username, true);
+                      await onUpdateSettings({ isDisabled: true });
+                      setShowDisableAccountModal(false);
+                      setSavedSuccess(true);
+                      setTimeout(() => setSavedSuccess(false), 2500);
+                    }}
+                    className="px-5 py-2 bg-rose-700 hover:bg-rose-800 text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
+                  >
+                    Deshabilitar
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
         </div>
       )}
 
@@ -2201,15 +2251,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           ======================================================== */}
       {activeSubTab === 'metodos-pago' && (
         <div className="space-y-6 animate-fade-in">
+          {/* Header con título y botón Guardar */}
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Medios de Pago</h2>
+              <p className="text-sm text-slate-600 mt-1">Configura las formas de pago habilitadas en tu tienda.</p>
+            </div>
+            <button
+              onClick={triggerSaveNotification}
+              className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer"
+            >
+              Guardar
+            </button>
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start text-xs text-slate-800">
-            
             {/* Left Column: Medios de Pago */}
             <div className="lg:col-span-6 space-y-4">
-              <div>
-                <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Medios de Pago</h2>
-                <p className="text-sm text-slate-600 mt-1">Configura las formas de pago habilitadas en tu tienda.</p>
-              </div>
-
               {/* Card 1: Efectivo */}
               <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs">
                 <div className="flex items-center justify-between">
@@ -2218,7 +2276,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <input
                       type="checkbox"
                       checked={cashActive}
-                      onChange={(e) => setCashActive(e.target.checked)}
+                      onChange={async (e) => {
+                        const next = e.target.checked;
+                        setCashActive(next);
+                        await updateStorePaymentMethodInSupabase(username, 'cash', {
+                          isActive: next,
+                          instructions: paymentMethods.cash?.instructions || 'Pago en efectivo al recibir el pedido.',
+                          adjustmentOption: cashOption === 'Descuento' ? 'descuento' : cashOption === 'Recargo' ? 'recargo' : 'ninguna_opcion',
+                          adjustmentUnit: cashUnit === '%' ? 'porcentaje' : 'dolar',
+                          adjustmentAmount: cashAmount ? String(cashAmount) : '',
+                          clientNote: cashNote || '',
+                        });
+                        const updatedPm: PaymentMethodsConfig = {
+                          ...paymentMethods,
+                          cash: {
+                            ...paymentMethods.cash,
+                            isActive: next,
+                            fieldConfig: { option: cashOption, unit: cashUnit, amount: cashAmount, clientNote: cashNote },
+                          },
+                        };
+                        setPaymentMethods(updatedPm);
+                        await onUpdateSettings({ paymentMethods: updatedPm });
+                        setSavedSuccess(true);
+                        setTimeout(() => setSavedSuccess(false), 2000);
+                      }}
                       className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                     />
                     <span className="text-xs font-medium text-slate-800">Activar</span>
@@ -2234,7 +2315,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <input
                       type="checkbox"
                       checked={yapePlinActive}
-                      onChange={(e) => setYapePlinActive(e.target.checked)}
+                      onChange={async (e) => {
+                        const next = e.target.checked;
+                        setYapePlinActive(next);
+                        await updateStorePaymentMethodInSupabase(username, 'yapePlin', {
+                          isActive: next,
+                          phone: yapePlinPhone,
+                          holderName: yapePlinHolder,
+                        });
+                        const updatedPm: PaymentMethodsConfig = {
+                          ...paymentMethods,
+                          yapePlin: {
+                            ...paymentMethods.yapePlin,
+                            isActive: next,
+                            phone: yapePlinPhone,
+                            holderName: yapePlinHolder,
+                          },
+                        };
+                        setPaymentMethods(updatedPm);
+                        await onUpdateSettings({ paymentMethods: updatedPm });
+                        setSavedSuccess(true);
+                        setTimeout(() => setSavedSuccess(false), 2000);
+                      }}
                       className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                     />
                     <span className="text-xs font-medium text-slate-800">Activar</span>
@@ -2278,7 +2380,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <input
                       type="checkbox"
                       checked={transferActive}
-                      onChange={(e) => setTransferActive(e.target.checked)}
+                      onChange={async (e) => {
+                        const next = e.target.checked;
+                        setTransferActive(next);
+                        await updateStorePaymentMethodInSupabase(username, 'transfer', {
+                          isActive: next,
+                          bankName: transferBankName,
+                          accountHolder: transferAccountHolder,
+                          accountNumber: transferAccountNumber,
+                          cciOrAlias: transferCciOrAlias,
+                          adjustmentOption: transferOption === 'Descuento' ? 'descuento' : transferOption === 'Recargo' ? 'recargo' : 'ninguna_opcion',
+                          adjustmentUnit: transferUnit === '%' ? 'porcentaje' : 'dolar',
+                          adjustmentAmount: transferAmount ? String(transferAmount) : '',
+                          clientNote: transferNote || '',
+                        });
+                        const updatedPm: PaymentMethodsConfig = {
+                          ...paymentMethods,
+                          transfer: {
+                            ...paymentMethods.transfer,
+                            isActive: next,
+                            bankName: transferBankName,
+                            accountHolder: transferAccountHolder,
+                            accountNumber: transferAccountNumber,
+                            cciOrAlias: transferCciOrAlias,
+                            fieldConfig: { option: transferOption, unit: transferUnit, amount: transferAmount, clientNote: transferNote },
+                          },
+                        };
+                        setPaymentMethods(updatedPm);
+                        await onUpdateSettings({ paymentMethods: updatedPm });
+                        setSavedSuccess(true);
+                        setTimeout(() => setSavedSuccess(false), 2000);
+                      }}
                       className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                     />
                     <span className="text-xs font-medium text-slate-800">Activar</span>
@@ -2350,7 +2482,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <input
                       type="checkbox"
                       checked={coordinateActive}
-                      onChange={(e) => setCoordinateActive(e.target.checked)}
+                      onChange={async (e) => {
+                        const next = e.target.checked;
+                        setCoordinateActive(next);
+                        await updateStorePaymentMethodInSupabase(username, 'coordinate', {
+                          isActive: next,
+                          instructions: paymentMethods.coordinate?.instructions || 'Coordinar con el vendedor.',
+                          adjustmentOption: coordinateOption === 'Descuento' ? 'descuento' : coordinateOption === 'Recargo' ? 'recargo' : 'ninguna_opcion',
+                          adjustmentUnit: coordinateUnit === '%' ? 'porcentaje' : 'dolar',
+                          adjustmentAmount: coordinateAmount ? String(coordinateAmount) : '',
+                          clientNote: coordinateNote || '',
+                        });
+                        const updatedPm: PaymentMethodsConfig = {
+                          ...paymentMethods,
+                          coordinate: {
+                            ...paymentMethods.coordinate,
+                            isActive: next,
+                            fieldConfig: { option: coordinateOption, unit: coordinateUnit, amount: coordinateAmount, clientNote: coordinateNote },
+                          },
+                        };
+                        setPaymentMethods(updatedPm);
+                        await onUpdateSettings({ paymentMethods: updatedPm });
+                        setSavedSuccess(true);
+                        setTimeout(() => setSavedSuccess(false), 2000);
+                      }}
                       className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                     />
                     <span className="text-xs font-medium text-slate-800">Activar</span>
@@ -2368,6 +2523,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Edita los recargos o descuentos de los distintos medios de pago disponibles.
                 </p>
               </div>
+
 
               {/* Card Right matching image 1, 2, 3, 4, 5 */}
               <div className="border border-emerald-300 rounded-lg bg-white overflow-visible flex shadow-2xs relative z-10">

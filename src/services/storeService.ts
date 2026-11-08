@@ -41,8 +41,68 @@ function cleanLegacyMockCoupons(coups: Coupon[]): Coupon[] {
 }
 
 // ----------------------------------------------------------------------------
-// SEGURIDAD & AUTENTICACIÓN (SUPABASE AUTH)
+// SEGURIDAD & AUTENTICACIÓN (SUPABASE AUTH & SESSION PERSISTENCE)
 // ----------------------------------------------------------------------------
+
+export interface LidiniSession {
+  userId: string;
+  email: string;
+  slug: string;
+  isAdmin: boolean;
+  role: string;
+  timestamp: number;
+}
+
+export function getActiveSession(): LidiniSession | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem('lidini_session');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && (parsed.slug || parsed.email || parsed.userId)) {
+      return parsed;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function setActiveSession(session: Partial<LidiniSession>): LidiniSession | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const current = getActiveSession() || {
+      userId: '',
+      email: '',
+      slug: '',
+      isAdmin: false,
+      role: 'user',
+      timestamp: Date.now(),
+    };
+    const merged: LidiniSession = {
+      ...current,
+      ...session,
+      timestamp: Date.now(),
+    };
+    localStorage.setItem('lidini_session', JSON.stringify(merged));
+    return merged;
+  } catch (e) {
+    console.warn('Error saving active session:', e);
+    return null;
+  }
+}
+
+export function clearActiveSession(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem('lidini_session');
+    localStorage.removeItem('lidini_active_tab');
+    localStorage.removeItem('lidini_settings_subtab');
+    localStorage.removeItem('lidini_last_view');
+  } catch (e) {
+    console.warn('Error clearing active session:', e);
+  }
+}
 
 export function translateAuthError(errMsg: string): string {
   if (!errMsg) return 'Ocurrió un error al procesar la solicitud. Inténtalo de nuevo.';
@@ -117,6 +177,7 @@ export async function validateLoginCredentials(
     const isAdmin = userRow?.role === 'admin' || userRow?.role === 'superadmin';
 
     // 4. Obtener el slug de la tienda del usuario a partir de auth.uid()
+    let storeSlug = '';
     const { data: store, error: storeErr } = await supabase
       .from('stores')
       .select('username')
@@ -124,18 +185,31 @@ export async function validateLoginCredentials(
       .maybeSingle();
 
     if (!storeErr && store?.username) {
-      return { success: true, slug: store.username, isAdmin };
+      storeSlug = store.username;
+    } else {
+      // Fallback: si la tienda tenía el email registrado
+      const { data: storeByEmail } = await supabase
+        .from('stores')
+        .select('username')
+        .eq('email', cleanEmail)
+        .maybeSingle();
+
+      if (storeByEmail?.username) {
+        storeSlug = storeByEmail.username;
+      }
     }
 
-    // Fallback: si la tienda tenía el email registrado
-    const { data: storeByEmail } = await supabase
-      .from('stores')
-      .select('username')
-      .eq('email', cleanEmail)
-      .maybeSingle();
+    // Guardar sesión persistente de forma indestructible en localStorage
+    setActiveSession({
+      userId,
+      email: cleanEmail,
+      slug: storeSlug,
+      isAdmin,
+      role: userRow?.role || (isAdmin ? 'admin' : 'user'),
+    });
 
-    if (storeByEmail?.username) {
-      return { success: true, slug: storeByEmail.username, isAdmin };
+    if (storeSlug) {
+      return { success: true, slug: storeSlug, isAdmin };
     }
 
     // Usuario autenticado exitosamente pero sin tienda:
@@ -150,6 +224,7 @@ export async function validateLoginCredentials(
     return { success: false, error: translateAuthError(err?.message || '') };
   }
 }
+
 
 export async function sendPasswordResetEmail(email: string): Promise<{ success: boolean; error?: string }> {
   const cleanEmail = email.trim().toLowerCase();
@@ -198,19 +273,32 @@ export async function loadStoreData(slug: string): Promise<{
     if (!error && data) {
       storeRow = data;
     } else {
-      // Búsqueda inteligente por ID de tienda o prefijo de email
-      const { data: storeAlt } = await supabase
+      // Búsqueda por coincidencia de nombre comercial (e.g. bytedav cuando el slug es bytedev)
+      const { data: storeByName } = await supabase
         .from('stores')
         .select('*')
-        .or(`id.eq.${cleanSlug},id.eq.store_${cleanSlug}`)
+        .ilike('businessName', cleanSlug)
         .maybeSingle();
 
-      if (storeAlt) {
-        storeRow = storeAlt;
+      if (storeByName) {
+        storeRow = storeByName;
         if (typeof window !== 'undefined' && storeRow.username) {
           localStorage.setItem('lidini_alias_' + cleanSlug, storeRow.username);
         }
       } else {
+        // Búsqueda inteligente por ID de tienda o prefijo de email
+        const { data: storeAlt } = await supabase
+          .from('stores')
+          .select('*')
+          .or(`id.eq.${cleanSlug},id.eq.store_${cleanSlug}`)
+          .maybeSingle();
+
+        if (storeAlt) {
+          storeRow = storeAlt;
+          if (typeof window !== 'undefined' && storeRow.username) {
+            localStorage.setItem('lidini_alias_' + cleanSlug, storeRow.username);
+          }
+        } else {
         // Fallback a vista pública segura public_stores (security_invoker = false)
         const { data: pubData } = await supabase
           .from('public_stores')
@@ -235,7 +323,8 @@ export async function loadStoreData(slug: string): Promise<{
         }
       }
     }
-  } catch (err) {
+  }
+} catch (err) {
     console.warn('Conexión Supabase no disponible para lectura de stores.');
   }
 
@@ -829,6 +918,9 @@ export async function syncStoreSettingsToSupabase(
     if (updatedSettings.address !== undefined) payload.address = updatedSettings.address;
     if (updatedSettings.highlightMessage !== undefined) payload.highlightMessage = updatedSettings.highlightMessage;
     if (updatedSettings.keywords !== undefined) payload.keywords = updatedSettings.keywords;
+    if (updatedSettings.isDisabled !== undefined) payload.isDisabled = updatedSettings.isDisabled;
+    if (updatedSettings.disabledReason !== undefined) payload.disabledReason = updatedSettings.disabledReason;
+    if (updatedSettings.balance !== undefined) payload.balance = updatedSettings.balance;
     if (updatedSettings.hasBusinessHours !== undefined) payload.hasBusinessHours = updatedSettings.hasBusinessHours;
     if (updatedSettings.businessHoursTimezone !== undefined) payload.businessHoursTimezone = updatedSettings.businessHoursTimezone;
     if (updatedSettings.facebookPage !== undefined) payload.facebookPage = updatedSettings.facebookPage;
@@ -855,7 +947,7 @@ export async function syncStoreSettingsToSupabase(
       const { data: store } = await supabase
         .from('stores')
         .select('id, userId')
-        .eq('username', currentSlug)
+        .or(`username.eq.${currentSlug},businessName.ilike.${currentSlug}`)
         .maybeSingle();
 
       if (store?.id) {
@@ -865,6 +957,7 @@ export async function syncStoreSettingsToSupabase(
         if (Object.keys(payload).length > 0) {
           const { error: storeErr } = await supabase.from('stores').update(payload).eq('id', storeId);
           if (storeErr) {
+            console.warn('Error actualizando stores:', storeErr);
             return { success: false, error: 'No se pudo guardar en la base de datos: ' + storeErr.message };
           }
         }
@@ -881,11 +974,11 @@ export async function syncStoreSettingsToSupabase(
               storeId,
               methodKey: 'cash',
               name: 'Efectivo',
-              isActive: pm.cash.isActive,
+              isActive: pm.cash.isActive ?? true,
               instructions: pm.cash.instructions || null,
               adjustmentOption: pm.cash.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.cash.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion',
               adjustmentUnit: pm.cash.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-              adjustmentAmount: pm.cash.fieldConfig?.amount && !isNaN(Number(pm.cash.fieldConfig.amount)) ? Number(pm.cash.fieldConfig.amount) : null,
+              adjustmentAmount: pm.cash.fieldConfig?.amount != null ? String(pm.cash.fieldConfig.amount) : '',
               clientNote: pm.cash.fieldConfig?.clientNote || '',
             }, { onConflict: 'storeId, methodKey' });
           }
@@ -895,14 +988,14 @@ export async function syncStoreSettingsToSupabase(
               storeId,
               methodKey: 'transfer',
               name: 'Transferencia',
-              isActive: pm.transfer.isActive,
+              isActive: pm.transfer.isActive ?? true,
               bankName: pm.transfer.bankName || null,
               accountHolder: pm.transfer.accountHolder || null,
               accountNumber: pm.transfer.accountNumber || null,
               cciOrAlias: pm.transfer.cciOrAlias || null,
               adjustmentOption: pm.transfer.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.transfer.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion',
               adjustmentUnit: pm.transfer.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-              adjustmentAmount: pm.transfer.fieldConfig?.amount && !isNaN(Number(pm.transfer.fieldConfig.amount)) ? Number(pm.transfer.fieldConfig.amount) : null,
+              adjustmentAmount: pm.transfer.fieldConfig?.amount != null ? String(pm.transfer.fieldConfig.amount) : '',
               clientNote: pm.transfer.fieldConfig?.clientNote || '',
             }, { onConflict: 'storeId, methodKey' });
           }
@@ -912,11 +1005,11 @@ export async function syncStoreSettingsToSupabase(
               storeId,
               methodKey: 'coordinate',
               name: 'A coordinar',
-              isActive: pm.coordinate.isActive,
+              isActive: pm.coordinate.isActive ?? true,
               instructions: pm.coordinate.instructions || null,
               adjustmentOption: pm.coordinate.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.coordinate.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion',
               adjustmentUnit: pm.coordinate.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-              adjustmentAmount: pm.coordinate.fieldConfig?.amount && !isNaN(Number(pm.coordinate.fieldConfig.amount)) ? Number(pm.coordinate.fieldConfig.amount) : null,
+              adjustmentAmount: pm.coordinate.fieldConfig?.amount != null ? String(pm.coordinate.fieldConfig.amount) : '',
               clientNote: pm.coordinate.fieldConfig?.clientNote || '',
             }, { onConflict: 'storeId, methodKey' });
           }
@@ -926,12 +1019,13 @@ export async function syncStoreSettingsToSupabase(
               storeId,
               methodKey: 'yapePlin',
               name: 'Yape / Plin',
-              isActive: pm.yapePlin.isActive,
+              isActive: pm.yapePlin.isActive ?? true,
               phone: pm.yapePlin.phone || null,
               holderName: pm.yapePlin.holderName || null,
             }, { onConflict: 'storeId, methodKey' });
           }
         }
+
 
         // Sincronizar horarios de atención
         if (updatedSettings.businessHoursSchedule && updatedSettings.businessHoursSchedule.length > 0) {
@@ -1133,6 +1227,13 @@ export async function resolveStoreRecord(slugOrUsername?: string): Promise<{ id:
       .maybeSingle();
     if (direct?.id) return direct;
 
+    const { data: byName } = await supabase
+      .from('stores')
+      .select('id, userId, username, balance')
+      .ilike('businessName', clean)
+      .maybeSingle();
+    if (byName?.id) return byName;
+
     const { data: alt } = await supabase
       .from('stores')
       .select('id, userId, username, balance')
@@ -1158,6 +1259,111 @@ export async function resolveStoreRecord(slugOrUsername?: string): Promise<{ id:
 
   return null;
 }
+
+// ----------------------------------------------------------------------------
+// PERSISTENCIA DIRECTA DE ESTADO DE CUENTA Y MEDIOS DE PAGO EN SUPABASE
+// ----------------------------------------------------------------------------
+
+export async function toggleStoreDisabledStatus(
+  storeSlug: string,
+  isDisabled: boolean,
+  reason?: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const store = await resolveStoreRecord(storeSlug);
+    if (!store?.id) {
+      return { success: false, error: 'Tienda no encontrada en la base de datos' };
+    }
+
+    const { error } = await supabase
+      .from('stores')
+      .update({
+        isDisabled,
+        disabledReason: reason || null,
+        updatedAt: new Date().toISOString(),
+      })
+      .eq('id', store.id);
+
+    if (error) {
+      return { success: false, error: error.message };
+    }
+
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('lidini_store_' + store.username);
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          parsed.isDisabled = isDisabled;
+          localStorage.setItem('lidini_store_' + store.username, JSON.stringify(parsed));
+        } catch {
+          // Ignorar
+        }
+      }
+    }
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al actualizar estado' };
+  }
+}
+
+export async function updateStorePaymentMethodInSupabase(
+  storeSlug: string,
+  methodKey: 'cash' | 'transfer' | 'coordinate' | 'yapePlin',
+  fields: {
+    isActive: boolean;
+    name?: string;
+    instructions?: string | null;
+    bankName?: string | null;
+    accountHolder?: string | null;
+    accountNumber?: string | null;
+    cciOrAlias?: string | null;
+    phone?: string | null;
+    holderName?: string | null;
+    adjustmentOption?: string;
+    adjustmentUnit?: string;
+    adjustmentAmount?: string | null;
+    clientNote?: string;
+  }
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const store = await resolveStoreRecord(storeSlug);
+    if (!store?.id) {
+      return { success: false, error: 'Tienda no encontrada en la base de datos' };
+    }
+
+    const payload: any = {
+      storeId: store.id,
+      methodKey,
+      isActive: fields.isActive,
+      name: fields.name || (methodKey === 'cash' ? 'Efectivo' : methodKey === 'transfer' ? 'Transferencia' : methodKey === 'coordinate' ? 'A coordinar' : 'Yape / Plin'),
+      instructions: fields.instructions || null,
+      bankName: fields.bankName || null,
+      accountHolder: fields.accountHolder || null,
+      accountNumber: fields.accountNumber || null,
+      cciOrAlias: fields.cciOrAlias || null,
+      phone: fields.phone || null,
+      holderName: fields.holderName || null,
+      adjustmentOption: fields.adjustmentOption || 'ninguna_opcion',
+      adjustmentUnit: fields.adjustmentUnit || 'dolar',
+      adjustmentAmount: fields.adjustmentAmount || '',
+      clientNote: fields.clientNote || '',
+    };
+
+    const { error } = await supabase
+      .from('store_payment_methods')
+      .upsert(payload, { onConflict: 'storeId, methodKey' });
+
+    if (error) {
+      return { success: false, error: error.message };
+    }
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al guardar medio de pago' };
+  }
+}
+
 
 // ----------------------------------------------------------------------------
 // SINCRONIZACIÓN DE PRODUCTOS Y CATEGORÍAS
