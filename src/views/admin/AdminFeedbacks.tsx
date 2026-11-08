@@ -22,15 +22,10 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
     <div className="space-y-6">
       {/* Cabecera */}
       <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex items-center justify-between">
-        <div>
-          <h3 className="font-bold text-slate-900 text-sm md:text-base flex items-center gap-2">
-            <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600" />
-            Buzón de Sugerencias y Feedbacks
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Mensajes, recomendaciones y consultas remitidas directamente por los usuarios desde sus tiendas.
-          </p>
-        </div>
+        <h3 className="font-bold text-slate-900 text-sm md:text-base flex items-center gap-2">
+          <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600" />
+          Buzón de Sugerencias y Feedbacks
+        </h3>
 
         <button
           onClick={onRefresh}
@@ -83,12 +78,6 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
                   "{f.message}"
                 </div>
               </div>
-
-              {f.storeId && (
-                <div className="text-[10px] text-slate-400 font-mono mt-3">
-                  ID Tienda: {f.storeId}
-                </div>
-              )}
             </div>
           ))
         )}

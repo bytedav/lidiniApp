@@ -40,15 +40,10 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
     <div className="space-y-6">
       {/* Cabecera */}
       <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex items-center justify-between">
-        <div>
-          <h3 className="font-bold text-slate-900 text-sm md:text-base flex items-center gap-2">
-            <IoShieldCheckmarkOutline className="w-5 h-5 text-[#164e43]" />
-            Bitácora de Auditoría (Logs Inmutables)
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Registro cronológico inmutable de todas las intervenciones administrativas realizadas en la plataforma.
-          </p>
-        </div>
+        <h3 className="font-bold text-slate-900 text-sm md:text-base flex items-center gap-2">
+          <IoShieldCheckmarkOutline className="w-5 h-5 text-[#164e43]" />
+          Bitácora de Auditoría
+        </h3>
 
         <button
           onClick={onRefresh}

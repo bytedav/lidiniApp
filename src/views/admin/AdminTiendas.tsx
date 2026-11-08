@@ -148,7 +148,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                         <span>{store.category}</span>
                       </div>
                       <div className="text-[10px] text-slate-400 mt-0.5">
-                        Registrado: {store.createdAt}
+                        Reg. {store.createdAt}
                       </div>
                     </td>
 
@@ -171,13 +171,24 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                             : 'bg-emerald-100 text-emerald-800'
                         }`}
                       >
-                        {store.planName.replace('PLAN_', '')}
+                        {store.planName === 'PLAN_PREMIUM'
+                          ? 'Premium'
+                          : store.planName === 'PLAN_COMERCIAL'
+                          ? 'Comercial'
+                          : store.planName === 'PRUEBA_GRATUITA'
+                          ? 'Prueba Gratuita'
+                          : store.planName.replace('PLAN_', '')}
                       </span>
-                      {store.planExpiryDate && (
-                        <div className="text-[10px] text-slate-400 mt-1">
-                          Vence: {new Date(store.planExpiryDate).toLocaleDateString('es-PE')}
-                        </div>
-                      )}
+                      {(() => {
+                        if (!store.planExpiryDate) return null;
+                        const d = new Date(store.planExpiryDate);
+                        if (isNaN(d.getTime())) return null;
+                        return (
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            Vence: {d.toLocaleDateString('es-PE')}
+                          </div>
+                        );
+                      })()}
                     </td>
 
                     {/* Saldo */}
