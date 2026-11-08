@@ -1405,7 +1405,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div className="flex justify-between">
                     <span className="text-slate-500">Método de pago:</span>
                     <span className="font-bold text-slate-800">
-                      {paymentMethod === 'saldo' ? 'Mi Saldo en Cuenta' : paymentMethod === 'yape' ? 'Yape / Plin' : 'Transferencia Bancaria'}
+                      {paymentMethod === 'saldo' ? 'Mi Saldo' : paymentMethod === 'yape' ? 'Yape / Plin' : 'Transferencia'}
                     </span>
                   </div>
                   <div className="flex justify-between">
@@ -1925,20 +1925,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <div className="pt-2 border-t border-slate-100">
                 {currentPlan === 'PRUEBA GRATUITA' || subscription?.isCancelled ? (
                   <>
-                    <button 
-                      onClick={() => {
-                        setCheckoutPlan(null);
-                        setPaymentSuccess(false);
-                        setShowPlanModal(true);
-                      }}
-                      className="px-3 py-1.5 text-xs text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 font-bold rounded transition-colors cursor-pointer mb-2 inline-flex items-center gap-1.5"
-                    >
-                      <IoSparklesOutline className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Mejorar a un plan de pago</span>
-                    </button>
                     <p className="text-[11px] text-slate-500 leading-relaxed">
-                      {subscription?.isCancelled
-                        ? 'Plan Gratuito activo (hasta 15 productos). Los productos que superen este límite quedarán archivados.'}
+                      Los productos que superen este límite quedarán archivados.
                     </p>
                   </>
                 ) : (
