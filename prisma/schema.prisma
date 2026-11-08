@@ -12,12 +12,10 @@ datasource db {
 model User {
   id                   String               @id @default(uuid())
   email                String               @unique
-  passwordHash         String?
   createdAt            DateTime             @default(now())
   updatedAt            DateTime             @default(now()) @updatedAt
   isActive             Boolean              @default(true)
   lastLoginAt          DateTime?
-  notes                String?
   role                 Role                 @default(user)
   adminLogs            AdminAuditLog[]
   approvedTransactions BalanceTransaction[] @relation("AdminBalanceTransactions")
@@ -70,7 +68,6 @@ model Store {
   adminNotes              String?
   deletedAt               DateTime?
   disabledReason          String?
-  planConfigId            String?
   transactions            BalanceTransaction[]
   categories              Category[]
   coupons                 Coupon[]
@@ -80,7 +77,6 @@ model Store {
   orders                  Order[]
   products                Product[]
   paymentMethods          StorePaymentMethod[]
-  planConfig              PlanConfig?          @relation(fields: [planConfigId], references: [id])
   user                    User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   subscription            Subscription?
   news                    NewsItem[]
@@ -158,7 +154,6 @@ model Product {
   price         Decimal          @db.Decimal(10, 2)
   categoryName  String
   description   String?
-  imageUrl      String?
   images        String[]         @default([])
   productType   String?          @default("Disponible:")
   isAvailable   Boolean          @default(true)
@@ -235,7 +230,6 @@ model OrderField {
   type              OrderFieldType? @default(text)
   fixedShippingCost Decimal?        @db.Decimal(10, 2)
   options           String[]        @default([])
-  optionsWithNotes  Json?
   shippingService   String?
   sortOrder         Int             @default(0)
   store             Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
@@ -257,7 +251,6 @@ model StorePaymentMethod {
   accountNumber    String?
   cciOrAlias       String?
   phone            String?
-  holderName       String?
   adjustmentOption PaymentAdjustmentOption @default(ninguna_opcion)
   adjustmentUnit   PaymentAdjustmentUnit   @default(dolar)
   adjustmentAmount String?                 @default("")
@@ -297,7 +290,6 @@ model BalanceTransaction {
   title         String
   amount        Decimal                  @db.Decimal(10, 2)
   bonusAmount   Decimal?                 @db.Decimal(10, 2)
-  totalCredit   Decimal?                 @db.Decimal(10, 2)
   date          String?
   status        BalanceTransactionStatus @default(pendiente_verificacion)
   receiptUrl    String?
@@ -423,7 +415,6 @@ model PlanConfig {
   sortOrder                  Int            @default(0)
   createdAt                  DateTime       @default(now())
   updatedAt                  DateTime       @default(now()) @updatedAt
-  stores                     Store[]
   subscriptions              Subscription[]
 
   @@map("plans")

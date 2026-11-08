@@ -92,7 +92,6 @@ export interface OrderField {
   clientNote?: string;
   type?: 'text' | 'textarea' | 'radio' | 'note';
   options?: string[];
-  optionsWithNotes?: OrderFieldOption[];
   shippingService?: 'sin-cargo' | 'coordinar' | 'costo-fijo';
   fixedShippingCost?: number;
 }
@@ -150,6 +149,7 @@ export interface PaymentMethodsConfig {
   yapePlin?: {
     isActive: boolean;
     phone?: string;
+    accountHolder?: string;
     holderName?: string;
     adjustment?: PaymentMethodAdjustment;
     fieldConfig?: PaymentOptionAdjustment;

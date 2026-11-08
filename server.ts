@@ -672,7 +672,6 @@ app.post('/api/products/sync', async (req, res) => {
         price: product.price,
         categoryName: categoryName,
         description: product.description || '',
-        imageUrl: finalImgUrl,
         images: finalImgs,
         productType: product.productType || 'Disponible:',
         isAvailable: product.isAvailable ?? true,
@@ -696,7 +695,6 @@ app.post('/api/products/sync', async (req, res) => {
         price: product.price,
         categoryName: categoryName,
         description: product.description || '',
-        imageUrl: finalImgUrl,
         images: finalImgs,
         productType: product.productType || 'Disponible:',
         isAvailable: product.isAvailable ?? true,
@@ -1052,7 +1050,7 @@ app.post('/api/admin/recharges/review', async (req, res) => {
     let createdNewsId: string | null = null;
 
     if (isApprove) {
-      const creditToAdd = Number(tx.totalCredit ?? tx.amount);
+      const creditToAdd = Number(tx.amount) + Number(tx.bonusAmount || 0);
       const updatedStore = await prisma.store.update({
         where: { id: tx.storeId },
         data: {

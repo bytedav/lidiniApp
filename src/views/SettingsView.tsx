@@ -259,7 +259,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       setCoordinateActive(settings.paymentMethods.coordinate?.isActive ?? true);
       setYapePlinActive(settings.paymentMethods.yapePlin?.isActive ?? true);
       setYapePlinPhone(settings.paymentMethods.yapePlin?.phone || settings.whatsappNumber || '');
-      setYapePlinHolder(settings.paymentMethods.yapePlin?.holderName || settings.businessName || '');
+      setYapePlinHolder(settings.paymentMethods.yapePlin?.accountHolder || settings.paymentMethods.yapePlin?.holderName || settings.businessName || '');
       setYapePlinOption(settings.paymentMethods.yapePlin?.fieldConfig?.option || 'Ninguna opción');
       setYapePlinUnit(settings.paymentMethods.yapePlin?.fieldConfig?.unit === '%' ? '%' : 'S/');
       setYapePlinAmount(settings.paymentMethods.yapePlin?.fieldConfig?.amount || '');
@@ -579,7 +579,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     settings.paymentMethods?.yapePlin?.phone || settings.whatsappNumber || ''
   );
   const [yapePlinHolder, setYapePlinHolder] = useState<string>(
-    settings.paymentMethods?.yapePlin?.holderName || settings.businessName || ''
+    settings.paymentMethods?.yapePlin?.accountHolder || settings.paymentMethods?.yapePlin?.holderName || settings.businessName || ''
   );
   const [yapePlinOption, setYapePlinOption] = useState<PaymentAdjustmentOption>(
     settings.paymentMethods?.yapePlin?.fieldConfig?.option || 'Ninguna opción'
@@ -664,6 +664,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         ...paymentMethods.yapePlin,
         isActive: yapePlinActive,
         phone: yapePlinActive ? yapePlinPhone : '',
+        accountHolder: yapePlinActive ? yapePlinHolder : '',
         holderName: yapePlinActive ? yapePlinHolder : '',
         fieldConfig: {
           option: yapePlinActive ? yapePlinOption : 'Ninguna opción',

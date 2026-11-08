@@ -616,7 +616,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
           ...pmConfig.yapePlin,
           isActive: pm.isActive,
           phone: pm.phone || pmConfig.yapePlin.phone,
-          holderName: pm.holderName || pmConfig.yapePlin.holderName,
+          holderName: pm.accountHolder || pm.holderName || pmConfig.yapePlin.holderName,
           fieldConfig: {
             option: adjOption,
             unit: adjUnit,
@@ -639,7 +639,6 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
       clientNote: f.clientNote || '',
       type: f.type || 'text',
       options: f.options || [],
-      optionsWithNotes: f.optionsWithNotes || undefined,
       shippingService: f.shippingService || undefined,
       fixedShippingCost: f.fixedShippingCost ? Number(f.fixedShippingCost) : undefined,
     }));
@@ -665,7 +664,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     price: Number(p.price),
     category: p.categoryName || '',
     description: p.description || '',
-    imageUrl: p.imageUrl || '',
+    imageUrl: (p.images && p.images[0]) || '',
     images: p.images || [],
     productType: p.productType || 'Disponible:',
     isAvailable: p.isAvailable ?? true,
@@ -706,7 +705,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     title: t.title,
     amount: Number(t.amount),
     bonusAmount: t.bonusAmount ? Number(t.bonusAmount) : undefined,
-    totalCredit: t.totalCredit ? Number(t.totalCredit) : undefined,
+    totalCredit: t.totalCredit ? Number(t.totalCredit) : (Number(t.amount) + Number(t.bonusAmount || 0)),
     date: t.date,
     status: t.status,
     receiptUrl: t.receiptUrl || undefined,
@@ -892,7 +891,7 @@ export async function loadStoreData(slug: string): Promise<{
           price: Number(p.price),
           category: p.categoryName || '',
           description: p.description || '',
-          imageUrl: p.imageUrl || '',
+          imageUrl: (p.images && p.images[0]) || '',
           images: p.images || [],
           productType: p.productType || 'Disponible:',
           isAvailable: p.isAvailable ?? true,
@@ -1018,7 +1017,7 @@ export async function loadStoreData(slug: string): Promise<{
               ...pmConfig.yapePlin,
               isActive: pm.isActive,
               phone: pm.phone || pmConfig.yapePlin.phone,
-              holderName: pm.holderName || pmConfig.yapePlin.holderName,
+              holderName: pm.accountHolder || pm.holderName || pmConfig.yapePlin.holderName,
               fieldConfig: {
                 option: adjOption,
                 unit: adjUnit,
@@ -1047,7 +1046,6 @@ export async function loadStoreData(slug: string): Promise<{
           clientNote: f.clientNote || '',
           type: f.type || 'text',
           options: f.options || [],
-          optionsWithNotes: f.optionsWithNotes || undefined,
           shippingService: f.shippingService || undefined,
           fixedShippingCost: f.fixedShippingCost ? Number(f.fixedShippingCost) : undefined,
         }));
@@ -1111,7 +1109,7 @@ export async function loadStoreData(slug: string): Promise<{
           title: t.title,
           amount: Number(t.amount),
           bonusAmount: t.bonusAmount ? Number(t.bonusAmount) : undefined,
-          totalCredit: t.totalCredit ? Number(t.totalCredit) : undefined,
+          totalCredit: t.totalCredit ? Number(t.totalCredit) : (Number(t.amount) + Number(t.bonusAmount || 0)),
           date: t.date,
           status: t.status,
           receiptUrl: t.receiptUrl || undefined,
@@ -1242,9 +1240,6 @@ export async function syncStoreSettingsToSupabase(
     if (updatedSettings.address !== undefined) payload.address = updatedSettings.address;
     if (updatedSettings.highlightMessage !== undefined) payload.highlightMessage = updatedSettings.highlightMessage;
     if (updatedSettings.keywords !== undefined) payload.keywords = updatedSettings.keywords;
-    if (updatedSettings.isDisabled !== undefined) payload.isDisabled = updatedSettings.isDisabled;
-    if (updatedSettings.disabledReason !== undefined) payload.disabledReason = updatedSettings.disabledReason;
-    if (updatedSettings.balance !== undefined) payload.balance = updatedSettings.balance;
     if (updatedSettings.hasBusinessHours !== undefined) payload.hasBusinessHours = updatedSettings.hasBusinessHours;
     if (updatedSettings.businessHoursTimezone !== undefined) payload.businessHoursTimezone = updatedSettings.businessHoursTimezone;
     if (updatedSettings.facebookPage !== undefined) payload.facebookPage = updatedSettings.facebookPage;
@@ -1380,7 +1375,7 @@ export async function syncStoreSettingsToSupabase(
               name: 'Yape / Plin',
               isActive: isYapeActive,
               phone: isYapeActive ? (pm.yapePlin.phone || null) : null,
-              holderName: isYapeActive ? (pm.yapePlin.holderName || null) : null,
+              accountHolder: isYapeActive ? (pm.yapePlin.holderName || null) : null,
               adjustmentOption: yapeOpt,
               adjustmentUnit: pm.yapePlin.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
               adjustmentAmount: yapeAmt,
@@ -1403,7 +1398,6 @@ export async function syncStoreSettingsToSupabase(
               clientNote: f.clientNote || '',
               type: f.type || 'text',
               options: f.options || [],
-              optionsWithNotes: f.optionsWithNotes || null,
               shippingService: f.shippingService || null,
               fixedShippingCost: f.fixedShippingCost ? String(f.fixedShippingCost) : null,
               sortOrder: i,
@@ -1545,7 +1539,7 @@ export async function refreshBalanceData(
       title: t.title,
       amount: Number(t.amount),
       bonusAmount: t.bonusAmount ? Number(t.bonusAmount) : undefined,
-      totalCredit: t.totalCredit ? Number(t.totalCredit) : undefined,
+      totalCredit: t.totalCredit ? Number(t.totalCredit) : (Number(t.amount) + Number(t.bonusAmount || 0)),
       date: t.date,
       status: t.status,
       receiptUrl: t.receiptUrl || undefined,
@@ -1614,11 +1608,10 @@ export async function updateStorePaymentMethodInSupabase(
       isActive: isAct,
       instructions: isAct ? (fields.instructions || null) : null,
       bankName: isAct ? (fields.bankName || null) : null,
-      accountHolder: isAct ? (fields.accountHolder || null) : null,
+      accountHolder: isAct ? (fields.accountHolder || fields.holderName || null) : null,
       accountNumber: isAct ? (fields.accountNumber || null) : null,
       cciOrAlias: isAct ? (fields.cciOrAlias || null) : null,
       phone: isAct ? (fields.phone || null) : null,
-      holderName: isAct ? (fields.holderName || null) : null,
       adjustmentOption: adjOpt,
       adjustmentUnit: fields.adjustmentUnit || 'dolar',
       adjustmentAmount: adjAmt,
@@ -1715,7 +1708,6 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
       price: product.price,
       categoryName: categoryName,
       description: product.description || '',
-      imageUrl: product.imageUrl || null,
       images: product.images || [],
       productType: product.productType || 'Disponible:',
       isAvailable: product.isAvailable,
@@ -2009,7 +2001,6 @@ export async function addBalanceTransactionToSupabase(tx: BalanceTransaction, st
       title: tx.title,
       amount: tx.amount,
       bonusAmount: tx.bonusAmount || null,
-      totalCredit: tx.totalCredit || null,
       date: tx.date,
       status: tx.status,
       receiptUrl: tx.receiptUrl || null,

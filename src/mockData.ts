@@ -146,6 +146,7 @@ export const initialPaymentMethods: PaymentMethodsConfig = {
   yapePlin: {
     isActive: false,
     phone: '',
+    accountHolder: '',
     holderName: '',
     adjustment: {
       type: 'none',

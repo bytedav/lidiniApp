@@ -1098,8 +1098,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                             >
                               <IoReorderTwoOutline className="w-3.5 h-3.5 text-slate-300 cursor-grab" onClick={(e) => e.stopPropagation()} />
                               <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden relative">
-                                {prod.imageUrl ? (
-                                  <img src={prod.imageUrl} alt={prod.name} className="w-full h-full object-cover" />
+                                {(prod.images?.[0] || prod.imageUrl) ? (
+                                  <img src={prod.images?.[0] || prod.imageUrl} alt={prod.name} className="w-full h-full object-cover" />
                                 ) : (
                                   <IoCubeOutline className="w-5 h-5 text-slate-400" />
                                 )}
@@ -2029,9 +2029,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             {/* Product thumbnail & name */}
             <div className="flex items-center gap-3 py-1">
               <div className="w-12 h-12 bg-slate-100 rounded-lg overflow-hidden shrink-0 flex items-center justify-center border border-slate-200">
-                {productToDelete.imageUrl ? (
+                {(productToDelete.images?.[0] || productToDelete.imageUrl) ? (
                   <img
-                    src={productToDelete.imageUrl}
+                    src={productToDelete.images?.[0] || productToDelete.imageUrl}
                     alt={productToDelete.name}
                     className="w-full h-full object-cover"
                   />
