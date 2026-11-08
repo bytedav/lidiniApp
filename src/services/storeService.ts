@@ -124,9 +124,20 @@ export async function clearActiveSession(): Promise<void> {
 // Consulta de sesión verificada en el servidor mediante getUser() y roles en PostgreSQL
 export async function getVerifiedSession(): Promise<LidiniSession | null> {
   try {
+    let authHeader = '';
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data?.session?.access_token) {
+        authHeader = `Bearer ${data.session.access_token}`;
+      }
+    } catch {}
+
     const res = await fetch('/api/auth/me', {
       credentials: 'include',
-      headers: { 'Accept': 'application/json' },
+      headers: {
+        'Accept': 'application/json',
+        ...(authHeader ? { 'Authorization': authHeader } : {}),
+      },
     });
     if (res.ok) {
       const data = await res.json();
@@ -218,8 +229,61 @@ export async function validateLoginCredentials(
     return { success: false, error: 'Por favor ingresa tu e-mail y contraseña.' };
   }
 
+  // 1. Verificación primaria en el servidor (/api/auth/login) con consulta directa a PostgreSQL
   try {
-    // 1. Autenticación con Supabase Auth (establece cookies seguras con @supabase/ssr)
+    const srvRes = await fetch('/api/auth/login', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail, password: cleanPassword }),
+    });
+
+    const srvData = await srvRes.json().catch(() => null);
+
+    if (srvRes.ok && srvData?.success) {
+      const { user, store, isAdmin, slug, session } = srvData;
+      const effectiveSlug = slug || store?.username || '';
+      const effectiveAdmin = Boolean(isAdmin);
+
+      // Sincronizar sesión en el cliente Supabase
+      if (session?.access_token && session?.refresh_token) {
+        await supabase.auth.setSession({
+          access_token: session.access_token,
+          refresh_token: session.refresh_token,
+        }).catch(() => {});
+      } else {
+        await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password: cleanPassword,
+        }).catch(() => {});
+      }
+
+      setActiveSession({
+        userId: user?.id || '',
+        email: cleanEmail,
+        slug: effectiveSlug,
+        isAdmin: effectiveAdmin,
+        role: user?.role || (effectiveAdmin ? 'admin' : 'user'),
+      });
+
+      return {
+        success: true,
+        slug: effectiveSlug,
+        isAdmin: effectiveAdmin,
+        noStore: !effectiveSlug && !effectiveAdmin,
+      };
+    } else if (srvRes.status === 401) {
+      return {
+        success: false,
+        error: translateAuthError(srvData?.error || 'Correo o contraseña incorrectos.'),
+      };
+    }
+  } catch (srvErr) {
+    console.warn('API /api/auth/login no respondió, usando fallback directo:', srvErr);
+  }
+
+  // 2. Fallback de cliente si la API no está disponible
+  try {
     const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
       email: cleanEmail,
       password: cleanPassword,
@@ -234,50 +298,80 @@ export async function validateLoginCredentials(
 
     const userId = authData.user.id;
 
-    // 2. Actualizar lastLoginAt en public.users
+    // Actualizar lastLoginAt
     await supabase
       .from('users')
       .update({ lastLoginAt: new Date().toISOString() })
       .eq('id', userId);
 
-    // 3. Verificar si el usuario tiene rol administrativo
-    const { data: userRow } = await supabase
-      .from('users')
-      .select('role')
-      .eq('id', userId)
-      .maybeSingle();
-
-    const isAdmin = userRow?.role === 'admin' || userRow?.role === 'superadmin';
-
-    // 4. Obtener el slug de la tienda del usuario a partir de auth.uid()
+    // Consultar /api/auth/me para obtener datos frescos de PostgreSQL
     let storeSlug = '';
-    const { data: store, error: storeErr } = await supabase
-      .from('stores')
-      .select('username')
-      .eq('userId', userId)
-      .maybeSingle();
+    let isAdmin = false;
+    let role = 'user';
 
-    if (!storeErr && store?.username) {
-      storeSlug = store.username;
-    } else {
-      const { data: storeByEmail } = await supabase
+    try {
+      const token = authData.session?.access_token;
+      const meRes = await fetch('/api/auth/me', {
+        credentials: 'include',
+        headers: {
+          'Accept': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        },
+      });
+      if (meRes.ok) {
+        const meData = await meRes.json();
+        if (meData?.store?.username) {
+          storeSlug = meData.store.username;
+        }
+        if (meData?.isAdmin) {
+          isAdmin = true;
+        }
+        if (meData?.user?.role) {
+          role = meData.user.role;
+        }
+      }
+    } catch {}
+
+    // Si aún no se obtuvo el slug, consultar tablas vía cliente
+    if (!storeSlug) {
+      const { data: store } = await supabase
         .from('stores')
         .select('username')
-        .eq('email', cleanEmail)
+        .eq('userId', userId)
         .maybeSingle();
 
-      if (storeByEmail?.username) {
-        storeSlug = storeByEmail.username;
+      if (store?.username) {
+        storeSlug = store.username;
+      } else {
+        const { data: storeByEmail } = await supabase
+          .from('stores')
+          .select('username')
+          .eq('email', cleanEmail)
+          .maybeSingle();
+
+        if (storeByEmail?.username) {
+          storeSlug = storeByEmail.username;
+        }
       }
     }
 
-    // Sesión activa en memoria para el ciclo de vida del cliente (cookies persistentes en el navegador)
+    if (!isAdmin) {
+      const { data: userRow } = await supabase
+        .from('users')
+        .select('role')
+        .eq('id', userId)
+        .maybeSingle();
+
+      isAdmin = userRow?.role === 'admin' || userRow?.role === 'superadmin';
+      if (userRow?.role) role = userRow.role;
+    }
+
     setActiveSession({
       userId,
       email: cleanEmail,
       slug: storeSlug,
       isAdmin,
-      role: userRow?.role || (isAdmin ? 'admin' : 'user'),
+      role: role || (isAdmin ? 'admin' : 'user'),
     });
 
     if (storeSlug) {

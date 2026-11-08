@@ -22,10 +22,15 @@ app.use(cookieParser());
 
 // Helper para crear cliente SSR de Supabase con cookies
 function createExpressSupabaseClient(req: express.Request, res: express.Response) {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
   return createServerClient(
     process.env.VITE_SUPABASE_URL || '',
     process.env.VITE_SUPABASE_PUBLISHABLE_KEY || '',
     {
+      cookieOptions: {
+        sameSite: isHttps ? 'none' : 'lax',
+        secure: isHttps,
+      },
       cookies: {
         getAll() {
           return Object.keys(req.cookies || {}).map((name) => ({
@@ -37,8 +42,8 @@ function createExpressSupabaseClient(req: express.Request, res: express.Response
           cookiesToSet.forEach(({ name, value, options }) => {
             res.cookie(name, value, {
               ...options,
-              sameSite: options?.sameSite ?? 'lax',
-              secure: process.env.NODE_ENV === 'production',
+              sameSite: isHttps ? 'none' : 'lax',
+              secure: isHttps,
             });
           });
         },
@@ -47,16 +52,37 @@ function createExpressSupabaseClient(req: express.Request, res: express.Response
   );
 }
 
+// Helper para extraer usuario verificado usando cookies y/o Authorization header
+async function extractVerifiedUser(req: express.Request, res: express.Response) {
+  const supabase = (req as any).supabase || createExpressSupabaseClient(req, res);
+  // Regla clave: En el servidor usa supabase.auth.getUser(), no getSession().
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) return user;
+  } catch {}
+
+  // Fallback con Bearer token en Authorization header si el navegador restringió cookies en iframe
+  if (req.headers.authorization?.startsWith('Bearer ')) {
+    const token = req.headers.authorization.substring(7).trim();
+    if (token) {
+      try {
+        const { data: { user } } = await supabase.auth.getUser(token);
+        if (user) return user;
+      } catch {}
+    }
+  }
+
+  return null;
+}
+
 // Middleware SSR: Refresca el token para que la sesión no expire a mitad de uso
 app.use(async (req, res, next) => {
   const supabase = createExpressSupabaseClient(req, res);
   (req as any).supabase = supabase;
 
-  // En el servidor usa supabase.auth.getUser(), no getSession().
-  // getUser() valida el token con Supabase; getSession() solo lee la cookie y se puede falsificar.
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    (req as any).authUser = user || null;
+    const user = await extractVerifiedUser(req, res);
+    (req as any).authUser = user;
   } catch {
     (req as any).authUser = null;
   }
@@ -66,15 +92,19 @@ app.use(async (req, res, next) => {
 
 // Verificación estricta de rol admin en el servidor por acción
 async function getVerifiedAdminUser(req: express.Request, res: express.Response) {
-  const supabase = (req as any).supabase || createExpressSupabaseClient(req, res);
-  // Regla clave: En el servidor usa supabase.auth.getUser(), no getSession().
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) {
+  const user = (req as any).authUser || await extractVerifiedUser(req, res);
+  if (!user) {
     return { authorized: false, error: 'No autenticado o sesión expirada', status: 401 };
   }
 
-  const dbUser = await prisma.user.findUnique({
-    where: { id: user.id },
+  const cleanEmail = (user.email || '').toLowerCase().trim();
+  const dbUser = await prisma.user.findFirst({
+    where: {
+      OR: [
+        { id: user.id },
+        { email: { equals: cleanEmail, mode: 'insensitive' } },
+      ],
+    },
     select: { id: true, email: true, role: true, isActive: true },
   });
 
@@ -91,15 +121,19 @@ async function getVerifiedAdminUser(req: express.Request, res: express.Response)
 
 // Verificación estricta de usuario y rol para acciones en el servidor
 async function getVerifiedAuth(req: express.Request, res: express.Response) {
-  const supabase = (req as any).supabase || createExpressSupabaseClient(req, res);
-  // Regla clave: En el servidor usa supabase.auth.getUser(), no getSession().
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) {
+  const user = (req as any).authUser || await extractVerifiedUser(req, res);
+  if (!user) {
     return { authenticated: false, user: null, dbUser: null, isAdmin: false };
   }
 
-  const dbUser = await prisma.user.findUnique({
-    where: { id: user.id },
+  const cleanEmail = (user.email || '').toLowerCase().trim();
+  const dbUser = await prisma.user.findFirst({
+    where: {
+      OR: [
+        { id: user.id },
+        { email: { equals: cleanEmail, mode: 'insensitive' } },
+      ],
+    },
     select: { id: true, email: true, role: true, isActive: true },
   });
 
@@ -690,21 +724,110 @@ app.post('/api/products/sync', async (req, res) => {
   }
 });
 
+// Auth API: Iniciar sesión en el servidor con verificación en PostgreSQL
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    if (!email || !password) {
+      return res.status(400).json({ success: false, error: 'Por favor ingresa tu e-mail y contraseña.' });
+    }
+
+    const cleanEmail = String(email).trim().toLowerCase();
+    const supabaseClient = createExpressSupabaseClient(req, res);
+
+    const { data: authData, error: authError } = await supabaseClient.auth.signInWithPassword({
+      email: cleanEmail,
+      password: String(password).trim(),
+    });
+
+    if (authError || !authData?.user) {
+      return res.status(401).json({
+        success: false,
+        error: authError?.message || 'Correo o contraseña incorrectos.',
+      });
+    }
+
+    const user = authData.user;
+
+    // Actualizar lastLoginAt en PostgreSQL
+    await prisma.user.updateMany({
+      where: {
+        OR: [
+          { id: user.id },
+          { email: { equals: cleanEmail, mode: 'insensitive' } },
+        ],
+      },
+      data: { lastLoginAt: new Date() },
+    }).catch(() => {});
+
+    // Consultar usuario y rol en PostgreSQL
+    const dbUser = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { id: user.id },
+          { email: { equals: cleanEmail, mode: 'insensitive' } },
+        ],
+      },
+      select: { id: true, email: true, role: true, isActive: true },
+    });
+
+    // Consultar tienda en PostgreSQL
+    const store = await prisma.store.findFirst({
+      where: {
+        OR: [
+          { userId: user.id },
+          { email: { equals: cleanEmail, mode: 'insensitive' } },
+          ...(dbUser ? [{ userId: dbUser.id }] : []),
+        ],
+      },
+      select: { id: true, username: true, businessName: true },
+    });
+
+    const isAdmin = dbUser?.role === 'admin' || dbUser?.role === 'superadmin';
+    const slug = store?.username || '';
+
+    return res.json({
+      success: true,
+      user: dbUser || { id: user.id, email: user.email, role: 'user' },
+      store,
+      slug,
+      isAdmin,
+      noStore: !slug && !isAdmin,
+      session: authData.session,
+    });
+  } catch (err: any) {
+    console.error('Error in /api/auth/login:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al iniciar sesión' });
+  }
+});
+
 // Auth API: Verificar usuario actual usando supabase.auth.getUser() y rol en DB
 app.get('/api/auth/me', async (req, res) => {
-  const supabase = (req as any).supabase || createExpressSupabaseClient(req, res);
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) {
+  const user = (req as any).authUser || await extractVerifiedUser(req, res);
+  if (!user) {
     return res.status(401).json({ authenticated: false, user: null });
   }
 
-  const dbUser = await prisma.user.findUnique({
-    where: { id: user.id },
+  const cleanEmail = (user.email || '').toLowerCase().trim();
+
+  const dbUser = await prisma.user.findFirst({
+    where: {
+      OR: [
+        { id: user.id },
+        { email: { equals: cleanEmail, mode: 'insensitive' } },
+      ],
+    },
     select: { id: true, email: true, role: true, isActive: true },
   });
 
   const store = await prisma.store.findFirst({
-    where: { userId: user.id },
+    where: {
+      OR: [
+        { userId: user.id },
+        { email: { equals: cleanEmail, mode: 'insensitive' } },
+        ...(dbUser ? [{ userId: dbUser.id }] : []),
+      ],
+    },
     select: { id: true, username: true, businessName: true },
   });
 

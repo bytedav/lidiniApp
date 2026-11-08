@@ -10,5 +10,12 @@ const supabaseKey =
   (typeof process !== 'undefined' && process.env?.VITE_SUPABASE_PUBLISHABLE_KEY) ||
   'placeholder-key';
 
-export const supabase = createBrowserClient(supabaseUrl, supabaseKey);
+const isBrowserHttps = typeof window !== 'undefined' && window.location.protocol === 'https:';
+
+export const supabase = createBrowserClient(supabaseUrl, supabaseKey, {
+  cookieOptions: {
+    sameSite: isBrowserHttps ? 'none' : 'lax',
+    secure: isBrowserHttps,
+  },
+});
 
