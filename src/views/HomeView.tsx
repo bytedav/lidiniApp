@@ -678,14 +678,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const pendingCount = orders.filter((o) => o.status === 'Pendiente').length;
 
 
-  // Dynamic announcements fetched from Supabase 'news' table (no mock fallback)
+  // Dynamic announcements fetched from Supabase / API con soporte de negocio específico
   const [novedadesList, setNovedadesList] = useState<any[]>([]);
   const [isLoadingNews, setIsLoadingNews] = useState<boolean>(false);
+  const [lastSeenNewsTime, setLastSeenNewsTime] = useState<string>(() => {
+    if (typeof window !== 'undefined' && settings?.username) {
+      return localStorage.getItem(`lidini_news_seen_${settings.username}`) || '';
+    }
+    return '';
+  });
 
-  useEffect(() => {
+  const loadNewsData = () => {
     let isMounted = true;
     setIsLoadingNews(true);
-    fetchNewsFromSupabase()
+    fetchNewsFromSupabase(settings?.id, settings?.username)
       .then((data) => {
         if (isMounted) {
           setNovedadesList(Array.isArray(data) ? data : []);
@@ -702,7 +708,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return () => {
       isMounted = false;
     };
-  }, []);
+  };
+
+  useEffect(() => {
+    const cleanup = loadNewsData();
+    return () => {
+      if (cleanup) cleanup();
+    };
+  }, [settings?.id, settings?.username]);
+
+  // Cálculo de novedades no leídas
+  const unreadNews = novedadesList.filter((item) => {
+    if (!lastSeenNewsTime) return true;
+    const itemDate = new Date(item.createdAt || item.dateStr).getTime();
+    const seenDate = new Date(lastSeenNewsTime).getTime();
+    return itemDate > seenDate;
+  });
+  const hasUnreadNews = unreadNews.length > 0;
+  const hasStoreSpecificUnread = unreadNews.some((item) => Boolean(item.storeId));
 
   // Dynamic report metrics computed from actual store orders in the database
   const reportSalesCount = orders.filter((o) => o.status !== 'Cancelado' && o.status !== 'Rechazado').length;
@@ -1523,36 +1546,48 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <span className="text-xs">Cargando novedades...</span>
                 </div>
               ) : novedadesList.length > 0 ? (
-                novedadesList.map((item, idx) => (
-                  <div key={item.id || idx} className={idx > 0 ? 'pt-5 space-y-2' : 'space-y-2'}>
-                    <div className="flex items-center gap-2">
-                      {(() => {
-                        const bName = item.badge || 'NUEVO';
-                        const cfg = NEWS_BADGE_CONFIG[bName] || {
-                          bg: 'bg-emerald-100',
-                          text: 'text-emerald-800',
-                          border: 'border-emerald-200',
-                        };
-                        return (
-                          <span
-                            className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded border tracking-wide ${cfg.bg} ${cfg.text} ${cfg.border}`}
-                          >
-                            {bName}
+                novedadesList.map((item, idx) => {
+                  const isStoreSpecific = Boolean(item.storeId);
+                  const bName = item.badge || 'NUEVO';
+                  const cfg = NEWS_BADGE_CONFIG[bName] || {
+                    bg: 'bg-emerald-100',
+                    text: 'text-emerald-800',
+                    border: 'border-emerald-200',
+                  };
+
+                  return (
+                    <div
+                      key={item.id || idx}
+                      className={`space-y-2 transition-all ${idx > 0 ? 'pt-5' : ''} ${
+                        isStoreSpecific
+                          ? 'bg-amber-50/60 p-3.5 rounded-xl border border-amber-200/80 shadow-2xs'
+                          : ''
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded border tracking-wide ${cfg.bg} ${cfg.text} ${cfg.border}`}
+                        >
+                          {bName}
+                        </span>
+                        {isStoreSpecific && (
+                          <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 tracking-wide">
+                            Para tu negocio
                           </span>
-                        );
-                      })()}
-                      <span className="text-[11px] text-slate-400 font-medium">
-                        {item.dateStr || item.date || ''}
-                      </span>
+                        )}
+                        <span className="text-[11px] text-slate-400 font-medium">
+                          {item.dateStr || (item.createdAt ? new Date(item.createdAt).toLocaleString('es-PE') : '')}
+                        </span>
+                      </div>
+                      <h4 className="font-bold text-slate-900 text-xs sm:text-sm leading-snug">
+                        {item.title}
+                      </h4>
+                      <p className="text-slate-600 text-xs leading-relaxed whitespace-pre-line">
+                        {item.description || item.desc || ''}
+                      </p>
                     </div>
-                    <h4 className="font-bold text-slate-900 text-xs sm:text-sm leading-snug">
-                      {item.title}
-                    </h4>
-                    <p className="text-slate-600 text-xs leading-relaxed">
-                      {item.description || item.desc || ''}
-                    </p>
-                  </div>
-                ))
+                  );
+                })
               ) : (
                 <div className="py-16 text-center text-slate-400 space-y-1">
                   <p className="text-xs font-semibold text-slate-600">No hay novedades registradas</p>
@@ -1783,15 +1818,39 @@ export const HomeView: React.FC<HomeViewProps> = ({
         rightAction={
           <button
             type="button"
-            onClick={() => setShowNewsModal(true)}
+            onClick={() => {
+              setShowNewsModal(true);
+              const now = new Date().toISOString();
+              setLastSeenNewsTime(now);
+              if (settings?.username) {
+                localStorage.setItem(`lidini_news_seen_${settings.username}`, now);
+              }
+            }}
             className="flex items-center gap-1.5 text-sm sm:text-base font-bold text-slate-700 cursor-pointer hover:text-slate-900 transition-colors"
           >
             <span>Novedades</span>
             <div className="relative">
-              <IoNotificationsOutline className="w-4.5 h-4.5 text-emerald-800" />
-              <span className="absolute -top-1.5 -right-2 bg-red-500 text-white text-[9px] font-bold px-1 rounded-full">
-                Nuevo
-              </span>
+              <IoNotificationsOutline
+                className={`w-4.5 h-4.5 transition-colors ${
+                  hasStoreSpecificUnread ? 'text-amber-700 animate-bounce' : 'text-emerald-800'
+                }`}
+              />
+              {hasUnreadNews && (
+                <span
+                  className={`absolute -top-1.5 -right-2.5 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full shadow-xs flex items-center justify-center min-w-4 h-4 leading-none ${
+                    hasStoreSpecificUnread
+                      ? 'bg-amber-600 ring-2 ring-amber-300 animate-pulse'
+                      : 'bg-red-500'
+                  }`}
+                  title={
+                    hasStoreSpecificUnread
+                      ? 'Tienes un aviso importante para tu negocio'
+                      : 'Nuevas publicaciones en novedades'
+                  }
+                >
+                  {unreadNews.length > 9 ? '+9' : unreadNews.length}
+                </span>
+              )}
             </div>
           </button>
         }

@@ -186,6 +186,7 @@ export type GroupingMode = 'fluida' | 'colapsada';
 export type LayoutBlock = 'vertical' | 'horizontal';
 
 export interface StoreSettings {
+  id?: string;
   businessName: string;
   username: string;
   description: string;

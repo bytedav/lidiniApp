@@ -120,6 +120,9 @@ export interface AdminNewsItem {
   targetAudience: string;
   isPublished: boolean;
   authorId?: string;
+  storeId?: string | null;
+  storeName?: string;
+  storeUsername?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -464,8 +467,33 @@ export async function reviewRechargeTransaction(
   txId: string,
   newStatus: 'completado' | 'rechazado',
   adminNotes?: string,
-  _adminUserId?: string
-): Promise<{ success: boolean; error?: string }> {
+  _adminUserId?: string,
+  badge?: string
+): Promise<{ success: boolean; error?: string; newsId?: string }> {
+  // 1. Intentar endpoint directo del backend en el servidor
+  try {
+    const srvRes = await fetch('/api/admin/recharges/review', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        txId,
+        newStatus,
+        adminNotes: adminNotes || '',
+        badge: badge || 'AVISO',
+      }),
+    });
+    if (srvRes.ok) {
+      const srvJson = await srvRes.json();
+      if (srvJson.success) {
+        return { success: true, newsId: srvJson.newsId };
+      }
+    }
+  } catch (apiErr) {
+    console.warn('Error llamando /api/admin/recharges/review, intentando RPC:', apiErr);
+  }
+
+  // 2. Invocar RPC admin_review_recharge en Supabase
   try {
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
     const { data, error } = await supabase.rpc('admin_review_recharge', {
@@ -473,13 +501,14 @@ export async function reviewRechargeTransaction(
       p_approve: newStatus === 'completado',
       p_notes: adminNotes || '',
       p_user_agent: userAgent,
+      p_badge: badge || 'AVISO',
     });
 
     if (error || !data?.success) {
       return { success: false, error: error?.message || data?.error || 'Error al procesar recarga' };
     }
 
-    return { success: true };
+    return { success: true, newsId: data?.newsId };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al procesar recarga' };
   }
@@ -577,7 +606,7 @@ export async function fetchAdminNews(): Promise<AdminNewsItem[]> {
   try {
     const { data, error } = await supabase
       .from('news')
-      .select('*')
+      .select('*, stores(username, businessName)')
       .order('createdAt', { ascending: false });
 
     if (error || !data) return [];
@@ -590,6 +619,9 @@ export async function fetchAdminNews(): Promise<AdminNewsItem[]> {
       targetAudience: n.targetAudience || 'todos',
       isPublished: n.isPublished ?? true,
       authorId: n.authorId,
+      storeId: n.storeId || null,
+      storeName: n.stores?.businessName || (n.stores?.username ? `/${n.stores.username}` : undefined),
+      storeUsername: n.stores?.username,
       createdAt: n.createdAt,
       updatedAt: n.updatedAt,
     }));
@@ -606,6 +638,7 @@ export async function createAdminNews(
     description: string;
     dateStr?: string;
     targetAudience?: string;
+    storeId?: string;
   },
   _adminUserId?: string
 ): Promise<{ success: boolean; news?: AdminNewsItem; error?: string }> {
@@ -619,6 +652,7 @@ export async function createAdminNews(
       p_target_audience: newsData.targetAudience || 'todos',
       p_is_published: true,
       p_user_agent: userAgent,
+      p_store_id: newsData.storeId || null,
     });
 
     if (error || !data?.success) {
@@ -635,6 +669,7 @@ export async function createAdminNews(
         dateStr: newsData.dateStr || new Date().toLocaleDateString('es-PE'),
         targetAudience: newsData.targetAudience || 'todos',
         isPublished: true,
+        storeId: newsData.storeId || null,
         createdAt: new Date().toISOString(),
       },
     };

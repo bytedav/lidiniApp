@@ -931,6 +931,178 @@ app.post('/api/admin/news/delete', async (req, res) => {
   }
 });
 
+// Public / Store API: Fetch News con soporte para filtro de tienda específica
+app.get('/api/news', async (req, res) => {
+  try {
+    const { storeId, username } = req.query;
+    let targetStoreId: string | null = null;
+
+    if (typeof storeId === 'string' && storeId.trim()) {
+      targetStoreId = storeId.trim();
+    } else if (typeof username === 'string' && username.trim()) {
+      const cleanUser = username.trim().toLowerCase();
+      const store = await prisma.store.findUnique({
+        where: { username: cleanUser },
+        select: { id: true },
+      });
+      if (store) targetStoreId = store.id;
+    }
+
+    const news = await prisma.newsItem.findMany({
+      where: {
+        isPublished: true,
+        ...(targetStoreId
+          ? {
+              OR: [{ storeId: null }, { storeId: targetStoreId }],
+            }
+          : {
+              storeId: null,
+            }),
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return res.json({ success: true, news });
+  } catch (err: any) {
+    console.error('Error in GET /api/news:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al obtener novedades' });
+  }
+});
+
+// Admin API: Review Recharge Transaction (Aprobar o Rechazar con generación automática de Novedad/Aviso para el negocio)
+app.post('/api/admin/recharges/review', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const { txId, newStatus, adminNotes, badge } = req.body;
+    if (!txId || !newStatus) {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos (txId, newStatus)' });
+    }
+
+    const tx = await prisma.balanceTransaction.findUnique({
+      where: { id: txId },
+      include: {
+        store: { select: { id: true, username: true, businessName: true, balance: true } },
+      },
+    });
+
+    if (!tx) {
+      return res.status(404).json({ success: false, error: 'Transacción no encontrada' });
+    }
+
+    if (tx.status !== 'pendiente_verificacion') {
+      return res.status(400).json({ success: false, error: 'La transacción ya fue procesada anteriormente' });
+    }
+
+    const isApprove = newStatus === 'completado';
+    const cleanNotes = (adminNotes || '').trim();
+    const effectiveBadge = (badge || 'AVISO').toUpperCase();
+
+    let newBalance = Number(tx.store.balance);
+    let createdNewsId: string | null = null;
+
+    if (isApprove) {
+      const creditToAdd = Number(tx.totalCredit ?? tx.amount);
+      const updatedStore = await prisma.store.update({
+        where: { id: tx.storeId },
+        data: {
+          balance: { increment: creditToAdd },
+        },
+      });
+      newBalance = Number(updatedStore.balance);
+
+      await prisma.balanceTransaction.update({
+        where: { id: txId },
+        data: {
+          status: 'completado',
+          approvedAt: new Date().toISOString(),
+          adminNotes: cleanNotes || undefined,
+          adminUserId: adminCheck.user?.id,
+        },
+      });
+
+      await prisma.adminAuditLog.create({
+        data: {
+          adminUserId: adminCheck.user?.id,
+          action: 'APROBAR_RECARGA',
+          targetEntity: 'BalanceTransaction',
+          targetId: txId,
+          targetName: tx.store.username,
+          details: {
+            amount: Number(tx.amount),
+            bonus: tx.bonusAmount ? Number(tx.bonusAmount) : 0,
+            totalCredit: creditToAdd,
+            newBalance,
+            notes: cleanNotes,
+          },
+          ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+          userAgent: (req.headers['user-agent'] as string) || undefined,
+        },
+      }).catch((e: any) => console.warn('Could not record audit log:', e?.message));
+    } else {
+      // RECHAZADO: Actualizar transacción y crear novedad en la tabla news para ese negocio
+      await prisma.balanceTransaction.update({
+        where: { id: txId },
+        data: {
+          status: 'rechazado',
+          adminNotes: cleanNotes || undefined,
+          adminUserId: adminCheck.user?.id,
+        },
+      });
+
+      const newsDesc = cleanNotes
+        ? `Tu comprobante de recarga por S/ ${Number(tx.amount).toFixed(2)}${tx.operationCode ? ` (Operación: ${tx.operationCode})` : ''} fue rechazado.\n\nMotivo / Observación: ${cleanNotes}\n\nPor favor verifica los datos o sube un nuevo comprobante legible desde la sección de Saldo.`
+        : `Tu comprobante de recarga por S/ ${Number(tx.amount).toFixed(2)}${tx.operationCode ? ` (Operación: ${tx.operationCode})` : ''} fue rechazado por el administrador.\n\nPor favor verifica tus datos o envía un nuevo comprobante legible desde la sección de Saldo.`;
+
+      const newsItem = await prisma.newsItem.create({
+        data: {
+          badge: effectiveBadge as any,
+          dateStr: new Date().toISOString(),
+          title: `Recarga Rechazada (S/ ${Number(tx.amount).toFixed(2)})`,
+          description: newsDesc,
+          targetAudience: 'todos',
+          isPublished: true,
+          authorId: adminCheck.user?.id,
+          storeId: tx.storeId,
+        },
+      });
+      createdNewsId = newsItem.id;
+
+      await prisma.adminAuditLog.create({
+        data: {
+          adminUserId: adminCheck.user?.id,
+          action: 'RECHAZAR_RECARGA',
+          targetEntity: 'BalanceTransaction',
+          targetId: txId,
+          targetName: tx.store.username,
+          details: {
+            amount: Number(tx.amount),
+            notes: cleanNotes,
+            storeId: tx.storeId,
+            storeUsername: tx.store.username,
+            createdNewsId,
+          },
+          ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+          userAgent: (req.headers['user-agent'] as string) || undefined,
+        },
+      }).catch((e: any) => console.warn('Could not record audit log:', e?.message));
+    }
+
+    return res.json({
+      success: true,
+      status: isApprove ? 'completado' : 'rechazado',
+      newBalance,
+      newsId: createdNewsId,
+    });
+  } catch (err: any) {
+    console.error('Error in /api/admin/recharges/review:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al procesar recarga' });
+  }
+});
+
 
 // Vite Middleware & SPA serving
 async function startServer() {

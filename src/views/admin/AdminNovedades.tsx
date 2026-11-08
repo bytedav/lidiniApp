@@ -5,7 +5,8 @@ import {
   IoTrashOutline,
   IoRefreshOutline,
   IoPeopleOutline,
-  IoCalendarOutline
+  IoCalendarOutline,
+  IoStorefrontOutline
 } from 'react-icons/io5';
 import { AdminNewsItem, NEWS_BADGE_CONFIG } from '../../services/adminService';
 
@@ -88,13 +89,20 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                   })()}
                   <span className="text-xs font-bold text-slate-800">{item.title}</span>
                   <span className="text-slate-300">•</span>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 font-medium">
-                    <IoPeopleOutline className="w-3.5 h-3.5" />
-                    <span className="capitalize">{item.targetAudience === 'todos' ? 'Todas las empresas' : item.targetAudience}</span>
-                  </span>
+                  {item.storeName ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] text-amber-800 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded font-bold">
+                      <IoStorefrontOutline className="w-3 h-3" />
+                      <span>{item.storeName}</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 font-medium">
+                      <IoPeopleOutline className="w-3.5 h-3.5" />
+                      <span className="capitalize">{item.targetAudience === 'todos' ? 'Todas las empresas' : item.targetAudience}</span>
+                    </span>
+                  )}
                 </div>
 
-                <p className="text-xs text-slate-600 leading-relaxed max-w-3xl">
+                <p className="text-xs text-slate-600 leading-relaxed max-w-3xl whitespace-pre-line">
                   {item.description}
                 </p>
 

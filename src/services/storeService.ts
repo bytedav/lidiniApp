@@ -414,6 +414,7 @@ const sanitizeSlug = (v: string) => v.toLowerCase().trim().replace(/[^a-z0-9_-]/
 
 function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
   const baseSettings: StoreSettings = {
+    id: storeRow.id,
     businessName: storeRow.businessName || cleanSlug,
     username: storeRow.username || cleanSlug,
     description: storeRow.description ?? '',
@@ -1945,9 +1946,34 @@ export async function submitFeedbackToSupabase(storeSlug: string, message: strin
   }
 }
 
-export async function fetchNewsFromSupabase(): Promise<any[]> {
+export async function fetchNewsFromSupabase(storeId?: string, username?: string): Promise<any[]> {
+  // 1. Intentar endpoint directo del backend con soporte de resiliencia
   try {
-    const { data, error } = await supabase.from('news').select('*').order('createdAt', { ascending: false });
+    const params = new URLSearchParams();
+    if (storeId) params.set('storeId', storeId);
+    if (username) params.set('username', username);
+    const queryString = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(`/api/news${queryString}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (res.ok) {
+      const json = await res.json();
+      if (Array.isArray(json)) return json;
+      if (json.success && Array.isArray(json.news)) return json.news;
+    }
+  } catch {
+    // Continuar con Supabase
+  }
+
+  // 2. Consulta a Supabase
+  try {
+    let query = supabase.from('news').select('*').eq('isPublished', true);
+    if (storeId) {
+      query = query.or(`storeId.is.null,storeId.eq.${storeId}`);
+    } else {
+      query = query.is('storeId', null);
+    }
+    const { data, error } = await query.order('createdAt', { ascending: false });
     if (!error && Array.isArray(data)) {
       return data;
     }

@@ -83,6 +83,7 @@ model Store {
   planConfig              PlanConfig?          @relation(fields: [planConfigId], references: [id])
   user                    User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   subscription            Subscription?
+  news                    NewsItem[]
 
   @@index([userId])
   @@index([deletedAt])
@@ -383,9 +384,12 @@ model NewsItem {
   isPublished    Boolean            @default(true)
   targetAudience NewsTargetAudience @default(todos)
   updatedAt      DateTime           @default(now()) @updatedAt
+  storeId        String?
+  store          Store?             @relation(fields: [storeId], references: [id], onDelete: Cascade)
   author         User?              @relation(fields: [authorId], references: [id])
 
   @@index([authorId])
+  @@index([storeId])
   @@map("news")
 }
 

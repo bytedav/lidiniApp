@@ -128,6 +128,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   const [txForReview, setTxForReview] = useState<any | null>(null);
   const [reviewIsApprove, setReviewIsApprove] = useState<boolean>(true);
   const [reviewNotes, setReviewNotes] = useState<string>('');
+  const [reviewBadge, setReviewBadge] = useState<string>('AVISO');
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
 
   // 6. Editar Plan
@@ -364,7 +365,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       txForReview.id,
       reviewIsApprove ? 'completado' : 'rechazado',
       reviewNotes,
-      adminUser?.id
+      adminUser?.id,
+      reviewBadge
     );
 
     setIsSubmittingReview(false);
@@ -372,11 +374,13 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       showToast(
         reviewIsApprove
           ? 'Recarga aprobada y saldo acreditado con éxito.'
-          : 'Comprobante rechazado.'
+          : 'Comprobante rechazado y aviso enviado a Novedades de la empresa.'
       );
       setTxForReview(null);
       setReviewNotes('');
+      setReviewBadge('AVISO');
       loadRecharges();
+      loadNews();
       loadMetrics();
       loadAuditLogs();
     } else {
@@ -605,6 +609,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               setTxForReview(tx);
               setReviewIsApprove(isApprove);
               setReviewNotes('');
+              setReviewBadge('AVISO');
             }}
           />
         )}
@@ -933,6 +938,43 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   <span className="font-mono text-slate-800">{txForReview.operationCode || 'N/A'}</span>
                 </div>
               </div>
+
+              {!reviewIsApprove && (
+                <div className="p-2.5 rounded-lg bg-amber-50/80 border border-amber-200/80 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-amber-900">
+                      Etiqueta / Badge para Novedades:
+                    </span>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setReviewBadge('AVISO')}
+                        className={`px-2 py-0.5 rounded text-[10px] font-black uppercase border transition cursor-pointer ${
+                          reviewBadge === 'AVISO'
+                            ? 'bg-purple-100 text-purple-900 border-purple-300 ring-2 ring-purple-400/40'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        AVISO
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReviewBadge('IMPORTANTE')}
+                        className={`px-2 py-0.5 rounded text-[10px] font-black uppercase border transition cursor-pointer ${
+                          reviewBadge === 'IMPORTANTE'
+                            ? 'bg-amber-100 text-amber-900 border-amber-300 ring-2 ring-amber-400/40'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        IMPORTANTE
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-amber-800 leading-tight">
+                    📢 Se creará automáticamente un aviso en <b>Novedades</b> exclusivo para <b>{txForReview.storeName}</b> con la observación para que sepa por qué se rechazó.
+                  </p>
+                </div>
+              )}
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">
