@@ -48,6 +48,17 @@ export const LoginView: React.FC<LoginViewProps> = ({
     const result = await validateLoginCredentials(email, password);
 
     if (result.success) {
+      const isNextAdmin = typeof window !== 'undefined' && (
+        window.location.pathname.toLowerCase().includes('admin') ||
+        window.location.search.toLowerCase().includes('next=admin')
+      );
+
+      if (result.isAdmin && isNextAdmin) {
+        window.history.pushState(null, '', '/admin');
+        window.location.reload();
+        return;
+      }
+
       if (result.slug) {
         onSuccess(result.slug);
         return;

@@ -134,6 +134,18 @@ export default function App() {
         setIsUserAdmin(adminCheck.isAdmin);
 
         if (route.screen === 'admin') {
+          supabase
+            .from('stores')
+            .select('username')
+            .eq('userId', session.user.id)
+            .maybeSingle()
+            .then(({ data: store }) => {
+              if (store?.username) {
+                loadStoreData(store.username).then((d) => {
+                  if (d) setSettings(d.settings);
+                });
+              }
+            });
           setScreen('admin');
           return;
         }
