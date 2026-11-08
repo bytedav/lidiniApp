@@ -226,6 +226,28 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     setAuditLogsLoading(false);
   };
 
+  // Recargar datos automáticamente al cambiar de pestaña
+  useEffect(() => {
+    if (!isAdmin) return;
+    if (activeTab === 'resumen') {
+      loadMetrics();
+      loadStores();
+      loadRecharges();
+    } else if (activeTab === 'empresas') {
+      loadStores();
+    } else if (activeTab === 'recargas') {
+      loadRecharges();
+    } else if (activeTab === 'planes') {
+      loadPlans();
+    } else if (activeTab === 'novedades') {
+      loadNews();
+    } else if (activeTab === 'feedbacks') {
+      loadFeedbacks();
+    } else if (activeTab === 'auditoria') {
+      loadAuditLogs();
+    }
+  }, [activeTab, isAdmin]);
+
   // Hooks para cambios de filtros
   useEffect(() => {
     if (isAdmin) loadStores();

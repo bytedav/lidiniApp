@@ -207,15 +207,41 @@ export async function loadStoreData(slug: string): Promise<{
     if (!error && data) {
       storeRow = data;
     } else {
-      // Fallback a vista pública segura public_stores (security_invoker = false)
-      const { data: pubData } = await supabase
-        .from('public_stores')
+      // Búsqueda inteligente por ID de tienda o prefijo de email
+      const { data: storeAlt } = await supabase
+        .from('stores')
         .select('*')
-        .eq('username', cleanSlug)
+        .or(`id.eq.${cleanSlug},id.eq.store_${cleanSlug},email.ilike.${cleanSlug}@%`)
         .maybeSingle();
 
-      if (pubData) {
-        storeRow = pubData;
+      if (storeAlt) {
+        storeRow = storeAlt;
+        if (typeof window !== 'undefined' && storeRow.username) {
+          localStorage.setItem('lidini_alias_' + cleanSlug, storeRow.username);
+        }
+      } else {
+        // Fallback a vista pública segura public_stores (security_invoker = false)
+        const { data: pubData } = await supabase
+          .from('public_stores')
+          .select('*')
+          .eq('username', cleanSlug)
+          .maybeSingle();
+
+        if (pubData) {
+          storeRow = pubData;
+        } else {
+          const { data: pubAlt } = await supabase
+            .from('public_stores')
+            .select('*')
+            .or(`id.eq.${cleanSlug},id.eq.store_${cleanSlug}`)
+            .maybeSingle();
+          if (pubAlt) {
+            storeRow = pubAlt;
+            if (typeof window !== 'undefined' && storeRow.username) {
+              localStorage.setItem('lidini_alias_' + cleanSlug, storeRow.username);
+            }
+          }
+        }
       }
     }
   } catch (err) {
@@ -1054,6 +1080,47 @@ export async function syncStoreSettingsToSupabase(
 }
 
 // ----------------------------------------------------------------------------
+// RESOLUCIÓN ROBUSTA DE TIENDA (USERNAME / ID / SESIÓN)
+// ----------------------------------------------------------------------------
+
+export async function resolveStoreRecord(slugOrUsername?: string): Promise<{ id: string; userId?: string; username: string; balance?: number } | null> {
+  const clean = (slugOrUsername || '').toLowerCase().trim();
+
+  if (clean) {
+    const { data: direct } = await supabase
+      .from('stores')
+      .select('id, userId, username, balance')
+      .eq('username', clean)
+      .maybeSingle();
+    if (direct?.id) return direct;
+
+    const { data: alt } = await supabase
+      .from('stores')
+      .select('id, userId, username, balance')
+      .or(`id.eq.${clean},id.eq.store_${clean},email.ilike.${clean}@%`)
+      .maybeSingle();
+    if (alt?.id) return alt;
+  }
+
+  // Fallback con usuario autenticado en la sesión activa
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) {
+      const { data: byUser } = await supabase
+        .from('stores')
+        .select('id, userId, username, balance')
+        .eq('userId', session.user.id)
+        .maybeSingle();
+      if (byUser?.id) return byUser;
+    }
+  } catch {
+    // Ignorar si no hay sesión
+  }
+
+  return null;
+}
+
+// ----------------------------------------------------------------------------
 // SINCRONIZACIÓN DE PRODUCTOS Y CATEGORÍAS
 // ----------------------------------------------------------------------------
 
@@ -1089,7 +1156,7 @@ export async function syncProductToSupabase(product: Product, storeSlug: string)
 
   // 2. Persistencia en Supabase si está disponible
   try {
-    const { data: store } = await supabase.from('stores').select('id').eq('username', cleanSlug).maybeSingle();
+    const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
 
     const categoryName = (product.category || 'General').trim();
@@ -1220,7 +1287,7 @@ export async function addCategoryToSupabase(categoryName: string, storeSlug: str
   }
 
   try {
-    const { data: store } = await supabase.from('stores').select('id').eq('username', cleanSlug).maybeSingle();
+    const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
     await supabase.from('categories').upsert({
       id: 'cat_' + Date.now(),
@@ -1257,7 +1324,7 @@ export async function deleteCategoryFromSupabase(categoryName: string, storeSlug
   }
 
   try {
-    const { data: store } = await supabase.from('stores').select('id').eq('username', cleanSlug).maybeSingle();
+    const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
     await supabase.from('categories').delete().eq('storeId', store.id).eq('name', cleanCat);
     await supabase.from('products').update({ categoryName: 'General', categoryId: null }).eq('storeId', store.id).eq('categoryName', cleanCat);
@@ -1292,7 +1359,7 @@ export async function syncCategoryRenameToSupabase(oldName: string, newName: str
   }
 
   try {
-    const { data: store } = await supabase.from('stores').select('id').eq('username', cleanSlug).maybeSingle();
+    const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
     await supabase.from('categories').update({ name: cleanNew }).eq('storeId', store.id).eq('name', cleanOld);
     await supabase.from('products').update({ categoryName: cleanNew }).eq('storeId', store.id).eq('categoryName', cleanOld);
@@ -1329,7 +1396,7 @@ export async function deleteCouponFromSupabase(couponIdOrCode: string, storeSlug
   }
 
   try {
-    const { data: store } = await supabase.from('stores').select('id').eq('username', cleanSlug).maybeSingle();
+    const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
     await supabase.from('coupons').delete().eq('storeId', store.id).or(`id.eq.${couponIdOrCode},code.eq.${couponIdOrCode}`);
   } catch (err) {
@@ -1361,7 +1428,7 @@ export async function deleteOrderFieldFromSupabase(fieldName: string, storeSlug:
   }
 
   try {
-    const { data: store } = await supabase.from('stores').select('id').eq('username', cleanSlug).maybeSingle();
+    const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
     await supabase.from('order_fields').delete().eq('storeId', store.id).eq('name', fieldName);
   } catch (err) {
@@ -1439,7 +1506,7 @@ export async function createOrderInSupabase(order: Order, storeSlug: string): Pr
 
   // 2. Insertar en Supabase
   try {
-    const { data: store } = await supabase.from('stores').select('id').eq('username', cleanSlug).maybeSingle();
+    const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return false;
 
     await supabase.from('orders').insert({
@@ -1493,7 +1560,7 @@ export async function addBalanceTransactionToSupabase(tx: BalanceTransaction, st
   }
 
   try {
-    const { data: store } = await supabase.from('stores').select('id, balance').eq('username', cleanSlug).maybeSingle();
+    const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
 
     await supabase.from('balance_transactions').insert({
@@ -1602,9 +1669,9 @@ export async function atomicPayPlanWithBalance(
 }
 
 export async function submitFeedbackToSupabase(storeSlug: string, message: string): Promise<boolean> {
-  const cleanSlug = storeSlug.toLowerCase().trim();
+  const cleanSlug = (storeSlug || '').toLowerCase().trim();
 
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && cleanSlug) {
     try {
       const stored = localStorage.getItem('lidini_feedbacks_' + cleanSlug);
       const list = stored ? JSON.parse(stored) : [];
@@ -1616,16 +1683,28 @@ export async function submitFeedbackToSupabase(storeSlug: string, message: strin
   }
 
   try {
-    const { data: store } = await supabase.from('stores').select('id, userId').eq('username', cleanSlug).maybeSingle();
-    await supabase.from('feedbacks').insert({
+    const store = await resolveStoreRecord(cleanSlug);
+    let resolvedUserId: string | null = store?.userId || null;
+
+    if (!resolvedUserId) {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) resolvedUserId = session.user.id;
+    }
+
+    const { error } = await supabase.from('feedbacks').insert({
       storeId: store?.id || null,
-      userId: store?.userId || null,
+      userId: resolvedUserId,
       message: message.trim(),
     });
+
+    if (error) {
+      console.warn('Error insertando feedback en Supabase:', error);
+      return false;
+    }
     return true;
   } catch (err) {
     console.warn('Error enviando feedback:', err);
-    return true;
+    return false;
   }
 }
 

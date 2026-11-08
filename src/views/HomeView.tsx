@@ -435,11 +435,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
-  const handleSendFeedback = (e: React.FormEvent) => {
+  const handleSendFeedback = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!feedbackText.trim()) return;
     setFeedbackSent(true);
-    submitFeedbackToSupabase(settings.username, feedbackText);
+    await submitFeedbackToSupabase(settings.username, feedbackText);
     setTimeout(() => {
       setFeedbackSent(false);
       setShowFeedbackModal(false);
