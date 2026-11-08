@@ -820,11 +820,44 @@ export async function loadStoreData(slug: string): Promise<{
     }
   }
 
-  // 5. Cargar productos: Priorizar siempre los datos vivos de Supabase
+  // 5. Cargar productos: Priorizar siempre los datos de Supabase y fusionar productos locales no sincronizados
   if (resolvedProducts && resolvedProducts.length > 0) {
     resolvedProducts = cleanLegacyMockProducts(resolvedProducts);
-  } else if (!storeRow && localProds && localProds.length > 0) {
+    if (localProds && localProds.length > 0) {
+      const existingIds = new Set(resolvedProducts.map((p) => p.id));
+      const missingLocals = localProds.filter((p) => p && p.id && !existingIds.has(p.id));
+      if (missingLocals.length > 0) {
+        resolvedProducts = [...missingLocals, ...resolvedProducts];
+        if (storeRow) {
+          missingLocals.forEach((p) => {
+            syncProductToSupabase(p, resolvedSettings.username).catch((err) =>
+              console.warn('Syncing missing local product to Supabase:', p.name, err)
+            );
+          });
+        }
+      }
+    }
+  } else if (localProds && localProds.length > 0) {
     resolvedProducts = cleanLegacyMockProducts(localProds);
+    if (storeRow && resolvedProducts.length > 0) {
+      resolvedProducts.forEach((p) => {
+        syncProductToSupabase(p, resolvedSettings.username).catch((err) =>
+          console.warn('Syncing local products to Supabase:', p.name, err)
+        );
+      });
+    }
+  }
+
+  // Asegurar persistencia local de respaldo
+  if (typeof window !== 'undefined' && resolvedProducts.length > 0) {
+    try {
+      localStorage.setItem('lidini_products_' + cleanSlug, JSON.stringify(resolvedProducts));
+      if (resolvedSettings.username && resolvedSettings.username !== cleanSlug) {
+        localStorage.setItem('lidini_products_' + resolvedSettings.username.toLowerCase().trim(), JSON.stringify(resolvedProducts));
+      }
+    } catch (e) {
+      // Ignorar errores de storage
+    }
   }
 
   // 6. Cargar categorías
@@ -1447,11 +1480,17 @@ export async function updateStorePaymentMethodInSupabase(
 // SINCRONIZACIÓN DE PRODUCTOS Y CATEGORÍAS
 // ----------------------------------------------------------------------------
 
-export async function syncProductToSupabase(product: Product, storeSlug: string): Promise<void> {
-  const cleanSlug = storeSlug.toLowerCase().trim();
+export async function syncProductToSupabase(product: Product, storeSlug?: string): Promise<void> {
+  let cleanSlug = (storeSlug || '').toLowerCase().trim();
+  if (!cleanSlug && typeof window !== 'undefined') {
+    const session = getActiveSession();
+    if (session?.slug) {
+      cleanSlug = session.slug.toLowerCase().trim();
+    }
+  }
 
   // 1. Persistencia local inmediata
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && cleanSlug) {
     try {
       const storedProds = localStorage.getItem('lidini_products_' + cleanSlug);
       let list: Product[] = storedProds ? JSON.parse(storedProds) : [];
@@ -1480,7 +1519,28 @@ export async function syncProductToSupabase(product: Product, storeSlug: string)
   // 2. Persistencia en Supabase si está disponible
   try {
     const store = await resolveStoreRecord(cleanSlug);
-    if (!store?.id) return;
+    if (!store?.id) {
+      console.warn('No se pudo encontrar tienda activa para sincronizar producto:', cleanSlug);
+      return;
+    }
+
+    // Si cleanSlug estaba vacío pero se resolvió la tienda, actualizar storage con su username
+    if (typeof window !== 'undefined' && store.username && store.username !== cleanSlug) {
+      try {
+        const storedProds = localStorage.getItem('lidini_products_' + store.username);
+        let list: Product[] = storedProds ? JSON.parse(storedProds) : [];
+        list = cleanLegacyMockProducts(list);
+        const idx = list.findIndex((p) => p.id === product.id);
+        if (idx >= 0) {
+          list[idx] = product;
+        } else {
+          list = [product, ...list];
+        }
+        localStorage.setItem('lidini_products_' + store.username, JSON.stringify(list));
+      } catch (e) {
+        // Ignorar
+      }
+    }
 
     const categoryName = (product.category || 'General').trim();
     let categoryId: string | null = null;
@@ -1498,7 +1558,12 @@ export async function syncProductToSupabase(product: Product, storeSlug: string)
       const newCatId = 'cat_' + Date.now();
       const { data: createdCat } = await supabase
         .from('categories')
-        .insert({ id: newCatId, storeId: store.id, name: categoryName })
+        .insert({ 
+          id: newCatId, 
+          storeId: store.id, 
+          name: categoryName,
+          updatedAt: new Date().toISOString()
+        })
         .select('id')
         .single();
       if (createdCat?.id) categoryId = createdCat.id;
@@ -1530,6 +1595,7 @@ export async function syncProductToSupabase(product: Product, storeSlug: string)
       depth: product.depth || null,
       height: product.height || null,
       width: product.width || null,
+      updatedAt: new Date().toISOString(),
     });
 
     if (prodErr) {

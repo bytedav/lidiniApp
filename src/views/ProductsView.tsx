@@ -206,10 +206,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [showCsvAccordion, setShowCsvAccordion] = useState(false);
 
   // Group products by category (categorías propias de este tenant)
-  const categories = Array.from(new Set([
-    ...(categoriesProp || []),
-    ...products.map((p) => p.category).filter(Boolean) as string[]
+  const rawCategories = Array.from(new Set([
+    ...(categoriesProp || []).map((c) => (c || '').trim()).filter(Boolean),
+    ...products.map((p) => (p.category || 'General').trim()).filter(Boolean)
   ]));
+  const categories = rawCategories.length > 0 ? rawCategories : (products.length > 0 ? ['General'] : []);
 
   // Filtered products for mass stock update modal
   const filteredStockProducts = products.filter((p) =>
@@ -1008,11 +1009,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         /* Category accordion and product row matching screenshot 13/14 and mobile screenshot image_e4bbf590.png */
         <div className="space-y-4">
           {categories
-            .filter((c) => selectedCategoryFilter === 'Categorías' || c === selectedCategoryFilter)
+            .filter((c) => selectedCategoryFilter === 'Categorías' || c.toLowerCase().trim() === selectedCategoryFilter.toLowerCase().trim())
             .map((cat) => {
               const catProducts = products.filter(
                 (p) => 
-                  p.category === cat && 
+                  (((p.category || 'General').trim().toLowerCase() === cat.toLowerCase().trim()) || p.category === cat) && 
                   (p.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
                    (p.description && p.description.toLowerCase().includes(searchTerm.toLowerCase())))
               );

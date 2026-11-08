@@ -377,11 +377,16 @@ export default function App() {
   };
 
   const handleAddProduct = (newProd: Product) => {
-    setProducts((prev) => [newProd, ...prev]);
-    if (newProd.category && !categories.includes(newProd.category)) {
-      setCategories((prev) => [...prev, newProd.category]);
+    const finalProd: Product = {
+      ...newProd,
+      category: (newProd.category || 'General').trim() || 'General',
+    };
+    setProducts((prev) => [finalProd, ...prev]);
+    if (finalProd.category && !categories.includes(finalProd.category)) {
+      setCategories((prev) => [...prev, finalProd.category]);
     }
-    syncProductToSupabase(newProd, settings.username);
+    const targetSlug = settings.username || getActiveSession()?.slug || '';
+    syncProductToSupabase(finalProd, targetSlug);
   };
 
   const handleUpdateProducts = (updatedProducts: Product[]) => {
