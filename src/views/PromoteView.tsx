@@ -109,7 +109,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
 
               <div className="flex gap-3 pt-2">
                 <a
-                  href={`https://api.whatsapp.com/send?text=${encodeURIComponent('¡Visita mi tienda en Lidini! ' + storeUrl)}`}
+                  href={`https://api.whatsapp.com/send?text=${encodeURIComponent('¡Conoce mi espacio aquí!  ' + storeUrl)}`}
                   target="_blank"
                   rel="noreferrer"
                   className="flex-1 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-xs rounded-lg flex items-center justify-center gap-2 transition-colors"

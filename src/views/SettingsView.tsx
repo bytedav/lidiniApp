@@ -18,7 +18,8 @@ import {
   deleteCouponFromSupabase, 
   deleteOrderFieldFromSupabase, 
   toggleStoreDisabledStatus, 
-  updateStorePaymentMethodInSupabase 
+  updateStorePaymentMethodInSupabase,
+  translateAuthError
 } from '../services/storeService';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { supabase } from '../utils/supabase';
@@ -224,6 +225,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setYapePlinActive(settings.paymentMethods.yapePlin?.isActive ?? true);
       setYapePlinPhone(settings.paymentMethods.yapePlin?.phone || settings.whatsappNumber || '');
       setYapePlinHolder(settings.paymentMethods.yapePlin?.holderName || settings.businessName || '');
+      setYapePlinOption(settings.paymentMethods.yapePlin?.fieldConfig?.option || 'Ninguna opción');
+      setYapePlinUnit(settings.paymentMethods.yapePlin?.fieldConfig?.unit === '%' ? '%' : 'S/');
+      setYapePlinAmount(settings.paymentMethods.yapePlin?.fieldConfig?.amount || '');
+      setYapePlinNote(settings.paymentMethods.yapePlin?.fieldConfig?.clientNote || '');
       setTransferBankName(settings.paymentMethods.transfer?.bankName || 'BCP');
       setTransferAccountHolder(settings.paymentMethods.transfer?.accountHolder || '');
       setTransferAccountNumber(settings.paymentMethods.transfer?.accountNumber || '');
@@ -396,6 +401,71 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isAccountDisabled, setIsAccountDisabled] = useState(settings.isDisabled ?? false);
   const [emailChangeNew, setEmailChangeNew] = useState(settings.email || 'asoranaperu@gmail.com');
   const [emailChangePassword, setEmailChangePassword] = useState('');
+  const [emailChangeError, setEmailChangeError] = useState<string | null>(null);
+  const [emailChangeLoading, setEmailChangeLoading] = useState(false);
+  const [emailChangeSentTo, setEmailChangeSentTo] = useState<string | null>(null);
+
+  // Cambio de correo de la CUENTA (Supabase Auth). Orden: validar -> verificar contraseña actual ->
+  // pedir el cambio -> esperar confirmación por correo. El correo solo cambia (en auth.users,
+  // public.users y stores) cuando el usuario confirma el enlace: lo sincroniza un trigger en la BD.
+  const handleChangeAccountEmail = async () => {
+    setEmailChangeError(null);
+    const newEmail = emailChangeNew.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+      setEmailChangeError('Ingresa un correo electrónico válido.');
+      return;
+    }
+    if (!emailChangePassword) {
+      setEmailChangeError('Ingresa tu contraseña actual para confirmar el cambio.');
+      return;
+    }
+
+    setEmailChangeLoading(true);
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      const accountEmail = (userData?.user?.email || '').toLowerCase();
+      if (!accountEmail) {
+        setEmailChangeError('Tu sesión expiró. Vuelve a iniciar sesión.');
+        return;
+      }
+      if (newEmail === accountEmail) {
+        setEmailChangeError('El nuevo correo es igual al actual.');
+        return;
+      }
+
+      // 1. Verificar la contraseña actual (reautenticación)
+      const { error: pwError } = await supabase.auth.signInWithPassword({
+        email: accountEmail,
+        password: emailChangePassword,
+      });
+      if (pwError) {
+        setEmailChangeError('La contraseña actual no es correcta.');
+        return;
+      }
+
+      // 2. Pedir el cambio de correo (Supabase envía el enlace de confirmación)
+      const { error: updError } = await supabase.auth.updateUser(
+        { email: newEmail },
+        { emailRedirectTo: authRedirectUrl('email_change') }
+      );
+      if (updError) {
+        const m = (updError.message || '').toLowerCase();
+        setEmailChangeError(
+          m.includes('already') || m.includes('registered') || m.includes('exists')
+            ? 'Ese correo ya está en uso por otra cuenta.'
+            : translateAuthError(updError.message)
+        );
+        return;
+      }
+
+      setEmailChangePassword('');
+      setEmailChangeSentTo(newEmail);
+    } catch (err: any) {
+      setEmailChangeError(translateAuthError(err?.message || ''));
+    } finally {
+      setEmailChangeLoading(false);
+    }
+  };
 
   const [orderFields, setOrderFields] = useState<OrderField[]>(() => {
     return settings.orderFields && settings.orderFields.length > 0
@@ -478,6 +548,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [yapePlinHolder, setYapePlinHolder] = useState<string>(
     settings.paymentMethods?.yapePlin?.holderName || settings.businessName || ''
   );
+  const [yapePlinOption, setYapePlinOption] = useState<PaymentAdjustmentOption>(
+    settings.paymentMethods?.yapePlin?.fieldConfig?.option || 'Ninguna opción'
+  );
+  const [yapePlinUnit, setYapePlinUnit] = useState<'S/' | '%'>(
+    settings.paymentMethods?.yapePlin?.fieldConfig?.unit === '%' ? '%' : 'S/'
+  );
+  const [yapePlinAmount, setYapePlinAmount] = useState(
+    settings.paymentMethods?.yapePlin?.fieldConfig?.amount || ''
+  );
+  const [yapePlinNote, setYapePlinNote] = useState(
+    settings.paymentMethods?.yapePlin?.fieldConfig?.clientNote || ''
+  );
 
   const [transferBankName, setTransferBankName] = useState<string>(
     settings.paymentMethods?.transfer?.bankName || 'BCP'
@@ -550,6 +632,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         isActive: yapePlinActive,
         phone: yapePlinActive ? yapePlinPhone : '',
         holderName: yapePlinActive ? yapePlinHolder : '',
+        fieldConfig: {
+          option: yapePlinActive ? yapePlinOption : 'Ninguna opción',
+          unit: yapePlinUnit,
+          amount: (yapePlinActive && yapePlinOption !== 'Ninguna opción') ? yapePlinAmount : '',
+          clientNote: yapePlinActive ? yapePlinNote : '',
+        },
       },
     };
     setPaymentMethods(updatedPaymentMethods);
@@ -1236,8 +1324,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setEmailChangeNew(email);
+                  setEmailChangeNew('');
                   setEmailChangePassword('');
+                  setEmailChangeError(null);
+                  setEmailChangeSentTo(null);
                   setShowEmailModal(true);
                 }}
                 className="px-4 py-2 bg-[#1b4d3e] text-white text-xs font-semibold rounded hover:bg-[#164034] transition-colors cursor-pointer"
@@ -1310,6 +1400,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Tu e-mail actual es <span className="font-semibold">{email}</span>
                 </p>
 
+                {emailChangeSentTo ? (
+                  <div className="space-y-4 pt-1">
+                    <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs space-y-1.5">
+                      <p className="font-bold">Revisa tu correo para confirmar el cambio</p>
+                      <p>
+                        Enviamos un enlace de confirmación a <span className="font-semibold">{emailChangeSentTo}</span>.
+                        Tu correo de acceso cambiará cuando lo confirmes; hasta entonces sigues ingresando con el actual.
+                      </p>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setShowEmailModal(false)}
+                        className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
+                      >
+                        Entendido
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
                 <div className="space-y-3.5 pt-1">
                   <div>
                     <label className="block font-semibold text-slate-800 mb-1">
@@ -1342,6 +1453,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
 
+                {emailChangeError && (
+                  <p className="text-[11px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">
+                    {emailChangeError}
+                  </p>
+                )}
+
                 <div className="flex items-center justify-end gap-2 pt-3">
                   <button
                     type="button"
@@ -1352,25 +1469,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={async () => {
-                      const cleanEmail = emailChangeNew.trim();
-                      if (!cleanEmail) return;
-                      setEmail(cleanEmail);
-                      onUpdateSettings({ email: cleanEmail });
-                      try {
-                        await supabase.auth.updateUser({ email: cleanEmail }, { emailRedirectTo: authRedirectUrl('email_change') });
-                      } catch (err) {
-                        console.warn('Error sincronizando correo con Supabase Auth:', err);
-                      }
-                      setShowEmailModal(false);
-                      setSavedSuccess(true);
-                      setTimeout(() => setSavedSuccess(false), 2000);
-                    }}
-                    className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
+                    disabled={emailChangeLoading}
+                    onClick={handleChangeAccountEmail}
+                    className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
                   >
-                    Guardar
+                    {emailChangeLoading ? 'Verificando...' : 'Guardar'}
                   </button>
                 </div>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -2356,6 +2463,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           isActive: next,
                           phone: yapePlinPhone,
                           holderName: yapePlinHolder,
+                          adjustmentOption: yapePlinOption,
+                          adjustmentUnit: yapePlinUnit === '%' ? 'porcentaje' : 'dolar',
+                          adjustmentAmount: yapePlinAmount ? String(yapePlinAmount) : '',
+                          clientNote: yapePlinNote || '',
                         });
                         const updatedPm: PaymentMethodsConfig = {
                           ...paymentMethods,
@@ -2364,6 +2475,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             isActive: next,
                             phone: yapePlinPhone,
                             holderName: yapePlinHolder,
+                            fieldConfig: { option: yapePlinOption, unit: yapePlinUnit, amount: yapePlinAmount, clientNote: yapePlinNote },
                           },
                         };
                         setPaymentMethods(updatedPm);
@@ -2574,7 +2686,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex-1 p-5 space-y-5 rounded-r-lg">
                   <h3 className="font-bold text-base text-slate-900">Medios de Pago</h3>
 
-                  {!cashActive && !transferActive && !coordinateActive ? (
+                  {!cashActive && !yapePlinActive && !transferActive && !coordinateActive ? (
                     <div className="py-8 text-center text-slate-500 text-xs bg-slate-50 rounded-lg border border-dashed border-slate-200">
                       No hay medios de pago activados. Activa al menos una opción en la columna izquierda para configurar sus recargos o descuentos.
                     </div>
@@ -2647,6 +2759,78 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             />
                             <span className="text-[11px] text-slate-400 font-mono ml-2">
                               {cashNote.length}/35
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Section: Yape / Plin */}
+                      {yapePlinActive && (
+                        <div className="space-y-2.5 first:pt-0 pt-5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm text-slate-800 font-normal">Yape / Plin</span>
+                            <PaymentOptionDropdown
+                              value={yapePlinOption}
+                              onChange={(opt) => setYapePlinOption(opt)}
+                            />
+                          </div>
+
+                          {yapePlinOption !== 'Ninguna opción' && (
+                            <>
+                              <div className="flex items-center bg-[#edf2f7] rounded overflow-hidden">
+                                <input
+                                  type="text"
+                                  value={yapePlinAmount}
+                                  onChange={(e) => setYapePlinAmount(e.target.value)}
+                                  placeholder={yapePlinOption === 'Descuento' ? 'S/ de descuento' : 'S/ de recargo'}
+                                  className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                                />
+                                <div className="flex items-stretch border-l border-slate-200">
+                                  <button
+                                    type="button"
+                                    onClick={() => setYapePlinUnit('S/')}
+                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                      yapePlinUnit === 'S/'
+                                        ? 'bg-[#1b4d3e] text-white'
+                                        : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    S/
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setYapePlinUnit('%')}
+                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                      yapePlinUnit === '%'
+                                        ? 'bg-[#1b4d3e] text-white'
+                                        : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    %
+                                  </button>
+                                </div>
+                              </div>
+
+                              <p className="text-[11px] text-slate-500">
+                                {yapePlinOption === 'Descuento'
+                                  ? 'Se descontará del total a pagar y se notificará al cliente'
+                                  : 'Se sumará al total a pagar y se notificará al cliente'}
+                              </p>
+                            </>
+                          )}
+
+                          {/* Nota al cliente */}
+                          <div className="flex items-center bg-[#edf2f7] rounded px-3 py-2">
+                            <input
+                              type="text"
+                              maxLength={35}
+                              value={yapePlinNote}
+                              onChange={(e) => setYapePlinNote(e.target.value)}
+                              placeholder="Nota al cliente"
+                              className="flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                            />
+                            <span className="text-[11px] text-slate-400 font-mono ml-2">
+                              {yapePlinNote.length}/35
                             </span>
                           </div>
                         </div>

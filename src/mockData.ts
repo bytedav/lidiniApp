@@ -152,6 +152,12 @@ export const initialPaymentMethods: PaymentMethodsConfig = {
       value: 0,
       clientNote: '',
     },
+    fieldConfig: {
+      option: 'Ninguna opción',
+      unit: 'S/',
+      amount: '',
+      clientNote: '',
+    },
   },
 };
 

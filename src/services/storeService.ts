@@ -617,6 +617,12 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
           isActive: pm.isActive,
           phone: pm.phone || pmConfig.yapePlin.phone,
           holderName: pm.holderName || pmConfig.yapePlin.holderName,
+          fieldConfig: {
+            option: adjOption,
+            unit: adjUnit,
+            amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
+            clientNote: pm.clientNote || '',
+          },
         };
       }
     }
@@ -1013,6 +1019,12 @@ export async function loadStoreData(slug: string): Promise<{
               isActive: pm.isActive,
               phone: pm.phone || pmConfig.yapePlin.phone,
               holderName: pm.holderName || pmConfig.yapePlin.holderName,
+              fieldConfig: {
+                option: adjOption,
+                unit: adjUnit,
+                amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
+                clientNote: pm.clientNote || '',
+              },
             };
           }
         }
@@ -1357,13 +1369,22 @@ export async function syncStoreSettingsToSupabase(
           }
 
           if (pm.yapePlin) {
+            const isYapeActive = pm.yapePlin.isActive ?? true;
+            const yapeOpt = isYapeActive ? (pm.yapePlin.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.yapePlin.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
+            const yapeAmt = isYapeActive && yapeOpt !== 'ninguna_opcion' && pm.yapePlin.fieldConfig?.amount != null ? String(pm.yapePlin.fieldConfig.amount) : '';
+            const yapeNote = isYapeActive ? (pm.yapePlin.fieldConfig?.clientNote || '') : '';
+
             await supabase.from('store_payment_methods').upsert({
               storeId,
               methodKey: 'yapePlin',
               name: 'Yape / Plin',
-              isActive: pm.yapePlin.isActive ?? true,
-              phone: pm.yapePlin.phone || null,
-              holderName: pm.yapePlin.holderName || null,
+              isActive: isYapeActive,
+              phone: isYapeActive ? (pm.yapePlin.phone || null) : null,
+              holderName: isYapeActive ? (pm.yapePlin.holderName || null) : null,
+              adjustmentOption: yapeOpt,
+              adjustmentUnit: pm.yapePlin.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
+              adjustmentAmount: yapeAmt,
+              clientNote: yapeNote,
             }, { onConflict: 'storeId, methodKey' });
           }
         }

@@ -152,6 +152,7 @@ export interface PaymentMethodsConfig {
     phone?: string;
     holderName?: string;
     adjustment?: PaymentMethodAdjustment;
+    fieldConfig?: PaymentOptionAdjustment;
   };
 }
 
