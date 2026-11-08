@@ -107,17 +107,7 @@ export async function uploadImageToR2(
       }
     }
 
-    // Si el servidor proxy responde 405 (Method Not Allowed) o falla la conexión,
-    // recurrimos inmediatamente al almacenamiento directo en Supabase Storage
     if (!response.ok) {
-      if (response.status === 405 || response.status === 404 || response.status >= 500) {
-        console.warn(`[Storage] /api/r2/upload respondió ${response.status}. Activando fallback directo a Supabase Storage...`);
-        const fallback = await uploadToSupabaseStorageFallback(file, folder);
-        if (fallback.success && fallback.url) {
-          return fallback;
-        }
-      }
-
       // Si el primer intento falló y era un File, intentar con base64 como contingencia
       if (typeof file !== 'string') {
         try {
@@ -145,128 +135,36 @@ export async function uploadImageToR2(
         } catch {}
       }
 
-      // Fallback final a Supabase Storage
-      const finalFallback = await uploadToSupabaseStorageFallback(file, folder);
-      if (finalFallback.success && finalFallback.url) {
-        return finalFallback;
-      }
-
       const errJson = await response.json().catch(() => ({}));
       throw new Error(errJson.error || `Error en servidor (${response.status})`);
     }
 
     const data: R2UploadResult = await response.json();
     if (!data.success || !data.url || data.url.startsWith('blob:') || data.url.startsWith('data:')) {
-      const fb = await uploadToSupabaseStorageFallback(file, folder);
-      if (fb.success && fb.url) return fb;
-      throw new Error(data.error || 'Respuesta inválida del servidor');
+      throw new Error(data.error || 'Respuesta inválida del servidor R2');
     }
 
     return data;
   } catch (err: any) {
-    console.warn('Intento de subida a API falló. Intentando almacenamiento de contingencia Supabase...', err?.message);
-    const fb = await uploadToSupabaseStorageFallback(file, folder);
-    if (fb.success && fb.url) {
-      return fb;
-    }
-
+    console.error('Error al subir imagen a Cloudflare R2:', err);
+    // IMPORTANTE: Nunca retornar una URL blob: como si fuera un éxito; notificar fallo real
     return {
       success: false,
       url: '',
       key: '',
-      error: err?.message || 'No se pudo subir la imagen',
+      error: err?.message || 'No se pudo conectar con el servidor para subir la imagen a Cloudflare R2',
     };
   }
 }
 
 /**
- * Sube directamente a Supabase Storage desde el cliente.
- * Permite subir imágenes incluso si el servidor web de producción no proxia /api a Node.
- */
-async function uploadToSupabaseStorageFallback(
-  file: File | string,
-  folder: 'products' | 'design' | 'receipts'
-): Promise<R2UploadResult> {
-  try {
-    let fileBody: Blob | File;
-    let ext = 'png';
-    let mimeType = 'image/png';
-
-    if (typeof file === 'string') {
-      const matches = file.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
-      if (matches && matches.length === 3) {
-        mimeType = matches[1];
-        const raw = atob(matches[2]);
-        const u8 = new Uint8Array(raw.length);
-        for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
-        fileBody = new Blob([u8], { type: mimeType });
-      } else {
-        fileBody = new Blob([file], { type: 'text/plain' });
-      }
-      ext = mimeType.includes('jpeg') ? 'jpg' : mimeType.includes('webp') ? 'webp' : 'png';
-    } else {
-      fileBody = file;
-      mimeType = file.type || 'image/png';
-      ext = file.name.split('.').pop() || (mimeType.includes('jpeg') ? 'jpg' : 'png');
-    }
-
-    const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
-    const targetBucket = folder === 'receipts' ? 'receipts' : folder === 'design' ? 'design' : 'products';
-
-    const { data, error } = await supabase.storage.from(targetBucket).upload(fileName, fileBody, {
-      contentType: mimeType,
-      upsert: true,
-    });
-
-    if (error || !data?.path) {
-      throw new Error(error?.message || 'Error en Supabase Storage');
-    }
-
-    const { data: pubData } = supabase.storage.from(targetBucket).getPublicUrl(data.path);
-    if (!pubData?.publicUrl) {
-      throw new Error('No se pudo generar la URL pública de la imagen');
-    }
-
-    console.log(`[Storage] Imagen guardada en Supabase Storage (${targetBucket}): ${pubData.publicUrl}`);
-    return {
-      success: true,
-      url: pubData.publicUrl,
-      key: `${targetBucket}/${fileName}`,
-      storage: 'supabase-storage',
-    };
-  } catch (err: any) {
-    console.error('Error en uploadToSupabaseStorageFallback:', err);
-    return {
-      success: false,
-      url: '',
-      key: '',
-      error: err?.message || 'Fallo al guardar imagen en almacenamiento de contingencia',
-    };
-  }
-}
-
-/**
- * Elimina una imagen de Cloudflare R2 o Supabase Storage dado su URL o Key.
+ * Elimina una imagen de Cloudflare R2 dado su URL o Key.
+ * Limpia los residuos de imágenes que ya no se usarán.
  */
 export async function deleteImageFromR2(urlOrKey?: string): Promise<boolean> {
   if (!urlOrKey || typeof urlOrKey !== 'string') return true;
   const clean = urlOrKey.trim();
   if (clean.startsWith('data:') || clean.startsWith('blob:') || !clean) return true;
-
-  // Si la imagen está en Supabase Storage, eliminarla directamente
-  if (clean.includes('/storage/v1/object/public/')) {
-    try {
-      const parts = clean.split('/storage/v1/object/public/')[1]?.split('/');
-      if (parts && parts.length >= 2) {
-        const bucket = parts[0];
-        const path = parts.slice(1).join('/');
-        await supabase.storage.from(bucket).remove([path]);
-        return true;
-      }
-    } catch (e) {
-      console.warn('Error eliminando de Supabase Storage:', e);
-    }
-  }
 
   let authHeader = '';
   try {
@@ -291,7 +189,7 @@ export async function deleteImageFromR2(urlOrKey?: string): Promise<boolean> {
     const data = await response.json();
     return Boolean(data.success);
   } catch (err) {
-    console.warn('Error al eliminar imagen:', err);
+    console.warn('Error al eliminar imagen de Cloudflare R2:', err);
     return false;
   }
 }
