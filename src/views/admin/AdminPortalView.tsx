@@ -16,6 +16,7 @@ import {
   IoRemoveOutline
 } from 'react-icons/io5';
 import { Header } from '../../components/Header';
+import { useLiveSync } from '../../hooks/useLiveSync';
 import {
   checkIsAdmin,
   fetchSaaSMetrics,
@@ -289,18 +290,34 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     }
   };
 
+  // Tiempo real: cualquier cambio en tiendas, recargas, planes, novedades, feedbacks o auditoría
+  // refresca silenciosamente la pestaña activa (con polling de respaldo si Realtime no conecta).
+  useLiveSync({
+    enabled: isAdmin,
+    channelName: 'admin-live',
+    tables: [
+      { table: 'stores' },
+      { table: 'subscriptions' },
+      { table: 'balance_transactions' },
+      { table: 'plans' },
+      { table: 'news' },
+      { table: 'feedbacks' },
+      { table: 'admin_audit_logs' },
+    ],
+    onSync: refreshActiveTab,
+    syncOnMount: false,
+    pollMs: 8000,
+    safetyPollMs: 30000,
+    debounceMs: 600,
+  });
+
+  // Al cerrar un modal se recupera lo que pasó mientras estaba abierto.
+  const wasModalOpenRef = React.useRef(false);
   useEffect(() => {
-    if (!isAdmin) return;
-    const interval = window.setInterval(refreshActiveTab, 10000);
-    document.addEventListener('visibilitychange', refreshActiveTab);
-    window.addEventListener('focus', refreshActiveTab);
-    return () => {
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', refreshActiveTab);
-      window.removeEventListener('focus', refreshActiveTab);
-    };
+    if (wasModalOpenRef.current && !anyModalOpen) refreshActiveTab();
+    wasModalOpenRef.current = anyModalOpen;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin, activeTab, anyModalOpen, storesSearch, storesFilter, rechargesFilter]);
+  }, [anyModalOpen]);
 
   // Hooks para cambios de filtros (solo cuando la pestaña correspondiente está activa)
   useEffect(() => {

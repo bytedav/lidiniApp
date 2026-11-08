@@ -51,6 +51,15 @@ VITE_SUPABASE_PUBLISHABLE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 - **Globales:** `plans` y `news` son visibles para todas las empresas; solo un administrador las modifica, y únicamente mediante RPC (`admin_update_plan`, `admin_save_news`, `admin_delete_news`).
 - El saldo, las suscripciones y la auditoría solo se escriben desde RPC `SECURITY DEFINER`.
 
+## Actualización en vivo (sin recargar la página)
+
+El hook `src/hooks/useLiveSync.ts` combina Realtime de Supabase (con *debounce* para agrupar ráfagas) y un polling de respaldo (8 s si Realtime no conecta, 30 s como seguridad si conecta). También re-sincroniza al volver a la pestaña, recuperar el foco, volver la red o reconectar el canal.
+
+- **Panel de la tienda (`App.tsx`):** saldo, movimientos, productos (y variantes), categorías, pedidos, configuración, medios de pago, horarios, cupones, campos del pedido y plan.
+- **Panel admin:** tiendas, recargas, métricas, planes, novedades, feedbacks y auditoría; al cerrar un modal se recupera lo ocurrido mientras estaba abierto.
+- **Novedades y modal de planes (`HomeView.tsx`):** lo que publica el admin aparece al instante.
+- Requiere aplicar la migración `20261108060000_realtime_full_coverage` (`npx prisma migrate deploy`).
+
 ## Migraciones y Base de Datos (Prisma + Supabase)
 
 | Comando | Qué hace |

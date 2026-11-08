@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useLiveSync } from './hooks/useLiveSync';
 import { 
   AppScreen, 
   MainTab, 
@@ -257,48 +258,21 @@ export default function App() {
     }
   };
 
-  useEffect(() => {
-    if (screen !== 'dashboard' || !settings.username) return;
+  // Saldo y movimientos en vivo: Realtime (stores + balance_transactions) con polling de respaldo.
+  const storeId = settings.id;
+  const liveEnabled = screen === 'dashboard' && Boolean(settings.username) && Boolean(storeId);
 
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-    let cancelled = false;
-
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') syncBalance();
-    };
-
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') syncBalance();
-    }, 8000);
-
-    document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', onVisible);
-
-    // Realtime opcional (si la tabla no está en la publicación, simplemente no dispara y queda el polling)
-    refreshBalanceData(settings.username).then((r) => {
-      if (cancelled || !r?.storeId) return;
-      try {
-        channel = supabase
-          .channel(`balance-sync-${r.storeId}`)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `id=eq.${r.storeId}` }, () => syncBalance())
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'balance_transactions', filter: `storeId=eq.${r.storeId}` }, () => syncBalance())
-          .subscribe();
-      } catch (e) {
-        console.warn('Realtime de saldo no disponible:', e);
-      }
-    });
-
-    syncBalance();
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', onVisible);
-      if (channel) supabase.removeChannel(channel);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen, settings.username]);
+  useLiveSync({
+    enabled: liveEnabled,
+    channelName: `balance-sync-${storeId}`,
+    tables: [
+      { table: 'stores', filter: `id=eq.${storeId}` },
+      { table: 'balance_transactions', filter: `storeId=eq.${storeId}` },
+    ],
+    onSync: () => syncBalance(),
+    pollMs: 8000,
+    safetyPollMs: 30000,
+  });
 
   // Sincronización en vivo de productos (con variantes), categorías, pedidos y plan.
   // No toca `settings` para no pisar formularios que el usuario esté editando.
@@ -377,46 +351,29 @@ export default function App() {
     }
   };
 
-  useEffect(() => {
-    if (screen !== 'dashboard' || !settings.username) return;
-
-    const tick = () => {
-      if (document.visibilityState === 'visible') syncCatalog();
-    };
-    // Más frecuente en Inicio y Reportes, donde llegan pedidos nuevos
-    const interval = window.setInterval(tick, activeTab === 'inicio' || activeTab === 'reportes' ? 8000 : 15000);
-    document.addEventListener('visibilitychange', tick);
-    window.addEventListener('focus', tick);
-
-    // Realtime opcional por tabla: si no está habilitado, queda el polling
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-    let cancelled = false;
-    refreshBalanceData(settings.username).then((r) => {
-      if (cancelled || !r?.storeId) return;
-      try {
-        channel = supabase
-          .channel(`catalog-sync-${r.storeId}`)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'products', filter: `storeId=eq.${r.storeId}` }, () => syncCatalog())
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `storeId=eq.${r.storeId}` }, () => syncCatalog())
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'categories', filter: `storeId=eq.${r.storeId}` }, () => syncCatalog())
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `id=eq.${r.storeId}` }, () => syncCatalog())
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'store_payment_methods', filter: `storeId=eq.${r.storeId}` }, () => syncCatalog())
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'day_schedules', filter: `storeId=eq.${r.storeId}` }, () => syncCatalog())
-          .subscribe();
-      } catch (e) {
-        console.warn('Realtime de catálogo no disponible:', e);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', tick);
-      window.removeEventListener('focus', tick);
-      if (channel) supabase.removeChannel(channel);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen, settings.username, activeTab]);
+  // Catálogo, pedidos, categorías, configuración y plan en vivo.
+  // Los cambios en variantes/opciones llegan por `products` (trigger en BD que actualiza el producto padre).
+  useLiveSync({
+    enabled: liveEnabled,
+    channelName: `catalog-sync-${storeId}`,
+    tables: [
+      { table: 'products', filter: `storeId=eq.${storeId}` },
+      { table: 'orders', filter: `storeId=eq.${storeId}` },
+      { table: 'order_items' },
+      { table: 'categories', filter: `storeId=eq.${storeId}` },
+      { table: 'stores', filter: `id=eq.${storeId}` },
+      { table: 'store_payment_methods', filter: `storeId=eq.${storeId}` },
+      { table: 'day_schedules', filter: `storeId=eq.${storeId}` },
+      { table: 'time_ranges' },
+      { table: 'coupons', filter: `storeId=eq.${storeId}` },
+      { table: 'order_fields', filter: `storeId=eq.${storeId}` },
+      { table: 'subscriptions', filter: `storeId=eq.${storeId}` },
+    ],
+    onSync: () => syncCatalog(),
+    syncOnMount: false,
+    pollMs: 8000,
+    safetyPollMs: 30000,
+  });
 
   // Al cambiar de pestaña del panel, se refresca al instante lo que se va a mostrar
   useEffect(() => {

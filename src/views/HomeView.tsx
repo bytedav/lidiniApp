@@ -14,6 +14,7 @@ import {
   fetchNewsFromSupabase
 } from '../services/storeService';
 import { supabase } from '../utils/supabase';
+import { useLiveSync } from '../hooks/useLiveSync';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { NEWS_BADGE_CONFIG } from '../services/adminService';
 import { SubTabsNav } from '../components/SubTabsNav';
@@ -260,9 +261,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [plansConfig, setPlansConfig] = useState(PLANS_CONFIG);
 
   // Cargar configuración de planes únicamente bajo demanda cuando el usuario abre el modal de cambio de plan
-  useEffect(() => {
-    if (!showPlanModal) return;
-    supabase
+  const fetchPlansConfig = () => {
+    return supabase
       .from('plans')
       .select('*')
       .order('sortOrder', { ascending: true })
@@ -311,7 +311,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
           setPlansConfig(newConfig);
         }
       });
-  }, [showPlanModal]);
+  };
+
+  // Mientras el modal está abierto, los precios/planes que cambie el admin se ven al instante.
+  useLiveSync({
+    enabled: showPlanModal,
+    channelName: 'plans-live',
+    tables: [{ table: 'plans' }],
+    onSync: fetchPlansConfig,
+    pollMs: 15000,
+    safetyPollMs: 60000,
+  });
 
   // Checkout & Payment State (Yape / Transferencia / Saldo con precio en Soles)
   const [checkoutPlan, setCheckoutPlan] = useState<{
@@ -690,20 +700,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return '';
   });
 
-  const loadNewsData = () => {
+  const loadNewsData = (silent = false) => {
     let isMounted = true;
-    setIsLoadingNews(true);
+    if (!silent) setIsLoadingNews(true);
     fetchNewsFromSupabase(settings?.id, settings?.username)
       .then((data) => {
         if (isMounted) {
-          setNovedadesList(Array.isArray(data) ? data : []);
+          const next = Array.isArray(data) ? data : [];
+          setNovedadesList((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
           setIsLoadingNews(false);
         }
       })
       .catch((err) => {
         console.warn('Error cargando novedades desde la base de datos:', err);
         if (isMounted) {
-          setNovedadesList([]);
+          // En refrescos silenciosos se conserva lo que ya se mostraba
+          if (!silent) setNovedadesList([]);
           setIsLoadingNews(false);
         }
       });
@@ -712,12 +724,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
     };
   };
 
-  useEffect(() => {
-    const cleanup = loadNewsData();
-    return () => {
-      if (cleanup) cleanup();
-    };
-  }, [settings?.id, settings?.username]);
+  // Novedades en vivo: las que publica el admin aparecen sin recargar.
+  useLiveSync({
+    enabled: Boolean(settings?.id || settings?.username),
+    channelName: `news-live-${settings?.id || settings?.username}`,
+    tables: [{ table: 'news' }],
+    onSync: () => { loadNewsData(true); },
+    pollMs: 20000,
+    safetyPollMs: 60000,
+  });
 
   // Cálculo de novedades no leídas
   const unreadNews = novedadesList.filter((item) => {
