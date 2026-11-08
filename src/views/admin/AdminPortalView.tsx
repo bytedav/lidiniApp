@@ -103,9 +103,9 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   // Estados de Modales
   // 1. Agregar Saldo
   const [storeForBalance, setStoreForBalance] = useState<AdminStoreItem | null>(null);
-  const [balanceAmount, setBalanceAmount] = useState<number>(50);
+  const [balanceAmount, setBalanceAmount] = useState<number>(0);
   const [balanceBonus, setBalanceBonus] = useState<number>(0);
-  const [balanceReason, setBalanceReason] = useState<string>('Acreditación manual por soporte');
+  const [balanceReason, setBalanceReason] = useState<string>('');
   const [isSubmittingBalance, setIsSubmittingBalance] = useState(false);
 
   // 2. Suspender / Activar Tienda
@@ -233,7 +233,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       loadMetrics();
       loadStores();
       loadRecharges();
-    } else if (activeTab === 'empresas') {
+    } else if (activeTab === 'tiendas') {
       loadStores();
     } else if (activeTab === 'recargas') {
       loadRecharges();
@@ -434,8 +434,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     return (
       <div className="min-h-screen bg-[#f8fafc] flex flex-col items-center justify-center p-4">
         <div className="w-12 h-12 rounded-full border-4 border-[#164e43]/20 border-t-[#164e43] animate-spin mb-4" />
-        <h3 className="text-sm font-bold text-slate-800">Verificando credenciales de administración...</h3>
-        <p className="text-xs text-slate-500 mt-1">Conectando de forma segura con el servidor</p>
+        <h3 className="text-sm font-bold text-slate-800">Verificando acceso...</h3>
       </div>
     );
   }
@@ -450,9 +449,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
           </div>
           <div>
             <h2 className="text-lg font-bold text-slate-900">Acceso No Autorizado</h2>
-            <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-              Tu cuenta ({adminUser?.email || 'Usuario'}) no cuenta con privilegios de administrador para acceder a este panel.
-            </p>
+            <p className="text-xs text-slate-500 mt-1">{adminUser?.email}</p>
           </div>
           <div className="pt-2 flex flex-col gap-2">
             <button
@@ -525,7 +522,6 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             metrics={metrics}
             feedbacks={feedbacks}
             onNavigateTab={(tab) => setActiveTab(tab)}
-            onOpenCreateNews={() => setIsCreateNewsOpen(true)}
           />
         )}
 
@@ -540,9 +536,9 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             onRefresh={loadStores}
             onAddBalance={(st) => {
               setStoreForBalance(st);
-              setBalanceAmount(50);
+              setBalanceAmount(0);
               setBalanceBonus(0);
-              setBalanceReason('Acreditación manual por soporte');
+              setBalanceReason('');
             }}
             onToggleStatus={(st) => {
               setStoreForToggle(st);
@@ -647,7 +643,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </label>
                 <input
                   type="number"
-                  min="1"
+                  min="0.01"
                   step="0.10"
                   value={balanceAmount}
                   onChange={(e) => setBalanceAmount(Number(e.target.value))}
@@ -690,7 +686,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 Cancelar
               </button>
               <button
-                disabled={isSubmittingBalance}
+                disabled={isSubmittingBalance || balanceAmount <= 0 || !balanceReason.trim()}
                 onClick={handleConfirmAddBalance}
                 className="px-4 py-2 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition shadow-2xs disabled:opacity-50"
               >
@@ -718,11 +714,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             </div>
 
             <div className="p-4 space-y-3">
-              <p className="text-xs text-slate-600">
-                {storeForToggle.isDisabled
-                  ? `¿Deseas reactivar el catálogo de ${storeForToggle.businessName}? El comercio volverá a ser visible para sus clientes.`
-                  : `¿Estás seguro de suspender el catálogo de ${storeForToggle.businessName}? Los clientes no podrán realizar pedidos mientras esté suspendido.`}
-              </p>
+              <p className="text-sm font-bold text-slate-900">{storeForToggle.businessName}</p>
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">
@@ -782,12 +774,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             </div>
 
             <div className="p-4 space-y-3">
-              <p className="text-xs text-slate-700 leading-relaxed">
-                ¿Estás seguro de eliminar la empresa{' '}
-                <span className="font-bold text-slate-900">
-                  {storeForDelete.businessName} (/{storeForDelete.username})
-                </span>
-                ? La tienda se marcará como eliminada y se desvinculará del catálogo público.
+              <p className="text-sm font-bold text-slate-900">
+                {storeForDelete.businessName} (/{storeForDelete.username})
               </p>
             </div>
 

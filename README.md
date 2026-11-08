@@ -45,13 +45,39 @@ VITE_SUPABASE_PUBLISHABLE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
    npx tsc --noEmit
    ```
 
-## Migraciones y Base de Datos
+## Modelo de datos multi-tenant
 
-Las migraciones de PostgreSQL se encuentran en `prisma/migrations/`. Se aplican de forma secuencial en el SQL Editor de Supabase o mediante:
+- **Por empresa (tenant):** `stores` es la raíz; `products`, `categories`, `orders`, `order_fields`, `store_payment_methods`, `coupons`, `day_schedules`, `balance_transactions`, `subscriptions`, `feedbacks` y sus tablas hijas filtran por `storeId`. El aislamiento lo garantiza **RLS** (`owns_store()` / `is_public_store()`), no el frontend.
+- **Globales:** `plans` y `news` son visibles para todas las empresas; solo un administrador las modifica, y únicamente mediante RPC (`admin_update_plan`, `admin_save_news`, `admin_delete_news`).
+- El saldo, las suscripciones y la auditoría solo se escriben desde RPC `SECURITY DEFINER`.
+
+## Migraciones y Base de Datos (Prisma + Supabase)
+
+| Comando | Qué hace |
+| --- | --- |
+| `npx prisma generate` | Genera el cliente de Prisma |
+| `npx prisma db pull` | Trae el esquema existente de Supabase a `schema.prisma` |
+| `npx prisma db push` | Sincroniza el schema con la BD sin migraciones (prototipos) |
+| `npx prisma migrate dev --name <nombre>` | Crea y aplica una migración en desarrollo |
+| `npx prisma migrate deploy` | Aplica migraciones pendientes en producción |
+| `npx prisma migrate status` | Estado de las migraciones |
+| `npx prisma migrate reset` | Resetea la BD y reaplica migraciones (**borra datos**) |
+| `npx prisma migrate resolve --applied <nombre>` | Marca una migración como aplicada (baseline) |
+| `npx prisma studio` | Interfaz visual de datos |
+| `npx prisma format` / `npx prisma validate` | Formatea / valida el schema |
+| `npx prisma db seed` | Ejecuta el seed |
+
+Los mismos comandos están disponibles como `npm run prisma:<comando>`.
+
+Orden recomendado en una base existente:
+
 ```bash
-npx prisma migrate deploy
+npx prisma migrate status
+npx prisma migrate deploy      # aplica 20261108000000_tenant_rls_and_missing_rpcs
+npx prisma db seed             # planes y datos base
 ```
 
-- **Promover usuario a SuperAdmin:** Ejecutar `prisma/promote_superadmin.sql` indicando el correo electrónico del administrador.
-- **Pruebas de seguridad RLS:** Ejecutar `prisma/tests/rls_security_test.sql` en el SQL Editor de Supabase.
-- **Migración de usuarios legados:** Ejecutar `SUPABASE_SERVICE_ROLE_KEY="..." npx tsx scripts/invite_legacy_users.ts` para enviar invitaciones de acceso.
+- **Promover usuario a SuperAdmin:** ejecutar `prisma/promote_superadmin.sql` indicando el correo.
+- **Pruebas de seguridad:** ejecutar `prisma/tests/rls_security_test.sql` y `prisma/tests/tenant_isolation_test.sql` en el SQL Editor.
+- **Migración de usuarios legados:** `SUPABASE_SERVICE_ROLE_KEY="..." npx tsx scripts/invite_legacy_users.ts`.
+- `scripts/apply_audit_fixes.ts` quedó reemplazado por las migraciones; no es necesario ejecutarlo.

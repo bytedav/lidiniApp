@@ -173,6 +173,8 @@ export async function sendPasswordResetEmail(email: string): Promise<{ success: 
 // CARGA REACTIVA MULTI-TABLA DE LA TIENDA CON PERSISTENCIA
 // ----------------------------------------------------------------------------
 
+const sanitizeSlug = (v: string) => v.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+
 export async function loadStoreData(slug: string): Promise<{
   settings: StoreSettings;
   products: Product[];
@@ -182,7 +184,7 @@ export async function loadStoreData(slug: string): Promise<{
   orders: Order[];
   subscription?: any;
 } | null> {
-  const cleanSlug = slug.toLowerCase().trim();
+  const cleanSlug = sanitizeSlug(slug);
 
   // 1. Consultar tabla stores en Supabase por username (o public_stores si es anónimo)
   let storeRow: any = null;
@@ -200,7 +202,7 @@ export async function loadStoreData(slug: string): Promise<{
       const { data: storeAlt } = await supabase
         .from('stores')
         .select('*')
-        .or(`id.eq.${cleanSlug},id.eq.store_${cleanSlug},email.ilike.${cleanSlug}@%`)
+        .or(`id.eq.${cleanSlug},id.eq.store_${cleanSlug}`)
         .maybeSingle();
 
       if (storeAlt) {
@@ -581,7 +583,7 @@ export async function loadStoreData(slug: string): Promise<{
         .from('balance_transactions')
         .select('*')
         .eq('storeId', storeId)
-        .order('date', { ascending: false });
+        .order('createdAt', { ascending: false });
 
       if (txData && txData.length > 0) {
         resolvedTransactions = txData.map((t) => ({
@@ -636,7 +638,7 @@ export async function loadStoreData(slug: string): Promise<{
   }
 
   // 4. Integrar con almacenamiento local para garantizar 100% de persistencia en recargas (F5)
-  if (localData) {
+  if (localData && !storeRow) {
     resolvedSettings = {
       ...resolvedSettings,
       ...localData,
@@ -648,8 +650,8 @@ export async function loadStoreData(slug: string): Promise<{
     };
   }
 
-  // Subcolección dedicada de campos adicionales
-  if (typeof window !== 'undefined') {
+  // Subcolección dedicada de campos adicionales (solo respaldo si Supabase no devolvió la tienda)
+  if (typeof window !== 'undefined' && !storeRow) {
     try {
       const localFieldsStr = localStorage.getItem('lidini_order_fields_' + cleanSlug) || localStorage.getItem('lidini_order_fields_' + resolvedSettings.username);
       if (localFieldsStr) {
@@ -694,14 +696,14 @@ export async function loadStoreData(slug: string): Promise<{
   // 5. Cargar productos: Priorizar siempre los datos vivos de Supabase
   if (resolvedProducts && resolvedProducts.length > 0) {
     resolvedProducts = cleanLegacyMockProducts(resolvedProducts);
-  } else if (localProds && localProds.length > 0) {
+  } else if (!storeRow && localProds && localProds.length > 0) {
     resolvedProducts = cleanLegacyMockProducts(localProds);
   }
 
   // 6. Cargar categorías
   if (resolvedCategories && resolvedCategories.length > 0) {
     // Usar categorías de la base de datos
-  } else if (localCats && localCats.length > 0) {
+  } else if (!storeRow && localCats && localCats.length > 0) {
     resolvedCategories = localCats;
   } else if (resolvedProducts.length > 0) {
     resolvedCategories = Array.from(new Set(resolvedProducts.map((p) => p.category).filter(Boolean)));
@@ -713,21 +715,21 @@ export async function loadStoreData(slug: string): Promise<{
   // 7. Cargar movimientos de saldo: Priorizar siempre Supabase
   if (resolvedTransactions && resolvedTransactions.length > 0) {
     resolvedTransactions = cleanLegacyMockTransactions(resolvedTransactions);
-  } else if (localTx && localTx.length > 0) {
+  } else if (!storeRow && localTx && localTx.length > 0) {
     resolvedTransactions = cleanLegacyMockTransactions(localTx);
   }
 
   // 8. Cargar pedidos: Priorizar siempre Supabase
   if (resolvedOrders && resolvedOrders.length > 0) {
     resolvedOrders = cleanLegacyMockOrders(resolvedOrders);
-  } else if (localOrders && localOrders.length > 0) {
+  } else if (!storeRow && localOrders && localOrders.length > 0) {
     resolvedOrders = cleanLegacyMockOrders(localOrders);
   }
 
   // 9. Cargar suscripción
   if (resolvedSubscription) {
     // Usar suscripción de la base de datos
-  } else if (localSub) {
+  } else if (!storeRow && localSub) {
     resolvedSubscription = localSub;
   }
 
@@ -827,7 +829,6 @@ export async function syncStoreSettingsToSupabase(
     if (updatedSettings.address !== undefined) payload.address = updatedSettings.address;
     if (updatedSettings.highlightMessage !== undefined) payload.highlightMessage = updatedSettings.highlightMessage;
     if (updatedSettings.keywords !== undefined) payload.keywords = updatedSettings.keywords;
-    if (updatedSettings.isDisabled !== undefined) payload.isDisabled = updatedSettings.isDisabled;
     if (updatedSettings.hasBusinessHours !== undefined) payload.hasBusinessHours = updatedSettings.hasBusinessHours;
     if (updatedSettings.businessHoursTimezone !== undefined) payload.businessHoursTimezone = updatedSettings.businessHoursTimezone;
     if (updatedSettings.facebookPage !== undefined) payload.facebookPage = updatedSettings.facebookPage;
@@ -862,7 +863,10 @@ export async function syncStoreSettingsToSupabase(
         const userId = store.userId;
 
         if (Object.keys(payload).length > 0) {
-          await supabase.from('stores').update(payload).eq('id', storeId);
+          const { error: storeErr } = await supabase.from('stores').update(payload).eq('id', storeId);
+          if (storeErr) {
+            return { success: false, error: 'No se pudo guardar en la base de datos: ' + storeErr.message };
+          }
         }
 
         if (updatedSettings.email && userId) {
@@ -997,6 +1001,9 @@ export async function syncStoreSettingsToSupabase(
                 description: f.description || null,
                 clientNote: f.clientNote || null,
                 options: f.options || [],
+                optionsWithNotes: f.optionsWithNotes && f.optionsWithNotes.length > 0 ? f.optionsWithNotes : null,
+                shippingService: f.shippingService || null,
+                fixedShippingCost: f.shippingService === 'costo-fijo' && f.fixedShippingCost !== undefined ? f.fixedShippingCost : null,
                 sortOrder: i,
               }, { onConflict: 'storeId, name' });
             }
@@ -1129,7 +1136,7 @@ export async function resolveStoreRecord(slugOrUsername?: string): Promise<{ id:
     const { data: alt } = await supabase
       .from('stores')
       .select('id, userId, username, balance')
-      .or(`id.eq.${clean},id.eq.store_${clean},email.ilike.${clean}@%`)
+      .or(`id.eq.${sanitizeSlug(clean)},id.eq.store_${sanitizeSlug(clean)}`)
       .maybeSingle();
     if (alt?.id) return alt;
   }
@@ -1467,7 +1474,7 @@ export async function deleteCouponFromSupabase(couponIdOrCode: string, storeSlug
   try {
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
-    await supabase.from('coupons').delete().eq('storeId', store.id).or(`id.eq.${couponIdOrCode},code.eq.${couponIdOrCode}`);
+    await supabase.from('coupons').delete().eq('storeId', store.id).or(`id.eq.${couponIdOrCode.replace(/[^A-Za-z0-9_-]/g, '')},code.eq.${couponIdOrCode.replace(/[^A-Za-z0-9_-]/g, '')}`);
   } catch (err) {
     console.warn('Error eliminando cupón en Supabase:', err);
   }

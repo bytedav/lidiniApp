@@ -57,15 +57,12 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
         {isLoading ? (
           <div className="bg-white rounded-xl border border-slate-100 p-12 text-center text-slate-400">
             <IoRefreshOutline className="w-6 h-6 animate-spin mx-auto mb-2 text-[#164e43]" />
-            <span>Cargando novedades publicadas...</span>
+            <span>Cargando...</span>
           </div>
         ) : newsList.length === 0 ? (
           <div className="bg-white rounded-xl border border-slate-100 p-12 text-center text-slate-400">
             <IoMegaphoneOutline className="w-10 h-10 mx-auto mb-2 text-slate-300" />
-            <p className="text-sm font-medium">No hay novedades publicadas actualmente.</p>
-            <p className="text-xs text-slate-400 mt-1">
-              Haz clic en "Nueva Novedad" para crear el primer comunicado.
-            </p>
+            <p className="text-sm font-medium">Sin novedades.</p>
           </div>
         ) : (
           newsList.map((item) => (

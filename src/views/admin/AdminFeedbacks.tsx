@@ -41,15 +41,12 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
         {isLoading ? (
           <div className="col-span-2 bg-white rounded-xl border border-slate-100 p-12 text-center text-slate-400">
             <IoRefreshOutline className="w-6 h-6 animate-spin mx-auto mb-2 text-[#164e43]" />
-            <span>Cargando mensajes de feedback...</span>
+            <span>Cargando...</span>
           </div>
         ) : feedbacks.length === 0 ? (
           <div className="col-span-2 bg-white rounded-xl border border-slate-100 p-12 text-center text-slate-400">
             <IoChatbubbleEllipsesOutline className="w-10 h-10 mx-auto mb-2 text-slate-300" />
-            <p className="text-sm font-medium">Buzón vacío.</p>
-            <p className="text-xs text-slate-400 mt-1">
-              Aún no se han recibido comentarios de las tiendas.
-            </p>
+            <p className="text-sm font-medium">Sin feedbacks.</p>
           </div>
         ) : (
           feedbacks.map((f) => (

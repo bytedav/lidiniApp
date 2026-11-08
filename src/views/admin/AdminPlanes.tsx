@@ -46,7 +46,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
         {isLoading ? (
           <div className="col-span-3 py-16 text-center text-slate-400">
             <IoRefreshOutline className="w-6 h-6 animate-spin mx-auto mb-2 text-[#164e43]" />
-            <span>Cargando configuración de planes...</span>
+            <span>Cargando...</span>
           </div>
         ) : (
           plans.map((plan) => (

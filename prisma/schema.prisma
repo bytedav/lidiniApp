@@ -8,6 +8,7 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+/// GLOBAL (cuentas). Cada usuario ve solo su fila; el rol lo gestiona un administrador.
 model User {
   id                   String               @id @default(uuid())
   email                String               @unique
@@ -27,6 +28,7 @@ model User {
   @@map("users")
 }
 
+/// TENANT RAÍZ: una fila por empresa. Todo lo demás cuelga de storeId.
 model Store {
   id                      String                 @id @default(dbgenerated("gen_random_uuid()"))
   userId                  String
@@ -88,6 +90,7 @@ model Store {
   @@map("stores")
 }
 
+/// TENANT (lectura por la empresa; escritura solo por RPC).
 model Subscription {
   id             String       @id @default(uuid())
   storeId        String       @unique
@@ -106,6 +109,7 @@ model Subscription {
   @@map("subscriptions")
 }
 
+/// TENANT
 model DaySchedule {
   id      String          @id @default(uuid())
   storeId String
@@ -119,6 +123,7 @@ model DaySchedule {
   @@map("day_schedules")
 }
 
+/// TENANT (vía DaySchedule)
 model TimeRange {
   id         String      @id @default(uuid())
   scheduleId String
@@ -130,6 +135,7 @@ model TimeRange {
   @@map("time_ranges")
 }
 
+/// TENANT
 model Category {
   id        String    @id @default(dbgenerated("gen_random_uuid()"))
   storeId   String
@@ -143,6 +149,7 @@ model Category {
   @@map("categories")
 }
 
+/// TENANT
 model Product {
   id            String           @id @default(dbgenerated("gen_random_uuid()"))
   storeId       String
@@ -180,6 +187,7 @@ model Product {
   @@map("products")
 }
 
+/// TENANT (vía Product)
 model ProductVariant {
   id            String                 @id @default(dbgenerated("gen_random_uuid()"))
   productId     String
@@ -197,6 +205,7 @@ model ProductVariant {
   @@map("product_variants")
 }
 
+/// TENANT (vía ProductVariant)
 model ProductVariantOption {
   id            String         @id @default(dbgenerated("gen_random_uuid()"))
   variantId     String
@@ -213,6 +222,7 @@ model ProductVariantOption {
   @@map("product_variant_options")
 }
 
+/// TENANT
 model OrderField {
   id                String          @id @default(uuid())
   storeId           String
@@ -234,6 +244,7 @@ model OrderField {
   @@map("order_fields")
 }
 
+/// TENANT
 model StorePaymentMethod {
   id               String                  @id @default(uuid())
   storeId          String
@@ -258,6 +269,7 @@ model StorePaymentMethod {
   @@map("store_payment_methods")
 }
 
+/// TENANT
 model Coupon {
   id             String     @id @default(uuid())
   storeId        String
@@ -276,6 +288,7 @@ model Coupon {
   @@map("coupons")
 }
 
+/// TENANT (la empresa solo crea recargas pendientes; el resto por RPC)
 model BalanceTransaction {
   id            String                   @id @default(uuid())
   storeId       String
@@ -304,6 +317,7 @@ model BalanceTransaction {
   @@map("balance_transactions")
 }
 
+/// TENANT (el cliente final puede crear; solo la empresa lee/edita)
 model Order {
   id                    String      @id @default(uuid())
   storeId               String
@@ -327,6 +341,7 @@ model Order {
   @@map("orders")
 }
 
+/// TENANT (vía Order)
 model OrderItem {
   id        String   @id @default(uuid())
   orderId   String
@@ -342,6 +357,7 @@ model OrderItem {
   @@map("order_items")
 }
 
+/// TENANT (la empresa ve los suyos; el admin ve todos)
 model Feedback {
   id        String   @id @default(uuid())
   storeId   String?
@@ -355,6 +371,7 @@ model Feedback {
   @@map("feedbacks")
 }
 
+/// GLOBAL: visible para todas las empresas; solo el admin publica (RPC).
 model NewsItem {
   id             String             @id @default(uuid())
   badge          String             @default("NUEVO")
@@ -372,6 +389,7 @@ model NewsItem {
   @@map("news")
 }
 
+/// GLOBAL: planes visibles para todas las empresas; solo el admin edita (RPC).
 model PlanConfig {
   id                         String         @id @default(uuid())
   planKey                    String         @unique // 'inicial', 'comercial', 'premium'
@@ -400,6 +418,7 @@ model PlanConfig {
   @@map("plans")
 }
 
+/// GLOBAL, solo administradores; inmutable.
 model AdminAuditLog {
   id           String                 @id @default(uuid())
   adminUserId  String?
@@ -419,6 +438,7 @@ model AdminAuditLog {
   @@map("admin_audit_logs")
 }
 
+/// GLOBAL, solo administradores.
 model PlatformSetting {
   id          String   @id @default(uuid())
   key         String   @unique

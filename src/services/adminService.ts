@@ -1,5 +1,4 @@
 import { supabase } from '../utils/supabase';
-import { PLANS_CONFIG } from '../types';
 
 export interface AdminStoreItem {
   id: string;
@@ -171,8 +170,8 @@ export async function fetchAllStoresForAdmin(
         adminNotes,
         createdAt,
         subscriptions(planName, billingCycle, planExpiryDate, planIsActive),
-        products(id),
-        orders(id)
+        products(count),
+        orders(count)
       `)
       .order('createdAt', { ascending: false });
 
@@ -209,8 +208,8 @@ export async function fetchAllStoresForAdmin(
         billingCycle: sub?.billingCycle || 'trimestral',
         planExpiryDate: sub?.planExpiryDate || '',
         planIsActive: sub?.planIsActive ?? true,
-        productCount: Array.isArray(st.products) ? st.products.length : 0,
-        orderCount: Array.isArray(st.orders) ? st.orders.length : 0,
+        productCount: Number(st.products?.[0]?.count ?? 0),
+        orderCount: Number(st.orders?.[0]?.count ?? 0),
         createdAt: st.createdAt ? new Date(st.createdAt).toLocaleDateString('es-PE') : '',
       };
     });
@@ -426,72 +425,7 @@ export async function fetchSaaSPlans(): Promise<AdminPlanItem[]> {
     console.warn('Error fetching SaaS plans from database:', err);
   }
 
-  // Fallback con los planes de PLANS_CONFIG
-  return [
-    {
-      id: 'plan_inicial',
-      planKey: 'inicial',
-      name: PLANS_CONFIG.inicial.name,
-      maxProducts: PLANS_CONFIG.inicial.maxProducts,
-      productLimit: 50,
-      badgeBg: PLANS_CONFIG.inicial.badgeBg,
-      badgeText: PLANS_CONFIG.inicial.badgeText,
-      monthlyRatePEN: PLANS_CONFIG.inicial.pricing.mensual.monthlyRatePEN,
-      trimestralMonthlyRatePEN: PLANS_CONFIG.inicial.pricing.trimestral.monthlyRatePEN,
-      trimestralTotalPricePEN: PLANS_CONFIG.inicial.pricing.trimestral.totalPricePEN,
-      trimestralOriginalPricePEN: PLANS_CONFIG.inicial.pricing.trimestral.originalPricePEN,
-      trimestralDiscountPercent: PLANS_CONFIG.inicial.pricing.trimestral.discountPercent,
-      anualMonthlyRatePEN: PLANS_CONFIG.inicial.pricing.anual.monthlyRatePEN,
-      anualTotalPricePEN: PLANS_CONFIG.inicial.pricing.anual.totalPricePEN,
-      anualOriginalPricePEN: PLANS_CONFIG.inicial.pricing.anual.originalPricePEN,
-      anualDiscountPercent: PLANS_CONFIG.inicial.pricing.anual.discountPercent,
-      features: ['Hasta 50 productos', 'Catálogo online en WhatsApp', 'Panel de pedidos y métricas'],
-      isActive: true,
-      sortOrder: 1,
-    },
-    {
-      id: 'plan_comercial',
-      planKey: 'comercial',
-      name: PLANS_CONFIG.comercial.name,
-      maxProducts: PLANS_CONFIG.comercial.maxProducts,
-      productLimit: 100,
-      badgeBg: PLANS_CONFIG.comercial.badgeBg,
-      badgeText: PLANS_CONFIG.comercial.badgeText,
-      monthlyRatePEN: PLANS_CONFIG.comercial.pricing.mensual.monthlyRatePEN,
-      trimestralMonthlyRatePEN: PLANS_CONFIG.comercial.pricing.trimestral.monthlyRatePEN,
-      trimestralTotalPricePEN: PLANS_CONFIG.comercial.pricing.trimestral.totalPricePEN,
-      trimestralOriginalPricePEN: PLANS_CONFIG.comercial.pricing.trimestral.originalPricePEN,
-      trimestralDiscountPercent: PLANS_CONFIG.comercial.pricing.trimestral.discountPercent,
-      anualMonthlyRatePEN: PLANS_CONFIG.comercial.pricing.anual.monthlyRatePEN,
-      anualTotalPricePEN: PLANS_CONFIG.comercial.pricing.anual.totalPricePEN,
-      anualOriginalPricePEN: PLANS_CONFIG.comercial.pricing.anual.originalPricePEN,
-      anualDiscountPercent: PLANS_CONFIG.comercial.pricing.anual.discountPercent,
-      features: ['Hasta 100 productos', 'Catálogo online en WhatsApp', 'Seguimiento de pedidos en vivo', 'Personalización de colores y logo'],
-      isActive: true,
-      sortOrder: 2,
-    },
-    {
-      id: 'plan_premium',
-      planKey: 'premium',
-      name: PLANS_CONFIG.premium.name,
-      maxProducts: PLANS_CONFIG.premium.maxProducts,
-      productLimit: null,
-      badgeBg: PLANS_CONFIG.premium.badgeBg,
-      badgeText: PLANS_CONFIG.premium.badgeText,
-      monthlyRatePEN: PLANS_CONFIG.premium.pricing.mensual.monthlyRatePEN,
-      trimestralMonthlyRatePEN: PLANS_CONFIG.premium.pricing.trimestral.monthlyRatePEN,
-      trimestralTotalPricePEN: PLANS_CONFIG.premium.pricing.trimestral.totalPricePEN,
-      trimestralOriginalPricePEN: PLANS_CONFIG.premium.pricing.trimestral.originalPricePEN,
-      trimestralDiscountPercent: PLANS_CONFIG.premium.pricing.trimestral.discountPercent,
-      anualMonthlyRatePEN: PLANS_CONFIG.premium.pricing.anual.monthlyRatePEN,
-      anualTotalPricePEN: PLANS_CONFIG.premium.pricing.anual.totalPricePEN,
-      anualOriginalPricePEN: PLANS_CONFIG.premium.pricing.anual.originalPricePEN,
-      anualDiscountPercent: PLANS_CONFIG.premium.pricing.anual.discountPercent,
-      features: ['Productos ilimitados', 'Catálogo online en WhatsApp', 'Seguimiento en vivo', 'Personalización y dominio', 'Reportes avanzados'],
-      isActive: true,
-      sortOrder: 3,
-    },
-  ];
+  return [];
 }
 
 export async function updateSaaSPlan(
@@ -668,38 +602,6 @@ export async function fetchAdminFeedbacks(): Promise<AdminFeedbackItem[]> {
   } catch (err) {
     console.warn('Error fetching feedbacks:', err);
     return [];
-  }
-}
-
-export async function logAdminAction(params: {
-  adminUserId?: string;
-  action: string;
-  targetEntity: string;
-  targetId?: string;
-  targetName?: string;
-  details?: any;
-  ip?: string;
-  userAgent?: string;
-}) {
-  try {
-    const resolvedUserAgent =
-      params.userAgent ||
-      (typeof navigator !== 'undefined' ? navigator.userAgent : null);
-
-    await supabase.from('admin_audit_logs').insert({
-      id: 'log_' + Math.floor(100000 + Math.random() * 900000),
-      adminUserId: params.adminUserId || null,
-      action: params.action,
-      targetEntity: params.targetEntity,
-      targetId: params.targetId || null,
-      targetName: params.targetName || null,
-      details: params.details || null,
-      ip: params.ip || null,
-      userAgent: resolvedUserAgent,
-      createdAt: new Date().toISOString(),
-    });
-  } catch (err) {
-    console.warn('Could not record audit log:', err);
   }
 }
 
