@@ -97,6 +97,7 @@ interface HomeViewProps {
   orders?: Order[];
   onUpdateOrderStatus?: (orderId: string, newStatus: OrderStatus) => void;
   onDeleteOrder?: (orderId: string) => void;
+  onUpdateSubscription?: (sub: any) => void;
 }
 
 const STATUS_DESCRIPTIONS: Record<OrderStatus, string> = {
@@ -144,6 +145,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   orders: initialOrdersProp,
   onUpdateOrderStatus,
   onDeleteOrder,
+  onUpdateSubscription,
 }) => {
   const [subTab, setSubTab] = useState<InicioSubTab>('general');
   const [reportPeriod, setReportPeriod] = useState('Ayer');
@@ -271,7 +273,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     badgeText: string;
   } | null>(null);
 
-  const [paymentMethod, setPaymentMethod] = useState<'yape' | 'transferencia' | 'saldo'>('yape');
+  const [paymentMethod, setPaymentMethod] = useState<'yape' | 'transferencia' | 'saldo'>('saldo');
   const [operationCode, setOperationCode] = useState('');
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
@@ -306,7 +308,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setReceiptFile(null);
     setReceiptPreview(null);
     setReceiptError('');
-    setPaymentMethod('yape');
+    setPaymentMethod('saldo');
   };
 
   const handleReceiptFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -357,7 +359,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       ).then((res) => {
         setIsProcessingPayment(false);
         if (!res.success) {
-          setReceiptError(res.error || 'Saldo insuficiente o modificado concurrentemente.');
+          setReceiptError(res.error || 'Saldo insuficiente o no se pudo debitar del saldo.');
           return;
         }
 
@@ -365,9 +367,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
         const txnId = res.txId || ('SALDO-' + Math.floor(100000 + Math.random() * 900000));
         setPaymentTxnId(txnId);
 
+        let finalExpiryDate = '';
         if (res.expiryDate) {
           const d = new Date(res.expiryDate);
-          setPlanExpiryDate(isNaN(d.getTime()) ? res.expiryDate : d.toLocaleDateString('es-PE'));
+          finalExpiryDate = isNaN(d.getTime()) ? res.expiryDate : d.toLocaleDateString('es-PE');
+          setPlanExpiryDate(finalExpiryDate);
+        }
+
+        setCurrentPlan(checkoutPlan.name);
+        setPlanMaxProducts(checkoutPlan.maxProducts);
+        setPlanIsActive(true);
+
+        const newSubObj = {
+          planName: checkoutPlan.name.toUpperCase().replace(/\s+/g, '_'),
+          billingCycle: checkoutPlan.billingCycle,
+          planExpiryDate: res.expiryDate || new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
+          planIsActive: true,
+          isCancelled: false,
+          productLimit: checkoutPlan.id === 'inicial' ? 25 : checkoutPlan.id === 'comercial' ? 50 : null,
+        };
+
+        if (onUpdateSubscription) {
+          onUpdateSubscription(newSubObj);
         }
 
         if (onDeductBalance) {
@@ -386,7 +407,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         }
       }).catch((err) => {
         setIsProcessingPayment(false);
-        setReceiptError(err?.message || 'Error procesando el débito atómico de saldo.');
+        setReceiptError(err?.message || 'Error procesando el débito de saldo.');
       });
       return;
     }
@@ -433,6 +454,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
       else d.setFullYear(d.getFullYear() + 1);
       const formattedDate = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
       setPlanExpiryDate(formattedDate);
+
+      if (onUpdateSubscription) {
+        onUpdateSubscription({
+          planName: checkoutPlan.name.toUpperCase().replace(/\s+/g, '_'),
+          billingCycle: checkoutPlan.billingCycle,
+          planExpiryDate: d.toISOString(),
+          planIsActive: true,
+          isCancelled: false,
+          productLimit: checkoutPlan.id === 'inicial' ? 25 : checkoutPlan.id === 'comercial' ? 50 : null,
+        });
+      }
     }
     setShowPlanModal(false);
     setCheckoutPlan(null);
@@ -1213,7 +1245,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                           <IoWalletOutline className="w-4 h-4 text-emerald-700" />
-                          Mi Saldo en cuenta
+                          Mi Saldo
                         </span>
                         <span className="text-sm font-extrabold text-slate-900 bg-white px-2 py-0.5 rounded border border-emerald-200 shadow-2xs">
                           S/ {userBalance.toFixed(2)}
@@ -1246,6 +1278,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         </div>
                       )}
                     </div>
+
+                    {receiptError && (
+                      <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 font-medium flex items-start gap-2">
+                        <IoCloseOutline className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        <span className="flex-1 leading-relaxed">{receiptError}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 

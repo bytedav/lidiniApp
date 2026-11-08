@@ -807,8 +807,16 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
             <div className="p-4 space-y-3">
               <p className="text-sm font-bold text-slate-900">
-                {storeForDelete.businessName} (/{storeForDelete.username})
+                {storeForDelete.businessName} <span className="text-slate-500 font-normal">(/{storeForDelete.username})</span>
               </p>
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 space-y-1">
+                <p className="font-bold flex items-center gap-1.5 text-rose-900">
+                  ⚠️ Eliminación definitiva en cascada
+                </p>
+                <p className="text-[12px] text-rose-700 leading-relaxed">
+                  Se eliminarán permanentemente todos los datos de la empresa: catálogo de productos, variantes, pedidos, transacciones de saldo, horarios, cupones y suscripción. No quedarán registros huérfanos.
+                </p>
+              </div>
             </div>
 
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">

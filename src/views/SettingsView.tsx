@@ -490,44 +490,50 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         ...paymentMethods.cash,
         isActive: cashActive,
         fieldConfig: {
-          option: cashOption,
+          option: cashActive ? cashOption : 'Ninguna opción',
           unit: cashUnit,
-          amount: cashAmount,
-          clientNote: cashNote,
+          amount: (cashActive && cashOption !== 'Ninguna opción') ? cashAmount : '',
+          clientNote: cashActive ? cashNote : '',
         },
       },
       transfer: {
         ...paymentMethods.transfer,
         isActive: transferActive,
-        bankName: transferBankName,
-        accountHolder: transferAccountHolder,
-        accountNumber: transferAccountNumber,
-        cciOrAlias: transferCciOrAlias,
+        bankName: transferActive ? transferBankName : '',
+        accountHolder: transferActive ? transferAccountHolder : '',
+        accountNumber: transferActive ? transferAccountNumber : '',
+        cciOrAlias: transferActive ? transferCciOrAlias : '',
         fieldConfig: {
-          option: transferOption,
+          option: transferActive ? transferOption : 'Ninguna opción',
           unit: transferUnit,
-          amount: transferAmount,
-          clientNote: transferNote,
+          amount: (transferActive && transferOption !== 'Ninguna opción') ? transferAmount : '',
+          clientNote: transferActive ? transferNote : '',
         },
       },
       coordinate: {
         ...paymentMethods.coordinate,
         isActive: coordinateActive,
         fieldConfig: {
-          option: coordinateOption,
+          option: coordinateActive ? coordinateOption : 'Ninguna opción',
           unit: coordinateUnit,
-          amount: coordinateAmount,
-          clientNote: coordinateNote,
+          amount: (coordinateActive && coordinateOption !== 'Ninguna opción') ? coordinateAmount : '',
+          clientNote: coordinateActive ? coordinateNote : '',
         },
       },
       yapePlin: {
         ...paymentMethods.yapePlin,
         isActive: yapePlinActive,
-        phone: yapePlinPhone,
-        holderName: yapePlinHolder,
+        phone: yapePlinActive ? yapePlinPhone : '',
+        holderName: yapePlinActive ? yapePlinHolder : '',
       },
     };
     setPaymentMethods(updatedPaymentMethods);
+
+    const sanitizedOrderFields = orderFields.map(f => ({
+      ...f,
+      isRequired: f.isActive ? f.isRequired : false,
+      clientNote: f.isActive ? (f.clientNote || '') : '',
+    }));
 
     const res: any = await onUpdateSettings({
       businessName,
@@ -560,7 +566,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       logoUrl,
       deliveryCost: Number(deliveryCost),
       email,
-      orderFields,
+      orderFields: sanitizedOrderFields,
       paymentMethods: updatedPaymentMethods,
       coupons,
       minOrder,
@@ -1781,8 +1787,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               type="checkbox"
                               checked={field.isActive}
                               onChange={(e) => {
+                                const active = e.target.checked;
                                 const updated = orderFields.map((f, i) =>
-                                  i === idx ? { ...f, isActive: e.target.checked } : { ...f }
+                                  i === idx ? { ...f, isActive: active, isRequired: active ? f.isRequired : false } : { ...f }
                                 );
                                 setOrderFields(updated);
                                 setHasUnsavedFieldChanges(true);
@@ -1792,13 +1799,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <span className="text-xs text-slate-700 font-normal">Activar</span>
                           </label>
 
-                          <div className="flex items-center gap-2 select-none">
+                          <div className={`flex items-center gap-2 select-none ${!field.isActive ? 'opacity-40 cursor-not-allowed' : ''}`}>
                             <span className="text-xs text-slate-700 font-normal">Obligatorio</span>
-                            <label className="relative inline-flex items-center cursor-pointer">
+                            <label className={`relative inline-flex items-center ${field.isActive ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
                               <input
                                 type="checkbox"
-                                checked={field.isRequired}
+                                disabled={!field.isActive}
+                                checked={Boolean(field.isActive && field.isRequired)}
                                 onChange={(e) => {
+                                  if (!field.isActive) return;
                                   const updated = orderFields.map((f, i) =>
                                     i === idx ? { ...f, isRequired: e.target.checked } : { ...f }
                                   );

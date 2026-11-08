@@ -344,7 +344,7 @@ export async function toggleStoreStatus(
   }
 }
 
-// Eliminar Tienda por SuperAdmin vía RPC en el servidor (Soft Delete)
+// Eliminar Tienda por SuperAdmin vía RPC en el servidor (Eliminación Total en Cascada)
 export async function deleteStoreByAdmin(
   storeId: string,
   storeUsername: string,
@@ -354,7 +354,7 @@ export async function deleteStoreByAdmin(
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
     const { data, error } = await supabase.rpc('admin_delete_store', {
       p_store_id: storeId,
-      p_hard_delete: false,
+      p_hard_delete: true,
       p_user_agent: userAgent,
     });
 
@@ -362,13 +362,36 @@ export async function deleteStoreByAdmin(
       return { success: false, error: error?.message || data?.error || 'Error al eliminar tienda' };
     }
 
-    // Limpiar localStorage si era la tienda activa
+    // Limpiar completamente el almacenamiento local de todos los datos asociados a la tienda
     if (typeof window !== 'undefined') {
-      localStorage.removeItem('lidini_store_' + storeUsername);
-      localStorage.removeItem('lidini_products_' + storeUsername);
-      localStorage.removeItem('lidini_categories_' + storeUsername);
-      localStorage.removeItem('lidini_transactions_' + storeUsername);
-      localStorage.removeItem('lidini_orders_' + storeUsername);
+      const cleanSlug = storeUsername.toLowerCase().trim();
+      const keysToRemove = [
+        'lidini_store_' + cleanSlug,
+        'lidini_products_' + cleanSlug,
+        'lidini_categories_' + cleanSlug,
+        'lidini_transactions_' + cleanSlug,
+        'lidini_orders_' + cleanSlug,
+        'lidini_sub_' + cleanSlug,
+        'lidini_order_fields_' + cleanSlug,
+        'lidini_payment_methods_' + cleanSlug,
+        'lidini_coupons_' + cleanSlug,
+        'lidini_min_order_' + cleanSlug,
+        'lidini_schedule_' + cleanSlug,
+        'lidini_feedbacks_' + cleanSlug,
+        'lidini_alias_' + cleanSlug,
+      ];
+      keysToRemove.forEach((key) => localStorage.removeItem(key));
+
+      // Si la tienda eliminada corresponde a la sesión activa actual, removerla
+      try {
+        const activeSessStr = localStorage.getItem('lidini_session');
+        if (activeSessStr) {
+          const sess = JSON.parse(activeSessStr);
+          if (sess.slug === cleanSlug) {
+            localStorage.removeItem('lidini_session');
+          }
+        }
+      } catch (e) {}
     }
 
     return { success: true };

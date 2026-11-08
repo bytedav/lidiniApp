@@ -477,6 +477,7 @@ export default function App() {
                   setOrders((prev) => prev.filter((o) => o.id !== orderId));
                   deleteOrderFromSupabase(orderId, settings.username);
                 }}
+                onUpdateSubscription={setSubscription}
               />
             )}
             {activeTab === 'productos' && (

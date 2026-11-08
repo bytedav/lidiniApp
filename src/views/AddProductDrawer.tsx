@@ -234,7 +234,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       .map((v) => ({
         ...v,
         title: v.title.trim(),
-        options: v.options.filter((o) => o.name.trim().length > 0 || o.price > 0),
+        options: v.options
+          .filter((o) => o.name.trim().length > 0 || o.price > 0)
+          .map((o) => ({
+            ...o,
+            name: o.name.trim(),
+            stockQuantity: o.hasStock && o.stockQuantity ? Number(o.stockQuantity) : undefined,
+          })),
       }))
       .filter((v) => v.title.length > 0 || v.options.length > 0);
 
@@ -242,7 +248,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       id: initialProduct?.id || `prod-${Date.now()}`,
       name: name.trim() || 'Nuevo Producto',
       price: parseFloat(price) || 0,
-      previousPrice: previousPrice ? parseFloat(previousPrice) : undefined,
+      previousPrice: isAvailable === 'Promocional:' && previousPrice ? parseFloat(previousPrice) : undefined,
       category: category.trim() || 'General',
       description,
       imageUrl: images[0] || '',
