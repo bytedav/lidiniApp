@@ -260,69 +260,8 @@ export interface StoreProfile {
 
 export const availableStores: StoreProfile[] = [];
 
-export const getStoreDataBySlug = (rawSlug: string): StoreSettings | null => {
-  const cleanSlug = rawSlug.toLowerCase().replace(/[^a-z0-9_-]/g, '');
-  if (!cleanSlug) return null;
-
-  // 1. Verificar si existe alias registrado en el navegador
-  let effectiveSlug = cleanSlug;
-  if (typeof window !== 'undefined') {
-    try {
-      const alias = localStorage.getItem('lidini_alias_' + cleanSlug);
-      if (alias) {
-        effectiveSlug = alias;
-      }
-    } catch (e) {
-      // Ignorar errores de localStorage
-    }
-  }
-
-  // 2. Verificar si hay datos persistidos localmente para este slug
-  if (typeof window !== 'undefined') {
-    try {
-      const localStoreStr = localStorage.getItem('lidini_store_' + effectiveSlug) || localStorage.getItem('lidini_store_' + cleanSlug);
-      if (localStoreStr) {
-        const localData = JSON.parse(localStoreStr);
-        const baseClone: StoreSettings = JSON.parse(JSON.stringify(initialSettings));
-        return {
-          ...baseClone,
-          ...localData,
-          username: localData.username || effectiveSlug,
-          orderFields: (localData.orderFields && Array.isArray(localData.orderFields) && localData.orderFields.length > 0) 
-            ? JSON.parse(JSON.stringify(localData.orderFields)) 
-            : baseClone.orderFields,
-          paymentMethods: localData.paymentMethods 
-            ? JSON.parse(JSON.stringify(localData.paymentMethods)) 
-            : baseClone.paymentMethods,
-          coupons: (localData.coupons && Array.isArray(localData.coupons)) 
-            ? JSON.parse(JSON.stringify(localData.coupons)) 
-            : baseClone.coupons,
-          minOrder: localData.minOrder 
-            ? { ...baseClone.minOrder, ...localData.minOrder } 
-            : baseClone.minOrder,
-          businessHoursSchedule: (localData.businessHoursSchedule && Array.isArray(localData.businessHoursSchedule) && localData.businessHoursSchedule.length > 0) 
-            ? JSON.parse(JSON.stringify(localData.businessHoursSchedule)) 
-            : baseClone.businessHoursSchedule,
-        };
-      }
-
-      // Si es un comercio registrado en la lista
-      const allStoresStr = localStorage.getItem('lidini_all_stores');
-      if (allStoresStr) {
-        const allStores: string[] = JSON.parse(allStoresStr);
-        if (allStores.includes(effectiveSlug) || allStores.includes(cleanSlug)) {
-          const baseClone: StoreSettings = JSON.parse(JSON.stringify(initialSettings));
-          return {
-            ...baseClone,
-            username: effectiveSlug,
-            businessName: effectiveSlug,
-          };
-        }
-      }
-    } catch (e) {
-      console.warn('Error leyendo localStore en getStoreDataBySlug:', e);
-    }
-  }
-
+export const getStoreDataBySlug = (_rawSlug: string): StoreSettings | null => {
+  // Los datos siempre deben cargarse frescos desde la base de datos (PostgreSQL / Supabase).
+  // No se utiliza localStorage para evitar mostrar productos o configuraciones desactualizados.
   return null;
 };

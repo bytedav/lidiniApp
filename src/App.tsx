@@ -69,13 +69,7 @@ export default function App() {
   const [screen, setScreen] = useState<AppScreen>(initialRoute.screen);
 
   const [activeTab, setActiveTab] = useState<MainTab>('inicio');
-  const [settings, setSettings] = useState<StoreSettings>(() => {
-    if (initialRoute.slug) {
-      const loaded = getStoreDataBySlug(initialRoute.slug);
-      if (loaded) return loaded;
-    }
-    return { ...initialSettings };
-  });
+  const [settings, setSettings] = useState<StoreSettings>(() => ({ ...initialSettings }));
   const [products, setProducts] = useState<Product[]>([]);
   const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
   const [balance, setBalance] = useState<number>(0);
@@ -303,9 +297,6 @@ export default function App() {
 
   const handleSignupSuccess = (newStore: StoreSettings) => {
     setSettings(newStore);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('lidini_just_registered_slug', newStore.username);
-    }
     window.history.pushState(null, '', '/welcome');
     setScreen('welcome');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -313,9 +304,6 @@ export default function App() {
 
   const handleWelcomeFinish = (updatedStore: StoreSettings) => {
     setSettings(updatedStore);
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('lidini_just_registered_slug');
-    }
     loadDataForSlug(updatedStore.username);
     window.history.pushState(null, '', `/${updatedStore.username}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -421,18 +409,12 @@ export default function App() {
 
   const handleTabChange = (tab: MainTab) => {
     setActiveTab(tab);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('lidini_active_tab', tab);
-    }
   };
 
   const handleNavigateToTab = (tab: MainTab, subtab?: string) => {
     handleTabChange(tab);
     if (tab === 'configuracion' && subtab) {
       setSettingsSubTab(subtab);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('lidini_settings_subtab', subtab);
-      }
     }
     setScreen('dashboard');
   };

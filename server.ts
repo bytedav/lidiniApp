@@ -376,7 +376,7 @@ app.get('/api/store/:slug', async (req, res) => {
         },
         schedules: {
           include: {
-            timeRanges: true,
+            ranges: true,
           },
         },
         paymentMethods: true,
@@ -422,12 +422,19 @@ app.post('/api/products/delete', async (req, res) => {
 
     // Regla clave: Verifica el rol en el servidor en cada ruta y cada acción
     const auth = await getVerifiedAuth(req, res);
-    if (auth.authenticated && auth.dbUser && !auth.isAdmin) {
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ 
+        success: false, 
+        error: 'No autenticado o sesión expirada' 
+      });
+    }
+
+    if (!auth.isAdmin) {
       const prod = await prisma.product.findUnique({
         where: { id: productId },
         select: { store: { select: { userId: true } } },
       });
-      if (prod?.store && prod.store.userId !== auth.dbUser.id) {
+      if (prod?.store && prod.store.userId !== auth.user.id) {
         return res.status(403).json({ 
           success: false, 
           error: 'Acceso denegado: No tienes permisos para eliminar productos de esta tienda' 
@@ -523,8 +530,15 @@ app.post('/api/products/sync', async (req, res) => {
 
     // Regla clave: Verifica el rol en el servidor en cada ruta y cada acción
     const auth = await getVerifiedAuth(req, res);
-    if (auth.authenticated && auth.dbUser && !auth.isAdmin) {
-      if (store.userId && store.userId !== auth.dbUser.id) {
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ 
+        success: false, 
+        error: 'No autenticado o sesión expirada' 
+      });
+    }
+
+    if (!auth.isAdmin) {
+      if (store.userId && store.userId !== auth.user.id) {
         return res.status(403).json({ 
           success: false, 
           error: 'Acceso denegado: No tienes permisos para modificar esta tienda' 

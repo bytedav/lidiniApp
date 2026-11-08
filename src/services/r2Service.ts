@@ -32,6 +32,7 @@ export async function uploadImageToR2(
       // Subida vía payload base64
       response = await fetch('/api/r2/upload', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           base64: file,
@@ -50,6 +51,7 @@ export async function uploadImageToR2(
 
       response = await fetch('/api/r2/upload', {
         method: 'POST',
+        credentials: 'include',
         body: formData,
       });
     }
@@ -84,6 +86,7 @@ export async function deleteImageFromR2(urlOrKey?: string): Promise<boolean> {
   try {
     const response = await fetch('/api/r2/delete', {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: clean }),
     });

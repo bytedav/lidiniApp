@@ -124,7 +124,10 @@ export async function clearActiveSession(): Promise<void> {
 // Consulta de sesión verificada en el servidor mediante getUser() y roles en PostgreSQL
 export async function getVerifiedSession(): Promise<LidiniSession | null> {
   try {
-    const res = await fetch('/api/auth/me');
+    const res = await fetch('/api/auth/me', {
+      credentials: 'include',
+      headers: { 'Accept': 'application/json' },
+    });
     if (res.ok) {
       const data = await res.json();
       if (data.authenticated && data.user) {
@@ -582,7 +585,9 @@ export async function loadStoreData(slug: string): Promise<{
 
   // 1. Carga directa y fresca desde el backend que consulta PostgreSQL
   try {
-    const apiRes = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}`);
+    const apiRes = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}`, {
+      credentials: 'include',
+    });
     if (apiRes.ok) {
       const data = await apiRes.json();
       if (data.success && data.store) {
@@ -629,12 +634,12 @@ export async function loadStoreData(slug: string): Promise<{
     console.warn('Conexión Supabase no disponible para lectura de stores.');
   }
 
-  const fallbackSettings = getStoreDataBySlug(cleanSlug);
-  if (!storeRow && !fallbackSettings) {
+  // Si la tienda no existe en la base de datos, retornar null (sin datos fantasma de localStorage)
+  if (!storeRow) {
     return null;
   }
 
-  const baseSettings: StoreSettings = storeRow ? {
+  const baseSettings: StoreSettings = {
     businessName: storeRow.businessName || cleanSlug,
     username: storeRow.username || cleanSlug,
     description: storeRow.description ?? '',
@@ -676,45 +681,7 @@ export async function loadStoreData(slug: string): Promise<{
     coupons: JSON.parse(JSON.stringify(initialCoupons)),
     transactions: [],
     links: [],
-  } : (fallbackSettings || {
-    businessName: cleanSlug,
-    username: cleanSlug,
-    description: '',
-    category: 'Moda y accesorios',
-    keywords: '',
-    country: 'Perú',
-    whatsappNumber: '',
-    isWhatsappVerified: false,
-    personalPhone: '',
-    isPersonalPhoneVerified: false,
-    email: '',
-    address: '',
-    highlightMessage: '',
-    isDisabled: false,
-    hasBusinessHours: false,
-    businessHoursTimezone: 'America/Lima',
-    businessHoursSchedule: JSON.parse(JSON.stringify(initialSchedule)),
-    facebookPage: '',
-    instagramUser: '',
-    twitterUser: '',
-    tiktokUser: '',
-    primaryColor: '#1e5144',
-    isDarkMode: false,
-    hideDecimals: false,
-    groupingMode: 'colapsada',
-    layoutBlock: 'horizontal',
-    logoUrl: '',
-    bannerUrl: '',
-    mobileBannerUrl: '',
-    deliveryCost: 0,
-    balance: 0,
-    minOrder: JSON.parse(JSON.stringify(initialMinOrder)),
-    paymentMethods: JSON.parse(JSON.stringify(initialPaymentMethods)),
-    orderFields: JSON.parse(JSON.stringify(initialOrderFields)),
-    coupons: [],
-    transactions: [],
-    links: [],
-  });
+  };
 
   let resolvedSettings: StoreSettings = { ...baseSettings };
   let resolvedProducts: Product[] = [];
@@ -1439,6 +1406,7 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
   try {
     await fetch('/api/products/sync', {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ product, storeSlug: cleanSlug }),
     });
@@ -1565,6 +1533,7 @@ export async function deleteProductFromSupabase(
   try {
     const res = await fetch('/api/products/delete', {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ productId, storeSlug: cleanSlug }),
     });

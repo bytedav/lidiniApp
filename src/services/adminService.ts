@@ -381,17 +381,6 @@ export async function deleteStoreByAdmin(
         'lidini_alias_' + cleanSlug,
       ];
       keysToRemove.forEach((key) => localStorage.removeItem(key));
-
-      // Si la tienda eliminada corresponde a la sesión activa actual, removerla
-      try {
-        const activeSessStr = localStorage.getItem('lidini_session');
-        if (activeSessStr) {
-          const sess = JSON.parse(activeSessStr);
-          if (sess.slug === cleanSlug) {
-            localStorage.removeItem('lidini_session');
-          }
-        }
-      } catch (e) {}
     }
 
     return { success: true };
@@ -691,6 +680,7 @@ export async function deleteAdminNews(
   try {
     const res = await fetch('/api/admin/news/delete', {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ newsId: id }),
     });
@@ -771,6 +761,7 @@ export async function checkIsAdmin(): Promise<{
     // El servidor valida el token con supabase.auth.getUser() y consulta el rol directamente en PostgreSQL
     try {
       const srvRes = await fetch('/api/auth/me', {
+        credentials: 'include',
         headers: { 'Accept': 'application/json' },
       });
       if (srvRes.ok) {

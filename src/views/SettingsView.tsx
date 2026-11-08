@@ -140,15 +140,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onUpdateSettings,
   defaultSubTab = 'informacion-general',
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('lidini_settings_subtab') as ConfiguracionSubTab;
-      if (saved && ['informacion-general', 'cuenta', 'personalizacion', 'campos-adicionales', 'metodos-pago', 'cupones'].includes(saved)) {
-        return saved;
-      }
-    }
-    return defaultSubTab;
-  });
+  const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(defaultSubTab);
 
   const handleSubTabChange = (tab: ConfiguracionSubTab) => {
     if (hasUnsavedFieldChanges && tab !== activeSubTab) {
@@ -157,9 +149,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       return;
     }
     setActiveSubTab(tab);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('lidini_settings_subtab', tab);
-    }
   };
 
   const [savedSuccess, setSavedSuccess] = useState(false);
