@@ -23,32 +23,21 @@ import {
   initialSchedule
 } from '../mockData';
 
-// Funciones para limpiar datos mock heredados que pudieran existir en el almacenamiento local
+// Funciones para normalizar colecciones y remover entradas nulas o corruptas
 function cleanLegacyMockProducts(prods: Product[]): Product[] {
-  return (prods || []).filter(
-    (p) =>
-      p &&
-      p.id !== 'prod_demon_1' &&
-      p.id !== 'prod_demon_2' &&
-      p.id !== 'prod_demo_3' &&
-      p.id !== 'prod_test_4' &&
-      !p.name?.includes('demon dsjasjjdj') &&
-      p.name !== 'Producto Test Categoria Nueva'
-  );
+  return (prods || []).filter((p) => p && typeof p === 'object' && p.id && p.name);
 }
 
 function cleanLegacyMockOrders(ords: Order[]): Order[] {
-  return (ords || []).filter((o) => o && o.id !== 'DEM-3Z8ZF');
+  return (ords || []).filter((o) => o && typeof o === 'object' && o.id);
 }
 
 function cleanLegacyMockTransactions(txs: BalanceTransaction[]): BalanceTransaction[] {
-  return (txs || []).filter(
-    (t) => t && t.id !== 'tx_recarga_1' && t.id !== 'tx_recarga_2' && t.id !== 'tx_plan_3'
-  );
+  return (txs || []).filter((t) => t && typeof t === 'object' && t.id);
 }
 
 function cleanLegacyMockCoupons(coups: Coupon[]): Coupon[] {
-  return (coups || []).filter((c) => c && c.code !== 'DEEDE');
+  return (coups || []).filter((c) => c && typeof c === 'object' && c.code);
 }
 
 // ----------------------------------------------------------------------------
@@ -702,40 +691,43 @@ export async function loadStoreData(slug: string): Promise<{
     }
   }
 
-  // 5. Cargar productos limpios de mock data
-  if (localProds && localProds.length > 0) {
-    const cleaned = cleanLegacyMockProducts(localProds);
-    resolvedProducts = cleaned;
-  } else {
+  // 5. Cargar productos: Priorizar siempre los datos vivos de Supabase
+  if (resolvedProducts && resolvedProducts.length > 0) {
     resolvedProducts = cleanLegacyMockProducts(resolvedProducts);
+  } else if (localProds && localProds.length > 0) {
+    resolvedProducts = cleanLegacyMockProducts(localProds);
   }
 
-  // 6. Cargar categorías limpias
-  if (localCats && localCats.length > 0) {
+  // 6. Cargar categorías
+  if (resolvedCategories && resolvedCategories.length > 0) {
+    // Usar categorías de la base de datos
+  } else if (localCats && localCats.length > 0) {
     resolvedCategories = localCats;
-  } else if (resolvedCategories.length === 0 && resolvedProducts.length > 0) {
+  } else if (resolvedProducts.length > 0) {
     resolvedCategories = Array.from(new Set(resolvedProducts.map((p) => p.category).filter(Boolean)));
     if (typeof window !== 'undefined' && resolvedCategories.length > 0) {
       localStorage.setItem('lidini_categories_' + cleanSlug, JSON.stringify(resolvedCategories));
     }
   }
 
-  // 7. Cargar movimientos de saldo limpios
-  if (localTx && localTx.length > 0) {
-    resolvedTransactions = cleanLegacyMockTransactions(localTx);
-  } else {
+  // 7. Cargar movimientos de saldo: Priorizar siempre Supabase
+  if (resolvedTransactions && resolvedTransactions.length > 0) {
     resolvedTransactions = cleanLegacyMockTransactions(resolvedTransactions);
+  } else if (localTx && localTx.length > 0) {
+    resolvedTransactions = cleanLegacyMockTransactions(localTx);
   }
 
-  // 8. Cargar pedidos limpios
-  if (localOrders && localOrders.length > 0) {
-    resolvedOrders = cleanLegacyMockOrders(localOrders);
-  } else {
+  // 8. Cargar pedidos: Priorizar siempre Supabase
+  if (resolvedOrders && resolvedOrders.length > 0) {
     resolvedOrders = cleanLegacyMockOrders(resolvedOrders);
+  } else if (localOrders && localOrders.length > 0) {
+    resolvedOrders = cleanLegacyMockOrders(localOrders);
   }
 
   // 9. Cargar suscripción
-  if (localSub) {
+  if (resolvedSubscription) {
+    // Usar suscripción de la base de datos
+  } else if (localSub) {
     resolvedSubscription = localSub;
   }
 
@@ -974,37 +966,77 @@ export async function syncStoreSettingsToSupabase(
         }
 
         // Sincronizar campos adicionales
-        if (updatedSettings.orderFields && updatedSettings.orderFields.length > 0) {
-          for (let i = 0; i < updatedSettings.orderFields.length; i++) {
-            const f = updatedSettings.orderFields[i];
-            await supabase.from('order_fields').upsert({
-              storeId,
-              name: f.name,
-              isActive: f.isActive,
-              isRequired: f.isRequired,
-              type: f.type || 'text',
-              description: f.description || null,
-              clientNote: f.clientNote || null,
-              options: f.options || [],
-              sortOrder: i,
-            }, { onConflict: 'storeId, name' });
+        if (updatedSettings.orderFields !== undefined) {
+          try {
+            const { data: existingFields } = await supabase
+              .from('order_fields')
+              .select('id, name')
+              .eq('storeId', storeId);
+
+            const newFieldNames = new Set((updatedSettings.orderFields || []).map((f) => f.name));
+            if (existingFields && existingFields.length > 0) {
+              for (const ef of existingFields) {
+                if (!newFieldNames.has(ef.name)) {
+                  await supabase.from('order_fields').delete().eq('storeId', storeId).eq('id', ef.id);
+                }
+              }
+            }
+          } catch (delErr) {
+            console.warn('Error purgando campos eliminados:', delErr);
+          }
+
+          if (updatedSettings.orderFields && updatedSettings.orderFields.length > 0) {
+            for (let i = 0; i < updatedSettings.orderFields.length; i++) {
+              const f = updatedSettings.orderFields[i];
+              await supabase.from('order_fields').upsert({
+                storeId,
+                name: f.name,
+                isActive: f.isActive,
+                isRequired: f.isRequired,
+                type: f.type || 'text',
+                description: f.description || null,
+                clientNote: f.clientNote || null,
+                options: f.options || [],
+                sortOrder: i,
+              }, { onConflict: 'storeId, name' });
+            }
           }
         }
 
         // Sincronizar cupones
-        if (updatedSettings.coupons && updatedSettings.coupons.length > 0) {
-          for (const c of updatedSettings.coupons) {
-            await supabase.from('coupons').upsert({
-              storeId,
-              code: c.code.toUpperCase(),
-              title: c.title || null,
-              description: c.description || null,
-              type: c.type,
-              value: c.value,
-              minPurchase: c.minPurchase || 0,
-              expirationDate: c.expirationDate || null,
-              isActive: c.isActive,
-            }, { onConflict: 'storeId, code' });
+        if (updatedSettings.coupons !== undefined) {
+          try {
+            const { data: existingCoupons } = await supabase
+              .from('coupons')
+              .select('id, code')
+              .eq('storeId', storeId);
+
+            const newCouponCodes = new Set((updatedSettings.coupons || []).map((c) => c.code.toUpperCase()));
+            if (existingCoupons && existingCoupons.length > 0) {
+              for (const ec of existingCoupons) {
+                if (!newCouponCodes.has(ec.code.toUpperCase())) {
+                  await supabase.from('coupons').delete().eq('storeId', storeId).eq('id', ec.id);
+                }
+              }
+            }
+          } catch (delErr) {
+            console.warn('Error purgando cupones eliminados:', delErr);
+          }
+
+          if (updatedSettings.coupons && updatedSettings.coupons.length > 0) {
+            for (const c of updatedSettings.coupons) {
+              await supabase.from('coupons').upsert({
+                storeId,
+                code: c.code.toUpperCase(),
+                title: c.title || null,
+                description: c.description || null,
+                type: c.type,
+                value: c.value,
+                minPurchase: c.minPurchase || 0,
+                expirationDate: c.expirationDate || null,
+                isActive: c.isActive,
+              }, { onConflict: 'storeId, code' });
+            }
           }
         }
       }
@@ -1206,38 +1238,75 @@ export async function syncProductToSupabase(product: Product, storeSlug: string)
     });
 
     // Sincronizar variantes y opciones
-    if (product.variants && Array.isArray(product.variants)) {
-      for (let vIdx = 0; vIdx < product.variants.length; vIdx++) {
-        const v = product.variants[vIdx];
-        const vId = v.id || `var_${Date.now()}_${vIdx}`;
-        await supabase.from('product_variants').upsert({
-          id: vId,
-          productId: product.id,
-          title: v.title,
-          isRequired: v.isRequired ?? false,
-          selectionType: v.selectionType || 'una',
-          minSelections: v.minSelections ?? null,
-          maxSelections: v.maxSelections ?? null,
-          sortOrder: vIdx,
-        });
+    try {
+      const { data: existingVariants } = await supabase
+        .from('product_variants')
+        .select('id, options:product_variant_options(id)')
+        .eq('productId', product.id);
 
-        if (v.options && Array.isArray(v.options)) {
-          for (let oIdx = 0; oIdx < v.options.length; oIdx++) {
-            const opt = v.options[oIdx];
-            const optId = opt.id || `opt_${Date.now()}_${oIdx}`;
-            await supabase.from('product_variant_options').upsert({
-              id: optId,
-              variantId: vId,
-              name: opt.name,
-              price: opt.price || 0,
-              hasStock: opt.hasStock ?? true,
-              stockQuantity: opt.stockQuantity ?? null,
-              visible: opt.visible ?? true,
-              sortOrder: oIdx,
-            });
+      const activeVariantIds = new Set<string>();
+
+      if (product.variants && Array.isArray(product.variants) && product.variants.length > 0) {
+        for (let vIdx = 0; vIdx < product.variants.length; vIdx++) {
+          const v = product.variants[vIdx];
+          const vId = v.id || `var_${Date.now()}_${vIdx}`;
+          activeVariantIds.add(vId);
+
+          await supabase.from('product_variants').upsert({
+            id: vId,
+            productId: product.id,
+            title: v.title,
+            isRequired: v.isRequired ?? false,
+            selectionType: v.selectionType || 'una',
+            minSelections: v.minSelections ?? null,
+            maxSelections: v.maxSelections ?? null,
+            sortOrder: vIdx,
+          });
+
+          // Sincronizar opciones de variante
+          const existingVariantRecord = existingVariants?.find((ev: any) => ev.id === vId);
+          const activeOptionIds = new Set<string>();
+
+          if (v.options && Array.isArray(v.options)) {
+            for (let oIdx = 0; oIdx < v.options.length; oIdx++) {
+              const opt = v.options[oIdx];
+              const optId = opt.id || `opt_${Date.now()}_${vIdx}_${oIdx}`;
+              activeOptionIds.add(optId);
+
+              await supabase.from('product_variant_options').upsert({
+                id: optId,
+                variantId: vId,
+                name: opt.name,
+                price: opt.price || 0,
+                hasStock: opt.hasStock ?? true,
+                stockQuantity: opt.stockQuantity ?? null,
+                visible: opt.visible ?? true,
+                sortOrder: oIdx,
+              });
+            }
+          }
+
+          // Eliminar opciones removidas en la variante
+          if (existingVariantRecord?.options && Array.isArray(existingVariantRecord.options)) {
+            for (const oldOpt of existingVariantRecord.options) {
+              if (!activeOptionIds.has(oldOpt.id)) {
+                await supabase.from('product_variant_options').delete().eq('id', oldOpt.id);
+              }
+            }
           }
         }
       }
+
+      // Eliminar variantes removidas del producto
+      if (existingVariants && existingVariants.length > 0) {
+        for (const oldVar of existingVariants) {
+          if (!activeVariantIds.has(oldVar.id)) {
+            await supabase.from('product_variants').delete().eq('id', oldVar.id);
+          }
+        }
+      }
+    } catch (varErr) {
+      console.warn('Error sincronizando variantes de producto:', varErr);
     }
   } catch (err) {
     console.warn('Error sincronizando producto con Supabase:', err);

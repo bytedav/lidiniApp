@@ -39,6 +39,18 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
     }
   };
 
+  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(storeUrl)}`;
+
+  const handleDownloadPrintDesign = () => {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+    const title = printedFormat === 'menu' ? 'MENÚ DIGITAL' : 'TIENDA ONLINE';
+    const storeName = settings.businessName || settings.username || 'Nuestra Tienda';
+    
+    printWindow.document.write(`<!DOCTYPE html><html><head><title>${storeName} - ${title}</title><style>@page{size:A4 portrait;margin:0;}body{font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8fafc;}.flyer{background:#d8f3dc;border:4px solid #10b981;border-radius:24px;width:80%;max-width:600px;padding:40px;text-align:center;box-shadow:0 10px 25px rgba(0,0,0,0.1);}.store-name{font-size:28px;font-weight:900;color:#064e3b;margin-bottom:8px;}.header{font-size:20px;font-weight:800;color:#1e293b;text-transform:uppercase;margin-bottom:20px;}.url-badge{background:white;border-radius:12px;padding:12px 24px;font-size:16px;font-weight:bold;color:#0f172a;margin-bottom:30px;display:inline-block;}.card-body{background:rgba(255,255,255,0.95);border-radius:16px;padding:24px;display:flex;align-items:center;justify-content:center;gap:24px;}.qr-img{width:180px;height:180px;border-radius:12px;}.steps{text-align:left;}.steps h3{font-size:18px;font-weight:900;color:#064e3b;margin:0 0 12px 0;}.step-item{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:14px;color:#334155;}.step-num{width:22px;height:22px;background:#1b4d3e;color:white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;}</style></head><body><div class="flyer"><div class="store-name">${storeName}</div><div class="header">ACCEDÉ A NUESTRO ${title}</div><div class="url-badge">${storeUrl}</div><div class="card-body"><img src="${qrCodeUrl}" class="qr-img" alt="QR" /><div class="steps"><h3>ESCANEÁ Y PEDÍ</h3><div class="step-item"><span class="step-num">1</span><span>Abrí la cámara del celular</span></div><div class="step-item"><span class="step-num">2</span><span>Escaneá el código QR</span></div><div class="step-item"><span class="step-num">3</span><span>Accedé al catálogo</span></div><div class="step-item"><span class="step-num">4</span><span>Completá y enviá tu pedido</span></div></div></div></div><script>window.onload=function(){setTimeout(function(){window.print();},400);};</script></body></html>`);
+    printWindow.document.close();
+  };
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       {/* Subtab Navigation Row */}
@@ -239,8 +251,15 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                   </div>
 
                   <div className="flex items-center gap-3 bg-white/80 p-2.5 rounded-lg border border-emerald-200">
-                    <div className="w-16 h-16 bg-white p-1 rounded border border-slate-300 flex items-center justify-center shrink-0">
-                      <IoQrCodeOutline className="w-14 h-14 text-slate-900" />
+                    <div className="w-16 h-16 bg-white p-1 rounded border border-slate-300 flex items-center justify-center shrink-0 overflow-hidden">
+                      <img 
+                        src={qrCodeUrl} 
+                        alt="QR Code" 
+                        className="w-full h-full object-contain"
+                        onError={(e) => {
+                          (e.target as HTMLElement).style.display = 'none';
+                        }}
+                      />
                     </div>
                     <div className="space-y-1 text-[9px] text-slate-700">
                       <div className="font-extrabold text-[10px] text-emerald-950">
@@ -298,7 +317,8 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
 
               <button
                 type="button"
-                className="flex items-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg transition-colors cursor-pointer"
+                onClick={handleDownloadPrintDesign}
+                className="flex items-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg transition-colors cursor-pointer shadow-sm active:scale-95"
               >
                 <IoDownloadOutline className="w-4 h-4" />
                 <span>Descargar diseño</span>

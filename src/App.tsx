@@ -469,7 +469,9 @@ export default function App() {
                 onDeleteCategory={handleDeleteCategory}
               />
             )}
-            {activeTab === 'reportes' && <ReportsView orders={orders} />}
+            {activeTab === 'reportes' && (
+              <ReportsView orders={orders} products={products} categories={categories} />
+            )}
             {activeTab === 'configuracion' && (
               <SettingsView
                 settings={settings}

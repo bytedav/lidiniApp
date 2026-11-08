@@ -15,6 +15,7 @@ import {
 import { SubTabsNav } from '../components/SubTabsNav';
 import { colorPalette, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialSchedule } from '../mockData';
 import { deleteCouponFromSupabase, deleteOrderFieldFromSupabase } from '../services/storeService';
+import { supabase } from '../utils/supabase';
 import { 
   IoCheckmarkOutline, 
   IoAddOutline, 
@@ -1317,10 +1318,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (!emailChangeNew.trim()) return;
-                      setEmail(emailChangeNew.trim());
-                      onUpdateSettings({ email: emailChangeNew.trim() });
+                    onClick={async () => {
+                      const cleanEmail = emailChangeNew.trim();
+                      if (!cleanEmail) return;
+                      setEmail(cleanEmail);
+                      onUpdateSettings({ email: cleanEmail });
+                      try {
+                        await supabase.auth.updateUser({ email: cleanEmail });
+                      } catch (err) {
+                        console.warn('Error sincronizando correo con Supabase Auth:', err);
+                      }
                       setShowEmailModal(false);
                       setSavedSuccess(true);
                       setTimeout(() => setSavedSuccess(false), 2000);
@@ -2775,9 +2782,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                             <button
                               type="button"
-                              onClick={() => {
-                                setCoupons(coupons.filter((c) => c.id !== coupon.id));
-                              }}
+                              onClick={() => handleDeleteCoupon(coupon.id)}
                               className="w-7 h-7 bg-[#e53e3e] hover:bg-[#c53030] text-white rounded flex items-center justify-center cursor-pointer transition-colors shadow-2xs"
                               title="Eliminar cupón"
                             >
