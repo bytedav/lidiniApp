@@ -1289,9 +1289,8 @@ export async function syncStoreSettingsToSupabase(
           }
         }
 
-        if (updatedSettings.email && userId) {
-          await supabase.from('users').update({ email: updatedSettings.email }).eq('id', userId);
-        }
+        // OJO: public.users.email NO se escribe desde el cliente. Lo sincroniza el trigger
+        // on_auth_user_updated cuando Supabase Auth confirma el cambio de correo.
 
         if (updatedSettings.paymentMethods) {
           const pm = updatedSettings.paymentMethods;

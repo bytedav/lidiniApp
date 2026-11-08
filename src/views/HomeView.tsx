@@ -261,8 +261,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [plansConfig, setPlansConfig] = useState(PLANS_CONFIG);
 
   // Cargar configuración de planes únicamente bajo demanda cuando el usuario abre el modal de cambio de plan
-  const fetchPlansConfig = () => {
-    return supabase
+  const fetchPlansConfig = async (): Promise<void> => {
+    await supabase
       .from('plans')
       .select('*')
       .order('sortOrder', { ascending: true })
@@ -2551,4 +2551,3 @@ export const HomeView: React.FC<HomeViewProps> = ({
     </div>
   );
 };
-
