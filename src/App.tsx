@@ -417,7 +417,7 @@ export default function App() {
     deleteCategoryFromSupabase(catName, settings.username);
   };
 
-  const handleDeleteProduct = (id: string) => {
+  const handleDeleteProduct = async (id: string) => {
     const prodToDelete = products.find((p) => p.id === id);
     if (prodToDelete) {
       const allImgs = [
@@ -429,7 +429,7 @@ export default function App() {
       });
     }
     setProducts((prev) => prev.filter((p) => p.id !== id));
-    deleteProductFromSupabase(id, settings.username);
+    await deleteProductFromSupabase(id, settings.username);
   };
 
   const handleTabChange = (tab: MainTab) => {

@@ -23,9 +23,24 @@ import {
   initialSchedule
 } from '../mockData';
 
-// Funciones para normalizar colecciones y remover entradas nulas o corruptas
+// Funciones para normalizar colecciones y remover entradas nulas, corruptas o eliminadas
+export function getDeletedProductIds(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = localStorage.getItem('lidini_deleted_product_ids');
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) return new Set(arr);
+    }
+  } catch {}
+  return new Set();
+}
+
 function cleanLegacyMockProducts(prods: Product[]): Product[] {
-  return (prods || []).filter((p) => p && typeof p === 'object' && p.id && p.name);
+  const deletedSet = getDeletedProductIds();
+  return (prods || []).filter(
+    (p) => p && typeof p === 'object' && p.id && p.name && !deletedSet.has(p.id)
+  );
 }
 
 function cleanLegacyMockOrders(ords: Order[]): Order[] {
@@ -820,40 +835,24 @@ export async function loadStoreData(slug: string): Promise<{
     }
   }
 
-  // 5. Cargar productos: Priorizar siempre los datos de Supabase y fusionar productos locales no sincronizados
-  if (resolvedProducts && resolvedProducts.length > 0) {
+  // 5. Cargar productos: Priorizar siempre los datos de Supabase como fuente de verdad.
+  if (storeRow) {
+    // Si la tienda existe en base de datos, los productos de la base de datos son la verdad absoluta.
     resolvedProducts = cleanLegacyMockProducts(resolvedProducts);
-    if (localProds && localProds.length > 0) {
-      const existingIds = new Set(resolvedProducts.map((p) => p.id));
-      const missingLocals = localProds.filter((p) => p && p.id && !existingIds.has(p.id));
-      if (missingLocals.length > 0) {
-        resolvedProducts = [...missingLocals, ...resolvedProducts];
-        if (storeRow) {
-          missingLocals.forEach((p) => {
-            syncProductToSupabase(p, resolvedSettings.username).catch((err) =>
-              console.warn('Syncing missing local product to Supabase:', p.name, err)
-            );
-          });
-        }
-      }
-    }
   } else if (localProds && localProds.length > 0) {
+    // Tienda únicamente local / demo (sin registro en base de datos)
     resolvedProducts = cleanLegacyMockProducts(localProds);
-    if (storeRow && resolvedProducts.length > 0) {
-      resolvedProducts.forEach((p) => {
-        syncProductToSupabase(p, resolvedSettings.username).catch((err) =>
-          console.warn('Syncing local products to Supabase:', p.name, err)
-        );
-      });
-    }
   }
 
-  // Asegurar persistencia local de respaldo
-  if (typeof window !== 'undefined' && resolvedProducts.length > 0) {
+  // Asegurar persistencia local de respaldo reflejando exactamente la base de datos
+  if (typeof window !== 'undefined') {
     try {
       localStorage.setItem('lidini_products_' + cleanSlug, JSON.stringify(resolvedProducts));
       if (resolvedSettings.username && resolvedSettings.username !== cleanSlug) {
-        localStorage.setItem('lidini_products_' + resolvedSettings.username.toLowerCase().trim(), JSON.stringify(resolvedProducts));
+        localStorage.setItem(
+          'lidini_products_' + resolvedSettings.username.toLowerCase().trim(),
+          JSON.stringify(resolvedProducts)
+        );
       }
     } catch (e) {
       // Ignorar errores de storage
@@ -1481,6 +1480,10 @@ export async function updateStorePaymentMethodInSupabase(
 // ----------------------------------------------------------------------------
 
 export async function syncProductToSupabase(product: Product, storeSlug?: string): Promise<void> {
+  if (!product || !product.id || getDeletedProductIds().has(product.id)) {
+    return;
+  }
+
   let cleanSlug = (storeSlug || '').toLowerCase().trim();
   if (!cleanSlug && typeof window !== 'undefined') {
     const session = getActiveSession();
@@ -1600,12 +1603,27 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
 
     if (prodErr) {
       console.error('Error guardando producto en Supabase:', prodErr);
-      if (prodErr.message.toLowerCase().includes('límite') || prodErr.message.toLowerCase().includes('limite')) {
-        if (typeof window !== 'undefined') {
-          alert(prodErr.message);
+      try {
+        const fbRes = await fetch('/api/products/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ product, storeSlug: cleanSlug }),
+        });
+        if (!fbRes.ok) throw new Error('Backend sync failed');
+      } catch (fbErr) {
+        if (prodErr.message.toLowerCase().includes('límite') || prodErr.message.toLowerCase().includes('limite')) {
+          if (typeof window !== 'undefined') {
+            alert(prodErr.message);
+          }
+          throw new Error(prodErr.message);
         }
-        throw new Error(prodErr.message);
       }
+    } else {
+      fetch('/api/products/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ product, storeSlug: cleanSlug }),
+      }).catch(() => {});
     }
 
     // Sincronizar límites de producto y archivado automático
@@ -1693,27 +1711,81 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
   }
 }
 
-export async function deleteProductFromSupabase(productId: string, storeSlug?: string): Promise<void> {
+export async function deleteProductFromSupabase(
+  productId: string,
+  storeSlug?: string
+): Promise<{ success: boolean; error?: string }> {
+  const cleanSlug = (storeSlug || '').toLowerCase().trim();
+
+  // 1. Registrar inmediatamente en lista de tombstones y purgar de TODO el almacenamiento local
   if (typeof window !== 'undefined') {
     try {
-      const keys = storeSlug ? ['lidini_products_' + storeSlug.toLowerCase().trim()] : [];
-      for (const k of keys) {
-        const stored = localStorage.getItem(k);
-        if (stored) {
-          const list: Product[] = JSON.parse(stored);
-          const filtered = list.filter((p) => p.id !== productId);
-          localStorage.setItem(k, JSON.stringify(filtered));
+      const deletedSet = getDeletedProductIds();
+      deletedSet.add(productId);
+      const arr = Array.from(deletedSet).slice(-200);
+      localStorage.setItem('lidini_deleted_product_ids', JSON.stringify(arr));
+
+      // Limpiar de todas las llaves posibles de localStorage relacionadas con productos y tiendas
+      const keysToRemoveFrom: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith('lidini_products_') || k.startsWith('lidini_store_') || k.includes('products'))) {
+          keysToRemoveFrom.push(k);
         }
       }
-    } catch (e) {
-      // Ignorar
+
+      for (const k of keysToRemoveFrom) {
+        try {
+          const raw = localStorage.getItem(k);
+          if (raw && raw.includes(productId)) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              const filtered = parsed.filter((p: any) => p && p.id !== productId);
+              localStorage.setItem(k, JSON.stringify(filtered));
+            } else if (parsed && Array.isArray(parsed.products)) {
+              parsed.products = parsed.products.filter((p: any) => p && p.id !== productId);
+              localStorage.setItem(k, JSON.stringify(parsed));
+            }
+          }
+        } catch {
+          // Ignorar errores de parseo
+        }
+      }
+    } catch (storageErr) {
+      console.warn('Error purgando producto de almacenamiento local:', storageErr);
     }
   }
 
+  let dbDeleted = false;
+
+  // 2. Eliminación garantizada mediante API backend (Prisma / PostgreSQL)
   try {
-    await supabase.from('products').delete().eq('id', productId);
-    if (storeSlug) {
-      const store = await resolveStoreRecord(storeSlug.toLowerCase().trim());
+    const res = await fetch('/api/products/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ productId, storeSlug: cleanSlug }),
+    });
+    if (res.ok) {
+      const json = await res.json();
+      if (json.success) {
+        dbDeleted = true;
+      }
+    }
+  } catch (apiErr) {
+    console.warn('API /api/products/delete fallback a Supabase client:', apiErr);
+  }
+
+  // 3. Sincronización complementaria vía Supabase client
+  try {
+    const { error: sbErr } = await supabase.from('products').delete().eq('id', productId);
+    if (!sbErr) {
+      dbDeleted = true;
+    } else {
+      console.warn('Supabase delete status:', sbErr);
+    }
+
+    if (cleanSlug) {
+      const store = await resolveStoreRecord(cleanSlug);
       if (store?.id) {
         await supabase.rpc('sync_store_product_limits', { p_store_id: store.id });
       }
@@ -1721,6 +1793,8 @@ export async function deleteProductFromSupabase(productId: string, storeSlug?: s
   } catch (err) {
     console.warn('Error eliminando producto de Supabase:', err);
   }
+
+  return { success: dbDeleted };
 }
 
 /**

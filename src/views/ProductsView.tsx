@@ -94,7 +94,7 @@ interface ProductsViewProps {
   products: Product[];
   categories?: string[];
   onAddProduct: (product: Product) => void;
-  onDeleteProduct: (id: string) => void;
+  onDeleteProduct: (id: string) => void | Promise<any>;
   onUpdateProducts?: (products: Product[]) => void;
   onRenameCategory?: (oldName: string, newName: string) => void;
   onAddCategory?: (categoryName: string) => void;
@@ -185,6 +185,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
   const [newCategoryInput, setNewCategoryInput] = useState('');
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
+  const [isDeletingProduct, setIsDeletingProduct] = useState(false);
 
   // Mass Price Update state (image_4fba3206.png / image_eabae908.png)
   const [priceAction, setPriceAction] = useState<'aumentar' | 'descontar'>('aumentar');
@@ -2054,20 +2055,36 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <div className="flex items-center justify-end gap-3 pt-3">
               <button
                 type="button"
+                disabled={isDeletingProduct}
                 onClick={() => setProductToDelete(null)}
-                className="px-4 py-2 border border-slate-300 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                className="px-4 py-2 border border-slate-300 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50"
               >
                 Cancelar
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  onDeleteProduct(productToDelete.id);
-                  setProductToDelete(null);
+                disabled={isDeletingProduct}
+                onClick={async () => {
+                  try {
+                    setIsDeletingProduct(true);
+                    await onDeleteProduct(productToDelete.id);
+                  } catch (e) {
+                    console.error('Error al eliminar producto:', e);
+                  } finally {
+                    setIsDeletingProduct(false);
+                    setProductToDelete(null);
+                  }
                 }}
-                className="px-5 py-2 bg-[#dc2626] hover:bg-[#b91c1c] text-white rounded-lg text-xs sm:text-sm font-semibold transition-colors shadow-xs cursor-pointer"
+                className="px-5 py-2 bg-[#dc2626] hover:bg-[#b91c1c] text-white rounded-lg text-xs sm:text-sm font-semibold transition-colors shadow-xs cursor-pointer flex items-center gap-2 disabled:opacity-75"
               >
-                Sí, eliminar
+                {isDeletingProduct ? (
+                  <>
+                    <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Eliminando...</span>
+                  </>
+                ) : (
+                  <span>Sí, eliminar</span>
+                )}
               </button>
             </div>
           </div>

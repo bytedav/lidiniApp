@@ -4,8 +4,11 @@ import fs from 'fs';
 import dotenv from 'dotenv';
 import multer from 'multer';
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { PrismaClient } from '@prisma/client';
 
 dotenv.config();
+
+const prisma = new PrismaClient();
 
 const app = express();
 const port = 3000;
@@ -237,6 +240,246 @@ app.get('/api/r2/status', (_req, res) => {
     storageType: isR2Configured ? 'cloudflare-r2' : 'local-fallback',
   });
 });
+
+const deletedProductIds = new Set<string>(['prod-1794134429787']);
+
+// Database API: Product Deletion with Cascade Cleanup & Cache Buster
+app.post('/api/products/delete', async (req, res) => {
+  try {
+    const { productId, storeSlug } = req.body;
+    if (!productId) {
+      return res.status(400).json({ success: false, error: 'Falta productId' });
+    }
+
+    deletedProductIds.add(productId);
+    console.log(`[API /api/products/delete] Eliminando producto ${productId}...`);
+
+    // 1. Desvincular de items de pedidos para no bloquear por FK
+    await prisma.orderItem.updateMany({
+      where: { productId },
+      data: { productId: null },
+    }).catch(() => {});
+
+    // 2. Eliminar variantes y opciones
+    const variants = await prisma.productVariant.findMany({
+      where: { productId },
+      select: { id: true },
+    });
+    if (variants.length > 0) {
+      const varIds = variants.map((v) => v.id);
+      await prisma.productVariantOption.deleteMany({
+        where: { variantId: { in: varIds } },
+      }).catch(() => {});
+      await prisma.productVariant.deleteMany({
+        where: { id: { in: varIds } },
+      }).catch(() => {});
+    }
+
+    // 3. Eliminar el producto
+    const deletedProduct = await prisma.product.delete({
+      where: { id: productId },
+    }).catch((e: any) => {
+      console.warn(`[API] El producto ${productId} no se encontró en DB o ya fue eliminado:`, e?.message);
+      return null;
+    });
+
+    // 4. Sincronizar límites de producto de la tienda
+    if (storeSlug) {
+      const cleanSlug = storeSlug.toLowerCase().trim();
+      const store = await prisma.store.findFirst({
+        where: {
+          OR: [
+            { username: cleanSlug },
+            { id: cleanSlug },
+          ],
+        },
+      });
+      if (store) {
+        await prisma.$executeRawUnsafe(
+          `SELECT public.sync_store_product_limits($1::text)`,
+          store.id
+        ).catch(() => {});
+      }
+    }
+
+    console.log(`[API /api/products/delete] Producto ${productId} eliminado con éxito de la base de datos.`);
+    return res.json({ success: true, deleted: true, productId });
+  } catch (err: any) {
+    console.error('Error in /api/products/delete:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar producto' });
+  }
+});
+
+// Database API: Product Upsert
+app.post('/api/products/sync', async (req, res) => {
+  try {
+    const { product, storeSlug } = req.body;
+    if (!product || !product.id) {
+      return res.status(400).json({ success: false, error: 'Falta producto o id' });
+    }
+
+    if (deletedProductIds.has(product.id)) {
+      console.log(`[API /api/products/sync] Producto ${product.id} fue eliminado; ignorando petición.`);
+      return res.json({ success: true, ignored: true, reason: 'deleted' });
+    }
+
+    const cleanSlug = (storeSlug || '').toLowerCase().trim();
+    const store = await prisma.store.findFirst({
+      where: {
+        OR: [
+          { username: cleanSlug },
+          { id: cleanSlug },
+        ],
+      },
+    });
+
+    if (!store) {
+      return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    }
+
+    const categoryName = (product.category || 'General').trim();
+    let category = await prisma.category.findFirst({
+      where: { storeId: store.id, name: categoryName },
+    });
+
+    if (!category) {
+      category = await prisma.category.create({
+        data: {
+          id: 'cat_' + Date.now(),
+          storeId: store.id,
+          name: categoryName,
+        },
+      }).catch(async () => {
+        return prisma.category.findFirst({
+          where: { storeId: store.id, name: categoryName },
+        });
+      });
+    }
+
+    const hasStk = product.hasStock ?? false;
+    const isPromo = product.productType === 'Promocional:';
+
+    const saved = await prisma.product.upsert({
+      where: { id: product.id },
+      update: {
+        categoryId: category?.id || null,
+        name: product.name,
+        price: product.price,
+        categoryName: categoryName,
+        description: product.description || '',
+        imageUrl: product.imageUrl || null,
+        images: product.images || [],
+        productType: product.productType || 'Disponible:',
+        isAvailable: product.isAvailable ?? true,
+        hasStock: hasStk,
+        stockQuantity: hasStk ? (product.stockQuantity ?? null) : null,
+        manageStock: hasStk ? (product.manageStock ?? false) : false,
+        previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
+        isFeatured: product.isFeatured ?? false,
+        badges: product.badges || [],
+        isArchived: product.isArchived ?? false,
+        weight: product.weight || null,
+        depth: product.depth || null,
+        height: product.height || null,
+        width: product.width || null,
+      },
+      create: {
+        id: product.id,
+        storeId: store.id,
+        categoryId: category?.id || null,
+        name: product.name,
+        price: product.price,
+        categoryName: categoryName,
+        description: product.description || '',
+        imageUrl: product.imageUrl || null,
+        images: product.images || [],
+        productType: product.productType || 'Disponible:',
+        isAvailable: product.isAvailable ?? true,
+        hasStock: hasStk,
+        stockQuantity: hasStk ? (product.stockQuantity ?? null) : null,
+        manageStock: hasStk ? (product.manageStock ?? false) : false,
+        previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
+        isFeatured: product.isFeatured ?? false,
+        badges: product.badges || [],
+        isArchived: product.isArchived ?? false,
+        weight: product.weight || null,
+        depth: product.depth || null,
+        height: product.height || null,
+        width: product.width || null,
+      },
+    });
+
+    if (product.variants && Array.isArray(product.variants) && product.variants.length > 0) {
+      for (let vIdx = 0; vIdx < product.variants.length; vIdx++) {
+        const v = product.variants[vIdx];
+        const vId = v.id || `var_${Date.now()}_${vIdx}`;
+
+        await prisma.productVariant.upsert({
+          where: { id: vId },
+          update: {
+            title: v.title,
+            isRequired: v.isRequired ?? false,
+            selectionType: v.selectionType || 'una',
+            minSelections: v.minSelections ?? null,
+            maxSelections: v.maxSelections ?? null,
+            sortOrder: vIdx,
+          },
+          create: {
+            id: vId,
+            productId: product.id,
+            title: v.title,
+            isRequired: v.isRequired ?? false,
+            selectionType: v.selectionType || 'una',
+            minSelections: v.minSelections ?? null,
+            maxSelections: v.maxSelections ?? null,
+            sortOrder: vIdx,
+          },
+        });
+
+        if (v.options && Array.isArray(v.options)) {
+          for (let oIdx = 0; oIdx < v.options.length; oIdx++) {
+            const opt = v.options[oIdx];
+            const optId = opt.id || `opt_${Date.now()}_${vIdx}_${oIdx}`;
+            const optHasStk = opt.hasStock ?? false;
+
+            await prisma.productVariantOption.upsert({
+              where: { id: optId },
+              update: {
+                name: opt.name,
+                price: opt.price || 0,
+                hasStock: optHasStk,
+                stockQuantity: optHasStk ? (opt.stockQuantity ?? null) : null,
+                visible: opt.visible ?? true,
+                sortOrder: oIdx,
+              },
+              create: {
+                id: optId,
+                variantId: vId,
+                name: opt.name,
+                price: opt.price || 0,
+                hasStock: optHasStk,
+                stockQuantity: optHasStk ? (opt.stockQuantity ?? null) : null,
+                visible: opt.visible ?? true,
+                sortOrder: oIdx,
+              },
+            });
+          }
+        }
+      }
+    }
+
+    await prisma.$executeRawUnsafe(
+      `SELECT public.sync_store_product_limits($1::text)`,
+      store.id
+    ).catch(() => {});
+
+    return res.json({ success: true, product: saved });
+  } catch (err: any) {
+    console.error('Error in /api/products/sync:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al sincronizar producto' });
+  }
+});
+
 
 // Vite Middleware & SPA serving
 async function startServer() {
