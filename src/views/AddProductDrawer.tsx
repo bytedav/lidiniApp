@@ -1101,7 +1101,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 onClick={() => setShowDiscardModal(false)}
                 className="flex-1 py-2.5 px-3 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
-                Continuar editando
+                Continuar
               </button>
               <button
                 type="button"
