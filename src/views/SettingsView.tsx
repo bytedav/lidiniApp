@@ -20,6 +20,7 @@ import {
   toggleStoreDisabledStatus, 
   updateStorePaymentMethodInSupabase 
 } from '../services/storeService';
+import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { supabase } from '../utils/supabase';
 import { 
   IoCheckmarkOutline, 
@@ -337,30 +338,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const bannerFileRef = useRef<HTMLInputElement>(null);
   const logoFileRef = useRef<HTMLInputElement>(null);
 
-  const handleBannerFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleBannerFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          setBannerUrl(reader.result);
-        }
-      };
-      reader.readAsDataURL(file);
+      const res = await uploadImageToR2(file, 'design', bannerUrl);
+      if (res?.url) {
+        setBannerUrl(res.url);
+      }
     }
   };
 
-  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleRemoveBanner = () => {
+    if (bannerUrl) {
+      deleteImageFromR2(bannerUrl);
+    }
+    setBannerUrl('');
+  };
+
+  const handleLogoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          setLogoUrl(reader.result);
-        }
-      };
-      reader.readAsDataURL(file);
+      const res = await uploadImageToR2(file, 'design', logoUrl);
+      if (res?.url) {
+        setLogoUrl(res.url);
+      }
     }
+  };
+
+  const handleRemoveLogo = () => {
+    if (logoUrl) {
+      deleteImageFromR2(logoUrl);
+    }
+    setLogoUrl('');
   };
 
   // Account & Email Modal
@@ -1489,7 +1498,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="w-full h-36 rounded-xl overflow-hidden relative border border-slate-200">
                     <img src={bannerUrl} alt="Portada" className="w-full h-full object-cover" />
                     <button
-                      onClick={() => setBannerUrl('')}
+                      onClick={handleRemoveBanner}
                       className="absolute top-2 right-2 px-2 py-1 bg-black/60 text-white rounded text-[10px] hover:bg-black cursor-pointer"
                     >
                       Quitar portada
@@ -1512,7 +1521,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-white shadow-lg relative bg-white">
                       <img src={logoUrl} alt="Logo" className="w-full h-full object-cover" />
                       <button
-                        onClick={() => setLogoUrl('')}
+                        onClick={handleRemoveLogo}
                         className="absolute inset-0 bg-black/50 text-white text-[9px] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
                       >
                         Quitar

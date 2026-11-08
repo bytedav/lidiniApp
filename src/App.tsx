@@ -25,6 +25,7 @@ import {
   setActiveSession,
   clearActiveSession
 } from './services/storeService';
+import { deleteImageFromR2 } from './services/r2Service';
 import { supabase } from './utils/supabase';
 import { Header } from './components/Header';
 import { BalanceModal } from './components/BalanceModal';
@@ -417,6 +418,16 @@ export default function App() {
   };
 
   const handleDeleteProduct = (id: string) => {
+    const prodToDelete = products.find((p) => p.id === id);
+    if (prodToDelete) {
+      const allImgs = [
+        ...(prodToDelete.images || []),
+        prodToDelete.imageUrl,
+      ].filter(Boolean) as string[];
+      allImgs.forEach((imgUrl) => {
+        deleteImageFromR2(imgUrl);
+      });
+    }
     setProducts((prev) => prev.filter((p) => p.id !== id));
     deleteProductFromSupabase(id, settings.username);
   };

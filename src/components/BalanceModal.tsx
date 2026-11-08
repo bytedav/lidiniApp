@@ -18,6 +18,7 @@ import {
   IoLogoWhatsapp
 } from 'react-icons/io5';
 import { BalanceTransaction } from '../types';
+import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 
 interface BalanceModalProps {
   isOpen: boolean;
@@ -76,6 +77,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
   const [operationCode, setOperationCode] = useState<string>('');
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -111,21 +113,30 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
     setTimeout(() => setCopiedText(null), 2000);
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       setReceiptFile(file);
-      const url = URL.createObjectURL(file);
-      setReceiptPreview(url);
+      setIsUploadingReceipt(true);
+      try {
+        const res = await uploadImageToR2(file, 'receipts', receiptPreview || undefined);
+        if (res?.url) {
+          setReceiptPreview(res.url);
+        }
+      } catch (err) {
+        console.error('Error subiendo comprobante a R2:', err);
+      } finally {
+        setIsUploadingReceipt(false);
+      }
     }
   };
 
   const handleRemoveFile = () => {
-    setReceiptFile(null);
     if (receiptPreview) {
-      URL.revokeObjectURL(receiptPreview);
-      setReceiptPreview(null);
+      deleteImageFromR2(receiptPreview);
     }
+    setReceiptFile(null);
+    setReceiptPreview(null);
   };
 
   const handleSelectTier = (amount: number | 'otro') => {
@@ -608,13 +619,14 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
                 {!receiptPreview ? (
                   <label className="border-2 border-dashed border-slate-200 hover:border-emerald-500 bg-slate-50/60 hover:bg-emerald-50/20 rounded-xl p-3.5 flex flex-col items-center justify-center text-center cursor-pointer transition-colors group">
-                    <IoCloudUploadOutline className="w-7 h-7 text-slate-400 group-hover:text-emerald-700 transition-colors mb-1" />
+                    <IoCloudUploadOutline className={`w-7 h-7 text-slate-400 group-hover:text-emerald-700 transition-colors mb-1 ${isUploadingReceipt ? 'animate-bounce text-emerald-600' : ''}`} />
                     <span className="text-xs font-bold text-slate-700 group-hover:text-emerald-900">
-                      Seleccionar o arrastrar 
+                      {isUploadingReceipt ? 'Subiendo comprobante...' : 'Seleccionar o arrastrar'}
                     </span>
                     <input
                       type="file"
                       accept="image/*,.pdf"
+                      disabled={isUploadingReceipt}
                       onChange={handleFileChange}
                       className="sr-only"
                     />

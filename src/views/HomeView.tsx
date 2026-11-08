@@ -14,6 +14,7 @@ import {
   fetchNewsFromSupabase
 } from '../services/storeService';
 import { supabase } from '../utils/supabase';
+import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { NEWS_BADGE_CONFIG } from '../services/adminService';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { 
@@ -365,20 +366,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setPaymentMethod('saldo');
   };
 
-  const handleReceiptFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleReceiptFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
       setReceiptFile(file);
       setReceiptError('');
-      const reader = new FileReader();
-      reader.onload = () => {
-        setReceiptPreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+      try {
+        const res = await uploadImageToR2(file, 'receipts', receiptPreview || undefined);
+        if (res?.url) {
+          setReceiptPreview(res.url);
+        }
+      } catch (err) {
+        console.error('Error al subir comprobante a R2:', err);
+      }
     }
   };
 
   const handleRemoveReceipt = () => {
+    if (receiptPreview) {
+      deleteImageFromR2(receiptPreview);
+    }
     setReceiptFile(null);
     setReceiptPreview(null);
   };

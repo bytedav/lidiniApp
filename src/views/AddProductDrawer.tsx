@@ -12,6 +12,7 @@ import {
   IoTrashOutline,
   IoAlertCircleOutline
 } from 'react-icons/io5';
+import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 
 interface AddProductDrawerProps {
   isOpen: boolean;
@@ -56,6 +57,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
   // Multi-image state
   const [images, setImages] = useState<string[]>([]);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
   
   // Variants state & collapse management (default collapsed when editing existing variants)
   const [variants, setVariants] = useState<ProductVariant[]>([]);
@@ -146,24 +148,32 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     }
   };
 
-  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        if (event.target?.result) {
-          setIsDirty(true);
-          setImages((prev) => [...prev, event.target!.result as string]);
+      setIsDirty(true);
+      setIsUploadingImage(true);
+      try {
+        const res = await uploadImageToR2(file, 'products');
+        if (res?.url) {
+          setImages((prev) => [...prev, res.url]);
         }
-      };
-      reader.readAsDataURL(file);
+      } catch (err) {
+        console.error('Error subiendo imagen a R2:', err);
+      } finally {
+        setIsUploadingImage(false);
+      }
     }
     e.target.value = '';
   };
 
   const handleRemoveImage = (index: number) => {
     setIsDirty(true);
+    const targetImage = images[index];
     setImages(images.filter((_, i) => i !== index));
+    if (targetImage) {
+      deleteImageFromR2(targetImage);
+    }
   };
 
   const handleAddOption = (variantIndex: number) => {
@@ -333,10 +343,15 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 <button
                   type="button"
                   onClick={handleAddImage}
-                  className="w-16 h-16 sm:w-20 sm:h-20 bg-[#edf2f7] border-2 border-dashed border-slate-300 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-200 hover:border-slate-400 cursor-pointer transition-colors"
+                  disabled={isUploadingImage}
+                  className="w-16 h-16 sm:w-20 sm:h-20 bg-[#edf2f7] border-2 border-dashed border-slate-300 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-200 hover:border-slate-400 cursor-pointer transition-colors disabled:opacity-60"
                   title="Subir imagen"
                 >
-                  <IoAddOutline className="w-6 h-6 text-slate-400" />
+                  {isUploadingImage ? (
+                    <div className="w-5 h-5 border-2 border-slate-400 border-t-[#1b4d3e] rounded-full animate-spin" />
+                  ) : (
+                    <IoAddOutline className="w-6 h-6 text-slate-400" />
+                  )}
                 </button>
               </div>
               <p className="mt-2 text-[11px] text-slate-500">
