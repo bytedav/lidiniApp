@@ -7,7 +7,7 @@ import {
   IoPeopleOutline,
   IoCalendarOutline
 } from 'react-icons/io5';
-import { AdminNewsItem } from '../../services/adminService';
+import { AdminNewsItem, NEWS_BADGE_CONFIG } from '../../services/adminService';
 
 interface AdminNovedadesProps {
   newsList: AdminNewsItem[];
@@ -72,9 +72,20 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
             >
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded bg-emerald-100 text-emerald-800">
-                    {item.badge}
-                  </span>
+                  {(() => {
+                    const cfg = NEWS_BADGE_CONFIG[item.badge] || {
+                      bg: 'bg-emerald-100',
+                      text: 'text-emerald-800',
+                      border: 'border-emerald-200',
+                    };
+                    return (
+                      <span
+                        className={`px-2 py-0.5 text-[10px] font-extrabold uppercase rounded border ${cfg.bg} ${cfg.text} ${cfg.border}`}
+                      >
+                        {item.badge}
+                      </span>
+                    );
+                  })()}
                   <span className="text-xs font-bold text-slate-800">{item.title}</span>
                   <span className="text-slate-300">•</span>
                   <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 font-medium">

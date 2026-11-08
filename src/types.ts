@@ -282,6 +282,14 @@ export interface Order {
 
 export type Role = 'user' | 'admin' | 'superadmin';
 export type NewsTargetAudience = 'todos' | 'inicial' | 'comercial' | 'premium';
+export type NewsBadge =
+  | 'NUEVO'
+  | 'MEJORA'
+  | 'ACTUALIZACION'
+  | 'AVISO'
+  | 'IMPORTANTE'
+  | 'MANTENIMIENTO'
+  | 'PROMO';
 export type AdminAuditAction = 
   | 'AGREGAR_SALDO'
   | 'AGREGAR_SALDO_MANUAL'

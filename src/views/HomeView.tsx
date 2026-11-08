@@ -13,6 +13,7 @@ import {
   fetchNewsFromSupabase
 } from '../services/storeService';
 import { supabase } from '../utils/supabase';
+import { NEWS_BADGE_CONFIG } from '../services/adminService';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { 
   IoNotificationsOutline, 
@@ -1449,13 +1450,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 novedadesList.map((item, idx) => (
                   <div key={item.id || idx} className={idx > 0 ? 'pt-5 space-y-2' : 'space-y-2'}>
                     <div className="flex items-center gap-2">
-                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded tracking-wide ${
-                        item.badge === 'MEJORA'
-                          ? 'bg-sky-100 text-sky-800'
-                          : 'bg-emerald-100 text-emerald-800'
-                      }`}>
-                        {item.badge || 'NUEVO'}
-                      </span>
+                      {(() => {
+                        const bName = item.badge || 'NUEVO';
+                        const cfg = NEWS_BADGE_CONFIG[bName] || {
+                          bg: 'bg-emerald-100',
+                          text: 'text-emerald-800',
+                          border: 'border-emerald-200',
+                        };
+                        return (
+                          <span
+                            className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded border tracking-wide ${cfg.bg} ${cfg.text} ${cfg.border}`}
+                          >
+                            {bName}
+                          </span>
+                        );
+                      })()}
                       <span className="text-[11px] text-slate-400 font-medium">
                         {item.dateStr || item.date || ''}
                       </span>

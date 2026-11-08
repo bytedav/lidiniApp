@@ -372,7 +372,7 @@ model Feedback {
 /// GLOBAL: visible para todas las empresas; solo el admin publica (RPC).
 model NewsItem {
   id             String             @id @default(dbgenerated("(gen_random_uuid())::text"))
-  badge          String             @default("NUEVO")
+  badge          NewsBadge          @default(NUEVO)
   dateStr        String?
   title          String
   description    String
@@ -458,6 +458,16 @@ enum NewsTargetAudience {
   inicial
   comercial
   premium
+}
+
+enum NewsBadge {
+  NUEVO
+  MEJORA
+  ACTUALIZACION
+  AVISO
+  IMPORTANTE
+  MANTENIMIENTO
+  PROMO
 }
 
 enum AdminAuditAction {

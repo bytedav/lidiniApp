@@ -1,4 +1,70 @@
 import { supabase } from '../utils/supabase';
+import { NewsBadge } from '../types';
+
+export const DEFAULT_NEWS_BADGES: NewsBadge[] = [
+  'NUEVO',
+  'MEJORA',
+  'ACTUALIZACION',
+  'AVISO',
+  'IMPORTANTE',
+  'MANTENIMIENTO',
+  'PROMO',
+];
+
+export const NEWS_BADGE_CONFIG: Record<
+  string,
+  { label: string; bg: string; text: string; border: string; desc: string }
+> = {
+  NUEVO: {
+    label: 'NUEVO',
+    bg: 'bg-emerald-100',
+    text: 'text-emerald-800',
+    border: 'border-emerald-200',
+    desc: 'Nuevas funciones o lanzamientos',
+  },
+  MEJORA: {
+    label: 'MEJORA',
+    bg: 'bg-sky-100',
+    text: 'text-sky-800',
+    border: 'border-sky-200',
+    desc: 'Optimizaciones y correcciones',
+  },
+  ACTUALIZACION: {
+    label: 'ACTUALIZACIÓN',
+    bg: 'bg-indigo-100',
+    text: 'text-indigo-800',
+    border: 'border-indigo-200',
+    desc: 'Cambios en la plataforma',
+  },
+  AVISO: {
+    label: 'AVISO',
+    bg: 'bg-purple-100',
+    text: 'text-purple-800',
+    border: 'border-purple-200',
+    desc: 'Comunicados informativos',
+  },
+  IMPORTANTE: {
+    label: 'IMPORTANTE',
+    bg: 'bg-amber-100',
+    text: 'text-amber-800',
+    border: 'border-amber-200',
+    desc: 'Atención requerida',
+  },
+  MANTENIMIENTO: {
+    label: 'MANTENIMIENTO',
+    bg: 'bg-rose-100',
+    text: 'text-rose-800',
+    border: 'border-rose-200',
+    desc: 'Ventanas de servicio técnico',
+  },
+  PROMO: {
+    label: 'PROMO',
+    bg: 'bg-fuchsia-100',
+    text: 'text-fuchsia-800',
+    border: 'border-fuchsia-200',
+    desc: 'Ofertas y promociones especiales',
+  },
+};
 
 export interface AdminStoreItem {
   id: string;
@@ -474,6 +540,26 @@ export async function updateSaaSPlan(
 // ----------------------------------------------------------------------------
 // ENVIAR / ADMINISTRAR NOVEDADES (news) VÍA RPC EN EL SERVIDOR
 // ----------------------------------------------------------------------------
+
+export async function fetchNewsBadgesFromDB(): Promise<string[]> {
+  try {
+    const { data, error } = await supabase.rpc('get_news_badges');
+    if (!error && Array.isArray(data) && data.length > 0) {
+      return data;
+    }
+    // Fallback: consult distinct badges in news table
+    const { data: newsData } = await supabase.from('news').select('badge');
+    if (newsData && newsData.length > 0) {
+      const distinctBadges = Array.from(new Set(newsData.map((n: any) => n.badge).filter(Boolean)));
+      const combined = Array.from(new Set([...DEFAULT_NEWS_BADGES, ...distinctBadges]));
+      return combined;
+    }
+    return DEFAULT_NEWS_BADGES;
+  } catch (err) {
+    console.warn('Error fetching news badges from DB:', err);
+    return DEFAULT_NEWS_BADGES;
+  }
+}
 
 export async function fetchAdminNews(): Promise<AdminNewsItem[]> {
   try {

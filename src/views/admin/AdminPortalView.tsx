@@ -32,6 +32,9 @@ import {
   updateSaaSPlan,
   createAdminNews,
   deleteAdminNews,
+  fetchNewsBadgesFromDB,
+  DEFAULT_NEWS_BADGES,
+  NEWS_BADGE_CONFIG,
   AdminStoreItem,
   AdminPlanItem,
   AdminNewsItem,
@@ -134,6 +137,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
   // 7. Crear Novedad
   const [isCreateNewsOpen, setIsCreateNewsOpen] = useState(false);
+  const [availableBadges, setAvailableBadges] = useState<string[]>(DEFAULT_NEWS_BADGES);
   const [newNewsTitle, setNewNewsTitle] = useState('');
   const [newNewsBadge, setNewNewsBadge] = useState('NUEVO');
   const [newNewsAudience, setNewNewsAudience] = useState('todos');
@@ -207,9 +211,20 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
   const loadNews = async () => {
     setNewsLoading(true);
-    const data = await fetchAdminNews();
-    setNewsList(data);
-    setNewsLoading(false);
+    try {
+      const [data, badges] = await Promise.all([
+        fetchAdminNews(),
+        fetchNewsBadgesFromDB(),
+      ]);
+      setNewsList(data);
+      if (badges && badges.length > 0) {
+        setAvailableBadges(badges);
+      }
+    } catch (err) {
+      console.warn('Error loading news and badges:', err);
+    } finally {
+      setNewsLoading(false);
+    }
   };
 
   const loadFeedbacks = async () => {
@@ -1133,15 +1148,29 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">
-                    Etiqueta (Badge):
-                  </label>
-                  <input
-                    type="text"
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-bold text-slate-700">
+                      Etiqueta (Badge):
+                    </label>
+                    {NEWS_BADGE_CONFIG[newNewsBadge] && (
+                      <span
+                        className={`px-1.5 py-0.5 text-[9px] font-black uppercase rounded border ${NEWS_BADGE_CONFIG[newNewsBadge].bg} ${NEWS_BADGE_CONFIG[newNewsBadge].text} ${NEWS_BADGE_CONFIG[newNewsBadge].border}`}
+                      >
+                        {newNewsBadge}
+                      </span>
+                    )}
+                  </div>
+                  <select
                     value={newNewsBadge}
-                    onChange={(e) => setNewNewsBadge(e.target.value.toUpperCase())}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-bold uppercase"
-                  />
+                    onChange={(e) => setNewNewsBadge(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-bold"
+                  >
+                    {availableBadges.map((badge) => (
+                      <option key={badge} value={badge}>
+                        {badge} {NEWS_BADGE_CONFIG[badge]?.desc ? `• ${NEWS_BADGE_CONFIG[badge].desc}` : ''}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
