@@ -167,6 +167,7 @@ model Product {
   previousPrice Decimal?         @db.Decimal(10, 2)
   isFeatured    Boolean          @default(false)
   badges        String[]         @default([])
+  isArchived    Boolean          @default(false)
   weight        String?
   depth         String?
   height        String?
@@ -182,6 +183,7 @@ model Product {
   @@unique([storeId, name])
   @@index([storeId])
   @@index([storeId, categoryId])
+  @@index([storeId, isArchived])
   @@map("products")
 }
 

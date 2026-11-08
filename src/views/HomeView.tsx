@@ -10,6 +10,7 @@ import {
   deleteOrderFromSupabase, 
   submitFeedbackToSupabase,
   atomicPayPlanWithBalance,
+  cancelAndDowngradeToFreePlan,
   fetchNewsFromSupabase
 } from '../services/storeService';
 import { supabase } from '../utils/supabase';
@@ -160,16 +161,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // Subscription Plan & Payment State - dynamically derived from database subscription
   const [currentPlan, setCurrentPlan] = useState<'PRUEBA GRATUITA' | 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM'>(() => {
-    if (subscription?.planName) {
+    if (subscription?.planName && !subscription?.isCancelled) {
       if (subscription.planName === 'PLAN_INICIAL') return 'PLAN INICIAL';
       if (subscription.planName === 'PLAN_COMERCIAL') return 'PLAN COMERCIAL';
       if (subscription.planName === 'PLAN_PREMIUM') return 'PLAN PREMIUM';
     }
     return 'PRUEBA GRATUITA';
   });
-  const [planMaxProducts, setPlanMaxProducts] = useState(() =>
-    subscription?.productLimit ? String(subscription.productLimit) : 'Sin límite.'
-  );
+  const [planMaxProducts, setPlanMaxProducts] = useState(() => {
+    if (subscription?.isCancelled || !subscription?.planName || subscription?.planName === 'PRUEBA_GRATUITA') return '15';
+    if (subscription?.productLimit) return String(subscription.productLimit);
+    if (subscription?.planName === 'PLAN_PREMIUM') return 'Sin límite.';
+    return '15';
+  });
   const [planExpiryDate, setPlanExpiryDate] = useState(() => {
     if (!subscription?.planExpiryDate) return '';
     const d = new Date(subscription.planExpiryDate);
@@ -179,15 +183,64 @@ export const HomeView: React.FC<HomeViewProps> = ({
     subscription ? (subscription.planIsActive && !subscription.isCancelled) : true
   );
 
+  const [showCancelPlanModal, setShowCancelPlanModal] = useState(false);
+  const [isCancellingPlan, setIsCancellingPlan] = useState(false);
+  const [cancelPlanError, setCancelPlanError] = useState('');
+
+  const handleConfirmCancelPlan = async () => {
+    setIsCancellingPlan(true);
+    setCancelPlanError('');
+    try {
+      const res = await cancelAndDowngradeToFreePlan(settings.username);
+      if (!res.success) {
+        setCancelPlanError(res.error || 'No se pudo dar de baja el plan.');
+        setIsCancellingPlan(false);
+        return;
+      }
+
+      setCurrentPlan('PRUEBA GRATUITA');
+      setPlanMaxProducts('15');
+      setPlanIsActive(true);
+
+      const downgradedSub = {
+        planName: 'PRUEBA_GRATUITA',
+        productLimit: 15,
+        planMaxProducts: '15',
+        planConfigName: 'Plan Gratuito',
+        planIsActive: true,
+        isCancelled: true,
+      };
+
+      if (onUpdateSubscription) {
+        await onUpdateSubscription(downgradedSub);
+      }
+
+      setIsCancellingPlan(false);
+      setShowCancelPlanModal(false);
+    } catch (err: any) {
+      setIsCancellingPlan(false);
+      setCancelPlanError(err?.message || 'Error procesando la baja del plan.');
+    }
+  };
+
   useEffect(() => {
     if (subscription) {
-      if (subscription.planName === 'PLAN_INICIAL') setCurrentPlan('PLAN INICIAL');
-      else if (subscription.planName === 'PLAN_COMERCIAL') setCurrentPlan('PLAN COMERCIAL');
-      else if (subscription.planName === 'PLAN_PREMIUM') setCurrentPlan('PLAN PREMIUM');
-      else setCurrentPlan('PRUEBA GRATUITA');
-
-      if (subscription.productLimit) setPlanMaxProducts(String(subscription.productLimit));
-      else setPlanMaxProducts('Sin límite.');
+      if (subscription.isCancelled || subscription.planName === 'PRUEBA_GRATUITA' || !subscription.planName) {
+        setCurrentPlan('PRUEBA GRATUITA');
+        setPlanMaxProducts('15');
+      } else if (subscription.planName === 'PLAN_INICIAL') {
+        setCurrentPlan('PLAN INICIAL');
+        setPlanMaxProducts(subscription.productLimit ? String(subscription.productLimit) : '25');
+      } else if (subscription.planName === 'PLAN_COMERCIAL') {
+        setCurrentPlan('PLAN COMERCIAL');
+        setPlanMaxProducts(subscription.productLimit ? String(subscription.productLimit) : '50');
+      } else if (subscription.planName === 'PLAN_PREMIUM') {
+        setCurrentPlan('PLAN PREMIUM');
+        setPlanMaxProducts('Sin límite.');
+      } else {
+        setCurrentPlan('PRUEBA GRATUITA');
+        setPlanMaxProducts('15');
+      }
 
       if (subscription.planExpiryDate) {
         const d = new Date(subscription.planExpiryDate);
@@ -1869,7 +1922,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
 
               <div className="pt-2 border-t border-slate-100">
-                {!planIsActive ? (
+                {currentPlan === 'PRUEBA GRATUITA' || subscription?.isCancelled ? (
                   <>
                     <button 
                       onClick={() => {
@@ -1877,19 +1930,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         setPaymentSuccess(false);
                         setShowPlanModal(true);
                       }}
-                      className="px-2.5 py-1 text-[11px] text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded transition-colors cursor-pointer mb-2"
+                      className="px-3 py-1.5 text-xs text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 font-bold rounded transition-colors cursor-pointer mb-2 inline-flex items-center gap-1.5"
                     >
-                      Reactivar plan
+                      <IoSparklesOutline className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Mejorar a un plan de pago</span>
                     </button>
-                    <p className="text-[11px] text-slate-500">
-                      ¡Tu plan fue cancelado! Tu plan actual vence el {planExpiryDate}
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                      {subscription?.isCancelled
+                        ? 'Tu plan anterior fue dado de baja. Estás en el Plan Gratuito (máx. 15 productos). Los productos excedentes están archivados.'
+                        : 'Plan Gratuito activo (hasta 15 productos). Los productos que superen este límite quedarán archivados.'}
                     </p>
                   </>
                 ) : (
                   <>
                     <button 
-                      onClick={() => setPlanIsActive(false)}
-                      className="px-2.5 py-1 text-[11px] text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded transition-colors cursor-pointer mb-2"
+                      type="button"
+                      onClick={() => setShowCancelPlanModal(true)}
+                      className="px-2.5 py-1 text-[11px] text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 font-medium rounded transition-colors cursor-pointer mb-2"
                     >
                       Dar de baja
                     </button>
@@ -2356,6 +2413,73 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-5 py-2.5 rounded-full shadow-2xl text-xs font-medium flex items-center gap-2 animate-fade-in border border-slate-700">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
           <span>{actionToast}</span>
+        </div>
+      )}
+
+      {/* Modal: Confirmación Dar de baja de plan */}
+      {showCancelPlanModal && (
+        <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
+            <div className="flex items-start justify-between">
+              <div className="w-12 h-12 rounded-xl bg-rose-100 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
+                <IoAlertCircleOutline className="w-7 h-7" />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isCancellingPlan) setShowCancelPlanModal(false);
+                }}
+                disabled={isCancellingPlan}
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer transition-colors"
+                title="Cerrar"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-lg font-bold text-slate-900">
+                ¿Dar de baja tu plan actual?
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Al dar de baja tu plan, tu comercio volverá de forma inmediata al <strong className="text-slate-900 font-semibold">Plan Gratuito</strong> con un límite máximo de <strong className="text-slate-900 font-semibold">15 productos</strong>.
+              </p>
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 leading-relaxed">
+                <strong>Archivado automático:</strong> Si tienes más de 15 productos, los productos excedentes quedarán archivados. Seguirán apareciendo en tu panel administrativo para tu control, pero <strong>no serán visibles para tus clientes</strong> en el catálogo ni se podrán editar hasta que elijas un nuevo plan.
+              </div>
+              {cancelPlanError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 font-medium">
+                  {cancelPlanError}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowCancelPlanModal(false)}
+                disabled={isCancellingPlan}
+                className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                Mantener mi plan
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmCancelPlan}
+                disabled={isCancellingPlan}
+                className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-colors shadow-xs cursor-pointer flex items-center gap-2"
+              >
+                {isCancellingPlan ? (
+                  <>
+                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Dando de baja...</span>
+                  </>
+                ) : (
+                  <span>Sí, dar de baja</span>
+                )}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

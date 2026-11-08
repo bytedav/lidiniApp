@@ -490,6 +490,7 @@ export async function loadStoreData(slug: string): Promise<{
           previousPrice: p.previousPrice ? Number(p.previousPrice) : undefined,
           isFeatured: p.isFeatured ?? false,
           badges: p.badges || [],
+          isArchived: p.isArchived ?? false,
           variants: (p.product_variants || []).map((v: any) => ({
             id: v.id,
             title: v.title,
@@ -667,25 +668,41 @@ export async function loadStoreData(slug: string): Promise<{
 
       if (subData) {
         resolvedSubscription = { ...subData };
-        // Sincronizar siempre con la tabla plans en la base de datos para obtener el límite en tiempo real
-        const planKey = (resolvedSubscription.planName || '')
-          .toLowerCase()
-          .replace('plan_', '')
-          .replace('prueba_gratuita', 'inicial');
-        const { data: planRow } = await supabase
-          .from('plans')
-          .select('productLimit, maxProducts, name')
-          .eq('planKey', planKey)
-          .maybeSingle();
-        if (planRow) {
-          if (typeof planRow.productLimit === 'number') {
-            resolvedSubscription.productLimit = planRow.productLimit;
-          } else if (planRow.productLimit === null && (planKey === 'premium' || planRow.maxProducts?.toLowerCase().includes('sin l'))) {
-            resolvedSubscription.productLimit = null;
+        const rawPlanName = (resolvedSubscription.planName || '').toUpperCase();
+        if (rawPlanName === 'PRUEBA_GRATUITA' || !resolvedSubscription.planName || resolvedSubscription.isCancelled || !resolvedSubscription.planIsActive) {
+          resolvedSubscription.planName = 'PRUEBA_GRATUITA';
+          resolvedSubscription.productLimit = 15;
+          resolvedSubscription.planMaxProducts = '15';
+          resolvedSubscription.planConfigName = 'Plan Gratuito';
+        } else {
+          // Sincronizar siempre con la tabla plans en la base de datos para obtener el límite en tiempo real
+          const planKey = (resolvedSubscription.planName || '')
+            .toLowerCase()
+            .replace('plan_', '');
+          const { data: planRow } = await supabase
+            .from('plans')
+            .select('productLimit, maxProducts, name')
+            .eq('planKey', planKey)
+            .maybeSingle();
+          if (planRow) {
+            if (typeof planRow.productLimit === 'number') {
+              resolvedSubscription.productLimit = planRow.productLimit;
+            } else if (planRow.productLimit === null && (planKey === 'premium' || planRow.maxProducts?.toLowerCase().includes('sin l'))) {
+              resolvedSubscription.productLimit = null;
+            }
+            resolvedSubscription.planMaxProducts = planRow.maxProducts;
+            resolvedSubscription.planConfigName = planRow.name;
           }
-          resolvedSubscription.planMaxProducts = planRow.maxProducts;
-          resolvedSubscription.planConfigName = planRow.name;
         }
+      } else {
+        resolvedSubscription = {
+          planName: 'PRUEBA_GRATUITA',
+          productLimit: 15,
+          planMaxProducts: '15',
+          planConfigName: 'Plan Gratuito',
+          planIsActive: true,
+          isCancelled: false,
+        };
       }
 
       // Transacciones
@@ -1500,6 +1517,7 @@ export async function syncProductToSupabase(product: Product, storeSlug: string)
       previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
       isFeatured: product.isFeatured ?? false,
       badges: product.badges || [],
+      isArchived: product.isArchived ?? false,
       weight: product.weight || null,
       depth: product.depth || null,
       height: product.height || null,
@@ -1514,6 +1532,13 @@ export async function syncProductToSupabase(product: Product, storeSlug: string)
         }
         throw new Error(prodErr.message);
       }
+    }
+
+    // Sincronizar límites de producto y archivado automático
+    try {
+      await supabase.rpc('sync_store_product_limits', { p_store_id: store.id });
+    } catch (limErr) {
+      // Ignorar
     }
 
     // Sincronizar variantes y opciones
@@ -1613,8 +1638,69 @@ export async function deleteProductFromSupabase(productId: string, storeSlug?: s
 
   try {
     await supabase.from('products').delete().eq('id', productId);
+    if (storeSlug) {
+      const store = await resolveStoreRecord(storeSlug.toLowerCase().trim());
+      if (store?.id) {
+        await supabase.rpc('sync_store_product_limits', { p_store_id: store.id });
+      }
+    }
   } catch (err) {
     console.warn('Error eliminando producto de Supabase:', err);
+  }
+}
+
+/**
+ * Dar de baja el plan activo y regresar al Plan Gratuito (máx 15 productos)
+ * Sincroniza y archiva automáticamente los productos que excedan los 15 permitidos.
+ */
+export async function cancelAndDowngradeToFreePlan(storeSlug: string): Promise<{ success: boolean; error?: string; subscription?: any }> {
+  const cleanSlug = storeSlug.toLowerCase().trim();
+  try {
+    const store = await resolveStoreRecord(cleanSlug);
+    if (!store?.id) return { success: false, error: 'Tienda no encontrada.' };
+
+    const { data, error } = await supabase.rpc('cancel_and_downgrade_to_free_plan', {
+      p_store_id: store.id,
+    });
+
+    if (error) {
+      console.error('Error al dar de baja el plan:', error);
+      return { success: false, error: error.message };
+    }
+
+    if (typeof window !== 'undefined') {
+      const sub = {
+        planName: 'PRUEBA_GRATUITA',
+        productLimit: 15,
+        planMaxProducts: '15',
+        planConfigName: 'Plan Gratuito',
+        planIsActive: true,
+        isCancelled: true,
+      };
+      localStorage.setItem('lidini_subscription_' + cleanSlug, JSON.stringify(sub));
+      localStorage.setItem('lidini_sub_' + cleanSlug, JSON.stringify(sub));
+    }
+
+    return { success: true, subscription: data };
+  } catch (err: any) {
+    console.error('Excepción al dar de baja el plan:', err);
+    return { success: false, error: err.message || 'Error inesperado al dar de baja el plan.' };
+  }
+}
+
+/**
+ * Forzar sincronización de límites de productos y archivado automático para una tienda
+ */
+export async function syncStoreProductLimits(storeSlug: string): Promise<any> {
+  const cleanSlug = storeSlug.toLowerCase().trim();
+  try {
+    const store = await resolveStoreRecord(cleanSlug);
+    if (!store?.id) return null;
+    const { data } = await supabase.rpc('sync_store_product_limits', { p_store_id: store.id });
+    return data;
+  } catch (e) {
+    console.warn('Error en syncStoreProductLimits:', e);
+    return null;
   }
 }
 

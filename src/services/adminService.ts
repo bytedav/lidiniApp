@@ -268,10 +268,10 @@ export async function fetchAllStoresForAdmin(
       const sub = Array.isArray(st.subscriptions) ? st.subscriptions[0] : st.subscriptions;
       const planKey = (sub?.planName || '')
         .toLowerCase()
-        .replace('plan_', '')
-        .replace('prueba_gratuita', 'inicial');
+        .replace('plan_', '');
 
-      const defaultLimit = (planKey === 'inicial') ? 25 : (planKey === 'comercial') ? 50 : null;
+      const isFree = planKey === 'prueba_gratuita' || !sub?.planName || sub?.isCancelled;
+      const defaultLimit = isFree ? 15 : (planKey === 'inicial') ? 25 : (planKey === 'comercial') ? 50 : null;
       const resolvedLimit = typeof plansLimitMap[planKey] === 'number'
         ? plansLimitMap[planKey]
         : (planKey === 'premium' ? null : (typeof sub?.productLimit === 'number' ? sub.productLimit : defaultLimit));

@@ -477,13 +477,24 @@ export default function App() {
                   setOrders((prev) => prev.filter((o) => o.id !== orderId));
                   deleteOrderFromSupabase(orderId, settings.username);
                 }}
-                onUpdateSubscription={setSubscription}
+                onUpdateSubscription={async (newSub) => {
+                  setSubscription(newSub);
+                  if (settings.username) {
+                    const refreshed = await loadStoreData(settings.username);
+                    if (refreshed) {
+                      setProducts(refreshed.products || []);
+                      setSubscription(refreshed.subscription || newSub);
+                    }
+                  }
+                }}
               />
             )}
             {activeTab === 'productos' && (
               <ProductsView
                 products={products}
                 categories={categories}
+                subscription={subscription}
+                onOpenPlanModal={() => setActiveTab('inicio')}
                 onAddProduct={handleAddProduct}
                 onDeleteProduct={handleDeleteProduct}
                 onUpdateProducts={handleUpdateProducts}

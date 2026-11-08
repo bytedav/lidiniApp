@@ -69,6 +69,7 @@ export interface Product {
   baseProduct?: string;
   isFeatured: boolean;
   badges: string[];
+  isArchived?: boolean;
   variants: ProductVariant[];
   weight?: string;
   depth?: string;
