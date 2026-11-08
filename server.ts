@@ -15,6 +15,24 @@ const prisma = new PrismaClient();
 const app = express();
 const port = 3000;
 
+// CORS middleware para soporte completo en iframe y orígenes externos
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, X-Requested-With');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+  next();
+});
+
 // Body & Cookie parsers
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
@@ -150,8 +168,6 @@ async function getVerifiedAuth(req: express.Request, res: express.Response) {
   };
 }
 
-
-
 // Local storage directory for fallback
 const localUploadsDir = path.resolve('public/uploads');
 if (!fs.existsSync(localUploadsDir)) {
@@ -159,28 +175,36 @@ if (!fs.existsSync(localUploadsDir)) {
 }
 app.use('/uploads', express.static(localUploadsDir));
 
-// Cloudflare R2 Configuration
-const r2AccountId = process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_R2_ACCOUNT_ID || '';
-const r2AccessKeyId = process.env.R2_ACCESS_KEY_ID || process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '';
-const r2SecretAccessKey = process.env.R2_SECRET_ACCESS_KEY || process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
-const r2BucketName = process.env.R2_BUCKET_NAME || process.env.CLOUDFLARE_R2_BUCKET || 'lidini-storage';
-const r2PublicUrl = (process.env.R2_PUBLIC_URL || process.env.CLOUDFLARE_R2_PUBLIC_URL || '').replace(/\/+$/, '');
+// Cloudflare R2 Dynamic Configuration
+function getR2Config() {
+  const accountId = process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_R2_ACCOUNT_ID || '24783a16536619e2776f01e6acad1b52';
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID || process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '';
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY || process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
+  const bucketName = process.env.R2_BUCKET_NAME || process.env.CLOUDFLARE_R2_BUCKET || 'lidini';
+  const publicUrl = (process.env.R2_PUBLIC_URL || process.env.CLOUDFLARE_R2_PUBLIC_URL || 'https://cdn.lidini.com').replace(/\/+$/, '');
 
-const isR2Configured = Boolean(r2AccountId && r2AccessKeyId && r2SecretAccessKey);
+  const isConfigured = Boolean(accountId && accessKeyId && secretAccessKey);
+  return { accountId, accessKeyId, secretAccessKey, bucketName, publicUrl, isConfigured };
+}
 
-let s3Client: S3Client | null = null;
-if (isR2Configured) {
-  s3Client = new S3Client({
-    region: 'auto',
-    endpoint: `https://${r2AccountId}.r2.cloudflarestorage.com`,
-    credentials: {
-      accessKeyId: r2AccessKeyId,
-      secretAccessKey: r2SecretAccessKey,
-    },
-  });
-  console.log(`[Cloudflare R2] Connected to bucket "${r2BucketName}" on account "${r2AccountId}".`);
-} else {
-  console.log('[Storage] Cloudflare R2 credentials not detected in .env; using fast local fallback in /public/uploads/.');
+let cachedS3Client: S3Client | null = null;
+function getS3Client(): { s3: S3Client | null; config: ReturnType<typeof getR2Config> } {
+  const config = getR2Config();
+  if (!config.isConfigured) {
+    return { s3: null, config };
+  }
+  if (!cachedS3Client) {
+    cachedS3Client = new S3Client({
+      region: 'auto',
+      endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`,
+      credentials: {
+        accessKeyId: config.accessKeyId,
+        secretAccessKey: config.secretAccessKey,
+      },
+    });
+    console.log(`[Cloudflare R2] S3Client inicializado para bucket "${config.bucketName}" en cuenta "${config.accountId}".`);
+  }
+  return { s3: cachedS3Client, config };
 }
 
 /**
@@ -203,9 +227,9 @@ function extractStorageKey(urlOrKey: string): string | null {
     if (clean.startsWith('http://') || clean.startsWith('https://')) {
       const parsed = new URL(clean);
       const pathname = parsed.pathname.replace(/^\/+/, '');
-      // If path starts with bucket name, strip it
-      if (r2BucketName && pathname.startsWith(r2BucketName + '/')) {
-        return pathname.substring(r2BucketName.length + 1);
+      const { config } = getS3Client();
+      if (config.bucketName && pathname.startsWith(config.bucketName + '/')) {
+        return pathname.substring(config.bucketName.length + 1);
       }
       return pathname;
     }
@@ -224,20 +248,21 @@ async function deleteFromStorage(urlOrKey: string): Promise<boolean> {
   if (!key) return false;
 
   let deleted = false;
+  const { s3, config } = getS3Client();
 
   // 1. Delete from Cloudflare R2 if configured
-  if (s3Client) {
+  if (s3) {
     try {
-      await s3Client.send(
+      await s3.send(
         new DeleteObjectCommand({
-          Bucket: r2BucketName,
+          Bucket: config.bucketName,
           Key: key,
         })
       );
-      console.log(`[Cloudflare R2] Deleted object: ${key}`);
+      console.log(`[Cloudflare R2] Objeto eliminado: ${key}`);
       deleted = true;
     } catch (err) {
-      console.warn(`[Cloudflare R2] Could not delete ${key}:`, err);
+      console.warn(`[Cloudflare R2] No se pudo eliminar ${key}:`, err);
     }
   }
 
@@ -246,11 +271,11 @@ async function deleteFromStorage(urlOrKey: string): Promise<boolean> {
     const localPath = path.join(localUploadsDir, key);
     if (fs.existsSync(localPath)) {
       fs.unlinkSync(localPath);
-      console.log(`[LocalStorage] Cleaned up replaced local file: ${localPath}`);
+      console.log(`[LocalStorage] Eliminado archivo local de contingencia: ${localPath}`);
       deleted = true;
     }
   } catch (err) {
-    console.warn(`[LocalStorage] Could not delete local file ${key}:`, err);
+    console.warn(`[LocalStorage] No se pudo eliminar archivo local ${key}:`, err);
   }
 
   return deleted;
@@ -273,15 +298,17 @@ async function uploadToStorage(
 
   // Generate clean, collision-free key
   const ext = path.extname(originalName) || (mimeType.includes('jpeg') ? '.jpg' : mimeType.includes('png') ? '.png' : '.webp');
-  const cleanFolder = folder.replace(/[^a-zA-Z0-9_-]/g, '') || 'general';
+  const cleanFolder = folder.replace(/[^a-zA-Z0-9_-]/g, '') || 'products';
   const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}${ext}`;
   const key = `${cleanFolder}/${fileName}`;
 
+  const { s3, config } = getS3Client();
+
   // 1. Upload to Cloudflare R2 if configured
-  if (s3Client) {
-    await s3Client.send(
+  if (s3) {
+    await s3.send(
       new PutObjectCommand({
-        Bucket: r2BucketName,
+        Bucket: config.bucketName,
         Key: key,
         Body: buffer,
         ContentType: mimeType,
@@ -289,23 +316,23 @@ async function uploadToStorage(
     );
 
     let publicUrl = '';
-    if (r2PublicUrl) {
-      publicUrl = `${r2PublicUrl}/${key}`;
+    if (config.publicUrl) {
+      publicUrl = `${config.publicUrl}/${key}`;
     } else {
-      publicUrl = `https://${r2BucketName}.${r2AccountId}.r2.cloudflarestorage.com/${key}`;
+      publicUrl = `https://${config.bucketName}.${config.accountId}.r2.cloudflarestorage.com/${key}`;
     }
 
-    console.log(`[Cloudflare R2] Uploaded: ${key} -> ${publicUrl}`);
+    console.log(`[Cloudflare R2] Subido con éxito: ${key} -> ${publicUrl}`);
     return { success: true, url: publicUrl, key, storage: 'cloudflare-r2' };
   }
 
-  // 2. Fallback to local storage
+  // 2. Fallback to local storage if R2 is not configured
   const localTarget = path.join(localUploadsDir, key);
   fs.mkdirSync(path.dirname(localTarget), { recursive: true });
   fs.writeFileSync(localTarget, buffer);
 
   const localUrl = `/uploads/${key}`;
-  console.log(`[LocalStorage] Saved local fallback: ${key} -> ${localUrl}`);
+  console.log(`[LocalStorage] Guardado local fallback: ${key} -> ${localUrl}`);
   return { success: true, url: localUrl, key, storage: 'local-fallback' };
 }
 
@@ -368,11 +395,12 @@ app.post('/api/r2/delete', async (req, res) => {
 });
 
 app.get('/api/r2/status', (_req, res) => {
+  const config = getR2Config();
   res.json({
-    configured: isR2Configured,
-    bucket: r2BucketName,
-    publicUrl: r2PublicUrl || null,
-    storageType: isR2Configured ? 'cloudflare-r2' : 'local-fallback',
+    configured: config.isConfigured,
+    bucket: config.bucketName,
+    publicUrl: config.publicUrl || null,
+    storageType: config.isConfigured ? 'cloudflare-r2' : 'local-fallback',
   });
 });
 
@@ -603,6 +631,23 @@ app.post('/api/products/sync', async (req, res) => {
     const hasStk = product.hasStock ?? false;
     const isPromo = product.productType === 'Promocional:';
 
+    // Sanitización estricta de imágenes: nunca guardar blob: ni data: en PostgreSQL
+    const sanitizeImageUrl = (url: any): string | null => {
+      if (!url || typeof url !== 'string') return null;
+      const clean = url.trim();
+      if (clean.startsWith('blob:') || clean.startsWith('data:') || !clean) return null;
+      return clean;
+    };
+
+    const cleanImgUrl = sanitizeImageUrl(product.imageUrl);
+    const rawImgs = Array.isArray(product.images) ? product.images : [];
+    const cleanImgs = rawImgs
+      .map(sanitizeImageUrl)
+      .filter((u: string | null): u is string => Boolean(u));
+
+    const finalImgUrl = cleanImgUrl || (cleanImgs.length > 0 ? cleanImgs[0] : null);
+    const finalImgs = cleanImgs.length > 0 ? cleanImgs : (finalImgUrl ? [finalImgUrl] : []);
+
     const saved = await prisma.product.upsert({
       where: { id: product.id },
       update: {
@@ -611,8 +656,8 @@ app.post('/api/products/sync', async (req, res) => {
         price: product.price,
         categoryName: categoryName,
         description: product.description || '',
-        imageUrl: product.imageUrl || null,
-        images: product.images || [],
+        imageUrl: finalImgUrl,
+        images: finalImgs,
         productType: product.productType || 'Disponible:',
         isAvailable: product.isAvailable ?? true,
         hasStock: hasStk,
@@ -635,8 +680,8 @@ app.post('/api/products/sync', async (req, res) => {
         price: product.price,
         categoryName: categoryName,
         description: product.description || '',
-        imageUrl: product.imageUrl || null,
-        images: product.images || [],
+        imageUrl: finalImgUrl,
+        images: finalImgs,
         productType: product.productType || 'Disponible:',
         isAvailable: product.isAvailable ?? true,
         hasStock: hasStk,

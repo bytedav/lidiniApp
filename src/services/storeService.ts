@@ -1157,9 +1157,18 @@ export async function syncStoreSettingsToSupabase(
     if (updatedSettings.hideDecimals !== undefined) payload.hideDecimals = updatedSettings.hideDecimals;
     if (updatedSettings.groupingMode !== undefined) payload.groupingMode = updatedSettings.groupingMode;
     if (updatedSettings.layoutBlock !== undefined) payload.layoutBlock = updatedSettings.layoutBlock;
-    if (updatedSettings.logoUrl !== undefined) payload.logoUrl = updatedSettings.logoUrl;
-    if (updatedSettings.bannerUrl !== undefined) payload.bannerUrl = updatedSettings.bannerUrl;
-    if (updatedSettings.mobileBannerUrl !== undefined) payload.mobileBannerUrl = updatedSettings.mobileBannerUrl;
+    if (updatedSettings.logoUrl !== undefined) {
+      const clean = (updatedSettings.logoUrl || '').trim();
+      payload.logoUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
+    }
+    if (updatedSettings.bannerUrl !== undefined) {
+      const clean = (updatedSettings.bannerUrl || '').trim();
+      payload.bannerUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
+    }
+    if (updatedSettings.mobileBannerUrl !== undefined) {
+      const clean = (updatedSettings.mobileBannerUrl || '').trim();
+      payload.mobileBannerUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
+    }
     if (updatedSettings.deliveryCost !== undefined) payload.deliveryCost = updatedSettings.deliveryCost != null ? Number(updatedSettings.deliveryCost) : 0;
     if (updatedSettings.minOrder !== undefined) {
       if (updatedSettings.minOrder.general !== undefined) {

@@ -85,10 +85,19 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setHeight(initialProduct.height || '');
       setWidth(initialProduct.width || '');
       setShowDimensions(Boolean(initialProduct.weight || initialProduct.depth || initialProduct.height || initialProduct.width));
-      if (initialProduct.images && initialProduct.images.length > 0) {
-        setImages(initialProduct.images);
-      } else if (initialProduct.imageUrl) {
-        setImages([initialProduct.imageUrl]);
+      const rawImgs = Array.isArray(initialProduct.images) ? initialProduct.images : [];
+      const cleanImgs = rawImgs.filter(
+        (img) => typeof img === 'string' && img.trim() && !img.startsWith('blob:') && !img.startsWith('data:')
+      );
+      if (cleanImgs.length > 0) {
+        setImages(cleanImgs);
+      } else if (
+        initialProduct.imageUrl &&
+        typeof initialProduct.imageUrl === 'string' &&
+        !initialProduct.imageUrl.startsWith('blob:') &&
+        !initialProduct.imageUrl.startsWith('data:')
+      ) {
+        setImages([initialProduct.imageUrl.trim()]);
       } else {
         setImages([]);
       }
@@ -151,15 +160,23 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (file.size > 25 * 1024 * 1024) {
+        alert('La imagen no debe superar los 25MB.');
+        e.target.value = '';
+        return;
+      }
       setIsDirty(true);
       setIsUploadingImage(true);
       try {
         const res = await uploadImageToR2(file, 'products');
-        if (res?.url) {
+        if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
           setImages((prev) => [...prev, res.url]);
+        } else {
+          alert('Error al subir la imagen a Cloudflare R2: ' + (res?.error || 'No se pudo completar la subida.'));
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error('Error subiendo imagen a R2:', err);
+        alert('Error al subir imagen a Cloudflare R2: ' + (err?.message || 'Error de red'));
       } finally {
         setIsUploadingImage(false);
       }
@@ -254,6 +271,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       }))
       .filter((v) => v.title.length > 0 || v.options.length > 0);
 
+    const cleanImgs = images.filter(
+      (img) => typeof img === 'string' && img.trim() && !img.startsWith('blob:') && !img.startsWith('data:')
+    );
+
     const newProduct: Product = {
       id: initialProduct?.id || `prod-${Date.now()}`,
       name: name.trim() || 'Nuevo Producto',
@@ -261,8 +282,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       previousPrice: isAvailable === 'Promocional:' && previousPrice ? parseFloat(previousPrice) : undefined,
       category: category.trim() || 'General',
       description,
-      imageUrl: images[0] || '',
-      images,
+      imageUrl: cleanImgs[0] || '',
+      images: cleanImgs,
       productType: isAvailable,
       isAvailable: isAvailable === 'Disponible:' || isAvailable === 'Promocional:',
       hasStock,
@@ -320,7 +341,14 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               <div className="flex items-center gap-3 flex-wrap">
                 {images.map((imgUrl, idx) => (
                   <div key={idx} className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-200 group bg-slate-100">
-                    <img src={imgUrl} alt={`Product ${idx + 1}`} className="w-full h-full object-cover" />
+                    <img 
+                      src={imgUrl} 
+                      alt={`Product ${idx + 1}`} 
+                      className="w-full h-full object-cover" 
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" fill="%2394a3b8" viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>';
+                      }}
+                    />
                     <button
                       type="button"
                       onClick={() => handleRemoveImage(idx)}

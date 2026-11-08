@@ -166,7 +166,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                           className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/60 rounded-lg transition"
                         >
                           <IoEyeOutline className="w-3.5 h-3.5" />
-                          <span>Ver Voucher</span>
+                          <span>Ver</span>
                         </button>
                       ) : (
                         <span className="text-slate-400 text-xs italic">Sin adjunto</span>

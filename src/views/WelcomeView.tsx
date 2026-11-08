@@ -115,11 +115,24 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   const handleBannerFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const res = await uploadImageToR2(file, 'design', bannerUrl);
-      if (res?.url) {
-        setBannerUrl(res.url);
+      if (file.size > 25 * 1024 * 1024) {
+        alert('La imagen no debe superar los 25MB.');
+        e.target.value = '';
+        return;
+      }
+      try {
+        const res = await uploadImageToR2(file, 'design', bannerUrl);
+        if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
+          setBannerUrl(res.url);
+        } else {
+          alert('Error al subir imagen a R2: ' + (res?.error || 'No se pudo subir la portada.'));
+        }
+      } catch (err: any) {
+        console.error('Error al subir banner:', err);
+        alert('Error al subir portada a R2: ' + (err?.message || 'Error de red'));
       }
     }
+    e.target.value = '';
   };
 
   const handleRemoveBanner = () => {
@@ -132,11 +145,24 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   const handleLogoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const res = await uploadImageToR2(file, 'design', logoUrl);
-      if (res?.url) {
-        setLogoUrl(res.url);
+      if (file.size > 25 * 1024 * 1024) {
+        alert('La imagen no debe superar los 25MB.');
+        e.target.value = '';
+        return;
+      }
+      try {
+        const res = await uploadImageToR2(file, 'design', logoUrl);
+        if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
+          setLogoUrl(res.url);
+        } else {
+          alert('Error al subir logo a R2: ' + (res?.error || 'No se pudo subir el logo.'));
+        }
+      } catch (err: any) {
+        console.error('Error al subir logo:', err);
+        alert('Error al subir logo a R2: ' + (err?.message || 'Error de red'));
       }
     }
+    e.target.value = '';
   };
 
   const handleRemoveLogo = () => {
