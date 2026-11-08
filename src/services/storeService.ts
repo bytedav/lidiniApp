@@ -2061,30 +2061,6 @@ export async function atomicPayPlanWithBalance(
     calculatedExpiryIso = targetDate.toISOString();
   }
 
-  // Sincronizar de inmediato el almacenamiento local para que la UI mantenga la coherencia
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem('lidini_store_' + cleanSlug);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        const curBal = Number(parsed.balance) || 0;
-        parsed.balance = Math.max(0, +(curBal - amountPEN).toFixed(2));
-        localStorage.setItem('lidini_store_' + cleanSlug, JSON.stringify(parsed));
-      }
-      const newSubData = {
-        planName: planName.toUpperCase().replace(/\s+/g, '_'),
-        billingCycle,
-        planExpiryDate: calculatedExpiryIso,
-        planIsActive: true,
-        isCancelled: false,
-        productLimit: planName.toUpperCase().includes('INICIAL') ? 25 : planName.toUpperCase().includes('COMERCIAL') ? 50 : null,
-      };
-      localStorage.setItem('lidini_sub_' + cleanSlug, JSON.stringify(newSubData));
-    } catch (e) {
-      // Ignorar errores de localStorage
-    }
-  }
-
   try {
     // Invocación única y atómica a la función SQL transaccional en PostgreSQL
     const { data: rpcRes, error: rpcErr } = await supabase.rpc('pay_plan_with_balance', {
@@ -2098,18 +2074,7 @@ export async function atomicPayPlanWithBalance(
     });
 
     if (rpcErr) {
-      console.warn('Error invocando pay_plan_with_balance en Supabase:', rpcErr);
-      // Si la tienda está en demo/offline o no autenticada en Supabase pero existe localmente con saldo
-      if (typeof window !== 'undefined') {
-        const localStoreStr = localStorage.getItem('lidini_store_' + cleanSlug);
-        if (localStoreStr) {
-          return {
-            success: true,
-            txId,
-            expiryDate: calculatedExpiryIso
-          };
-        }
-      }
+      console.error('Error invocando pay_plan_with_balance en Supabase:', rpcErr);
       return { 
         success: false, 
         error: rpcErr.message || 'Error al procesar el pago del plan en el servidor.' 
@@ -2131,22 +2096,42 @@ export async function atomicPayPlanWithBalance(
     }
 
     const confirmedNewBalance = Number(rpcRes.newBalance);
+    const confirmedLimit = typeof rpcRes.productLimit === 'number' ? rpcRes.productLimit : null;
+    const confirmedExpiry = rpcRes.expiryDate || calculatedExpiryIso;
+
+    // Sincronizar almacenamiento local ÚNICAMENTE tras confirmación real del servidor
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = localStorage.getItem('lidini_store_' + cleanSlug);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          parsed.balance = confirmedNewBalance;
+          localStorage.setItem('lidini_store_' + cleanSlug, JSON.stringify(parsed));
+        }
+        const newSubData = {
+          planName: rpcRes.planName || planName.toUpperCase().replace(/\s+/g, '_'),
+          billingCycle,
+          planExpiryDate: confirmedExpiry,
+          planIsActive: true,
+          isCancelled: false,
+          productLimit: confirmedLimit,
+          planMaxProducts: confirmedLimit ? String(confirmedLimit) : 'Sin límite',
+        };
+        localStorage.setItem('lidini_sub_' + cleanSlug, JSON.stringify(newSubData));
+        localStorage.setItem('lidini_subscription_' + cleanSlug, JSON.stringify(newSubData));
+      } catch (e) {
+        // Ignorar errores de almacenamiento secundario
+      }
+    }
 
     return { 
       success: true, 
       newBalance: confirmedNewBalance, 
       txId: rpcRes.txId || txId,
-      expiryDate: rpcRes.expiryDate || calculatedExpiryIso
+      expiryDate: confirmedExpiry
     };
   } catch (err: any) {
     console.error('Error fatal procesando cobro atómico:', err);
-    if (typeof window !== 'undefined' && localStorage.getItem('lidini_store_' + cleanSlug)) {
-      return {
-        success: true,
-        txId,
-        expiryDate: calculatedExpiryIso
-      };
-    }
     return {
       success: false,
       error: err?.message || 'Error de conexión al procesar el cobro. No se realizó ningún cargo.'

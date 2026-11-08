@@ -484,6 +484,12 @@ export default function App() {
                     if (refreshed) {
                       setProducts(refreshed.products || []);
                       setSubscription(refreshed.subscription || newSub);
+                      if (typeof refreshed.balance === 'number') {
+                        setBalance(refreshed.balance);
+                      }
+                      if (refreshed.transactions) {
+                        setTransactions(refreshed.transactions);
+                      }
                     }
                   }
                 }}
