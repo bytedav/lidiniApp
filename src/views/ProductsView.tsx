@@ -2099,15 +2099,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <p className="text-sm text-slate-600 leading-relaxed">
                 Tu <strong>{planDisplayName}</strong> permite publicar hasta <strong>{effectiveProductLimit} productos</strong> y ya cuentas con <strong>{products.length} productos</strong> registrados.
               </p>
-              <div className="p-3 bg-emerald-50/70 border border-emerald-200/80 rounded-xl text-xs text-emerald-950 space-y-1.5 mt-3">
-                <p className="font-semibold flex items-center gap-1.5 text-emerald-900">
-                  <IoCheckmarkCircle className="w-4 h-4 text-emerald-700 shrink-0" />
-                  Todos tus servicios están 100% habilitados
-                </p>
-                <p className="text-emerald-800 text-[11px] leading-relaxed">
-                  Cuentas con pedidos por WhatsApp ilimitados, catálogo online, todos los métodos de pago, variantes, control de inventario y métricas. Para poder agregar más productos a tu catálogo, mejora tu plan en cualquier momento.
-                </p>
-              </div>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2.5 pt-2">

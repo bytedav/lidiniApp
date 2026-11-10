@@ -106,6 +106,7 @@ export default function App() {
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
   const [isUserAdmin, setIsUserAdmin] = useState<boolean>(false);
+  const [autoOpenPlanModal, setAutoOpenPlanModal] = useState<boolean>(false);
   const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState<boolean>(false);
   // Aviso global (resultado de enlaces de correo: confirmado, vencido, contraseña actualizada...)
   // Pantalla de resultado de enlaces de correo (confirmado, correo actualizado, enlace no válido)
@@ -719,6 +720,8 @@ export default function App() {
                 onNavigateToTab={handleNavigateToTab}
                 userBalance={balance}
                 pendingRechargesCount={pendingRechargesCount}
+                autoOpenPlanModal={autoOpenPlanModal}
+                onClearAutoOpenPlanModal={() => setAutoOpenPlanModal(false)}
                 onAddTransaction={handleAddTransaction}
                 onDeductBalance={handleDeductBalance}
                 onOpenBalanceModal={() => setIsBalanceModalOpen(true)}
@@ -754,7 +757,10 @@ export default function App() {
                 products={products}
                 categories={categories}
                 subscription={subscription}
-                onOpenPlanModal={() => handleTabChange('inicio')}
+                onOpenPlanModal={() => {
+                  setAutoOpenPlanModal(true);
+                  setActiveTab('inicio');
+                }}
                 onAddProduct={handleAddProduct}
                 onDeleteProduct={handleDeleteProduct}
                 onUpdateProducts={handleUpdateProducts}

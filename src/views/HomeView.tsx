@@ -103,6 +103,8 @@ interface HomeViewProps {
   onUpdateOrderStatus?: (orderId: string, newStatus: OrderStatus) => void;
   onDeleteOrder?: (orderId: string) => void;
   onUpdateSubscription?: (sub: any) => void;
+  autoOpenPlanModal?: boolean;
+  onClearAutoOpenPlanModal?: () => void;
 }
 
 const STATUS_DESCRIPTIONS: Record<OrderStatus, string> = {
@@ -151,6 +153,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onUpdateOrderStatus,
   onDeleteOrder,
   onUpdateSubscription,
+  autoOpenPlanModal,
+  onClearAutoOpenPlanModal,
 }) => {
   const [subTab, setSubTab] = useState<InicioSubTab>('general');
   const [reportPeriod, setReportPeriod] = useState('Ayer');
@@ -323,6 +327,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
     pollMs: 15000,
     safetyPollMs: 60000,
   });
+
+  useEffect(() => {
+    if (autoOpenPlanModal) {
+      fetchPlansConfig();
+      setShowPlanModal(true);
+      if (onClearAutoOpenPlanModal) {
+        onClearAutoOpenPlanModal();
+      }
+    }
+  }, [autoOpenPlanModal]);
 
   // Checkout & Payment State (Yape / Transferencia / Saldo con precio en Soles)
   const [checkoutPlan, setCheckoutPlan] = useState<{
