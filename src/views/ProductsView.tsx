@@ -949,33 +949,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         </div>
       </div>
 
-      {/* Banner de alerta si existen productos archivados */}
-      {archivedCount > 0 && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 mb-4 flex items-center justify-between gap-3 text-xs text-amber-900 shadow-2xs">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 border border-amber-300">
-              <IoArchiveOutline className="w-4 h-4" />
-            </div>
-            <div>
-              <p className="font-bold text-amber-950">
-                Tienes {archivedCount} {archivedCount === 1 ? 'producto archivado' : 'productos archivados'} por límite de plan
-              </p>
-              <p className="text-[11px] text-amber-800">
-                Tu {planDisplayName} permite hasta {effectiveProductLimit ?? 15} productos activos en catálogo. Los productos archivados no son visibles para tus clientes ni pueden ser editados o eliminados hasta que elijas un plan superior.
-              </p>
-            </div>
-          </div>
-          {onOpenPlanModal && (
-            <button
-              type="button"
-              onClick={onOpenPlanModal}
-              className="px-3 py-1.5 bg-amber-800 hover:bg-amber-900 text-white font-bold rounded-lg text-xs cursor-pointer transition-colors shrink-0 shadow-2xs"
-            >
-              Mejorar plan
-            </button>
-          )}
-        </div>
-      )}
 
       {/* Main product list or Empty State */}
       {products.length === 0 ? (
