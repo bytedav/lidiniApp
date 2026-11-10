@@ -2158,17 +2158,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <p className="text-xs text-slate-600 leading-relaxed">
                 El producto <strong className="text-slate-900 font-semibold">"{lockedArchivedProduct.name}"</strong> fue archivado automáticamente porque supera la capacidad de <strong className="text-slate-900 font-semibold">{effectiveProductLimit ?? 15} productos</strong> de tu {planDisplayName}.
               </p>
-              <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-xs text-amber-950 space-y-1.5 mt-2">
-                <p className="font-semibold text-amber-900 flex items-center gap-1.5">
-                  <IoLockClosedOutline className="w-4 h-4 text-amber-700 shrink-0" />
-                  Condiciones de productos archivados:
-                </p>
-                <ul className="list-disc pl-4 space-y-1 text-amber-900/90 text-[11px] leading-relaxed">
-                  <li><strong>No es visible para tus clientes</strong> en tu catálogo online ni en WhatsApp.</li>
-                  <li><strong>No se puede editar ni eliminar</strong> hasta que actives un plan con mayor capacidad (Comercial o Premium).</li>
-                  <li>Sigue almacenado de forma segura para no perder tus fotos, precios, variantes ni descripciones.</li>
-                </ul>
-              </div>
+
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
