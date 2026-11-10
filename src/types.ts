@@ -344,12 +344,10 @@ export interface PlanDefinition {
 }
 
 const DEFAULT_SAAS_FEATURES = [
-  'Todos los servicios habilitados de forma ilimitada',
   'Pedidos ilimitados por WhatsApp',
   'Catálogo online y carrito de compras',
   'Variantes, control de stock y edición masiva',
   'Métricas, reportes, cupones y métodos de pago',
-  'Soporte prioritario y subdominio propio',
 ];
 
 export const PLANS_CONFIG: Record<'inicial' | 'comercial' | 'premium', PlanDefinition> = {

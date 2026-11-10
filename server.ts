@@ -124,7 +124,9 @@ app.use('/api', async (req, res, next) => {
     p === '/auth/register' ||
     p === '/auth/logout' ||
     p === '/r2/status' ||
-    p.startsWith('/store/')
+    p === '/orders' ||
+    p.startsWith('/store/') ||
+    p.startsWith('/orders/track')
   ) {
     return next();
   }
@@ -503,6 +505,186 @@ app.get('/api/store/:slug', async (req, res) => {
   } catch (err: any) {
     console.error('Error fetching store from DB:', err);
     return res.status(500).json({ error: err?.message || 'Error cargando tienda' });
+  }
+});
+
+/**
+ * API PÚBLICA DE SEGUIMIENTO / RASTREO DE PEDIDOS
+ * Permite a los clientes consultar el estado en tiempo real de su pedido por ID
+ * sin requerir autenticación de comerciante.
+ */
+app.get('/api/orders/track/:orderId', async (req, res) => {
+  try {
+    const rawOrderId = req.params.orderId;
+    if (!rawOrderId) {
+      return res.status(400).json({ success: false, error: 'Falta orderId' });
+    }
+    const orderId = rawOrderId.trim();
+
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        items: true,
+        store: {
+          select: {
+            id: true,
+            username: true,
+            businessName: true,
+            whatsappNumber: true,
+            primaryColor: true,
+            logoUrl: true,
+          },
+        },
+      },
+    });
+
+    if (!order) {
+      return res.status(404).json({ 
+        success: false, 
+        error: 'Pedido no encontrado. Verifique el código del pedido.' 
+      });
+    }
+
+    // Mapeo amigable de etapas de seguimiento para la barra de progreso
+    const statusProgression: { [key: string]: number } = {
+      Pendiente: 1,
+      Confirmado: 2,
+      Cobrado: 3,
+      Enviado: 4,
+      Entregado: 5,
+      Cancelado: -1,
+      Rechazado: -1,
+      Historico: 5,
+    };
+
+    const currentStep = statusProgression[order.status] ?? 1;
+
+    return res.json({
+      success: true,
+      order: {
+        id: order.id,
+        status: order.status === 'Historico' ? 'Histórico' : order.status,
+        rawStatus: order.status,
+        step: currentStep,
+        isTerminal: order.status === 'Entregado' || order.status === 'Cancelado' || order.status === 'Rechazado' || order.status === 'Historico',
+        isCancelled: order.status === 'Cancelado' || order.status === 'Rechazado',
+        amount: Number(order.amount),
+        currency: order.currency || 'PEN',
+        customerName: order.customerName,
+        customerPhone: order.customerPhone,
+        paymentMethod: order.paymentMethod,
+        deliveryMethod: order.deliveryMethod,
+        shippingAddress: order.shippingAddress,
+        notes: order.notes,
+        additionalFieldValues: order.additionalFieldValues,
+        createdAt: order.createdAt,
+        items: order.items.map((it) => ({
+          id: it.id,
+          name: it.name,
+          price: Number(it.price),
+          quantity: it.quantity,
+          productId: it.productId,
+          variantOptionIds: it.variantOptionIds,
+        })),
+        store: order.store,
+      },
+    });
+  } catch (err: any) {
+    console.error('Error tracking order:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al rastrear pedido' });
+  }
+});
+
+/**
+ * API PÚBLICA PARA CREAR PEDIDOS DESDE EL CATÁLOGO CLIENTE
+ * Permite registrar pedidos en la base de datos sin requerir autenticación
+ */
+app.post('/api/orders', async (req, res) => {
+  try {
+    const {
+      storeSlug,
+      storeId: providedStoreId,
+      amount,
+      currency = 'PEN',
+      customerName,
+      customerPhone,
+      paymentMethod,
+      deliveryMethod,
+      shippingAddress,
+      notes,
+      additionalFieldValues,
+      items,
+    } = req.body;
+
+    let targetStoreId = providedStoreId;
+    if (!targetStoreId && storeSlug) {
+      const cleanSlug = String(storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+      const store = await prisma.store.findFirst({
+        where: {
+          OR: [
+            { username: cleanSlug },
+            { id: cleanSlug },
+            { businessName: { equals: cleanSlug, mode: 'insensitive' } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (store) {
+        targetStoreId = store.id;
+      }
+    }
+
+    if (!targetStoreId) {
+      return res.status(400).json({ success: false, error: 'No se pudo identificar la tienda (falta storeSlug o storeId válido)' });
+    }
+
+    if (!items || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ success: false, error: 'El pedido debe contener al menos un producto (items)' });
+    }
+
+    const calculatedAmount = Number(amount) || items.reduce((sum: number, it: any) => sum + (Number(it.price) * (Number(it.quantity) || 1)), 0);
+
+    const createdOrder = await prisma.order.create({
+      data: {
+        storeId: targetStoreId,
+        amount: calculatedAmount,
+        currency: currency || 'PEN',
+        status: 'Pendiente',
+        customerName: customerName ? String(customerName).trim() : null,
+        customerPhone: customerPhone ? String(customerPhone).trim() : null,
+        paymentMethod: paymentMethod ? String(paymentMethod).trim() : null,
+        deliveryMethod: deliveryMethod ? String(deliveryMethod).trim() : null,
+        shippingAddress: shippingAddress ? String(shippingAddress).trim() : null,
+        notes: notes ? String(notes).trim() : null,
+        additionalFieldValues: additionalFieldValues || null,
+        items: {
+          create: items.map((it: any) => ({
+            name: String(it.name || 'Producto').trim(),
+            price: Number(it.price) || 0,
+            quantity: Math.max(1, parseInt(it.quantity, 10) || 1),
+            productId: it.productId || null,
+            variantOptionIds: Array.isArray(it.variantOptionIds) ? it.variantOptionIds : [],
+          })),
+        },
+      },
+      include: {
+        items: true,
+      },
+    });
+
+    return res.status(201).json({
+      success: true,
+      order: {
+        id: createdOrder.id,
+        amount: Number(createdOrder.amount),
+        currency: createdOrder.currency,
+        status: createdOrder.status,
+        createdAt: createdOrder.createdAt,
+      },
+    });
+  } catch (err: any) {
+    console.error('Error creating order via API:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al registrar pedido' });
   }
 });
 

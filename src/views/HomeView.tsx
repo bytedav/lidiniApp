@@ -274,18 +274,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
       ? `Capacidad: ${cleanLimit}`
       : `Capacidad: ${cleanLimit} Productos`;
 
-    const baseFeatures = plan.features && plan.features.length > 0
-      ? plan.features.filter((f: string) => !/productos/i.test(f))
-      : [
-          'Todos los servicios habilitados de forma ilimitada',
-          'Pedidos ilimitados por WhatsApp',
-          'Catálogo online y carrito de compras',
-          'Variantes, control de stock y edición masiva',
-          'Métricas, reportes, cupones y métodos de pago',
-          'Soporte prioritario y subdominio propio',
-        ];
+    const standardFeatures = [
+      'Pedidos ilimitados por WhatsApp',
+      'Catálogo online y carrito de compras',
+      'Variantes, control de stock y edición masiva',
+      'Métricas, reportes, cupones y métodos de pago',
+    ];
 
-    return [capacityText, ...baseFeatures];
+    return [capacityText, ...standardFeatures];
   };
 
   // Cargar configuración de planes únicamente bajo demanda cuando el usuario abre el modal de cambio de plan
