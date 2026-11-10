@@ -812,7 +812,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           { id: 'personalizacion', label: 'Personalización' },
           { id: 'campos-adicionales', label: 'Campos adicionales' },
           { id: 'metodos-pago', label: 'Métodos de pago' },
-          { id: 'cupones', label: 'Cupones y monto mínimo por pedido' },
+          { id: 'cupones', label: 'Cupones y monto mínimo' },
         ]}
       />
 
