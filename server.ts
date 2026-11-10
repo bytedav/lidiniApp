@@ -1040,11 +1040,14 @@ app.post('/api/admin/recharges/review', async (req, res) => {
 
     if (isApprove) {
       const creditToAdd = Number(tx.amount) + Number(tx.bonusAmount || 0);
-      const updatedStore = await prisma.store.update({
-        where: { id: tx.storeId },
-        data: {
-          balance: { increment: creditToAdd },
-        },
+      const updatedStore = await prisma.$transaction(async (txPrisma) => {
+        await txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`);
+        return txPrisma.store.update({
+          where: { id: tx.storeId },
+          data: {
+            balance: { increment: creditToAdd },
+          },
+        });
       });
       newBalance = Number(updatedStore.balance);
 

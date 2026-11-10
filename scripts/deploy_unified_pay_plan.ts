@@ -143,8 +143,6 @@ async function main() {
         type,
         title,
         amount,
-        "totalCredit",
-        date,
         status,
         "planName",
         "createdAt"
@@ -154,8 +152,6 @@ async function main() {
         'pago_plan'::"BalanceTransactionType",
         COALESCE(NULLIF(p_tx_title, ''), 'Pago ' || v_enum_plan::TEXT || ' (Saldo)'),
         -p_amount,
-        -p_amount,
-        NOW()::TEXT,
         'completado'::"BalanceTransactionStatus",
         v_enum_plan::TEXT,
         NOW()
