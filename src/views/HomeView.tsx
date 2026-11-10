@@ -1022,22 +1022,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       </div>
                     </div>
 
-                    <p className="text-xs text-slate-700 leading-relaxed text-left px-2">
-                      {selectedMobilePlan === 'inicial' ? (
-                        <>
-                          <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> pedidos por WhatsApp, catálogo, carrito, variantes y métricas.{' '}
-                        </>
-                      ) : selectedMobilePlan === 'comercial' ? (
-                        <>
-                          <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> pedidos por WhatsApp, catálogo, stock, edición masiva y reportes.{' '}
-                        </>
-                      ) : (
-                        <>
-                          <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> máxima capacidad para negocios con alta rotación y gran catálogo.{' '}
-                        </>
-                      )}
-                    </p>
-
                     {/* Pagar Button */}
                     <div className="pt-2">
                       <button
@@ -1169,9 +1153,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
                           Total a pagar S/ {plansConfig.inicial.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
                         </div>
-                        <p className="text-xs text-slate-700 leading-relaxed mb-4">
-                          <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> pedidos por WhatsApp, catálogo, carrito, variantes y métricas.{' '}
-                        </p>
                         <div className="space-y-1 text-[11px] text-slate-600 mb-5 border-t border-slate-100 pt-2.5">
                           <div className="flex items-center gap-1.5 font-bold text-slate-900">
                             <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -1207,9 +1188,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
                           Total a pagar S/ {plansConfig.comercial.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
                         </div>
-                        <p className="text-xs text-slate-700 leading-relaxed mb-4">
-                          <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> pedidos por WhatsApp, catálogo, stock, edición masiva y reportes.{' '}
-                        </p>
                         <div className="space-y-1 text-[11px] text-slate-600 mb-5 border-t border-slate-100 pt-2.5">
                           <div className="flex items-center gap-1.5 font-bold text-slate-900">
                             <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -1245,9 +1223,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <div className="text-[11px] sm:text-xs text-slate-600 mb-4">
                           Total a pagar S/ {plansConfig.premium.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
                         </div>
-                        <p className="text-xs text-slate-700 leading-relaxed mb-4">
-                          <strong className="font-bold text-slate-900">Todos los servicios habilitados de manera ilimitada:</strong> máxima capacidad para negocios con alta rotación y gran catálogo.{' '}
-                        </p>
                         <div className="space-y-1 text-[11px] text-slate-600 mb-5 border-t border-slate-100 pt-2.5">
                           <div className="flex items-center gap-1.5 font-bold text-slate-900">
                             <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />

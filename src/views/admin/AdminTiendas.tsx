@@ -256,10 +256,10 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                           )}
                         </button>
 
-                        {/* Botón Eliminar Tienda */}
+                        {/* Botón Eliminar Tienda y Usuario */}
                         <button
                           onClick={() => onDeleteStore(store)}
-                          title="Eliminar tienda"
+                          title="Eliminar empresa y usuario"
                           className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition"
                         >
                           <IoTrashOutline className="w-4 h-4" />

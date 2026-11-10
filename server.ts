@@ -1406,6 +1406,198 @@ app.post('/api/admin/news/delete', async (req, res) => {
   }
 });
 
+// Admin API: Delete Store & Associated User (Eliminación Total en Cascada)
+app.post('/api/admin/stores/delete', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const { storeId, hardDelete = true } = req.body;
+    if (!storeId || typeof storeId !== 'string') {
+      return res.status(400).json({ success: false, error: 'Falta storeId' });
+    }
+
+    console.log(`[API /api/admin/stores/delete] Admin ${adminCheck.user?.email} eliminando tienda ${storeId}...`);
+
+    const store = await prisma.store.findUnique({
+      where: { id: storeId },
+      include: {
+        user: true,
+        products: { select: { images: true } },
+        transactions: { select: { receiptUrl: true } },
+      },
+    });
+
+    if (!store) {
+      return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    }
+
+    const targetUserId = store.userId;
+    const isOwnerAdmin =
+      store.user?.role === 'admin' ||
+      store.user?.role === 'superadmin' ||
+      store.userId === adminCheck.user?.id;
+
+    // 1. Limpieza de imágenes en almacenamiento (Cloudflare R2 / Local)
+    const urlsToDelete: string[] = [];
+    if (store.logoUrl) urlsToDelete.push(store.logoUrl);
+    if (store.bannerUrl) urlsToDelete.push(store.bannerUrl);
+    if (store.mobileBannerUrl) urlsToDelete.push(store.mobileBannerUrl);
+    for (const p of store.products) {
+      if (Array.isArray(p.images)) {
+        for (const img of p.images) {
+          if (img) urlsToDelete.push(img);
+        }
+      }
+    }
+    for (const t of store.transactions) {
+      if (t.receiptUrl) urlsToDelete.push(t.receiptUrl);
+    }
+
+    if (urlsToDelete.length > 0) {
+      Promise.allSettled(urlsToDelete.map((u) => deleteFromStorage(u))).catch((err) =>
+        console.warn('[AdminDeleteStore] Error cleaning storage images:', err?.message)
+      );
+    }
+
+    if (hardDelete) {
+      // 2. Eliminación de datos secundarios y relacionales
+      await prisma.feedback.deleteMany({
+        where: {
+          OR: [
+            { storeId: store.id },
+            ...(targetUserId && !isOwnerAdmin ? [{ userId: targetUserId }] : []),
+          ],
+        },
+      });
+
+      await prisma.newsItem.deleteMany({
+        where: {
+          OR: [
+            { storeId: store.id },
+            ...(targetUserId && !isOwnerAdmin ? [{ authorId: targetUserId }] : []),
+          ],
+        },
+      });
+
+      await prisma.$executeRawUnsafe(
+        `DELETE FROM public.order_items WHERE "orderId" IN (SELECT id FROM public.orders WHERE "storeId" = $1)`,
+        store.id
+      );
+
+      await prisma.order.deleteMany({ where: { storeId: store.id } });
+
+      await prisma.$executeRawUnsafe(
+        `DELETE FROM public.product_variant_options WHERE "variantId" IN (
+          SELECT pvo.id FROM public.product_variants pvo 
+          JOIN public.products p ON pvo."productId" = p.id 
+          WHERE p."storeId" = $1
+        )`,
+        store.id
+      );
+
+      await prisma.$executeRawUnsafe(
+        `DELETE FROM public.product_variants WHERE "productId" IN (
+          SELECT id FROM public.products WHERE "storeId" = $1
+        )`,
+        store.id
+      );
+
+      await prisma.product.deleteMany({ where: { storeId: store.id } });
+      await prisma.category.deleteMany({ where: { storeId: store.id } });
+
+      await prisma.$executeRawUnsafe(
+        `DELETE FROM public.time_ranges WHERE "scheduleId" IN (
+          SELECT id FROM public.day_schedules WHERE "storeId" = $1
+        )`,
+        store.id
+      );
+
+      await prisma.daySchedule.deleteMany({ where: { storeId: store.id } });
+      await prisma.subscription.deleteMany({ where: { storeId: store.id } });
+      await prisma.balanceTransaction.deleteMany({ where: { storeId: store.id } });
+      await prisma.coupon.deleteMany({ where: { storeId: store.id } });
+      await prisma.orderField.deleteMany({ where: { storeId: store.id } });
+      await prisma.storePaymentMethod.deleteMany({ where: { storeId: store.id } });
+
+      // 3. Eliminar la tienda
+      await prisma.store.delete({ where: { id: store.id } });
+
+      // 4. Si el usuario dueño no es admin y no tiene más tiendas, eliminarlo de public.users y auth.users
+      let userDeleted = false;
+      if (targetUserId && !isOwnerAdmin) {
+        const remainingStores = await prisma.store.count({
+          where: { userId: targetUserId },
+        });
+
+        if (remainingStores === 0) {
+          console.log(`[API /api/admin/stores/delete] Eliminando usuario ${store.user?.email} (${targetUserId}) de public.users y auth.users...`);
+
+          // Eliminar de auth.users (cascada sesiones, refresh tokens e identidades)
+          try {
+            await prisma.$executeRawUnsafe(
+              `DELETE FROM auth.users WHERE id = $1::uuid`,
+              targetUserId
+            );
+          } catch (authErr: any) {
+            console.warn('[AdminDeleteStore] auth.users deletion error:', authErr?.message);
+          }
+
+          // Eliminar de public.users si todavía persiste
+          try {
+            await prisma.user.delete({ where: { id: targetUserId } });
+          } catch (pubUserErr: any) {
+            console.warn('[AdminDeleteStore] public.users deletion note:', pubUserErr?.message);
+          }
+
+          userDeleted = true;
+        }
+      }
+
+      // 5. Registro de auditoría
+      await prisma.adminAuditLog.create({
+        data: {
+          adminUserId: adminCheck.user?.id,
+          action: 'ELIMINAR_EMPRESA',
+          targetEntity: 'Store',
+          targetId: store.id,
+          targetName: store.username,
+          details: {
+            storeId: store.id,
+            username: store.username,
+            businessName: store.businessName,
+            userDeleted,
+            userEmail: store.user?.email,
+            deletedBy: adminCheck.user?.email,
+          },
+          ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+          userAgent: (req.headers['user-agent'] as string) || undefined,
+        },
+      }).catch((e: any) => console.warn('Could not record audit log:', e?.message));
+
+      console.log(`[API /api/admin/stores/delete] Tienda ${store.username} y usuario eliminados con éxito.`);
+      return res.json({ success: true, deleted: true, storeId: store.id, userDeleted });
+    } else {
+      // Soft-delete
+      await prisma.store.update({
+        where: { id: store.id },
+        data: {
+          deletedAt: new Date(),
+          isDisabled: true,
+          disabledReason: 'Eliminada por el administrador',
+        },
+      });
+
+      return res.json({ success: true, softDeleted: true, storeId: store.id });
+    }
+  } catch (err: any) {
+    console.error('Error in /api/admin/stores/delete:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar tienda y usuario' });
+  }
+});
+
 // Public / Store API: Fetch News con soporte para filtro de tienda específica
 app.get('/api/news', async (req, res) => {
   try {

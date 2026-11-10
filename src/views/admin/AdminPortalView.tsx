@@ -881,10 +881,10 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               </p>
               <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 space-y-1">
                 <p className="font-bold flex items-center gap-1.5 text-rose-900">
-                  ⚠️ Eliminación definitiva en cascada
+                  ⚠️ Eliminación definitiva de empresa y usuario
                 </p>
                 <p className="text-[12px] text-rose-700 leading-relaxed">
-                  Se eliminarán permanentemente todos los datos de la empresa: catálogo de productos, variantes, pedidos, transacciones de saldo, horarios, cupones y suscripción. No quedarán registros huérfanos.
+                  Se eliminarán permanentemente todos los datos de la empresa (catálogo de productos, variantes, pedidos, saldo publicitario, horarios, cupones y suscripción) y la cuenta del usuario en el sistema y en Supabase Auth. No quedarán registros huérfanos.
                 </p>
               </div>
             </div>
@@ -901,7 +901,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 onClick={handleConfirmDeleteStore}
                 className="px-4 py-2 text-xs font-bold text-white bg-rose-700 hover:bg-rose-800 rounded-lg transition shadow-2xs disabled:opacity-50"
               >
-                {isSubmittingDelete ? 'Eliminando...' : 'Eliminar Empresa'}
+                {isSubmittingDelete ? 'Eliminando...' : 'Eliminar Empresa y Usuario'}
               </button>
             </div>
           </div>

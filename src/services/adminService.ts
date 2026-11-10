@@ -347,7 +347,7 @@ export async function toggleStoreStatus(
   }
 }
 
-// Eliminar Tienda por SuperAdmin vía RPC en el servidor (Eliminación Total en Cascada)
+// Eliminar Tienda por SuperAdmin vía API interna del servidor y RPC (Eliminación Total en Cascada)
 export async function deleteStoreByAdmin(
   storeId: string,
   storeUsername: string,
@@ -355,6 +355,56 @@ export async function deleteStoreByAdmin(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
+
+    const clearLocalKeys = () => {
+      if (typeof window !== 'undefined') {
+        const cleanSlug = storeUsername.toLowerCase().trim();
+        const keysToRemove = [
+          'lidini_store_' + cleanSlug,
+          'lidini_products_' + cleanSlug,
+          'lidini_categories_' + cleanSlug,
+          'lidini_transactions_' + cleanSlug,
+          'lidini_orders_' + cleanSlug,
+          'lidini_sub_' + cleanSlug,
+          'lidini_order_fields_' + cleanSlug,
+          'lidini_payment_methods_' + cleanSlug,
+          'lidini_coupons_' + cleanSlug,
+          'lidini_min_order_' + cleanSlug,
+          'lidini_schedule_' + cleanSlug,
+          'lidini_feedbacks_' + cleanSlug,
+          'lidini_alias_' + cleanSlug,
+        ];
+        keysToRemove.forEach((key) => localStorage.removeItem(key));
+      }
+    };
+
+    // 1. Intentar primero con la API dedicada del servidor (elimina tienda, catálogo, pedidos, imágenes R2 y cuenta de usuario en Supabase Auth y PostgreSQL)
+    try {
+      const res = await fetch('/api/admin/stores/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          storeId,
+          hardDelete: true,
+          userAgent,
+        }),
+      });
+
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success) {
+          clearLocalKeys();
+          return { success: true };
+        } else if (json.error) {
+          return { success: false, error: json.error };
+        }
+      }
+    } catch (apiErr) {
+      console.warn('Error llamando /api/admin/stores/delete, probando fallback RPC:', apiErr);
+    }
+
+    // 2. Fallback a RPC admin_delete_store
     const { data, error } = await supabase.rpc('admin_delete_store', {
       p_store_id: storeId,
       p_hard_delete: true,
@@ -365,27 +415,7 @@ export async function deleteStoreByAdmin(
       return { success: false, error: error?.message || data?.error || 'Error al eliminar tienda' };
     }
 
-    // Limpiar completamente el almacenamiento local de todos los datos asociados a la tienda
-    if (typeof window !== 'undefined') {
-      const cleanSlug = storeUsername.toLowerCase().trim();
-      const keysToRemove = [
-        'lidini_store_' + cleanSlug,
-        'lidini_products_' + cleanSlug,
-        'lidini_categories_' + cleanSlug,
-        'lidini_transactions_' + cleanSlug,
-        'lidini_orders_' + cleanSlug,
-        'lidini_sub_' + cleanSlug,
-        'lidini_order_fields_' + cleanSlug,
-        'lidini_payment_methods_' + cleanSlug,
-        'lidini_coupons_' + cleanSlug,
-        'lidini_min_order_' + cleanSlug,
-        'lidini_schedule_' + cleanSlug,
-        'lidini_feedbacks_' + cleanSlug,
-        'lidini_alias_' + cleanSlug,
-      ];
-      keysToRemove.forEach((key) => localStorage.removeItem(key));
-    }
-
+    clearLocalKeys();
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al eliminar tienda' };
