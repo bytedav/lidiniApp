@@ -520,7 +520,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         <span className="font-semibold text-slate-800 truncate max-w-[200px]">{p.name}</span>
                       </div>
                       <div className="text-right">
-                        <span className="font-bold text-slate-900 font-mono">S/ {p.revenue.toFixed(2)}</span>
                         <span className="text-[11px] text-slate-400 block">{p.quantity} unid.</span>
                       </div>
                     </div>
@@ -543,7 +542,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <div key={pm.method} className="space-y-1">
                         <div className="flex items-center justify-between font-semibold text-slate-800">
                           <span>{pm.method}</span>
-                          <span className="font-mono">S/ {pm.revenue.toFixed(2)} ({pct}%)</span>
+                          <span className="font-mono">({pct}%)</span>
                         </div>
                         <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
                           <div className="bg-[#1b4d3e] h-2 rounded-full" style={{ width: `${pct}%` }} />
