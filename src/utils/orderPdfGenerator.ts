@@ -404,61 +404,153 @@ export function printOrderPdf(order: Order, settings?: StoreSettings): void {
 
 /**
  * Genera el ticket de comanda para impresora térmica de 80mm
+ * con el formato y diseño idéntico a la imagen de referencia:
+ * - DEMON1 (centrado, negrita)
+ * - PEDIDO #DEM-3Z8ZF (centrado)
+ * - 06 Nov - 08:21hs — Confirmado (centrado)
+ * - Línea punteada
+ * - PRODUCTOS
+ * - CANT.  DESCRIPCIÓN  P. UNIT.  IMPORTE
+ * - Línea continua delgada
+ * - Filas de productos
+ * - Línea punteada
+ * - NOMBRE COMPLETO               hols
+ * - FORMA DE PAGO                 Efectivo
+ * - MÉTODO DE ENTREGA             Retiro en el comercio
+ * - Línea punteada
+ * - Línea negra continua gruesa
+ * - TOTAL                         S/ 444.00 PEN
  */
 export function generateComanda80mmHtml(order: Order, settings?: StoreSettings): string {
   const storeName = (settings?.businessName || settings?.username || 'MI TIENDA').toUpperCase();
   const dateFormatted = formatOrderDate(order.dateStr || order.createdAt);
-  const currencySymbol = (order.currency === 'PEN' || !order.currency) ? 'S/' : '$';
+  const status = order.status || 'Confirmado';
+  const currency = order.currency || 'PEN';
+  const currencySymbol = currency === 'PEN' ? 'S/' : currency === 'USD' ? '$' : 'S/';
   const details = getOrderDetailsList(order, settings);
+  const orderIdClean = order.id.toUpperCase().replace(/^#/, '');
 
-  const itemsList = (order.items || []).map((item) => `
-    <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13px;">
-      <span style="font-weight: 700; width: 26px;">${item.quantity || 1}x</span>
-      <span style="flex: 1; font-weight: 600; padding: 0 4px;">${item.name}</span>
-      <span style="font-weight: 600; text-align: right;">${currencySymbol} ${(Number(item.price) * (item.quantity || 1)).toFixed(2)}</span>
+  const itemsHtml = (order.items && order.items.length > 0)
+    ? order.items.map((item) => {
+        const qty = item.quantity || 1;
+        const pUnit = Number(item.price) || 0;
+        const totalItem = pUnit * qty;
+        return `
+          <tr style="font-size: 13px; color: #111827; vertical-align: top;">
+            <td style="padding: 4px 0; text-align: left; width: 10%;">
+              ${qty}
+            </td>
+            <td style="padding: 4px 6px; text-align: left; font-weight: 500; word-break: break-word; width: 50%;">
+              ${item.name}
+            </td>
+            <td style="padding: 4px 0; text-align: right; white-space: nowrap; width: 20%;">
+              ${currencySymbol} ${pUnit.toFixed(2)}
+            </td>
+            <td style="padding: 4px 0; text-align: right; white-space: nowrap; width: 20%;">
+              ${currencySymbol} ${totalItem.toFixed(2)}
+            </td>
+          </tr>
+        `;
+      }).join('')
+    : `
+      <tr style="font-size: 13px; color: #111827;">
+        <td style="padding: 4px 0; text-align: left;">1</td>
+        <td style="padding: 4px 6px; text-align: left;">Pedido ${orderIdClean}</td>
+        <td style="padding: 4px 0; text-align: right;">${currencySymbol} ${Number(order.amount).toFixed(2)}</td>
+        <td style="padding: 4px 0; text-align: right;">${currencySymbol} ${Number(order.amount).toFixed(2)}</td>
+      </tr>
+    `;
+
+  const detailsHtml = details.map((item) => `
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; padding: 4px 0;">
+      <span style="font-size: 12px; font-weight: 700; color: #374151; letter-spacing: 0.01em;">
+        ${item.label}
+      </span>
+      <span style="font-size: 13px; color: #111827; text-align: right; font-weight: 400; max-width: 62%;">
+        ${item.value}
+      </span>
     </div>
   `).join('');
 
   return `
     <div id="comanda-80mm" style="
-      width: 280px;
-      padding: 16px 12px;
-      font-family: 'Courier New', Courier, monospace, sans-serif;
-      color: #000000;
+      width: 320px;
+      margin: 0 auto;
+      padding: 24px 20px;
       background: #ffffff;
+      color: #111827;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
       box-sizing: border-box;
-      line-height: 1.35;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.4;
     ">
-      <div style="text-align: center; font-size: 16px; font-weight: 900; margin-bottom: 4px;">
-        *** COMANDA DE COCINA / DESPACHO ***
+      <!-- HEADER CENTRADO -->
+      <div style="text-align: center; margin-bottom: 12px;">
+        <h1 style="margin: 0 0 4px 0; font-size: 24px; font-weight: 800; color: #000000; letter-spacing: -0.01em;">
+          ${storeName}
+        </h1>
+        <div style="font-size: 13.5px; font-weight: 600; color: #4b5563; text-transform: uppercase; margin-bottom: 3px; letter-spacing: 0.03em;">
+          PEDIDO #${orderIdClean}
+        </div>
+        <div style="font-size: 12.5px; color: #4b5563; font-weight: 500;">
+          ${dateFormatted} — ${status}
+        </div>
       </div>
-      <div style="text-align: center; font-size: 14px; font-weight: bold; margin-bottom: 6px;">
-        ${storeName}
-      </div>
-      <div style="text-align: center; font-size: 18px; font-weight: 900; border: 2px dashed #000; padding: 4px; margin-bottom: 8px;">
-        PEDIDO: ${order.id}
-      </div>
-      <div style="font-size: 11px; margin-bottom: 8px; text-align: center;">
-        ${dateFormatted} | Estado: ${order.status}
-      </div>
-      <div style="border-top: 1px dashed #000; margin: 8px 0;"></div>
-      <div style="font-size: 13px; font-weight: bold; margin-bottom: 6px;">
-        PRODUCTOS:
-      </div>
+
+      <!-- LÍNEA PUNTEADA 1 -->
+      <div style="border-top: 1.5px dashed #9ca3af; width: 100%; margin: 12px 0;"></div>
+
+      <!-- SECCIÓN PRODUCTOS -->
       <div>
-        ${itemsList}
+        <div style="font-size: 12px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.02em; margin-bottom: 6px;">
+          PRODUCTOS
+        </div>
+
+        <!-- ENCABEZADOS DE TABLA -->
+        <table style="width: 100%; border-collapse: collapse;">
+          <thead>
+            <tr style="font-size: 11px; font-weight: 700; color: #4b5563; text-transform: uppercase;">
+              <th style="padding: 2px 0; text-align: left; width: 10%;">CANT.</th>
+              <th style="padding: 2px 6px; text-align: left; width: 50%;">DESCRIPCIÓN</th>
+              <th style="padding: 2px 0; text-align: right; width: 20%;">P. UNIT.</th>
+              <th style="padding: 2px 0; text-align: right; width: 20%;">IMPORTE</th>
+            </tr>
+          </thead>
+        </table>
+
+        <!-- LÍNEA SÓLIDA BAJO ENCABEZADOS -->
+        <div style="border-top: 1.5px solid #d1d5db; width: 100%; margin: 5px 0 6px 0;"></div>
+
+        <!-- ITEMS -->
+        <table style="width: 100%; border-collapse: collapse;">
+          <tbody>
+            ${itemsHtml}
+          </tbody>
+        </table>
       </div>
-      <div style="border-top: 1px dashed #000; margin: 8px 0;"></div>
-      <div style="display: flex; justify-content: space-between; font-size: 15px; font-weight: 900; margin-bottom: 8px;">
-        <span>TOTAL:</span>
-        <span>${currencySymbol} ${Number(order.amount).toFixed(2)} ${order.currency || 'PEN'}</span>
+
+      <!-- LÍNEA PUNTEADA 2 -->
+      <div style="border-top: 1.5px dashed #9ca3af; width: 100%; margin: 12px 0;"></div>
+
+      <!-- DETALLES DEL CLIENTE Y PEDIDO -->
+      <div>
+        ${detailsHtml}
       </div>
-      <div style="border-top: 1px dashed #000; margin: 8px 0;"></div>
-      <div style="font-size: 11px;">
-        ${details.map(d => `<div style="margin-bottom: 3px;"><strong>${d.label}:</strong> ${d.value}</div>`).join('')}
-      </div>
-      <div style="text-align: center; margin-top: 12px; font-size: 11px; font-weight: bold;">
-        - - - FIN DE COMANDA - - -
+
+      <!-- LÍNEA PUNTEADA 3 -->
+      <div style="border-top: 1.5px dashed #9ca3af; width: 100%; margin: 12px 0;"></div>
+
+      <!-- LÍNEA SÓLIDA NEGRA TOTAL -->
+      <div style="height: 2.5px; background-color: #000000; width: 100%; margin-bottom: 8px;"></div>
+
+      <!-- TOTAL -->
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <span style="font-size: 18px; font-weight: 800; color: #000000; letter-spacing: 0.02em;">
+          TOTAL
+        </span>
+        <span style="font-size: 18px; font-weight: 800; color: #000000;">
+          ${currencySymbol} ${Number(order.amount).toFixed(2)} ${currency}
+        </span>
       </div>
     </div>
   `;
@@ -474,7 +566,7 @@ export async function downloadComandaTicket(order: Order, settings?: StoreSettin
   tempDiv.style.position = 'fixed';
   tempDiv.style.left = '-9999px';
   tempDiv.style.top = '0';
-  tempDiv.style.width = '280px';
+  tempDiv.style.width = '320px';
   tempDiv.style.background = '#ffffff';
   tempDiv.innerHTML = htmlContent;
   document.body.appendChild(tempDiv);
@@ -492,7 +584,7 @@ export async function downloadComandaTicket(order: Order, settings?: StoreSettin
     const pdf = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',
-      format: [80, Math.max(120, (canvas.height * 80) / canvas.width)],
+      format: [80, Math.max(100, (canvas.height * 80) / canvas.width)],
     });
 
     const pdfWidth = 80;
@@ -501,7 +593,7 @@ export async function downloadComandaTicket(order: Order, settings?: StoreSettin
     pdf.save(`Comanda_80mm_${order.id}.pdf`);
   } catch (err) {
     console.error('Error generando comanda 80mm:', err);
-    printDirectHtml(htmlContent, `Comanda ${order.id}`);
+    printDirectHtml(htmlContent, `Comanda 80mm ${order.id}`);
   } finally {
     if (document.body.contains(tempDiv)) {
       document.body.removeChild(tempDiv);
@@ -510,11 +602,203 @@ export async function downloadComandaTicket(order: Order, settings?: StoreSettin
 }
 
 /**
+ * Genera el documento de Comanda en formato A4
+ * con el diseño exacto de la imagen de referencia:
+ * - DEMON1 (centrado, negrita)
+ * - PEDIDO #DEM-3Z8ZF (centrado)
+ * - 06 Nov - 08:21hs — Confirmado (centrado)
+ * - Línea punteada a lo ancho
+ * - PRODUCTOS
+ * - CANT.  DESCRIPCIÓN  P. UNIT.  IMPORTE
+ * - Línea continua delgada
+ * - Filas de productos a ancho completo
+ * - Línea punteada a lo ancho
+ * - NOMBRE COMPLETO               hols
+ * - FORMA DE PAGO                 Efectivo
+ * - MÉTODO DE ENTREGA             Retiro en el comercio
+ * - Línea punteada a lo ancho
+ * - Línea negra sólida gruesa a lo ancho
+ * - TOTAL                         S/ 444.00 PEN
+ */
+export function generateComandaA4Html(order: Order, settings?: StoreSettings): string {
+  const storeName = (settings?.businessName || settings?.username || 'MI TIENDA').toUpperCase();
+  const dateFormatted = formatOrderDate(order.dateStr || order.createdAt);
+  const status = order.status || 'Confirmado';
+  const currency = order.currency || 'PEN';
+  const currencySymbol = currency === 'PEN' ? 'S/' : currency === 'USD' ? '$' : 'S/';
+  const details = getOrderDetailsList(order, settings);
+  const orderIdClean = order.id.toUpperCase().replace(/^#/, '');
+
+  const itemsHtml = (order.items && order.items.length > 0)
+    ? order.items.map((item) => {
+        const qty = item.quantity || 1;
+        const pUnit = Number(item.price) || 0;
+        const totalItem = pUnit * qty;
+        return `
+          <tr style="font-size: 14px; color: #111827; vertical-align: top;">
+            <td style="padding: 8px 0; text-align: left; width: 8%;">
+              ${qty}
+            </td>
+            <td style="padding: 8px 12px; text-align: left; font-weight: 500; word-break: break-word; width: 62%;">
+              ${item.name}
+            </td>
+            <td style="padding: 8px 0; text-align: right; white-space: nowrap; width: 15%;">
+              ${currencySymbol} ${pUnit.toFixed(2)}
+            </td>
+            <td style="padding: 8px 0; text-align: right; white-space: nowrap; width: 15%;">
+              ${currencySymbol} ${totalItem.toFixed(2)}
+            </td>
+          </tr>
+        `;
+      }).join('')
+    : `
+      <tr style="font-size: 14px; color: #111827;">
+        <td style="padding: 8px 0; text-align: left;">1</td>
+        <td style="padding: 8px 12px; text-align: left;">Pedido ${orderIdClean}</td>
+        <td style="padding: 8px 0; text-align: right;">${currencySymbol} ${Number(order.amount).toFixed(2)}</td>
+        <td style="padding: 8px 0; text-align: right;">${currencySymbol} ${Number(order.amount).toFixed(2)}</td>
+      </tr>
+    `;
+
+  const detailsHtml = details.map((item) => `
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; padding: 7px 0;">
+      <span style="font-size: 13px; font-weight: 700; color: #374151; letter-spacing: 0.01em;">
+        ${item.label}
+      </span>
+      <span style="font-size: 14px; color: #111827; text-align: right; font-weight: 400; max-width: 65%;">
+        ${item.value}
+      </span>
+    </div>
+  `).join('');
+
+  return `
+    <div id="comanda-a4" style="
+      width: 760px;
+      margin: 0 auto;
+      padding: 36px 40px;
+      background: #ffffff;
+      color: #111827;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      box-sizing: border-box;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.45;
+    ">
+      <!-- HEADER CENTRADO -->
+      <div style="text-align: center; margin-bottom: 16px;">
+        <h1 style="margin: 0 0 6px 0; font-size: 28px; font-weight: 800; color: #000000; letter-spacing: -0.01em;">
+          ${storeName}
+        </h1>
+        <div style="font-size: 14px; font-weight: 600; color: #4b5563; text-transform: uppercase; margin-bottom: 4px; letter-spacing: 0.03em;">
+          PEDIDO #${orderIdClean}
+        </div>
+        <div style="font-size: 13px; color: #4b5563; font-weight: 500;">
+          ${dateFormatted} — ${status}
+        </div>
+      </div>
+
+      <!-- LÍNEA PUNTEADA 1 A ANCHO COMPLETO -->
+      <div style="border-top: 1.5px dashed #9ca3af; width: 100%; margin: 16px 0;"></div>
+
+      <!-- SECCIÓN PRODUCTOS -->
+      <div>
+        <div style="font-size: 12.5px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.02em; margin-bottom: 8px;">
+          PRODUCTOS
+        </div>
+
+        <!-- ENCABEZADOS DE TABLA -->
+        <table style="width: 100%; border-collapse: collapse;">
+          <thead>
+            <tr style="font-size: 11.5px; font-weight: 700; color: #4b5563; text-transform: uppercase;">
+              <th style="padding: 2px 0; text-align: left; width: 8%;">CANT.</th>
+              <th style="padding: 2px 12px; text-align: left; width: 62%;">DESCRIPCIÓN</th>
+              <th style="padding: 2px 0; text-align: right; width: 15%;">P. UNIT.</th>
+              <th style="padding: 2px 0; text-align: right; width: 15%;">IMPORTE</th>
+            </tr>
+          </thead>
+        </table>
+
+        <!-- LÍNEA SÓLIDA DELGADA BAJO ENCABEZADOS -->
+        <div style="border-top: 1.5px solid #d1d5db; width: 100%; margin: 6px 0 8px 0;"></div>
+
+        <!-- ITEMS -->
+        <table style="width: 100%; border-collapse: collapse;">
+          <tbody>
+            ${itemsHtml}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- LÍNEA PUNTEADA 2 A ANCHO COMPLETO -->
+      <div style="border-top: 1.5px dashed #9ca3af; width: 100%; margin: 18px 0;"></div>
+
+      <!-- DETALLES DEL CLIENTE Y PEDIDO -->
+      <div>
+        ${detailsHtml}
+      </div>
+
+      <!-- LÍNEA PUNTEADA 3 A ANCHO COMPLETO -->
+      <div style="border-top: 1.5px dashed #9ca3af; width: 100%; margin: 18px 0;"></div>
+
+      <!-- LÍNEA SÓLIDA NEGRA TOTAL A ANCHO COMPLETO -->
+      <div style="height: 2.5px; background-color: #000000; width: 100%; margin-bottom: 12px;"></div>
+
+      <!-- TOTAL -->
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <span style="font-size: 20px; font-weight: 800; color: #000000; letter-spacing: 0.02em;">
+          TOTAL
+        </span>
+        <span style="font-size: 20px; font-weight: 800; color: #000000;">
+          ${currencySymbol} ${Number(order.amount).toFixed(2)} ${currency}
+        </span>
+      </div>
+    </div>
+  `;
+}
+
+/**
  * Descarga comanda en formato A4
  */
 export async function downloadComandaA4(order: Order, settings?: StoreSettings): Promise<void> {
-  // A4 usa el mismo formato limpio del comprobante
-  await downloadOrderPdf(order, settings);
+  const htmlContent = generateComandaA4Html(order, settings);
+
+  const tempDiv = document.createElement('div');
+  tempDiv.style.position = 'fixed';
+  tempDiv.style.left = '-9999px';
+  tempDiv.style.top = '0';
+  tempDiv.style.width = '760px';
+  tempDiv.style.background = '#ffffff';
+  tempDiv.innerHTML = htmlContent;
+  document.body.appendChild(tempDiv);
+
+  try {
+    const targetElement = tempDiv.firstElementChild as HTMLElement;
+    const canvas = await html2canvas(targetElement || tempDiv, {
+      scale: 2.5,
+      useCORS: true,
+      logging: false,
+      backgroundColor: '#ffffff',
+    });
+
+    const imgData = canvas.toDataURL('image/png');
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4',
+    });
+
+    const pdfWidth = pdf.internal.pageSize.getWidth(); // 210mm
+    const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+
+    pdf.addImage(imgData, 'PNG', 0, 8, pdfWidth, pdfHeight);
+    pdf.save(`Comanda_A4_${order.id}.pdf`);
+  } catch (err) {
+    console.error('Error generando comanda A4:', err);
+    printDirectHtml(htmlContent, `Comanda A4 ${order.id}`);
+  } finally {
+    if (document.body.contains(tempDiv)) {
+      document.body.removeChild(tempDiv);
+    }
+  }
 }
 
 function printDirectHtml(htmlContent: string, title: string): void {
