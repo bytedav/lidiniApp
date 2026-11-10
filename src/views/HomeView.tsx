@@ -13,7 +13,7 @@ import {
   cancelAndDowngradeToFreePlan,
   fetchNewsFromSupabase
 } from '../services/storeService';
-import { downloadOrderPdf, downloadComandaTicket, downloadComandaA4 } from '../utils/orderPdfGenerator';
+import { downloadOrderPdf, downloadComandaTicket, downloadComandaA4, formatOrderDate } from '../utils/orderPdfGenerator';
 import { supabase } from '../utils/supabase';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
@@ -166,6 +166,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [showNewsModal, setShowNewsModal] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
+  const [orderToDelete, setOrderToDelete] = useState<any | null>(null);
 
   // Subscription Plan & Payment State - dynamically derived from database subscription
   const [currentPlan, setCurrentPlan] = useState<'PRUEBA GRATUITA' | 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM'>(() => {
@@ -1821,13 +1822,70 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (confirm(`¿Estás seguro de eliminar el pedido ${selectedOrder.id}?`)) {
-                    handleDeleteOrder(selectedOrder.id);
-                  }
+                  setOrderToDelete(selectedOrder);
                 }}
                 className="text-xs text-[#1b4d3e] hover:underline font-semibold cursor-pointer"
               >
                 Eliminar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de confirmación para eliminar pedido matching image_7fef2fd6.png */}
+      {orderToDelete && (
+        <div className="fixed inset-0 z-70 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
+            {/* Header: Title and Close button */}
+            <div className="flex items-center justify-between">
+              <h3 className="text-xl font-bold text-slate-900 tracking-tight">
+                ¿Eliminar este pedido?
+              </h3>
+              <button
+                type="button"
+                onClick={() => setOrderToDelete(null)}
+                className="w-8 h-8 rounded-lg border border-sky-300 text-slate-600 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors"
+                title="Cerrar"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Order details */}
+            <div className="space-y-1">
+              <p className="text-base font-bold text-slate-900">
+                Pedido {orderToDelete.id}
+              </p>
+              <p className="text-sm text-slate-500 font-normal">
+                {formatOrderDate(orderToDelete.dateStr || orderToDelete.createdAt)} · S/ {Number(orderToDelete.amount || 0).toFixed(2)} {orderToDelete.currency || 'PEN'}
+              </p>
+            </div>
+
+            {/* Warning description */}
+            <p className="text-sm text-slate-600 leading-relaxed">
+              El pedido se va a borrar de tu historial y no vas a poder recuperarlo.
+            </p>
+
+            {/* Action buttons matching screenshot */}
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setOrderToDelete(null)}
+                className="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-800 rounded-xl text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const idToDelete = orderToDelete.id;
+                  setOrderToDelete(null);
+                  handleDeleteOrder(idToDelete);
+                }}
+                className="px-5 py-2.5 bg-[#e03131] hover:bg-[#c92a2a] text-white rounded-xl text-sm font-semibold transition-colors shadow-xs cursor-pointer"
+              >
+                Sí, eliminar
               </button>
             </div>
           </div>
@@ -2411,9 +2469,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  if (confirm(`¿Eliminar el pedido ${order.id}?`)) {
-                                    handleDeleteOrder(order.id);
-                                  }
+                                  setActiveMenuOrderId(null);
+                                  setOrderToDelete(order);
                                 }}
                                 className="w-full px-3 py-2 text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer font-medium"
                               >
