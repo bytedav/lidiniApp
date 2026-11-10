@@ -277,13 +277,20 @@ export function translateAuthError(errMsg: string): string {
   if (lower.includes('too many requests') || lower.includes('rate limit')) {
     return 'Demasiados intentos fallidos. Por favor espera unos momentos antes de reintentar.';
   }
-  if (lower.includes('password is too short')) {
+  if (lower.includes('password is too short') || lower.includes('password should be at least')) {
     return 'La contraseña debe tener al menos 8 caracteres.';
   }
-  if (lower.includes('user already registered')) {
-    return 'Este correo electrónico ya se encuentra registrado.';
+  if (lower.includes('user already registered') || lower.includes('already registered')) {
+    return 'Este correo electrónico ya se encuentra registrado. Por favor inicia sesión con tu contraseña.';
   }
-  return 'No se pudo completar la operación. Verifica tus datos e intenta nuevamente.';
+  if (lower.includes('error sending confirmation email')) {
+    return 'No se pudo enviar el correo de confirmación. Por favor verifica que tu correo sea válido.';
+  }
+  // Si el mensaje ya está redactado en español descriptivo, preservarlo
+  if (/[áéíóúñ¿¡]|(correo|tienda|usuario|contraseña|registrado|enlace|comercio)/i.test(errMsg)) {
+    return errMsg;
+  }
+  return errMsg || 'No se pudo completar la operación. Verifica tus datos e intenta nuevamente.';
 }
 
 export async function validateLoginCredentials(
@@ -2184,9 +2191,61 @@ export async function registerUserAndStore(
     return { success: false, error: 'La contraseña debe tener al menos 8 caracteres.' };
   }
 
+  // 1. Intento primario vía API segura del servidor (/api/auth/register)
   try {
-    // Los datos de la tienda viajan en los metadatos del usuario: si el correo requiere confirmación,
-    // la tienda se crea al volver del enlace (completePendingStoreRegistration).
+    const res = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify({
+        businessName: cleanBusinessName,
+        username: cleanUsername,
+        category: cleanCategory,
+        whatsappNumber: cleanWhatsapp,
+        personalPhone: cleanPhone,
+        country: cleanCountry,
+        email: cleanEmail,
+        password: cleanPassword,
+      }),
+    });
+
+    const result = await res.json().catch(() => ({}));
+
+    if (res.ok && result.success && result.store) {
+      if (result.session) {
+        try {
+          await supabase.auth.setSession(result.session);
+        } catch {}
+      }
+      setActiveSession({
+        userId: result.store.id || '',
+        email: cleanEmail,
+        slug: result.slug || cleanUsername,
+        isAdmin: false,
+        role: 'user',
+        timestamp: Date.now(),
+      });
+      return {
+        success: true,
+        store: result.store,
+      };
+    }
+
+    if (result.error) {
+      return {
+        success: false,
+        error: translateAuthError(result.error),
+      };
+    }
+  } catch (err: any) {
+    console.warn('API /api/auth/register no disponible, usando fallback:', err);
+  }
+
+  // 2. Fallback de cliente con Supabase directo
+  try {
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email: cleanEmail,
       password: cleanPassword,
@@ -2205,10 +2264,18 @@ export async function registerUserAndStore(
       },
     });
 
-    if (authError || !authData.user) {
+    if (authError || !authData?.user) {
       return {
         success: false,
         error: translateAuthError(authError?.message || 'No se pudo registrar la cuenta.'),
+      };
+    }
+
+    // Detección clave de usuario ya registrado (evita pantalla engañosa de revisar correo)
+    if (!authData.user.identities || authData.user.identities.length === 0) {
+      return {
+        success: false,
+        error: 'Este correo electrónico ya se encuentra registrado. Por favor inicia sesión con tu contraseña.',
       };
     }
 

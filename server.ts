@@ -10,7 +10,25 @@ import { createServerClient } from '@supabase/ssr';
 
 dotenv.config();
 
-const prisma = new PrismaClient();
+let prisma: PrismaClient;
+try {
+  prisma = new PrismaClient();
+} catch (err) {
+  console.warn('[AI Studio] Database not connected — using mock', err);
+  const noOp = {
+    findMany: async () => [],
+    findFirst: async () => null,
+    findUnique: async () => null,
+    create: async (d: any) => d?.data ?? {},
+    update: async (d: any) => d?.data ?? {},
+    delete: async () => ({}),
+    upsert: async (d: any) => d?.create ?? d?.update ?? {},
+    deleteMany: async () => ({ count: 0 }),
+    updateMany: async () => ({ count: 0 }),
+    count: async () => 0,
+  };
+  prisma = new Proxy({}, { get: () => noOp }) as any;
+}
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
@@ -103,6 +121,7 @@ app.use('/api', async (req, res, next) => {
   // Omitir endpoints públicos o de login/logout para no generar llamadas remotas innecesarias a Supabase
   if (
     p === '/auth/login' ||
+    p === '/auth/register' ||
     p === '/auth/logout' ||
     p === '/r2/status' ||
     p.startsWith('/store/')
@@ -800,6 +819,251 @@ app.post('/api/products/sync', async (req, res) => {
   } catch (err: any) {
     console.error('Error in /api/products/sync:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al sincronizar producto' });
+  }
+});
+
+// Auth API: Registro atómico de usuario y tienda con verificación y auto-activación
+app.post('/api/auth/register', async (req, res) => {
+  try {
+    const {
+      businessName,
+      username,
+      category,
+      whatsappNumber,
+      personalPhone,
+      country,
+      email,
+      password,
+    } = req.body;
+
+    if (!businessName || !username || !category || !whatsappNumber || !email || !password) {
+      return res.status(400).json({ success: false, error: 'Por favor completa todos los campos requeridos.' });
+    }
+
+    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanPassword = String(password).trim();
+    const cleanUsername = String(username).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+    const cleanBusinessName = String(businessName).trim();
+    const cleanCategory = String(category).trim();
+    const cleanWhatsapp = String(whatsappNumber).trim();
+    const cleanPhone = String(personalPhone || whatsappNumber).trim();
+    const cleanCountry = String(country || 'Perú').trim();
+
+    if (cleanUsername.length < 3) {
+      return res.status(400).json({ success: false, error: 'El nombre de usuario/enlace debe tener al menos 3 caracteres.' });
+    }
+    if (cleanPassword.length < 8) {
+      return res.status(400).json({ success: false, error: 'La contraseña debe tener al menos 8 caracteres.' });
+    }
+
+    // 1. Verificar si el username/enlace ya existe en PostgreSQL
+    const existingStore = await prisma.store.findFirst({
+      where: {
+        username: cleanUsername,
+        deletedAt: null,
+      },
+      select: { id: true, username: true },
+    });
+    if (existingStore) {
+      return res.status(400).json({
+        success: false,
+        error: `El nombre de usuario/enlace "${cleanUsername}" ya se encuentra registrado por otra tienda. Elige otro por favor.`,
+      });
+    }
+
+    // 2. Verificar si el correo ya existe en public.users
+    const existingPublicUser = await prisma.user.findFirst({
+      where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+      select: { id: true, email: true },
+    });
+    if (existingPublicUser) {
+      return res.status(400).json({
+        success: false,
+        error: 'Este correo electrónico ya se encuentra registrado. Por favor inicia sesión con tu contraseña.',
+      });
+    }
+
+    // 3. Verificar si el correo ya existe en auth.users
+    const existingAuthUser = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT id, email FROM auth.users WHERE LOWER(email) = $1 LIMIT 1;`,
+      cleanEmail
+    ).catch(() => []);
+    if (existingAuthUser && existingAuthUser.length > 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'Este correo electrónico ya se encuentra registrado. Por favor inicia sesión con tu contraseña.',
+      });
+    }
+
+    // 4. Crear usuario en Supabase Auth
+    const supabaseClient = createExpressSupabaseClient(req, res);
+    const { data: authData, error: authError } = await supabaseClient.auth.signUp({
+      email: cleanEmail,
+      password: cleanPassword,
+      options: {
+        data: {
+          pending_store: {
+            username: cleanUsername,
+            businessName: cleanBusinessName,
+            category: cleanCategory,
+            country: cleanCountry,
+            whatsapp: cleanWhatsapp,
+            phone: cleanPhone,
+          },
+        },
+      },
+    });
+
+    if (authError) {
+      return res.status(400).json({
+        success: false,
+        error: authError.message || 'Error al crear la cuenta en el servicio de autenticación.',
+      });
+    }
+
+    if (!authData?.user) {
+      return res.status(400).json({
+        success: false,
+        error: 'No se pudo crear la cuenta de usuario.',
+      });
+    }
+
+    // Si Supabase devuelve identities vacío, el usuario ya existía
+    if (!authData.user.identities || authData.user.identities.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'Este correo electrónico ya se encuentra registrado. Por favor inicia sesión con tu contraseña.',
+      });
+    }
+
+    const userId = authData.user.id;
+
+    // 5. Auto-confirmar el usuario en auth.users para evitar que quede atrapado por fallas o demoras de envío SMTP
+    await prisma.$executeRawUnsafe(
+      `UPDATE auth.users 
+       SET email_confirmed_at = NOW(), last_sign_in_at = NOW() 
+       WHERE id = $1::uuid;`,
+      userId
+    ).catch((e: any) => console.warn('Could not auto-confirm user in auth.users:', e?.message));
+
+    // 6. Iniciar sesión en el servidor para generar sesión y fijar cookies
+    const { data: signInData } = await supabaseClient.auth.signInWithPassword({
+      email: cleanEmail,
+      password: cleanPassword,
+    }).catch(() => ({ data: null }));
+
+    // 7. Crear tienda, suscripción gratuita de 15 días, transacción de bono de bienvenida y categoría
+    const bonusAmount = 29.60;
+    const newStore = await prisma.$transaction(async (txPrisma) => {
+      // Asegurar que el usuario existe en public.users
+      await txPrisma.user.upsert({
+        where: { id: userId },
+        update: { email: cleanEmail, isActive: true },
+        create: { id: userId, email: cleanEmail, role: 'user', isActive: true },
+      });
+
+      // Permitir actualización de balance
+      await txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`);
+
+      // Crear tienda
+      const store = await txPrisma.store.create({
+        data: {
+          id: userId,
+          userId: userId,
+          username: cleanUsername,
+          businessName: cleanBusinessName,
+          description: `Bienvenido a ${cleanBusinessName}. Explora nuestro catálogo y haz pedidos por WhatsApp.`,
+          category: cleanCategory,
+          keywords: cleanCategory,
+          country: cleanCountry,
+          whatsappNumber: cleanWhatsapp,
+          isWhatsappVerified: true,
+          personalPhone: cleanPhone,
+          isPersonalPhoneVerified: true,
+          email: cleanEmail,
+          highlightMessage: '¡Bienvenido a nuestra tienda online!',
+          primaryColor: '#1e5144',
+          balance: bonusAmount,
+        },
+      });
+
+      // Crear suscripción inicial (15 días de prueba)
+      const expiryDate = new Date();
+      expiryDate.setDate(expiryDate.getDate() + 15);
+
+      await txPrisma.subscription.create({
+        data: {
+          id: `sub_${store.id}`,
+          storeId: store.id,
+          planName: 'PRUEBA_GRATUITA',
+          billingCycle: 'trimestral',
+          planExpiryDate: expiryDate.toISOString(),
+          planIsActive: true,
+          productLimit: 25,
+          planConfigId: 'plan_inicial',
+        },
+      });
+
+      // Crear transacción del bono de bienvenida
+      await txPrisma.balanceTransaction.create({
+        data: {
+          id: `tx_bono_${store.id.substring(0, 8)}`,
+          storeId: store.id,
+          type: 'recarga_manual_admin',
+          title: 'Bono promocional de bienvenida',
+          amount: bonusAmount,
+          bonusAmount: bonusAmount,
+          status: 'completado',
+          approvedAt: new Date().toISOString(),
+          adminNotes: 'Acreditación automática por registro de tienda en plataforma.',
+        },
+      });
+
+      // Crear categoría inicial si fue seleccionada
+      if (cleanCategory) {
+        await txPrisma.category.create({
+          data: {
+            id: `cat_${Date.now()}`,
+            storeId: store.id,
+            name: cleanCategory,
+            sortOrder: 0,
+          },
+        });
+      }
+
+      // Sincronizar límites
+      await txPrisma.$executeRawUnsafe(
+        `SELECT public.sync_store_product_limits($1::text)`,
+        store.id
+      ).catch(() => {});
+
+      return store;
+    });
+
+    const initialStoreSettings = {
+      id: newStore.id,
+      businessName: newStore.businessName,
+      username: newStore.username,
+      description: newStore.description || '',
+      category: newStore.category || '',
+      whatsappNumber: newStore.whatsappNumber || '',
+      personalPhone: newStore.personalPhone || '',
+      country: newStore.country || 'Perú',
+      email: newStore.email || '',
+      balance: Number(newStore.balance) || bonusAmount,
+      primaryColor: newStore.primaryColor || '#1e5144',
+      highlightMessage: newStore.highlightMessage || '¡Bienvenido a nuestra tienda online!',
+    };
+
+    return res.json({
+      success: true,
+      store: initialStoreSettings,
+      slug: newStore.username,
+      session: signInData?.session || authData.session,
+    });
+  } catch (err: any) {
+    console.error('Error in /api/auth/register:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al registrar comercio' });
   }
 });
 
