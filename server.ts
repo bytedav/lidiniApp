@@ -1092,8 +1092,8 @@ app.post('/api/auth/login', async (req, res) => {
 
     const user = authData.user;
 
-    // Consultar usuario y rol en PostgreSQL
-    const dbUser = await prisma.user.findFirst({
+    // Consultar usuario y rol en PostgreSQL (con sincronización automática si no existe en public.users)
+    let dbUser = await prisma.user.findFirst({
       where: {
         OR: [
           { id: user.id },
@@ -1102,6 +1102,25 @@ app.post('/api/auth/login', async (req, res) => {
       },
       select: { id: true, email: true, role: true, isActive: true },
     });
+
+    if (!dbUser) {
+      dbUser = await prisma.user.upsert({
+        where: { id: user.id },
+        update: { email: cleanEmail, isActive: true },
+        create: { id: user.id, email: cleanEmail, role: 'user', isActive: true },
+        select: { id: true, email: true, role: true, isActive: true },
+      }).catch(async () => {
+        return prisma.user.findFirst({
+          where: {
+            OR: [
+              { id: user.id },
+              { email: { equals: cleanEmail, mode: 'insensitive' } },
+            ],
+          },
+          select: { id: true, email: true, role: true, isActive: true },
+        });
+      });
+    }
 
     // Consultar tienda en PostgreSQL
     const store = await prisma.store.findFirst({
@@ -1142,7 +1161,7 @@ app.get('/api/auth/me', async (req, res) => {
 
   const cleanEmail = (user.email || '').toLowerCase().trim();
 
-  const dbUser = await prisma.user.findFirst({
+  let dbUser = await prisma.user.findFirst({
     where: {
       OR: [
         { id: user.id },
@@ -1151,6 +1170,25 @@ app.get('/api/auth/me', async (req, res) => {
     },
     select: { id: true, email: true, role: true, isActive: true },
   });
+
+  if (!dbUser) {
+    dbUser = await prisma.user.upsert({
+      where: { id: user.id },
+      update: { email: cleanEmail, isActive: true },
+      create: { id: user.id, email: cleanEmail, role: 'user', isActive: true },
+      select: { id: true, email: true, role: true, isActive: true },
+    }).catch(async () => {
+      return prisma.user.findFirst({
+        where: {
+          OR: [
+            { id: user.id },
+            { email: { equals: cleanEmail, mode: 'insensitive' } },
+          ],
+        },
+        select: { id: true, email: true, role: true, isActive: true },
+      });
+    });
+  }
 
   const store = await prisma.store.findFirst({
     where: {
