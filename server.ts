@@ -717,8 +717,18 @@ app.post('/api/products/sync', async (req, res) => {
         const v = product.variants[vIdx];
         const vId = v.id || `var_${Date.now()}_${vIdx}`;
 
+        const existingVariant = await prisma.productVariant.findFirst({
+          where: {
+            OR: [
+              { id: vId },
+              { productId: product.id, title: v.title }
+            ]
+          }
+        });
+        const resolvedVId = existingVariant?.id || vId;
+
         await prisma.productVariant.upsert({
-          where: { id: vId },
+          where: { id: resolvedVId },
           update: {
             title: v.title,
             isRequired: v.isRequired ?? false,
@@ -728,7 +738,7 @@ app.post('/api/products/sync', async (req, res) => {
             sortOrder: vIdx,
           },
           create: {
-            id: vId,
+            id: resolvedVId,
             productId: product.id,
             title: v.title,
             isRequired: v.isRequired ?? false,
@@ -745,8 +755,18 @@ app.post('/api/products/sync', async (req, res) => {
             const optId = opt.id || `opt_${Date.now()}_${vIdx}_${oIdx}`;
             const optHasStk = opt.hasStock ?? false;
 
+            const existingOpt = await prisma.productVariantOption.findFirst({
+              where: {
+                OR: [
+                  { id: optId },
+                  { variantId: resolvedVId, name: opt.name }
+                ]
+              }
+            });
+            const resolvedOptId = existingOpt?.id || optId;
+
             await prisma.productVariantOption.upsert({
-              where: { id: optId },
+              where: { id: resolvedOptId },
               update: {
                 name: opt.name,
                 price: opt.price || 0,
@@ -756,8 +776,8 @@ app.post('/api/products/sync', async (req, res) => {
                 sortOrder: oIdx,
               },
               create: {
-                id: optId,
-                variantId: vId,
+                id: resolvedOptId,
+                variantId: resolvedVId,
                 name: opt.name,
                 price: opt.price || 0,
                 hasStock: optHasStk,

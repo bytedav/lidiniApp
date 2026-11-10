@@ -210,7 +210,7 @@ async function main() {
 
   // 4. Productos y Variantes
   await prisma.product.upsert({
-    where: { storeId_name: { storeId: storeDemon1.id, name: 'demon dsjasjjdj djajdjdjjajjd kdak' } },
+    where: { id: 'prod_demon_1' },
     update: {},
     create: {
       id: 'prod_demon_1',
@@ -254,7 +254,7 @@ async function main() {
   });
 
   await prisma.product.upsert({
-    where: { storeId_name: { storeId: storeDemon1.id, name: 'demon' } },
+    where: { id: 'prod_demon_2' },
     update: {},
     create: {
       id: 'prod_demon_2',
@@ -281,7 +281,7 @@ async function main() {
   });
 
   await prisma.product.upsert({
-    where: { storeId_name: { storeId: storeDemon1.id, name: 'demo' } },
+    where: { id: 'prod_demo_3' },
     update: {},
     create: {
       id: 'prod_demo_3',
@@ -302,7 +302,7 @@ async function main() {
   });
 
   await prisma.product.upsert({
-    where: { storeId_name: { storeId: storeDemon1.id, name: 'Producto Test Categoria Nueva' } },
+    where: { id: 'prod_test_4' },
     update: {},
     create: {
       id: 'prod_test_4',

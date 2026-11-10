@@ -1160,10 +1160,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                       setShowLimitModal(true);
                                       return;
                                     }
+                                    let copyName = `${prod.name} (copia)`;
+                                    let c = 2;
+                                    while (products.some((p) => p.name.trim().toLowerCase() === copyName.trim().toLowerCase())) {
+                                      copyName = `${prod.name} (copia ${c})`;
+                                      c++;
+                                    }
                                     onAddProduct({
                                       ...prod,
                                       id: `prod-${Date.now()}`,
-                                      name: `${prod.name} (copia)`,
+                                      name: copyName,
                                     });
                                   }}
                                   className={`p-1 cursor-pointer ${

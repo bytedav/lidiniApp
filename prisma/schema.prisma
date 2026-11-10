@@ -175,7 +175,7 @@ model Product {
   category      Category?        @relation(fields: [categoryId], references: [id])
   store         Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
-  @@unique([storeId, name])
+  @@index([storeId, name])
   @@index([storeId])
   @@index([storeId, categoryId])
   @@index([storeId, isArchived])
