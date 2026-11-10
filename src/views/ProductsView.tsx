@@ -1090,17 +1090,21 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                     {prod.name}
                                   </span>
                                   {isArchived && (
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (onOpenPlanModal) onOpenPlanModal();
+                                        else setLockedArchivedProduct(prod);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 shadow-2xs cursor-pointer transition-colors"
+                                      title="Mejorar plan para desbloquear producto"
+                                    >
                                       <IoLockClosedOutline className="w-3 h-3 text-amber-700" />
-                                      Archivado (Límite de plan)
-                                    </span>
+                                      Mejorar Plan
+                                    </button>
                                   )}
                                 </div>
-                                {isArchived && (
-                                  <p className="text-[11px] text-amber-800/80">
-                                    No visible en catálogo para clientes. Mejora tu plan para reactivarlo.
-                                  </p>
-                                )}
                               </div>
                             </div>
 
