@@ -982,7 +982,7 @@ app.post('/api/auth/register', async (req, res) => {
     }
 
     // 7. Crear tienda, suscripción gratuita de 15 días, transacción de bono de bienvenida y categoría
-    const bonusAmount = 29.60;
+    const bonusAmount = 15.00;
     const newStore = await prisma.$transaction(async (txPrisma) => {
       // Asegurar que el usuario existe en public.users
       await txPrisma.user.upsert({
@@ -1041,7 +1041,7 @@ app.post('/api/auth/register', async (req, res) => {
           type: 'recarga_manual_admin',
           title: 'Bono promocional de bienvenida',
           amount: bonusAmount,
-          bonusAmount: bonusAmount,
+          bonusAmount: null,
           status: 'completado',
           approvedAt: new Date().toISOString(),
           adminNotes: 'Acreditación automática por registro de tienda en plataforma.',
@@ -1178,7 +1178,7 @@ app.post('/api/auth/login', async (req, res) => {
           const pWhatsapp = String(pendingStore.whatsapp || '').trim();
           const pPhone = String(pendingStore.phone || pWhatsapp).trim();
           const pCountry = String(pendingStore.country || 'Perú').trim();
-          const bonusAmount = 29.60;
+          const bonusAmount = 15.00;
 
           store = await prisma.$transaction(async (txPrisma) => {
             await txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`);
@@ -1227,7 +1227,7 @@ app.post('/api/auth/login', async (req, res) => {
                 type: 'recarga_manual_admin',
                 title: 'Bono promocional de bienvenida',
                 amount: bonusAmount,
-                bonusAmount: bonusAmount,
+                bonusAmount: null,
                 status: 'completado',
                 approvedAt: new Date().toISOString(),
                 adminNotes: 'Acreditación automática por registro de tienda en plataforma.',

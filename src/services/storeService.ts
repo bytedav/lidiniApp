@@ -530,7 +530,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     bannerUrl: storeRow.bannerUrl || '',
     mobileBannerUrl: storeRow.mobileBannerUrl || '',
     deliveryCost: storeRow.deliveryCost != null ? Number(storeRow.deliveryCost) : 0,
-    balance: storeRow.balance != null ? Number(storeRow.balance) : 29.60,
+    balance: storeRow.balance != null ? Number(storeRow.balance) : 15.00,
     minOrder: {
       general: storeRow.minOrderGeneral != null ? Number(storeRow.minOrderGeneral) : 0,
       pickup: storeRow.minOrderPickup != null ? Number(storeRow.minOrderPickup) : undefined,
@@ -700,21 +700,28 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
 
   const categories: string[] = (storeRow.categories || []).map((c: any) => c.name);
 
-  const transactions: BalanceTransaction[] = (storeRow.transactions || []).map((t: any) => ({
-    id: t.id,
-    type: t.type,
-    title: t.title,
-    amount: Number(t.amount),
-    bonusAmount: t.bonusAmount ? Number(t.bonusAmount) : undefined,
-    totalCredit: t.totalCredit ? Number(t.totalCredit) : (Number(t.amount) + Number(t.bonusAmount || 0)),
-    date: t.date || (t.createdAt ? new Date(t.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE')),
-    status: t.status,
-    receiptUrl: t.receiptUrl || undefined,
-    receiptName: t.receiptName || undefined,
-    operationCode: t.operationCode || undefined,
-    planName: t.planName || undefined,
-    approvedAt: t.approvedAt || undefined,
-  }));
+  const transactions: BalanceTransaction[] = (storeRow.transactions || []).map((t: any) => {
+    const isPureBonus = (t.title && /bienvenida/i.test(t.title)) || (t.id && /^tx[-_]bono/i.test(t.id)) || (t.bonusAmount && Number(t.bonusAmount) === Number(t.amount));
+    const amountNum = Number(t.amount || 0);
+    const bonusNum = (!isPureBonus && t.bonusAmount) ? Number(t.bonusAmount) : undefined;
+    const totalCredit = t.totalCredit ? Number(t.totalCredit) : (isPureBonus ? (amountNum || Number(t.bonusAmount) || 15.00) : (amountNum + (bonusNum || 0)));
+
+    return {
+      id: t.id,
+      type: t.type,
+      title: t.title,
+      amount: amountNum,
+      bonusAmount: bonusNum,
+      totalCredit,
+      date: t.date || (t.createdAt ? new Date(t.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE')),
+      status: t.status,
+      receiptUrl: t.receiptUrl || undefined,
+      receiptName: t.receiptName || undefined,
+      operationCode: t.operationCode || undefined,
+      planName: t.planName || undefined,
+      approvedAt: t.approvedAt || undefined,
+    };
+  });
 
   const orders: Order[] = (storeRow.orders || []).map((o: any) => ({
     id: o.id,
@@ -750,7 +757,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     settings: baseSettings,
     products,
     categories,
-    balance: baseSettings.balance ?? 29.60,
+    balance: baseSettings.balance ?? 15.00,
     transactions,
     orders,
     subscription,
@@ -855,7 +862,7 @@ export async function loadStoreData(slug: string): Promise<{
     bannerUrl: storeRow.bannerUrl || '',
     mobileBannerUrl: storeRow.mobileBannerUrl || '',
     deliveryCost: storeRow.deliveryCost != null ? Number(storeRow.deliveryCost) : 0,
-    balance: storeRow.balance != null ? Number(storeRow.balance) : 29.60,
+    balance: storeRow.balance != null ? Number(storeRow.balance) : 15.00,
     minOrder: {
       general: storeRow.minOrderGeneral != null ? Number(storeRow.minOrderGeneral) : 0,
       pickup: storeRow.minOrderPickup != null ? Number(storeRow.minOrderPickup) : undefined,
@@ -1104,21 +1111,28 @@ export async function loadStoreData(slug: string): Promise<{
         .order('createdAt', { ascending: false });
 
       if (txData && txData.length > 0) {
-        resolvedTransactions = txData.map((t) => ({
-          id: t.id,
-          type: t.type,
-          title: t.title,
-          amount: Number(t.amount),
-          bonusAmount: t.bonusAmount ? Number(t.bonusAmount) : undefined,
-          totalCredit: t.totalCredit ? Number(t.totalCredit) : (Number(t.amount) + Number(t.bonusAmount || 0)),
-          date: t.date,
-          status: t.status,
-          receiptUrl: t.receiptUrl || undefined,
-          receiptName: t.receiptName || undefined,
-          operationCode: t.operationCode || undefined,
-          planName: t.planName || undefined,
-          approvedAt: t.approvedAt || undefined,
-        }));
+        resolvedTransactions = txData.map((t) => {
+          const isPureBonus = (t.title && /bienvenida/i.test(t.title)) || (t.id && /^tx[-_]bono/i.test(t.id)) || (t.bonusAmount && Number(t.bonusAmount) === Number(t.amount));
+          const amountNum = Number(t.amount || 0);
+          const bonusNum = (!isPureBonus && t.bonusAmount) ? Number(t.bonusAmount) : undefined;
+          const totalCredit = t.totalCredit ? Number(t.totalCredit) : (isPureBonus ? (amountNum || Number(t.bonusAmount) || 15.00) : (amountNum + (bonusNum || 0)));
+
+          return {
+            id: t.id,
+            type: t.type,
+            title: t.title,
+            amount: amountNum,
+            bonusAmount: bonusNum,
+            totalCredit,
+            date: t.date,
+            status: t.status,
+            receiptUrl: t.receiptUrl || undefined,
+            receiptName: t.receiptName || undefined,
+            operationCode: t.operationCode || undefined,
+            planName: t.planName || undefined,
+            approvedAt: t.approvedAt || undefined,
+          };
+        });
       }
 
       const { data: ordersData } = await supabase
@@ -1180,7 +1194,7 @@ export async function loadStoreData(slug: string): Promise<{
     settings: resolvedSettings,
     products: resolvedProducts,
     categories: resolvedCategories,
-    balance: resolvedSettings.balance ?? 29.60,
+    balance: resolvedSettings.balance ?? 15.00,
     transactions: resolvedTransactions,
     orders: resolvedOrders,
     subscription: resolvedSubscription,
@@ -1534,21 +1548,28 @@ export async function refreshBalanceData(
 
     if (storeErr || txErr || !storeRow) return null;
 
-    const transactions: BalanceTransaction[] = (txData || []).map((t: any) => ({
-      id: t.id,
-      type: t.type,
-      title: t.title,
-      amount: Number(t.amount),
-      bonusAmount: t.bonusAmount ? Number(t.bonusAmount) : undefined,
-      totalCredit: t.totalCredit ? Number(t.totalCredit) : (Number(t.amount) + Number(t.bonusAmount || 0)),
-      date: t.date || (t.createdAt ? new Date(t.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE')),
-      status: t.status,
-      receiptUrl: t.receiptUrl || undefined,
-      receiptName: t.receiptName || undefined,
-      operationCode: t.operationCode || undefined,
-      planName: t.planName || undefined,
-      approvedAt: t.approvedAt || undefined,
-    }));
+    const transactions: BalanceTransaction[] = (txData || []).map((t: any) => {
+      const isPureBonus = (t.title && /bienvenida/i.test(t.title)) || (t.id && /^tx[-_]bono/i.test(t.id)) || (t.bonusAmount && Number(t.bonusAmount) === Number(t.amount));
+      const amountNum = Number(t.amount || 0);
+      const bonusNum = (!isPureBonus && t.bonusAmount) ? Number(t.bonusAmount) : undefined;
+      const totalCredit = t.totalCredit ? Number(t.totalCredit) : (isPureBonus ? (amountNum || Number(t.bonusAmount) || 15.00) : (amountNum + (bonusNum || 0)));
+
+      return {
+        id: t.id,
+        type: t.type,
+        title: t.title,
+        amount: amountNum,
+        bonusAmount: bonusNum,
+        totalCredit,
+        date: t.date || (t.createdAt ? new Date(t.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE')),
+        status: t.status,
+        receiptUrl: t.receiptUrl || undefined,
+        receiptName: t.receiptName || undefined,
+        operationCode: t.operationCode || undefined,
+        planName: t.planName || undefined,
+        approvedAt: t.approvedAt || undefined,
+      };
+    });
 
     return { storeId: store.id, balance: Number(storeRow.balance) || 0, transactions };
   } catch (e) {
@@ -2305,7 +2326,7 @@ export async function registerUserAndStore(
         whatsappNumber: cleanWhatsapp,
         personalPhone: cleanPhone,
         email: cleanEmail,
-        balance: Number(rpcRes.initialBalance) || 29.60,
+        balance: Number(rpcRes.initialBalance) || 15.00,
       };
 
       return { success: true, store: initialStore };

@@ -55,7 +55,7 @@ model Store {
   bannerUrl               String?
   mobileBannerUrl         String?
   deliveryCost            Decimal?             @db.Decimal(10, 2)
-  balance                 Decimal              @default(29.60) @db.Decimal(10, 2)
+  balance                 Decimal              @default(15.00) @db.Decimal(10, 2)
   minOrderGeneral         Decimal              @default(0.00) @db.Decimal(10, 2)
   minOrderPickup          Decimal?             @db.Decimal(10, 2)
   minOrderDelivery        Decimal?             @db.Decimal(10, 2)

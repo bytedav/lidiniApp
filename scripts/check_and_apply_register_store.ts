@@ -31,7 +31,7 @@ DECLARE
   v_clean_username TEXT := LOWER(TRIM(p_username));
   v_clean_business TEXT := TRIM(p_business_name);
   v_store_id TEXT := gen_random_uuid()::text;
-  v_bonus NUMERIC := 29.60;
+  v_bonus NUMERIC := 15.00;
   v_settings_bonus JSONB;
 BEGIN
   IF v_user_id IS NULL THEN

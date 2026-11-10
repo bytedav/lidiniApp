@@ -335,6 +335,7 @@ export interface PlanDefinition {
   maxProducts: string;
   badgeBg: string;
   badgeText: string;
+  features?: string[];
   pricing: {
     mensual: PlanPricingDetail;
     trimestral: PlanPricingDetail;
@@ -342,13 +343,23 @@ export interface PlanDefinition {
   };
 }
 
+const DEFAULT_SAAS_FEATURES = [
+  'Todos los servicios habilitados de forma ilimitada',
+  'Pedidos ilimitados por WhatsApp',
+  'Catálogo online y carrito de compras',
+  'Variantes, control de stock y edición masiva',
+  'Métricas, reportes, cupones y métodos de pago',
+  'Soporte prioritario y subdominio propio',
+];
+
 export const PLANS_CONFIG: Record<'inicial' | 'comercial' | 'premium', PlanDefinition> = {
   inicial: {
     id: 'inicial',
     name: 'PLAN INICIAL',
-    maxProducts: 'Hasta 25 productos.',
+    maxProducts: 'Hasta 50 productos.',
     badgeBg: 'bg-[#86efac]',
     badgeText: 'text-slate-800',
+    features: DEFAULT_SAAS_FEATURES,
     pricing: {
       mensual: {
         monthlyRatePEN: 15.00,
@@ -382,17 +393,18 @@ export const PLANS_CONFIG: Record<'inicial' | 'comercial' | 'premium', PlanDefin
   comercial: {
     id: 'comercial',
     name: 'PLAN COMERCIAL',
-    maxProducts: 'Hasta 50 productos.',
+    maxProducts: 'Hasta 100 productos.',
     badgeBg: 'bg-[#ff7b72]',
     badgeText: 'text-white',
+    features: DEFAULT_SAAS_FEATURES,
     pricing: {
       mensual: {
-        monthlyRatePEN: 30.00,
-        monthlyRateCents: 3000,
-        totalPricePEN: 30.00,
-        totalPriceCents: 3000,
-        originalPricePEN: 30.00,
-        originalPriceCents: 3000,
+        monthlyRatePEN: 29.00,
+        monthlyRateCents: 2900,
+        totalPricePEN: 29.00,
+        totalPriceCents: 2900,
+        originalPricePEN: 29.00,
+        originalPriceCents: 2900,
         discountPercent: 0,
       },
       trimestral: {
@@ -400,18 +412,18 @@ export const PLANS_CONFIG: Record<'inicial' | 'comercial' | 'premium', PlanDefin
         monthlyRateCents: 2550,
         totalPricePEN: 76.50,
         totalPriceCents: 7650,
-        originalPricePEN: 90.00,
-        originalPriceCents: 9000,
-        discountPercent: 15,
+        originalPricePEN: 87.00,
+        originalPriceCents: 8700,
+        discountPercent: 12,
       },
       anual: {
         monthlyRatePEN: 22.50,
         monthlyRateCents: 2250,
         totalPricePEN: 270.00,
         totalPriceCents: 27000,
-        originalPricePEN: 360.00,
-        originalPriceCents: 36000,
-        discountPercent: 25,
+        originalPricePEN: 348.00,
+        originalPriceCents: 34800,
+        discountPercent: 22,
       },
     },
   },
@@ -421,33 +433,34 @@ export const PLANS_CONFIG: Record<'inicial' | 'comercial' | 'premium', PlanDefin
     maxProducts: 'Sin límite.',
     badgeBg: 'bg-[#a855f7]',
     badgeText: 'text-white',
+    features: DEFAULT_SAAS_FEATURES,
     pricing: {
       mensual: {
-        monthlyRatePEN: 60.00,
-        monthlyRateCents: 6000,
-        totalPricePEN: 60.00,
-        totalPriceCents: 6000,
-        originalPricePEN: 60.00,
-        originalPriceCents: 6000,
+        monthlyRatePEN: 49.00,
+        monthlyRateCents: 4900,
+        totalPricePEN: 49.00,
+        totalPriceCents: 4900,
+        originalPricePEN: 49.00,
+        originalPriceCents: 4900,
         discountPercent: 0,
       },
       trimestral: {
-        monthlyRatePEN: 51.00,
-        monthlyRateCents: 5100,
-        totalPricePEN: 153.00,
-        totalPriceCents: 15300,
-        originalPricePEN: 180.00,
-        originalPriceCents: 18000,
-        discountPercent: 15,
+        monthlyRatePEN: 42.00,
+        monthlyRateCents: 4200,
+        totalPricePEN: 126.00,
+        totalPriceCents: 12600,
+        originalPricePEN: 147.00,
+        originalPriceCents: 14700,
+        discountPercent: 14,
       },
       anual: {
-        monthlyRatePEN: 45.00,
-        monthlyRateCents: 4500,
-        totalPricePEN: 540.00,
-        totalPriceCents: 54000,
-        originalPricePEN: 720.00,
-        originalPriceCents: 72000,
-        discountPercent: 25,
+        monthlyRatePEN: 38.00,
+        monthlyRateCents: 3800,
+        totalPricePEN: 456.00,
+        totalPriceCents: 45600,
+        originalPricePEN: 588.00,
+        originalPriceCents: 58800,
+        discountPercent: 22,
       },
     },
   },
