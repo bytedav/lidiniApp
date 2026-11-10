@@ -13,6 +13,7 @@ import {
   cancelAndDowngradeToFreePlan,
   fetchNewsFromSupabase
 } from '../services/storeService';
+import { downloadOrderPdf, downloadComandaTicket, downloadComandaA4 } from '../utils/orderPdfGenerator';
 import { supabase } from '../utils/supabase';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
@@ -1740,13 +1741,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="space-y-2.5">
               <button
                 type="button"
-                onClick={() => {
-                  setActionToast(`Descargando comprobante PDF para el pedido ${selectedOrder.id}...`);
+                onClick={async () => {
+                  setActionToast(`Generando y descargando PDF para el pedido ${selectedOrder.id}...`);
+                  try {
+                    await downloadOrderPdf(selectedOrder, settings);
+                    setActionToast(`Comprobante PDF descargado con éxito.`);
+                  } catch (err) {
+                    console.error('Error al descargar PDF:', err);
+                    setActionToast(`Error al generar comprobante PDF.`);
+                  }
                   setTimeout(() => setActionToast(null), 3500);
                 }}
-                className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-md text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-md text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs"
               >
-                <IoDownloadOutline className="w-4 h-4" />
+                <IoDownloadOutline className="w-4 h-4 text-white" />
                 <span>Descargar PDF</span>
               </button>
 
@@ -1755,37 +1763,51 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowComandaDropdown(!showComandaDropdown)}
-                  className="w-full py-2.5 border border-[#1b4d3e] text-[#1b4d3e] hover:bg-emerald-50/40 font-semibold rounded-md text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full py-2.5 border border-[#1b4d3e] text-[#1b4d3e] hover:bg-emerald-50/50 font-semibold rounded-md text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer bg-white"
                 >
-                  <IoDownloadOutline className="w-4 h-4" />
+                  <IoDownloadOutline className="w-4 h-4 text-[#1b4d3e]" />
                   <span>Descargar Comanda</span>
                   <IoChevronDownOutline className={`w-3.5 h-3.5 transition-transform ${showComandaDropdown ? 'rotate-180' : ''}`} />
                 </button>
 
                 {showComandaDropdown && (
-                  <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 animate-fade-in text-xs">
+                  <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 animate-fade-in text-xs">
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         setShowComandaDropdown(false);
-                        setActionToast(`Imprimiendo Comanda formato 80mm (ticket) para pedido ${selectedOrder.id}...`);
+                        setActionToast(`Generando Comanda formato 80mm (ticket) para pedido ${selectedOrder.id}...`);
+                        try {
+                          await downloadComandaTicket(selectedOrder, settings);
+                          setActionToast(`Comanda 80mm descargada con éxito.`);
+                        } catch (err) {
+                          console.error('Error al descargar comanda ticket:', err);
+                          setActionToast(`Error al generar comanda ticket.`);
+                        }
                         setTimeout(() => setActionToast(null), 3500);
                       }}
-                      className="w-full px-3 py-2 text-left hover:bg-slate-100 text-slate-800 flex items-center gap-2 cursor-pointer"
+                      className="w-full px-3 py-2 text-left hover:bg-slate-100 text-slate-800 flex items-center gap-2.5 cursor-pointer font-medium"
                     >
-                      <IoPrintOutline className="w-3.5 h-3.5 text-slate-500" />
+                      <IoPrintOutline className="w-4 h-4 text-slate-500" />
                       <span>Comanda 80mm (ticket)</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         setShowComandaDropdown(false);
-                        setActionToast(`Imprimiendo Comanda formato A4 para pedido ${selectedOrder.id}...`);
+                        setActionToast(`Generando Comanda formato A4 para pedido ${selectedOrder.id}...`);
+                        try {
+                          await downloadComandaA4(selectedOrder, settings);
+                          setActionToast(`Comanda A4 descargada con éxito.`);
+                        } catch (err) {
+                          console.error('Error al descargar comanda A4:', err);
+                          setActionToast(`Error al generar comanda A4.`);
+                        }
                         setTimeout(() => setActionToast(null), 3500);
                       }}
-                      className="w-full px-3 py-2 text-left hover:bg-slate-100 text-slate-800 flex items-center gap-2 cursor-pointer"
+                      className="w-full px-3 py-2 text-left hover:bg-slate-100 text-slate-800 flex items-center gap-2.5 cursor-pointer font-medium"
                     >
-                      <IoDocumentTextOutline className="w-3.5 h-3.5 text-slate-500" />
+                      <IoDocumentTextOutline className="w-4 h-4 text-slate-500" />
                       <span>Comanda A4</span>
                     </button>
                   </div>
