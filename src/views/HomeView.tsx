@@ -350,7 +350,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
   const [paymentTxnId, setPaymentTxnId] = useState('');
-  const [actionToast, setActionToast] = useState<string | null>(null);
 
   const handleStartCheckout = (planId: 'inicial' | 'comercial' | 'premium') => {
     const plan = plansConfig[planId];
@@ -1742,15 +1741,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={async () => {
-                  setActionToast(`Generando y descargando PDF para el pedido ${selectedOrder.id}...`);
                   try {
                     await downloadOrderPdf(selectedOrder, settings);
-                    setActionToast(`Comprobante PDF descargado con éxito.`);
                   } catch (err) {
                     console.error('Error al descargar PDF:', err);
-                    setActionToast(`Error al generar comprobante PDF.`);
                   }
-                  setTimeout(() => setActionToast(null), 3500);
                 }}
                 className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-md text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs"
               >
@@ -1776,15 +1771,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       type="button"
                       onClick={async () => {
                         setShowComandaDropdown(false);
-                        setActionToast(`Generando Comanda formato 80mm (ticket) para pedido ${selectedOrder.id}...`);
                         try {
                           await downloadComandaTicket(selectedOrder, settings);
-                          setActionToast(`Comanda 80mm descargada con éxito.`);
                         } catch (err) {
                           console.error('Error al descargar comanda ticket:', err);
-                          setActionToast(`Error al generar comanda ticket.`);
                         }
-                        setTimeout(() => setActionToast(null), 3500);
                       }}
                       className="w-full px-3 py-2 text-left hover:bg-slate-100 text-slate-800 flex items-center gap-2.5 cursor-pointer font-medium"
                     >
@@ -1795,15 +1786,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       type="button"
                       onClick={async () => {
                         setShowComandaDropdown(false);
-                        setActionToast(`Generando Comanda formato A4 para pedido ${selectedOrder.id}...`);
                         try {
                           await downloadComandaA4(selectedOrder, settings);
-                          setActionToast(`Comanda A4 descargada con éxito.`);
                         } catch (err) {
                           console.error('Error al descargar comanda A4:', err);
-                          setActionToast(`Error al generar comanda A4.`);
                         }
-                        setTimeout(() => setActionToast(null), 3500);
                       }}
                       className="w-full px-3 py-2 text-left hover:bg-slate-100 text-slate-800 flex items-center gap-2.5 cursor-pointer font-medium"
                     >
@@ -2492,14 +2479,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             </div>
           )}
-        </div>
-      )}
-
-      {/* Action Toast notification */}
-      {actionToast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-5 py-2.5 rounded-full shadow-2xl text-xs font-medium flex items-center gap-2 animate-fade-in border border-slate-700">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span>{actionToast}</span>
         </div>
       )}
 
