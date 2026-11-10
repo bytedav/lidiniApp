@@ -2582,7 +2582,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 Al dar de baja tu plan, tu comercio volverá de forma inmediata al <strong className="text-slate-900 font-semibold">Plan Gratuito</strong> con un límite máximo de <strong className="text-slate-900 font-semibold">15 productos</strong>.
               </p>
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 leading-relaxed">
-                <strong>Archivado automático:</strong> Si tienes más de 15 productos, los productos excedentes quedarán archivados. Seguirán apareciendo en tu panel administrativo para tu control, pero <strong>no serán visibles para tus clientes</strong> en el catálogo ni se podrán editar hasta que elijas un nuevo plan.
+                <strong>Saldo no Rembolsable:</strong>
               </div>
               {cancelPlanError && (
                 <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 font-medium">
