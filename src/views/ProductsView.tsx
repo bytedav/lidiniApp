@@ -2108,14 +2108,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   setShowLimitModal(false);
                   if (onOpenPlanModal) onOpenPlanModal();
                 }}
-                className="flex-1 py-2.5 px-4 bg-[#1b4d3e] hover:bg-[#153e32] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
+                className="w-full sm:flex-1 py-2.5 px-4 bg-[#1b4d3e] hover:bg-[#153e32] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center text-center shadow-xs"
               >
-                <span>Ver Planes y Mejorar</span>
+                Mejorar mi Plan
               </button>
               <button
                 type="button"
                 onClick={() => setShowLimitModal(false)}
-                className="py-2.5 px-4 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                className="w-full sm:w-auto py-2.5 px-4 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition-colors cursor-pointer text-center"
               >
                 Entendido
               </button>
@@ -2152,14 +2152,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setLockedArchivedProduct(null)}
-                className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-              >
-                Entendido
-              </button>
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-3 border-t border-slate-100">
               {onOpenPlanModal && (
                 <button
                   type="button"
@@ -2167,12 +2160,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     setLockedArchivedProduct(null);
                     onOpenPlanModal();
                   }}
-                  className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white rounded-lg text-xs font-bold transition-colors shadow-xs cursor-pointer flex items-center gap-1.5"
+                  className="w-full sm:flex-1 py-2.5 px-4 bg-[#1b4d3e] hover:bg-[#153e32] text-white rounded-xl text-xs font-bold transition-colors shadow-xs cursor-pointer flex items-center justify-center text-center"
                 >
-                  <span>Mejorar mi plan</span>
-                  <span>&rarr;</span>
+                  Mejorar mi Plan
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setLockedArchivedProduct(null)}
+                className="w-full sm:w-auto py-2.5 px-4 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition-colors cursor-pointer text-center"
+              >
+                Entendido
+              </button>
             </div>
           </div>
         </div>
