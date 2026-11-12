@@ -8,6 +8,12 @@ import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client
 import { PrismaClient } from '@prisma/client';
 import { createServerClient } from '@supabase/ssr';
 
+const resolveOrderFieldOptions = (f: { name?: string; id?: string; options?: string[] }): string[] => {
+  const isDelivery = (f.name || '').trim().toLowerCase() === 'método de entrega' || f.id === 'f3';
+  if (isDelivery && (!f.options || f.options.length === 0)) return ['Retiro en el comercio', 'Envío a domicilio'];
+  return f.options || [];
+};
+
 dotenv.config();
 
 let prisma: PrismaClient;
@@ -733,7 +739,7 @@ app.post('/api/store/settings', async (req, res) => {
             description: f.description || '',
             clientNote: f.clientNote || '',
             type: f.type || 'text',
-            options: f.options || [],
+            options: resolveOrderFieldOptions(f),
             shippingService: f.shippingService || null,
             fixedShippingCost: f.fixedShippingCost ? Number(f.fixedShippingCost) : null,
             sortOrder: i,
@@ -747,7 +753,7 @@ app.post('/api/store/settings', async (req, res) => {
             description: f.description || '',
             clientNote: f.clientNote || '',
             type: f.type || 'text',
-            options: f.options || [],
+            options: resolveOrderFieldOptions(f),
             shippingService: f.shippingService || null,
             fixedShippingCost: f.fixedShippingCost ? Number(f.fixedShippingCost) : null,
             sortOrder: i,

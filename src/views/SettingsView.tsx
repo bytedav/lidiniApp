@@ -14,7 +14,7 @@ import {
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
-import { colorPalette, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialSchedule } from '../mockData';
+import { colorPalette, resolveOrderFieldOptions, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialSchedule } from '../mockData';
 import { 
   deleteCouponFromSupabase, 
   deleteOrderFieldFromSupabase, 
@@ -2023,8 +2023,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                               <div className="space-y-1 text-[11px] text-slate-600">
                                 <span className="font-semibold text-slate-700">Opciones de entrega habilitadas:</span>
                                 <div className="flex flex-col gap-1 pl-2">
-                                  <span>• Retiro en el comercio</span>
-                                  <span>• Envío a domicilio</span>
+                                  {resolveOrderFieldOptions(field).map((opt) => (
+                                    <span key={opt}>• {opt}</span>
+                                  ))}
                                 </div>
                               </div>
                             ) : (

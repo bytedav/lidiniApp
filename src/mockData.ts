@@ -48,6 +48,15 @@ export const initialSchedule: DaySchedule[] = [
   },
 ];
 
+export const DEFAULT_DELIVERY_OPTIONS = ['Retiro en el comercio', 'Envío a domicilio'];
+
+/** Opciones que se guardan en BD para un campo del pedido (el de entrega nunca queda vacío). */
+export const resolveOrderFieldOptions = (f: { name?: string; id?: string; options?: string[] }): string[] => {
+  const isDelivery = (f.name || '').trim().toLowerCase() === 'método de entrega' || f.id === 'f3';
+  if (isDelivery && (!f.options || f.options.length === 0)) return [...DEFAULT_DELIVERY_OPTIONS];
+  return f.options || [];
+};
+
 export const initialOrderFields: OrderField[] = [
   { 
     id: 'f1', 
