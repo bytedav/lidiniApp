@@ -651,6 +651,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
   if (storeRow.orderFields && Array.isArray(storeRow.orderFields) && storeRow.orderFields.length > 0) {
     baseSettings.orderFields = storeRow.orderFields.map((f: any) => ({
       id: f.id,
+      systemKey: f.systemKey || null,
       name: f.name,
       isActive: f.isActive,
       isRequired: f.isRequired,
@@ -658,8 +659,9 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
       clientNote: f.clientNote || '',
       type: f.type || 'text',
       options: f.options || [],
+      optionNotes: f.optionNotes || [],
       shippingService: f.shippingService || undefined,
-      fixedShippingCost: f.fixedShippingCost ? Number(f.fixedShippingCost) : undefined,
+      fixedShippingCost: f.fixedShippingCost != null ? Number(f.fixedShippingCost) : undefined,
     }));
   }
 
@@ -1102,6 +1104,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
       if (fieldsData && fieldsData.length > 0) {
         resolvedSettings.orderFields = fieldsData.map((f) => ({
           id: f.id,
+          systemKey: f.systemKey || null,
           name: f.name,
           isActive: f.isActive,
           isRequired: f.isRequired,
@@ -1109,8 +1112,9 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
           clientNote: f.clientNote || '',
           type: f.type || 'text',
           options: f.options || [],
+          optionNotes: f.optionNotes || [],
           shippingService: f.shippingService || undefined,
-          fixedShippingCost: f.fixedShippingCost ? Number(f.fixedShippingCost) : undefined,
+          fixedShippingCost: f.fixedShippingCost != null ? Number(f.fixedShippingCost) : undefined,
         }));
       }
 
@@ -1499,11 +1503,9 @@ export async function syncStoreSettingsToSupabase(
         }
 
         if (updatedSettings.orderFields && Array.isArray(updatedSettings.orderFields)) {
-          for (let i = 0; i < updatedSettings.orderFields.length; i++) {
-            const f = updatedSettings.orderFields[i];
-            const fieldId = f.id || `field_${Date.now()}_${i}`;
-            await supabase.from('order_fields').upsert({
-              id: fieldId,
+          const incoming = updatedSettings.orderFields;
+          const rows = incoming.map((f, i) => {
+            const row: Record<string, unknown> = {
               storeId,
               name: f.name,
               isActive: f.isActive ?? true,
@@ -1512,10 +1514,39 @@ export async function syncStoreSettingsToSupabase(
               clientNote: f.clientNote || '',
               type: f.type || 'text',
               options: resolveOrderFieldOptions(f),
-              shippingService: f.shippingService || null,
-              fixedShippingCost: f.fixedShippingCost ? String(f.fixedShippingCost) : null,
+              optionNotes: f.optionNotes || [],
+              shippingService: f.systemKey === 'entrega' ? (f.shippingService || 'costo-fijo') : null,
+              fixedShippingCost:
+                f.systemKey === 'entrega' && (f.shippingService || 'costo-fijo') === 'costo-fijo'
+                  ? String(Number(f.fixedShippingCost) || 0)
+                  : null,
+              systemKey: f.systemKey || null,
               sortOrder: i,
-            }, { onConflict: 'id' });
+            };
+            // Los ids de ejemplo ("f1".."f5") no son únicos entre tiendas: los campos base se
+            // identifican por (tienda, systemKey) y la base genera su id; los personalizados usan su UUID.
+            if (!f.systemKey) row.id = f.id || (globalThis.crypto as Crypto).randomUUID();
+            return row;
+          });
+
+          const sys = rows.filter((r) => r.systemKey);
+          const custom = rows.filter((r) => !r.systemKey);
+
+          if (sys.length > 0) {
+            const { error: sysErr } = await supabase.from('order_fields').upsert(sys, { onConflict: 'storeId,systemKey' });
+            if (sysErr) return { success: false, error: `No se pudieron guardar los campos base: ${sysErr.message}` };
+          }
+          if (custom.length > 0) {
+            const { error: customErr } = await supabase.from('order_fields').upsert(custom, { onConflict: 'id' });
+            if (customErr) return { success: false, error: `No se pudieron guardar los campos adicionales: ${customErr.message}` };
+          }
+
+          // Los campos personalizados que ya no están en la lista se eliminan de la base.
+          const keepIds = custom.map((r) => String(r.id));
+          const { data: existing } = await supabase.from('order_fields').select('id, systemKey').eq('storeId', storeId);
+          const toDelete = (existing || []).filter((r: any) => !r.systemKey && !keepIds.includes(r.id)).map((r: any) => r.id);
+          if (toDelete.length > 0) {
+            await supabase.from('order_fields').delete().eq('storeId', storeId).in('id', toDelete);
           }
         }
 
@@ -2108,12 +2139,13 @@ export async function deleteCouponFromSupabase(couponIdOrCode: string, storeSlug
   }
 }
 
-export async function deleteOrderFieldFromSupabase(fieldName: string, storeSlug: string): Promise<void> {
+export async function deleteOrderFieldFromSupabase(fieldId: string, storeSlug: string): Promise<void> {
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
-    await supabase.from('order_fields').delete().eq('storeId', store.id).eq('name', fieldName);
+    // Solo campos personalizados: los campos base (systemKey) nunca se eliminan.
+    await supabase.from('order_fields').delete().eq('storeId', store.id).eq('id', fieldId).is('systemKey', null);
   } catch (err) {
     console.warn('Error eliminando campo adicional en Supabase:', err);
   }

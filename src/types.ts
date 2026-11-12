@@ -83,8 +83,12 @@ export interface OrderFieldOption {
   note?: string;
 }
 
+export type OrderFieldSystemKey = 'nombre' | 'pago' | 'entrega' | 'direccion' | 'aclaraciones';
+
 export interface OrderField {
   id: string;
+  /** Campos base del sistema (no se pueden eliminar). Los personalizados no tienen systemKey. */
+  systemKey?: OrderFieldSystemKey | null;
   name: string;
   isActive: boolean;
   isRequired: boolean;
@@ -92,6 +96,8 @@ export interface OrderField {
   clientNote?: string;
   type?: 'text' | 'textarea' | 'radio' | 'note';
   options?: string[];
+  /** Nota de cada opción (misma posición que en `options`). */
+  optionNotes?: string[];
   shippingService?: 'sin-cargo' | 'coordinar' | 'costo-fijo';
   fixedShippingCost?: number;
 }

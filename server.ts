@@ -8,9 +8,9 @@ import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client
 import { PrismaClient } from '@prisma/client';
 import { createServerClient } from '@supabase/ssr';
 
-const resolveOrderFieldOptions = (f: { name?: string; id?: string; options?: string[] }): string[] => {
-  const isDelivery = (f.name || '').trim().toLowerCase() === 'método de entrega' || f.id === 'f3';
-  if (isDelivery && (!f.options || f.options.length === 0)) return ['Retiro en el comercio', 'Envío a domicilio'];
+const resolveOrderFieldOptions = (f: { name?: string; id?: string; systemKey?: string | null; options?: string[] }): string[] => {
+  const isDelivery = f.systemKey === 'entrega' || (f.name || '').trim().toLowerCase() === 'método de entrega' || f.id === 'f3';
+  if (isDelivery) return ['Retiro en el comercio', 'Envío a domicilio'];
   return f.options || [];
 };
 
@@ -727,39 +727,51 @@ app.post('/api/store/settings', async (req, res) => {
 
     // Campos del pedido
     if (updatedSettings.orderFields && Array.isArray(updatedSettings.orderFields)) {
+      const keepCustomIds: string[] = [];
       for (let i = 0; i < updatedSettings.orderFields.length; i++) {
         const f = updatedSettings.orderFields[i];
-        const fieldId = f.id || `field_${Date.now()}_${i}`;
-        await prisma.orderField.upsert({
-          where: { id: fieldId },
-          update: {
-            name: f.name,
-            isActive: f.isActive ?? true,
-            isRequired: f.isRequired ?? false,
-            description: f.description || '',
-            clientNote: f.clientNote || '',
-            type: f.type || 'text',
-            options: resolveOrderFieldOptions(f),
-            shippingService: f.shippingService || null,
-            fixedShippingCost: f.fixedShippingCost ? Number(f.fixedShippingCost) : null,
-            sortOrder: i,
-          },
-          create: {
-            id: fieldId,
-            storeId: store.id,
-            name: f.name,
-            isActive: f.isActive ?? true,
-            isRequired: f.isRequired ?? false,
-            description: f.description || '',
-            clientNote: f.clientNote || '',
-            type: f.type || 'text',
-            options: resolveOrderFieldOptions(f),
-            shippingService: f.shippingService || null,
-            fixedShippingCost: f.fixedShippingCost ? Number(f.fixedShippingCost) : null,
-            sortOrder: i,
-          },
-        }).catch((e: any) => console.warn('Error upserting order field:', e?.message));
+        const isDelivery = f.systemKey === 'entrega';
+        const service = isDelivery ? (f.shippingService || 'costo-fijo') : null;
+        const data = {
+          name: f.name,
+          isActive: f.isActive ?? true,
+          isRequired: f.isRequired ?? false,
+          description: f.description || '',
+          clientNote: f.clientNote || '',
+          type: f.type || 'text',
+          options: resolveOrderFieldOptions(f),
+          optionNotes: Array.isArray(f.optionNotes) ? f.optionNotes : [],
+          shippingService: service,
+          fixedShippingCost: service === 'costo-fijo' ? Number(f.fixedShippingCost) || 0 : null,
+          systemKey: f.systemKey || null,
+          sortOrder: i,
+        };
+        try {
+          if (f.systemKey) {
+            // Campos base: uno por tienda e identificado por systemKey (el nombre visible puede cambiar).
+            await prisma.orderField.upsert({
+              where: { storeId_systemKey: { storeId: store.id, systemKey: f.systemKey } },
+              update: data,
+              create: { ...data, storeId: store.id },
+            });
+          } else {
+            const fieldId = f.id || globalThis.crypto.randomUUID();
+            keepCustomIds.push(fieldId);
+            await prisma.orderField.upsert({
+              where: { id: fieldId },
+              update: data,
+              create: { ...data, id: fieldId, storeId: store.id },
+            });
+          }
+        } catch (e: any) {
+          console.warn('Error upserting order field:', e?.message);
+          throw new Error(`No se pudo guardar el campo "${f.name}": ${e?.message || 'error desconocido'}`);
+        }
       }
+      // Campos personalizados que ya no están en la lista.
+      await prisma.orderField.deleteMany({
+        where: { storeId: store.id, systemKey: null, id: { notIn: keepCustomIds } },
+      });
     }
 
     // Cupones

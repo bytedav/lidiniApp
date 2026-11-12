@@ -50,55 +50,32 @@ export const initialSchedule: DaySchedule[] = [
 
 export const DEFAULT_DELIVERY_OPTIONS = ['Retiro en el comercio', 'Envío a domicilio'];
 
+/** Textos fijos que se muestran bajo el título de cada campo base. */
+export const SYSTEM_FIELD_DESCRIPTIONS: Record<string, string> = {
+  nombre: 'Permite a tus clientes escribir su nombre en el pedido',
+  pago: 'Esta opción podrás modificarla desde - métodos de pago -.',
+  direccion: 'Permite a tus clientes indicar donde desean recibir el pedido',
+  aclaraciones: 'Permite a tus clientes escribir alguna aclaración en su pedido',
+};
+
+const isDeliveryField = (f: { name?: string; id?: string; systemKey?: string | null }) =>
+  f.systemKey === 'entrega' || (f.name || '').trim().toLowerCase() === 'método de entrega' || f.id === 'f3';
+
 /** Opciones que se guardan en BD para un campo del pedido (el de entrega nunca queda vacío). */
-export const resolveOrderFieldOptions = (f: { name?: string; id?: string; options?: string[] }): string[] => {
-  const isDelivery = (f.name || '').trim().toLowerCase() === 'método de entrega' || f.id === 'f3';
-  if (isDelivery && (!f.options || f.options.length === 0)) return [...DEFAULT_DELIVERY_OPTIONS];
+export const resolveOrderFieldOptions = (f: { name?: string; id?: string; systemKey?: string | null; options?: string[] }): string[] => {
+  if (isDeliveryField(f)) return [...DEFAULT_DELIVERY_OPTIONS];
   return f.options || [];
 };
 
 export const initialOrderFields: OrderField[] = [
-  { 
-    id: 'f1', 
-    name: 'Nombre completo', 
-    isActive: true, 
-    isRequired: true, 
-    type: 'text', 
-    description: '',
+  { id: 'f1', systemKey: 'nombre', name: 'Nombre completo', isActive: true, isRequired: true, type: 'text', description: SYSTEM_FIELD_DESCRIPTIONS.nombre },
+  { id: 'f2', systemKey: 'pago', name: 'Forma de pago', isActive: true, isRequired: true, type: 'radio', description: SYSTEM_FIELD_DESCRIPTIONS.pago },
+  {
+    id: 'f3', systemKey: 'entrega', name: 'Método de entrega', isActive: true, isRequired: false, type: 'radio',
+    options: [...DEFAULT_DELIVERY_OPTIONS], shippingService: 'costo-fijo', description: '',
   },
-  { 
-    id: 'f2', 
-    name: 'Forma de pago', 
-    isActive: true, 
-    isRequired: true, 
-    type: 'radio',
-    description: 'Esta opción podrás modificarla desde - métodos de pago -.',
-  },
-  { 
-    id: 'f3', 
-    name: 'Método de entrega', 
-    isActive: true, 
-    isRequired: false, 
-    type: 'radio',
-    options: ['Retiro en el comercio', 'Envío a domicilio'],
-    description: '',
-  },
-  { 
-    id: 'f4', 
-    name: 'Dirección de envío', 
-    isActive: false, 
-    isRequired: false, 
-    type: 'text', 
-    description: '',
-  },
-  { 
-    id: 'f5', 
-    name: 'Aclaraciones del pedido', 
-    isActive: false, 
-    isRequired: false, 
-    type: 'textarea',
-    description: '',
-  },
+  { id: 'f4', systemKey: 'direccion', name: 'Dirección de envío', isActive: false, isRequired: false, type: 'text', description: SYSTEM_FIELD_DESCRIPTIONS.direccion },
+  { id: 'f5', systemKey: 'aclaraciones', name: 'Aclaraciones del pedido', isActive: false, isRequired: false, type: 'textarea', description: SYSTEM_FIELD_DESCRIPTIONS.aclaraciones },
 ];
 
 export const initialCoupons: Coupon[] = [];

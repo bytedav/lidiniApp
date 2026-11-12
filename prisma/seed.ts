@@ -410,6 +410,7 @@ async function main() {
     {
       storeId: storeDemon1.id,
       name: 'Nombre completo',
+      systemKey: 'nombre',
       isActive: true,
       isRequired: true,
       type: 'text' as const,
@@ -417,6 +418,7 @@ async function main() {
     {
       storeId: storeDemon1.id,
       name: 'Forma de pago',
+      systemKey: 'pago',
       isActive: true,
       isRequired: true,
       type: 'radio' as const,
@@ -425,14 +427,18 @@ async function main() {
     {
       storeId: storeDemon1.id,
       name: 'Método de entrega',
+      systemKey: 'entrega',
       isActive: true,
       isRequired: false,
       type: 'radio' as const,
       options: ['Retiro en el comercio', 'Envío a domicilio'],
+      shippingService: 'costo-fijo',
+      fixedShippingCost: 0,
     },
     {
       storeId: storeDemon1.id,
       name: 'Dirección de envío',
+      systemKey: 'direccion',
       isActive: false,
       isRequired: false,
       type: 'text' as const,
@@ -440,6 +446,7 @@ async function main() {
     {
       storeId: storeDemon1.id,
       name: 'Aclaraciones del pedido',
+      systemKey: 'aclaraciones',
       isActive: false,
       isRequired: false,
       type: 'textarea' as const,
@@ -448,7 +455,7 @@ async function main() {
 
   for (const of of orderFieldsData) {
     await prisma.orderField.upsert({
-      where: { storeId_name: { storeId: of.storeId, name: of.name } },
+      where: { storeId_systemKey: { storeId: of.storeId, systemKey: of.systemKey } },
       update: of,
       create: of,
     });

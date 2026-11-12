@@ -13,8 +13,9 @@ import {
   TimeRange
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
+import { OrderFieldsEditor, sanitizeOrderFields } from './OrderFieldsEditor';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
-import { colorPalette, resolveOrderFieldOptions, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialSchedule } from '../mockData';
+import { colorPalette, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialSchedule } from '../mockData';
 import { 
   deleteCouponFromSupabase, 
   deleteOrderFieldFromSupabase, 
@@ -507,16 +508,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       ? JSON.parse(JSON.stringify(settings.orderFields))
       : JSON.parse(JSON.stringify(initialOrderFields));
   });
-  const [expandedOrderFieldId, setExpandedOrderFieldId] = useState<string | null>(null);
   const [hasUnsavedFieldChanges, setHasUnsavedFieldChanges] = useState(false);
-  const [addingNewField, setAddingNewField] = useState(false);
-  const [newFieldFormatChoice, setNewFieldFormatChoice] = useState<'Respuesta corta' | 'Respuesta larga' | 'Selección única' | 'Nota al cliente' | null>(null);
-  const [newFieldCustomName, setNewFieldCustomName] = useState('Nuevo Campo');
-  const [newFieldEditingName, setNewFieldEditingName] = useState(false);
-  const [newFieldIsActive, setNewFieldIsActive] = useState(false);
-  const [newFieldIsRequired, setNewFieldIsRequired] = useState(false);
-  const [newFieldNoteText, setNewFieldNoteText] = useState('');
-  const [showFormatDropdown, setShowFormatDropdown] = useState(false);
   const [openCouponId, setOpenCouponId] = useState<string | null>('c1');
 
   // Payment methods matching screenshots 1 to 5
@@ -676,11 +668,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     };
     setPaymentMethods(updatedPaymentMethods);
 
-    const sanitizedOrderFields = orderFields.map(f => ({
-      ...f,
-      isRequired: f.isActive ? f.isRequired : false,
-      clientNote: f.isActive ? (f.clientNote || '') : '',
-    }));
+    const sanitizedOrderFields = sanitizeOrderFields(orderFields);
 
     const res: any = await onUpdateSettings({
       businessName,
@@ -1925,8 +1913,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           SUBTAB 4: CAMPOS ADICIONALES (screenshots image_4b7fd4a4.png, image_dc725896.png, image_9276d562.png, image_dbdd1415.png, image_c7093681.png, image_ac42e9e7.png, image_8f752b09.png)
           ======================================================== */}
       {activeSubTab === 'campos-adicionales' && (
-        <div className="space-y-6 max-w-2xl text-xs text-slate-800 animate-fade-in">
-          <div className="flex items-center justify-between">
+        <div className="space-y-6 max-w-2xl text-slate-800 animate-fade-in">
+          <div className="flex items-center justify-between gap-4">
             <div>
               <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Campos adicionales</h2>
               <p className="text-xs text-slate-600 mt-1">
@@ -1935,466 +1923,22 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
             </div>
             <button
               onClick={triggerSaveNotification}
-              className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer"
+              className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer shrink-0"
             >
               Guardar
             </button>
           </div>
 
-          <div className="space-y-3">
-            {orderFields.map((field, idx) => {
-              const isExpanded = expandedOrderFieldId === field.id;
-              const isPayment = field.name === 'Forma de pago';
-
-              return (
-                <div
-                  key={field.id}
-                  className="bg-white rounded-lg border border-slate-200 overflow-hidden flex shadow-2xs hover:border-slate-300 transition-colors"
-                >
-                  {/* Left drag handle with 3 vertical dots matching image_4b7fd4a4.png */}
-                  <div className="w-8 border-r border-slate-100 flex flex-col items-center justify-center text-slate-400 py-3 shrink-0 bg-[#f8fafc]">
-                    <div className="flex flex-col gap-1 cursor-grab" title="Arrastrar para ordenar">
-                      <span className="w-1 h-1 rounded-full bg-slate-400" />
-                      <span className="w-1 h-1 rounded-full bg-slate-400" />
-                      <span className="w-1 h-1 rounded-full bg-slate-400" />
-                    </div>
-                  </div>
-
-                  {/* Content area */}
-                  <div className="flex-1 p-3.5 space-y-2.5">
-                    <div 
-                      onClick={() => setExpandedOrderFieldId(isExpanded ? null : field.id)}
-                      className="flex items-center justify-between cursor-pointer select-none"
-                    >
-                      <span className="font-bold text-xs text-slate-900">{field.name}</span>
-                      <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
-                    </div>
-
-                    {isPayment ? (
-                      <p className="text-[11px] text-slate-500">
-                        Esta opción podrás modificarla desde - métodos de pago -.
-                      </p>
-                    ) : (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between pt-1">
-                          <label className="flex items-center gap-2 cursor-pointer select-none">
-                            <input
-                              type="checkbox"
-                              checked={field.isActive}
-                              onChange={(e) => {
-                                const active = e.target.checked;
-                                const updated = orderFields.map((f, i) =>
-                                  i === idx ? { ...f, isActive: active, isRequired: active ? f.isRequired : false } : { ...f }
-                                );
-                                setOrderFields(updated);
-                                setHasUnsavedFieldChanges(true);
-                              }}
-                              className="w-3.5 h-3.5 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
-                            />
-                            <span className="text-xs text-slate-700 font-normal">Activar</span>
-                          </label>
-
-                          <div className={`flex items-center gap-2 select-none ${!field.isActive ? 'opacity-40 cursor-not-allowed' : ''}`}>
-                            <span className="text-xs text-slate-700 font-normal">Obligatorio</span>
-                            <label className={`relative inline-flex items-center ${field.isActive ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
-                              <input
-                                type="checkbox"
-                                disabled={!field.isActive}
-                                checked={Boolean(field.isActive && field.isRequired)}
-                                onChange={(e) => {
-                                  if (!field.isActive) return;
-                                  const updated = orderFields.map((f, i) =>
-                                    i === idx ? { ...f, isRequired: e.target.checked } : { ...f }
-                                  );
-                                  setOrderFields(updated);
-                                  setHasUnsavedFieldChanges(true);
-                                }}
-                                className="sr-only peer"
-                              />
-                              <div className="w-8 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-                            </label>
-                          </div>
-                        </div>
-
-                        {/* Detalles cuando el campo está expandido */}
-                        {isExpanded && (
-                          <div className="pt-2 border-t border-slate-100 space-y-2 animate-fade-in">
-                            {field.name === 'Método de entrega' ? (
-                              <div className="space-y-1 text-[11px] text-slate-600">
-                                <span className="font-semibold text-slate-700">Opciones de entrega habilitadas:</span>
-                                <div className="flex flex-col gap-1 pl-2">
-                                  {resolveOrderFieldOptions(field).map((opt) => (
-                                    <span key={opt}>• {opt}</span>
-                                  ))}
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="space-y-1.5">
-                                <label className="text-[11px] text-slate-600 font-medium block">
-                                  Nota o instrucción para tus clientes (opcional)
-                                </label>
-                                <input
-                                  type="text"
-                                  value={field.clientNote || ''}
-                                  placeholder="Ej: Solo disponible para entregas en horario comercial..."
-                                  onChange={(e) => {
-                                    const updated = orderFields.map((f, i) =>
-                                      i === idx ? { ...f, clientNote: e.target.value } : { ...f }
-                                    );
-                                    setOrderFields(updated);
-                                    setHasUnsavedFieldChanges(true);
-                                  }}
-                                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
-                                />
-                              </div>
-                            )}
-
-                            {/* Botón para eliminar campos creados por el usuario */}
-                            {!['Nombre completo', 'Forma de pago', 'Método de entrega', 'Dirección de envío', 'Aclaraciones del pedido'].includes(field.name) && (
-                              <div className="pt-1 flex justify-end">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const fieldToDelete = orderFields[idx];
-                                    const updated = orderFields.filter((_, i) => i !== idx);
-                                    setOrderFields(updated);
-                                    setHasUnsavedFieldChanges(true);
-                                    if (fieldToDelete?.name) {
-                                      deleteOrderFieldFromSupabase(fieldToDelete.name, username);
-                                    }
-                                  }}
-                                  className="text-rose-600 hover:text-rose-800 text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors"
-                                >
-                                  <IoTrashOutline className="w-3.5 h-3.5" />
-                                  <span>Eliminar campo</span>
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* In-creation New Field Card matching image_9276d562.png, image_dbdd1415.png, image_ac42e9e7.png */}
-            {addingNewField && (
-              <div className="bg-white rounded-lg border border-emerald-400 overflow-visible relative z-20 flex shadow-xs animate-fade-in">
-                {/* Left handle */}
-                <div className="w-8 border-r border-slate-100 flex flex-col items-center justify-center text-slate-400 py-3 shrink-0 bg-[#f8fafc] rounded-l-lg">
-                  <div className="flex flex-col gap-1">
-                    <span className="w-1 h-1 rounded-full bg-slate-400" />
-                    <span className="w-1 h-1 rounded-full bg-slate-400" />
-                    <span className="w-1 h-1 rounded-full bg-slate-400" />
-                  </div>
-                </div>
-
-                <div className="flex-1 p-4 space-y-3 rounded-r-lg">
-                  {/* Header row with pencil and collapse */}
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5 font-bold text-xs text-slate-900">
-                      {newFieldEditingName ? (
-                        <input
-                          type="text"
-                          value={newFieldCustomName}
-                          onChange={(e) => setNewFieldCustomName(e.target.value)}
-                          onBlur={() => setNewFieldEditingName(false)}
-                          autoFocus
-                          className="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-xs outline-none font-bold"
-                        />
-                      ) : (
-                        <span onClick={() => setNewFieldEditingName(true)} className="cursor-pointer hover:underline">
-                          {newFieldCustomName}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setNewFieldEditingName(!newFieldEditingName)}
-                        className="text-slate-500 hover:text-slate-800 cursor-pointer text-xs"
-                      >
-                        ✏️
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setAddingNewField(false)}
-                      className="text-slate-500 hover:text-slate-800 cursor-pointer"
-                    >
-                      <IoChevronUpOutline className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Format Selection Cards (when not chosen yet) matching image_9276d562.png */}
-                  {!newFieldFormatChoice && (
-                    <div className="space-y-2">
-                      <p className="text-xs text-slate-700 font-medium">¿Qué formato de pregunta necesitas crear?</p>
-
-                      {/* Option 1: Respuesta corta */}
-                      <div
-                        onClick={() => setNewFieldFormatChoice('Respuesta corta')}
-                        className="p-3 bg-[#f0fdf4] hover:bg-emerald-100/60 rounded-lg cursor-pointer transition-colors border border-emerald-200 flex items-start gap-3"
-                      >
-                        <span className="text-base text-emerald-700">💬</span>
-                        <div>
-                          <div className="font-bold text-xs text-slate-900">Respuesta corta</div>
-                          <div className="text-[11px] text-slate-600">Permite a tus clientes escribir una respuesta corta en el pedido</div>
-                        </div>
-                      </div>
-
-                      {/* Option 2: Respuesta larga */}
-                      <div
-                        onClick={() => setNewFieldFormatChoice('Respuesta larga')}
-                        className="p-3 bg-[#f0fdf4] hover:bg-emerald-100/60 rounded-lg cursor-pointer transition-colors border border-emerald-200 flex items-start gap-3"
-                      >
-                        <span className="text-base text-emerald-700">💬</span>
-                        <div>
-                          <div className="font-bold text-xs text-slate-900">Respuesta larga</div>
-                          <div className="text-[11px] text-slate-600">Permite a tus clientes escribir una respuesta larga en el pedido</div>
-                        </div>
-                      </div>
-
-                      {/* Option 3: Selección única */}
-                      <div
-                        onClick={() => setNewFieldFormatChoice('Selección única')}
-                        className="p-3 bg-[#f0fdf4] hover:bg-emerald-100/60 rounded-lg cursor-pointer transition-colors border border-emerald-200 flex items-start gap-3"
-                      >
-                        <span className="text-base text-emerald-700">✔</span>
-                        <div>
-                          <div className="font-bold text-xs text-slate-900">Selección única</div>
-                          <div className="text-[11px] text-slate-600">Permite a tus clientes seleccionar una opción de los items que definas</div>
-                        </div>
-                      </div>
-
-                      {/* Option 4: Nota al cliente */}
-                      <div
-                        onClick={() => setNewFieldFormatChoice('Nota al cliente')}
-                        className="p-3 bg-[#f0fdf4] hover:bg-emerald-100/60 rounded-lg cursor-pointer transition-colors border border-emerald-200 flex items-start gap-3"
-                      >
-                        <span className="text-base text-emerald-700">📝</span>
-                        <div>
-                          <div className="font-bold text-xs text-slate-900">Nota al cliente</div>
-                          <div className="text-[11px] text-slate-600">Escribe un mensaje para tus clientes</div>
-                        </div>
-                      </div>
-
-                      {/* Bottom row with Activar and Trash icon matching image_9276d562.png */}
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                        <label className="flex items-center gap-2 cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={newFieldIsActive}
-                            onChange={(e) => setNewFieldIsActive(e.target.checked)}
-                            className="w-3.5 h-3.5 rounded text-[#1b4d3e] focus:ring-[#1b4d3e]"
-                          />
-                          <span className="text-xs text-slate-700 font-normal">Activar</span>
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setAddingNewField(false)}
-                          className="text-slate-600 hover:text-rose-600 cursor-pointer p-1"
-                        >
-                          <IoTrashOutline className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Format Chosen View matching image_dbdd1415.png, image_c7093681.png, image_ac42e9e7.png */}
-                  {newFieldFormatChoice && (
-                    <div className="space-y-3 animate-fade-in">
-                      {/* Format Dropdown Selector */}
-                      <div className={`relative ${showFormatDropdown ? 'z-50' : 'z-10'}`}>
-                        <button
-                          type="button"
-                          onClick={() => setShowFormatDropdown(!showFormatDropdown)}
-                          className="w-full bg-white border border-blue-500 rounded px-3 py-2 text-xs flex items-center justify-between cursor-pointer ring-1 ring-blue-300"
-                        >
-                          <span className="text-slate-800">{newFieldFormatChoice}</span>
-                          <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-600 transition-transform ${showFormatDropdown ? 'rotate-180' : ''}`} />
-                        </button>
-
-                        {showFormatDropdown && (
-                          <div className="absolute left-0 top-full mt-1 w-full bg-white border border-slate-200 rounded-md shadow-2xl py-1 z-50 text-xs">
-                            {(['Respuesta corta', 'Respuesta larga', 'Selección única', 'Nota al cliente'] as const).map((fmt) => (
-                              <button
-                                key={fmt}
-                                type="button"
-                                onClick={() => {
-                                  setNewFieldFormatChoice(fmt);
-                                  setShowFormatDropdown(false);
-                                }}
-                                className={`w-full text-left px-3 py-2 cursor-pointer ${
-                                  newFieldFormatChoice === fmt ? 'bg-[#1877f2] text-white font-medium' : 'hover:bg-slate-100 text-slate-800'
-                                }`}
-                              >
-                                {fmt}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {newFieldFormatChoice === 'Nota al cliente' ? (
-                        /* Nota al cliente specific input matching image_ac42e9e7.png */
-                        <div className="space-y-2">
-                          <label className="block text-xs text-slate-700 font-normal">
-                            Escribe una nota para tus clientes
-                          </label>
-                          <div className="bg-[#edf2f7] rounded p-2.5 space-y-1">
-                            <input
-                              type="text"
-                              maxLength={70}
-                              value={newFieldNoteText}
-                              onChange={(e) => setNewFieldNoteText(e.target.value)}
-                              placeholder="Nota al cliente"
-                              className="w-full bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400 font-normal"
-                            />
-                            <div className="text-right text-[11px] text-slate-500 font-mono">
-                              {newFieldNoteText.length}/70
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                            <label className="flex items-center gap-2 cursor-pointer select-none">
-                              <input
-                                type="checkbox"
-                                checked={newFieldIsActive}
-                                onChange={(e) => setNewFieldIsActive(e.target.checked)}
-                                className="w-3.5 h-3.5 rounded text-[#1b4d3e] focus:ring-[#1b4d3e]"
-                              />
-                              <span className="text-xs text-slate-700 font-normal">Activar</span>
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAddingNewField(false);
-                                setNewFieldFormatChoice(null);
-                              }}
-                              className="text-slate-600 hover:text-rose-600 cursor-pointer p-1"
-                            >
-                              <IoTrashOutline className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        /* Short/Long text matching image_dbdd1415.png */
-                        <div className="space-y-3">
-                          <div className="border-t border-slate-200" />
-                          <div className="space-y-1.5">
-                            <label className="text-[11px] text-slate-600 font-medium block">
-                              Nota o instrucción para tus clientes (opcional)
-                            </label>
-                            <input
-                              type="text"
-                              maxLength={70}
-                              value={newFieldNoteText}
-                              onChange={(e) => setNewFieldNoteText(e.target.value)}
-                              placeholder="Ej: Solo disponible para entregas en horario comercial..."
-                              className="w-full px-2.5 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
-                            />
-                            <div className="text-right text-[10px] text-slate-400 font-mono">
-                              {newFieldNoteText.length}/70
-                            </div>
-                          </div>
-                          <div className="border-t border-slate-200" />
-
-                          <div className="flex items-center justify-between pt-1">
-                            <label className="flex items-center gap-2 cursor-pointer select-none">
-                              <input
-                                type="checkbox"
-                                checked={newFieldIsActive}
-                                onChange={(e) => setNewFieldIsActive(e.target.checked)}
-                                className="w-3.5 h-3.5 rounded text-[#1b4d3e] focus:ring-[#1b4d3e]"
-                              />
-                              <span className="text-xs text-slate-700 font-normal">Activar</span>
-                            </label>
-
-                            <div className="flex items-center gap-3">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setAddingNewField(false);
-                                  setNewFieldFormatChoice(null);
-                                }}
-                                className="text-slate-600 hover:text-rose-600 cursor-pointer p-1"
-                              >
-                                <IoTrashOutline className="w-4 h-4" />
-                              </button>
-                              <span className="text-slate-300">|</span>
-                              <div className="flex items-center gap-2 select-none">
-                                <span className="text-xs text-slate-700 font-normal">Obligatorio</span>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={newFieldIsRequired}
-                                    onChange={(e) => setNewFieldIsRequired(e.target.checked)}
-                                    className="sr-only peer"
-                                  />
-                                  <div className="w-8 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-                                </label>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Confirm add field button */}
-                      <div className="pt-2 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const newId = `f-${Date.now()}`;
-                            const newObj: OrderField = {
-                              id: newId,
-                              name: newFieldCustomName || 'Nuevo Campo',
-                              isActive: newFieldIsActive,
-                              isRequired: newFieldIsRequired,
-                              type: newFieldFormatChoice === 'Respuesta larga' 
-                                ? 'textarea' 
-                                : newFieldFormatChoice === 'Selección única' 
-                                ? 'radio' 
-                                : newFieldFormatChoice === 'Nota al cliente' 
-                                ? 'note' 
-                                : 'text',
-                              clientNote: newFieldNoteText || undefined,
-                            };
-                            setOrderFields([...orderFields, newObj]);
-                            setAddingNewField(false);
-                            setNewFieldFormatChoice(null);
-                            setNewFieldCustomName('Nuevo Campo');
-                            setNewFieldNoteText('');
-                            setHasUnsavedFieldChanges(true);
-                          }}
-                          className="px-4 py-1.5 bg-[#1b4d3e] text-white rounded text-xs font-bold hover:bg-[#164034] cursor-pointer"
-                        >
-                          Crear Campo
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Button: + Agregar campo with dashed border matching image_dc725896.png */}
-            <button
-              type="button"
-              onClick={() => {
-                setAddingNewField(true);
-                setNewFieldFormatChoice(null);
-                setNewFieldCustomName('Nuevo Campo');
-                setNewFieldIsActive(false);
-                setNewFieldIsRequired(false);
-                setNewFieldNoteText('');
-              }}
-              className="w-full py-2.5 px-4 border border-dashed border-emerald-600 rounded-md text-emerald-800 text-xs font-normal flex items-center justify-between hover:bg-emerald-50/50 transition-colors cursor-pointer mt-3"
-            >
-              <span>Agregar campo</span>
-              <span className="text-base font-bold">+</span>
-            </button>
-          </div>
+          <OrderFieldsEditor
+            fields={orderFields}
+            onChange={(next) => {
+              setOrderFields(next);
+              setHasUnsavedFieldChanges(true);
+            }}
+            onDeleteField={(f) => {
+              deleteOrderFieldFromSupabase(f.id, username);
+            }}
+          />
         </div>
       )}
 

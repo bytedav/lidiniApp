@@ -231,9 +231,12 @@ model OrderField {
   options           String[]        @default([])
   shippingService   String?
   sortOrder         Int             @default(0)
+  systemKey         String?
+  optionNotes       String[]        @default([])
   store             Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@unique([storeId, name])
+  @@unique([storeId, systemKey], map: "order_fields_store_system_key_uniq")
   @@index([storeId])
   @@map("order_fields")
 }
