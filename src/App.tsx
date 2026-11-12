@@ -619,9 +619,22 @@ export default function App() {
     trackWrite(() => syncProductToSupabase(finalProd, targetSlug));
   };
 
+  const handleUpdateProduct = (updatedProd: Product) => {
+    setProducts((prev) => prev.map((p) => (p.id === updatedProd.id ? updatedProd : p)));
+    const targetSlug = settings.username || getActiveSession()?.slug || '';
+    trackWrite(() => syncProductToSupabase(updatedProd, targetSlug));
+  };
+
   const handleUpdateProducts = (updatedProducts: Product[]) => {
     setProducts(updatedProducts);
-    trackWrite(() => Promise.all(updatedProducts.map((p) => syncProductToSupabase(p, settings.username))));
+    const targetSlug = settings.username || getActiveSession()?.slug || '';
+    // Sincronizar solo los productos que tuvieron cambios para evitar sobrecargar la base de datos
+    const changed = updatedProducts.filter((p) => {
+      const prev = products.find((old) => old.id === p.id);
+      return !prev || JSON.stringify(prev) !== JSON.stringify(p);
+    });
+    const toSync = changed.length > 0 ? changed : updatedProducts;
+    trackWrite(() => Promise.all(toSync.map((p) => syncProductToSupabase(p, targetSlug))));
   };
 
   const handleRenameCategory = (oldName: string, newName: string) => {
@@ -757,11 +770,13 @@ export default function App() {
                 products={products}
                 categories={categories}
                 subscription={subscription}
+                storeSlug={settings.username || getActiveSession()?.slug || ''}
                 onOpenPlanModal={() => {
                   setAutoOpenPlanModal(true);
                   setActiveTab('inicio');
                 }}
                 onAddProduct={handleAddProduct}
+                onUpdateProduct={handleUpdateProduct}
                 onDeleteProduct={handleDeleteProduct}
                 onUpdateProducts={handleUpdateProducts}
                 onRenameCategory={handleRenameCategory}

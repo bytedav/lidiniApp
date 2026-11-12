@@ -47,7 +47,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const [hasStock, setHasStock] = useState(false);
   const [stockQuantity, setStockQuantity] = useState('');
   const [isFeatured, setIsFeatured] = useState(false);
-  const [selectedBadges, setSelectedBadges] = useState<string[]>([]);
+  const [selectedBadges, setSelectedBadges] = useState<string[]>(
+    initialProduct ? (initialProduct.badges || []) : ['Nuevo']
+  );
   const [showDimensions, setShowDimensions] = useState(false);
 
   // Dimensions state
@@ -143,7 +145,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setHasStock(false);
       setStockQuantity('');
       setIsFeatured(false);
-      setSelectedBadges([]);
+      setSelectedBadges(['Nuevo']);
       setShowDimensions(false);
       setWeight('');
       setDepth('');

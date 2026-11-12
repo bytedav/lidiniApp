@@ -198,9 +198,26 @@ export async function getVerifiedSession(): Promise<LidiniSession | null> {
   try {
     let authHeader = '';
     try {
-      const sessionResult = await withTimeout(supabase.auth.getSession(), 4000, null);
-      if (sessionResult?.data?.session?.access_token) {
-        authHeader = `Bearer ${sessionResult.data.session.access_token}`;
+      if (typeof window !== 'undefined' && window.localStorage) {
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i) || '';
+          if (k.startsWith('sb-') && k.endsWith('-auth-token')) {
+            const raw = window.localStorage.getItem(k);
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (parsed?.access_token) {
+                authHeader = `Bearer ${parsed.access_token}`;
+                break;
+              }
+            }
+          }
+        }
+      }
+      if (!authHeader) {
+        const sessionResult = await withTimeout(supabase.auth.getSession(), 800, null);
+        if (sessionResult?.data?.session?.access_token) {
+          authHeader = `Bearer ${sessionResult.data.session.access_token}`;
+        }
       }
     } catch {}
 
@@ -556,7 +573,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
       return {
         day: dayName,
         mode,
-        ranges: (s.timeRanges || []).map((r: any) => ({
+        ranges: (s.ranges || s.timeRanges || []).map((r: any) => ({
           id: r.id,
           open: r.open,
           close: r.close,
@@ -741,6 +758,8 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
       name: it.name,
       price: Number(it.price),
       quantity: it.quantity || 1,
+      productId: it.productId || null,
+      variantOptionIds: it.variantOptionIds || [],
     })),
   }));
 
@@ -764,6 +783,16 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
   };
 }
 
+const inFlightStoreLoad = new Map<string, Promise<{
+  settings: StoreSettings;
+  products: Product[];
+  categories: string[];
+  balance: number;
+  transactions: BalanceTransaction[];
+  orders: Order[];
+  subscription?: any;
+} | null>>();
+
 export async function loadStoreData(slug: string): Promise<{
   settings: StoreSettings;
   products: Product[];
@@ -774,7 +803,32 @@ export async function loadStoreData(slug: string): Promise<{
   subscription?: any;
 } | null> {
   const cleanSlug = sanitizeSlug(slug);
+  if (!cleanSlug) return null;
 
+  const inFlight = inFlightStoreLoad.get(cleanSlug);
+  if (inFlight) return inFlight;
+
+  const promise = (async () => {
+    try {
+      return await internalLoadStoreData(cleanSlug);
+    } finally {
+      inFlightStoreLoad.delete(cleanSlug);
+    }
+  })();
+
+  inFlightStoreLoad.set(cleanSlug, promise);
+  return promise;
+}
+
+async function internalLoadStoreData(cleanSlug: string): Promise<{
+  settings: StoreSettings;
+  products: Product[];
+  categories: string[];
+  balance: number;
+  transactions: BalanceTransaction[];
+  orders: Order[];
+  subscription?: any;
+} | null> {
   // 1. Carga directa y fresca desde el backend que consulta PostgreSQL
   try {
     const apiRes = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}`, {
@@ -1241,6 +1295,50 @@ export async function syncStoreSettingsToSupabase(
       }
     }
 
+    // 1. Intento rápido vía API AJAX del backend (actualización atómica en PostgreSQL)
+    try {
+      let authHeader = '';
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          for (let i = 0; i < window.localStorage.length; i++) {
+            const k = window.localStorage.key(i) || '';
+            if (k.startsWith('sb-') && k.endsWith('-auth-token')) {
+              const raw = window.localStorage.getItem(k);
+              if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed?.access_token) {
+                  authHeader = `Bearer ${parsed.access_token}`;
+                  break;
+                }
+              }
+            }
+          }
+        }
+      } catch {}
+
+      const srvRes = await fetch('/api/store/settings', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authHeader ? { 'Authorization': authHeader } : {}),
+        },
+        body: JSON.stringify({ storeSlug: currentSlug, settings: updatedSettings }),
+      });
+      if (srvRes.ok) {
+        const srvData = await srvRes.json().catch(() => null);
+        if (srvData?.success) {
+          return { success: true, newUsername: srvData.newUsername || targetUsername };
+        }
+        if (srvData?.error) {
+          return { success: false, error: srvData.error };
+        }
+      }
+    } catch (e) {
+      console.warn('API /api/store/settings fallback a Supabase client:', e);
+    }
+
+    // 2. Fallback complementario directo a Supabase
     const payload: Record<string, any> = {};
     if (targetUsername !== currentSlug) payload.username = targetUsername;
     if (updatedSettings.businessName !== undefined) payload.businessName = updatedSettings.businessName;
@@ -1672,13 +1770,48 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
   }
 
   // 1. Persistencia backend garantizada en PostgreSQL (Prisma)
+  let backendSynced = false;
   try {
-    await fetch('/api/products/sync', {
+    let authHeader = '';
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i) || '';
+          if (k.startsWith('sb-') && k.endsWith('-auth-token')) {
+            const raw = window.localStorage.getItem(k);
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (parsed?.access_token) {
+                authHeader = `Bearer ${parsed.access_token}`;
+                break;
+              }
+            }
+          }
+        }
+      }
+      if (!authHeader) {
+        const sessionResult = await withTimeout(supabase.auth.getSession(), 800, null);
+        if (sessionResult?.data?.session?.access_token) {
+          authHeader = `Bearer ${sessionResult.data.session.access_token}`;
+        }
+      }
+    } catch {}
+
+    const res = await fetch('/api/products/sync', {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authHeader ? { 'Authorization': authHeader } : {}),
+      },
       body: JSON.stringify({ product, storeSlug: cleanSlug }),
     });
+    if (res.ok) {
+      const json = await res.json().catch(() => null);
+      if (json?.success) {
+        return; // Sincronización atómica exitosa y rápida en PostgreSQL
+      }
+    }
   } catch (apiErr) {
     console.warn('API /api/products/sync fallback a Supabase:', apiErr);
   }
@@ -1722,7 +1855,7 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
     const tracksStock = hasStk || (product.manageStock ?? false);
     const isPromo = product.productType === 'Promocional:';
 
-    await supabase.from('products').upsert({
+    const payload = {
       id: product.id,
       storeId: store.id,
       categoryId: categoryId,
@@ -1737,7 +1870,7 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
       stockQuantity: tracksStock ? (product.stockQuantity ?? null) : null,
       manageStock: tracksStock ? (product.manageStock ?? false) : false,
       previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
-      isFeatured: product.isFeatured ?? false,
+      isFeatured: Boolean(product.isFeatured),
       badges: product.badges || [],
       isArchived: product.isArchived ?? false,
       weight: product.weight || null,
@@ -1745,7 +1878,27 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
       height: product.height || null,
       width: product.width || null,
       updatedAt: new Date().toISOString(),
-    });
+    };
+
+    // Si el producto ya existe en Supabase, hacemos update directo para no disparar triggers de INSERT
+    const { data: existingProd } = await supabase
+      .from('products')
+      .select('id')
+      .eq('id', product.id)
+      .maybeSingle();
+
+    if (existingProd?.id) {
+      const { error: updErr } = await supabase
+        .from('products')
+        .update(payload)
+        .eq('id', product.id);
+      if (updErr) console.warn('Supabase update warning:', updErr.message);
+    } else {
+      const { error: insErr } = await supabase
+        .from('products')
+        .insert(payload);
+      if (insErr) console.warn('Supabase insert warning:', insErr.message);
+    }
 
     try {
       await supabase.rpc('sync_store_product_limits', { p_store_id: store.id });
@@ -1801,15 +1954,43 @@ export async function deleteProductFromSupabase(
 
   // 1. Eliminación en el backend con verificación de permisos y cascada en PostgreSQL
   try {
+    let authHeader = '';
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i) || '';
+          if (k.startsWith('sb-') && k.endsWith('-auth-token')) {
+            const raw = window.localStorage.getItem(k);
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (parsed?.access_token) {
+                authHeader = `Bearer ${parsed.access_token}`;
+                break;
+              }
+            }
+          }
+        }
+      }
+      if (!authHeader) {
+        const sessionResult = await withTimeout(supabase.auth.getSession(), 800, null);
+        if (sessionResult?.data?.session?.access_token) {
+          authHeader = `Bearer ${sessionResult.data.session.access_token}`;
+        }
+      }
+    } catch {}
+
     const res = await fetch('/api/products/delete', {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authHeader ? { 'Authorization': authHeader } : {}),
+      },
       body: JSON.stringify({ productId, storeSlug: cleanSlug }),
     });
     if (res.ok) {
       const json = await res.json();
-      if (json.success) dbDeleted = true;
+      if (json.success) return { success: true };
     }
   } catch (apiErr) {
     console.warn('API /api/products/delete fallback a Supabase client:', apiErr);
@@ -1946,6 +2127,43 @@ const orderStatusFromDb = (s: string): OrderStatus => (s === 'Historico' ? 'Hist
  * en la base de datos según el estado (ver migración 20261108080000_order_stock_by_status).
  */
 export async function updateOrderStatusInSupabase(orderId: string, status: OrderStatus, _storeSlug?: string): Promise<boolean> {
+  // 1. Intento rápido vía API AJAX del backend (atómico en PostgreSQL)
+  try {
+    let authHeader = '';
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i) || '';
+          if (k.startsWith('sb-') && k.endsWith('-auth-token')) {
+            const raw = window.localStorage.getItem(k);
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (parsed?.access_token) {
+                authHeader = `Bearer ${parsed.access_token}`;
+                break;
+              }
+            }
+          }
+        }
+      }
+    } catch {}
+
+    const res = await fetch('/api/orders/status', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authHeader ? { 'Authorization': authHeader } : {}),
+      },
+      body: JSON.stringify({ orderId, status }),
+    });
+    if (res.ok) {
+      const json = await res.json().catch(() => null);
+      if (json?.success) return true;
+    }
+  } catch {}
+
+  // 2. Fallback complementario directo a Supabase
   try {
     const { error } = await supabase.from('orders').update({ status: orderStatusToDb(status) }).eq('id', orderId);
     if (error) {
@@ -1960,6 +2178,43 @@ export async function updateOrderStatusInSupabase(orderId: string, status: Order
 }
 
 export async function deleteOrderFromSupabase(orderId: string, _storeSlug?: string): Promise<void> {
+  // 1. Intento rápido vía API AJAX del backend
+  try {
+    let authHeader = '';
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i) || '';
+          if (k.startsWith('sb-') && k.endsWith('-auth-token')) {
+            const raw = window.localStorage.getItem(k);
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (parsed?.access_token) {
+                authHeader = `Bearer ${parsed.access_token}`;
+                break;
+              }
+            }
+          }
+        }
+      }
+    } catch {}
+
+    const res = await fetch('/api/orders/delete', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authHeader ? { 'Authorization': authHeader } : {}),
+      },
+      body: JSON.stringify({ orderId }),
+    });
+    if (res.ok) {
+      const json = await res.json().catch(() => null);
+      if (json?.success) return;
+    }
+  } catch {}
+
+  // 2. Fallback directo a Supabase
   try {
     await supabase.from('order_items').delete().eq('orderId', orderId);
     await supabase.from('orders').delete().eq('id', orderId);

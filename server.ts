@@ -508,6 +508,367 @@ app.get('/api/store/:slug', async (req, res) => {
   }
 });
 
+// AJAX API: Actualización rápida de configuración de tienda en PostgreSQL (Prisma)
+app.post('/api/store/settings', async (req, res) => {
+  try {
+    const { storeSlug, settings: updatedSettings } = req.body;
+    if (!storeSlug || !updatedSettings) {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+    }
+
+    const cleanSlug = String(storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+    const store = await prisma.store.findFirst({
+      where: {
+        OR: [
+          { username: cleanSlug },
+          { id: cleanSlug },
+        ],
+      },
+    });
+
+    if (!store) {
+      return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    }
+
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+
+    if (!auth.isAdmin && store.userId && store.userId !== auth.user.id) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado: No tienes permisos para modificar esta tienda' });
+    }
+
+    let targetUsername = store.username;
+    if (updatedSettings.username !== undefined && String(updatedSettings.username).trim() !== '') {
+      const cleanNew = String(updatedSettings.username).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+      if (cleanNew && cleanNew !== store.username) {
+        const existing = await prisma.store.findFirst({
+          where: { username: cleanNew, id: { not: store.id }, deletedAt: null },
+          select: { id: true },
+        });
+        if (existing) {
+          return res.status(400).json({ success: false, error: `El nombre de usuario "${cleanNew}" ya está en uso por otra tienda.` });
+        }
+        targetUsername = cleanNew;
+      }
+    }
+
+    const storeUpdateData: any = {};
+    if (targetUsername !== store.username) storeUpdateData.username = targetUsername;
+    if (updatedSettings.businessName !== undefined) storeUpdateData.businessName = updatedSettings.businessName;
+    if (updatedSettings.description !== undefined) storeUpdateData.description = updatedSettings.description;
+    if (updatedSettings.category !== undefined) storeUpdateData.category = updatedSettings.category;
+    if (updatedSettings.whatsappNumber !== undefined) storeUpdateData.whatsappNumber = updatedSettings.whatsappNumber;
+    if (updatedSettings.isWhatsappVerified !== undefined) storeUpdateData.isWhatsappVerified = updatedSettings.isWhatsappVerified;
+    if (updatedSettings.personalPhone !== undefined) storeUpdateData.personalPhone = updatedSettings.personalPhone;
+    if (updatedSettings.isPersonalPhoneVerified !== undefined) storeUpdateData.isPersonalPhoneVerified = updatedSettings.isPersonalPhoneVerified;
+    if (updatedSettings.country !== undefined) storeUpdateData.country = updatedSettings.country;
+    if (updatedSettings.email !== undefined) storeUpdateData.email = updatedSettings.email;
+    if (updatedSettings.address !== undefined) storeUpdateData.address = updatedSettings.address;
+    if (updatedSettings.highlightMessage !== undefined) storeUpdateData.highlightMessage = updatedSettings.highlightMessage;
+    if (updatedSettings.keywords !== undefined) storeUpdateData.keywords = updatedSettings.keywords;
+    if (updatedSettings.hasBusinessHours !== undefined) storeUpdateData.hasBusinessHours = updatedSettings.hasBusinessHours;
+    if (updatedSettings.businessHoursTimezone !== undefined) storeUpdateData.businessHoursTimezone = updatedSettings.businessHoursTimezone;
+    if (updatedSettings.facebookPage !== undefined) storeUpdateData.facebookPage = updatedSettings.facebookPage;
+    if (updatedSettings.instagramUser !== undefined) storeUpdateData.instagramUser = updatedSettings.instagramUser;
+    if (updatedSettings.twitterUser !== undefined) storeUpdateData.twitterUser = updatedSettings.twitterUser;
+    if (updatedSettings.tiktokUser !== undefined) storeUpdateData.tiktokUser = updatedSettings.tiktokUser;
+    if (updatedSettings.primaryColor !== undefined) storeUpdateData.primaryColor = updatedSettings.primaryColor;
+    if (updatedSettings.isDarkMode !== undefined) storeUpdateData.isDarkMode = updatedSettings.isDarkMode;
+    if (updatedSettings.hideDecimals !== undefined) storeUpdateData.hideDecimals = updatedSettings.hideDecimals;
+    if (updatedSettings.groupingMode !== undefined) storeUpdateData.groupingMode = updatedSettings.groupingMode;
+    if (updatedSettings.layoutBlock !== undefined) storeUpdateData.layoutBlock = updatedSettings.layoutBlock;
+    if (updatedSettings.logoUrl !== undefined) {
+      const clean = (updatedSettings.logoUrl || '').trim();
+      storeUpdateData.logoUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
+    }
+    if (updatedSettings.bannerUrl !== undefined) {
+      const clean = (updatedSettings.bannerUrl || '').trim();
+      storeUpdateData.bannerUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
+    }
+    if (updatedSettings.mobileBannerUrl !== undefined) {
+      const clean = (updatedSettings.mobileBannerUrl || '').trim();
+      storeUpdateData.mobileBannerUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
+    }
+    if (updatedSettings.deliveryCost !== undefined) {
+      storeUpdateData.deliveryCost = updatedSettings.deliveryCost != null ? Number(updatedSettings.deliveryCost) : 0;
+    }
+    if (updatedSettings.minOrder !== undefined) {
+      if (updatedSettings.minOrder.general !== undefined) {
+        storeUpdateData.minOrderGeneral = updatedSettings.minOrder.general != null ? Number(updatedSettings.minOrder.general) : 0;
+      }
+      if ('pickup' in updatedSettings.minOrder) {
+        storeUpdateData.minOrderPickup = (updatedSettings.minOrder.pickup !== undefined && updatedSettings.minOrder.pickup !== null) ? Number(updatedSettings.minOrder.pickup) : null;
+      }
+      if ('delivery' in updatedSettings.minOrder) {
+        storeUpdateData.minOrderDelivery = (updatedSettings.minOrder.delivery !== undefined && updatedSettings.minOrder.delivery !== null) ? Number(updatedSettings.minOrder.delivery) : null;
+      }
+    }
+
+    if (Object.keys(storeUpdateData).length > 0) {
+      await prisma.store.update({
+        where: { id: store.id },
+        data: storeUpdateData,
+      });
+    }
+
+    // Métodos de pago
+    if (updatedSettings.paymentMethods) {
+      const pm = updatedSettings.paymentMethods;
+      const pmList: { key: string; name: string; isAct: boolean; inst?: string | null; bank?: string | null; holder?: string | null; num?: string | null; cci?: string | null; ph?: string | null; opt: any; unit: any; amt: any; note: string }[] = [];
+
+      if (pm.cash) {
+        const isAct = pm.cash.isActive ?? true;
+        const opt = isAct ? (pm.cash.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.cash.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
+        pmList.push({
+          key: 'cash',
+          name: 'Efectivo',
+          isAct,
+          inst: isAct ? (pm.cash.instructions || null) : null,
+          opt,
+          unit: pm.cash.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
+          amt: isAct && opt !== 'ninguna_opcion' && pm.cash.fieldConfig?.amount != null && String(pm.cash.fieldConfig.amount).trim() !== '' ? Number(pm.cash.fieldConfig.amount) : null,
+          note: isAct ? (pm.cash.fieldConfig?.clientNote || '') : '',
+        });
+      }
+
+      if (pm.transfer) {
+        const isAct = pm.transfer.isActive ?? true;
+        const opt = isAct ? (pm.transfer.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.transfer.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
+        pmList.push({
+          key: 'transfer',
+          name: 'Transferencia',
+          isAct,
+          bank: isAct ? (pm.transfer.bankName || null) : null,
+          holder: isAct ? (pm.transfer.accountHolder || null) : null,
+          num: isAct ? (pm.transfer.accountNumber || null) : null,
+          cci: isAct ? (pm.transfer.cciOrAlias || null) : null,
+          opt,
+          unit: pm.transfer.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
+          amt: isAct && opt !== 'ninguna_opcion' && pm.transfer.fieldConfig?.amount != null && String(pm.transfer.fieldConfig.amount).trim() !== '' ? Number(pm.transfer.fieldConfig.amount) : null,
+          note: isAct ? (pm.transfer.fieldConfig?.clientNote || '') : '',
+        });
+      }
+
+      if (pm.coordinate) {
+        const isAct = pm.coordinate.isActive ?? true;
+        const opt = isAct ? (pm.coordinate.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.coordinate.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
+        pmList.push({
+          key: 'coordinate',
+          name: 'A coordinar',
+          isAct,
+          inst: isAct ? (pm.coordinate.instructions || null) : null,
+          opt,
+          unit: pm.coordinate.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
+          amt: isAct && opt !== 'ninguna_opcion' && pm.coordinate.fieldConfig?.amount != null && String(pm.coordinate.fieldConfig.amount).trim() !== '' ? Number(pm.coordinate.fieldConfig.amount) : null,
+          note: isAct ? (pm.coordinate.fieldConfig?.clientNote || '') : '',
+        });
+      }
+
+      if (pm.yapePlin) {
+        const isAct = pm.yapePlin.isActive ?? true;
+        const opt = isAct ? (pm.yapePlin.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.yapePlin.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
+        pmList.push({
+          key: 'yapePlin',
+          name: 'Yape / Plin',
+          isAct,
+          ph: isAct ? (pm.yapePlin.phone || null) : null,
+          holder: isAct ? (pm.yapePlin.holderName || null) : null,
+          opt,
+          unit: pm.yapePlin.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
+          amt: isAct && opt !== 'ninguna_opcion' && pm.yapePlin.fieldConfig?.amount != null && String(pm.yapePlin.fieldConfig.amount).trim() !== '' ? Number(pm.yapePlin.fieldConfig.amount) : null,
+          note: isAct ? (pm.yapePlin.fieldConfig?.clientNote || '') : '',
+        });
+      }
+
+      for (const item of pmList) {
+        await prisma.storePaymentMethod.upsert({
+          where: { storeId_methodKey: { storeId: store.id, methodKey: item.key } },
+          update: {
+            name: item.name,
+            isActive: item.isAct,
+            instructions: item.inst,
+            bankName: item.bank,
+            accountHolder: item.holder,
+            accountNumber: item.num,
+            cciOrAlias: item.cci,
+            phone: item.ph,
+            adjustmentOption: item.opt,
+            adjustmentUnit: item.unit,
+            adjustmentAmount: item.amt,
+            clientNote: item.note,
+          },
+          create: {
+            storeId: store.id,
+            methodKey: item.key,
+            name: item.name,
+            isActive: item.isAct,
+            instructions: item.inst,
+            bankName: item.bank,
+            accountHolder: item.holder,
+            accountNumber: item.num,
+            cciOrAlias: item.cci,
+            phone: item.ph,
+            adjustmentOption: item.opt,
+            adjustmentUnit: item.unit,
+            adjustmentAmount: item.amt,
+            clientNote: item.note,
+          },
+        }).catch((e: any) => console.warn('Error upserting payment method:', e?.message));
+      }
+    }
+
+    // Campos del pedido
+    if (updatedSettings.orderFields && Array.isArray(updatedSettings.orderFields)) {
+      for (let i = 0; i < updatedSettings.orderFields.length; i++) {
+        const f = updatedSettings.orderFields[i];
+        const fieldId = f.id || `field_${Date.now()}_${i}`;
+        await prisma.orderField.upsert({
+          where: { id: fieldId },
+          update: {
+            name: f.name,
+            isActive: f.isActive ?? true,
+            isRequired: f.isRequired ?? false,
+            description: f.description || '',
+            clientNote: f.clientNote || '',
+            type: f.type || 'text',
+            options: f.options || [],
+            shippingService: f.shippingService || null,
+            fixedShippingCost: f.fixedShippingCost ? Number(f.fixedShippingCost) : null,
+            sortOrder: i,
+          },
+          create: {
+            id: fieldId,
+            storeId: store.id,
+            name: f.name,
+            isActive: f.isActive ?? true,
+            isRequired: f.isRequired ?? false,
+            description: f.description || '',
+            clientNote: f.clientNote || '',
+            type: f.type || 'text',
+            options: f.options || [],
+            shippingService: f.shippingService || null,
+            fixedShippingCost: f.fixedShippingCost ? Number(f.fixedShippingCost) : null,
+            sortOrder: i,
+          },
+        }).catch((e: any) => console.warn('Error upserting order field:', e?.message));
+      }
+    }
+
+    // Cupones
+    if (updatedSettings.coupons && Array.isArray(updatedSettings.coupons)) {
+      for (const c of updatedSettings.coupons) {
+        if (!c.code || !c.code.trim()) continue;
+        const couponId = c.id || `cp_${Date.now()}_${c.code.trim().toUpperCase()}`;
+        await prisma.coupon.upsert({
+          where: { id: couponId },
+          update: {
+            code: c.code.trim().toUpperCase(),
+            title: c.title || null,
+            description: c.description || null,
+            type: c.type || 'percentage',
+            value: Number(c.value) || 0,
+            minPurchase: Number(c.minPurchase) || 0,
+            expirationDate: c.expirationDate || null,
+            isActive: c.isActive ?? true,
+          },
+          create: {
+            id: couponId,
+            storeId: store.id,
+            code: c.code.trim().toUpperCase(),
+            title: c.title || null,
+            description: c.description || null,
+            type: c.type || 'percentage',
+            value: Number(c.value) || 0,
+            minPurchase: Number(c.minPurchase) || 0,
+            expirationDate: c.expirationDate || null,
+            isActive: c.isActive ?? true,
+          },
+        }).catch((e: any) => console.warn('Error upserting coupon:', e?.message));
+      }
+    }
+
+    return res.json({ success: true, newUsername: targetUsername });
+  } catch (err: any) {
+    console.error('Error in /api/store/settings:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar configuración' });
+  }
+});
+
+// AJAX API: Cambio rápido de estado de pedido con verificación
+app.post('/api/orders/status', async (req, res) => {
+  try {
+    const { orderId, status } = req.body;
+    if (!orderId || !status) {
+      return res.status(400).json({ success: false, error: 'Falta orderId o status' });
+    }
+
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      select: { id: true, store: { select: { userId: true } } },
+    });
+    if (!order) {
+      return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
+    }
+
+    if (!auth.isAdmin && order.store.userId !== auth.user.id) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    }
+
+    const cleanStatus = status === 'Histórico' ? 'Historico' : status;
+    const updated = await prisma.order.update({
+      where: { id: orderId },
+      data: { status: cleanStatus as any },
+    });
+
+    return res.json({ success: true, order: updated });
+  } catch (err: any) {
+    console.error('Error updating order status:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar pedido' });
+  }
+});
+
+// AJAX API: Eliminación rápida de pedido con cascada
+app.post('/api/orders/delete', async (req, res) => {
+  try {
+    const { orderId } = req.body;
+    if (!orderId) {
+      return res.status(400).json({ success: false, error: 'Falta orderId' });
+    }
+
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      select: { id: true, store: { select: { userId: true } } },
+    });
+    if (!order) {
+      return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
+    }
+
+    if (!auth.isAdmin && order.store.userId !== auth.user.id) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    }
+
+    await prisma.orderItem.deleteMany({ where: { orderId } }).catch(() => {});
+    await prisma.order.delete({ where: { id: orderId } });
+
+    return res.json({ success: true, deleted: true });
+  } catch (err: any) {
+    console.error('Error deleting order:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar pedido' });
+  }
+});
+
 /**
  * API PÚBLICA DE SEGUIMIENTO / RASTREO DE PEDIDOS
  * Permite a los clientes consultar el estado en tiempo real de su pedido por ID
@@ -880,7 +1241,7 @@ app.post('/api/products/sync', async (req, res) => {
         stockQuantity: tracksStock ? (product.stockQuantity ?? null) : null,
         manageStock: tracksStock ? (product.manageStock ?? false) : false,
         previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
-        isFeatured: product.isFeatured ?? false,
+        isFeatured: Boolean(product.isFeatured),
         badges: product.badges || [],
         isArchived: product.isArchived ?? false,
         weight: product.weight || null,
@@ -903,7 +1264,7 @@ app.post('/api/products/sync', async (req, res) => {
         stockQuantity: tracksStock ? (product.stockQuantity ?? null) : null,
         manageStock: tracksStock ? (product.manageStock ?? false) : false,
         previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
-        isFeatured: product.isFeatured ?? false,
+        isFeatured: Boolean(product.isFeatured),
         badges: product.badges || [],
         isArchived: product.isArchived ?? false,
         weight: product.weight || null,

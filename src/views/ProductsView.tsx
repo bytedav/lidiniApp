@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Product } from '../types';
 import { AddProductDrawer } from './AddProductDrawer';
+import { getActiveSession } from '../services/storeService';
 import { 
   IoAddOutline, 
   IoSearchOutline, 
@@ -93,7 +94,9 @@ export const BoldPlusIcon: React.FC<{ className?: string }> = ({ className = 'w-
 interface ProductsViewProps {
   products: Product[];
   categories?: string[];
+  storeSlug?: string;
   onAddProduct: (product: Product) => void;
+  onUpdateProduct?: (product: Product) => void;
   onDeleteProduct: (id: string) => void | Promise<any>;
   onUpdateProducts?: (products: Product[]) => void;
   onRenameCategory?: (oldName: string, newName: string) => void;
@@ -106,7 +109,9 @@ interface ProductsViewProps {
 export const ProductsView: React.FC<ProductsViewProps> = ({
   products,
   categories: categoriesProp,
+  storeSlug,
   onAddProduct,
+  onUpdateProduct,
   onDeleteProduct,
   onUpdateProducts,
   onRenameCategory,
@@ -225,9 +230,57 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     }));
   };
 
-  const handleCopyLink = (prodId: string) => {
+  const getDomainBase = () => {
+    return 'https://lidini.com';
+  };
+
+  const copyTextToClipboard = async (text: string) => {
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {}
+
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      textarea.style.top = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const effectiveSlug = (storeSlug || getActiveSession()?.slug || '').trim();
+
+  const handleCopyProductLink = async (prodId: string) => {
+    const baseDomain = getDomainBase();
+    const url = effectiveSlug ? `${baseDomain}/${effectiveSlug}/${prodId}` : `${baseDomain}/${prodId}`;
+    await copyTextToClipboard(url);
     setCopiedId(prodId);
-    setTimeout(() => setCopiedId(null), 1500);
+    setPriceNotification('Copiado');
+    setTimeout(() => setCopiedId(null), 1800);
+    setTimeout(() => setPriceNotification((prev) => (prev === 'Copiado' ? null : prev)), 2000);
+  };
+
+  const handleCopyCategoryLink = async (catName: string) => {
+    const baseDomain = getDomainBase();
+    const cleanCat = catName.trim();
+    const url = effectiveSlug ? `${baseDomain}/${effectiveSlug}/${encodeURIComponent(cleanCat)}` : `${baseDomain}/${encodeURIComponent(cleanCat)}`;
+    await copyTextToClipboard(url);
+    setCopiedId(`cat-${catName}`);
+    setPriceNotification('Copiado');
+    setTimeout(() => setCopiedId(null), 1800);
+    setTimeout(() => setPriceNotification((prev) => (prev === 'Copiado' ? null : prev)), 2000);
   };
 
   // Sort alphabetically
@@ -692,11 +745,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
       
-      {/* Success Notification Banner */}
+      {/* Floating Toast Notification */}
       {priceNotification && (
-        <div className="mb-4 p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-xl text-xs font-bold flex items-center gap-2 animate-fade-in">
-          <IoCheckmarkCircle className="w-4 h-4 text-emerald-600" />
-          <span>{priceNotification}</span>
+        <div className="fixed top-5 right-5 z-50 bg-[#10b981] text-white px-4 py-3 rounded-md shadow-2xl text-xs font-medium flex items-center gap-2.5 animate-fade-in border border-emerald-400/40 pointer-events-none">
+          <div className="w-4 h-4 rounded-full border-2 border-white flex items-center justify-center shrink-0">
+            <IoCheckmarkOutline className="w-3 h-3 stroke-[3]" />
+          </div>
+          <span className="font-bold text-xs">{priceNotification}</span>
         </div>
       )}
 
@@ -1026,8 +1081,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
                       {/* Link icon */}
                       <button 
-                        onClick={() => handleCopyLink(`cat-${cat}`)}
-                        className="text-slate-400 hover:text-slate-700 cursor-pointer p-1"
+                        onClick={() => handleCopyCategoryLink(cat)}
+                        className="text-slate-400 hover:text-slate-700 cursor-pointer p-1 transition-colors"
                         title="Copiar link de categoría"
                       >
                         {copiedId === `cat-${cat}` ? <IoCheckmarkOutline className="w-3.5 h-3.5 text-emerald-600" /> : <IoLinkOutline className="w-3.5 h-3.5" />}
@@ -1117,8 +1172,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
                               <div className="flex items-center gap-1.5 text-slate-400">
                                 <button 
-                                  onClick={() => handleCopyLink(prod.id)}
-                                  className="hover:text-slate-700 p-1 cursor-pointer"
+                                  onClick={() => handleCopyProductLink(prod.id)}
+                                  className="hover:text-slate-700 p-1 cursor-pointer transition-colors"
                                   title="Copiar link del producto"
                                 >
                                   {copiedId === prod.id ? (
@@ -2185,9 +2240,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           setEditingProduct(null);
         }}
         onAddProduct={(savedProduct) => {
-          if (editingProduct && onUpdateProducts) {
-            const updated = products.map((p) => (p.id === savedProduct.id ? savedProduct : p));
-            onUpdateProducts(updated);
+          if (editingProduct) {
+            if (onUpdateProduct) {
+              onUpdateProduct(savedProduct);
+            } else if (onUpdateProducts) {
+              const updated = products.map((p) => (p.id === savedProduct.id ? savedProduct : p));
+              onUpdateProducts(updated);
+            }
           } else {
             onAddProduct(savedProduct);
           }
