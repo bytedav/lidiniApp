@@ -61,6 +61,16 @@ export const SYSTEM_FIELD_DESCRIPTIONS: Record<string, string> = {
 const isDeliveryField = (f: { name?: string; id?: string; systemKey?: string | null }) =>
   f.systemKey === 'entrega' || (f.name || '').trim().toLowerCase() === 'método de entrega' || f.id === 'f3';
 
+/**
+ * Campo "Forma de pago": está ligado a los métodos de pago de la tienda, por eso no se puede
+ * editar (nombre, formato, nota ni eliminar); solo se puede activar y marcar como obligatorio.
+ * También reconoce filas antiguas que quedaron guardadas sin systemKey pero con ese nombre.
+ */
+export const isPaymentField = (f: { name?: string; id?: string; systemKey?: string | null }): boolean =>
+  f.systemKey === 'pago' ||
+  (!f.systemKey && ['forma de pago', 'método de pago', 'metodo de pago'].includes((f.name || '').trim().toLowerCase())) ||
+  f.id === 'f2';
+
 /** Opciones que se guardan en BD para un campo del pedido (el de entrega nunca queda vacío). */
 export const resolveOrderFieldOptions = (f: { name?: string; id?: string; systemKey?: string | null; options?: string[] }): string[] => {
   if (isDeliveryField(f)) return [...DEFAULT_DELIVERY_OPTIONS];

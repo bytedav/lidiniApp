@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { IoChevronDownOutline, IoChevronUpOutline, IoTrashOutline, IoCloseOutline, IoCreateOutline, IoChatbubbleOutline, IoCheckmarkCircle, IoAddOutline } from 'react-icons/io5';
 import { OrderField } from '../types';
-import { DEFAULT_DELIVERY_OPTIONS, SYSTEM_FIELD_DESCRIPTIONS } from '../mockData';
+import { DEFAULT_DELIVERY_OPTIONS, SYSTEM_FIELD_DESCRIPTIONS, isPaymentField } from '../mockData';
 
 /* ------------------------------------------------------------------ */
 /* Constantes y utilidades                                             */
@@ -92,7 +92,7 @@ export const sanitizeOrderFields = (fields: OrderField[]): OrderField[] => {
         };
       }
 
-      return { ...base, options: f.systemKey === 'pago' ? f.options || [] : [], optionNotes: [], shippingService: undefined, fixedShippingCost: undefined };
+      return { ...base, options: isPaymentField(f) ? f.options || [] : [], optionNotes: [], shippingService: undefined, fixedShippingCost: undefined };
     });
 };
 
@@ -386,12 +386,14 @@ interface CardProps {
 }
 
 const FieldCard: React.FC<CardProps> = ({ field, collapsed, onToggleCollapsed, update, onDelete, isNameTaken, dragHandlers }) => {
-  const isSystem = !!field.systemKey;
+  // "Forma de pago" está ligado a los métodos de pago: solo se puede activar y marcar obligatorio.
+  const isPayment = isPaymentField(field);
+  const isSystem = !!field.systemKey || isPayment;
   const isCustom = !isSystem;
   const choosingFormat = isCustom && !field.type;
   const format = formatOf(field.type);
-  const isNote = field.type === 'note';
-  const description = field.systemKey ? SYSTEM_FIELD_DESCRIPTIONS[field.systemKey] : undefined;
+  const isNote = field.type === 'note' && !isPayment;
+  const description = isPayment ? SYSTEM_FIELD_DESCRIPTIONS.pago : field.systemKey ? SYSTEM_FIELD_DESCRIPTIONS[field.systemKey] : undefined;
 
   const chooseFormat = (fmt: Format) => {
     const def = FORMATS.find((f) => f.label === fmt)!;
