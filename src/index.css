@@ -4,13 +4,14 @@
    TIPOGRAFÍA GENERAL - SISTEMA DE DISEÑO RESPONSIVO
    --------------------------------------------------------------------------
    Especificación:
-   - Texto base (párrafos): Móvil 16px, Laptop 16px a 18px
-   - Prevención Safari iOS: inputs >= 16px para evitar auto-zoom
-   - H1: Móvil 28-32px | Laptop 40-48px
-   - H2: Móvil 24-26px | Laptop 32-36px
-   - H3: Móvil 20-22px | Laptop 24-28px
-   - Texto pequeño (notas, etiquetas): Móvil 13-14px | Laptop 14px
-   - Botones: Móvil 16px | Laptop 16px
+   - Texto de párrafo: Móvil 16 px (mínimo) | Laptop/escritorio 16-18 px
+   - Texto secundario / etiquetas: Móvil 14 px | Laptop/escritorio 14-15 px
+   - Texto pequeño (pie de página, notas): Móvil 12-13 px | Laptop/escritorio 13-14 px
+   - H1 (título principal): Móvil 28-34 px | Laptop/escritorio 44-56 px
+   - H2: Móvil 24-28 px | Laptop/escritorio 32-40 px
+   - H3: Móvil 20-22 px | Laptop/escritorio 22-28 px
+   - Botones: Móvil 16 px | Laptop/escritorio 16 px
+   - Inputs de formulario: Móvil 16 px mínimo | Laptop/escritorio 16 px
    ========================================================================== */
 
 /* 1. Raíz y Cuerpo */
@@ -33,7 +34,7 @@ body {
   max-width: 100vw;
 }
 
-/* 2. Texto base (párrafos): Móvil 16px, Laptop 16px a 18px */
+/* 2. Texto de párrafo: Móvil 16 px (mínimo) | Laptop/escritorio 16-18 px */
 p,
 .text-body,
 .body-text {
@@ -45,14 +46,34 @@ p,
   p,
   .text-body,
   .body-text {
-    font-size: 17px; /* Rango 16px - 18px */
+    font-size: clamp(16px, 0.5vw + 11px, 18px); /* Rango 16-18 px */
     line-height: 1.65;
   }
 }
 
-/* 3. Inputs y controles de formulario:
-   Mínimo 16px para evitar que iPhone Safari haga zoom automático,
-   y min-width: 0 para evitar desbordamientos dentro de flexbox en móvil */
+/* 3. Texto secundario / etiquetas: Móvil 14 px | Laptop/escritorio 14-15 px */
+label,
+.text-secondary,
+.secondary-text,
+.label-text,
+.text-sm {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+@media (min-width: 1024px) {
+  label,
+  .text-secondary,
+  .secondary-text,
+  .label-text,
+  .text-sm {
+    font-size: clamp(14px, 0.25vw + 11.4px, 15px); /* Rango 14-15 px */
+    line-height: 1.5;
+  }
+}
+
+/* 4. Inputs de formulario: Móvil 16 px mínimo | Laptop/escritorio 16 px
+   Prevención Safari iOS (evita auto-zoom) y min-width: 0 para flexbox móvil */
 input:not([type="checkbox"]):not([type="radio"]),
 select,
 textarea {
@@ -63,13 +84,13 @@ textarea {
   box-sizing: border-box;
 }
 
-/* 4. Títulos (H1, H2, H3) */
+/* 5. Títulos (H1, H2, H3) */
 
-/* H1: Móvil 28-32px | Laptop 40-48px */
+/* H1 (título principal): Móvil 28-34 px | Laptop/escritorio 44-56 px */
 h1,
 .h1 {
-  font-size: clamp(28px, 3.5vw + 16px, 48px);
-  line-height: 1.2;
+  font-size: clamp(28px, 3.5vw + 16px, 56px);
+  line-height: 1.15;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
@@ -77,21 +98,21 @@ h1,
 @media (max-width: 767px) {
   h1,
   .h1 {
-    font-size: clamp(28px, 4vw, 32px); /* Móvil: 28-32px */
+    font-size: clamp(28px, 3vw + 17px, 34px); /* Móvil: 28-34 px */
   }
 }
 
 @media (min-width: 1024px) {
   h1,
   .h1 {
-    font-size: clamp(40px, 3vw + 10px, 48px); /* Laptop: 40-48px */
+    font-size: clamp(44px, 3vw + 13px, 56px); /* Laptop/escritorio: 44-56 px */
   }
 }
 
-/* H2: Móvil 24-26px | Laptop 32-36px */
+/* H2: Móvil 24-28 px | Laptop/escritorio 32-40 px */
 h2,
 .h2 {
-  font-size: clamp(24px, 2vw + 14px, 36px);
+  font-size: clamp(24px, 2vw + 14px, 40px);
   line-height: 1.25;
   font-weight: 700;
   letter-spacing: -0.015em;
@@ -100,18 +121,18 @@ h2,
 @media (max-width: 767px) {
   h2,
   .h2 {
-    font-size: clamp(24px, 2.5vw, 26px); /* Móvil: 24-26px */
+    font-size: clamp(24px, 2vw + 16px, 28px); /* Móvil: 24-28 px */
   }
 }
 
 @media (min-width: 1024px) {
   h2,
   .h2 {
-    font-size: clamp(32px, 2vw + 10px, 36px); /* Laptop: 32-36px */
+    font-size: clamp(32px, 2vw + 11px, 40px); /* Laptop/escritorio: 32-40 px */
   }
 }
 
-/* H3: Móvil 20-22px | Laptop 24-28px */
+/* H3: Móvil 20-22 px | Laptop/escritorio 22-28 px */
 h3,
 .h3 {
   font-size: clamp(20px, 1.2vw + 14px, 28px);
@@ -123,30 +144,32 @@ h3,
 @media (max-width: 767px) {
   h3,
   .h3 {
-    font-size: clamp(20px, 2vw, 22px); /* Móvil: 20-22px */
+    font-size: clamp(20px, 1.5vw + 14px, 22px); /* Móvil: 20-22 px */
   }
 }
 
 @media (min-width: 1024px) {
   h3,
   .h3 {
-    font-size: clamp(24px, 1.5vw + 10px, 28px); /* Laptop: 24-28px */
+    font-size: clamp(22px, 1.4vw + 8px, 28px); /* Laptop/escritorio: 22-28 px */
   }
 }
 
-/* 5. Texto pequeño (notas, etiquetas): Móvil 13-14px | Laptop 14px */
+/* 6. Texto pequeño (pie de página, notas): Móvil 12-13 px | Laptop/escritorio 13-14 px */
 small,
+footer,
 .text-small,
 .text-note,
 .note-text,
 .badge-label,
 .tag-label {
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.45;
 }
 
 @media (min-width: 1024px) {
   small,
+  footer,
   .text-small,
   .text-note,
   .note-text,
@@ -157,22 +180,21 @@ small,
   }
 }
 
-/* Asegurar que las notas informativas y microtextos no bajen de 13px en móvil ni de 14px en laptop */
 .text-\[10px\],
 .text-\[11px\],
 .text-xs {
-  font-size: 13.5px !important;
+  font-size: 13px !important; /* Móvil: 12-13 px */
 }
 
 @media (min-width: 1024px) {
   .text-\[10px\],
   .text-\[11px\],
   .text-xs {
-    font-size: 14px !important;
+    font-size: 14px !important; /* Laptop/escritorio: 13-14 px */
   }
 }
 
-/* 6. Botones: Móvil 16px | Laptop 16px */
+/* 7. Botones: Móvil 16 px | Laptop/escritorio 16 px */
 button:not(.btn-icon):not([aria-label="close"]):not(.no-text-btn):not(.icon-btn):not([data-icon-only]),
 .btn,
 a.btn,
