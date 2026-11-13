@@ -299,6 +299,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   // Handle Save Mass Prices
   const handleSaveMassPrices = async () => {
     if (!onUpdateProducts || !priceAmount || isSavingMassPrices) return;
+    if (priceTarget === 'categoria' && !priceSelectedCat) return;
     const num = parseFloat(priceAmount) || 0;
     if (num <= 0) return;
 
@@ -336,6 +337,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   // Handle Save Mass Dimensions
   const handleSaveMassDimensions = async () => {
     if (!onUpdateProducts || isSavingMassDimensions) return;
+    if (dimTarget === 'categoria' && !dimSelectedCat) return;
     const updated = products.map((prod) => {
       if (dimTarget === 'categoria' && prod.category !== dimSelectedCat) {
         return prod;
@@ -1286,106 +1288,110 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           MODAL 1: ACTUALIZACIÓN MASIVA DE PRECIOS (image_4fba3206.png)
           ======================================================== */}
       {showPriceModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-5 animate-scale-in">
-            <button
-              onClick={() => setShowPriceModal(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
-            >
-              <IoCloseOutline className="w-5 h-5" />
-            </button>
-
-            <h3 className="text-xl sm:text-2xl font-bold text-slate-900">
-              Actualización masiva de precios
-            </h3>
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full p-4 sm:p-6 shadow-2xl border border-slate-100 relative space-y-3.5 sm:space-y-4 animate-scale-in max-h-[90vh] overflow-y-auto overflow-x-hidden">
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="text-[18px]! sm:text-[22px]! font-bold text-slate-900 leading-snug">
+                Actualización masiva de precios
+              </h3>
+              <button
+                type="button"
+                aria-label="close"
+                onClick={() => setShowPriceModal(false)}
+                className="icon-btn shrink-0 text-slate-400 hover:text-slate-600 cursor-pointer p-1 -mt-1 -mr-1"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
 
             {/* ¿Qué vas a hacer? */}
-            <div className="space-y-1.5 text-sm sm:text-base">
-              <label className="font-bold text-slate-800 block">
+            <div className="space-y-1.5">
+              <label className="text-[13px]! sm:text-sm! font-bold text-slate-800 block">
                 ¿Qué vas a hacer? <span className="text-emerald-600">*</span>
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setPriceAction('aumentar')}
-                  className={`py-2.5 px-3 rounded-xl font-semibold text-base flex items-center gap-2 cursor-pointer transition-colors ${
+                  className={`no-text-btn py-2 sm:py-2.5 px-2.5 sm:px-3 rounded-xl font-medium text-[13px]! sm:text-sm! flex items-center gap-2 cursor-pointer leading-tight transition-colors ${
                     priceAction === 'aumentar'
                       ? 'bg-emerald-50 text-emerald-900 border border-emerald-500 font-bold'
                       : 'bg-slate-100 text-slate-600 border border-transparent'
                   }`}
                 >
-                  <span className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${priceAction === 'aumentar' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
+                  <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${priceAction === 'aumentar' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
                     {priceAction === 'aumentar' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                   </span>
-                  <span>Aumentar precio</span>
+                  <span className="truncate">Aumentar</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setPriceAction('descontar')}
-                  className={`py-2.5 px-3 rounded-xl font-semibold text-base flex items-center gap-2 cursor-pointer transition-colors ${
+                  className={`no-text-btn py-2 sm:py-2.5 px-2.5 sm:px-3 rounded-xl font-medium text-[13px]! sm:text-sm! flex items-center gap-2 cursor-pointer leading-tight transition-colors ${
                     priceAction === 'descontar'
                       ? 'bg-emerald-50 text-emerald-900 border border-emerald-500 font-bold'
                       : 'bg-slate-100 text-slate-600 border border-transparent'
                   }`}
                 >
-                  <span className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${priceAction === 'descontar' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
+                  <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${priceAction === 'descontar' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
                     {priceAction === 'descontar' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                   </span>
-                  <span>Descontar precio</span>
+                  <span className="truncate">Descontar</span>
                 </button>
               </div>
             </div>
 
             {/* ¿A cuántos productos? */}
-            <div className="space-y-1.5 text-sm sm:text-base">
-              <label className="font-bold text-slate-800 block">
+            <div className="space-y-1.5">
+              <label className="text-[13px]! sm:text-sm! font-bold text-slate-800 block">
                 ¿A cuántos productos? <span className="text-emerald-600">*</span>
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setPriceTarget('todos')}
-                  className={`py-2.5 px-3 rounded-xl font-semibold text-base flex items-center gap-2 cursor-pointer transition-colors ${
+                  className={`no-text-btn py-2 sm:py-2.5 px-2.5 sm:px-3 rounded-xl font-medium text-[13px]! sm:text-sm! flex items-center gap-2 cursor-pointer leading-tight transition-colors ${
                     priceTarget === 'todos'
                       ? 'bg-emerald-50 text-emerald-900 border border-emerald-500 font-bold'
                       : 'bg-slate-100 text-slate-600 border border-transparent'
                   }`}
                 >
-                  <span className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${priceTarget === 'todos' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
+                  <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${priceTarget === 'todos' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
                     {priceTarget === 'todos' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                   </span>
-                  <span>Todos los productos</span>
+                  <span className="truncate">Productos</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setPriceTarget('categoria')}
-                  className={`py-2.5 px-3 rounded-xl font-semibold text-base flex items-center gap-2 cursor-pointer transition-colors ${
+                  className={`no-text-btn py-2 sm:py-2.5 px-2.5 sm:px-3 rounded-xl font-medium text-[13px]! sm:text-sm! flex items-center gap-2 cursor-pointer leading-tight transition-colors ${
                     priceTarget === 'categoria'
                       ? 'bg-emerald-50 text-emerald-900 border border-emerald-500 font-bold'
                       : 'bg-slate-100 text-slate-600 border border-transparent'
                   }`}
                 >
-                  <span className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${priceTarget === 'categoria' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
+                  <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${priceTarget === 'categoria' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
                     {priceTarget === 'categoria' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                   </span>
-                  <span>Por categoría</span>
+                  <span className="truncate">Categoría</span>
                 </button>
               </div>
             </div>
 
-            {/* Category Dropdown if 'Por categoría' */}
+            {/* Category Dropdown if 'Categoría' */}
             {priceTarget === 'categoria' && (
-              <div className="space-y-1.5 text-sm sm:text-base animate-fade-in">
-                <label className="font-bold text-slate-800 block">
+              <div className="space-y-1.5 animate-fade-in">
+                <label className="text-[13px]! sm:text-sm! font-bold text-slate-800 block">
                   Seleccioná una categoría <span className="text-emerald-600">*</span>
                 </label>
                 <select
                   value={priceSelectedCat}
                   onChange={(e) => setPriceSelectedCat(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-[#edf2f7] rounded-xl text-base text-slate-800 outline-none cursor-pointer"
+                  className="w-full px-3 sm:px-3.5 py-2 sm:py-2.5 bg-[#edf2f7] rounded-xl text-[14px]! sm:text-[15px]! text-slate-800 outline-none cursor-pointer"
                 >
+                  <option value="">Elegir</option>
                   {categories.map((c) => (
                     <option key={c} value={c}>{c}</option>
                   ))}
@@ -1394,30 +1400,30 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             )}
 
             {/* Ingresá el monto o porcentaje */}
-            <div className="space-y-1.5 text-sm sm:text-base">
-              <label className="font-bold text-slate-800 block">
-                {priceUnit === 'S/' ? 'Ingresá el monto *' : 'Ingresá el porcentaje *'}
+            <div className="space-y-1.5">
+              <label className="text-[13px]! sm:text-sm! font-bold text-slate-800 block">
+                {priceUnit === 'S/' ? 'Ingresá el monto' : 'Ingresá el porcentaje'} <span className="text-emerald-600">*</span>
               </label>
-              <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7]">
+              <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
                 <input
                   type="number"
                   placeholder={priceUnit === 'S/' ? (priceAction === 'aumentar' ? 'S/ de aumento' : 'S/ de descuento') : (priceAction === 'aumentar' ? '% de aumento' : '% de descuento')}
                   value={priceAmount}
                   onChange={(e) => setPriceAmount(e.target.value)}
-                  className="flex-1 px-3.5 py-3 bg-transparent text-base text-slate-900 outline-none"
+                  className="min-w-0 w-full flex-1 px-3 sm:px-3.5 py-2.5 sm:py-3 bg-transparent text-[14px]! sm:text-[15px]! text-slate-900 outline-none"
                 />
-                <div className="flex border-l border-slate-200">
+                <div className="flex border-l border-slate-200 shrink-0">
                   <button
                     type="button"
                     onClick={() => setPriceUnit('S/')}
-                    className={`px-4 py-3 font-bold text-base cursor-pointer ${priceUnit === 'S/' ? 'bg-[#1b4d3e] text-white' : 'bg-white text-slate-700'}`}
+                    className={`no-text-btn px-3.5 sm:px-4 py-2.5 sm:py-3 font-bold text-[15px]! sm:text-base! cursor-pointer transition-colors ${priceUnit === 'S/' ? 'bg-[#1b4d3e] text-white' : 'bg-white text-slate-700'}`}
                   >
                     S/
                   </button>
                   <button
                     type="button"
                     onClick={() => setPriceUnit('%')}
-                    className={`px-4 py-3 font-bold text-base cursor-pointer ${priceUnit === '%' ? 'bg-[#1b4d3e] text-white' : 'bg-white text-slate-700'}`}
+                    className={`no-text-btn px-3.5 sm:px-4 py-2.5 sm:py-3 font-bold text-[15px]! sm:text-base! cursor-pointer transition-colors ${priceUnit === '%' ? 'bg-[#1b4d3e] text-white' : 'bg-white text-slate-700'}`}
                   >
                     %
                   </button>
@@ -1426,24 +1432,26 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
 
             {/* Aplicar a */}
-            <div className="space-y-2 text-base pt-1">
-              <span className="font-bold text-slate-800 block text-sm sm:text-base">Aplicar a: *</span>
-              <label className="flex items-center gap-2.5 cursor-pointer text-slate-700 text-base">
+            <div className="space-y-2 pt-0.5">
+              <span className="font-bold text-slate-800 block text-[13px]! sm:text-sm!">
+                Aplicar a: <span className="text-emerald-600">*</span>
+              </span>
+              <label className="flex items-center gap-2.5 cursor-pointer text-slate-700 text-[13px]! sm:text-sm! pb-2 border-b border-slate-100">
                 <input
                   type="checkbox"
                   checked={applyBasePrice}
                   onChange={(e) => setApplyBasePrice(e.target.checked)}
-                  className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e]"
+                  className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] shrink-0"
                 />
                 <span>Precio base del producto</span>
               </label>
 
-              <label className="flex items-center gap-2.5 cursor-pointer text-slate-700 text-base">
+              <label className="flex items-center gap-2.5 cursor-pointer text-slate-700 text-[13px]! sm:text-sm! pt-0.5">
                 <input
                   type="checkbox"
                   checked={roundAmounts}
                   onChange={(e) => setRoundAmounts(e.target.checked)}
-                  className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e]"
+                  className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] shrink-0"
                 />
                 <span>Redondear montos</span>
               </label>
@@ -1453,7 +1461,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               type="button"
               onClick={handleSaveMassPrices}
               disabled={isSavingMassPrices}
-              className="w-full py-3.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-base rounded-xl shadow-md cursor-pointer transition-transform active:scale-95 disabled:opacity-80 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
+              className="no-text-btn w-full py-2.5 sm:py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm! sm:text-base! rounded-xl shadow-md cursor-pointer transition-transform active:scale-95 disabled:opacity-80 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
             >
               {isSavingMassPrices ? (
                 <>
@@ -1529,8 +1537,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 <select
                   value={dimSelectedCat}
                   onChange={(e) => setDimSelectedCat(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-xl text-[14px]! sm:text-sm! text-slate-800 outline-none cursor-pointer"
+                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-xl text-[14px]! sm:text-[15px]! text-slate-800 outline-none cursor-pointer"
                 >
+                  <option value="">Elegir</option>
                   {categories.map((c) => (
                     <option key={c} value={c}>{c}</option>
                   ))}
@@ -1552,11 +1561,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     placeholder="0,500"
                     className="min-w-0 w-full flex-1 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-transparent text-[15px]! sm:text-base! text-slate-900 outline-none"
                   />
-                  <span className="bg-[#1e5144] text-white px-2.5 sm:px-3 py-1.5 sm:py-2 font-bold text-[12px]! sm:text-xs! flex items-center justify-center shrink-0">
+                  <span className="bg-[#1e5144] text-white px-2.5 sm:px-3 py-1.5 sm:py-2 font-bold text-[12px]! sm:text-[13px]! flex items-center justify-center shrink-0">
                     Kg.
                   </span>
                 </div>
-                <span className="text-[11px]! text-slate-400 block">Ej: 0,500 Kg</span>
+                <span className="text-[11px]! sm:text-[12px]! text-slate-400 block">Ej: 0,500 Kg</span>
               </div>
 
               <div className="col-span-5 flex justify-center py-0.5">
@@ -1585,11 +1594,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     placeholder="10"
                     className="min-w-0 w-full flex-1 px-2 py-1.5 sm:py-2 bg-transparent text-[14px]! sm:text-base! text-slate-900 outline-none"
                   />
-                  <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-1.5 sm:py-2 font-bold text-[11px]! sm:text-xs! flex items-center justify-center shrink-0">
+                  <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-1.5 sm:py-2 font-bold text-[11px]! sm:text-[13px]! flex items-center justify-center shrink-0">
                     Cm.
                   </span>
                 </div>
-                <span className="text-[11px]! text-slate-400 block truncate">Ej: 10 cm</span>
+                <span className="text-[11px]! sm:text-[12px]! text-slate-400 block truncate">Ej: 10 cm</span>
               </div>
 
               <div className="space-y-1 min-w-0">
@@ -1604,11 +1613,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     placeholder="30"
                     className="min-w-0 w-full flex-1 px-2 py-1.5 sm:py-2 bg-transparent text-[14px]! sm:text-base! text-slate-900 outline-none"
                   />
-                  <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-1.5 sm:py-2 font-bold text-[11px]! sm:text-xs! flex items-center justify-center shrink-0">
+                  <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-1.5 sm:py-2 font-bold text-[11px]! sm:text-[13px]! flex items-center justify-center shrink-0">
                     Cm.
                   </span>
                 </div>
-                <span className="text-[11px]! text-slate-400 block truncate">Ej: 30 cm</span>
+                <span className="text-[11px]! sm:text-[12px]! text-slate-400 block truncate">Ej: 30 cm</span>
               </div>
 
               <div className="space-y-1 min-w-0">
@@ -1623,11 +1632,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     placeholder="20"
                     className="min-w-0 w-full flex-1 px-2 py-1.5 sm:py-2 bg-transparent text-[14px]! sm:text-base! text-slate-900 outline-none"
                   />
-                  <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-1.5 sm:py-2 font-bold text-[11px]! sm:text-xs! flex items-center justify-center shrink-0">
+                  <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-1.5 sm:py-2 font-bold text-[11px]! sm:text-[13px]! flex items-center justify-center shrink-0">
                     Cm.
                   </span>
                 </div>
-                <span className="text-[11px]! text-slate-400 block truncate">Ej: 20 cm</span>
+                <span className="text-[11px]! sm:text-[12px]! text-slate-400 block truncate">Ej: 20 cm</span>
               </div>
             </div>
 
@@ -1663,7 +1672,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     className="border-2 border-dashed border-slate-300 rounded-xl p-4 sm:p-5 text-center bg-[#edf2f7]/50 hover:bg-[#edf2f7] cursor-pointer transition-colors"
                   >
                     <IoCloudUploadOutline className="w-6 h-6 text-slate-400 mx-auto mb-1.5" />
-                    <p className="text-slate-600 font-medium text-[12px]! sm:text-xs!">
+                    <p className="text-slate-600 font-medium text-[12px]! sm:text-[13px]!">
                       Arrastra tu listado en formato .csv o{' '}
                       <span className="text-emerald-700 font-bold underline">Seleccionala desde tu computadora</span>
                     </p>
@@ -1680,7 +1689,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               type="button"
               onClick={handleSaveMassDimensions}
               disabled={isSavingMassDimensions}
-              className="w-full py-2.5 sm:py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm! sm:text-base! rounded-xl shadow-md cursor-pointer transition-transform active:scale-95 disabled:opacity-80 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
+              className="no-text-btn w-full py-2.5 sm:py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm! sm:text-base! rounded-xl shadow-md cursor-pointer transition-transform active:scale-95 disabled:opacity-80 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
             >
               {isSavingMassDimensions ? (
                 <>
@@ -1696,27 +1705,28 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       )}
 
       {/* ========================================================
-          MODAL: ACTUALIZACIÓN MASIVA DE STOCK (image_f042a759.png)
+          MODAL 3: ACTUALIZACIÓN MASIVA DE STOCK (image_f042a759.png)
           ======================================================== */}
       {showStockModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-sm sm:max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in max-h-[90vh] flex flex-col">
-            {/* Header matching image_f042a759.png */}
-            <div className="flex items-center justify-between shrink-0">
-              <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full p-4 sm:p-6 shadow-2xl border border-slate-100 relative space-y-3 sm:space-y-4 animate-scale-in max-h-[90vh] flex flex-col overflow-hidden">
+            {/* Header matching image_423ee134.png */}
+            <div className="flex items-center justify-between gap-2 shrink-0">
+              <h3 className="text-[18px]! sm:text-[21px]! font-bold text-slate-900 tracking-tight leading-snug">
                 Actualización masiva de stock
               </h3>
               <button
                 type="button"
+                aria-label="close"
                 onClick={() => setShowStockModal(false)}
-                className="w-8 h-8 rounded-lg border-2 border-[#7dd3fc] hover:border-sky-400 flex items-center justify-center text-slate-600 hover:text-slate-900 cursor-pointer transition-colors"
+                className="icon-btn shrink-0 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 flex items-center justify-center cursor-pointer transition-colors -mr-1"
                 title="Cerrar"
               >
-                <IoCloseOutline className="w-5 h-5 stroke-[2.5]" />
+                <IoCloseOutline className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Search Input matching image_f042a759.png */}
+            {/* Search Input */}
             <div className="relative shrink-0">
               <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -1724,19 +1734,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 placeholder="Buscar producto por nombre..."
                 value={stockSearchTerm}
                 onChange={(e) => setStockSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg outline-none text-slate-800 placeholder-slate-400 focus:border-emerald-600 transition-colors"
+                className="w-full pl-9 pr-3 py-2 text-[14px]! sm:text-sm! border border-slate-200 rounded-lg outline-none text-slate-800 placeholder-slate-400 focus:border-emerald-600 transition-colors"
               />
             </div>
 
-            {/* Products count matching image_f042a759.png */}
-            <div className="text-xs text-slate-500 font-medium shrink-0">
+            {/* Products count */}
+            <div className="text-[12px]! sm:text-[13px]! text-slate-500 font-medium shrink-0">
               {filteredStockProducts.length} {filteredStockProducts.length === 1 ? 'producto' : 'productos'}
             </div>
 
             {/* Products list scrollable area */}
-            <div className="space-y-3 overflow-y-auto pr-1 flex-1">
+            <div className="space-y-2.5 sm:space-y-3 overflow-y-auto pr-1 flex-1">
               {filteredStockProducts.length === 0 ? (
-                <div className="text-center py-8 text-xs text-slate-400">
+                <div className="text-center py-8 text-[13px]! sm:text-sm! text-slate-400">
                   No se encontraron productos coincidentes.
                 </div>
               ) : (
@@ -1750,25 +1760,25 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   return (
                     <div
                       key={prod.id}
-                      className="border border-slate-200 rounded-lg p-4 bg-white space-y-3 shadow-2xs"
+                      className="border border-slate-200 rounded-lg p-3.5 sm:p-4 bg-white space-y-2.5 sm:space-y-3 shadow-2xs"
                     >
                       {/* Product Name bold */}
-                      <div className="font-bold text-xs text-slate-900">
+                      <div className="font-bold text-[14px]! sm:text-[15px]! text-slate-900">
                         {prod.name}
                       </div>
 
                       {/* Tipo de producto */}
                       <div className="space-y-1">
-                        <label className="block text-[11px] text-slate-600 font-medium">
+                        <label className="block text-[12px]! sm:text-[13px]! text-slate-600 font-medium">
                           Tipo de producto:
                         </label>
-                        <div className="relative">
+                        <div className="relative w-52 max-w-full sm:w-56">
                           <select
                             value={item.productType}
                             onChange={(e) =>
                               handleUpdateStockItem(prod.id, { productType: e.target.value })
                             }
-                            className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-800 appearance-none outline-none focus:border-emerald-600 cursor-pointer pr-8"
+                            className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 sm:py-2 text-[13px]! sm:text-sm! text-slate-800 appearance-none outline-none focus:border-emerald-600 cursor-pointer pr-8"
                           >
                             <option value="Disponible:">Disponible:</option>
                             <option value="Sin stock:">Sin stock:</option>
@@ -1782,17 +1792,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       </div>
 
                       {/* Gestionar stock toggle */}
-                      <div className="flex items-center justify-between pt-1">
-                        <div className="flex items-center gap-1 text-xs text-slate-700">
+                      <div className="flex items-center justify-start gap-3 pt-0.5">
+                        <div className="flex items-center gap-1.5 text-[13px]! sm:text-sm! text-slate-700">
                           <span>Gestionar stock</span>
-                          <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
+                          <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         </div>
                         <button
                           type="button"
                           onClick={() =>
                             handleUpdateStockItem(prod.id, { manageStock: !item.manageStock })
                           }
-                          className={`w-11 h-6 flex items-center rounded-full p-0.5 cursor-pointer transition-colors ${
+                          className={`no-text-btn w-11 h-6 flex items-center rounded-full p-0.5 cursor-pointer transition-colors shrink-0 ${
                             item.manageStock ? 'bg-[#1b4d3e]' : 'bg-slate-300'
                           }`}
                         >
@@ -1805,8 +1815,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       </div>
 
                       {/* Stock actual number input with steppers */}
-                      <div className="flex items-center justify-between pt-1">
-                        <span className="text-xs text-slate-700 font-medium">
+                      <div className="flex items-center justify-start gap-3 pt-0.5">
+                        <span className="text-[13px]! sm:text-sm! text-slate-700 font-medium">
                           Stock actual:
                         </span>
                         <input
@@ -1818,7 +1828,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               stockQuantity: Math.max(0, parseInt(e.target.value) || 0),
                             })
                           }
-                          className="w-20 px-2 py-1 text-xs border border-slate-200 rounded text-center text-slate-800 outline-none focus:border-emerald-600"
+                          className="w-24 px-2.5 py-1.5 text-[14px]! sm:text-sm! border border-slate-200 rounded-lg text-center text-slate-800 outline-none focus:border-emerald-600"
                         />
                       </div>
                     </div>
@@ -1827,12 +1837,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               )}
             </div>
 
-            {/* Footer Buttons matching image_f042a759.png */}
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 shrink-0">
+            {/* Footer Buttons */}
+            <div className="flex items-center justify-end gap-2.5 sm:gap-3 pt-3 border-t border-slate-100 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowStockModal(false)}
-                className="px-4 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 rounded-lg cursor-pointer transition-colors"
+                className="no-text-btn px-4 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-[13px]! sm:text-sm! font-semibold text-slate-700 rounded-lg cursor-pointer transition-colors"
               >
                 Cancelar
               </button>
@@ -1840,7 +1850,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 type="button"
                 onClick={handleSaveStockChanges}
                 disabled={isSavingMassStock}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-lg cursor-pointer shadow-xs transition-colors disabled:opacity-80 disabled:cursor-not-allowed"
+                className="no-text-btn inline-flex items-center justify-center gap-2 px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white text-[13px]! sm:text-sm! font-bold rounded-lg cursor-pointer shadow-xs transition-colors disabled:opacity-80 disabled:cursor-not-allowed"
               >
                 {isSavingMassStock ? (
                   <>
