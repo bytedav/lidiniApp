@@ -162,30 +162,80 @@ function wipeBrowserAuthStorage(): void {
 
 let clearingPromise: Promise<void> | null = null;
 
-// Cierre de sesión completo: servidor (revoca sesión y borra cookies) + cliente Supabase + storage/cookies locales
+// Cache de un solo uso (TTL corto) para reutilizar la tienda completa devuelta por /api/auth/login o /api/auth/me
+const prefetchedStoreCache = new Map<string, { rawStore: any; expiresAt: number }>();
+
+export function primeStoreDataCache(slug: string, rawStore: any): void {
+  const clean = (slug || '').toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+  if (!clean || !rawStore) return;
+  prefetchedStoreCache.set(clean, { rawStore, expiresAt: Date.now() + 15000 });
+}
+
+export function clearPrefetchedStoreCache(): void {
+  prefetchedStoreCache.clear();
+}
+
+// Comprueba de forma síncrona si el navegador tiene alguna cookie o token de sesión Supabase
+export function hasBrowserAuthHints(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (document.cookie) {
+      const cookies = document.cookie.split(';');
+      for (const raw of cookies) {
+        const name = raw.split('=')[0].trim();
+        if (name && (name.startsWith('sb-') || name.includes('auth-token'))) {
+          return true;
+        }
+      }
+    }
+  } catch {}
+  try {
+    if (window.localStorage) {
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i) || '';
+        if (k.startsWith('sb-') && k.includes('auth-token') && window.localStorage.getItem(k)) {
+          return true;
+        }
+      }
+    }
+  } catch {}
+  return false;
+}
+
+// Cierre de sesión completo y rápido: limpia estado/cookies de inmediato y notifica al servidor en paralelo
 export function clearActiveSession(): Promise<void> {
   if (clearingPromise) return clearingPromise;
 
   clearingPromise = (async () => {
     inMemorySession = null;
+    clearPrefetchedStoreCache();
+    wipeBrowserAuthStorage();
 
-    // 1. Servidor: invalida la sesión y expira las cookies
-    try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 5000);
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        credentials: 'include',
-        cache: 'no-store',
-        signal: ctrl.signal,
-      }).catch(() => {});
-      clearTimeout(timer);
-    } catch {}
+    const serverLogout = (() => {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 1500);
+        return fetch('/api/auth/logout', {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          keepalive: true,
+          signal: ctrl.signal,
+        })
+          .catch(() => {})
+          .finally(() => clearTimeout(timer));
+      } catch {
+        return Promise.resolve();
+      }
+    })();
 
-    // 2. Cliente Supabase (solo esta sesión), con timeout de seguridad
-    await withTimeout(supabase.auth.signOut({ scope: 'local' }), 3000, null);
+    const clientSignOut = withTimeout(supabase.auth.signOut({ scope: 'local' }), 500, null);
 
-    // 3. Garantía final: sin cookies ni tokens residuales en el navegador
+    await Promise.race([
+      Promise.allSettled([serverLogout, clientSignOut]),
+      new Promise<void>((resolve) => setTimeout(resolve, 600)),
+    ]);
+
     wipeBrowserAuthStorage();
   })().finally(() => {
     clearingPromise = null;
@@ -195,7 +245,13 @@ export function clearActiveSession(): Promise<void> {
 }
 
 // Consulta de sesión verificada en el servidor mediante getUser() y roles en PostgreSQL
-export async function getVerifiedSession(): Promise<LidiniSession | null> {
+export async function getVerifiedSession(options?: { includeStore?: boolean }): Promise<LidiniSession | null> {
+  // Cortocircuito inmediato (0ms) si no existe ninguna cookie ni token de Supabase en el navegador
+  if (!hasBrowserAuthHints()) {
+    inMemorySession = null;
+    return null;
+  }
+
   try {
     let authHeader = '';
     try {
@@ -214,18 +270,13 @@ export async function getVerifiedSession(): Promise<LidiniSession | null> {
           }
         }
       }
-      if (!authHeader) {
-        const sessionResult = await withTimeout(supabase.auth.getSession(), 800, null);
-        if (sessionResult?.data?.session?.access_token) {
-          authHeader = `Bearer ${sessionResult.data.session.access_token}`;
-        }
-      }
     } catch {}
 
-    const res = await fetch('/api/auth/me', {
+    const url = options?.includeStore ? '/api/auth/me?includeStore=1' : '/api/auth/me';
+    const res = await fetch(url, {
       credentials: 'include',
       cache: 'no-store',
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(8000),
       headers: {
         'Accept': 'application/json',
         ...(authHeader ? { 'Authorization': authHeader } : {}),
@@ -234,10 +285,14 @@ export async function getVerifiedSession(): Promise<LidiniSession | null> {
     if (res.ok) {
       const data = await res.json();
       if (data.authenticated && data.user) {
+        const slug = data.store?.username || '';
+        if (options?.includeStore && data.fullStore && slug) {
+          primeStoreDataCache(slug, data.fullStore);
+        }
         const sess: LidiniSession = {
           userId: data.user.id,
           email: data.user.email,
-          slug: data.store?.username || '',
+          slug,
           isAdmin: Boolean(data.isAdmin),
           role: data.user.role || 'user',
           timestamp: Date.now(),
@@ -246,8 +301,12 @@ export async function getVerifiedSession(): Promise<LidiniSession | null> {
         return sess;
       }
     }
+    if (res.status === 401) {
+      inMemorySession = null;
+      return null;
+    }
   } catch {
-    // Si la API falla, validar en cliente usando getUser()
+    // Si la API falla por red, validar en cliente usando getUser()
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
@@ -341,30 +400,22 @@ export async function validateLoginCredentials(
     const srvData = await srvRes.json().catch(() => null);
 
     if (srvRes.ok && srvData?.success) {
-      const { user, store, isAdmin, slug, session } = srvData;
+      const { user, store, fullStore, isAdmin, slug, session } = srvData;
       const effectiveSlug = slug || store?.username || '';
       const effectiveAdmin = Boolean(isAdmin);
 
-      // Sincronizar sesión en el cliente Supabase
-      // (con timeout: la sesión por cookies ya quedó creada por el servidor, no debe bloquear el login)
+      if (fullStore && effectiveSlug) {
+        primeStoreDataCache(effectiveSlug, fullStore);
+      }
+
+      // Sincronizar sesión en el cliente Supabase en segundo plano (el servidor ya emitió las cookies SSR)
       if (session?.access_token && session?.refresh_token) {
-        await withTimeout(
-          supabase.auth.setSession({
+        void supabase.auth
+          .setSession({
             access_token: session.access_token,
             refresh_token: session.refresh_token,
-          }),
-          5000,
-          null
-        );
-      } else {
-        await withTimeout(
-          supabase.auth.signInWithPassword({
-            email: cleanEmail,
-            password: cleanPassword,
-          }),
-          5000,
-          null
-        );
+          })
+          .catch(() => {});
       }
 
       setActiveSession({
@@ -832,6 +883,15 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
   orders: Order[];
   subscription?: any;
 } | null> {
+  // 0. Reutilizar datos precargados del login o /api/auth/me (consumo único)
+  const prefetched = prefetchedStoreCache.get(cleanSlug);
+  if (prefetched) {
+    prefetchedStoreCache.delete(cleanSlug);
+    if (prefetched.expiresAt > Date.now() && prefetched.rawStore) {
+      return transformPrismaStoreToStoreData(prefetched.rawStore, cleanSlug);
+    }
+  }
+
   // 1. Carga directa y fresca desde el backend que consulta PostgreSQL
   try {
     const apiRes = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}`, {

@@ -1,7 +1,7 @@
 import { useUnsavedChanges } from './hooks/useUnsavedChanges';
 import React, { useState, useEffect, useRef } from 'react';
 import { useLiveSync } from './hooks/useLiveSync';
-import { processAuthRedirect } from './services/authRedirect';
+import { processAuthRedirect, isAuthRedirect } from './services/authRedirect';
 import { 
   AppScreen, 
   MainTab, 
@@ -30,6 +30,7 @@ import {
   clearActiveSession,
   purgeLegacyLocalStorageCache,
   getVerifiedSession,
+  hasBrowserAuthHints,
   completePendingStoreRegistration
 } from './services/storeService';
 import { deleteImageFromR2 } from './services/r2Service';
@@ -88,8 +89,12 @@ const normalizeUnknownUrl = () => {
 
 export default function App() {
   const initialScreen = getRouteScreen();
-  // Mientras no se verifique la sesión no se pinta nada protegido (evita ver el panel sin sesión)
-  const [booting, setBooting] = useState<boolean>(initialScreen !== 'signup');
+  const canRenderPublicImmediately =
+    initialScreen === 'signup' ||
+    ((initialScreen === 'login' || initialScreen === 'admin') && !hasBrowserAuthHints() && !isAuthRedirect());
+  // Mientras no se verifique la sesión no se pinta nada protegido (evita ver el panel sin sesión),
+  // pero si no hay cookies/tokens en el navegador el login/registro se muestra al instante.
+  const [booting, setBooting] = useState<boolean>(!canRenderPublicImmediately);
   const [screen, setScreen] = useState<AppScreen>(initialScreen === 'signup' ? 'signup' : 'login');
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -154,7 +159,7 @@ export default function App() {
   const resolveRoute = async () => {
     normalizeUnknownUrl();
     const route = getRouteScreen();
-    const verified = await getVerifiedSession();
+    const verified = await getVerifiedSession({ includeStore: true });
     if (recoveryRef.current) return; // flujo "nueva contraseña": no redirigir
 
     setIsUserAdmin(Boolean(verified?.isAdmin));
@@ -366,6 +371,7 @@ export default function App() {
       { table: 'balance_transactions', filter: `storeId=eq.${storeId}` },
     ],
     onSync: () => syncBalance(),
+    syncOnMount: false,
     pollMs: 8000,
     safetyPollMs: 30000,
   });
@@ -542,8 +548,7 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Cierre de sesión REAL: invalida la sesión en el servidor, borra cookies/almacenamiento
-  // del navegador y recarga la app desde /login para descartar cualquier estado en memoria.
+  // Cierre de sesión REAL: limpia cookies/tokens/estado al instante y vuelve al login sin recargar la página
   const handleLogout = async () => {
     if (isLoggingOut) return;
     setIsLoggingOut(true);
@@ -551,8 +556,17 @@ export default function App() {
       await clearActiveSession();
     } catch (e) {
       console.warn('Error cerrando sesión:', e);
+    } finally {
+      setIsUserAdmin(false);
+      setIsPasswordRecoveryMode(false);
+      recoveryRef.current = false;
+      resetStoreState();
+      setActiveTab('inicio');
+      setAuthNotice(null);
+      setScreen('login');
+      setCanonicalUrl('/login');
+      setIsLoggingOut(false);
     }
-    window.location.replace('/');
   };
 
   const handleNavigateToCatalog = () => {

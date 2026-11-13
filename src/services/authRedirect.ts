@@ -97,6 +97,8 @@ function capture(): CapturedRedirect {
 
 const captured: CapturedRedirect = capture();
 
+export const isAuthRedirect = (): boolean => captured.isAuthRedirect;
+
 const EXPIRED_MSG = 'El enlace venció o ya fue usado. Solicita uno nuevo.';
 
 function friendlyError(c: CapturedRedirect, fallback?: string): string {

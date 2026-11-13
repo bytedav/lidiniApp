@@ -57,6 +57,7 @@ if (!process.env.DATABASE_URL) {
 } else {
   try {
     prisma = new PrismaClient();
+    void prisma.$connect().catch(() => {});
   } catch (err) {
     console.warn('[AI Studio] Database not connected — using mock', err);
     prisma = createMockPrisma();
@@ -145,7 +146,28 @@ function createExpressSupabaseClient(req: express.Request, res: express.Response
 
 // Helper para extraer usuario verificado usando cookies y/o Authorization header
 async function extractVerifiedUser(req: express.Request, res: express.Response) {
+  const hasAuthCookie = Object.keys(req.cookies || {}).some(
+    (k) => k.startsWith('sb-') || k.includes('auth-token') || k.includes('supabase')
+  );
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7).trim() : '';
+
+  // Cortocircuito inmediato (0ms) si la petición no trae ni cookies de sesión ni token Bearer
+  if (!hasAuthCookie && !bearerToken) {
+    return null;
+  }
+
   const supabase = (req as any).supabase || createExpressSupabaseClient(req, res);
+
+  // Si solo viene Bearer token (sin cookies), validar directamente el token sin hacer llamada extra por cookies
+  if (!hasAuthCookie && bearerToken) {
+    try {
+      const { data: { user } } = await supabase.auth.getUser(bearerToken);
+      if (user) return user;
+    } catch {}
+    return null;
+  }
+
   // Regla clave: En el servidor usa supabase.auth.getUser(), no getSession().
   try {
     const { data: { user } } = await supabase.auth.getUser();
@@ -153,14 +175,11 @@ async function extractVerifiedUser(req: express.Request, res: express.Response) 
   } catch {}
 
   // Fallback con Bearer token en Authorization header si el navegador restringió cookies en iframe
-  if (req.headers.authorization?.startsWith('Bearer ')) {
-    const token = req.headers.authorization.substring(7).trim();
-    if (token) {
-      try {
-        const { data: { user } } = await supabase.auth.getUser(token);
-        if (user) return user;
-      } catch {}
-    }
+  if (bearerToken) {
+    try {
+      const { data: { user } } = await supabase.auth.getUser(bearerToken);
+      if (user) return user;
+    } catch {}
   }
 
   return null;
@@ -192,6 +211,8 @@ app.use('/api', async (req, res, next) => {
     (req as any).authUser = user;
   } catch {
     (req as any).authUser = null;
+  } finally {
+    (req as any)._authChecked = true;
   }
 
   next();
@@ -493,14 +514,149 @@ app.get('/api/r2/status', (_req, res) => {
   });
 });
 
-// API: Carga directa y fresca de la tienda desde PostgreSQL (sin intermediarios ni storage)
-app.get('/api/store/:slug', async (req, res) => {
-  try {
-    const rawSlug = req.params.slug;
-    if (!rawSlug) return res.status(400).json({ error: 'Falta slug' });
-    const cleanSlug = rawSlug.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+const FULL_STORE_SUBQUERIES_SQL = `
+  row_to_json(s) AS store,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', pr.id,
+        'storeId', pr."storeId",
+        'categoryId', pr."categoryId",
+        'name', pr.name,
+        'price', pr.price,
+        'categoryName', pr."categoryName",
+        'description', pr.description,
+        'images', pr.images,
+        'productType', pr."productType",
+        'isAvailable', pr."isAvailable",
+        'hasStock', pr."hasStock",
+        'stockQuantity', pr."stockQuantity",
+        'manageStock', pr."manageStock",
+        'previousPrice', pr."previousPrice",
+        'isFeatured', pr."isFeatured",
+        'badges', pr.badges,
+        'isArchived', pr."isArchived",
+        'weight', pr.weight,
+        'depth', pr.depth,
+        'height', pr.height,
+        'width', pr.width,
+        'createdAt', to_char(pr."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'sortOrder', pr."sortOrder",
+        'variants', COALESCE((
+          SELECT json_agg(
+            json_build_object(
+              'id', pv.id,
+              'title', pv.title,
+              'isRequired', pv."isRequired",
+              'selectionType', pv."selectionType",
+              'minSelections', pv."minSelections",
+              'maxSelections', pv."maxSelections",
+              'sortOrder', pv."sortOrder",
+              'options', COALESCE((
+                SELECT json_agg(row_to_json(pvo) ORDER BY pvo."sortOrder" ASC)
+                FROM product_variant_options pvo
+                WHERE pvo."variantId" = pv.id
+              ), '[]'::json)
+            ) ORDER BY pv."sortOrder" ASC
+          )
+          FROM product_variants pv
+          WHERE pv."productId" = pr.id
+        ), '[]'::json)
+      ) ORDER BY pr."createdAt" ASC
+    )
+    FROM products pr WHERE pr."storeId" = s.id
+  ), '[]'::json) AS products,
+  COALESCE((SELECT json_agg(row_to_json(c) ORDER BY c."sortOrder" ASC) FROM categories c WHERE c."storeId" = s.id), '[]'::json) AS categories,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', ds.id,
+        'day', ds.day,
+        'mode', ds.mode,
+        'ranges', COALESCE((SELECT json_agg(row_to_json(tr)) FROM time_ranges tr WHERE tr."scheduleId" = ds.id), '[]'::json)
+      )
+    )
+    FROM day_schedules ds WHERE ds."storeId" = s.id
+  ), '[]'::json) AS schedules,
+  COALESCE((SELECT json_agg(row_to_json(pm)) FROM store_payment_methods pm WHERE pm."storeId" = s.id), '[]'::json) AS "paymentMethods",
+  COALESCE((SELECT json_agg(row_to_json(ofld) ORDER BY ofld."sortOrder" ASC) FROM order_fields ofld WHERE ofld."storeId" = s.id), '[]'::json) AS "orderFields",
+  COALESCE((SELECT json_agg(row_to_json(cp)) FROM coupons cp WHERE cp."storeId" = s.id), '[]'::json) AS coupons,
+  (SELECT row_to_json(sub) FROM subscriptions sub WHERE sub."storeId" = s.id LIMIT 1) AS subscription,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', bt.id,
+        'storeId', bt."storeId",
+        'type', bt.type,
+        'title', bt.title,
+        'amount', bt.amount,
+        'bonusAmount', bt."bonusAmount",
+        'status', bt.status,
+        'receiptUrl', bt."receiptUrl",
+        'receiptName', bt."receiptName",
+        'operationCode', bt."operationCode",
+        'planName', bt."planName",
+        'approvedAt', bt."approvedAt",
+        'createdAt', to_char(bt."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      ) ORDER BY bt."createdAt" DESC
+    )
+    FROM (SELECT * FROM balance_transactions WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 50) bt
+  ), '[]'::json) AS transactions,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', o.id,
+        'storeId', o."storeId",
+        'amount', o.amount,
+        'currency', o.currency,
+        'status', o.status,
+        'customerName', o."customerName",
+        'customerPhone', o."customerPhone",
+        'paymentMethod', o."paymentMethod",
+        'deliveryMethod', o."deliveryMethod",
+        'shippingAddress', o."shippingAddress",
+        'notes', o.notes,
+        'additionalFieldValues', o."additionalFieldValues",
+        'stockCommitted', o."stockCommitted",
+        'createdAt', to_char(o."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'items', COALESCE((SELECT json_agg(row_to_json(oi)) FROM order_items oi WHERE oi."orderId" = o.id), '[]'::json)
+      ) ORDER BY o."createdAt" DESC
+    )
+    FROM (SELECT * FROM orders WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 100) o
+  ), '[]'::json) AS orders
+`;
 
-    const store = await prisma.store.findFirst({
+function mapSqlRowToFullStore(r: any) {
+  if (!r || !r.store) return null;
+  return {
+    ...r.store,
+    products: r.products || [],
+    categories: r.categories || [],
+    schedules: r.schedules || [],
+    paymentMethods: r.paymentMethods || [],
+    orderFields: r.orderFields || [],
+    coupons: r.coupons || [],
+    subscription: r.subscription || null,
+    transactions: r.transactions || [],
+    orders: r.orders || [],
+  };
+}
+
+async function fetchFullStoreBySlug(cleanSlug: string) {
+  if (!process.env.DATABASE_URL) return null;
+  try {
+    const rows = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT ${FULL_STORE_SUBQUERIES_SQL}
+       FROM stores s
+       WHERE s.username = $1 OR s.id = $1 OR LOWER(s."businessName") = LOWER($1)
+       ORDER BY CASE WHEN s.username = $1 THEN 0 WHEN s.id = $1 THEN 1 ELSE 2 END ASC
+       LIMIT 1`,
+      cleanSlug
+    );
+    return mapSqlRowToFullStore(rows?.[0]);
+  } catch (err) {
+    console.warn('SQL fullStore lookup failed, using Prisma fallback:', err);
+    return prisma.store.findFirst({
       where: {
         OR: [
           { username: cleanSlug },
@@ -514,41 +670,53 @@ app.get('/api/store/:slug', async (req, res) => {
           include: {
             variants: {
               orderBy: { sortOrder: 'asc' },
-              include: {
-                options: {
-                  orderBy: { sortOrder: 'asc' },
-                },
-              },
+              include: { options: { orderBy: { sortOrder: 'asc' } } },
             },
           },
         },
-        categories: {
-          orderBy: { sortOrder: 'asc' },
-        },
-        schedules: {
-          include: {
-            ranges: true,
-          },
-        },
+        categories: { orderBy: { sortOrder: 'asc' } },
+        schedules: { include: { ranges: true } },
         paymentMethods: true,
-        orderFields: {
-          orderBy: { sortOrder: 'asc' },
-        },
+        orderFields: { orderBy: { sortOrder: 'asc' } },
         coupons: true,
         subscription: true,
-        transactions: {
-          orderBy: { createdAt: 'desc' },
-          take: 50,
-        },
-        orders: {
-          orderBy: { createdAt: 'desc' },
-          take: 100,
-          include: {
-            items: true,
-          },
-        },
+        transactions: { orderBy: { createdAt: 'desc' }, take: 50 },
+        orders: { orderBy: { createdAt: 'desc' }, take: 100, include: { items: true } },
       },
     });
+  }
+}
+
+async function fetchFullStoreByOwner(userId: string, cleanEmail: string, extraUserId?: string) {
+  if (!process.env.DATABASE_URL) return null;
+  try {
+    const rows = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT ${FULL_STORE_SUBQUERIES_SQL}
+       FROM stores s
+       WHERE s."userId" = $1
+          OR (NULLIF($2, '') IS NOT NULL AND LOWER(s.email) = LOWER($2))
+          OR (NULLIF($3, '') IS NOT NULL AND s."userId" = $3)
+       ORDER BY CASE WHEN s."userId" = $1 THEN 0 ELSE 1 END ASC
+       LIMIT 1`,
+      userId,
+      cleanEmail || '',
+      extraUserId || ''
+    );
+    return mapSqlRowToFullStore(rows?.[0]);
+  } catch (err) {
+    console.warn('SQL fullStore owner lookup failed, using Prisma fallback:', err);
+    return null;
+  }
+}
+
+// API: Carga directa y fresca de la tienda desde PostgreSQL (1 sola consulta SQL)
+app.get('/api/store/:slug', async (req, res) => {
+  try {
+    const rawSlug = req.params.slug;
+    if (!rawSlug) return res.status(400).json({ error: 'Falta slug' });
+    const cleanSlug = rawSlug.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+
+    const store = await fetchFullStoreBySlug(cleanSlug);
 
     if (!store) {
       return res.status(404).json({ error: 'Tienda no encontrada' });
@@ -1704,7 +1872,7 @@ app.post('/api/auth/register', async (req, res) => {
   }
 });
 
-// Auth API: Iniciar sesión en el servidor con verificación en PostgreSQL
+// Auth API: Iniciar sesión en el servidor con verificación en PostgreSQL (y carga completa de tienda en 1 paso)
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -1729,16 +1897,19 @@ app.post('/api/auth/login', async (req, res) => {
 
     const user = authData.user;
 
-    // Consultar usuario y rol en PostgreSQL (con sincronización automática si no existe en public.users)
-    let dbUser = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { id: user.id },
-          { email: { equals: cleanEmail, mode: 'insensitive' } },
-        ],
-      },
-      select: { id: true, email: true, role: true, isActive: true },
-    });
+    // Consultar usuario y tienda completa en paralelo
+    let [dbUser, fullStore] = await Promise.all([
+      prisma.user.findFirst({
+        where: {
+          OR: [
+            { id: user.id },
+            { email: { equals: cleanEmail, mode: 'insensitive' } },
+          ],
+        },
+        select: { id: true, email: true, role: true, isActive: true },
+      }),
+      fetchFullStoreByOwner(user.id, cleanEmail),
+    ]);
 
     if (!dbUser) {
       dbUser = await prisma.user.upsert({
@@ -1759,17 +1930,13 @@ app.post('/api/auth/login', async (req, res) => {
       });
     }
 
-    // Consultar tienda en PostgreSQL
-    let store = await prisma.store.findFirst({
-      where: {
-        OR: [
-          { userId: user.id },
-          { email: { equals: cleanEmail, mode: 'insensitive' } },
-          ...(dbUser ? [{ userId: dbUser.id }] : []),
-        ],
-      },
-      select: { id: true, username: true, businessName: true },
-    });
+    if (!fullStore && dbUser && dbUser.id !== user.id) {
+      fullStore = await fetchFullStoreByOwner(user.id, cleanEmail, dbUser.id);
+    }
+
+    let store: { id: string; username: string; businessName: string } | null = fullStore
+      ? { id: fullStore.id, username: fullStore.username, businessName: fullStore.businessName }
+      : null;
 
     // Si el usuario no tiene tienda pero tiene pending_store en auth.users, auto-crearla de inmediato
     if (!store) {
@@ -1855,6 +2022,9 @@ app.post('/api/auth/login', async (req, res) => {
 
             return s;
           });
+          if (store?.username) {
+            fullStore = await fetchFullStoreBySlug(store.username);
+          }
         } catch (e: any) {
           console.warn('Auto-creation of pending_store failed during login:', e?.message);
         }
@@ -1868,6 +2038,7 @@ app.post('/api/auth/login', async (req, res) => {
       success: true,
       user: dbUser || { id: user.id, email: user.email, role: 'user' },
       store,
+      fullStore: fullStore || undefined,
       slug,
       isAdmin,
       noStore: !slug && !isAdmin,
@@ -1881,22 +2052,39 @@ app.post('/api/auth/login', async (req, res) => {
 
 // Auth API: Verificar usuario actual usando supabase.auth.getUser() y rol en DB
 app.get('/api/auth/me', async (req, res) => {
-  const user = (req as any).authUser || await extractVerifiedUser(req, res);
+  const user = (req as any)._authChecked
+    ? (req as any).authUser
+    : await extractVerifiedUser(req, res);
   if (!user) {
     return res.status(401).json({ authenticated: false, user: null });
   }
 
   const cleanEmail = (user.email || '').toLowerCase().trim();
+  const includeStore = req.query.includeStore === '1';
 
-  let dbUser = await prisma.user.findFirst({
-    where: {
-      OR: [
-        { id: user.id },
-        { email: { equals: cleanEmail, mode: 'insensitive' } },
-      ],
-    },
-    select: { id: true, email: true, role: true, isActive: true },
-  });
+  let [dbUser, fullStore, liteStore] = await Promise.all([
+    prisma.user.findFirst({
+      where: {
+        OR: [
+          { id: user.id },
+          { email: { equals: cleanEmail, mode: 'insensitive' } },
+        ],
+      },
+      select: { id: true, email: true, role: true, isActive: true },
+    }),
+    includeStore ? fetchFullStoreByOwner(user.id, cleanEmail) : Promise.resolve(null),
+    includeStore
+      ? Promise.resolve(null)
+      : prisma.store.findFirst({
+          where: {
+            OR: [
+              { userId: user.id },
+              { email: { equals: cleanEmail, mode: 'insensitive' } },
+            ],
+          },
+          select: { id: true, username: true, businessName: true },
+        }),
+  ]);
 
   if (!dbUser) {
     dbUser = await prisma.user.upsert({
@@ -1917,16 +2105,18 @@ app.get('/api/auth/me', async (req, res) => {
     });
   }
 
-  const store = await prisma.store.findFirst({
-    where: {
-      OR: [
-        { userId: user.id },
-        { email: { equals: cleanEmail, mode: 'insensitive' } },
-        ...(dbUser ? [{ userId: dbUser.id }] : []),
-      ],
-    },
-    select: { id: true, username: true, businessName: true },
-  });
+  if (includeStore && !fullStore && dbUser && dbUser.id !== user.id) {
+    fullStore = await fetchFullStoreByOwner(user.id, cleanEmail, dbUser.id);
+  } else if (!includeStore && !liteStore && dbUser && dbUser.id !== user.id) {
+    liteStore = await prisma.store.findFirst({
+      where: { userId: dbUser.id },
+      select: { id: true, username: true, businessName: true },
+    });
+  }
+
+  const store = fullStore
+    ? { id: fullStore.id, username: fullStore.username, businessName: fullStore.businessName }
+    : liteStore;
 
   const isAdmin = dbUser?.role === 'admin' || dbUser?.role === 'superadmin';
 
@@ -1934,36 +2124,22 @@ app.get('/api/auth/me', async (req, res) => {
     authenticated: true,
     user: dbUser || { id: user.id, email: user.email, role: 'user' },
     store,
+    ...(includeStore && fullStore ? { fullStore } : {}),
     isAdmin,
   });
 });
 
-// Auth API: Cerrar sesión en el servidor y limpiar todas las cookies de autenticación
-app.post('/api/auth/logout', async (req, res) => {
+// Auth API: Cerrar sesión en el servidor y limpiar de inmediato todas las cookies de autenticación
+app.post('/api/auth/logout', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
 
-  // 1. Revocar la sesión actual en Supabase (solo este dispositivo), sin bloquear si tarda
-  try {
-    const supabase = createExpressSupabaseClient(req, res);
-    await Promise.race([
-      supabase.auth.signOut({ scope: 'local' }).catch(() => {}),
-      new Promise((resolve) => setTimeout(resolve, 4000)),
-    ]);
-  } catch (err) {
-    console.warn('Error revocando sesión en /api/auth/logout:', err);
-  }
-
-  // 2. Expirar explícitamente TODAS las cookies de auth (incluye chunks sb-xxx-auth-token.0/.1),
-  //    con los mismos atributos con los que se crearon para que el navegador las elimine
-  if (!res.headersSent) {
-    const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
-    const names = Object.keys(req.cookies || {}).filter(
-      (n) => n.startsWith('sb-') || n.includes('auth-token') || n.includes('supabase')
-    );
-    for (const name of names) {
-      res.clearCookie(name, { path: '/', httpOnly: false, secure: isHttps, sameSite: isHttps ? 'none' : 'lax' });
-      res.clearCookie(name, { path: '/' });
-    }
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
+  const names = Object.keys(req.cookies || {}).filter(
+    (n) => n.startsWith('sb-') || n.includes('auth-token') || n.includes('supabase')
+  );
+  for (const name of names) {
+    res.clearCookie(name, { path: '/', httpOnly: false, secure: isHttps, sameSite: isHttps ? 'none' : 'lax' });
+    res.clearCookie(name, { path: '/' });
   }
 
   return res.json({ success: true });
