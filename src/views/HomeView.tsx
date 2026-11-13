@@ -2432,11 +2432,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredOrders.map((order) => (
-                      <tr key={order.id} className="hover:bg-slate-50/80 transition-colors">
+                      <tr
+                        key={order.id}
+                        onClick={() => setSelectedOrder(order)}
+                        className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                      >
                         <td className="py-4 px-4">
                           <input
                             type="checkbox"
                             checked={selectedOrderIds.includes(order.id)}
+                            onClick={(e) => e.stopPropagation()}
                             onChange={() => handleToggleSelectOrder(order.id)}
                             className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                           />
@@ -2444,7 +2449,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <td className="py-4 px-4 font-bold text-slate-900">
                           <button
                             type="button"
-                            onClick={() => setSelectedOrder(order)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedOrder(order);
+                            }}
                             className="font-bold text-slate-900 hover:text-[#1b4d3e] hover:underline cursor-pointer text-left"
                           >
                             {order.id}
@@ -2456,7 +2464,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <td className="py-4 px-4 font-semibold text-slate-900">
                           S/ {order.amount.toFixed(2)} {order.currency}
                         </td>
-                        <td className="py-4 px-4">
+                        <td
+                          className="py-4 px-4 cursor-default"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           {order.status === 'Pendiente' ? (
                             <div className="flex items-center gap-2">
                               <button
@@ -2510,7 +2521,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             </div>
                           )}
                         </td>
-                        <td className={`py-4 px-4 text-center relative ${activeMenuOrderId === order.id ? 'z-50' : 'z-10'}`}>
+                        <td
+                          onClick={(e) => e.stopPropagation()}
+                          className={`py-4 px-4 text-center relative cursor-default ${activeMenuOrderId === order.id ? 'z-50' : 'z-10'}`}
+                        >
                           <button
                             type="button"
                             onClick={() =>
