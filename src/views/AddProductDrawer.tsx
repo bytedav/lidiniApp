@@ -324,10 +324,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     submittedRef.current = true;
     setIsSaving(true);
     try {
-      await Promise.all([
-        Promise.resolve(onAddProduct(newProduct)),
-        new Promise((r) => setTimeout(r, 350)),
-      ]);
+      await Promise.resolve(onAddProduct(newProduct));
       setIsDirty(false);
       onClose();
     } finally {

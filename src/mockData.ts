@@ -13,7 +13,7 @@ import {
 export const initialSchedule: DaySchedule[] = [
   {
     day: 'Lunes',
-    mode: 'con-horarios',
+    mode: 'abierto-24h',
     ranges: [{ id: 'r-lunes-1', open: '09:00', close: '18:00' }],
   },
   {

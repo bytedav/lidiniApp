@@ -322,29 +322,18 @@ async function main() {
     },
   });
 
-  // 5. Horarios de atención de Demon1
+  // 5. Horarios de atención de Demon1 (por defecto todo Abierto 24 h)
   const days = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado', 'Domingo'] as const;
   for (const day of days) {
-    const isLunes = day === 'Lunes';
-    const schedule = await prisma.daySchedule.upsert({
+    await prisma.daySchedule.upsert({
       where: { storeId_day: { storeId: storeDemon1.id, day } },
       update: {},
       create: {
         storeId: storeDemon1.id,
         day,
-        mode: isLunes ? 'con_horarios' : 'abierto_24h',
+        mode: 'abierto_24h',
       },
     });
-
-    if (isLunes) {
-      await prisma.timeRange.createMany({
-        data: [
-          { scheduleId: schedule.id, open: '09:00', close: '18:00' },
-          { scheduleId: schedule.id, open: '09:00', close: '18:00' },
-        ],
-        skipDuplicates: false,
-      });
-    }
   }
 
   // 6. Métodos de Pago

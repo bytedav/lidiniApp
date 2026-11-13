@@ -2885,20 +2885,22 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           setEditingProduct(null);
           setDuplicatingProduct(null);
         }}
-        onAddProduct={async (savedProduct) => {
+        onAddProduct={(savedProduct) => {
           if (editingProduct) {
             if (onUpdateProduct) {
-              await onUpdateProduct(savedProduct);
+              void onUpdateProduct(savedProduct);
             } else if (onUpdateProducts) {
               const updated = products.map((p) => (p.id === savedProduct.id ? savedProduct : p));
-              await onUpdateProducts(updated);
+              void onUpdateProducts(updated);
             }
           } else {
-            await onAddProduct(savedProduct);
+            void onAddProduct(savedProduct);
           }
           setEditingProduct(null);
           setDuplicatingProduct(null);
           setIsDrawerOpen(false);
+          setPriceNotification('¡Producto guardado!');
+          setTimeout(() => setPriceNotification(null), 2200);
         }}
         existingCategories={categories}
         initialProduct={editingProduct || duplicatingProduct}

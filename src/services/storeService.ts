@@ -618,8 +618,8 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
       if (s.day === 'Miercoles') dayName = 'Miércoles';
       if (s.day === 'Sabado') dayName = 'Sábado';
 
-      let mode: DayScheduleMode = 'con-horarios';
-      if (s.mode === 'abierto_24h') mode = 'abierto-24h';
+      let mode: DayScheduleMode = 'abierto-24h';
+      if (s.mode === 'con_horarios') mode = 'con-horarios';
       if (s.mode === 'cerrado') mode = 'cerrado';
 
       return {
@@ -1072,8 +1072,8 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
           if (s.day === 'Miercoles') dayName = 'Miércoles';
           if (s.day === 'Sabado') dayName = 'Sábado';
 
-          let mode: DayScheduleMode = 'con-horarios';
-          if (s.mode === 'abierto_24h') mode = 'abierto-24h';
+          let mode: DayScheduleMode = 'abierto-24h';
+          if (s.mode === 'con_horarios') mode = 'con-horarios';
           if (s.mode === 'cerrado') mode = 'cerrado';
 
           return {
@@ -1893,6 +1893,7 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
     const res = await fetch('/api/products/sync', {
       method: 'POST',
       credentials: 'include',
+      keepalive: true,
       headers: {
         'Content-Type': 'application/json',
         ...(authHeader ? { 'Authorization': authHeader } : {}),
@@ -1993,47 +1994,51 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
       if (insErr) console.warn('Supabase insert warning:', insErr.message);
     }
 
-    try {
-      await supabase.rpc('sync_store_product_limits', { p_store_id: store.id });
-    } catch {}
-
-    await cleanupEmptyCategoriesInSupabase(store.id);
+    await Promise.all([
+      (async () => {
+        try {
+          await supabase.rpc('sync_store_product_limits', { p_store_id: store.id });
+        } catch {}
+      })(),
+      cleanupEmptyCategoriesInSupabase(store.id),
+    ]);
 
     if (product.variants && Array.isArray(product.variants) && product.variants.length > 0) {
-      for (let vIdx = 0; vIdx < product.variants.length; vIdx++) {
-        const v = product.variants[vIdx];
-        const vId = v.id || `var_${Date.now()}_${vIdx}`;
+      const nowTs = Date.now();
+      await Promise.all(
+        product.variants.map(async (v, vIdx) => {
+          const vId = v.id || `var_${nowTs}_${vIdx}`;
+          await supabase.from('product_variants').upsert({
+            id: vId,
+            productId: product.id,
+            title: v.title,
+            isRequired: v.isRequired ?? false,
+            selectionType: v.selectionType || 'una',
+            minSelections: v.minSelections ?? null,
+            maxSelections: v.maxSelections ?? null,
+            sortOrder: vIdx,
+          });
 
-        await supabase.from('product_variants').upsert({
-          id: vId,
-          productId: product.id,
-          title: v.title,
-          isRequired: v.isRequired ?? false,
-          selectionType: v.selectionType || 'una',
-          minSelections: v.minSelections ?? null,
-          maxSelections: v.maxSelections ?? null,
-          sortOrder: vIdx,
-        });
-
-        if (v.options && Array.isArray(v.options)) {
-          for (let oIdx = 0; oIdx < v.options.length; oIdx++) {
-            const opt = v.options[oIdx];
-            const optId = opt.id || `opt_${Date.now()}_${vIdx}_${oIdx}`;
-            const optHasStk = opt.hasStock ?? false;
-
-            await supabase.from('product_variant_options').upsert({
-              id: optId,
-              variantId: vId,
-              name: opt.name,
-              price: opt.price || 0,
-              hasStock: optHasStk,
-              stockQuantity: optHasStk ? (opt.stockQuantity ?? null) : null,
-              visible: opt.visible ?? true,
-              sortOrder: oIdx,
-            });
+          if (v.options && Array.isArray(v.options) && v.options.length > 0) {
+            await Promise.all(
+              v.options.map((opt, oIdx) => {
+                const optId = opt.id || `opt_${nowTs}_${vIdx}_${oIdx}`;
+                const optHasStk = opt.hasStock ?? false;
+                return supabase.from('product_variant_options').upsert({
+                  id: optId,
+                  variantId: vId,
+                  name: opt.name,
+                  price: opt.price || 0,
+                  hasStock: optHasStk,
+                  stockQuantity: optHasStk ? (opt.stockQuantity ?? null) : null,
+                  visible: opt.visible ?? true,
+                  sortOrder: oIdx,
+                });
+              })
+            );
           }
-        }
-      }
+        })
+      );
     }
   } catch (err) {
     console.warn('Error sincronizando producto con Supabase:', err);

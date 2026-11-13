@@ -109,7 +109,7 @@ model DaySchedule {
   id      String          @id @default(dbgenerated("(gen_random_uuid())::text"))
   storeId String
   day     DayOfWeek
-  mode    DayScheduleMode @default(con_horarios)
+  mode    DayScheduleMode @default(abierto_24h)
   store   Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
   ranges  TimeRange[]
 
