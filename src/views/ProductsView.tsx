@@ -122,6 +122,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 }) => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [duplicatingProduct, setDuplicatingProduct] = useState<Product | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('Categorías');
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
@@ -889,6 +890,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     setShowLimitModal(true);
                   } else {
                     setEditingProduct(null);
+                    setDuplicatingProduct(null);
                     setIsDrawerOpen(true);
                   }
                 }}
@@ -1017,6 +1019,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 setShowLimitModal(true);
               } else {
                 setEditingProduct(null);
+                setDuplicatingProduct(null);
                 setIsDrawerOpen(true);
               }
             }}
@@ -1051,6 +1054,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   setShowLimitModal(true);
                 } else {
                   setEditingProduct(null);
+                  setDuplicatingProduct(null);
                   setIsDrawerOpen(true);
                 }
               }}
@@ -1147,6 +1151,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                   setLockedArchivedProduct(prod);
                                   return;
                                 }
+                                setDuplicatingProduct(null);
                                 setEditingProduct(prod);
                                 setIsDrawerOpen(true);
                               }}
@@ -1225,11 +1230,29 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                       copyName = `${prod.name} (copia ${c})`;
                                       c++;
                                     }
-                                    onAddProduct({
+                                    const now = Date.now();
+                                    const duplicatedProduct: Product = {
                                       ...prod,
-                                      id: `prod-${Date.now()}`,
+                                      id: `prod-${now}`,
                                       name: copyName,
-                                    });
+                                      images: Array.isArray(prod.images) ? [...prod.images] : undefined,
+                                      badges: Array.isArray(prod.badges) ? [...prod.badges] : [],
+                                      variants: Array.isArray(prod.variants)
+                                        ? prod.variants.map((v, vIdx) => ({
+                                            ...v,
+                                            id: `v-${now}-${vIdx}`,
+                                            options: Array.isArray(v.options)
+                                              ? v.options.map((o, oIdx) => ({
+                                                  ...o,
+                                                  id: `opt-${now}-${vIdx}-${oIdx}`,
+                                                }))
+                                              : [],
+                                          }))
+                                        : [],
+                                    };
+                                    setEditingProduct(null);
+                                    setDuplicatingProduct(duplicatedProduct);
+                                    setIsDrawerOpen(true);
                                   }}
                                   className={`p-1 cursor-pointer ${
                                     isArchived ? 'text-slate-300 hover:text-amber-700' : 'hover:text-slate-700'
@@ -2289,6 +2312,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         onClose={() => {
           setIsDrawerOpen(false);
           setEditingProduct(null);
+          setDuplicatingProduct(null);
         }}
         onAddProduct={async (savedProduct) => {
           if (editingProduct) {
@@ -2302,10 +2326,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             await onAddProduct(savedProduct);
           }
           setEditingProduct(null);
+          setDuplicatingProduct(null);
           setIsDrawerOpen(false);
         }}
         existingCategories={categories}
-        initialProduct={editingProduct}
+        initialProduct={editingProduct || duplicatingProduct}
+        isDuplicating={Boolean(duplicatingProduct && !editingProduct)}
         isLimitReached={isLimitReached}
         effectiveLimit={effectiveProductLimit}
       />

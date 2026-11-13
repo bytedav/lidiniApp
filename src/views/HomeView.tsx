@@ -600,18 +600,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setPaymentSuccess(false);
   };
 
+  const normalizeOrderStatus = (status: string): OrderStatus =>
+    status === 'Historico' ? 'Histórico' : (status as OrderStatus);
+
+  const normalizeOrders = (list?: Order[]): Order[] =>
+    (list || []).map((o) => ({ ...o, status: normalizeOrderStatus(o.status) }));
+
   // Orders State con aislamiento estricto por tienda (sin compartir pedidos entre tiendas)
-  const [orders, setOrders] = useState<Order[]>(() => initialOrdersProp || []);
+  const [orders, setOrders] = useState<Order[]>(() => normalizeOrders(initialOrdersProp));
 
   useEffect(() => {
-    setOrders(initialOrdersProp || []);
+    setOrders(normalizeOrders(initialOrdersProp));
   }, [initialOrdersProp]);
 
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [activeMenuOrderId, setActiveMenuOrderId] = useState<string | null>(null);
   const [activeTableStatusOrderId, setActiveTableStatusOrderId] = useState<string | null>(null);
-  const [showTableTooltipOrderId, setShowTableTooltipOrderId] = useState<string | null>(null);
   const [showModalStatusDropdown, setShowModalStatusDropdown] = useState(false);
   const [showModalTooltip, setShowModalTooltip] = useState(false);
   const [showComandaDropdown, setShowComandaDropdown] = useState(false);
@@ -671,7 +676,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
       prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
     );
     if (selectedOrder && selectedOrder.id === orderId) {
-      setSelectedOrder((prev) => prev ? { ...prev, status: newStatus } : null);
+      setSelectedOrder(null);
+      setShowModalTooltip(false);
+      setShowComandaDropdown(false);
+      setIsDownloadingPdf(false);
+      setIsDownloadingComanda(false);
     }
     setActiveTableStatusOrderId(null);
     setShowModalStatusDropdown(false);
@@ -1694,7 +1703,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
 
                 {/* Tooltip bubble when clicking help icon */}
-                {showModalTooltip && (
+                {showModalTooltip && STATUS_DESCRIPTIONS[selectedOrder.status] && (
                   <div className="mt-1.5 p-2 bg-[#1e293b] text-white text-[11px] rounded-md shadow-md animate-fade-in leading-relaxed">
                     {STATUS_DESCRIPTIONS[selectedOrder.status]}
                   </div>
@@ -2093,17 +2102,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* Right Column (Plan, Feedback, News, Support) */}
           <div className="lg:col-span-5 space-y-6">
             {/* Card: Tu plan */}
-            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-700">Tu plan:</span>
-                  <span className={`px-2 py-0.5 text-[11px] font-extrabold rounded ${
+            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-xs">
+              <div className="flex items-center justify-between gap-2.5 sm:gap-3 mb-2.5 flex-wrap">
+                <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                  <span className="plan-row-label text-xs font-bold text-slate-700 whitespace-nowrap">Tu plan:</span>
+                  <span className={`plan-row-badge px-2 py-0.5 sm:px-2.5 sm:py-1 text-[11px] font-extrabold rounded whitespace-nowrap ${
                     currentPlan === 'PLAN INICIAL'
-                      ? 'bg-[#86efac] text-slate-800 font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
+                      ? 'bg-[#86efac] text-slate-800 sm:text-xs sm:py-1.5 rounded-md tracking-wider uppercase text-center shadow-xs'
                       : currentPlan === 'PLAN COMERCIAL'
-                      ? 'bg-[#ff7b72] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
+                      ? 'bg-[#ff7b72] text-white sm:text-xs sm:py-1.5 rounded-md tracking-wider uppercase text-center shadow-xs'
                       : currentPlan === 'PLAN PREMIUM'
-                      ? 'bg-[#a855f7] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
+                      ? 'bg-[#a855f7] text-white sm:text-xs sm:py-1.5 rounded-md tracking-wider uppercase text-center shadow-xs'
                       : 'bg-emerald-100 text-emerald-800'
                   }`}>
                     {currentPlan}
@@ -2115,7 +2124,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     setPaymentSuccess(false);
                     setShowPlanModal(true);
                   }}
-                  className="px-3.5 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded transition-colors cursor-pointer"
+                  className="plan-row-btn shrink-0 px-2.5 py-1 sm:px-3.5 sm:py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded transition-colors cursor-pointer"
                 >
                   Mejorar
                 </button>
@@ -2474,20 +2483,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                     activeTableStatusOrderId === order.id ? null : order.id
                                   )
                                 }
-                                onMouseEnter={() => setShowTableTooltipOrderId(order.id)}
-                                onMouseLeave={() => setShowTableTooltipOrderId(null)}
                                 className={`px-3 py-1.5 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${STATUS_BADGE_STYLES[order.status] || 'bg-[#edf2f7] hover:bg-slate-200 text-slate-800'}`}
                               >
                                 <span>{order.status}</span>
                                 <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-600 transition-transform ${activeTableStatusOrderId === order.id ? 'rotate-180' : ''}`} />
                               </button>
-
-                              {/* Tooltip bubble matching screenshot 60ea9dd1 */}
-                              {(showTableTooltipOrderId === order.id || activeTableStatusOrderId === order.id) && (
-                                <div className="absolute right-full top-0 mr-2 bg-[#1e293b] text-white text-[11px] p-2.5 rounded-md shadow-xl w-52 z-40 whitespace-normal leading-relaxed border border-slate-700 pointer-events-none animate-fade-in">
-                                  {STATUS_DESCRIPTIONS[order.status]}
-                                </div>
-                              )}
 
                               {/* Dropdown Options matching screenshot 60ea9dd1 */}
                               {activeTableStatusOrderId === order.id && (

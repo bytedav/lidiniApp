@@ -21,6 +21,7 @@ interface AddProductDrawerProps {
   onAddProduct: (product: Product) => Promise<any> | void;
   existingCategories?: string[];
   initialProduct?: Product | null;
+  isDuplicating?: boolean;
   isLimitReached?: boolean;
   effectiveLimit?: number | null;
 }
@@ -31,9 +32,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   onAddProduct,
   existingCategories = [],
   initialProduct,
+  isDuplicating = false,
   isLimitReached = false,
   effectiveLimit,
 }) => {
+  const isCreatingNew = !initialProduct || isDuplicating;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -211,7 +214,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     setIsDirty(true);
     const targetImage = images[index];
     setImages(images.filter((_, i) => i !== index));
-    if (targetImage) {
+    const isSharedWithOriginal =
+      isDuplicating &&
+      targetImage &&
+      (initialProduct?.images?.includes(targetImage) || initialProduct?.imageUrl === targetImage);
+    if (targetImage && !isSharedWithOriginal) {
       deleteImageFromR2(targetImage);
     }
   };
@@ -269,7 +276,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSaving) return;
-    if (!initialProduct && isLimitReached) {
+    if (isCreatingNew && isLimitReached) {
       alert(`Has alcanzado el límite de ${effectiveLimit || ''} productos de tu plan. No puedes agregar más productos sin ampliar tu plan.`);
       return;
     }
@@ -292,7 +299,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     );
 
     const newProduct: Product = {
-      id: initialProduct?.id || `prod-${Date.now()}`,
+      id: !isCreatingNew && initialProduct?.id ? initialProduct.id : `prod-${Date.now()}`,
       name: name.trim() || 'Nuevo Producto',
       price: parseFloat(price) || 0,
       previousPrice: isAvailable === 'Promocional:' && previousPrice ? parseFloat(previousPrice) : undefined,
@@ -336,7 +343,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           {/* Header */}
           <div className="p-4 sm:p-6 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-20">
             <h2 className="text-xl font-bold text-slate-900">
-              {initialProduct ? 'Editar producto' : 'Agregar producto'}
+              {isDuplicating ? 'Duplicar producto' : (initialProduct ? 'Editar producto' : 'Agregar producto')}
             </h2>
             <button
               onClick={handleRequestClose}
@@ -1083,7 +1090,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             <div className="pt-6 pb-6 border-t border-slate-100 mt-6">
               <button
                 type="submit"
-                disabled={isSaving || (!initialProduct && isLimitReached)}
+                disabled={isSaving || (isCreatingNew && isLimitReached)}
                 className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md transition-colors shadow-sm cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
               >
                 {isSaving ? (
@@ -1092,7 +1099,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     <span>Guardando...</span>
                   </>
                 ) : (
-                  initialProduct ? 'Guardar cambios' : (!initialProduct && isLimitReached ? 'Límite de productos alcanzado' : 'Agregar producto')
+                  isDuplicating
+                    ? (isLimitReached ? 'Límite de productos alcanzado' : 'Guardar producto')
+                    : (initialProduct ? 'Guardar cambios' : (isLimitReached ? 'Límite de productos alcanzado' : 'Agregar producto'))
                 )}
               </button>
             </div>

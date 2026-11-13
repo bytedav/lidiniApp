@@ -191,7 +191,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
 
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
+  const [savingButtonId, setSavingButtonId] = useState<string | null>(null);
 
   // Form states
   const [businessName, setBusinessName] = useState(settings.businessName);
@@ -615,10 +615,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [newCouponMin, setNewCouponMin] = useState<number>(0);
   const [newCouponExpDate, setNewCouponExpDate] = useState<string>('');
 
-  const triggerSaveNotification = async (): Promise<boolean> => {
-    if (isSaving) return false;
+  const triggerSaveNotification = async (buttonId: string = 'unsaved-modal'): Promise<boolean> => {
+    if (savingButtonId !== null) return false;
     setErrorMessage('');
-    setIsSaving(true);
+    setSavingButtonId(buttonId);
     try {
       const updatedPaymentMethods: PaymentMethodsConfig = {
         ...paymentMethods,
@@ -729,7 +729,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       setTimeout(() => setSavedSuccess(false), 2500);
       return true;
     } finally {
-      setIsSaving(false);
+      setSavingButtonId(null);
     }
   };
 
@@ -752,7 +752,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
 
   useUnsavedGuard({
     isDirty: hasUnsavedFieldChanges,
-    save: triggerSaveNotification,
+    save: () => triggerSaveNotification('unsaved-modal'),
     discard: () => {
       setHasUnsavedFieldChanges(false);
       onSubTabChange(pendingTargetSubTabRef.current ?? activeSubTab);
@@ -851,11 +851,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
             </h2>
             <button
               type="button"
-              onClick={triggerSaveNotification}
-              disabled={isSaving}
+              onClick={() => triggerSaveNotification('info-general')}
+              disabled={savingButtonId !== null}
               className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
             >
-              {isSaving ? (
+              {savingButtonId === 'info-general' ? (
                 <>
                   <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                   <span>Guardando...</span>
@@ -1665,11 +1665,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
             </div>
             <button
               type="button"
-              onClick={triggerSaveNotification}
-              disabled={isSaving}
+              onClick={() => triggerSaveNotification('personalizacion')}
+              disabled={savingButtonId !== null}
               className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
             >
-              {isSaving ? (
+              {savingButtonId === 'personalizacion' ? (
                 <>
                   <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                   <span>Guardando...</span>
@@ -1959,11 +1959,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
             </div>
             <button
               type="button"
-              onClick={triggerSaveNotification}
-              disabled={isSaving}
+              onClick={() => triggerSaveNotification('campos-adicionales')}
+              disabled={savingButtonId !== null}
               className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer shrink-0 disabled:opacity-80 disabled:cursor-not-allowed"
             >
-              {isSaving ? (
+              {savingButtonId === 'campos-adicionales' ? (
                 <>
                   <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                   <span>Guardando...</span>
@@ -2000,11 +2000,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
             </div>
             <button
               type="button"
-              onClick={triggerSaveNotification}
-              disabled={isSaving}
+              onClick={() => triggerSaveNotification('metodos-pago-top')}
+              disabled={savingButtonId !== null}
               className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
             >
-              {isSaving ? (
+              {savingButtonId === 'metodos-pago-top' ? (
                 <>
                   <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                   <span>Guardando...</span>
@@ -2598,11 +2598,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               <div className="flex justify-end pt-3">
                 <button
                   type="button"
-                  onClick={triggerSaveNotification}
-                  disabled={isSaving}
+                  onClick={() => triggerSaveNotification('metodos-pago-bottom')}
+                  disabled={savingButtonId !== null}
                   className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md shadow-xs transition-colors cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
                 >
-                  {isSaving ? (
+                  {savingButtonId === 'metodos-pago-bottom' ? (
                     <>
                       <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                       <span>Guardando...</span>
@@ -2915,11 +2915,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               <div className="flex justify-end pt-4">
                 <button
                   type="button"
-                  onClick={triggerSaveNotification}
-                  disabled={isSaving}
+                  onClick={() => triggerSaveNotification('cupones')}
+                  disabled={savingButtonId !== null}
                   className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-md shadow-2xs transition-colors cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
                 >
-                  {isSaving ? (
+                  {savingButtonId === 'cupones' ? (
                     <>
                       <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                       <span>Guardando...</span>

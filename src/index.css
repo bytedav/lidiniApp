@@ -202,6 +202,19 @@ button[type="submit"] {
   font-size: 18px !important;
 }
 
+@media (max-width: 639px) {
+  .plan-row-label {
+    font-size: 13px !important;
+  }
+  .plan-row-badge {
+    font-size: 11px !important;
+    line-height: 1.2 !important;
+  }
+  button.plan-row-btn {
+    font-size: 14px !important;
+  }
+}
+
 /* 7. Scrollbars personalizadas y limpias */
 ::-webkit-scrollbar {
   width: 6px;
