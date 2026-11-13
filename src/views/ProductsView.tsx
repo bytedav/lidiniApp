@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { Product } from '../types';
 import { AddProductDrawer } from './AddProductDrawer';
 import { getActiveSession } from '../services/storeService';
@@ -235,7 +235,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     { type: 'category'; cat: string } | { type: 'product'; productId: string } | null
   >(null);
   const [dragOverCat, setDragOverCat] = useState<string | null>(null);
+  const [dragGhostMeta, setDragGhostMeta] = useState<
+    | { type: 'category'; cat: string; count: number; left: number; width: number; offsetY: number; initialTop: number }
+    | { type: 'product'; prod: Product; left: number; width: number; offsetY: number; initialTop: number }
+    | null
+  >(null);
   const listContainerRef = useRef<HTMLDivElement>(null);
+  const dragGhostRef = useRef<HTMLDivElement>(null);
+  const flipPrevRectsRef = useRef<Map<string, number>>(new Map());
 
   const displayedProducts = (hasOrderChanges || activeDrag) && draftProducts ? draftProducts : products;
 
@@ -262,10 +269,67 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     cat?: string;
     productId?: string;
     lastPointerY: number;
+    prevPointerY: number;
     lastSwapAt: number;
-    initialCatsKey: string;
-    initialProdsKey: string;
+    lastSwapY: number;
+    lockedDir: -1 | 0 | 1;
+    ghostLeft: number;
+    ghostOffsetY: number;
   } | null>(null);
+
+  const snapshotFlipRects = () => {
+    const container = listContainerRef.current;
+    if (!container) return;
+    const map = new Map<string, number>();
+    const items = container.querySelectorAll<HTMLElement>('[data-flip-key]');
+    items.forEach((el) => {
+      const key = el.dataset.flipKey;
+      if (!key) return;
+      el.style.transition = 'none';
+      el.style.transform = '';
+      map.set(key, el.getBoundingClientRect().top);
+    });
+    flipPrevRectsRef.current = map;
+  };
+
+  useLayoutEffect(() => {
+    const prevMap = flipPrevRectsRef.current;
+    if (prevMap.size === 0) return;
+    flipPrevRectsRef.current = new Map();
+
+    const container = listContainerRef.current;
+    if (!container) return;
+
+    const activeKey = activeDrag
+      ? activeDrag.type === 'category'
+        ? `cat-${activeDrag.cat}`
+        : `prod-${activeDrag.productId}`
+      : null;
+
+    const movedElements: HTMLElement[] = [];
+    const items = container.querySelectorAll<HTMLElement>('[data-flip-key]');
+    items.forEach((el) => {
+      const key = el.dataset.flipKey;
+      if (!key || key === activeKey) return;
+      const prevTop = prevMap.get(key);
+      if (prevTop === undefined) return;
+      const nextTop = el.getBoundingClientRect().top;
+      const deltaY = prevTop - nextTop;
+      if (Math.abs(deltaY) < 0.5) return;
+      el.style.transition = 'none';
+      el.style.transform = `translate3d(0, ${deltaY}px, 0)`;
+      movedElements.push(el);
+    });
+
+    if (movedElements.length === 0) return;
+    // Force reflow so starting transform applies before transition
+    void container.offsetHeight;
+
+    movedElements.forEach((el) => {
+      el.style.transition = 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)';
+      el.style.transform = 'translate3d(0, 0, 0)';
+    });
+  }, [draftCategories, draftProducts, activeDrag]);
 
   const serializeOrder = (catsList: string[], prodsList: Product[]) =>
     JSON.stringify({
@@ -274,10 +338,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     });
 
   const handleDiscardOrder = () => {
+    flipPrevRectsRef.current.clear();
     setHasOrderChanges(false);
     setDraftCategories(null);
     setDraftProducts(null);
     setActiveDrag(null);
+    setDragGhostMeta(null);
     setDragOverCat(null);
   };
 
@@ -318,33 +384,36 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   useEffect(() => {
     if (!activeDrag) return;
 
-    let rafId = 0;
-    const autoScroll = () => {
+    const prevUserSelect = document.body.style.userSelect;
+    const prevCursor = document.body.style.cursor;
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = 'grabbing';
+
+    const updateGhostPosition = (clientY: number) => {
       const sess = dragSessionRef.current;
-      if (sess) {
-        const y = sess.lastPointerY;
-        const margin = 80;
-        if (y < margin) {
-          window.scrollBy(0, -Math.max(4, Math.round((margin - y) / 6)));
-        } else if (y > window.innerHeight - margin) {
-          window.scrollBy(0, Math.max(4, Math.round((y - (window.innerHeight - margin)) / 6)));
-        }
-      }
-      rafId = window.requestAnimationFrame(autoScroll);
+      const ghostEl = dragGhostRef.current;
+      if (!sess || !ghostEl) return;
+      const top = Math.max(8, Math.min(window.innerHeight - 48, clientY - sess.ghostOffsetY));
+      ghostEl.style.transform = `translate3d(${sess.ghostLeft}px, ${top}px, 0) scale(1.015)`;
     };
-    rafId = window.requestAnimationFrame(autoScroll);
 
-    const onPointerMove = (ev: PointerEvent) => {
+    const evaluateSwapAt = (y: number, forceDirectionNeutral = false) => {
       const sess = dragSessionRef.current;
-      if (!sess) return;
-      const y = ev.clientY;
-      sess.lastPointerY = y;
-
-      const now = Date.now();
-      if (now - sess.lastSwapAt < 45) return;
-
       const container = listContainerRef.current;
-      if (!container) return;
+      if (!sess || !container) return;
+
+      const dy = y - sess.prevPointerY;
+      sess.prevPointerY = y;
+
+      // Unlock reversal hysteresis once pointer moves clearly (>=10px) in opposite direction
+      if (sess.lockedDir === 1 && y - sess.lastSwapY < -10) {
+        sess.lockedDir = 0;
+      } else if (sess.lockedDir === -1 && y - sess.lastSwapY > 10) {
+        sess.lockedDir = 0;
+      }
+
+      const now = performance.now();
+      if (now - sess.lastSwapAt < 75) return;
 
       if (sess.type === 'category' && sess.cat) {
         const dragCat = sess.cat;
@@ -353,21 +422,35 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           const targetCat = el.dataset.catBlock;
           if (!targetCat || targetCat === dragCat) continue;
           const rect = el.getBoundingClientRect();
-          if (y >= rect.top && y <= rect.bottom) {
+          if (y >= rect.top - 4 && y <= rect.bottom + 4) {
             const curCats = [...draftCatsRef.current];
             const fromIdx = curCats.indexOf(dragCat);
             const toIdx = curCats.indexOf(targetCat);
             if (fromIdx === -1 || toIdx === -1) continue;
-            const shouldMove =
-              (fromIdx < toIdx && y >= rect.top + rect.height * 0.35) ||
-              (fromIdx > toIdx && y <= rect.top + rect.height * 0.65);
+
+            const movingDown = fromIdx < toIdx;
+            const movingUp = fromIdx > toIdx;
+            if (movingDown && sess.lockedDir === -1 && !forceDirectionNeutral) continue;
+            if (movingUp && sess.lockedDir === 1 && !forceDirectionNeutral) continue;
+            if (!forceDirectionNeutral && dy !== 0) {
+              if (movingDown && dy < -1.5) continue;
+              if (movingUp && dy > 1.5) continue;
+            }
+
+            const downThreshold = rect.top + Math.min(rect.height * 0.42, 48);
+            const upThreshold = rect.bottom - Math.min(rect.height * 0.42, 48);
+            const shouldMove = (movingDown && y >= downThreshold) || (movingUp && y <= upThreshold);
+
             if (shouldMove) {
+              snapshotFlipRects();
               curCats.splice(fromIdx, 1);
               curCats.splice(toIdx, 0, dragCat);
               draftCatsRef.current = curCats;
               setDraftCategories(curCats);
               setHasOrderChanges(true);
               sess.lastSwapAt = now;
+              sess.lastSwapY = y;
+              sess.lockedDir = movingDown ? 1 : -1;
             }
             break;
           }
@@ -380,8 +463,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           const targetCat = el.dataset.prodCat || 'General';
           if (!targetId || targetId === dragProdId) continue;
           const rect = el.getBoundingClientRect();
-          if (y >= rect.top && y <= rect.bottom) {
-            const placeAfter = y > rect.top + rect.height / 2;
+          if (y >= rect.top - 3 && y <= rect.bottom + 3) {
+            const mid = rect.top + rect.height / 2;
+            const placeAfter = y > mid;
             const curProds = [...draftProdsRef.current];
             const fromIdx = curProds.findIndex((p) => p.id === dragProdId);
             const targetIdx = curProds.findIndex((p) => p.id === targetId);
@@ -392,11 +476,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             const sameCat = curCat.toLowerCase() === targetCat.trim().toLowerCase();
 
             if (sameCat) {
-              const movingDownValid = fromIdx < targetIdx && placeAfter;
-              const movingUpValid = fromIdx > targetIdx && !placeAfter;
-              if (!movingDownValid && !movingUpValid) break;
+              const movingDown = fromIdx < targetIdx && placeAfter;
+              const movingUp = fromIdx > targetIdx && !placeAfter;
+              if (!movingDown && !movingUp) break;
+              if (movingDown && sess.lockedDir === -1 && !forceDirectionNeutral) break;
+              if (movingUp && sess.lockedDir === 1 && !forceDirectionNeutral) break;
             }
 
+            snapshotFlipRects();
             const without = curProds.filter((_, i) => i !== fromIdx);
             const newTargetIdx = without.findIndex((p) => p.id === targetId);
             if (newTargetIdx === -1) break;
@@ -408,6 +495,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             setDragOverCat(targetCat);
             setHasOrderChanges(true);
             sess.lastSwapAt = now;
+            sess.lastSwapY = y;
+            sess.lockedDir = fromIdx < targetIdx ? 1 : -1;
             return;
           }
         }
@@ -429,6 +518,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               break;
             }
 
+            snapshotFlipRects();
             setExpandedCategories((prev) => (prev[targetCat] === false ? { ...prev, [targetCat]: true } : prev));
             const without = curProds.filter((_, i) => i !== fromIdx);
             const firstInTarget = without.findIndex(
@@ -442,10 +532,46 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             setDragOverCat(targetCat);
             setHasOrderChanges(true);
             sess.lastSwapAt = now;
+            sess.lastSwapY = y;
+            sess.lockedDir = 0;
             break;
           }
         }
       }
+    };
+
+    let rafId = 0;
+    const autoScroll = () => {
+      const sess = dragSessionRef.current;
+      if (sess) {
+        const y = sess.lastPointerY;
+        const margin = 84;
+        let scrollDelta = 0;
+        if (y < margin) {
+          scrollDelta = -Math.max(4, Math.round((margin - y) / 5));
+        } else if (y > window.innerHeight - margin) {
+          scrollDelta = Math.max(4, Math.round((y - (window.innerHeight - margin)) / 5));
+        }
+        if (scrollDelta !== 0) {
+          window.scrollBy(0, scrollDelta);
+          evaluateSwapAt(y, true);
+        }
+      }
+      rafId = window.requestAnimationFrame(autoScroll);
+    };
+    rafId = window.requestAnimationFrame(autoScroll);
+
+    const onPointerMove = (ev: PointerEvent) => {
+      const sess = dragSessionRef.current;
+      if (!sess) return;
+      const y = ev.clientY;
+      sess.lastPointerY = y;
+      updateGhostPosition(y);
+      evaluateSwapAt(y);
+    };
+
+    const preventTouchScroll = (ev: TouchEvent) => {
+      if (ev.cancelable) ev.preventDefault();
     };
 
     const finishDrag = () => {
@@ -461,25 +587,38 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           setHasOrderChanges(false);
         }
       }
+      flipPrevRectsRef.current.clear();
       dragSessionRef.current = null;
       setActiveDrag(null);
+      setDragGhostMeta(null);
       setDragOverCat(null);
     };
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('touchmove', preventTouchScroll, { passive: false });
     window.addEventListener('pointerup', finishDrag);
     window.addEventListener('pointercancel', finishDrag);
     return () => {
       window.cancelAnimationFrame(rafId);
+      document.body.style.userSelect = prevUserSelect;
+      document.body.style.cursor = prevCursor;
       window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('touchmove', preventTouchScroll);
       window.removeEventListener('pointerup', finishDrag);
       window.removeEventListener('pointercancel', finishDrag);
     };
   }, [activeDrag]);
 
-  const startCategoryDrag = (e: React.PointerEvent, cat: string) => {
+  const startCategoryDrag = (e: React.PointerEvent, cat: string, catCount: number) => {
     e.preventDefault();
     e.stopPropagation();
+    const headerEl = (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-cat-header]');
+    const rect = headerEl?.getBoundingClientRect();
+    const ghostLeft = rect ? rect.left : 16;
+    const ghostWidth = rect ? rect.width : Math.min(window.innerWidth - 32, 680);
+    const ghostOffsetY = rect ? Math.max(10, Math.min(rect.height - 10, e.clientY - rect.top)) : 20;
+    const initialTop = rect ? rect.top : e.clientY - 20;
+
     const initCats = [...categories];
     const initProds = [...displayedProducts];
     if (!draftCategories) setDraftCategories(initCats);
@@ -490,16 +629,35 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       type: 'category',
       cat,
       lastPointerY: e.clientY,
+      prevPointerY: e.clientY,
       lastSwapAt: 0,
-      initialCatsKey: serializeOrder(initCats, initProds),
-      initialProdsKey: '',
+      lastSwapY: e.clientY,
+      lockedDir: 0,
+      ghostLeft,
+      ghostOffsetY,
     };
+    setDragGhostMeta({
+      type: 'category',
+      cat,
+      count: catCount,
+      left: ghostLeft,
+      width: ghostWidth,
+      offsetY: ghostOffsetY,
+      initialTop,
+    });
     setActiveDrag({ type: 'category', cat });
   };
 
   const startProductDrag = (e: React.PointerEvent, prod: Product, cat: string) => {
     e.preventDefault();
     e.stopPropagation();
+    const rowEl = (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-prod-row]');
+    const rect = rowEl?.getBoundingClientRect();
+    const ghostLeft = rect ? rect.left : 16;
+    const ghostWidth = rect ? rect.width : Math.min(window.innerWidth - 32, 680);
+    const ghostOffsetY = rect ? Math.max(12, Math.min(rect.height - 12, e.clientY - rect.top)) : 28;
+    const initialTop = rect ? rect.top : e.clientY - 28;
+
     const initCats = [...categories];
     const initProds = [...displayedProducts];
     if (!draftCategories) setDraftCategories(initCats);
@@ -510,10 +668,21 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       type: 'product',
       productId: prod.id,
       lastPointerY: e.clientY,
+      prevPointerY: e.clientY,
       lastSwapAt: 0,
-      initialCatsKey: serializeOrder(initCats, initProds),
-      initialProdsKey: '',
+      lastSwapY: e.clientY,
+      lockedDir: 0,
+      ghostLeft,
+      ghostOffsetY,
     };
+    setDragGhostMeta({
+      type: 'product',
+      prod,
+      left: ghostLeft,
+      width: ghostWidth,
+      offsetY: ghostOffsetY,
+      initialTop,
+    });
     setDragOverCat(cat);
     setActiveDrag({ type: 'product', productId: prod.id });
   };
@@ -1431,11 +1600,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 <div
                   key={cat}
                   data-cat-block={cat}
-                  className={`space-y-2 rounded-xl transition-all ${
+                  data-flip-key={`cat-${cat}`}
+                  className={`space-y-2 rounded-xl will-change-transform ${
                     isDraggingThisCat
-                      ? 'ring-2 ring-emerald-500 bg-emerald-50/40 p-1.5 -mx-1.5 shadow-md'
+                      ? 'border-2 border-dashed border-emerald-400 bg-emerald-50/35 p-1.5 -mx-1.5 opacity-45'
                       : isDropTargetCat
-                        ? 'ring-1 ring-emerald-400/80 bg-emerald-50/20 p-1 -mx-1'
+                        ? 'ring-1 ring-emerald-400/80 bg-emerald-50/20 p-1 -mx-1 transition-colors'
                         : ''
                   }`}
                 >
@@ -1447,9 +1617,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     <div className="flex items-center gap-1.5 sm:gap-2">
                       <button
                         type="button"
-                        onPointerDown={(e) => startCategoryDrag(e, cat)}
-                        className="no-text-btn icon-btn touch-none select-none text-slate-400 hover:text-slate-700 cursor-grab active:cursor-grabbing p-1 -ml-1 shrink-0"
-                        title="Deslizar para ordenar categoría"
+                        onPointerDown={(e) => startCategoryDrag(e, cat, catProducts.length)}
+                        className="no-text-btn icon-btn touch-none select-none text-slate-400 hover:text-slate-700 cursor-grab active:cursor-grabbing p-2 -ml-1.5 rounded-lg hover:bg-slate-100/80 transition-colors shrink-0"
+                        aria-label="Deslizar para ordenar categoría"
                       >
                         <GripDotsIcon className="w-4 h-4" />
                       </button>
@@ -1509,12 +1679,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                             data-prod-row="true"
                             data-prod-id={prod.id}
                             data-prod-cat={cat}
-                            className={`rounded-xl p-3 flex items-center justify-between transition-all shadow-2xs ${
+                            data-flip-key={`prod-${prod.id}`}
+                            className={`rounded-xl p-3 flex items-center justify-between will-change-transform ${
                               isDraggingThisProd
-                                ? 'bg-emerald-50/80 border-2 border-emerald-500 shadow-lg scale-[1.01] z-10'
+                                ? 'bg-emerald-50/45 border-2 border-dashed border-emerald-400 opacity-40'
                                 : isArchived
-                                  ? 'bg-amber-50/40 border border-amber-200/80 border-dashed hover:border-amber-300'
-                                  : 'bg-white border border-slate-200/80 hover:border-slate-300'
+                                  ? 'bg-amber-50/40 border border-amber-200/80 border-dashed hover:border-amber-300 transition-colors shadow-2xs'
+                                  : 'bg-white border border-slate-200/80 hover:border-slate-300 transition-colors shadow-2xs'
                             }`}
                           >
                             <div 
@@ -1534,8 +1705,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                 type="button"
                                 onPointerDown={(e) => startProductDrag(e, prod, cat)}
                                 onClick={(e) => e.stopPropagation()}
-                                className="no-text-btn icon-btn touch-none select-none text-slate-300 hover:text-slate-600 cursor-grab active:cursor-grabbing p-1 -ml-1 shrink-0"
-                                title="Deslizar para ordenar o mover de categoría"
+                                className="no-text-btn icon-btn touch-none select-none text-slate-300 hover:text-slate-600 cursor-grab active:cursor-grabbing p-2 -ml-1.5 rounded-lg hover:bg-slate-100/80 transition-colors shrink-0"
+                                aria-label="Deslizar para ordenar o mover de categoría"
                               >
                                 <GripDotsIcon className="w-4 h-4" />
                               </button>
@@ -1669,6 +1840,53 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </div>
               );
             })}
+        </div>
+      )}
+
+      {/* Floating 60fps Drag Ghost Preview */}
+      {dragGhostMeta && (
+        <div
+          ref={dragGhostRef}
+          className="fixed top-0 left-0 z-50 pointer-events-none will-change-transform"
+          style={{
+            width: `${dragGhostMeta.width}px`,
+            transform: `translate3d(${dragGhostMeta.left}px, ${dragGhostMeta.initialTop}px, 0) scale(1.015)`,
+          }}
+        >
+          {dragGhostMeta.type === 'category' ? (
+            <div className="bg-white/95 backdrop-blur-xs border-2 border-emerald-500 rounded-xl py-2.5 px-3 shadow-2xl flex items-center gap-2 text-slate-900">
+              <span className="text-emerald-600 p-1">
+                <GripDotsIcon className="w-4 h-4" />
+              </span>
+              <span className="text-[16px]! sm:text-[18px]! font-bold truncate">{dragGhostMeta.cat}</span>
+              <span className="text-sm text-slate-500 font-semibold">({dragGhostMeta.count})</span>
+            </div>
+          ) : (
+            <div className="bg-white/95 backdrop-blur-xs border-2 border-emerald-500 rounded-xl p-3 shadow-2xl flex items-center justify-between">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                <span className="text-emerald-600 p-1 shrink-0">
+                  <GripDotsIcon className="w-4 h-4" />
+                </span>
+                <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden">
+                  {(dragGhostMeta.prod.images?.[0] || dragGhostMeta.prod.imageUrl) ? (
+                    <img
+                      src={dragGhostMeta.prod.images?.[0] || dragGhostMeta.prod.imageUrl}
+                      alt={dragGhostMeta.prod.name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <IoCubeOutline className="w-5 h-5 text-slate-400" />
+                  )}
+                </div>
+                <span className="text-base font-medium text-slate-900 truncate">
+                  {dragGhostMeta.prod.name}
+                </span>
+              </div>
+              <span className="hidden sm:inline text-base font-bold text-slate-800 ml-3 shrink-0">
+                S/ {dragGhostMeta.prod.price.toFixed(2)}
+              </span>
+            </div>
+          )}
         </div>
       )}
 
