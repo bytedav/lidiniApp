@@ -42,13 +42,189 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(storeUrl)}`;
 
   const handleDownloadPrintDesign = () => {
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) return;
+    const isVertical = printedSlideIndex === 1;
     const title = printedFormat === 'menu' ? 'MENÚ DIGITAL' : 'TIENDA ONLINE';
+    const headerPrefix = printedFormat === 'menu' ? 'ACCEDÉ A NUESTRO' : 'ACCEDÉ A NUESTRA';
+    const stepThreeText = printedFormat === 'menu' ? 'Accedé al menú' : 'Accedé al catálogo';
     const storeName = settings.businessName || settings.username || 'Nuestra Tienda';
-    
-    printWindow.document.write(`<!DOCTYPE html><html><head><title>${storeName} - ${title}</title><style>@page{size:A4 portrait;margin:0;}body{font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8fafc;}.flyer{background:#d8f3dc;border:4px solid #10b981;border-radius:24px;width:80%;max-width:600px;padding:40px;text-align:center;box-shadow:0 10px 25px rgba(0,0,0,0.1);}.store-name{font-size:28px;font-weight:900;color:#064e3b;margin-bottom:8px;}.header{font-size:20px;font-weight:800;color:#1e293b;text-transform:uppercase;margin-bottom:20px;}.url-badge{background:white;border-radius:12px;padding:12px 24px;font-size:16px;font-weight:bold;color:#0f172a;margin-bottom:30px;display:inline-block;}.card-body{background:rgba(255,255,255,0.95);border-radius:16px;padding:24px;display:flex;align-items:center;justify-content:center;gap:24px;}.qr-img{width:180px;height:180px;border-radius:12px;}.steps{text-align:left;}.steps h3{font-size:18px;font-weight:900;color:#064e3b;margin:0 0 12px 0;}.step-item{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:14px;color:#334155;}.step-num{width:22px;height:22px;background:#1b4d3e;color:white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;}</style></head><body><div class="flyer"><div class="store-name">${storeName}</div><div class="header">ACCEDÉ A NUESTRO ${title}</div><div class="url-badge">${storeUrl}</div><div class="card-body"><img src="${qrCodeUrl}" class="qr-img" alt="QR" /><div class="steps"><h3>ESCANEÁ Y PEDÍ</h3><div class="step-item"><span class="step-num">1</span><span>Abrí la cámara del celular</span></div><div class="step-item"><span class="step-num">2</span><span>Escaneá el código QR</span></div><div class="step-item"><span class="step-num">3</span><span>Accedé al catálogo</span></div><div class="step-item"><span class="step-num">4</span><span>Completá y enviá tu pedido</span></div></div></div></div><script>window.onload=function(){setTimeout(function(){window.print();},400);};</script></body></html>`);
-    printWindow.document.close();
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${storeName} - ${title} (${isVertical ? 'Vertical' : 'Horizontal'})</title>
+  <style>
+    @page { size: A4 ${isVertical ? 'portrait' : 'landscape'}; margin: 0; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 24px;
+      background: #f8fafc;
+    }
+    .flyer {
+      background: #d8f3dc;
+      border: 4px solid #34d399;
+      border-radius: 24px;
+      width: 100%;
+      max-width: ${isVertical ? '460px' : '680px'};
+      padding: ${isVertical ? '38px 32px' : '36px 40px'};
+      text-align: center;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.08);
+    }
+    .store-name {
+      font-size: 20px;
+      font-weight: 800;
+      color: #065f46;
+      margin-bottom: 6px;
+    }
+    .header {
+      font-size: ${isVertical ? '24px' : '22px'};
+      font-weight: 900;
+      color: #0f172a;
+      text-transform: uppercase;
+      line-height: 1.2;
+      margin-bottom: 18px;
+    }
+    .url-badge {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 10px 22px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 24px;
+      display: block;
+      width: 100%;
+      word-break: break-all;
+    }
+    .card-body {
+      background: rgba(255,255,255,0.95);
+      border: 1.5px solid #a7f3d0;
+      border-radius: 18px;
+      padding: ${isVertical ? '28px 24px' : '24px 28px'};
+      display: flex;
+      flex-direction: ${isVertical ? 'column' : 'row'};
+      align-items: center;
+      justify-content: center;
+      gap: ${isVertical ? '20px' : '28px'};
+    }
+    .qr-wrap {
+      background: #ffffff;
+      padding: 10px;
+      border-radius: 14px;
+      border: 1.5px solid #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qr-img {
+      width: ${isVertical ? '210px' : '175px'};
+      height: ${isVertical ? '210px' : '175px'};
+      display: block;
+    }
+    .steps {
+      text-align: left;
+      ${isVertical ? 'width: 100%; max-width: 280px;' : 'flex: 1;'}
+    }
+    .steps h3 {
+      font-size: 18px;
+      font-weight: 900;
+      color: #064e3b;
+      margin: 0 0 12px 0;
+      ${isVertical ? 'text-align: center;' : ''}
+    }
+    .step-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 9px;
+      font-size: 14px;
+      font-weight: 500;
+      color: #334155;
+    }
+    .step-item:last-child { margin-bottom: 0; }
+    .step-num {
+      width: 22px;
+      height: 22px;
+      background: #1b4d3e;
+      color: #ffffff;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .flyer { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="flyer">
+    <div class="store-name">${storeName}</div>
+    <div class="header">${headerPrefix} ${title}</div>
+    <div class="url-badge">${storeUrl}</div>
+    <div class="card-body">
+      <div class="qr-wrap">
+        <img src="${qrCodeUrl}" class="qr-img" alt="QR" />
+      </div>
+      <div class="steps">
+        <h3>ESCANEÁ Y PEDÍ</h3>
+        <div class="step-item"><span class="step-num">1</span><span>Abrí la cámara del celular</span></div>
+        <div class="step-item"><span class="step-num">2</span><span>Escaneá el código QR</span></div>
+        <div class="step-item"><span class="step-num">3</span><span>${stepThreeText}</span></div>
+        <div class="step-item"><span class="step-num">4</span><span>Completá y enviá tu pedido</span></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+    const existingFrame = document.getElementById('lidini-print-frame') as HTMLIFrameElement | null;
+    if (existingFrame) existingFrame.remove();
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'lidini-print-frame';
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.style.visibility = 'hidden';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!doc) return;
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    setTimeout(() => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        // Fallback: descarga directa como archivo HTML imprimible si la impresión en iframe está restringida
+        const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `diseno-${printedFormat}-${isVertical ? 'vertical' : 'horizontal'}.html`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+    }, 450);
   };
 
   return (
@@ -90,7 +266,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                 </span>
                 <button
                   onClick={() => handleCopy(storeUrl, 'store')}
-                  className="text-slate-500 hover:text-slate-800 p-1 cursor-pointer"
+                  className="icon-btn text-slate-500 hover:text-slate-800 p-1 cursor-pointer"
                   title="Copiar"
                 >
                   {copiedLink ? <IoCheckmarkOutline className="w-4 h-4 text-emerald-600" /> : <IoCopyOutline className="w-4 h-4" />}
@@ -185,8 +361,9 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
           {/* Mobile Top Tabs (matching image_405166ed.png) */}
           <div className="grid grid-cols-2 md:hidden border-b border-slate-200 bg-white">
             <button
+              type="button"
               onClick={() => setPrintedFormat('menu')}
-              className={`flex items-center justify-center py-4 cursor-pointer transition-colors ${
+              className={`no-text-btn flex items-center justify-center py-4 cursor-pointer transition-colors ${
                 printedFormat === 'menu'
                   ? 'text-[#1b4d3e] border-b-2 border-b-[#1b4d3e]'
                   : 'text-slate-400 hover:text-slate-600'
@@ -195,8 +372,9 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
               <IoDocumentTextOutline className="w-6 h-6" />
             </button>
             <button
+              type="button"
               onClick={() => setPrintedFormat('tienda')}
-              className={`flex items-center justify-center py-4 cursor-pointer transition-colors ${
+              className={`no-text-btn flex items-center justify-center py-4 cursor-pointer transition-colors ${
                 printedFormat === 'tienda'
                   ? 'text-[#1b4d3e] border-b-2 border-b-[#1b4d3e]'
                   : 'text-slate-400 hover:text-slate-600'
@@ -210,8 +388,9 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
             {/* Desktop Left sidebar tabs */}
             <div className="hidden md:block md:col-span-4 border-r border-slate-200 p-4 space-y-2 bg-[#f8fafc]/50">
               <button
+                type="button"
                 onClick={() => setPrintedFormat('menu')}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-xs font-bold text-left transition-colors cursor-pointer ${
+                className={`no-text-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-xs font-bold text-left transition-colors cursor-pointer ${
                   printedFormat === 'menu'
                     ? 'bg-white shadow-xs text-slate-900 border-l-4 border-l-[#1b4d3e]'
                     : 'text-slate-600 hover:bg-slate-100'
@@ -222,8 +401,9 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
               </button>
 
               <button
+                type="button"
                 onClick={() => setPrintedFormat('tienda')}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-xs font-bold text-left transition-colors cursor-pointer ${
+                className={`no-text-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-xs font-bold text-left transition-colors cursor-pointer ${
                   printedFormat === 'tienda'
                     ? 'bg-white shadow-xs text-slate-900 border-l-4 border-l-[#1b4d3e]'
                     : 'text-slate-600 hover:bg-slate-100'
@@ -239,64 +419,137 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
               <div className="w-full text-left md:hidden font-bold text-sm text-slate-900">
                 {printedFormat === 'menu' ? 'Menú Digital' : 'Tienda Online'}
               </div>
-              <div className="relative flex items-center justify-center w-full">
-                {/* Flyer banner horizontal preview */}
-                <div className="w-80 bg-[#d8f3dc] border-2 border-emerald-400/80 rounded-xl p-4 shadow-md text-slate-900 space-y-3">
-                  <div className="text-center font-extrabold text-xs uppercase tracking-wider text-slate-900">
-                    ACCEDÉ A NUESTRO {printedFormat === 'menu' ? 'MENÚ DIGITAL' : 'TIENDA ONLINE'}
-                  </div>
 
-                  <div className="bg-white py-1 px-3 rounded-md text-[10px] font-bold text-center text-slate-700 shadow-2xs">
-                    {storeUrl}
-                  </div>
+              <div className="relative flex items-center justify-center w-full px-8 sm:px-12 min-h-[290px]">
+                {/* Previous slide button */}
+                <button
+                  type="button"
+                  onClick={() => setPrintedSlideIndex((prev) => (prev === 0 ? 1 : 0))}
+                  aria-label="Diseño anterior"
+                  className="icon-btn absolute left-0 sm:left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800 p-2 rounded-full hover:bg-slate-100 cursor-pointer transition-colors"
+                >
+                  <IoChevronBackOutline className="w-6 h-6" />
+                </button>
 
-                  <div className="flex items-center gap-3 bg-white/80 p-2.5 rounded-lg border border-emerald-200">
-                    <div className="w-16 h-16 bg-white p-1 rounded border border-slate-300 flex items-center justify-center shrink-0 overflow-hidden">
-                      <img 
-                        src={qrCodeUrl} 
-                        alt="QR Code" 
-                        className="w-full h-full object-contain"
-                        onError={(e) => {
-                          (e.target as HTMLElement).style.display = 'none';
-                        }}
-                      />
+                {printedSlideIndex === 0 ? (
+                  /* Flyer banner HORIZONTAL preview */
+                  <div className="w-full max-w-[340px] bg-[#d8f3dc] border-2 border-emerald-400/80 rounded-xl p-4 shadow-md text-slate-900 space-y-3 animate-fade-in">
+                    <div className="text-center font-extrabold text-xs uppercase tracking-wider text-slate-900 leading-snug">
+                      {printedFormat === 'menu' ? 'ACCEDÉ A NUESTRO MENÚ DIGITAL' : 'ACCEDÉ A NUESTRA TIENDA ONLINE'}
                     </div>
-                    <div className="space-y-1 text-[9px] text-slate-700">
-                      <div className="font-extrabold text-[10px] text-emerald-950">
-                        ESCANEÁ Y PEDÍ
+
+                    <div className="bg-white py-1.5 px-3 rounded-md text-[11px] font-bold text-center text-slate-700 shadow-2xs truncate">
+                      {storeUrl}
+                    </div>
+
+                    <div className="flex items-center gap-3 bg-white/85 p-2.5 rounded-lg border border-emerald-200">
+                      <div className="w-16 h-16 bg-white p-1 rounded border border-slate-300 flex items-center justify-center shrink-0 overflow-hidden">
+                        <img
+                          src={qrCodeUrl}
+                          alt="QR Code"
+                          className="w-full h-full object-contain"
+                          onError={(e) => {
+                            (e.target as HTMLElement).style.display = 'none';
+                          }}
+                        />
                       </div>
-                      <div className="flex items-center gap-1">
-                        <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold">1</span>
-                        <span>Abrí la cámara del celular</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold">2</span>
-                        <span>Escaneá el código QR</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold">3</span>
-                        <span>Accedé al menú</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold">4</span>
-                        <span>Completá y enviá tu pedido</span>
+                      <div className="space-y-1 text-[9.5px] text-slate-700">
+                        <div className="font-extrabold text-[10.5px] text-emerald-950">
+                          ESCANEÁ Y PEDÍ
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">1</span>
+                          <span>Abrí la cámara del celular</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">2</span>
+                          <span>Escaneá el código QR</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">3</span>
+                          <span>{printedFormat === 'menu' ? 'Accedé al menú' : 'Accedé al catálogo'}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">4</span>
+                          <span>Completá y enviá tu pedido</span>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
+                ) : (
+                  /* Flyer banner VERTICAL preview */
+                  <div className="w-full max-w-[235px] bg-[#d8f3dc] border-2 border-emerald-400/80 rounded-xl p-4 shadow-md text-slate-900 space-y-3 animate-fade-in">
+                    <div className="text-center font-extrabold text-xs uppercase tracking-wider text-slate-900 leading-snug">
+                      {printedFormat === 'menu' ? 'ACCEDÉ A NUESTRO MENÚ DIGITAL' : 'ACCEDÉ A NUESTRA TIENDA ONLINE'}
+                    </div>
 
-                <button className="absolute -right-12 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800 p-2 cursor-pointer">
+                    <div className="bg-white py-1.5 px-2.5 rounded-md text-[10px] font-bold text-center text-slate-700 shadow-2xs truncate">
+                      {storeUrl}
+                    </div>
+
+                    <div className="flex flex-col items-center gap-3 bg-white/85 p-3.5 rounded-lg border border-emerald-200">
+                      <div className="w-24 h-24 bg-white p-1.5 rounded-lg border border-slate-300 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
+                        <img
+                          src={qrCodeUrl}
+                          alt="QR Code"
+                          className="w-full h-full object-contain"
+                          onError={(e) => {
+                            (e.target as HTMLElement).style.display = 'none';
+                          }}
+                        />
+                      </div>
+
+                      <div className="w-full space-y-1.5 text-[9.5px] text-slate-700">
+                        <div className="font-extrabold text-[10.5px] text-emerald-950 text-center">
+                          ESCANEÁ Y PEDÍ
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">1</span>
+                          <span>Abrí la cámara del celular</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">2</span>
+                          <span>Escaneá el código QR</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">3</span>
+                          <span>{printedFormat === 'menu' ? 'Accedé al menú' : 'Accedé al catálogo'}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">4</span>
+                          <span>Completá y enviá tu pedido</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Next slide button */}
+                <button
+                  type="button"
+                  onClick={() => setPrintedSlideIndex((prev) => (prev === 0 ? 1 : 0))}
+                  aria-label="Siguiente diseño"
+                  className="icon-btn absolute right-0 sm:right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800 p-2 rounded-full hover:bg-slate-100 cursor-pointer transition-colors"
+                >
                   <IoChevronForwardOutline className="w-6 h-6" />
                 </button>
               </div>
 
-              {/* Dots */}
-              <div className="flex items-center gap-1.5">
-                {[0, 1].map((dot) => (
-                  <div
-                    key={dot}
-                    className={`w-2 h-2 rounded-full ${
-                      printedSlideIndex === dot ? 'bg-slate-700' : 'bg-slate-300'
+              {/* Dots + orientation indicator */}
+              <div className="flex items-center gap-2">
+                {[
+                  { idx: 0, label: 'Horizontal' },
+                  { idx: 1, label: 'Vertical' },
+                ].map((dot) => (
+                  <button
+                    key={dot.idx}
+                    type="button"
+                    aria-label={dot.label}
+                    onClick={() => setPrintedSlideIndex(dot.idx)}
+                    className={`icon-btn h-2.5 rounded-full transition-all cursor-pointer ${
+                      printedSlideIndex === dot.idx
+                        ? 'w-5 bg-slate-700'
+                        : 'w-2.5 bg-slate-300 hover:bg-slate-400'
                     }`}
                   />
                 ))}
@@ -305,11 +558,13 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
               {/* Specifications */}
               <div className="text-left w-full space-y-1 text-xs">
                 <span className="font-bold text-slate-900">
-                  Especificaciones - {printedFormat === 'menu' ? 'Menú horizontal' : 'Tienda Online horizontal'}
+                  Especificaciones - {printedFormat === 'menu'
+                    ? (printedSlideIndex === 0 ? 'Menú horizontal' : 'Menú vertical')
+                    : (printedSlideIndex === 0 ? 'Tienda Online horizontal' : 'Tienda Online vertical')}
                 </span>
                 <ul className="list-disc list-inside text-slate-600 text-[11px] space-y-1">
                   <li>Diseño impreso: 1 por hoja</li>
-                  <li>Tamaño A4</li>
+                  <li>Tamaño A4 ({printedSlideIndex === 0 ? 'horizontal' : 'vertical'})</li>
                   <li>Papel de impresión recomendado: papel ilustración 250 grs</li>
                   <li>Recomendación: Plastificar una vez impreso</li>
                 </ul>
@@ -318,7 +573,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
               <button
                 type="button"
                 onClick={handleDownloadPrintDesign}
-                className="flex items-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg transition-colors cursor-pointer shadow-sm active:scale-95"
+                className="no-text-btn flex items-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs! font-bold rounded-lg transition-colors cursor-pointer shadow-sm active:scale-95"
               >
                 <IoDownloadOutline className="w-4 h-4" />
                 <span>Descargar diseño</span>
