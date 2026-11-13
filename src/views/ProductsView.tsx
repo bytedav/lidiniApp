@@ -1472,61 +1472,64 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           MODAL 2: ACTUALIZACIÓN MASIVA DE DIMENSIONES (image_615112c4.png)
           ======================================================== */}
       {showDimensionsModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in max-h-[90vh] overflow-y-auto">
-            <button
-              onClick={() => setShowDimensionsModal(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
-            >
-              <IoCloseOutline className="w-5 h-5" />
-            </button>
-
-            <h3 className="text-lg font-bold text-slate-900">
-              Actualización masiva de dimensiones
-            </h3>
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-slate-100 relative space-y-3 sm:space-y-4 animate-scale-in max-h-[90vh] overflow-y-auto overflow-x-hidden">
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="text-[18px]! sm:text-[22px]! font-bold text-slate-900 leading-snug">
+                Actualización masiva de dimensiones
+              </h3>
+              <button
+                type="button"
+                aria-label="close"
+                onClick={() => setShowDimensionsModal(false)}
+                className="icon-btn shrink-0 text-slate-400 hover:text-slate-600 cursor-pointer p-1 -mt-1 -mr-1"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
 
             {/* ¿A cuántos productos? */}
-            <div className="space-y-1.5 text-xs">
-              <label className="font-bold text-slate-800 block">¿A cuántos productos?</label>
+            <div className="space-y-1.5">
+              <label className="text-[13px]! sm:text-sm! font-bold text-slate-800 block">¿A cuántos productos?</label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setDimTarget('todos')}
-                  className={`py-2 px-3 rounded-xl font-medium text-xs flex items-center gap-2 cursor-pointer ${
+                  className={`no-text-btn py-2 px-2.5 sm:px-3 rounded-xl font-medium text-[12px]! sm:text-sm! flex items-center gap-1.5 sm:gap-2 cursor-pointer leading-tight ${
                     dimTarget === 'todos'
                       ? 'bg-emerald-50 text-emerald-900 border border-emerald-500 font-bold'
-                      : 'bg-slate-100 text-slate-600'
+                      : 'bg-slate-100 text-slate-600 border border-transparent'
                   }`}
                 >
-                  <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${dimTarget === 'todos' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
+                  <span className={`w-3.5 h-3.5 rounded-full border shrink-0 flex items-center justify-center ${dimTarget === 'todos' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
                     {dimTarget === 'todos' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                   </span>
-                  <span>Todos los productos</span>
+                  <span className="truncate">Todos los productos</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setDimTarget('categoria')}
-                  className={`py-2 px-3 rounded-xl font-medium text-xs flex items-center gap-2 cursor-pointer ${
+                  className={`no-text-btn py-2 px-2.5 sm:px-3 rounded-xl font-medium text-[12px]! sm:text-sm! flex items-center gap-1.5 sm:gap-2 cursor-pointer leading-tight ${
                     dimTarget === 'categoria'
                       ? 'bg-emerald-50 text-emerald-900 border border-emerald-500 font-bold'
-                      : 'bg-slate-100 text-slate-600'
+                      : 'bg-slate-100 text-slate-600 border border-transparent'
                   }`}
                 >
-                  <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${dimTarget === 'categoria' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
+                  <span className={`w-3.5 h-3.5 rounded-full border shrink-0 flex items-center justify-center ${dimTarget === 'categoria' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
                     {dimTarget === 'categoria' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                   </span>
-                  <span>Por categoría</span>
+                  <span className="truncate">Por categoría</span>
                 </button>
               </div>
             </div>
 
             {dimTarget === 'categoria' && (
-              <div className="space-y-1 text-xs">
+              <div className="space-y-1">
                 <select
                   value={dimSelectedCat}
                   onChange={(e) => setDimSelectedCat(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-xl text-xs text-slate-800 outline-none cursor-pointer"
+                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-xl text-[14px]! sm:text-sm! text-slate-800 outline-none cursor-pointer"
                 >
                   {categories.map((c) => (
                     <option key={c} value={c}>{c}</option>
@@ -1536,89 +1539,95 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             )}
 
             {/* Peso + Isometric Cube Graphic */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center pt-1">
-              <div className="sm:col-span-7 space-y-1 text-xs">
-                <label className="font-bold text-slate-800 block">
+            <div className="grid grid-cols-12 gap-2 sm:gap-3 items-center pt-0.5">
+              <div className="col-span-7 space-y-1 min-w-0">
+                <label className="text-[13px]! sm:text-sm! font-bold text-slate-800 block">
                   Peso <span className="text-emerald-600">*</span>
                 </label>
-                <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7]">
+                <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
                   <input
                     type="text"
                     value={massWeight}
                     onChange={(e) => setMassWeight(e.target.value)}
                     placeholder="0,500"
-                    className="flex-1 px-3 py-2 bg-transparent text-xs text-slate-900 outline-none"
+                    className="min-w-0 w-full flex-1 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-transparent text-[15px]! sm:text-base! text-slate-900 outline-none"
                   />
-                  <span className="bg-[#1e5144] text-white px-3 py-2 font-bold text-xs flex items-center justify-center">
+                  <span className="bg-[#1e5144] text-white px-2.5 sm:px-3 py-1.5 sm:py-2 font-bold text-[12px]! sm:text-xs! flex items-center justify-center shrink-0">
                     Kg.
                   </span>
                 </div>
-                <span className="text-[10px] text-slate-400 block">Ej: 0,500 Kg</span>
+                <span className="text-[11px]! text-slate-400 block">Ej: 0,500 Kg</span>
               </div>
 
-              <div className="sm:col-span-5 flex justify-center py-1">
-                <svg className="w-24 h-18 text-[#1e5144]" viewBox="0 0 120 90" fill="none" stroke="currentColor">
+              <div className="col-span-5 flex justify-center py-0.5">
+                <svg className="w-full max-w-[112px] sm:max-w-[124px] h-auto text-[#1e5144]" viewBox="0 0 124 92" fill="none" stroke="currentColor">
                   <path d="M60 10 L100 30 L60 50 L20 30 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.05)" />
                   <path d="M20 30 L60 50 L60 85 L20 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.1)" />
                   <path d="M100 30 L60 50 L60 85 L100 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.15)" />
-                  <text x="5" y="48" fontSize="8" fill="#64748b">Alto</text>
-                  <text x="18" y="86" fontSize="8" fill="#64748b">Ancho</text>
-                  <text x="75" y="86" fontSize="8" fill="#64748b">Profundidad</text>
+                  <text x="2" y="48" fontSize="8.5" stroke="none" fill="#64748b">Alto</text>
+                  <text x="16" y="88" fontSize="8.5" stroke="none" fill="#64748b">Ancho</text>
+                  <text x="72" y="88" fontSize="8.5" stroke="none" fill="#64748b">Profundidad</text>
                 </svg>
               </div>
             </div>
 
             {/* Profundidad, Altura, Ancho */}
-            <div className="grid grid-cols-3 gap-2.5 text-xs">
-              <div className="space-y-1">
-                <label className="font-bold text-slate-800 block">Profundidad *</label>
-                <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7]">
+            <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+              <div className="space-y-1 min-w-0">
+                <label className="text-[12px]! sm:text-sm! font-bold text-slate-800 block truncate">
+                  Profundidad <span className="text-emerald-600">*</span>
+                </label>
+                <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
                   <input
                     type="text"
                     value={massDepth}
                     onChange={(e) => setMassDepth(e.target.value)}
                     placeholder="10"
-                    className="w-full px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
+                    className="min-w-0 w-full flex-1 px-2 py-1.5 sm:py-2 bg-transparent text-[14px]! sm:text-base! text-slate-900 outline-none"
                   />
-                  <span className="bg-[#1e5144] text-white px-2 py-2 font-bold text-[10px] flex items-center justify-center">
+                  <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-1.5 sm:py-2 font-bold text-[11px]! sm:text-xs! flex items-center justify-center shrink-0">
                     Cm.
                   </span>
                 </div>
-                <span className="text-[10px] text-slate-400 block">Ej: 10 cm</span>
+                <span className="text-[11px]! text-slate-400 block truncate">Ej: 10 cm</span>
               </div>
 
-              <div className="space-y-1">
-                <label className="font-bold text-slate-800 block">Altura *</label>
-                <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7]">
+              <div className="space-y-1 min-w-0">
+                <label className="text-[12px]! sm:text-sm! font-bold text-slate-800 block truncate">
+                  Altura <span className="text-emerald-600">*</span>
+                </label>
+                <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
                   <input
                     type="text"
                     value={massHeight}
                     onChange={(e) => setMassHeight(e.target.value)}
                     placeholder="30"
-                    className="w-full px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
+                    className="min-w-0 w-full flex-1 px-2 py-1.5 sm:py-2 bg-transparent text-[14px]! sm:text-base! text-slate-900 outline-none"
                   />
-                  <span className="bg-[#1e5144] text-white px-2 py-2 font-bold text-[10px] flex items-center justify-center">
+                  <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-1.5 sm:py-2 font-bold text-[11px]! sm:text-xs! flex items-center justify-center shrink-0">
                     Cm.
                   </span>
                 </div>
-                <span className="text-[10px] text-slate-400 block">Ej: 30 cm</span>
+                <span className="text-[11px]! text-slate-400 block truncate">Ej: 30 cm</span>
               </div>
 
-              <div className="space-y-1">
-                <label className="font-bold text-slate-800 block">Ancho *</label>
-                <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7]">
+              <div className="space-y-1 min-w-0">
+                <label className="text-[12px]! sm:text-sm! font-bold text-slate-800 block truncate">
+                  Ancho <span className="text-emerald-600">*</span>
+                </label>
+                <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
                   <input
                     type="text"
                     value={massWidth}
                     onChange={(e) => setMassWidth(e.target.value)}
                     placeholder="20"
-                    className="w-full px-2 py-2 bg-transparent text-xs text-slate-900 outline-none"
+                    className="min-w-0 w-full flex-1 px-2 py-1.5 sm:py-2 bg-transparent text-[14px]! sm:text-base! text-slate-900 outline-none"
                   />
-                  <span className="bg-[#1e5144] text-white px-2 py-2 font-bold text-[10px] flex items-center justify-center">
+                  <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-1.5 sm:py-2 font-bold text-[11px]! sm:text-xs! flex items-center justify-center shrink-0">
                     Cm.
                   </span>
                 </div>
-                <span className="text-[10px] text-slate-400 block">Ej: 20 cm</span>
+                <span className="text-[11px]! text-slate-400 block truncate">Ej: 20 cm</span>
               </div>
             </div>
 
@@ -1627,17 +1636,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowCsvAccordion(!showCsvAccordion)}
-                className="w-full p-3 bg-emerald-50/60 hover:bg-emerald-50 text-emerald-900 font-bold text-xs flex items-center justify-between cursor-pointer"
+                className="no-text-btn w-full p-2.5 sm:p-3 bg-emerald-50/60 hover:bg-emerald-50 text-emerald-900 font-bold text-[13px]! sm:text-sm! flex items-center justify-between cursor-pointer"
               >
                 <span>Importar desde archivo csv.</span>
                 <IoChevronDownOutline className={`w-4 h-4 text-emerald-800 transition-transform ${showCsvAccordion ? 'rotate-180' : ''}`} />
               </button>
 
               {showCsvAccordion && (
-                <div className="p-4 bg-white space-y-3 text-xs animate-fade-in border-t border-slate-100">
-                  <p className="text-slate-600 leading-relaxed">
+                <div className="p-3 sm:p-4 bg-white space-y-3 animate-fade-in border-t border-slate-100">
+                  <p className="text-slate-600 leading-relaxed text-[13px]! sm:text-sm!">
                     Agrega peso y dimensiones masivamente descargando y completando{' '}
-                    <button type="button" onClick={handleDownloadDimensionsReference} className="text-emerald-700 font-bold underline cursor-pointer">
+                    <button type="button" onClick={handleDownloadDimensionsReference} className="no-text-btn text-emerald-700 font-bold underline cursor-pointer text-[13px]! sm:text-sm!">
                       este archivo
                     </button>{' '}
                     siguiendo la fila de referencia.
@@ -1651,10 +1660,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   />
                   <div 
                     onClick={() => dimensionsFileInputRef.current?.click()}
-                    className="border-2 border-dashed border-slate-300 rounded-xl p-5 text-center bg-[#edf2f7]/50 hover:bg-[#edf2f7] cursor-pointer transition-colors"
+                    className="border-2 border-dashed border-slate-300 rounded-xl p-4 sm:p-5 text-center bg-[#edf2f7]/50 hover:bg-[#edf2f7] cursor-pointer transition-colors"
                   >
                     <IoCloudUploadOutline className="w-6 h-6 text-slate-400 mx-auto mb-1.5" />
-                    <p className="text-slate-600 font-medium text-xs">
+                    <p className="text-slate-600 font-medium text-[12px]! sm:text-xs!">
                       Arrastra tu listado en formato .csv o{' '}
                       <span className="text-emerald-700 font-bold underline">Seleccionala desde tu computadora</span>
                     </p>
@@ -1663,7 +1672,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               )}
             </div>
 
-            <p className="text-[10px] text-slate-500 leading-tight">
+            <p className="text-[12px]! sm:text-[13px]! text-slate-500 leading-snug">
               Ten en cuenta que esta funcionalidad esta sujeta a que los productos no excedan el peso y dimensiones máximas permitidas por la empresa de envío, si te excedes del limite no se podrá realizar el mismo.
             </p>
 
@@ -1671,7 +1680,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               type="button"
               onClick={handleSaveMassDimensions}
               disabled={isSavingMassDimensions}
-              className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-xs rounded-xl shadow-md cursor-pointer transition-transform active:scale-95 disabled:opacity-80 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
+              className="w-full py-2.5 sm:py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm! sm:text-base! rounded-xl shadow-md cursor-pointer transition-transform active:scale-95 disabled:opacity-80 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
             >
               {isSavingMassDimensions ? (
                 <>
