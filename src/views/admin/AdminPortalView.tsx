@@ -842,17 +842,22 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               <button
                 disabled={isSubmittingToggle}
                 onClick={handleConfirmToggleStatus}
-                className={`px-4 py-2 text-xs font-bold text-white rounded-lg transition shadow-2xs disabled:opacity-50 ${
+                className={`inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white rounded-lg transition shadow-2xs disabled:opacity-75 disabled:cursor-not-allowed ${
                   storeForToggle.isDisabled
                     ? 'bg-[#164e43] hover:bg-[#123e35]'
                     : 'bg-rose-700 hover:bg-rose-800'
                 }`}
               >
-                {isSubmittingToggle
-                  ? 'Guardando...'
-                  : storeForToggle.isDisabled
-                  ? 'Reactivar'
-                  : 'Suspender'}
+                {isSubmittingToggle ? (
+                  <>
+                    <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Guardando...</span>
+                  </>
+                ) : storeForToggle.isDisabled ? (
+                  'Reactivar'
+                ) : (
+                  'Suspender'
+                )}
               </button>
             </div>
           </div>
@@ -1219,9 +1224,16 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               <button
                 disabled={isSubmittingPlan}
                 onClick={handleConfirmEditPlan}
-                className="px-4 py-2 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition shadow-2xs disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition shadow-2xs disabled:opacity-75 disabled:cursor-not-allowed"
               >
-                {isSubmittingPlan ? 'Guardando...' : 'Guardar Cambios'}
+                {isSubmittingPlan ? (
+                  <>
+                    <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Guardando...</span>
+                  </>
+                ) : (
+                  'Guardar Cambios'
+                )}
               </button>
             </div>
           </div>

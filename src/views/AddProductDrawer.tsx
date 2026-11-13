@@ -18,7 +18,7 @@ import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
 interface AddProductDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  onAddProduct: (product: Product) => void;
+  onAddProduct: (product: Product) => Promise<any> | void;
   existingCategories?: string[];
   initialProduct?: Product | null;
   isLimitReached?: boolean;
@@ -68,6 +68,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
   // Dirty state tracking for close confirmation modal
   const [isDirty, setIsDirty] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const { requestLeave } = useUnsavedChanges();
   const formRef = useRef<HTMLFormElement>(null);
   const submittedRef = useRef(false);
@@ -265,8 +266,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     if (!initialProduct && isLimitReached) {
       alert(`Has alcanzado el límite de ${effectiveLimit || ''} productos de tu plan. No puedes agregar más productos sin ampliar tu plan.`);
       return;
@@ -313,9 +315,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       width,
     };
     submittedRef.current = true;
-    onAddProduct(newProduct);
-    setIsDirty(false);
-    onClose();
+    setIsSaving(true);
+    try {
+      await Promise.all([
+        Promise.resolve(onAddProduct(newProduct)),
+        new Promise((r) => setTimeout(r, 350)),
+      ]);
+      setIsDirty(false);
+      onClose();
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -1073,10 +1083,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             <div className="pt-6 pb-6 border-t border-slate-100 mt-6">
               <button
                 type="submit"
-                disabled={!initialProduct && isLimitReached}
-                className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md transition-colors shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={isSaving || (!initialProduct && isLimitReached)}
+                className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md transition-colors shadow-sm cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
               >
-                {initialProduct ? 'Guardar cambios' : (!initialProduct && isLimitReached ? 'Límite de productos alcanzado' : 'Agregar producto')}
+                {isSaving ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Guardando...</span>
+                  </>
+                ) : (
+                  initialProduct ? 'Guardar cambios' : (!initialProduct && isLimitReached ? 'Límite de productos alcanzado' : 'Agregar producto')
+                )}
               </button>
             </div>
           </form>

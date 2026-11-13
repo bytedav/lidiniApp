@@ -95,10 +95,10 @@ interface ProductsViewProps {
   products: Product[];
   categories?: string[];
   storeSlug?: string;
-  onAddProduct: (product: Product) => void;
-  onUpdateProduct?: (product: Product) => void;
+  onAddProduct: (product: Product) => Promise<any> | void;
+  onUpdateProduct?: (product: Product) => Promise<any> | void;
   onDeleteProduct: (id: string) => void | Promise<any>;
-  onUpdateProducts?: (products: Product[]) => void;
+  onUpdateProducts?: (products: Product[]) => Promise<any> | void;
   onRenameCategory?: (oldName: string, newName: string) => void;
   onAddCategory?: (categoryName: string) => void;
   onDeleteCategory?: (categoryName: string) => void;
@@ -191,6 +191,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [newCategoryInput, setNewCategoryInput] = useState('');
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [isDeletingProduct, setIsDeletingProduct] = useState(false);
+  const [isSavingMassPrices, setIsSavingMassPrices] = useState(false);
+  const [isSavingMassDimensions, setIsSavingMassDimensions] = useState(false);
+  const [isSavingMassStock, setIsSavingMassStock] = useState(false);
 
   // Mass Price Update state (image_4fba3206.png / image_eabae908.png)
   const [priceAction, setPriceAction] = useState<'aumentar' | 'descontar'>('aumentar');
@@ -291,8 +294,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   // Handle Save Mass Prices
-  const handleSaveMassPrices = () => {
-    if (!onUpdateProducts || !priceAmount) return;
+  const handleSaveMassPrices = async () => {
+    if (!onUpdateProducts || !priceAmount || isSavingMassPrices) return;
     const num = parseFloat(priceAmount) || 0;
     if (num <= 0) return;
 
@@ -313,15 +316,23 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       return { ...prod, price: newPrice };
     });
 
-    onUpdateProducts(updated);
-    setShowPriceModal(false);
-    setPriceNotification('¡Precios actualizados masivamente con éxito!');
-    setTimeout(() => setPriceNotification(null), 3000);
+    setIsSavingMassPrices(true);
+    try {
+      await Promise.all([
+        Promise.resolve(onUpdateProducts(updated)),
+        new Promise((r) => setTimeout(r, 350)),
+      ]);
+      setShowPriceModal(false);
+      setPriceNotification('¡Precios actualizados masivamente con éxito!');
+      setTimeout(() => setPriceNotification(null), 3000);
+    } finally {
+      setIsSavingMassPrices(false);
+    }
   };
 
   // Handle Save Mass Dimensions
-  const handleSaveMassDimensions = () => {
-    if (!onUpdateProducts) return;
+  const handleSaveMassDimensions = async () => {
+    if (!onUpdateProducts || isSavingMassDimensions) return;
     const updated = products.map((prod) => {
       if (dimTarget === 'categoria' && prod.category !== dimSelectedCat) {
         return prod;
@@ -334,10 +345,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         width: massWidth || prod.width,
       };
     });
-    onUpdateProducts(updated);
-    setShowDimensionsModal(false);
-    setPriceNotification('¡Dimensiones actualizadas masivamente!');
-    setTimeout(() => setPriceNotification(null), 3000);
+    setIsSavingMassDimensions(true);
+    try {
+      await Promise.all([
+        Promise.resolve(onUpdateProducts(updated)),
+        new Promise((r) => setTimeout(r, 350)),
+      ]);
+      setShowDimensionsModal(false);
+      setPriceNotification('¡Dimensiones actualizadas masivamente!');
+      setTimeout(() => setPriceNotification(null), 3000);
+    } finally {
+      setIsSavingMassDimensions(false);
+    }
   };
 
   // Stock Mass Update Handlers (image_f042a759.png)
@@ -369,8 +388,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     }));
   };
 
-  const handleSaveStockChanges = () => {
-    if (!onUpdateProducts) return;
+  const handleSaveStockChanges = async () => {
+    if (!onUpdateProducts || isSavingMassStock) return;
     const updated = products.map((prod) => {
       const edited = stockEditItems[prod.id];
       if (!edited) return prod;
@@ -384,10 +403,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         hasStock: !edited.manageStock || edited.stockQuantity > 0,
       };
     });
-    onUpdateProducts(updated);
-    setShowStockModal(false);
-    setPriceNotification('¡Stocks actualizados con éxito!');
-    setTimeout(() => setPriceNotification(null), 3000);
+    setIsSavingMassStock(true);
+    try {
+      await Promise.all([
+        Promise.resolve(onUpdateProducts(updated)),
+        new Promise((r) => setTimeout(r, 350)),
+      ]);
+      setShowStockModal(false);
+      setPriceNotification('¡Stocks actualizados con éxito!');
+      setTimeout(() => setPriceNotification(null), 3000);
+    } finally {
+      setIsSavingMassStock(false);
+    }
   };
 
   // Handle Category Rename
@@ -1409,9 +1436,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <button
               type="button"
               onClick={handleSaveMassPrices}
-              className="w-full py-3.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-base rounded-xl shadow-md cursor-pointer transition-transform active:scale-95"
+              disabled={isSavingMassPrices}
+              className="w-full py-3.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-base rounded-xl shadow-md cursor-pointer transition-transform active:scale-95 disabled:opacity-80 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
             >
-              Guardar
+              {isSavingMassPrices ? (
+                <>
+                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span>Guardando...</span>
+                </>
+              ) : (
+                'Guardar'
+              )}
             </button>
           </div>
         </div>
@@ -1619,9 +1654,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <button
               type="button"
               onClick={handleSaveMassDimensions}
-              className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-xs rounded-xl shadow-md cursor-pointer transition-transform active:scale-95"
+              disabled={isSavingMassDimensions}
+              className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-xs rounded-xl shadow-md cursor-pointer transition-transform active:scale-95 disabled:opacity-80 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
             >
-              Guardar
+              {isSavingMassDimensions ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span>Guardando...</span>
+                </>
+              ) : (
+                'Guardar'
+              )}
             </button>
           </div>
         </div>
@@ -1771,9 +1814,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <button
                 type="button"
                 onClick={handleSaveStockChanges}
-                className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-lg cursor-pointer shadow-xs transition-colors"
+                disabled={isSavingMassStock}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-lg cursor-pointer shadow-xs transition-colors disabled:opacity-80 disabled:cursor-not-allowed"
               >
-                Guardar
+                {isSavingMassStock ? (
+                  <>
+                    <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Guardando...</span>
+                  </>
+                ) : (
+                  'Guardar'
+                )}
               </button>
             </div>
           </div>
@@ -2239,16 +2290,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           setIsDrawerOpen(false);
           setEditingProduct(null);
         }}
-        onAddProduct={(savedProduct) => {
+        onAddProduct={async (savedProduct) => {
           if (editingProduct) {
             if (onUpdateProduct) {
-              onUpdateProduct(savedProduct);
+              await onUpdateProduct(savedProduct);
             } else if (onUpdateProducts) {
               const updated = products.map((p) => (p.id === savedProduct.id ? savedProduct : p));
-              onUpdateProducts(updated);
+              await onUpdateProducts(updated);
             }
           } else {
-            onAddProduct(savedProduct);
+            await onAddProduct(savedProduct);
           }
           setEditingProduct(null);
           setIsDrawerOpen(false);

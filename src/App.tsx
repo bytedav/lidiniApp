@@ -616,13 +616,13 @@ export default function App() {
       setCategories((prev) => [...prev, finalProd.category]);
     }
     const targetSlug = settings.username || getActiveSession()?.slug || '';
-    trackWrite(() => syncProductToSupabase(finalProd, targetSlug));
+    return trackWrite(() => syncProductToSupabase(finalProd, targetSlug));
   };
 
   const handleUpdateProduct = (updatedProd: Product) => {
     setProducts((prev) => prev.map((p) => (p.id === updatedProd.id ? updatedProd : p)));
     const targetSlug = settings.username || getActiveSession()?.slug || '';
-    trackWrite(() => syncProductToSupabase(updatedProd, targetSlug));
+    return trackWrite(() => syncProductToSupabase(updatedProd, targetSlug));
   };
 
   const handleUpdateProducts = (updatedProducts: Product[]) => {
@@ -634,7 +634,7 @@ export default function App() {
       return !prev || JSON.stringify(prev) !== JSON.stringify(p);
     });
     const toSync = changed.length > 0 ? changed : updatedProducts;
-    trackWrite(() => Promise.all(toSync.map((p) => syncProductToSupabase(p, targetSlug))));
+    return trackWrite(() => Promise.all(toSync.map((p) => syncProductToSupabase(p, targetSlug))));
   };
 
   const handleRenameCategory = (oldName: string, newName: string) => {

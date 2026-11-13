@@ -191,6 +191,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
 
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
   // Form states
   const [businessName, setBusinessName] = useState(settings.businessName);
@@ -615,112 +616,121 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [newCouponExpDate, setNewCouponExpDate] = useState<string>('');
 
   const triggerSaveNotification = async (): Promise<boolean> => {
+    if (isSaving) return false;
     setErrorMessage('');
-    const updatedPaymentMethods: PaymentMethodsConfig = {
-      ...paymentMethods,
-      cash: {
-        ...paymentMethods.cash,
-        isActive: cashActive,
-        fieldConfig: {
-          option: cashActive ? cashOption : 'Ninguna opción',
-          unit: cashUnit,
-          amount: (cashActive && cashOption !== 'Ninguna opción') ? cashAmount : '',
-          clientNote: cashActive ? cashNote : '',
+    setIsSaving(true);
+    try {
+      const updatedPaymentMethods: PaymentMethodsConfig = {
+        ...paymentMethods,
+        cash: {
+          ...paymentMethods.cash,
+          isActive: cashActive,
+          fieldConfig: {
+            option: cashActive ? cashOption : 'Ninguna opción',
+            unit: cashUnit,
+            amount: (cashActive && cashOption !== 'Ninguna opción') ? cashAmount : '',
+            clientNote: cashActive ? cashNote : '',
+          },
         },
-      },
-      transfer: {
-        ...paymentMethods.transfer,
-        isActive: transferActive,
-        bankName: transferActive ? transferBankName : '',
-        accountHolder: transferActive ? transferAccountHolder : '',
-        accountNumber: transferActive ? transferAccountNumber : '',
-        cciOrAlias: transferActive ? transferCciOrAlias : '',
-        fieldConfig: {
-          option: transferActive ? transferOption : 'Ninguna opción',
-          unit: transferUnit,
-          amount: (transferActive && transferOption !== 'Ninguna opción') ? transferAmount : '',
-          clientNote: transferActive ? transferNote : '',
+        transfer: {
+          ...paymentMethods.transfer,
+          isActive: transferActive,
+          bankName: transferActive ? transferBankName : '',
+          accountHolder: transferActive ? transferAccountHolder : '',
+          accountNumber: transferActive ? transferAccountNumber : '',
+          cciOrAlias: transferActive ? transferCciOrAlias : '',
+          fieldConfig: {
+            option: transferActive ? transferOption : 'Ninguna opción',
+            unit: transferUnit,
+            amount: (transferActive && transferOption !== 'Ninguna opción') ? transferAmount : '',
+            clientNote: transferActive ? transferNote : '',
+          },
         },
-      },
-      coordinate: {
-        ...paymentMethods.coordinate,
-        isActive: coordinateActive,
-        fieldConfig: {
-          option: coordinateActive ? coordinateOption : 'Ninguna opción',
-          unit: coordinateUnit,
-          amount: (coordinateActive && coordinateOption !== 'Ninguna opción') ? coordinateAmount : '',
-          clientNote: coordinateActive ? coordinateNote : '',
+        coordinate: {
+          ...paymentMethods.coordinate,
+          isActive: coordinateActive,
+          fieldConfig: {
+            option: coordinateActive ? coordinateOption : 'Ninguna opción',
+            unit: coordinateUnit,
+            amount: (coordinateActive && coordinateOption !== 'Ninguna opción') ? coordinateAmount : '',
+            clientNote: coordinateActive ? coordinateNote : '',
+          },
         },
-      },
-      yapePlin: {
-        ...paymentMethods.yapePlin,
-        isActive: yapePlinActive,
-        phone: yapePlinActive ? yapePlinPhone : '',
-        accountHolder: yapePlinActive ? yapePlinHolder : '',
-        holderName: yapePlinActive ? yapePlinHolder : '',
-        fieldConfig: {
-          option: yapePlinActive ? yapePlinOption : 'Ninguna opción',
-          unit: yapePlinUnit,
-          amount: (yapePlinActive && yapePlinOption !== 'Ninguna opción') ? yapePlinAmount : '',
-          clientNote: yapePlinActive ? yapePlinNote : '',
+        yapePlin: {
+          ...paymentMethods.yapePlin,
+          isActive: yapePlinActive,
+          phone: yapePlinActive ? yapePlinPhone : '',
+          accountHolder: yapePlinActive ? yapePlinHolder : '',
+          holderName: yapePlinActive ? yapePlinHolder : '',
+          fieldConfig: {
+            option: yapePlinActive ? yapePlinOption : 'Ninguna opción',
+            unit: yapePlinUnit,
+            amount: (yapePlinActive && yapePlinOption !== 'Ninguna opción') ? yapePlinAmount : '',
+            clientNote: yapePlinActive ? yapePlinNote : '',
+          },
         },
-      },
-    };
-    setPaymentMethods(updatedPaymentMethods);
+      };
+      setPaymentMethods(updatedPaymentMethods);
 
-    const sanitizedOrderFields = sanitizeOrderFields(orderFields);
+      const sanitizedOrderFields = sanitizeOrderFields(orderFields);
 
-    const res: any = await onUpdateSettings({
-      businessName,
-      username,
-      description,
-      whatsappNumber,
-      isWhatsappVerified,
-      personalPhone,
-      isPersonalPhoneVerified,
-      address,
-      highlightMessage,
-      category,
-      keywords,
-      country,
-      isDisabled: isAccountDisabled,
-      hasBusinessHours,
-      businessHoursTimezone,
-      businessHoursSchedule,
-      facebookPage,
-      instagramUser,
-      twitterUser,
-      tiktokUser,
-      primaryColor: selectedColor,
-      isDarkMode,
-      hideDecimals,
-      groupingMode,
-      layoutBlock,
-      bannerUrl,
-      mobileBannerUrl,
-      logoUrl,
-      deliveryCost: Number(deliveryCost),
-      email,
-      orderFields: sanitizedOrderFields,
-      paymentMethods: updatedPaymentMethods,
-      coupons,
-      minOrder,
-    });
+      const [res]: [any, unknown] = await Promise.all([
+        Promise.resolve(onUpdateSettings({
+          businessName,
+          username,
+          description,
+          whatsappNumber,
+          isWhatsappVerified,
+          personalPhone,
+          isPersonalPhoneVerified,
+          address,
+          highlightMessage,
+          category,
+          keywords,
+          country,
+          isDisabled: isAccountDisabled,
+          hasBusinessHours,
+          businessHoursTimezone,
+          businessHoursSchedule,
+          facebookPage,
+          instagramUser,
+          twitterUser,
+          tiktokUser,
+          primaryColor: selectedColor,
+          isDarkMode,
+          hideDecimals,
+          groupingMode,
+          layoutBlock,
+          bannerUrl,
+          mobileBannerUrl,
+          logoUrl,
+          deliveryCost: Number(deliveryCost),
+          email,
+          orderFields: sanitizedOrderFields,
+          paymentMethods: updatedPaymentMethods,
+          coupons,
+          minOrder,
+        })),
+        new Promise((resolve) => setTimeout(resolve, 350)),
+      ]);
 
-    if (res && res.success === false) {
-      setErrorMessage(res.error || 'No se pudieron guardar los cambios.');
-      setTimeout(() => setErrorMessage(''), 6000);
-      return false;
+      if (res && res.success === false) {
+        setErrorMessage(res.error || 'No se pudieron guardar los cambios.');
+        setTimeout(() => setErrorMessage(''), 6000);
+        return false;
+      }
+
+      if (res?.newUsername) {
+        setUsername(res.newUsername);
+      }
+
+      setHasUnsavedFieldChanges(false);
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 2500);
+      return true;
+    } finally {
+      setIsSaving(false);
     }
-
-    if (res?.newUsername) {
-      setUsername(res.newUsername);
-    }
-
-    setHasUnsavedFieldChanges(false);
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 2500);
-    return true;
   };
 
   // Cualquier edición en un campo de Configuración marca el formulario como "sin guardar"
@@ -840,10 +850,19 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               Información del comercio
             </h2>
             <button
+              type="button"
               onClick={triggerSaveNotification}
-              className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer"
+              disabled={isSaving}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
             >
-              Guardar
+              {isSaving ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span>Guardando...</span>
+                </>
+              ) : (
+                'Guardar'
+              )}
             </button>
           </div>
 
@@ -1523,9 +1542,16 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     type="button"
                     disabled={emailChangeLoading}
                     onClick={handleChangeAccountEmail}
-                    className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] disabled:opacity-75 disabled:cursor-not-allowed text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
                   >
-                    {emailChangeLoading ? 'Verificando...' : 'Guardar'}
+                    {emailChangeLoading ? (
+                      <>
+                        <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        <span>Guardando...</span>
+                      </>
+                    ) : (
+                      'Guardar'
+                    )}
                   </button>
                 </div>
                   </>
@@ -1638,10 +1664,19 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               <p className="text-xs text-slate-600 mt-1">Personaliza tu cuenta Lidini</p>
             </div>
             <button
+              type="button"
               onClick={triggerSaveNotification}
-              className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer"
+              disabled={isSaving}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
             >
-              Guardar
+              {isSaving ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span>Guardando...</span>
+                </>
+              ) : (
+                'Guardar'
+              )}
             </button>
           </div>
 
@@ -1923,10 +1958,19 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               </p>
             </div>
             <button
+              type="button"
               onClick={triggerSaveNotification}
-              className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer shrink-0"
+              disabled={isSaving}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer shrink-0 disabled:opacity-80 disabled:cursor-not-allowed"
             >
-              Guardar
+              {isSaving ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span>Guardando...</span>
+                </>
+              ) : (
+                'Guardar'
+              )}
             </button>
           </div>
 
@@ -1955,10 +1999,19 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               <p className="text-sm text-slate-600 mt-1">Configura las formas de pago habilitadas en tu tienda.</p>
             </div>
             <button
+              type="button"
               onClick={triggerSaveNotification}
-              className="px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer"
+              disabled={isSaving}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
             >
-              Guardar
+              {isSaving ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span>Guardando...</span>
+                </>
+              ) : (
+                'Guardar'
+              )}
             </button>
           </div>
 
@@ -2546,9 +2599,17 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                 <button
                   type="button"
                   onClick={triggerSaveNotification}
-                  className="px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md shadow-xs transition-colors cursor-pointer"
+                  disabled={isSaving}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md shadow-xs transition-colors cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
                 >
-                  Guardar cambios
+                  {isSaving ? (
+                    <>
+                      <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      <span>Guardando...</span>
+                    </>
+                  ) : (
+                    'Guardar cambios'
+                  )}
                 </button>
               </div>
 
@@ -2855,9 +2916,17 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                 <button
                   type="button"
                   onClick={triggerSaveNotification}
-                  className="px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-md shadow-2xs transition-colors cursor-pointer"
+                  disabled={isSaving}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-md shadow-2xs transition-colors cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
                 >
-                  Guardar
+                  {isSaving ? (
+                    <>
+                      <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      <span>Guardando...</span>
+                    </>
+                  ) : (
+                    'Guardar'
+                  )}
                 </button>
               </div>
             </div>

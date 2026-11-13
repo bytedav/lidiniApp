@@ -220,9 +220,16 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <button
                 type="submit"
                 disabled={isUpdatingPassword}
-                className="w-full py-3.5 px-4 rounded-xl text-base font-bold text-white bg-[#1e5144] hover:bg-[#164034] transition-colors cursor-pointer shadow-sm disabled:opacity-60"
+                className="w-full py-3.5 px-4 rounded-xl text-base font-bold text-white bg-[#1e5144] hover:bg-[#164034] transition-colors cursor-pointer shadow-sm disabled:opacity-75 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
               >
-                {isUpdatingPassword ? 'Guardando contraseña...' : 'Guardar nueva contraseña'}
+                {isUpdatingPassword ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Guardando contraseña...</span>
+                  </>
+                ) : (
+                  'Guardar nueva contraseña'
+                )}
               </button>
             </form>
           )}
