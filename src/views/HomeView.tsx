@@ -141,6 +141,28 @@ const PLURAL_STATUS_MAP: Record<OrderStatus, string> = {
   Histórico: 'Históricos',
 };
 
+const STATUS_BADGE_STYLES: Record<OrderStatus, string> = {
+  Pendiente: 'bg-[#fef5e4] hover:bg-[#fde9c9] text-slate-800',
+  Confirmado: 'bg-[#e6f6ec] hover:bg-[#d2eedd] text-slate-800',
+  Cobrado: 'bg-[#eaf5fd] hover:bg-[#d7ecfb] text-slate-800',
+  Enviado: 'bg-[#f3edf7] hover:bg-[#e8ddf1] text-slate-800',
+  Entregado: 'bg-[#e5f6f4] hover:bg-[#d0ede9] text-slate-800',
+  Cancelado: 'bg-[#fff0e5] hover:bg-[#ffe1cc] text-slate-800',
+  Rechazado: 'bg-[#fdebed] hover:bg-[#fad6da] text-slate-800',
+  Histórico: 'bg-[#edf1f6] hover:bg-[#e1e7ef] text-slate-800',
+};
+
+const STATUS_DOT_COLORS: Record<OrderStatus, string> = {
+  Pendiente: 'bg-[#f5c26b]',
+  Confirmado: 'bg-[#6fd098]',
+  Cobrado: 'bg-[#7cc4f5]',
+  Enviado: 'bg-[#c19ee5]',
+  Entregado: 'bg-[#5fc7bc]',
+  Cancelado: 'bg-[#f4a574]',
+  Rechazado: 'bg-[#ee8896]',
+  Histórico: 'bg-[#9fb0c4]',
+};
+
 export const HomeView: React.FC<HomeViewProps> = ({
   settings,
   subscription,
@@ -593,6 +615,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [showModalStatusDropdown, setShowModalStatusDropdown] = useState(false);
   const [showModalTooltip, setShowModalTooltip] = useState(false);
   const [showComandaDropdown, setShowComandaDropdown] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [isDownloadingComanda, setIsDownloadingComanda] = useState(false);
+  const [isDownloadingCsv, setIsDownloadingCsv] = useState(false);
 
   // Active fields from store settings
   const activeOrderFields = (settings.orderFields || []).filter((f) => f.isActive);
@@ -688,21 +713,27 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // CSV Export matching image_cae9de89.png
   const handleExportCSV = () => {
-    const csvRows = [
-      'ID\tFecha\tMonto\tMoneda\tEstado',
-      ...orders.map((o) => {
-        const formattedAmount = o.amount % 1 === 0 ? o.amount.toString() : o.amount.toFixed(2);
-        const pluralStatus = PLURAL_STATUS_MAP[o.status] || o.status;
-        return `${o.id}\t${o.dateStr}\t${formattedAmount}\t${o.currency}\t${pluralStatus}`;
-      }),
-    ];
-    const csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csvRows.join('\n'));
-    const link = document.createElement('a');
-    link.setAttribute('href', csvContent);
-    link.setAttribute('download', `pedidos_${settings.username || 'tienda'}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    if (isDownloadingCsv) return;
+    setIsDownloadingCsv(true);
+    try {
+      const csvRows = [
+        'ID\tFecha\tMonto\tMoneda\tEstado',
+        ...orders.map((o) => {
+          const formattedAmount = o.amount % 1 === 0 ? o.amount.toString() : o.amount.toFixed(2);
+          const pluralStatus = PLURAL_STATUS_MAP[o.status] || o.status;
+          return `${o.id}\t${o.dateStr}\t${formattedAmount}\t${o.currency}\t${pluralStatus}`;
+        }),
+      ];
+      const csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csvRows.join('\n'));
+      const link = document.createElement('a');
+      link.setAttribute('href', csvContent);
+      link.setAttribute('download', `pedidos_${settings.username || 'tienda'}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } finally {
+      setTimeout(() => setIsDownloadingCsv(false), 600);
+    }
   };
 
   // Filtered orders
@@ -1602,6 +1633,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               onClick={() => {
                 setSelectedOrder(null);
                 setShowComandaDropdown(false);
+                setIsDownloadingPdf(false);
+                setIsDownloadingComanda(false);
               }}
               className="absolute top-4 right-4 w-7 h-7 rounded border border-slate-300 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
             >
@@ -1645,10 +1678,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowModalStatusDropdown(!showModalStatusDropdown)}
-                    className="px-3 py-1.5 bg-[#edf2f7] hover:bg-slate-200 text-slate-800 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                    className={`px-3 py-1.5 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${STATUS_BADGE_STYLES[selectedOrder.status] || 'bg-[#edf2f7] hover:bg-slate-200 text-slate-800'}`}
                   >
                     <span>{selectedOrder.status}</span>
-                    <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-500 transition-transform ${showModalStatusDropdown ? 'rotate-180' : ''}`} />
+                    <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-600 transition-transform ${showModalStatusDropdown ? 'rotate-180' : ''}`} />
                   </button>
                   <button
                     type="button"
@@ -1677,9 +1710,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => handleUpdateOrderStatus(selectedOrder.id, opt)}
-                          className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-100 cursor-pointer text-xs"
+                          className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 cursor-pointer text-xs flex items-center gap-2"
                         >
-                          {opt}
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT_COLORS[opt]}`} />
+                          <span>{opt}</span>
                         </button>
                       ))}
                   </div>
@@ -1723,41 +1757,78 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="space-y-2.5">
               <button
                 type="button"
+                disabled={isDownloadingPdf}
                 onClick={async () => {
+                  if (isDownloadingPdf) return;
+                  setIsDownloadingPdf(true);
                   try {
-                    await downloadOrderPdf(selectedOrder, settings);
+                    await Promise.all([
+                      downloadOrderPdf(selectedOrder, settings),
+                      new Promise((resolve) => setTimeout(resolve, 450)),
+                    ]);
                   } catch (err) {
                     console.error('Error al descargar PDF:', err);
+                  } finally {
+                    setIsDownloadingPdf(false);
                   }
                 }}
-                className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-md text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                className={`w-full py-2.5 bg-[#1b4d3e] text-white font-bold rounded-md text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 shadow-xs ${
+                  isDownloadingPdf ? 'opacity-80 cursor-wait' : 'hover:bg-[#164034] cursor-pointer'
+                }`}
               >
-                <IoDownloadOutline className="w-4 h-4 text-white" />
-                <span>Descargar PDF</span>
+                {isDownloadingPdf ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Descargando...</span>
+                  </>
+                ) : (
+                  <>
+                    <IoDownloadOutline className="w-4 h-4 text-white" />
+                    <span>Descargar PDF</span>
+                  </>
+                )}
               </button>
 
               {/* Descargar Comanda dropdown */}
               <div className={`relative ${showComandaDropdown ? 'z-50' : 'z-10'}`}>
                 <button
                   type="button"
-                  onClick={() => setShowComandaDropdown(!showComandaDropdown)}
-                  className="w-full py-2.5 border border-[#1b4d3e] text-[#1b4d3e] hover:bg-emerald-50/50 font-semibold rounded-md text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer bg-white"
+                  disabled={isDownloadingComanda}
+                  onClick={() => !isDownloadingComanda && setShowComandaDropdown(!showComandaDropdown)}
+                  className={`w-full py-2.5 border border-[#1b4d3e] text-[#1b4d3e] font-semibold rounded-md text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 bg-white ${
+                    isDownloadingComanda ? 'opacity-80 cursor-wait bg-emerald-50/40' : 'hover:bg-emerald-50/50 cursor-pointer'
+                  }`}
                 >
-                  <IoDownloadOutline className="w-4 h-4 text-[#1b4d3e]" />
-                  <span>Descargar Comanda</span>
-                  <IoChevronDownOutline className={`w-3.5 h-3.5 transition-transform ${showComandaDropdown ? 'rotate-180' : ''}`} />
+                  {isDownloadingComanda ? (
+                    <>
+                      <span className="w-4 h-4 border-2 border-[#1b4d3e]/30 border-t-[#1b4d3e] rounded-full animate-spin" />
+                      <span>Descargando...</span>
+                    </>
+                  ) : (
+                    <>
+                      <IoDownloadOutline className="w-4 h-4 text-[#1b4d3e]" />
+                      <span>Descargar Comanda</span>
+                      <IoChevronDownOutline className={`w-3.5 h-3.5 transition-transform ${showComandaDropdown ? 'rotate-180' : ''}`} />
+                    </>
+                  )}
                 </button>
 
-                {showComandaDropdown && (
+                {showComandaDropdown && !isDownloadingComanda && (
                   <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 animate-fade-in text-xs">
                     <button
                       type="button"
                       onClick={async () => {
                         setShowComandaDropdown(false);
+                        setIsDownloadingComanda(true);
                         try {
-                          await downloadComandaTicket(selectedOrder, settings);
+                          await Promise.all([
+                            downloadComandaTicket(selectedOrder, settings),
+                            new Promise((resolve) => setTimeout(resolve, 450)),
+                          ]);
                         } catch (err) {
                           console.error('Error al descargar comanda ticket:', err);
+                        } finally {
+                          setIsDownloadingComanda(false);
                         }
                       }}
                       className="w-full px-3 py-2 text-left hover:bg-slate-100 text-slate-800 flex items-center gap-2.5 cursor-pointer font-medium"
@@ -1769,10 +1840,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       type="button"
                       onClick={async () => {
                         setShowComandaDropdown(false);
+                        setIsDownloadingComanda(true);
                         try {
-                          await downloadComandaA4(selectedOrder, settings);
+                          await Promise.all([
+                            downloadComandaA4(selectedOrder, settings),
+                            new Promise((resolve) => setTimeout(resolve, 450)),
+                          ]);
                         } catch (err) {
                           console.error('Error al descargar comanda A4:', err);
+                        } finally {
+                          setIsDownloadingComanda(false);
                         }
                       }}
                       className="w-full px-3 py-2 text-left hover:bg-slate-100 text-slate-800 flex items-center gap-2.5 cursor-pointer font-medium"
@@ -2223,11 +2300,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {/* Download CSV button matching image_cae9de89.png */}
             <button
               type="button"
+              disabled={isDownloadingCsv}
               onClick={handleExportCSV}
-              className="flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 bg-white text-slate-700 hover:text-slate-900 rounded-md text-xs font-semibold cursor-pointer transition-colors shadow-2xs"
+              className={`flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 bg-white text-slate-700 rounded-md text-xs font-semibold transition-colors shadow-2xs ${
+                isDownloadingCsv ? 'opacity-80 cursor-wait' : 'hover:text-slate-900 cursor-pointer'
+              }`}
             >
-              <IoDownloadOutline className="w-4 h-4 text-slate-600" />
-              <span>Descargar CSV</span>
+              {isDownloadingCsv ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-slate-300 border-t-slate-700 rounded-full animate-spin" />
+                  <span>Descargando...</span>
+                </>
+              ) : (
+                <>
+                  <IoDownloadOutline className="w-4 h-4 text-slate-600" />
+                  <span>Descargar CSV</span>
+                </>
+              )}
             </button>
           </div>
 
@@ -2272,14 +2361,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                               activeTableStatusOrderId === order.id ? null : order.id
                             )
                           }
-                          className="px-3 py-1 bg-[#edf2f7] hover:bg-slate-200 text-slate-800 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                          className={`px-3 py-1 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${STATUS_BADGE_STYLES[order.status] || 'bg-[#edf2f7] hover:bg-slate-200 text-slate-800'}`}
                         >
                           <span>{order.status}</span>
-                          <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-500 transition-transform ${activeTableStatusOrderId === order.id ? 'rotate-180' : ''}`} />
+                          <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-600 transition-transform ${activeTableStatusOrderId === order.id ? 'rotate-180' : ''}`} />
                         </button>
 
                         {activeTableStatusOrderId === order.id && (
-                          <div className="absolute left-0 top-full mt-1 w-36 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 text-xs animate-scale-in">
+                          <div className="absolute left-0 top-full mt-1 w-40 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 text-xs animate-scale-in">
                             {ALL_STATUS_OPTIONS
                               .filter((s) => s !== order.status)
                               .map((opt) => (
@@ -2287,9 +2376,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                   key={opt}
                                   type="button"
                                   onClick={() => handleUpdateOrderStatus(order.id, opt)}
-                                  className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 cursor-pointer text-xs"
+                                  className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 cursor-pointer text-xs flex items-center gap-2"
                                 >
-                                  {opt}
+                                  <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT_COLORS[opt]}`} />
+                                  <span>{opt}</span>
                                 </button>
                               ))}
                           </div>
@@ -2375,10 +2465,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                 }
                                 onMouseEnter={() => setShowTableTooltipOrderId(order.id)}
                                 onMouseLeave={() => setShowTableTooltipOrderId(null)}
-                                className="px-3 py-1.5 bg-[#edf2f7] hover:bg-slate-200 text-slate-800 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                                className={`px-3 py-1.5 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${STATUS_BADGE_STYLES[order.status] || 'bg-[#edf2f7] hover:bg-slate-200 text-slate-800'}`}
                               >
                                 <span>{order.status}</span>
-                                <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-500 transition-transform ${activeTableStatusOrderId === order.id ? 'rotate-180' : ''}`} />
+                                <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-600 transition-transform ${activeTableStatusOrderId === order.id ? 'rotate-180' : ''}`} />
                               </button>
 
                               {/* Tooltip bubble matching screenshot 60ea9dd1 */}
@@ -2390,7 +2480,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                               {/* Dropdown Options matching screenshot 60ea9dd1 */}
                               {activeTableStatusOrderId === order.id && (
-                                <div className="absolute left-0 top-full mt-1 w-36 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 text-xs animate-scale-in">
+                                <div className="absolute left-0 top-full mt-1 w-40 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 text-xs animate-scale-in">
                                   {ALL_STATUS_OPTIONS
                                     .filter((s) => s !== order.status)
                                     .map((opt) => (
@@ -2398,9 +2488,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                         key={opt}
                                         type="button"
                                         onClick={() => handleUpdateOrderStatus(order.id, opt)}
-                                        className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 cursor-pointer text-xs"
+                                        className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 cursor-pointer text-xs flex items-center gap-2"
                                       >
-                                        {opt}
+                                        <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT_COLORS[opt]}`} />
+                                        <span>{opt}</span>
                                       </button>
                                     ))}
                                 </div>

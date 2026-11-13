@@ -25,6 +25,17 @@ const ALL_REPORT_STATUSES = [
   'Rechazado',
 ];
 
+const REPORT_STATUS_PASTEL_BG: Record<string, string> = {
+  Histórico: 'bg-[#edf1f6] hover:bg-[#e1e7ef]',
+  Pendiente: 'bg-[#fef5e4] hover:bg-[#fde9c9]',
+  Confirmado: 'bg-[#e6f6ec] hover:bg-[#d2eedd]',
+  Cobrados: 'bg-[#eaf5fd] hover:bg-[#d7ecfb]',
+  Enviado: 'bg-[#f3edf7] hover:bg-[#e8ddf1]',
+  Entregado: 'bg-[#e5f6f4] hover:bg-[#d0ede9]',
+  Cancelado: 'bg-[#fff0e5] hover:bg-[#ffe1cc]',
+  Rechazado: 'bg-[#fdebed] hover:bg-[#fad6da]',
+};
+
 interface ReportsViewProps {
   orders?: any[];
   products?: Product[];
@@ -391,7 +402,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <div
                       key={status}
                       onClick={() => toggleStatus(status)}
-                      className="flex items-center gap-2 p-2 rounded-lg bg-[#eff7f2] hover:bg-[#e4f2ea] cursor-pointer transition-colors"
+                      className={`flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-colors ${REPORT_STATUS_PASTEL_BG[status] || 'bg-[#eff7f2] hover:bg-[#e4f2ea]'}`}
                     >
                       <div
                         className={`w-4 h-4 rounded flex items-center justify-center shrink-0 transition-colors ${

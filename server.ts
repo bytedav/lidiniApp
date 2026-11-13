@@ -16,12 +16,8 @@ const resolveOrderFieldOptions = (f: { name?: string; id?: string; systemKey?: s
 
 dotenv.config();
 
-let prisma: PrismaClient;
-try {
-  prisma = new PrismaClient();
-} catch (err) {
-  console.warn('[AI Studio] Database not connected — using mock', err);
-  const noOp = {
+function createMockPrisma(): PrismaClient {
+  const noOpModel = {
     findMany: async () => [],
     findFirst: async () => null,
     findUnique: async () => null,
@@ -32,8 +28,39 @@ try {
     deleteMany: async () => ({ count: 0 }),
     updateMany: async () => ({ count: 0 }),
     count: async () => 0,
+    aggregate: async () => ({}),
+    groupBy: async () => [],
   };
-  prisma = new Proxy({}, { get: () => noOp }) as any;
+  let proxy: any;
+  proxy = new Proxy({}, {
+    get: (_target, prop: string) => {
+      if (prop === '$transaction') {
+        return async (arg: any) => {
+          if (typeof arg === 'function') return arg(proxy);
+          if (Array.isArray(arg)) return Promise.all(arg);
+          return null;
+        };
+      }
+      if (prop === '$executeRawUnsafe' || prop === '$executeRaw') return async () => 0;
+      if (prop === '$queryRawUnsafe' || prop === '$queryRaw') return async () => [];
+      if (prop === '$connect' || prop === '$disconnect') return async () => {};
+      return noOpModel;
+    },
+  });
+  return proxy as PrismaClient;
+}
+
+let prisma: PrismaClient;
+if (!process.env.DATABASE_URL) {
+  console.warn('[AI Studio] DATABASE_URL not set — using mock Prisma client');
+  prisma = createMockPrisma();
+} else {
+  try {
+    prisma = new PrismaClient();
+  } catch (err) {
+    console.warn('[AI Studio] Database not connected — using mock', err);
+    prisma = createMockPrisma();
+  }
 }
 
 const app = express();
@@ -64,10 +91,30 @@ app.use(cookieParser());
 
 // Helper para crear cliente SSR de Supabase con cookies
 function createExpressSupabaseClient(req: express.Request, res: express.Response) {
+  const supabaseUrl = process.env.VITE_SUPABASE_URL || '';
+  const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || '';
+
+  if (!supabaseUrl || !supabaseKey || supabaseUrl.includes('placeholder')) {
+    return {
+      auth: {
+        getUser: async () => ({ data: { user: null }, error: null }),
+        signInWithPassword: async () => ({
+          data: { user: null, session: null },
+          error: { message: 'Servicio de autenticación no configurado (.env requerido).' },
+        }),
+        signUp: async () => ({
+          data: { user: null, session: null },
+          error: { message: 'Servicio de autenticación no configurado (.env requerido).' },
+        }),
+        signOut: async () => ({ error: null }),
+      },
+    } as any;
+  }
+
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
   return createServerClient(
-    process.env.VITE_SUPABASE_URL || '',
-    process.env.VITE_SUPABASE_PUBLISHABLE_KEY || '',
+    supabaseUrl,
+    supabaseKey,
     {
       cookieOptions: {
         sameSite: isHttps ? 'none' : 'lax',
@@ -219,11 +266,11 @@ app.use('/uploads', express.static(localUploadsDir));
 
 // Cloudflare R2 Dynamic Configuration
 function getR2Config() {
-  const accountId = process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_R2_ACCOUNT_ID || '24783a16536619e2776f01e6acad1b52';
+  const accountId = process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_R2_ACCOUNT_ID || '';
   const accessKeyId = process.env.R2_ACCESS_KEY_ID || process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '';
   const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY || process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
   const bucketName = process.env.R2_BUCKET_NAME || process.env.CLOUDFLARE_R2_BUCKET || 'lidini';
-  const publicUrl = (process.env.R2_PUBLIC_URL || process.env.CLOUDFLARE_R2_PUBLIC_URL || 'https://cdn.lidini.com').replace(/\/+$/, '');
+  const publicUrl = (process.env.R2_PUBLIC_URL || process.env.CLOUDFLARE_R2_PUBLIC_URL || '').replace(/\/+$/, '');
 
   const isConfigured = Boolean(accountId && accessKeyId && secretAccessKey);
   return { accountId, accessKeyId, secretAccessKey, bucketName, publicUrl, isConfigured };
