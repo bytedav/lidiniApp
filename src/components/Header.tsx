@@ -115,11 +115,12 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onOpenBalance}
-              className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/90 font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-2xs group relative"
+              aria-label="Saldo"
+              className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/90 font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-2xs group relative"
               title={pendingCount > 0 ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación` : "Ver saldo y realizar recargas"}
             >
-              <IoWalletOutline className="w-4 h-4 text-emerald-700 group-hover:scale-110 transition-transform shrink-0" />
-              <span className="font-black tracking-wider text-[11px] sm:text-xs text-emerald-800">SALDO</span>
+              <IoWalletOutline className="w-5 h-5 sm:w-4 sm:h-4 text-emerald-700 group-hover:scale-110 transition-transform shrink-0" />
+              <span className="hidden sm:inline font-black tracking-wider text-[11px] sm:text-xs text-emerald-800">SALDO</span>
               {pendingCount > 0 && (
                 <span className="inline-flex items-center justify-center bg-amber-500 text-white text-[10px] font-black min-w-4.5 h-4.5 px-1 rounded-full animate-pulse shadow-xs">
                   {pendingCount}
