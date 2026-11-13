@@ -36,6 +36,7 @@ import { deleteImageFromR2 } from './services/r2Service';
 import { supabase } from './utils/supabase';
 import { Header } from './components/Header';
 import { BalanceModal } from './components/BalanceModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { HomeView } from './views/HomeView';
 import { ProductsView } from './views/ProductsView';
 import { ReportsView } from './views/ReportsView';
@@ -946,6 +947,7 @@ export default function App() {
           </div>
         </div>
       )}
+      <OfflineIndicator />
     </div>
   );
 }

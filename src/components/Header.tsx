@@ -8,6 +8,7 @@ import {
   IoShieldCheckmarkOutline
 } from 'react-icons/io5';
 import { MainTabsNav, MainTabItem } from './MainTabsNav';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   activeTab: any;
@@ -140,6 +141,9 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="font-bold text-[11px] sm:text-xs tracking-wider">ADMIN</span>
             </button>
           )}
+
+          {/* Instalar PWA */}
+          <PWAInstallButton variant="header" />
 
           {/* Botón Ayuda (solo en modo tienda) */}
           {!isAdminMode && onOpenHelp && (

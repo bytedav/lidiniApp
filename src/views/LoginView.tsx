@@ -6,6 +6,7 @@ import {
   sendPasswordResetEmail,
   completePendingStoreRegistration
 } from '../services/storeService';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 
 interface LoginViewProps {
   onSuccess: (shopSlug: string, isAdmin?: boolean) => Promise<boolean> | boolean | void;
@@ -417,6 +418,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </button>
           </div>
         )}
+
+        <div className="mt-4 empty:hidden">
+          <PWAInstallButton variant="card" />
+        </div>
       </div>
     </main>
   );
