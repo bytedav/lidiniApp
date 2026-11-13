@@ -835,7 +835,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     .sort((a, b) => b.count - a.count);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-1 pb-6">
       {/* Plan Upgrade & Payment Modal (Right-side attached drawer) */}
       {showPlanModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex justify-end">
@@ -1965,7 +1965,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             }}
             className="flex items-center gap-1.5 text-sm sm:text-base font-bold text-slate-700 cursor-pointer hover:text-slate-900 transition-colors"
           >
-            <span>Novedades</span>
+            <span className="text-[17px] sm:text-lg">Novedades</span>
             <div className="relative">
               <IoNotificationsOutline
                 className={`w-4.5 h-4.5 transition-colors ${
@@ -2326,18 +2326,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
               {/* Mobile Card representation (matching image_d7e9919f.png) */}
               <div className="md:hidden space-y-4">
                 {filteredOrders.map((order) => (
-                  <div key={order.id} className="py-3 border-b border-slate-100 space-y-2">
+                  <div
+                    key={order.id}
+                    onClick={() => setSelectedOrder(order)}
+                    className="py-3 border-b border-slate-100 space-y-2 cursor-pointer"
+                  >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
                         <input
                           type="checkbox"
                           checked={selectedOrderIds.includes(order.id)}
+                          onClick={(e) => e.stopPropagation()}
                           onChange={() => handleToggleSelectOrder(order.id)}
                           className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                         />
                         <button
                           type="button"
-                          onClick={() => setSelectedOrder(order)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedOrder(order);
+                          }}
                           className="font-bold text-xs text-slate-900 hover:text-[#1b4d3e] cursor-pointer"
                         >
                           {order.id}
@@ -2353,7 +2361,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     </div>
 
                     <div className="pl-7">
-                      <div className={`relative inline-block ${activeTableStatusOrderId === order.id ? 'z-50' : 'z-10'}`}>
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className={`relative inline-block ${activeTableStatusOrderId === order.id ? 'z-50' : 'z-10'}`}
+                      >
                         <button
                           type="button"
                           onClick={() =>

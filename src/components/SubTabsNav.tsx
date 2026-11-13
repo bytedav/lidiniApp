@@ -12,6 +12,7 @@ export interface SubTabsNavProps<T extends string = string> {
   onChange: (tabId: T) => void;
   rightAction?: React.ReactNode;
   className?: string;
+  labelClassName?: string;
 }
 
 /**
@@ -24,6 +25,7 @@ export function SubTabsNav<T extends string = string>({
   onChange,
   rightAction,
   className = '',
+  labelClassName = 'text-[17px] sm:text-lg',
 }: SubTabsNavProps<T>) {
   return (
     <div
@@ -43,7 +45,7 @@ export function SubTabsNav<T extends string = string>({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span>{tab.label}</span>
+              <span className={labelClassName}>{tab.label}</span>
               {tab.badge}
               {isActive && (
                 <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#164e43] rounded-full" />
