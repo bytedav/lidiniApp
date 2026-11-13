@@ -1007,6 +1007,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
         .from('products')
         .select('*, product_variants(*, product_variant_options(*))')
         .eq('storeId', storeId)
+        .order('sortOrder', { ascending: true })
         .order('createdAt', { ascending: true });
 
       if (prodsData && prodsData.length > 0) {
@@ -2196,6 +2197,128 @@ export async function syncCategoryRenameToSupabase(oldName: string, newName: str
     await supabase.from('products').update({ categoryName: cleanNew }).eq('storeId', store.id).eq('categoryName', cleanOld);
   } catch (err) {
     console.warn('Error renombrando categoría en Supabase:', err);
+  }
+}
+
+export async function syncCatalogOrderToSupabase(
+  orderedCategories: string[],
+  orderedProducts: Product[],
+  storeSlug?: string
+): Promise<boolean> {
+  let cleanSlug = (storeSlug || '').toLowerCase().trim();
+  if (!cleanSlug) {
+    const session = getActiveSession();
+    if (session?.slug) {
+      cleanSlug = session.slug.toLowerCase().trim();
+    }
+  }
+  if (!cleanSlug) return false;
+
+  const prodPayload = orderedProducts.map((p, idx) => ({
+    id: p.id,
+    category: (p.category || 'General').trim() || 'General',
+    sortOrder: idx,
+  }));
+
+  try {
+    let authHeader = '';
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i) || '';
+          if (k.startsWith('sb-') && k.endsWith('-auth-token')) {
+            const raw = window.localStorage.getItem(k);
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (parsed?.access_token) {
+                authHeader = `Bearer ${parsed.access_token}`;
+                break;
+              }
+            }
+          }
+        }
+      }
+      if (!authHeader) {
+        const sessionResult = await withTimeout(supabase.auth.getSession(), 800, null);
+        if (sessionResult?.data?.session?.access_token) {
+          authHeader = `Bearer ${sessionResult.data.session.access_token}`;
+        }
+      }
+    } catch {}
+
+    const res = await fetch('/api/catalog/reorder', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authHeader ? { Authorization: authHeader } : {}),
+      },
+      body: JSON.stringify({
+        storeSlug: cleanSlug,
+        categories: orderedCategories,
+        products: prodPayload,
+      }),
+    });
+    if (res.ok) {
+      const json = await res.json().catch(() => null);
+      if (json?.success) return true;
+    }
+  } catch (apiErr) {
+    console.warn('API /api/catalog/reorder fallback a Supabase:', apiErr);
+  }
+
+  try {
+    const store = await resolveStoreRecord(cleanSlug);
+    if (!store?.id) return false;
+
+    const { data: existingCats } = await supabase
+      .from('categories')
+      .select('id, name')
+      .eq('storeId', store.id);
+
+    const catByLower = new Map<string, { id: string; name: string }>();
+    for (const c of existingCats || []) {
+      catByLower.set(String(c.name || '').trim().toLowerCase(), { id: c.id, name: c.name });
+    }
+
+    for (let i = 0; i < orderedCategories.length; i++) {
+      const catName = orderedCategories[i].trim();
+      if (!catName) continue;
+      const existing = catByLower.get(catName.toLowerCase());
+      if (existing) {
+        await supabase.from('categories').update({ sortOrder: i }).eq('id', existing.id);
+      } else {
+        const newId = `cat_${Date.now()}_${i}`;
+        const { data: created } = await supabase
+          .from('categories')
+          .insert({ id: newId, storeId: store.id, name: catName, sortOrder: i })
+          .select('id, name')
+          .single();
+        if (created?.id) {
+          catByLower.set(catName.toLowerCase(), { id: created.id, name: created.name });
+        }
+      }
+    }
+
+    for (const p of prodPayload) {
+      const matched = catByLower.get(p.category.toLowerCase());
+      await supabase
+        .from('products')
+        .update({
+          categoryId: matched?.id || null,
+          categoryName: matched?.name || p.category,
+          sortOrder: p.sortOrder,
+          updatedAt: new Date().toISOString(),
+        })
+        .eq('id', p.id)
+        .eq('storeId', store.id);
+    }
+
+    await cleanupEmptyCategoriesInSupabase(store.id);
+    return true;
+  } catch (err) {
+    console.warn('Error sincronizando orden del catálogo en Supabase:', err);
+    return false;
   }
 }
 

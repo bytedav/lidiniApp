@@ -19,6 +19,7 @@ import {
   syncProductToSupabase, 
   deleteProductFromSupabase,
   syncCategoryRenameToSupabase,
+  syncCatalogOrderToSupabase,
   addCategoryToSupabase,
   addBalanceTransactionToSupabase,
   refreshBalanceData,
@@ -685,6 +686,17 @@ export default function App() {
     trackWrite(() => addCategoryToSupabase(clean, settings.username));
   };
 
+  const handleSaveCatalogOrder = async (orderedCategories: string[], orderedProducts: Product[]) => {
+    const activeLower = new Set(
+      orderedProducts.map((p) => (p.category || 'General').trim().toLowerCase()).filter(Boolean)
+    );
+    const filteredCats = orderedCategories.filter((c) => activeLower.has((c || '').trim().toLowerCase()));
+    setProducts(orderedProducts);
+    setCategories(filteredCats);
+    const targetSlug = settings.username || getActiveSession()?.slug || '';
+    await trackWrite(() => syncCatalogOrderToSupabase(filteredCats, orderedProducts, targetSlug));
+  };
+
   const handleDeleteProduct = async (id: string) => {
     const prodToDelete = products.find((p) => p.id === id);
     if (prodToDelete) {
@@ -811,6 +823,7 @@ export default function App() {
                 onUpdateProducts={handleUpdateProducts}
                 onRenameCategory={handleRenameCategory}
                 onAddCategory={handleAddCategory}
+                onSaveCatalogOrder={handleSaveCatalogOrder}
               />
             )}
             {activeTab === 'reportes' && (

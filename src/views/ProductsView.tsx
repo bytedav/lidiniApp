@@ -1,7 +1,8 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Product } from '../types';
 import { AddProductDrawer } from './AddProductDrawer';
 import { getActiveSession } from '../services/storeService';
+import { useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { 
   IoAddOutline, 
   IoSearchOutline, 
@@ -91,6 +92,17 @@ export const BoldPlusIcon: React.FC<{ className?: string }> = ({ className = 'w-
   </svg>
 );
 
+export const GripDotsIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 16 16" fill="currentColor" className={className}>
+    <circle cx="5.5" cy="3.5" r="1.2" />
+    <circle cx="10.5" cy="3.5" r="1.2" />
+    <circle cx="5.5" cy="8" r="1.2" />
+    <circle cx="10.5" cy="8" r="1.2" />
+    <circle cx="5.5" cy="12.5" r="1.2" />
+    <circle cx="10.5" cy="12.5" r="1.2" />
+  </svg>
+);
+
 interface ProductsViewProps {
   products: Product[];
   categories?: string[];
@@ -101,6 +113,7 @@ interface ProductsViewProps {
   onUpdateProducts?: (products: Product[]) => Promise<any> | void;
   onRenameCategory?: (oldName: string, newName: string) => void;
   onAddCategory?: (categoryName: string) => void;
+  onSaveCatalogOrder?: (categories: string[], products: Product[]) => Promise<void> | void;
   subscription?: any;
   onOpenPlanModal?: () => void;
 }
@@ -115,6 +128,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   onUpdateProducts,
   onRenameCategory,
   onAddCategory,
+  onSaveCatalogOrder,
   subscription,
   onOpenPlanModal,
 }) => {
@@ -212,20 +226,300 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [massWidth, setMassWidth] = useState('');
   const [showCsvAccordion, setShowCsvAccordion] = useState(false);
 
-  // Group products by category (solo categorías con al menos un producto)
+  // Estado de borrador para reordenamiento por arrastre / deslizamiento
+  const [hasOrderChanges, setHasOrderChanges] = useState(false);
+  const [isSavingOrder, setIsSavingOrder] = useState(false);
+  const [draftProducts, setDraftProducts] = useState<Product[] | null>(null);
+  const [draftCategories, setDraftCategories] = useState<string[] | null>(null);
+  const [activeDrag, setActiveDrag] = useState<
+    { type: 'category'; cat: string } | { type: 'product'; productId: string } | null
+  >(null);
+  const [dragOverCat, setDragOverCat] = useState<string | null>(null);
+  const listContainerRef = useRef<HTMLDivElement>(null);
+
+  const displayedProducts = (hasOrderChanges || activeDrag) && draftProducts ? draftProducts : products;
+
+  // Group products by category (solo categorías con al menos un producto, o temporales durante borrador)
   const usedCategoryKeys = new Set(
-    products.map((p) => (p.category || 'General').trim().toLowerCase()).filter(Boolean)
+    displayedProducts.map((p) => (p.category || 'General').trim().toLowerCase()).filter(Boolean)
   );
-  const rawCategories = Array.from(new Set([
+  const baseRawCategories = Array.from(new Set([
     ...(categoriesProp || [])
       .map((c) => (c || '').trim())
       .filter((c) => c && usedCategoryKeys.has(c.toLowerCase())),
-    ...products.map((p) => (p.category || 'General').trim()).filter(Boolean)
+    ...displayedProducts.map((p) => (p.category || 'General').trim()).filter(Boolean)
   ]));
-  const categories = rawCategories.length > 0 ? rawCategories : (products.length > 0 ? ['General'] : []);
+  const baseCategories = baseRawCategories.length > 0 ? baseRawCategories : (displayedProducts.length > 0 ? ['General'] : []);
+  const categories = (hasOrderChanges || activeDrag) && draftCategories ? draftCategories : baseCategories;
+
+  const draftCatsRef = useRef<string[]>(categories);
+  const draftProdsRef = useRef<Product[]>(displayedProducts);
+  draftCatsRef.current = categories;
+  draftProdsRef.current = displayedProducts;
+
+  const dragSessionRef = useRef<{
+    type: 'category' | 'product';
+    cat?: string;
+    productId?: string;
+    lastPointerY: number;
+    lastSwapAt: number;
+    initialCatsKey: string;
+    initialProdsKey: string;
+  } | null>(null);
+
+  const serializeOrder = (catsList: string[], prodsList: Product[]) =>
+    JSON.stringify({
+      cats: catsList.map((c) => c.trim().toLowerCase()),
+      prods: prodsList.map((p) => [p.id, (p.category || 'General').trim().toLowerCase()]),
+    });
+
+  const handleDiscardOrder = () => {
+    setHasOrderChanges(false);
+    setDraftCategories(null);
+    setDraftProducts(null);
+    setActiveDrag(null);
+    setDragOverCat(null);
+  };
+
+  const handleSaveOrder = async () => {
+    if (isSavingOrder) return;
+    const activeLower = new Set(
+      displayedProducts.map((p) => (p.category || 'General').trim().toLowerCase()).filter(Boolean)
+    );
+    const cleanedCats = categories.filter((c) => activeLower.has((c || '').trim().toLowerCase()));
+    const orderedProds = displayedProducts.map((p, idx) => ({ ...p, sortOrder: idx }));
+
+    setIsSavingOrder(true);
+    try {
+      if (onSaveCatalogOrder) {
+        await onSaveCatalogOrder(cleanedCats, orderedProds);
+      } else if (onUpdateProducts) {
+        await onUpdateProducts(orderedProds);
+      }
+      setHasOrderChanges(false);
+      setDraftCategories(null);
+      setDraftProducts(null);
+      setPriceNotification('¡Orden guardado con éxito!');
+      setTimeout(() => setPriceNotification(null), 2600);
+    } finally {
+      setIsSavingOrder(false);
+    }
+  };
+
+  useUnsavedGuard({
+    isDirty: hasOrderChanges,
+    save: async () => {
+      await handleSaveOrder();
+      return true;
+    },
+    discard: handleDiscardOrder,
+  });
+
+  useEffect(() => {
+    if (!activeDrag) return;
+
+    let rafId = 0;
+    const autoScroll = () => {
+      const sess = dragSessionRef.current;
+      if (sess) {
+        const y = sess.lastPointerY;
+        const margin = 80;
+        if (y < margin) {
+          window.scrollBy(0, -Math.max(4, Math.round((margin - y) / 6)));
+        } else if (y > window.innerHeight - margin) {
+          window.scrollBy(0, Math.max(4, Math.round((y - (window.innerHeight - margin)) / 6)));
+        }
+      }
+      rafId = window.requestAnimationFrame(autoScroll);
+    };
+    rafId = window.requestAnimationFrame(autoScroll);
+
+    const onPointerMove = (ev: PointerEvent) => {
+      const sess = dragSessionRef.current;
+      if (!sess) return;
+      const y = ev.clientY;
+      sess.lastPointerY = y;
+
+      const now = Date.now();
+      if (now - sess.lastSwapAt < 45) return;
+
+      const container = listContainerRef.current;
+      if (!container) return;
+
+      if (sess.type === 'category' && sess.cat) {
+        const dragCat = sess.cat;
+        const blocks = Array.from(container.querySelectorAll<HTMLElement>('[data-cat-block]'));
+        for (const el of blocks) {
+          const targetCat = el.dataset.catBlock;
+          if (!targetCat || targetCat === dragCat) continue;
+          const rect = el.getBoundingClientRect();
+          if (y >= rect.top && y <= rect.bottom) {
+            const curCats = [...draftCatsRef.current];
+            const fromIdx = curCats.indexOf(dragCat);
+            const toIdx = curCats.indexOf(targetCat);
+            if (fromIdx === -1 || toIdx === -1) continue;
+            const shouldMove =
+              (fromIdx < toIdx && y >= rect.top + rect.height * 0.35) ||
+              (fromIdx > toIdx && y <= rect.top + rect.height * 0.65);
+            if (shouldMove) {
+              curCats.splice(fromIdx, 1);
+              curCats.splice(toIdx, 0, dragCat);
+              draftCatsRef.current = curCats;
+              setDraftCategories(curCats);
+              setHasOrderChanges(true);
+              sess.lastSwapAt = now;
+            }
+            break;
+          }
+        }
+      } else if (sess.type === 'product' && sess.productId) {
+        const dragProdId = sess.productId;
+        const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-prod-row]'));
+        for (const el of rows) {
+          const targetId = el.dataset.prodId;
+          const targetCat = el.dataset.prodCat || 'General';
+          if (!targetId || targetId === dragProdId) continue;
+          const rect = el.getBoundingClientRect();
+          if (y >= rect.top && y <= rect.bottom) {
+            const placeAfter = y > rect.top + rect.height / 2;
+            const curProds = [...draftProdsRef.current];
+            const fromIdx = curProds.findIndex((p) => p.id === dragProdId);
+            const targetIdx = curProds.findIndex((p) => p.id === targetId);
+            if (fromIdx === -1 || targetIdx === -1) continue;
+
+            const dragProd = curProds[fromIdx];
+            const curCat = (dragProd.category || 'General').trim();
+            const sameCat = curCat.toLowerCase() === targetCat.trim().toLowerCase();
+
+            if (sameCat) {
+              const movingDownValid = fromIdx < targetIdx && placeAfter;
+              const movingUpValid = fromIdx > targetIdx && !placeAfter;
+              if (!movingDownValid && !movingUpValid) break;
+            }
+
+            const without = curProds.filter((_, i) => i !== fromIdx);
+            const newTargetIdx = without.findIndex((p) => p.id === targetId);
+            if (newTargetIdx === -1) break;
+            const insertAt = placeAfter ? newTargetIdx + 1 : newTargetIdx;
+            without.splice(insertAt, 0, { ...dragProd, category: targetCat });
+
+            draftProdsRef.current = without;
+            setDraftProducts(without);
+            setDragOverCat(targetCat);
+            setHasOrderChanges(true);
+            sess.lastSwapAt = now;
+            return;
+          }
+        }
+
+        // Si el puntero está sobre la cabecera o bloque de otra categoría (incluidas colapsadas o vacías)
+        const catBlocks = Array.from(container.querySelectorAll<HTMLElement>('[data-cat-block]'));
+        for (const block of catBlocks) {
+          const targetCat = block.dataset.catBlock;
+          if (!targetCat) continue;
+          const rect = block.getBoundingClientRect();
+          if (y >= rect.top && y <= rect.bottom) {
+            const curProds = [...draftProdsRef.current];
+            const fromIdx = curProds.findIndex((p) => p.id === dragProdId);
+            if (fromIdx === -1) break;
+            const dragProd = curProds[fromIdx];
+            const curCat = (dragProd.category || 'General').trim();
+            if (curCat.toLowerCase() === targetCat.trim().toLowerCase()) {
+              setDragOverCat(targetCat);
+              break;
+            }
+
+            setExpandedCategories((prev) => (prev[targetCat] === false ? { ...prev, [targetCat]: true } : prev));
+            const without = curProds.filter((_, i) => i !== fromIdx);
+            const firstInTarget = without.findIndex(
+              (p) => (p.category || 'General').trim().toLowerCase() === targetCat.trim().toLowerCase()
+            );
+            const insertAt = firstInTarget !== -1 ? firstInTarget : without.length;
+            without.splice(insertAt, 0, { ...dragProd, category: targetCat });
+
+            draftProdsRef.current = without;
+            setDraftProducts(without);
+            setDragOverCat(targetCat);
+            setHasOrderChanges(true);
+            sess.lastSwapAt = now;
+            break;
+          }
+        }
+      }
+    };
+
+    const finishDrag = () => {
+      const sess = dragSessionRef.current;
+      if (sess) {
+        const currentKey = serializeOrder(draftCatsRef.current, draftProdsRef.current);
+        if (currentKey === serializeOrder(
+          categoriesProp && categoriesProp.length > 0 ? categoriesProp : baseCategories,
+          products
+        ) && !hasOrderChanges) {
+          setDraftCategories(null);
+          setDraftProducts(null);
+          setHasOrderChanges(false);
+        }
+      }
+      dragSessionRef.current = null;
+      setActiveDrag(null);
+      setDragOverCat(null);
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
+    };
+  }, [activeDrag]);
+
+  const startCategoryDrag = (e: React.PointerEvent, cat: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const initCats = [...categories];
+    const initProds = [...displayedProducts];
+    if (!draftCategories) setDraftCategories(initCats);
+    if (!draftProducts) setDraftProducts(initProds);
+    draftCatsRef.current = initCats;
+    draftProdsRef.current = initProds;
+    dragSessionRef.current = {
+      type: 'category',
+      cat,
+      lastPointerY: e.clientY,
+      lastSwapAt: 0,
+      initialCatsKey: serializeOrder(initCats, initProds),
+      initialProdsKey: '',
+    };
+    setActiveDrag({ type: 'category', cat });
+  };
+
+  const startProductDrag = (e: React.PointerEvent, prod: Product, cat: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const initCats = [...categories];
+    const initProds = [...displayedProducts];
+    if (!draftCategories) setDraftCategories(initCats);
+    if (!draftProducts) setDraftProducts(initProds);
+    draftCatsRef.current = initCats;
+    draftProdsRef.current = initProds;
+    dragSessionRef.current = {
+      type: 'product',
+      productId: prod.id,
+      lastPointerY: e.clientY,
+      lastSwapAt: 0,
+      initialCatsKey: serializeOrder(initCats, initProds),
+      initialProdsKey: '',
+    };
+    setDragOverCat(cat);
+    setActiveDrag({ type: 'product', productId: prod.id });
+  };
 
   // Filtered products for mass stock update modal
-  const filteredStockProducts = products.filter((p) =>
+  const filteredStockProducts = displayedProducts.filter((p) =>
     p.name.toLowerCase().includes(stockSearchTerm.toLowerCase())
   );
 
@@ -291,9 +585,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   // Sort alphabetically
   const handleSortAlphabetically = () => {
-    if (!onUpdateProducts) return;
-    const sorted = [...products].sort((a, b) => a.name.localeCompare(b.name));
-    onUpdateProducts(sorted);
+    const sorted = [...displayedProducts]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((p, idx) => ({ ...p, sortOrder: idx }));
+    if (onSaveCatalogOrder) {
+      onSaveCatalogOrder(categories, sorted);
+    } else if (onUpdateProducts) {
+      onUpdateProducts(sorted);
+    }
   };
 
   // Handle Save Mass Prices
@@ -776,7 +1075,43 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6">
-      
+
+      {/* Barra superior oscura para guardar o descartar cambios de orden (matching image_2b9cb919.png) */}
+      {hasOrderChanges && (
+        <div className="fixed top-0 left-0 right-0 z-50 bg-[#263238] text-white px-4 py-2.5 shadow-lg animate-fade-in">
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+            <span className="text-[13px]! sm:text-sm! font-semibold leading-snug">
+              Tenés cambios de orden sin guardar
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={isSavingOrder}
+                onClick={handleDiscardOrder}
+                className="no-text-btn px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-[13px]! sm:text-sm! font-semibold cursor-pointer transition-colors disabled:opacity-50"
+              >
+                Descartar
+              </button>
+              <button
+                type="button"
+                disabled={isSavingOrder}
+                onClick={handleSaveOrder}
+                className="no-text-btn px-3.5 py-1.5 rounded-md bg-[#22c55e] hover:bg-[#16a34a] text-white text-[13px]! sm:text-sm! font-bold cursor-pointer transition-colors inline-flex items-center gap-1.5 disabled:opacity-80"
+              >
+                {isSavingOrder ? (
+                  <>
+                    <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Guardando...</span>
+                  </>
+                ) : (
+                  'Guardar orden'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Floating Toast Notification */}
       {priceNotification && (
         <div className="fixed top-5 right-5 z-50 bg-[#10b981] text-white px-4 py-3 rounded-md shadow-2xl text-xs font-medium flex items-center gap-2.5 animate-fade-in border border-emerald-400/40 pointer-events-none">
@@ -1077,28 +1412,51 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </div>
         </div>
       ) : (
-        /* Category accordion and product row matching screenshot 13/14 and mobile screenshot image_e4bbf590.png */
-        <div className="space-y-4">
+        /* Category accordion and product row matching image_2b9cb919.png with drag/slide handles */
+        <div ref={listContainerRef} className="space-y-4 select-none sm:select-auto">
           {categories
             .filter((c) => selectedCategoryFilter === 'Categorías' || c.toLowerCase().trim() === selectedCategoryFilter.toLowerCase().trim())
             .map((cat) => {
-              const catProducts = products.filter(
+              const catProducts = displayedProducts.filter(
                 (p) => 
                   (((p.category || 'General').trim().toLowerCase() === cat.toLowerCase().trim()) || p.category === cat) && 
                   (p.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
                    (p.description && p.description.toLowerCase().includes(searchTerm.toLowerCase())))
               );
               const isExpanded = expandedCategories[cat] !== false;
+              const isDraggingThisCat = activeDrag?.type === 'category' && activeDrag.cat === cat;
+              const isDropTargetCat = activeDrag?.type === 'product' && dragOverCat === cat;
 
               return (
-                <div key={cat} className="space-y-2">
-                  {/* Category Header Row matching image_0ef1d753.png */}
-                  <div className="flex items-center justify-between py-2 px-1 text-base sm:text-lg font-bold text-slate-800">
-                    <div className="flex items-center gap-2">
-                      <IoReorderTwoOutline className="w-4 h-4 text-slate-400 cursor-grab" />
+                <div
+                  key={cat}
+                  data-cat-block={cat}
+                  className={`space-y-2 rounded-xl transition-all ${
+                    isDraggingThisCat
+                      ? 'ring-2 ring-emerald-500 bg-emerald-50/40 p-1.5 -mx-1.5 shadow-md'
+                      : isDropTargetCat
+                        ? 'ring-1 ring-emerald-400/80 bg-emerald-50/20 p-1 -mx-1'
+                        : ''
+                  }`}
+                >
+                  {/* Category Header Row */}
+                  <div
+                    data-cat-header={cat}
+                    className="flex items-center justify-between py-2 px-1 text-base sm:text-lg font-bold text-slate-800"
+                  >
+                    <div className="flex items-center gap-1.5 sm:gap-2">
                       <button
+                        type="button"
+                        onPointerDown={(e) => startCategoryDrag(e, cat)}
+                        className="no-text-btn icon-btn touch-none select-none text-slate-400 hover:text-slate-700 cursor-grab active:cursor-grabbing p-1 -ml-1 shrink-0"
+                        title="Deslizar para ordenar categoría"
+                      >
+                        <GripDotsIcon className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => toggleCategory(cat)}
-                        className="flex items-center gap-1.5 hover:text-slate-900 cursor-pointer"
+                        className="no-text-btn flex items-center gap-1.5 hover:text-slate-900 cursor-pointer text-[16px]! sm:text-[18px]! font-bold"
                       >
                         <span>{cat}</span>
                         <span className="text-sm text-slate-500 font-semibold">({catProducts.length})</span>
@@ -1111,11 +1469,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
                       {/* Edit category name icon */}
                       <button 
+                        type="button"
                         onClick={() => {
                           setRenameCategoryTarget(cat);
                           setNewCategoryName(cat);
                         }}
-                        className="text-slate-400 hover:text-slate-700 ml-1 cursor-pointer p-1"
+                        className="icon-btn text-slate-400 hover:text-slate-700 ml-1 cursor-pointer p-1"
                         title="Cambiar nombre de categoría"
                       >
                         <SquarePenIcon className="w-3.5 h-3.5" />
@@ -1123,8 +1482,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
                       {/* Link icon */}
                       <button 
+                        type="button"
                         onClick={() => handleCopyCategoryLink(cat)}
-                        className="text-slate-400 hover:text-slate-700 cursor-pointer p-1 transition-colors"
+                        className="icon-btn text-slate-400 hover:text-slate-700 cursor-pointer p-1 transition-colors"
                         title="Copiar link de categoría"
                       >
                         {copiedId === `cat-${cat}` ? <IoCheckmarkOutline className="w-3.5 h-3.5 text-emerald-600" /> : <IoLinkOutline className="w-3.5 h-3.5" />}
@@ -1135,20 +1495,32 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   {/* Product Children */}
                   {isExpanded && (
                     <div className="space-y-2 pl-2 sm:pl-6">
-                      {catProducts.map((prod) => {
+                      {catProducts.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-emerald-300 bg-emerald-50/40 py-3 px-4 text-center text-[13px]! text-emerald-800 font-medium">
+                          Suelta aquí para mover a {cat}
+                        </div>
+                      ) : (
+                      catProducts.map((prod) => {
                         const isArchived = Boolean(prod.isArchived);
+                        const isDraggingThisProd = activeDrag?.type === 'product' && activeDrag.productId === prod.id;
                         return (
                           <div
                             key={prod.id}
-                            className={`rounded-xl p-3 flex items-center justify-between transition-colors shadow-2xs ${
-                              isArchived
-                                ? 'bg-amber-50/40 border border-amber-200/80 border-dashed hover:border-amber-300'
-                                : 'bg-white border border-slate-200/80 hover:border-slate-300'
+                            data-prod-row="true"
+                            data-prod-id={prod.id}
+                            data-prod-cat={cat}
+                            className={`rounded-xl p-3 flex items-center justify-between transition-all shadow-2xs ${
+                              isDraggingThisProd
+                                ? 'bg-emerald-50/80 border-2 border-emerald-500 shadow-lg scale-[1.01] z-10'
+                                : isArchived
+                                  ? 'bg-amber-50/40 border border-amber-200/80 border-dashed hover:border-amber-300'
+                                  : 'bg-white border border-slate-200/80 hover:border-slate-300'
                             }`}
                           >
                             <div 
-                              className="flex items-center gap-3 cursor-pointer flex-1"
+                              className="flex items-center gap-2.5 sm:gap-3 cursor-pointer flex-1 min-w-0"
                               onClick={() => {
+                                if (activeDrag) return;
                                 if (isArchived) {
                                   setLockedArchivedProduct(prod);
                                   return;
@@ -1158,7 +1530,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                 setIsDrawerOpen(true);
                               }}
                             >
-                              <IoReorderTwoOutline className="w-3.5 h-3.5 text-slate-300 cursor-grab" onClick={(e) => e.stopPropagation()} />
+                              <button
+                                type="button"
+                                onPointerDown={(e) => startProductDrag(e, prod, cat)}
+                                onClick={(e) => e.stopPropagation()}
+                                className="no-text-btn icon-btn touch-none select-none text-slate-300 hover:text-slate-600 cursor-grab active:cursor-grabbing p-1 -ml-1 shrink-0"
+                                title="Deslizar para ordenar o mover de categoría"
+                              >
+                                <GripDotsIcon className="w-4 h-4" />
+                              </button>
                               <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden relative">
                                 {(prod.images?.[0] || prod.imageUrl) ? (
                                   <img src={prod.images?.[0] || prod.imageUrl} alt={prod.name} className="w-full h-full object-cover" />
@@ -1171,9 +1551,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                   </div>
                                 )}
                               </div>
-                              <div className="space-y-0.5">
+                              <div className="space-y-0.5 min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <span className={`text-base font-medium transition-colors ${
+                                  <span className={`text-base font-medium transition-colors truncate ${
                                     isArchived ? 'text-slate-600' : 'text-slate-800 hover:text-emerald-800'
                                   }`}>
                                     {prod.name}
@@ -1282,7 +1662,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                             </div>
                           </div>
                         );
-                      })}
+                      })
+                      )}
                     </div>
                   )}
                 </div>

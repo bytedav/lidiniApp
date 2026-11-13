@@ -562,7 +562,7 @@ const FULL_STORE_SUBQUERIES_SQL = `
           FROM product_variants pv
           WHERE pv."productId" = pr.id
         ), '[]'::json)
-      ) ORDER BY pr."createdAt" ASC
+      ) ORDER BY pr."sortOrder" ASC, pr."createdAt" ASC
     )
     FROM products pr WHERE pr."storeId" = s.id
   ), '[]'::json) AS products,
@@ -666,7 +666,7 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
       },
       include: {
         products: {
-          orderBy: { createdAt: 'asc' },
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
           include: {
             variants: {
               orderBy: { sortOrder: 'asc' },
@@ -1623,6 +1623,121 @@ app.post('/api/products/sync', async (req, res) => {
   } catch (err: any) {
     console.error('Error in /api/products/sync:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al sincronizar producto' });
+  }
+});
+
+// Database API: Persiste orden de categorías y orden/categoría de productos (drag & drop)
+app.post('/api/catalog/reorder', async (req, res) => {
+  try {
+    const { storeSlug, categories: orderedCategories, products: orderedProducts } = req.body || {};
+    if (!storeSlug || (!Array.isArray(orderedCategories) && !Array.isArray(orderedProducts))) {
+      return res.status(400).json({ success: false, error: 'Faltan datos de ordenamiento' });
+    }
+
+    const cleanSlug = String(storeSlug).toLowerCase().trim();
+    const store = await prisma.store.findFirst({
+      where: {
+        OR: [
+          { username: cleanSlug },
+          { id: cleanSlug },
+        ],
+      },
+    });
+
+    if (!store) {
+      return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    }
+
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+
+    if (!auth.isAdmin && store.userId && store.userId !== auth.user.id) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado: No tienes permisos para modificar esta tienda' });
+    }
+
+    const prodList: Array<{ id: string; category: string; sortOrder: number }> = Array.isArray(orderedProducts)
+      ? orderedProducts.map((p: any, idx: number) => ({
+          id: String(p.id),
+          category: (String(p.category || 'General').trim() || 'General'),
+          sortOrder: typeof p.sortOrder === 'number' ? p.sortOrder : idx,
+        }))
+      : [];
+
+    const activeCatLower = new Set(prodList.map((p) => p.category.toLowerCase()));
+    const rawCats: string[] = Array.isArray(orderedCategories)
+      ? orderedCategories.map((c: any) => String(c || '').trim()).filter(Boolean)
+      : [];
+
+    const finalCatNames: string[] = [];
+    const seenLower = new Set<string>();
+    for (const c of rawCats) {
+      const low = c.toLowerCase();
+      if (!seenLower.has(low) && (activeCatLower.size === 0 || activeCatLower.has(low))) {
+        seenLower.add(low);
+        finalCatNames.push(c);
+      }
+    }
+    for (const p of prodList) {
+      const low = p.category.toLowerCase();
+      if (!seenLower.has(low)) {
+        seenLower.add(low);
+        finalCatNames.push(p.category);
+      }
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const existingCats = await tx.category.findMany({
+        where: { storeId: store.id },
+      });
+      const catByLower = new Map<string, { id: string; name: string }>();
+      for (const ec of existingCats) {
+        catByLower.set(ec.name.trim().toLowerCase(), { id: ec.id, name: ec.name });
+      }
+
+      for (let i = 0; i < finalCatNames.length; i++) {
+        const catName = finalCatNames[i];
+        const low = catName.toLowerCase();
+        const existing = catByLower.get(low);
+        if (existing) {
+          await tx.category.update({
+            where: { id: existing.id },
+            data: { sortOrder: i },
+          });
+        } else {
+          const created = await tx.category.create({
+            data: {
+              id: `cat_${Date.now()}_${i}`,
+              storeId: store.id,
+              name: catName,
+              sortOrder: i,
+            },
+          });
+          catByLower.set(low, { id: created.id, name: created.name });
+        }
+      }
+
+      for (let i = 0; i < prodList.length; i++) {
+        const p = prodList[i];
+        const matchedCat = catByLower.get(p.category.toLowerCase());
+        await tx.product.updateMany({
+          where: { id: p.id, storeId: store.id },
+          data: {
+            categoryId: matchedCat?.id || null,
+            categoryName: matchedCat?.name || p.category,
+            sortOrder: p.sortOrder,
+          },
+        });
+      }
+    });
+
+    await cleanupEmptyCategoriesForStore(store.id);
+
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error('Error in /api/catalog/reorder:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al guardar el orden del catálogo' });
   }
 });
 
