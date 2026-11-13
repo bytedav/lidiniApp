@@ -20,7 +20,6 @@ import {
   deleteProductFromSupabase,
   syncCategoryRenameToSupabase,
   addCategoryToSupabase,
-  deleteCategoryFromSupabase,
   addBalanceTransactionToSupabase,
   refreshBalanceData,
   updateOrderStatusInSupabase,
@@ -633,14 +632,36 @@ export default function App() {
     return trackWrite(() => syncProductToSupabase(finalProd, targetSlug));
   };
 
+  const syncLocalCategoriesFromProducts = (nextProducts: Product[]) => {
+    const activeLower = new Set(
+      nextProducts.map((p) => (p.category || 'General').trim().toLowerCase()).filter(Boolean)
+    );
+    setCategories((prev) => {
+      const kept = prev.filter((c) => activeLower.has((c || '').trim().toLowerCase()));
+      const keptLower = new Set(kept.map((c) => (c || '').trim().toLowerCase()));
+      const added: string[] = [];
+      for (const p of nextProducts) {
+        const cat = (p.category || 'General').trim();
+        if (cat && !keptLower.has(cat.toLowerCase())) {
+          keptLower.add(cat.toLowerCase());
+          added.push(cat);
+        }
+      }
+      return [...kept, ...added];
+    });
+  };
+
   const handleUpdateProduct = (updatedProd: Product) => {
-    setProducts((prev) => prev.map((p) => (p.id === updatedProd.id ? updatedProd : p)));
+    const nextProducts = products.map((p) => (p.id === updatedProd.id ? updatedProd : p));
+    setProducts(nextProducts);
+    syncLocalCategoriesFromProducts(nextProducts);
     const targetSlug = settings.username || getActiveSession()?.slug || '';
     return trackWrite(() => syncProductToSupabase(updatedProd, targetSlug));
   };
 
   const handleUpdateProducts = (updatedProducts: Product[]) => {
     setProducts(updatedProducts);
+    syncLocalCategoriesFromProducts(updatedProducts);
     const targetSlug = settings.username || getActiveSession()?.slug || '';
     // Sincronizar solo los productos que tuvieron cambios para evitar sobrecargar la base de datos
     const changed = updatedProducts.filter((p) => {
@@ -663,14 +684,6 @@ export default function App() {
     trackWrite(() => addCategoryToSupabase(clean, settings.username));
   };
 
-  const handleDeleteCategory = (catName: string) => {
-    setCategories((prev) => prev.filter((c) => c !== catName));
-    setProducts((prev) =>
-      prev.map((p) => (p.category === catName ? { ...p, category: 'General' } : p))
-    );
-    trackWrite(() => deleteCategoryFromSupabase(catName, settings.username));
-  };
-
   const handleDeleteProduct = async (id: string) => {
     const prodToDelete = products.find((p) => p.id === id);
     if (prodToDelete) {
@@ -682,7 +695,9 @@ export default function App() {
         deleteImageFromR2(imgUrl);
       });
     }
-    setProducts((prev) => prev.filter((p) => p.id !== id));
+    const nextProducts = products.filter((p) => p.id !== id);
+    setProducts(nextProducts);
+    syncLocalCategoriesFromProducts(nextProducts);
     await trackWrite(() => deleteProductFromSupabase(id, settings.username));
   };
 
@@ -795,7 +810,6 @@ export default function App() {
                 onUpdateProducts={handleUpdateProducts}
                 onRenameCategory={handleRenameCategory}
                 onAddCategory={handleAddCategory}
-                onDeleteCategory={handleDeleteCategory}
               />
             )}
             {activeTab === 'reportes' && (

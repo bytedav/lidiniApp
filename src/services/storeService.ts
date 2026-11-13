@@ -1996,6 +1996,8 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
       await supabase.rpc('sync_store_product_limits', { p_store_id: store.id });
     } catch {}
 
+    await cleanupEmptyCategoriesInSupabase(store.id);
+
     if (product.variants && Array.isArray(product.variants) && product.variants.length > 0) {
       for (let vIdx = 0; vIdx < product.variants.length; vIdx++) {
         const v = product.variants[vIdx];
@@ -2097,6 +2099,7 @@ export async function deleteProductFromSupabase(
       const store = await resolveStoreRecord(cleanSlug);
       if (store?.id) {
         await supabase.rpc('sync_store_product_limits', { p_store_id: store.id });
+        await cleanupEmptyCategoriesInSupabase(store.id);
       }
     }
   } catch (err) {
@@ -2157,18 +2160,26 @@ export async function addCategoryToSupabase(categoryName: string, storeSlug: str
   }
 }
 
-export async function deleteCategoryFromSupabase(categoryName: string, storeSlug: string): Promise<void> {
-  const cleanCat = categoryName.trim();
-  const cleanSlug = storeSlug.toLowerCase().trim();
-  if (!cleanCat) return;
-
+async function cleanupEmptyCategoriesInSupabase(storeId: string): Promise<void> {
+  if (!storeId) return;
   try {
-    const store = await resolveStoreRecord(cleanSlug);
-    if (!store?.id) return;
-    await supabase.from('categories').delete().eq('storeId', store.id).eq('name', cleanCat);
-    await supabase.from('products').update({ categoryName: 'General', categoryId: null }).eq('storeId', store.id).eq('categoryName', cleanCat);
+    const [{ data: cats }, { data: prods }] = await Promise.all([
+      supabase.from('categories').select('id, name').eq('storeId', storeId),
+      supabase.from('products').select('categoryId, categoryName').eq('storeId', storeId),
+    ]);
+    if (!cats || cats.length === 0) return;
+    const usedIds = new Set((prods || []).map((p: any) => p.categoryId).filter(Boolean));
+    const usedNames = new Set(
+      (prods || []).map((p: any) => String(p.categoryName || 'General').trim().toLowerCase())
+    );
+    const emptyIds = cats
+      .filter((c: any) => !usedIds.has(c.id) && !usedNames.has(String(c.name || '').trim().toLowerCase()))
+      .map((c: any) => c.id);
+    if (emptyIds.length > 0) {
+      await supabase.from('categories').delete().in('id', emptyIds);
+    }
   } catch (err) {
-    console.warn('Error eliminando categoría en Supabase:', err);
+    console.warn('Error limpiando categorías vacías en Supabase:', err);
   }
 }
 

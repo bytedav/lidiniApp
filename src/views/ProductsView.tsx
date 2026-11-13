@@ -101,7 +101,6 @@ interface ProductsViewProps {
   onUpdateProducts?: (products: Product[]) => Promise<any> | void;
   onRenameCategory?: (oldName: string, newName: string) => void;
   onAddCategory?: (categoryName: string) => void;
-  onDeleteCategory?: (categoryName: string) => void;
   subscription?: any;
   onOpenPlanModal?: () => void;
 }
@@ -116,7 +115,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   onUpdateProducts,
   onRenameCategory,
   onAddCategory,
-  onDeleteCategory,
   subscription,
   onOpenPlanModal,
 }) => {
@@ -187,7 +185,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   const [renameCategoryTarget, setRenameCategoryTarget] = useState<string | null>(null);
   const [newCategoryName, setNewCategoryName] = useState('');
-  const [categoryToDelete, setCategoryToDelete] = useState<string | null>(null);
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
   const [newCategoryInput, setNewCategoryInput] = useState('');
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
@@ -215,9 +212,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [massWidth, setMassWidth] = useState('');
   const [showCsvAccordion, setShowCsvAccordion] = useState(false);
 
-  // Group products by category (categorías propias de este tenant)
+  // Group products by category (solo categorías con al menos un producto)
+  const usedCategoryKeys = new Set(
+    products.map((p) => (p.category || 'General').trim().toLowerCase()).filter(Boolean)
+  );
   const rawCategories = Array.from(new Set([
-    ...(categoriesProp || []).map((c) => (c || '').trim()).filter(Boolean),
+    ...(categoriesProp || [])
+      .map((c) => (c || '').trim())
+      .filter((c) => c && usedCategoryKeys.has(c.toLowerCase())),
     ...products.map((p) => (p.category || 'General').trim()).filter(Boolean)
   ]));
   const categories = rawCategories.length > 0 ? rawCategories : (products.length > 0 ? ['General'] : []);
@@ -1117,15 +1119,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         title="Copiar link de categoría"
                       >
                         {copiedId === `cat-${cat}` ? <IoCheckmarkOutline className="w-3.5 h-3.5 text-emerald-600" /> : <IoLinkOutline className="w-3.5 h-3.5" />}
-                      </button>
-
-                      {/* Delete category icon */}
-                      <button 
-                        onClick={() => setCategoryToDelete(cat)}
-                        className="text-slate-400 hover:text-rose-600 cursor-pointer p-1 transition-colors"
-                        title="Eliminar categoría"
-                      >
-                        <IoTrashOutline className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -2065,52 +2058,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 className="px-5 py-2 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034] transition-colors cursor-pointer"
               >
                 Confirmar cambio
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================
-          MODAL: CONFIRMAR ELIMINACIÓN DE CATEGORÍA
-          ======================================================== */}
-      {categoryToDelete && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
-                ¿Eliminar categoría?
-              </h3>
-              <button
-                type="button"
-                onClick={() => setCategoryToDelete(null)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-md"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Vas a eliminar la categoría <strong className="text-slate-900">"{categoryToDelete}"</strong> de tu tienda. Los productos asociados pasarán a la categoría general.
-            </p>
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setCategoryToDelete(null)}
-                className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (onDeleteCategory && categoryToDelete) {
-                    onDeleteCategory(categoryToDelete);
-                  }
-                  setCategoryToDelete(null);
-                }}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
-              >
-                Sí, eliminar
               </button>
             </div>
           </div>

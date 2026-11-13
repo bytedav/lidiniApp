@@ -1284,6 +1284,29 @@ app.post('/api/orders', async (req, res) => {
 
 const deletedProductIds = new Set<string>(['prod-1794134429787']);
 
+async function cleanupEmptyCategoriesForStore(storeId: string) {
+  if (!storeId) return;
+  try {
+    const [cats, prods] = await Promise.all([
+      prisma.category.findMany({ where: { storeId }, select: { id: true, name: true } }),
+      prisma.product.findMany({ where: { storeId }, select: { categoryId: true, categoryName: true } }),
+    ]);
+    if (!cats || cats.length === 0) return;
+    const usedIds = new Set(prods.map((p) => p.categoryId).filter(Boolean));
+    const usedNames = new Set(prods.map((p) => (p.categoryName || 'General').trim().toLowerCase()));
+    const emptyCatIds = cats
+      .filter((c) => !usedIds.has(c.id) && !usedNames.has((c.name || '').trim().toLowerCase()))
+      .map((c) => c.id);
+    if (emptyCatIds.length > 0) {
+      await prisma.category.deleteMany({
+        where: { id: { in: emptyCatIds } },
+      });
+    }
+  } catch (e: any) {
+    console.warn('[API] Could not cleanup empty categories:', e?.message);
+  }
+}
+
 // Database API: Product Deletion with Server Role Verification & Cascade Cleanup
 app.post('/api/products/delete', async (req, res) => {
   try {
@@ -1301,17 +1324,16 @@ app.post('/api/products/delete', async (req, res) => {
       });
     }
 
-    if (!auth.isAdmin) {
-      const prod = await prisma.product.findUnique({
-        where: { id: productId },
-        select: { store: { select: { userId: true } } },
+    const prod = await prisma.product.findUnique({
+      where: { id: productId },
+      select: { storeId: true, store: { select: { userId: true } } },
+    });
+
+    if (!auth.isAdmin && prod?.store && prod.store.userId !== auth.user.id) {
+      return res.status(403).json({ 
+        success: false, 
+        error: 'Acceso denegado: No tienes permisos para eliminar productos de esta tienda' 
       });
-      if (prod?.store && prod.store.userId !== auth.user.id) {
-        return res.status(403).json({ 
-          success: false, 
-          error: 'Acceso denegado: No tienes permisos para eliminar productos de esta tienda' 
-        });
-      }
     }
 
     deletedProductIds.add(productId);
@@ -1346,8 +1368,9 @@ app.post('/api/products/delete', async (req, res) => {
       return null;
     });
 
-    // 4. Sincronizar límites de producto de la tienda
-    if (storeSlug) {
+    // 4. Sincronizar límites de producto y limpiar categorías vacías
+    let resolvedStoreId = prod?.storeId || '';
+    if (!resolvedStoreId && storeSlug) {
       const cleanSlug = storeSlug.toLowerCase().trim();
       const store = await prisma.store.findFirst({
         where: {
@@ -1356,13 +1379,16 @@ app.post('/api/products/delete', async (req, res) => {
             { id: cleanSlug },
           ],
         },
+        select: { id: true },
       });
-      if (store) {
-        await prisma.$executeRawUnsafe(
-          `SELECT public.sync_store_product_limits($1::text)`,
-          store.id
-        ).catch(() => {});
-      }
+      if (store) resolvedStoreId = store.id;
+    }
+    if (resolvedStoreId) {
+      await prisma.$executeRawUnsafe(
+        `SELECT public.sync_store_product_limits($1::text)`,
+        resolvedStoreId
+      ).catch(() => {});
+      await cleanupEmptyCategoriesForStore(resolvedStoreId);
     }
 
     console.log(`[API /api/products/delete] Producto ${productId} eliminado con éxito de la base de datos.`);
@@ -1590,6 +1616,8 @@ app.post('/api/products/sync', async (req, res) => {
       `SELECT public.sync_store_product_limits($1::text)`,
       store.id
     ).catch(() => {});
+
+    await cleanupEmptyCategoriesForStore(store.id);
 
     return res.json({ success: true, product: saved });
   } catch (err: any) {
