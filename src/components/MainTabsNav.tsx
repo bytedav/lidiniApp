@@ -40,7 +40,7 @@ export const MainTabsNav: React.FC<MainTabsNavProps> = ({
   return (
     <div className={`bg-[#f0fdf4]/50 border-t border-slate-100 ${className}`}>
       <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8">
-        <nav className="flex space-x-1 sm:space-x-3 overflow-x-auto no-scrollbar py-1">
+        <nav className="flex space-x-1 sm:space-x-3 overflow-x-auto pt-1 pb-1.5 md:py-1">
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
