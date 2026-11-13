@@ -682,49 +682,51 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               <label className="block font-bold text-slate-800 mb-1.5">
                 Categoría <span className="text-emerald-600 font-bold">*</span>
               </label>
-              <div className="flex rounded-lg border border-emerald-600/70 overflow-hidden bg-white shadow-2xs">
-                <input
-                  type="text"
-                  value={category}
-                  onChange={(e) => {
-                    setCategory(e.target.value);
-                    setIsDirty(true);
-                  }}
-                  placeholder="01. Nombre de la categoría"
-                  className="flex-1 min-w-0 px-3 py-2 text-xs text-slate-900 outline-none bg-transparent"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
-                  className="bg-[#edf2f7] hover:bg-slate-200 text-slate-700 px-3 py-2 font-semibold text-xs border-l border-slate-200 flex items-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  <span>Elegir</span>
-                  <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500" />
-                </button>
-              </div>
-
-              {isCategoryDropdownOpen && (
-                <div className="absolute top-full mt-1 right-0 w-48 bg-white border border-slate-200 rounded-lg shadow-2xl z-50 py-1 max-h-48 overflow-y-auto animate-scale-in">
-                  <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
-                    Categorías existentes
-                  </div>
-                  {existingCategories.map((catItem) => (
-                    <button
-                      key={catItem}
-                      type="button"
-                      onClick={() => {
-                        setCategory(catItem);
-                        setIsCategoryDropdownOpen(false);
-                        setIsDirty(true);
-                      }}
-                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 font-medium cursor-pointer"
-                    >
-                      {catItem}
-                    </button>
-                  ))}
+              <div className="relative">
+                <div className="flex rounded-lg border border-emerald-600/70 overflow-hidden bg-white shadow-2xs">
+                  <input
+                    type="text"
+                    value={category}
+                    onChange={(e) => {
+                      setCategory(e.target.value);
+                      setIsDirty(true);
+                    }}
+                    placeholder="01. Nombre de la categoría"
+                    className="flex-1 min-w-0 px-3 py-2 text-xs text-slate-900 outline-none bg-transparent"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
+                    className="bg-[#edf2f7] hover:bg-slate-200 text-slate-700 px-3 py-2 font-semibold text-xs border-l border-slate-200 flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <span>Elegir</span>
+                    <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500" />
+                  </button>
                 </div>
-              )}
+
+                {isCategoryDropdownOpen && (
+                  <div className="absolute top-full mt-1 right-0 w-48 bg-white border border-slate-200 rounded-lg shadow-2xl z-50 py-1 max-h-48 overflow-y-auto animate-scale-in">
+                    <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
+                      Categorías
+                    </div>
+                    {existingCategories.map((catItem) => (
+                      <button
+                        key={catItem}
+                        type="button"
+                        onClick={() => {
+                          setCategory(catItem);
+                          setIsCategoryDropdownOpen(false);
+                          setIsDirty(true);
+                        }}
+                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 font-medium cursor-pointer"
+                      >
+                        {catItem}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               <p className="mt-1 text-[11px] text-slate-500">
                 Numera tus categorías para ordenarlas como quieras
