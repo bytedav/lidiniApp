@@ -788,7 +788,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       )}
 
       {/* Action Toolbar matching screenshot 13/14 and image_7ef5ef76.png */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3 mb-6">
         
         {/* Left filters: Category dropdown & search input */}
         {/* Mobile Toolbar (matching image_4a8fc3ea.png) */}
@@ -909,12 +909,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </div>
         </div>
 
-        {/* Desktop Toolbar */}
-        <div className="hidden md:flex items-center gap-2.5 flex-1 min-w-[240px]">
+        {/* Desktop Left Filters (borderless inline look matching reference) */}
+        <div className="hidden md:flex items-center gap-3 pt-1.5 flex-1 min-w-[200px] max-w-sm">
           <select
             value={selectedCategoryFilter}
             onChange={(e) => setSelectedCategoryFilter(e.target.value)}
-            className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-base font-semibold text-slate-800 outline-none cursor-pointer"
+            className="px-1 py-1 bg-transparent border-none text-[15px]! font-semibold text-slate-800 outline-none cursor-pointer shrink-0"
           >
             <option value="Categorías">Categorías</option>
             {categories.map((c) => (
@@ -922,119 +922,126 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             ))}
           </select>
 
-          <div className="flex items-center bg-white border border-slate-300 rounded-lg px-3 py-2 focus-within:border-slate-500 flex-1 max-w-xs">
+          <span className="h-5 w-px bg-slate-200 shrink-0" />
+
+          <div className="flex items-center bg-transparent px-1 py-1 flex-1 min-w-0">
             <IoSearchOutline className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
             <input
               type="text"
               placeholder="Buscar..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="text-base bg-transparent text-slate-800 outline-none w-full"
+              className="text-[15px]! bg-transparent text-slate-800 placeholder-slate-400 outline-none w-full"
             />
           </div>
         </div>
 
-        {/* Desktop right utility buttons (16px base font size) */}
-        <div className="hidden md:flex flex-wrap items-center gap-2">
-          {/* Carga de dimensiones */}
-          <button
-            type="button"
-            onClick={() => setShowDimensionsModal(true)}
-            title="Carga de dimensiones"
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-[#edf2f6] hover:bg-slate-200 border border-slate-200/80 text-slate-800 text-base font-semibold rounded-lg transition-colors cursor-pointer"
-          >
-            <SquarePenIcon className="w-4 h-4 text-slate-800" />
-            <span>Carga de dimensiones</span>
-          </button>
-
-          {/* Carga inicial */}
-          <button
-            type="button"
-            onClick={() => setShowImportCatalogModal(true)}
-            title="Carga inicial"
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-emerald-50/40 border border-[#2e5b4f] text-[#1b4d3e] text-base font-semibold rounded-lg transition-colors cursor-pointer"
-          >
-            <TrayUploadIcon className="w-4 h-4 text-[#1b4d3e]" />
-            <span>Carga inicial</span>
-          </button>
-
-          {/* Editar dropdown menu */}
-          <div className={`relative ${isEditMenuOpen ? 'z-50' : 'z-20'}`}>
+        {/* Desktop Right Utility Buttons: 2 right-aligned rows */}
+        <div className="hidden md:flex flex-col items-end gap-2 shrink-0">
+          {/* Row 1: Carga de dimensiones, Carga inicial, Editar, Editar por planilla */}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {/* Carga de dimensiones */}
             <button
               type="button"
-              onClick={() => setIsEditMenuOpen(!isEditMenuOpen)}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-emerald-50/40 border border-[#2e5b4f] text-[#1b4d3e] text-base font-semibold rounded-lg transition-colors cursor-pointer"
+              onClick={() => setShowDimensionsModal(true)}
+              title="Carga de dimensiones"
+              className="no-text-btn flex items-center gap-1.5 px-3 py-1.5 bg-[#edf2f6] hover:bg-[#e2e8f0] text-slate-900 text-[13px]! lg:text-[14px]! font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
-              <SquarePenIcon className="w-4 h-4 text-[#1b4d3e]" />
-              <span>Editar</span>
-              <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400 ml-0.5" />
+              <SquarePenIcon className="w-4 h-4 text-slate-900 shrink-0" />
+              <span>Carga de dimensiones</span>
             </button>
 
-            {isEditMenuOpen && (
-              <div className="absolute right-0 top-full mt-1.5 w-48 bg-white border border-slate-200 rounded-xl shadow-2xl z-50 py-1.5 animate-scale-in text-base">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsEditMenuOpen(false);
-                    setShowPriceModal(true);
-                  }}
-                  className="w-full text-left px-4 py-2.5 font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-base"
-                >
-                  Editar precios
-                </button>
-                <button
-                  type="button"
-                  onClick={handleOpenStockModal}
-                  className="w-full text-left px-4 py-2.5 font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-base"
-                >
-                  Editar stocks
-                </button>
-              </div>
-            )}
+            {/* Carga inicial */}
+            <button
+              type="button"
+              onClick={() => setShowImportCatalogModal(true)}
+              title="Carga inicial"
+              className="no-text-btn flex items-center gap-1.5 px-3 py-1.5 bg-[#edf2f6] hover:bg-[#e2e8f0] text-slate-900 text-[13px]! lg:text-[14px]! font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <TrayUploadIcon className="w-4 h-4 text-slate-900 shrink-0" />
+              <span>Carga inicial</span>
+            </button>
+
+            {/* Editar dropdown menu */}
+            <div className={`relative ${isEditMenuOpen ? 'z-50' : 'z-20'}`}>
+              <button
+                type="button"
+                onClick={() => setIsEditMenuOpen(!isEditMenuOpen)}
+                className="no-text-btn flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-emerald-50/40 border border-[#2e5b4f] text-[#1b4d3e] text-[13px]! lg:text-[14px]! font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <SquarePenIcon className="w-4 h-4 text-[#1b4d3e] shrink-0" />
+                <span>Editar</span>
+              </button>
+
+              {isEditMenuOpen && (
+                <div className="absolute right-0 top-full mt-1.5 w-44 bg-white border border-slate-200 rounded-xl shadow-2xl z-50 py-1.5 animate-scale-in">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditMenuOpen(false);
+                      setShowPriceModal(true);
+                    }}
+                    className="no-text-btn w-full text-left px-4 py-2 font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-[14px]!"
+                  >
+                    Editar precios
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenStockModal}
+                    className="no-text-btn w-full text-left px-4 py-2 font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-[14px]!"
+                  >
+                    Editar stocks
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Editar por planilla */}
+            <button
+              type="button"
+              onClick={() => setShowPlanillaModal(true)}
+              title="Editar por planilla"
+              className="no-text-btn flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-emerald-50/40 border border-[#2e5b4f] text-[#1b4d3e] text-[13px]! lg:text-[14px]! font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <TrayUploadIcon className="w-4 h-4 text-[#1b4d3e] shrink-0" />
+              <span>Editar por planilla</span>
+            </button>
           </div>
 
-          {/* Editar por planilla */}
-          <button
-            type="button"
-            onClick={() => setShowPlanillaModal(true)}
-            title="Editar por planilla"
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-base font-semibold rounded-lg transition-colors cursor-pointer"
-          >
-            <IoDocumentTextOutline className="w-4 h-4 text-[#1b4d3e]" />
-            <span>Editar por planilla</span>
-          </button>
+          {/* Row 2: Ordenar alfabéticamente, + Agregar */}
+          <div className="flex items-center justify-end gap-2">
+            {/* Ordenar alfabéticamente */}
+            <button
+              type="button"
+              onClick={handleSortAlphabetically}
+              title="Ordenar alfabéticamente"
+              className="no-text-btn flex items-center gap-1.5 px-3.5 py-1.5 bg-white hover:bg-emerald-50/40 border border-[#2e5b4f] text-[#1b4d3e] text-[13px]! lg:text-[14px]! font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <SortDescendingIcon className="w-4 h-4 text-[#1b4d3e] shrink-0" />
+              <span>Ordenar alfabéticamente</span>
+            </button>
 
-          {/* Ordenar alfabéticamente */}
-          <button
-            type="button"
-            onClick={handleSortAlphabetically}
-            title="Ordenar alfabéticamente"
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-emerald-50/40 border border-[#2e5b4f] text-[#1b4d3e] text-base font-semibold rounded-lg transition-colors cursor-pointer"
-          >
-            <SortDescendingIcon className="w-4 h-4 text-[#1b4d3e]" />
-            <span>Ordenar alfabéticamente</span>
-          </button>
-
-          {/* + Agregar */}
-          <button
-            type="button"
-            onClick={() => {
-              if (isLimitReached) {
-                setShowLimitModal(true);
-              } else {
-                setEditingProduct(null);
-                setDuplicatingProduct(null);
-                setIsDrawerOpen(true);
-              }
-            }}
-            className={`flex items-center gap-1.5 px-4.5 py-2 ${
-              isLimitReached ? 'bg-amber-700 hover:bg-amber-800' : 'bg-[#1b4d3e] hover:bg-[#153e32]'
-            } text-white text-base font-bold rounded-lg transition-colors shadow-xs cursor-pointer`}
-            title={isLimitReached ? "Límite de productos alcanzado" : "Agregar producto"}
-          >
-            <BoldPlusIcon className="w-4 h-4 text-white" />
-            <span>Agregar</span>
-          </button>
+            {/* + Agregar */}
+            <button
+              type="button"
+              onClick={() => {
+                if (isLimitReached) {
+                  setShowLimitModal(true);
+                } else {
+                  setEditingProduct(null);
+                  setDuplicatingProduct(null);
+                  setIsDrawerOpen(true);
+                }
+              }}
+              className={`no-text-btn flex items-center gap-1.5 px-4 py-1.5 ${
+                isLimitReached ? 'bg-amber-700 hover:bg-amber-800' : 'bg-[#1b4d3e] hover:bg-[#153e32]'
+              } text-white text-[13px]! lg:text-[14px]! font-bold rounded-lg transition-colors shadow-xs cursor-pointer whitespace-nowrap`}
+              title={isLimitReached ? "Límite de productos alcanzado" : "Agregar producto"}
+            >
+              <BoldPlusIcon className="w-4 h-4 text-white shrink-0" />
+              <span>Agregar</span>
+            </button>
+          </div>
         </div>
       </div>
 
