@@ -47,7 +47,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       onAdminSuccess();
     } else {
       window.history.pushState(null, '', '/admin');
-      window.location.reload();
+      window.dispatchEvent(new PopStateEvent('popstate'));
     }
   };
 
@@ -137,7 +137,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
           if (onPasswordRecoveryFinished) {
             onPasswordRecoveryFinished();
           } else {
-            window.location.href = '/login';
+            window.history.pushState(null, '', '/login');
+            window.dispatchEvent(new PopStateEvent('popstate'));
           }
         }, 2000);
       }

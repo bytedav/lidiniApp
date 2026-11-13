@@ -323,8 +323,14 @@ export default function App() {
       }
     });
 
+    const onPopState = () => {
+      resolveRoute().catch((e) => console.warn('Error resolviendo ruta popstate:', e));
+    };
+    window.addEventListener('popstate', onPopState);
+
     return () => {
       cancelled = true;
+      window.removeEventListener('popstate', onPopState);
       authSub.unsubscribe();
     };
   }, []);
