@@ -1635,20 +1635,23 @@ app.post('/api/catalog/reorder', async (req, res) => {
     }
 
     const cleanSlug = String(storeSlug).toLowerCase().trim();
-    const store = await prisma.store.findFirst({
-      where: {
-        OR: [
-          { username: cleanSlug },
-          { id: cleanSlug },
-        ],
-      },
-    });
+    const [store, auth] = await Promise.all([
+      prisma.store.findFirst({
+        where: {
+          OR: [
+            { username: cleanSlug },
+            { id: cleanSlug },
+          ],
+        },
+        select: { id: true, userId: true },
+      }),
+      getVerifiedAuth(req, res),
+    ]);
 
     if (!store) {
       return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
     }
 
-    const auth = await getVerifiedAuth(req, res);
     if (!auth.authenticated || !auth.user) {
       return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
     }
@@ -1687,52 +1690,105 @@ app.post('/api/catalog/reorder', async (req, res) => {
       }
     }
 
-    await prisma.$transaction(async (tx) => {
-      const existingCats = await tx.category.findMany({
-        where: { storeId: store.id },
-      });
-      const catByLower = new Map<string, { id: string; name: string }>();
-      for (const ec of existingCats) {
-        catByLower.set(ec.name.trim().toLowerCase(), { id: ec.id, name: ec.name });
-      }
-
-      for (let i = 0; i < finalCatNames.length; i++) {
-        const catName = finalCatNames[i];
-        const low = catName.toLowerCase();
-        const existing = catByLower.get(low);
-        if (existing) {
-          await tx.category.update({
-            where: { id: existing.id },
-            data: { sortOrder: i },
-          });
-        } else {
-          const created = await tx.category.create({
-            data: {
-              id: `cat_${Date.now()}_${i}`,
-              storeId: store.id,
-              name: catName,
-              sortOrder: i,
-            },
-          });
-          catByLower.set(low, { id: created.id, name: created.name });
-        }
-      }
-
-      for (let i = 0; i < prodList.length; i++) {
-        const p = prodList[i];
-        const matchedCat = catByLower.get(p.category.toLowerCase());
-        await tx.product.updateMany({
-          where: { id: p.id, storeId: store.id },
-          data: {
-            categoryId: matchedCat?.id || null,
-            categoryName: matchedCat?.name || p.category,
-            sortOrder: p.sortOrder,
-          },
-        });
-      }
+    const existingCats = await prisma.category.findMany({
+      where: { storeId: store.id },
+      select: { id: true, name: true, sortOrder: true },
     });
 
-    await cleanupEmptyCategoriesForStore(store.id);
+    const catByLower = new Map<string, { id: string; name: string; sortOrder: number }>();
+    for (const ec of existingCats) {
+      catByLower.set(ec.name.trim().toLowerCase(), { id: ec.id, name: ec.name, sortOrder: ec.sortOrder });
+    }
+
+    const missingCats: Array<{ id: string; storeId: string; name: string; sortOrder: number }> = [];
+    const nowTs = Date.now();
+    for (let i = 0; i < finalCatNames.length; i++) {
+      const catName = finalCatNames[i];
+      const low = catName.toLowerCase();
+      if (!catByLower.has(low)) {
+        const newId = `cat_${nowTs}_${i}`;
+        missingCats.push({ id: newId, storeId: store.id, name: catName, sortOrder: i });
+        catByLower.set(low, { id: newId, name: catName, sortOrder: i });
+      }
+    }
+
+    if (missingCats.length > 0) {
+      await prisma.category.createMany({
+        data: missingCats,
+        skipDuplicates: true,
+      });
+    }
+
+    const catUpdateIds: string[] = [];
+    const catUpdateOrders: number[] = [];
+    for (let i = 0; i < finalCatNames.length; i++) {
+      const existing = catByLower.get(finalCatNames[i].toLowerCase());
+      if (existing && existing.sortOrder !== i) {
+        catUpdateIds.push(existing.id);
+        catUpdateOrders.push(i);
+      }
+    }
+
+    const prodIds: string[] = [];
+    const prodCatIds: string[] = [];
+    const prodCatNames: string[] = [];
+    const prodSortOrders: number[] = [];
+    for (const p of prodList) {
+      const matchedCat = catByLower.get(p.category.toLowerCase());
+      prodIds.push(p.id);
+      prodCatIds.push(matchedCat?.id || '');
+      prodCatNames.push(matchedCat?.name || p.category);
+      prodSortOrders.push(p.sortOrder);
+    }
+
+    const bulkOps: Promise<any>[] = [];
+    if (catUpdateIds.length > 0) {
+      bulkOps.push(
+        prisma.$executeRawUnsafe(
+          `UPDATE "categories" AS c
+           SET "sortOrder" = v.sort_order
+           FROM unnest($1::text[], $2::int4[]) AS v(id, sort_order)
+           WHERE c.id = v.id AND c."storeId" = $3`,
+          catUpdateIds,
+          catUpdateOrders,
+          store.id
+        )
+      );
+    }
+    if (prodIds.length > 0) {
+      bulkOps.push(
+        prisma.$executeRawUnsafe(
+          `UPDATE "products" AS p
+           SET "categoryId" = NULLIF(v.cat_id, ''),
+               "categoryName" = v.cat_name,
+               "sortOrder" = v.sort_order,
+               "updatedAt" = NOW()
+           FROM unnest($1::text[], $2::text[], $3::text[], $4::int4[]) AS v(id, cat_id, cat_name, sort_order)
+           WHERE p.id = v.id AND p."storeId" = $5`,
+          prodIds,
+          prodCatIds,
+          prodCatNames,
+          prodSortOrders,
+          store.id
+        )
+      );
+    }
+
+    if (bulkOps.length > 0) {
+      await Promise.all(bulkOps);
+    }
+
+    // Limpiar categorías huérfanas en una sola consulta SQL
+    await prisma.$executeRawUnsafe(
+      `DELETE FROM "categories" c
+       WHERE c."storeId" = $1
+         AND NOT EXISTS (
+           SELECT 1 FROM "products" p
+           WHERE p."storeId" = $1
+             AND (p."categoryId" = c.id OR LOWER(TRIM(p."categoryName")) = LOWER(TRIM(c.name)))
+         )`,
+      store.id
+    ).catch(() => {});
 
     return res.json({ success: true });
   } catch (err: any) {

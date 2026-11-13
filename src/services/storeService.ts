@@ -2281,37 +2281,47 @@ export async function syncCatalogOrderToSupabase(
       catByLower.set(String(c.name || '').trim().toLowerCase(), { id: c.id, name: c.name });
     }
 
+    const catOps: Promise<any>[] = [];
     for (let i = 0; i < orderedCategories.length; i++) {
       const catName = orderedCategories[i].trim();
       if (!catName) continue;
       const existing = catByLower.get(catName.toLowerCase());
       if (existing) {
-        await supabase.from('categories').update({ sortOrder: i }).eq('id', existing.id);
+        catOps.push(supabase.from('categories').update({ sortOrder: i }).eq('id', existing.id) as unknown as Promise<any>);
       } else {
         const newId = `cat_${Date.now()}_${i}`;
-        const { data: created } = await supabase
-          .from('categories')
-          .insert({ id: newId, storeId: store.id, name: catName, sortOrder: i })
-          .select('id, name')
-          .single();
-        if (created?.id) {
-          catByLower.set(catName.toLowerCase(), { id: created.id, name: created.name });
-        }
+        catOps.push(
+          (async () => {
+            const { data: created } = await supabase
+              .from('categories')
+              .insert({ id: newId, storeId: store.id, name: catName, sortOrder: i })
+              .select('id, name')
+              .single();
+            if (created?.id) {
+              catByLower.set(catName.toLowerCase(), { id: created.id, name: created.name });
+            }
+          })()
+        );
       }
     }
+    if (catOps.length > 0) await Promise.all(catOps);
 
-    for (const p of prodPayload) {
-      const matched = catByLower.get(p.category.toLowerCase());
-      await supabase
-        .from('products')
-        .update({
-          categoryId: matched?.id || null,
-          categoryName: matched?.name || p.category,
-          sortOrder: p.sortOrder,
-          updatedAt: new Date().toISOString(),
+    if (prodPayload.length > 0) {
+      await Promise.all(
+        prodPayload.map((p) => {
+          const matched = catByLower.get(p.category.toLowerCase());
+          return supabase
+            .from('products')
+            .update({
+              categoryId: matched?.id || null,
+              categoryName: matched?.name || p.category,
+              sortOrder: p.sortOrder,
+              updatedAt: new Date().toISOString(),
+            })
+            .eq('id', p.id)
+            .eq('storeId', store.id);
         })
-        .eq('id', p.id)
-        .eq('storeId', store.id);
+      );
     }
 
     await cleanupEmptyCategoriesInSupabase(store.id);

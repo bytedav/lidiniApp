@@ -1245,42 +1245,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6">
 
-      {/* Barra superior oscura para guardar o descartar cambios de orden (matching image_2b9cb919.png) */}
-      {hasOrderChanges && (
-        <div className="fixed top-0 left-0 right-0 z-50 bg-[#263238] text-white px-4 py-2.5 shadow-lg animate-fade-in">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
-            <span className="text-[13px]! sm:text-sm! font-semibold leading-snug">
-              Tenés cambios de orden sin guardar
-            </span>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={isSavingOrder}
-                onClick={handleDiscardOrder}
-                className="no-text-btn px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-[13px]! sm:text-sm! font-semibold cursor-pointer transition-colors disabled:opacity-50"
-              >
-                Descartar
-              </button>
-              <button
-                type="button"
-                disabled={isSavingOrder}
-                onClick={handleSaveOrder}
-                className="no-text-btn px-3.5 py-1.5 rounded-md bg-[#22c55e] hover:bg-[#16a34a] text-white text-[13px]! sm:text-sm! font-bold cursor-pointer transition-colors inline-flex items-center gap-1.5 disabled:opacity-80"
-              >
-                {isSavingOrder ? (
-                  <>
-                    <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>Guardando...</span>
-                  </>
-                ) : (
-                  'Guardar orden'
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Floating Toast Notification */}
       {priceNotification && (
         <div className="fixed top-5 right-5 z-50 bg-[#10b981] text-white px-4 py-3 rounded-md shadow-2xl text-xs font-medium flex items-center gap-2.5 animate-fade-in border border-emerald-400/40 pointer-events-none">
@@ -1292,7 +1256,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       )}
 
       {/* Action Toolbar matching screenshot 13/14 and image_7ef5ef76.png */}
-      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3 mb-6">
+      <div className={`flex flex-col md:flex-row md:items-start md:justify-between gap-3 ${hasOrderChanges ? 'mb-3' : 'mb-6'}`}>
         
         {/* Left filters: Category dropdown & search input */}
         {/* Mobile Toolbar (matching image_4a8fc3ea.png) */}
@@ -1549,6 +1513,41 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         </div>
       </div>
 
+      {/* Barra oscura para guardar o descartar cambios de orden, ubicada debajo de los botones Agregar */}
+      {hasOrderChanges && (
+        <div className="sticky top-2 z-30 mb-5 rounded-xl bg-[#263238] text-white px-4 py-2.5 shadow-lg animate-fade-in">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[13px]! sm:text-sm! font-semibold leading-snug">
+              Tenés cambios de orden sin guardar
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={isSavingOrder}
+                onClick={handleDiscardOrder}
+                className="no-text-btn px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-[13px]! sm:text-sm! font-semibold cursor-pointer transition-colors disabled:opacity-50"
+              >
+                Descartar
+              </button>
+              <button
+                type="button"
+                disabled={isSavingOrder}
+                onClick={handleSaveOrder}
+                className="no-text-btn px-3.5 py-1.5 rounded-md bg-[#22c55e] hover:bg-[#16a34a] text-white text-[13px]! sm:text-sm! font-bold cursor-pointer transition-colors inline-flex items-center gap-1.5 disabled:opacity-80"
+              >
+                {isSavingOrder ? (
+                  <>
+                    <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Guardando...</span>
+                  </>
+                ) : (
+                  'Guardar orden'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main product list or Empty State */}
       {products.length === 0 ? (
