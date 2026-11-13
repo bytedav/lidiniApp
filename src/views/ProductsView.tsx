@@ -196,7 +196,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [priceAction, setPriceAction] = useState<'aumentar' | 'descontar'>('aumentar');
   const [priceTarget, setPriceTarget] = useState<'todos' | 'categoria'>('todos');
   const [priceSelectedCat, setPriceSelectedCat] = useState('');
-  const [priceUnit, setPriceUnit] = useState<'$' | '%'>('$');
+  const [priceUnit, setPriceUnit] = useState<'S/' | '%'>('S/');
   const [priceAmount, setPriceAmount] = useState('');
   const [applyBasePrice, setApplyBasePrice] = useState(true);
   const [roundAmounts, setRoundAmounts] = useState(false);
@@ -301,7 +301,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         return prod;
       }
       let newPrice = prod.price;
-      if (priceUnit === '$') {
+      if (priceUnit === 'S/') {
         newPrice = priceAction === 'aumentar' ? prod.price + num : Math.max(0, prod.price - num);
       } else {
         const factor = num / 100;
@@ -1353,12 +1353,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             {/* Ingresá el monto o porcentaje */}
             <div className="space-y-1.5 text-sm sm:text-base">
               <label className="font-bold text-slate-800 block">
-                {priceUnit === '$' ? 'Ingresá el monto *' : 'Ingresá el porcentaje *'}
+                {priceUnit === 'S/' ? 'Ingresá el monto *' : 'Ingresá el porcentaje *'}
               </label>
               <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7]">
                 <input
                   type="number"
-                  placeholder={priceUnit === '$' ? (priceAction === 'aumentar' ? '$ de aumento' : '$ de descuento') : (priceAction === 'aumentar' ? '% de aumento' : '% de descuento')}
+                  placeholder={priceUnit === 'S/' ? (priceAction === 'aumentar' ? 'S/ de aumento' : 'S/ de descuento') : (priceAction === 'aumentar' ? '% de aumento' : '% de descuento')}
                   value={priceAmount}
                   onChange={(e) => setPriceAmount(e.target.value)}
                   className="flex-1 px-3.5 py-3 bg-transparent text-base text-slate-900 outline-none"
@@ -1366,10 +1366,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 <div className="flex border-l border-slate-200">
                   <button
                     type="button"
-                    onClick={() => setPriceUnit('$')}
-                    className={`px-4 py-3 font-bold text-base cursor-pointer ${priceUnit === '$' ? 'bg-[#1b4d3e] text-white' : 'bg-white text-slate-700'}`}
+                    onClick={() => setPriceUnit('S/')}
+                    className={`px-4 py-3 font-bold text-base cursor-pointer ${priceUnit === 'S/' ? 'bg-[#1b4d3e] text-white' : 'bg-white text-slate-700'}`}
                   >
-                    $
+                    S/
                   </button>
                   <button
                     type="button"

@@ -510,7 +510,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   Precio <span className="text-emerald-600 font-bold">*</span>
                 </label>
                 <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
-                  <span className="text-xs text-slate-500 mr-2">$</span>
+                  <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
                   <input
                     type="number"
                     value={price}
@@ -533,7 +533,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     Precio anterior <span className="text-emerald-600 font-bold">*</span>
                   </label>
                   <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
-                    <span className="text-xs text-slate-500 mr-2">$</span>
+                    <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
                     <input
                       type="number"
                       value={previousPrice}
@@ -955,7 +955,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                   className="flex-1 min-w-0 px-2 sm:px-2.5 py-1.5 text-xs bg-[#edf2f7] rounded border border-transparent focus:bg-white focus:border-slate-300 outline-none placeholder:text-slate-400"
                                 />
                                 <div className="flex items-center bg-[#edf2f7] rounded px-1.5 sm:px-2 py-1.5 shrink-0">
-                                  <span className="text-slate-400 mr-1 text-xs">$</span>
+                                  <span className="text-slate-400 mr-1 text-xs font-medium">S/</span>
                                   <input
                                     type="number"
                                     value={opt.price === 0 ? '' : opt.price}

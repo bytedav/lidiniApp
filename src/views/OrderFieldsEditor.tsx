@@ -295,7 +295,7 @@ const DeliveryBody: React.FC<{ field: OrderField; update: (patch: Partial<OrderF
                   }}
                   className="flex-1 min-w-0 bg-transparent px-3 py-2.5 text-sm text-slate-900 outline-none"
                 />
-                <span className="w-12 bg-[#1b4d3e] text-white text-lg flex items-center justify-center">$</span>
+                <span className="w-12 bg-[#1b4d3e] text-white text-base font-bold flex items-center justify-center">S/</span>
               </div>
               <p className="text-xs text-slate-500 mt-2">Se sumará al total a pagar</p>
             </div>

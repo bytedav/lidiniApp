@@ -155,7 +155,7 @@ export function generateOrderReceiptHtml(order: Order, settings?: StoreSettings)
   const dateFormatted = formatOrderDate(order.dateStr || order.createdAt);
   const status = order.status || 'Confirmado';
   const currency = order.currency || 'PEN';
-  const currencySymbol = currency === 'PEN' ? 'S/' : currency === 'USD' ? '$' : 'S/';
+  const currencySymbol = 'S/';
   const detailsList = getOrderDetailsList(order, settings);
 
   const itemsHtml = order.items && order.items.length > 0
@@ -426,7 +426,7 @@ export function generateComanda80mmHtml(order: Order, settings?: StoreSettings):
   const dateFormatted = formatOrderDate(order.dateStr || order.createdAt);
   const status = order.status || 'Confirmado';
   const currency = order.currency || 'PEN';
-  const currencySymbol = currency === 'PEN' ? 'S/' : currency === 'USD' ? '$' : 'S/';
+  const currencySymbol = 'S/';
   const details = getOrderDetailsList(order, settings);
   const orderIdClean = order.id.toUpperCase().replace(/^#/, '');
 
@@ -625,7 +625,7 @@ export function generateComandaA4Html(order: Order, settings?: StoreSettings): s
   const dateFormatted = formatOrderDate(order.dateStr || order.createdAt);
   const status = order.status || 'Confirmado';
   const currency = order.currency || 'PEN';
-  const currencySymbol = currency === 'PEN' ? 'S/' : currency === 'USD' ? '$' : 'S/';
+  const currencySymbol = 'S/';
   const details = getOrderDetailsList(order, settings);
   const orderIdClean = order.id.toUpperCase().replace(/^#/, '');
 
