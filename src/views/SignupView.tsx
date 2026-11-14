@@ -211,10 +211,10 @@ export const SignupView: React.FC<SignupViewProps> = ({
   }
 
   return (
-    <main className="min-h-screen flex-1 bg-[#48bb78] px-4 pt-6 pb-8 sm:px-8 lg:px-12 lg:pt-10 lg:pb-12 flex">
+    <main className="min-h-screen flex-1 bg-[#48bb78] px-0 pt-6 pb-8 sm:px-8 lg:px-12 lg:pt-10 lg:pb-12 flex">
       <div className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-12 items-start">
         {/* Columna izquierda / Encabezado móvil */}
-        <section className="px-1 lg:p-0 lg:col-span-6 flex flex-col justify-start lg:pt-4 text-left">
+        <section className="px-5 sm:px-1 lg:p-0 lg:col-span-6 flex flex-col justify-start lg:pt-4 text-left">
           <div>
             <div className="inline-flex items-center gap-2.5 lg:gap-3">
               <svg
@@ -293,7 +293,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
 
         {/* Columna derecha / Tarjeta del formulario */}
         <section className="lg:col-span-6 flex justify-center lg:justify-end items-start lg:pb-0">
-          <div className="w-full lg:max-w-[540px] bg-white rounded-2xl border border-emerald-950/10 shadow-[0_14px_40px_rgba(0,0,0,0.14)] px-5 py-6 sm:px-8 sm:py-8 lg:p-9 relative">
+          <div className="w-full lg:max-w-[540px] bg-white rounded-2xl border-y sm:border border-emerald-950/10 shadow-[0_14px_40px_rgba(0,0,0,0.14)] px-5 py-6 sm:px-8 sm:py-8 lg:p-9 relative">
             <div className="mb-6">
               <h2 className="!text-[25px] sm:!text-[28px] font-bold text-slate-900 tracking-tight">
                 Crea tu cuenta gratis
