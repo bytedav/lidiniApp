@@ -142,11 +142,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   // Cálculo de límite de productos según el plan activo en base de datos
   const effectiveProductLimit: number | null = (() => {
-    if (subscription && typeof subscription.productLimit === 'number') {
+    if (subscription && 'productLimit' in subscription && subscription.productLimit !== undefined) {
       return subscription.productLimit;
-    }
-    if (subscription && subscription.productLimit === null && String(subscription.planName || '').toUpperCase().includes('PREMIUM')) {
-      return null;
     }
     const rawPlan = (subscription?.planName || '').toUpperCase();
     if (rawPlan.includes('PREMIUM')) return null;
@@ -2880,16 +2877,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           setEditingProduct(null);
           setDuplicatingProduct(null);
         }}
-        onAddProduct={(savedProduct) => {
+        onAddProduct={async (savedProduct) => {
           if (editingProduct) {
             if (onUpdateProduct) {
-              void onUpdateProduct(savedProduct);
+              await onUpdateProduct(savedProduct);
             } else if (onUpdateProducts) {
               const updated = products.map((p) => (p.id === savedProduct.id ? savedProduct : p));
-              void onUpdateProducts(updated);
+              await onUpdateProducts(updated);
             }
           } else {
-            void onAddProduct(savedProduct);
+            await onAddProduct(savedProduct);
           }
           setEditingProduct(null);
           setDuplicatingProduct(null);

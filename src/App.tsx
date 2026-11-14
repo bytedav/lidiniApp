@@ -397,8 +397,8 @@ export default function App() {
     } finally {
       pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
       lastWriteAtRef.current = Date.now();
-      // al terminar la escritura, se refleja lo que realmente quedó guardado
-      window.setTimeout(() => { syncCatalog(); }, 400);
+      // al terminar la escritura, se refleja lo que realmente quedó guardado (después de la ventana anti-pisado de 1.5s)
+      window.setTimeout(() => { syncCatalog(); }, 1600);
     }
   };
 
@@ -627,7 +627,9 @@ export default function App() {
     return res;
   };
 
-  const handleAddProduct = (newProd: Product) => {
+  const handleAddProduct = async (newProd: Product) => {
+    const prevProducts = products;
+    const prevCategories = categories;
     const finalProd: Product = {
       ...newProd,
       category: (newProd.category || 'General').trim() || 'General',
@@ -637,7 +639,13 @@ export default function App() {
       setCategories((prev) => [...prev, finalProd.category]);
     }
     const targetSlug = settings.username || getActiveSession()?.slug || '';
-    return trackWrite(() => syncProductToSupabase(finalProd, targetSlug));
+    try {
+      return await trackWrite(() => syncProductToSupabase(finalProd, targetSlug));
+    } catch (err) {
+      setProducts(prevProducts);
+      setCategories(prevCategories);
+      throw err;
+    }
   };
 
   const syncLocalCategoriesFromProducts = (nextProducts: Product[]) => {
@@ -659,15 +667,25 @@ export default function App() {
     });
   };
 
-  const handleUpdateProduct = (updatedProd: Product) => {
+  const handleUpdateProduct = async (updatedProd: Product) => {
+    const prevProducts = products;
+    const prevCategories = categories;
     const nextProducts = products.map((p) => (p.id === updatedProd.id ? updatedProd : p));
     setProducts(nextProducts);
     syncLocalCategoriesFromProducts(nextProducts);
     const targetSlug = settings.username || getActiveSession()?.slug || '';
-    return trackWrite(() => syncProductToSupabase(updatedProd, targetSlug));
+    try {
+      return await trackWrite(() => syncProductToSupabase(updatedProd, targetSlug));
+    } catch (err) {
+      setProducts(prevProducts);
+      setCategories(prevCategories);
+      throw err;
+    }
   };
 
-  const handleUpdateProducts = (updatedProducts: Product[]) => {
+  const handleUpdateProducts = async (updatedProducts: Product[]) => {
+    const prevProducts = products;
+    const prevCategories = categories;
     setProducts(updatedProducts);
     syncLocalCategoriesFromProducts(updatedProducts);
     const targetSlug = settings.username || getActiveSession()?.slug || '';
@@ -677,7 +695,13 @@ export default function App() {
       return !prev || JSON.stringify(prev) !== JSON.stringify(p);
     });
     const toSync = changed.length > 0 ? changed : updatedProducts;
-    return trackWrite(() => Promise.all(toSync.map((p) => syncProductToSupabase(p, targetSlug))));
+    try {
+      return await trackWrite(() => Promise.all(toSync.map((p) => syncProductToSupabase(p, targetSlug))));
+    } catch (err) {
+      setProducts(prevProducts);
+      setCategories(prevCategories);
+      throw err;
+    }
   };
 
   const handleRenameCategory = (oldName: string, newName: string) => {

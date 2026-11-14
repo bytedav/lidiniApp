@@ -72,6 +72,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   // Dirty state tracking for close confirmation modal
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const { requestLeave } = useUnsavedChanges();
   const formRef = useRef<HTMLFormElement>(null);
   const submittedRef = useRef(false);
@@ -93,6 +94,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
   // Load product if editing
   useEffect(() => {
+    setSaveError(null);
     if (initialProduct) {
       setName(initialProduct.name || '');
       setDescription(initialProduct.description || '');
@@ -126,10 +128,21 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         setImages([]);
       }
       if (initialProduct.variants && initialProduct.variants.length > 0) {
-        setVariants(initialProduct.variants);
+        const now = Date.now();
+        const clonedVariants = isDuplicating
+          ? initialProduct.variants.map((v, vIdx) => ({
+              ...v,
+              id: `v-${now}-${vIdx}`,
+              options: (v.options || []).map((o, oIdx) => ({
+                ...o,
+                id: `opt-${now}-${vIdx}-${oIdx}`,
+              })),
+            }))
+          : initialProduct.variants;
+        setVariants(clonedVariants);
         // Cuando volvemos a editar, las variantes agregadas previamente vienen colapsadas por defecto
         const defaultCollapsedMap: Record<string, boolean> = {};
-        initialProduct.variants.forEach((v) => {
+        clonedVariants.forEach((v) => {
           defaultCollapsedMap[v.id] = true;
         });
         setCollapsedVariants(defaultCollapsedMap);
@@ -160,7 +173,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setCollapsedVariants({});
       setIsDirty(false);
     }
-  }, [initialProduct, isOpen]);
+  }, [initialProduct, isDuplicating, isOpen]);
 
   if (!isOpen) return null;
 
@@ -276,8 +289,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSaving) return;
+    setSaveError(null);
     if (isCreatingNew && isLimitReached) {
-      alert(`Has alcanzado el límite de ${effectiveLimit || ''} productos de tu plan. No puedes agregar más productos sin ampliar tu plan.`);
+      setSaveError(`Has alcanzado el límite de ${effectiveLimit || ''} productos de tu plan. No puedes agregar más productos sin ampliar tu plan.`);
       return;
     }
     const cleanedVariants = variants
@@ -327,6 +341,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       await Promise.resolve(onAddProduct(newProduct));
       setIsDirty(false);
       onClose();
+    } catch (err: any) {
+      submittedRef.current = false;
+      setSaveError(err?.message || 'No se pudo guardar el producto. Verifica tu sesión o conexión e intenta nuevamente.');
     } finally {
       setIsSaving(false);
     }
@@ -1084,7 +1101,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             </div>
 
             {/* Submit button inside drawer */}
-            <div className="pt-6 pb-6 border-t border-slate-100 mt-6">
+            <div className="pt-6 pb-6 border-t border-slate-100 mt-6 space-y-3">
+              {saveError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2.5 text-rose-800 text-xs">
+                  <IoAlertCircleOutline className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{saveError}</span>
+                </div>
+              )}
               <button
                 type="submit"
                 disabled={isSaving || (isCreatingNew && isLimitReached)}

@@ -872,6 +872,14 @@ app.post('/api/store/settings', async (req, res) => {
     if (updatedSettings.hideDecimals !== undefined) storeUpdateData.hideDecimals = updatedSettings.hideDecimals;
     if (updatedSettings.groupingMode !== undefined) storeUpdateData.groupingMode = updatedSettings.groupingMode;
     if (updatedSettings.layoutBlock !== undefined) storeUpdateData.layoutBlock = updatedSettings.layoutBlock;
+    if (updatedSettings.isDisabled !== undefined) {
+      storeUpdateData.isDisabled = Boolean(updatedSettings.isDisabled);
+      storeUpdateData.disabledReason = updatedSettings.isDisabled
+        ? (updatedSettings.disabledReason ? String(updatedSettings.disabledReason) : 'Tienda pausada temporalmente')
+        : null;
+    } else if (updatedSettings.disabledReason !== undefined) {
+      storeUpdateData.disabledReason = updatedSettings.disabledReason ? String(updatedSettings.disabledReason) : null;
+    }
     if (updatedSettings.logoUrl !== undefined) {
       const clean = (updatedSettings.logoUrl || '').trim();
       storeUpdateData.logoUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
@@ -1161,7 +1169,6 @@ app.post('/api/orders/delete', async (req, res) => {
       return res.status(403).json({ success: false, error: 'Acceso denegado' });
     }
 
-    await prisma.orderItem.deleteMany({ where: { orderId } }).catch(() => {});
     await prisma.order.delete({ where: { id: orderId } });
 
     return res.json({ success: true, deleted: true });
@@ -1512,13 +1519,25 @@ app.post('/api/products/sync', async (req, res) => {
       });
     }
 
+    const existingProdOwner = await prisma.product.findUnique({
+      where: { id: product.id },
+      select: { id: true, storeId: true },
+    });
+    if (existingProdOwner && existingProdOwner.storeId !== store.id) {
+      return res.status(403).json({
+        success: false,
+        error: 'Acceso denegado: El producto no pertenece a esta tienda',
+      });
+    }
+
     const categoryName = (product.category || 'General').trim() || 'General';
+    const catSeedId = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const catRows = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
       `INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
        VALUES ($1, $2, $3, 0)
        ON CONFLICT ("storeId", "name") DO UPDATE SET "name" = EXCLUDED."name"
        RETURNING "id"`,
-      `cat_${Date.now()}`,
+      catSeedId,
       store.id,
       categoryName
     ).catch(async () => {
@@ -1552,8 +1571,18 @@ app.post('/api/products/sync', async (req, res) => {
     const finalImgs = cleanImgs.length > 0 ? cleanImgs : (finalImgUrl ? [finalImgUrl] : []);
 
     const hasVariantsInput = Array.isArray(product.variants) && product.variants.length > 0;
+    const incomingVarIds = hasVariantsInput
+      ? product.variants.map((v: any) => v?.id).filter((id: any): id is string => typeof id === 'string' && id.length > 0)
+      : [];
+    const incomingOptIds = hasVariantsInput
+      ? product.variants.flatMap((v: any) =>
+          Array.isArray(v?.options)
+            ? v.options.map((o: any) => o?.id).filter((id: any): id is string => typeof id === 'string' && id.length > 0)
+            : []
+        )
+      : [];
 
-    const [saved, existingVariants] = await Promise.all([
+    const [saved, existingVariants, foreignVariants, foreignOptions] = await Promise.all([
       prisma.product.upsert({
         where: { id: product.id },
         update: {
@@ -1609,12 +1638,27 @@ app.post('/api/products/sync', async (req, res) => {
             },
           })
         : Promise.resolve([]),
+      incomingVarIds.length > 0
+        ? prisma.productVariant.findMany({
+            where: { id: { in: incomingVarIds }, productId: { not: product.id } },
+            select: { id: true },
+          })
+        : Promise.resolve([]),
+      incomingOptIds.length > 0
+        ? prisma.productVariantOption.findMany({
+            where: { id: { in: incomingOptIds }, variant: { productId: { not: product.id } } },
+            select: { id: true },
+          })
+        : Promise.resolve([]),
     ]);
 
     if (hasVariantsInput) {
       const nowTs = Date.now();
+      const rand = Math.random().toString(36).slice(2, 6);
       const variantById = new Map(existingVariants.map((ev) => [ev.id, ev]));
       const variantByTitle = new Map(existingVariants.map((ev) => [ev.title, ev]));
+      const foreignVarIdSet = new Set(foreignVariants.map((fv) => fv.id));
+      const foreignOptIdSet = new Set(foreignOptions.map((fo) => fo.id));
 
       const resolvedVariants: Array<{
         v: any;
@@ -1622,9 +1666,9 @@ app.post('/api/products/sync', async (req, res) => {
         resolvedVId: string;
         existingOptions: Array<{ id: string; name: string }>;
       }> = product.variants.map((v: any, vIdx: number) => {
-        const vId = v.id || `var_${nowTs}_${vIdx}`;
-        const existingVar = variantById.get(vId) || variantByTitle.get(v.title);
-        const resolvedVId = existingVar?.id || vId;
+        const rawVId = v.id && !foreignVarIdSet.has(v.id) ? v.id : `var_${nowTs}_${rand}_${vIdx}`;
+        const existingVar = variantById.get(rawVId) || variantByTitle.get(v.title);
+        const resolvedVId = existingVar?.id || rawVId;
         return { v, vIdx, resolvedVId, existingOptions: existingVar?.options || [] };
       });
 
@@ -1661,8 +1705,8 @@ app.post('/api/products/sync', async (req, res) => {
         const optByName = new Map(existingOptions.map((eo) => [eo.name, eo.id]));
         for (let oIdx = 0; oIdx < v.options.length; oIdx++) {
           const opt = v.options[oIdx];
-          const optId = opt.id || `opt_${nowTs}_${vIdx}_${oIdx}`;
-          const resolvedOptId = optById.get(optId) || optByName.get(opt.name) || optId;
+          const rawOptId = opt.id && !foreignOptIdSet.has(opt.id) ? opt.id : `opt_${nowTs}_${rand}_${vIdx}_${oIdx}`;
+          const resolvedOptId = optById.get(rawOptId) || optByName.get(opt.name) || rawOptId;
           const optHasStk = opt.hasStock ?? false;
           optionUpserts.push(
             prisma.productVariantOption.upsert({
@@ -1715,7 +1759,9 @@ app.post('/api/products/sync', async (req, res) => {
     return res.json({ success: true, product: { ...saved, categoryName } });
   } catch (err: any) {
     console.error('Error in /api/products/sync:', err);
-    return res.status(500).json({ success: false, error: err?.message || 'Error al sincronizar producto' });
+    const rawMsg = err?.meta?.message || err?.message || 'Error al sincronizar producto';
+    const isLimitErr = /l[ií]mite de \d+ productos/i.test(rawMsg);
+    return res.status(isLimitErr ? 400 : 500).json({ success: false, error: rawMsg });
   }
 });
 
@@ -2121,7 +2167,7 @@ app.post('/api/auth/register', async (req, res) => {
         postCreateOps.push(
           txPrisma.category.create({
             data: {
-              id: `cat_${Date.now()}`,
+              id: `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
               storeId: store.id,
               name: cleanCategory,
               sortOrder: 0,
@@ -2304,7 +2350,7 @@ app.post('/api/auth/login', async (req, res) => {
             if (pCategory) {
               await txPrisma.category.create({
                 data: {
-                  id: `cat_${Date.now()}`,
+                  id: `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
                   storeId: s.id,
                   name: pCategory,
                   sortOrder: 0,

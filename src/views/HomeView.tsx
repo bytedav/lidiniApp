@@ -198,7 +198,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   const [freePlanLimit, setFreePlanLimit] = useState<number | null>(() => {
-    if (subscription && isSubFree(subscription) && typeof subscription.productLimit === 'number') {
+    if (subscription && isSubFree(subscription) && 'productLimit' in subscription && subscription.productLimit !== undefined) {
       return subscription.productLimit;
     }
     return 25;
@@ -214,7 +214,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return 'PLAN GRATUITO';
   });
   const [planMaxProducts, setPlanMaxProducts] = useState(() => {
-    if (subscription && subscription.productLimit === null && String(subscription.planName || '').toUpperCase().includes('PREMIUM')) {
+    if (subscription && 'productLimit' in subscription && subscription.productLimit === null) {
       return 'Sin límite.';
     }
     if (typeof subscription?.productLimit === 'number') {
@@ -765,6 +765,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }, 1500);
   };
 
+  const openOrderModal = (order: Order) => {
+    setActiveTableStatusOrderId(null);
+    setActiveMenuOrderId(null);
+    setSelectedOrder(order);
+  };
+
   const handleUpdateOrderStatus = (orderId: string, newStatus: OrderStatus) => {
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
@@ -778,8 +784,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
     setActiveTableStatusOrderId(null);
     setShowModalStatusDropdown(false);
-    updateOrderStatusInSupabase(orderId, newStatus);
-    if (onUpdateOrderStatus) onUpdateOrderStatus(orderId, newStatus);
+    if (onUpdateOrderStatus) {
+      onUpdateOrderStatus(orderId, newStatus);
+    } else {
+      void updateOrderStatusInSupabase(orderId, newStatus);
+    }
   };
 
   const handleAcceptOrder = (orderId: string) => {
@@ -796,8 +805,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
       setSelectedOrder(null);
     }
     setActiveMenuOrderId(null);
-    deleteOrderFromSupabase(orderId);
-    if (onDeleteOrder) onDeleteOrder(orderId);
+    if (onDeleteOrder) {
+      onDeleteOrder(orderId);
+    } else {
+      void deleteOrderFromSupabase(orderId);
+    }
   };
 
   const handleToggleSelectAll = () => {
@@ -2431,7 +2443,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 {filteredOrders.map((order) => (
                   <div
                     key={order.id}
-                    onClick={() => setSelectedOrder(order)}
+                    onClick={() => openOrderModal(order)}
                     className="py-3 border-b border-slate-100 space-y-2 cursor-pointer"
                   >
                     <div className="flex items-center justify-between">
@@ -2447,7 +2459,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSelectedOrder(order);
+                            openOrderModal(order);
                           }}
                           className="font-bold text-xs text-slate-900 hover:text-[#1b4d3e] cursor-pointer"
                         >
@@ -2463,9 +2475,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       S/ {order.amount.toFixed(2)} {order.currency}
                     </div>
 
-                    <div className="pl-7">
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="pl-7 cursor-default"
+                    >
                       <div
-                        onClick={(e) => e.stopPropagation()}
                         className={`relative inline-block ${activeTableStatusOrderId === order.id ? 'z-50' : 'z-10'}`}
                       >
                         <button
@@ -2528,7 +2542,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     {filteredOrders.map((order) => (
                       <tr
                         key={order.id}
-                        onClick={() => setSelectedOrder(order)}
+                        onClick={() => openOrderModal(order)}
                         className="hover:bg-slate-50/80 transition-colors cursor-pointer"
                       >
                         <td className="py-4 px-4">
@@ -2545,7 +2559,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setSelectedOrder(order);
+                              openOrderModal(order);
                             }}
                             className="font-bold text-slate-900 hover:text-[#1b4d3e] hover:underline cursor-pointer text-left"
                           >
@@ -2635,10 +2649,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             <div className="absolute right-4 top-10 w-36 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 text-left text-xs animate-scale-in">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setSelectedOrder(order);
-                                  setActiveMenuOrderId(null);
-                                }}
+                                onClick={() => openOrderModal(order)}
                                 className="w-full px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer font-medium"
                               >
                                 <IoEyeOutline className="w-3.5 h-3.5 text-slate-500" />

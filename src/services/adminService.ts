@@ -732,6 +732,7 @@ export async function updateAdminNews(
       p_target_audience: updated.targetAudience || 'todos',
       p_is_published: updated.isPublished ?? true,
       p_user_agent: userAgent,
+      p_store_id: updated.storeId ?? null,
     });
 
     if (error || !data?.success) {
