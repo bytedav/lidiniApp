@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { IoEyeOffOutline, IoEyeOutline, IoChevronDownOutline, IoCheckmarkCircle, IoMailOutline } from 'react-icons/io5';
-import { registerUserAndStore, RegisterData } from '../services/storeService';
+import { loadBusinessCategories, registerUserAndStore, RegisterData } from '../services/storeService';
+import { DEFAULT_BUSINESS_CATEGORIES } from '../mockData';
 import { StoreSettings } from '../types';
 
 interface SignupViewProps {
@@ -12,21 +13,6 @@ const COUNTRY_OPTIONS = [
   { name: 'Perú', code: '+51', flag: '🇵🇪' },
 ];
 
-const CATEGORY_OPTIONS = [
-  'Moda y accesorios',
-  'Gastronomía y Bebidas',
-  'Tecnología y Electrónica',
-  'Belleza y Cuidado Personal',
-  'Hogar y Decoración',
-  'Salud y Farmacia',
-  'Deportes y Fitness',
-  'Juguetes y Bebés',
-  'Supermercado y Almacén',
-  'Librería y Papelería',
-  'Servicios',
-  'Otro rubro',
-];
-
 export const SignupView: React.FC<SignupViewProps> = ({
   onSuccess,
   onNavigateToLogin,
@@ -35,6 +21,15 @@ export const SignupView: React.FC<SignupViewProps> = ({
   const [username, setUsername] = useState('');
   const [isUsernameCustomized, setIsUsernameCustomized] = useState(false);
   const [category, setCategory] = useState('');
+  const [categoryOptions, setCategoryOptions] = useState<string[]>(DEFAULT_BUSINESS_CATEGORIES);
+
+  React.useEffect(() => {
+    let active = true;
+    loadBusinessCategories().then((cats) => {
+      if (active && cats.length > 0) setCategoryOptions(cats);
+    });
+    return () => { active = false; };
+  }, []);
   const [selectedCountry, setSelectedCountry] = useState(COUNTRY_OPTIONS[0]);
   const [whatsappPhone, setWhatsappPhone] = useState('');
   const [selectedPersonalCountry, setSelectedPersonalCountry] = useState(COUNTRY_OPTIONS[0]);
@@ -253,7 +248,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
                 required
               >
                 <option value="" disabled>Seleccione una categoria</option>
-                {CATEGORY_OPTIONS.map((cat) => (
+                {categoryOptions.map((cat) => (
                   <option key={cat} value={cat}>
                     {cat}
                   </option>

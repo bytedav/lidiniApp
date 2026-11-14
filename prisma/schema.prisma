@@ -403,6 +403,18 @@ model PlanConfig {
   @@map("plans")
 }
 
+/// GLOBAL (catálogo público de rubros comerciales). Lectura pública; edición solo por administradores.
+model BusinessCategory {
+  id        String   @id
+  name      String   @unique
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([isActive, sortOrder])
+  @@map("business_categories")
+}
+
 /// GLOBAL, solo administradores; inmutable.
 model AdminAuditLog {
   id           String                 @id @default(dbgenerated("(gen_random_uuid())::text"))

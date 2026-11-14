@@ -799,6 +799,20 @@ app.get('/api/plans', async (_req, res) => {
   }
 });
 
+// API: Catálogo de rubros comerciales vigentes desde PostgreSQL
+app.get('/api/rubros', async (_req, res) => {
+  try {
+    const rubros = await prisma.businessCategory.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+    return res.json({ success: true, rubros });
+  } catch (err: any) {
+    console.error('Error in GET /api/rubros:', err);
+    return res.status(500).json({ success: false, rubros: [], error: err?.message || 'Error al obtener rubros' });
+  }
+});
+
 // API: Carga directa y fresca de la tienda desde PostgreSQL (1 sola consulta SQL)
 app.get('/api/store/:slug', async (req, res) => {
   try {
@@ -869,7 +883,7 @@ app.post('/api/store/settings', async (req, res) => {
     if (targetUsername !== store.username) storeUpdateData.username = targetUsername;
     if (updatedSettings.businessName !== undefined) storeUpdateData.businessName = updatedSettings.businessName;
     if (updatedSettings.description !== undefined) storeUpdateData.description = updatedSettings.description;
-    if (updatedSettings.category !== undefined) storeUpdateData.category = updatedSettings.category;
+    if (updatedSettings.category !== undefined) storeUpdateData.category = String(updatedSettings.category).trim();
     if (updatedSettings.whatsappNumber !== undefined) storeUpdateData.whatsappNumber = updatedSettings.whatsappNumber;
     if (updatedSettings.isWhatsappVerified !== undefined) storeUpdateData.isWhatsappVerified = updatedSettings.isWhatsappVerified;
     if (updatedSettings.personalPhone !== undefined) storeUpdateData.personalPhone = updatedSettings.personalPhone;
@@ -893,7 +907,7 @@ app.post('/api/store/settings', async (req, res) => {
     if (updatedSettings.isDisabled !== undefined) {
       storeUpdateData.isDisabled = Boolean(updatedSettings.isDisabled);
       storeUpdateData.disabledReason = updatedSettings.isDisabled
-        ? (updatedSettings.disabledReason ? String(updatedSettings.disabledReason) : 'Tienda pausada temporalmente')
+        ? (updatedSettings.disabledReason ? String(updatedSettings.disabledReason) : (store.disabledReason || 'Tienda pausada temporalmente'))
         : null;
     } else if (updatedSettings.disabledReason !== undefined) {
       storeUpdateData.disabledReason = updatedSettings.disabledReason ? String(updatedSettings.disabledReason) : null;
@@ -1125,6 +1139,30 @@ app.post('/api/store/settings', async (req, res) => {
             isActive: c.isActive ?? true,
           },
         }).catch((e: any) => console.warn('Error upserting coupon:', e?.message));
+      }
+    }
+
+    // Horarios de atención
+    if (updatedSettings.businessHoursSchedule && Array.isArray(updatedSettings.businessHoursSchedule)) {
+      for (const s of updatedSettings.businessHoursSchedule) {
+        const dayKey = (s.day === 'Miércoles' ? 'Miercoles' : s.day === 'Sábado' ? 'Sabado' : s.day) as any;
+        const modeDb = (s.mode === 'abierto-24h' ? 'abierto_24h' : s.mode === 'cerrado' ? 'cerrado' : 'con_horarios') as any;
+        const sched = await prisma.daySchedule.upsert({
+          where: { storeId_day: { storeId: store.id, day: dayKey } },
+          update: { mode: modeDb },
+          create: { storeId: store.id, day: dayKey, mode: modeDb },
+        });
+        await prisma.timeRange.deleteMany({ where: { scheduleId: sched.id } });
+        if (modeDb === 'con_horarios' && Array.isArray(s.ranges) && s.ranges.length > 0) {
+          await prisma.timeRange.createMany({
+            data: s.ranges.map((r: any, idx: number) => ({
+              id: r.id || `tr_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+              scheduleId: sched.id,
+              open: String(r.open || '09:00'),
+              close: String(r.close || '18:00'),
+            })),
+          });
+        }
       }
     }
 

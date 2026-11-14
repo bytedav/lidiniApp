@@ -15,10 +15,11 @@ import {
 import { SubTabsNav } from '../components/SubTabsNav';
 import { OrderFieldsEditor, sanitizeOrderFields } from './OrderFieldsEditor';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
-import { colorPalette, ensureDefaultOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialSchedule } from '../mockData';
+import { colorPalette, DEFAULT_BUSINESS_CATEGORIES, ensureDefaultOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialSchedule } from '../mockData';
 import { 
   deleteCouponFromSupabase, 
   deleteOrderFieldFromSupabase, 
+  loadBusinessCategories,
   toggleStoreDisabledStatus, 
   updateStorePaymentMethodInSupabase,
   translateAuthError
@@ -212,7 +213,16 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [address, setAddress] = useState(settings.address);
   const [highlightMessage, setHighlightMessage] = useState(settings.highlightMessage);
   const [category, setCategory] = useState(settings.category);
+  const [businessCategories, setBusinessCategories] = useState<string[]>(DEFAULT_BUSINESS_CATEGORIES);
   const [keywords, setKeywords] = useState(settings.keywords);
+
+  useEffect(() => {
+    let active = true;
+    loadBusinessCategories().then((cats) => {
+      if (active && cats.length > 0) setBusinessCategories(cats);
+    });
+    return () => { active = false; };
+  }, []);
   const [country, setCountry] = useState(settings.country);
   const [hasBusinessHours, setHasBusinessHours] = useState(settings.hasBusinessHours ?? false);
   const [businessHoursTimezone, setBusinessHoursTimezone] = useState(
@@ -222,8 +232,19 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     settings.businessHoursSchedule || initialSchedule
   );
 
+  const lastStoreIdentityRef = useRef<string>(settings.id || settings.username || '');
+  const dirtyRef = useRef<boolean>(false);
+  const savingRef = useRef<string | null>(null);
+  savingRef.current = savingButtonId;
+
   // Sincronizar estados locales cuando settings se cargan desde Supabase/BD
   useEffect(() => {
+    const storeIdentity = settings.id || settings.username || '';
+    const isSameStore = storeIdentity === lastStoreIdentityRef.current;
+    lastStoreIdentityRef.current = storeIdentity;
+    if (isSameStore && (dirtyRef.current || savingRef.current !== null)) {
+      return;
+    }
     setBusinessName(settings.businessName || '');
     setUsername(settings.username || '');
     setDescription(settings.description || '');
@@ -587,6 +608,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     );
   });
   const [hasUnsavedFieldChanges, setHasUnsavedFieldChanges] = useState(false);
+  dirtyRef.current = hasUnsavedFieldChanges;
   const [openCouponId, setOpenCouponId] = useState<string | null>('c1');
 
   // Payment methods matching screenshots 1 to 5
@@ -800,6 +822,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         setUsername(res.newUsername);
       }
 
+      dirtyRef.current = false;
       setHasUnsavedFieldChanges(false);
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 2500);
@@ -816,7 +839,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       const t = e.target as HTMLElement | null;
       if (!t || !rootRef.current?.contains(t)) return;
       if (t.closest('[data-dirty-ignore]')) return;
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) setHasUnsavedFieldChanges(true);
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) {
+        dirtyRef.current = true;
+        setHasUnsavedFieldChanges(true);
+      }
     };
     document.addEventListener('input', markDirty, true);
     document.addEventListener('change', markDirty, true);
@@ -830,6 +856,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     isDirty: hasUnsavedFieldChanges,
     save: () => triggerSaveNotification('unsaved-modal'),
     discard: () => {
+      dirtyRef.current = false;
       setHasUnsavedFieldChanges(false);
       onSubTabChange(pendingTargetSubTabRef.current ?? activeSubTab);
       pendingTargetSubTabRef.current = null;
@@ -1111,10 +1138,14 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     onChange={(e) => setCategory(e.target.value)}
                     className="w-full px-3 py-2.5 bg-[#edf2f7] rounded-md text-xs outline-none cursor-pointer"
                   >
-                    <option value="Moda y accesorios">Moda y accesorios</option>
-                    <option value="Construcción">Construcción</option>
-                    <option value="Gastronomía y Bebidas">Gastronomía y Bebidas</option>
-                    <option value="Tecnología">Tecnología</option>
+                    {!businessCategories.includes(category) && category && (
+                      <option value={category}>{category}</option>
+                    )}
+                    {businessCategories.map((rubro) => (
+                      <option key={rubro} value={rubro}>
+                        {rubro}
+                      </option>
+                    ))}
                   </select>
                   <p className="mt-1 text-[11px] text-slate-500">
                     Selecciona el rubro más acorde a tu actividad comercial

@@ -257,6 +257,37 @@ export const initialTransactions: BalanceTransaction[] = [];
 
 export const initialOrders: Order[] = [];
 
+export const DEFAULT_BUSINESS_CATEGORIES: string[] = [
+  'Moda y accesorios',
+  'Calzado y Marroquinería',
+  'Gastronomía y Bebidas',
+  'Panadería y Pastelería',
+  'Supermercado y Almacén',
+  'Licorería y Bebidas',
+  'Tecnología',
+  'Tecnología y Electrónica',
+  'Automotriz y Motos',
+  'Construcción',
+  'Ferretería y Materiales',
+  'Hogar y Decoración',
+  'Muebles y Carpintería',
+  'Belleza y Cuidado Personal',
+  'Salud y Farmacia',
+  'Óptica y Accesorios',
+  'Deportes y Fitness',
+  'Mascotas y Veterinaria',
+  'Juguetes y Bebés',
+  'Librería y Papelería',
+  'Flores y Regalos',
+  'Joyería y Relojería',
+  'Arte y Artesanías',
+  'Agropecuario y Jardinería',
+  'Educación y Cursos',
+  'Turismo y Eventos',
+  'Servicios',
+  'Otro rubro',
+];
+
 export const initialSubscriptionData = {
   planName: 'PLAN_GRATUITO',
   billingCycle: 'mensual',

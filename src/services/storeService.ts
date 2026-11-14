@@ -23,7 +23,8 @@ import {
   initialPaymentMethods, 
   initialCoupons, 
   initialMinOrder, 
-  initialSchedule 
+  initialSchedule,
+  DEFAULT_BUSINESS_CATEGORIES,
 } from '../mockData';
 
 // Limpieza absoluta de todo rastro histórico de localStorage
@@ -129,6 +130,7 @@ function withTimeout<T>(promise: PromiseLike<T>, ms: number, fallback: T | null)
 
 async function getClientAuthHeader(): Promise<string> {
   try {
+    let fallbackToken = '';
     if (typeof window !== 'undefined' && window.localStorage) {
       for (let i = 0; i < window.localStorage.length; i++) {
         const k = window.localStorage.key(i) || '';
@@ -137,15 +139,22 @@ async function getClientAuthHeader(): Promise<string> {
           if (raw) {
             const parsed = JSON.parse(raw);
             if (parsed?.access_token) {
-              return `Bearer ${parsed.access_token}`;
+              const expiresAtMs = parsed.expires_at ? Number(parsed.expires_at) * 1000 : 0;
+              if (expiresAtMs > Date.now() + 60_000) {
+                return `Bearer ${parsed.access_token}`;
+              }
+              fallbackToken = parsed.access_token;
             }
           }
         }
       }
     }
-    const sessionResult = await withTimeout(supabase.auth.getSession(), 800, null);
+    const sessionResult = await withTimeout(supabase.auth.getSession(), 2000, null);
     if (sessionResult?.data?.session?.access_token) {
       return `Bearer ${sessionResult.data.session.access_token}`;
+    }
+    if (fallbackToken) {
+      return `Bearer ${fallbackToken}`;
     }
   } catch {}
   return '';
@@ -1433,6 +1442,7 @@ export async function syncStoreSettingsToSupabase(
     }
 
     // 1. Intento rápido vía API AJAX del backend (actualización atómica en PostgreSQL)
+    let serverErrorMsg = '';
     try {
       const authHeader = await getClientAuthHeader();
 
@@ -1445,17 +1455,23 @@ export async function syncStoreSettingsToSupabase(
         },
         body: JSON.stringify({ storeSlug: currentSlug, settings: updatedSettings }),
       });
+      const srvData = await srvRes.json().catch(() => null);
       if (srvRes.ok) {
-        const srvData = await srvRes.json().catch(() => null);
         if (srvData?.success) {
           return { success: true, newUsername: srvData.newUsername || targetUsername };
         }
         if (srvData?.error) {
           return { success: false, error: srvData.error };
         }
+      } else {
+        serverErrorMsg = srvData?.error || `Error del servidor (${srvRes.status})`;
+        if (srvRes.status >= 400 && srvRes.status < 500 && srvRes.status !== 401 && srvRes.status !== 404) {
+          return { success: false, error: serverErrorMsg };
+        }
       }
-    } catch (e) {
+    } catch (e: any) {
       console.warn('API /api/store/settings fallback a Supabase client:', e);
+      serverErrorMsg = e?.message || '';
     }
 
     // 2. Fallback complementario directo a Supabase
@@ -1513,22 +1529,51 @@ export async function syncStoreSettingsToSupabase(
     }
 
     try {
-      const { data: store } = await supabase
+      let store: { id: string; userId: string } | null = null;
+      const { data: byUsername } = await supabase
         .from('stores')
         .select('id, userId')
-        .or(`username.eq.${currentSlug},businessName.ilike.${currentSlug}`)
+        .eq('username', currentSlug)
         .maybeSingle();
+      if (byUsername?.id) {
+        store = byUsername;
+      } else {
+        const { data: byName } = await supabase
+          .from('stores')
+          .select('id, userId')
+          .ilike('businessName', currentSlug)
+          .limit(1)
+          .maybeSingle();
+        if (byName?.id) store = byName;
+      }
 
-      if (store?.id) {
-        const storeId = store.id;
-        const userId = store.userId;
+      if (!store?.id) {
+        return {
+          success: false,
+          error: serverErrorMsg || 'No se pudo verificar tu sesión para guardar los cambios. Recarga la página e inicia sesión nuevamente.',
+        };
+      }
 
-        if (Object.keys(payload).length > 0) {
-          const { error: storeErr } = await supabase.from('stores').update(payload).eq('id', storeId);
-          if (storeErr) {
-            return { success: false, error: 'No se pudo guardar en la base de datos: ' + storeErr.message };
-          }
+      const storeId = store.id;
+      const userId = store.userId;
+
+      if (Object.keys(payload).length > 0) {
+        const { data: updatedRow, error: storeErr } = await supabase
+          .from('stores')
+          .update(payload)
+          .eq('id', storeId)
+          .select('id')
+          .maybeSingle();
+        if (storeErr) {
+          return { success: false, error: 'No se pudo guardar en la base de datos: ' + storeErr.message };
         }
+        if (!updatedRow?.id) {
+          return {
+            success: false,
+            error: serverErrorMsg || 'No tienes permisos activos para actualizar esta tienda. Inicia sesión nuevamente.',
+          };
+        }
+      }
 
         // OJO: public.users.email NO se escribe desde el cliente. Lo sincroniza el trigger
         // on_auth_user_updated cuando Supabase Auth confirma el cambio de correo.
@@ -1713,12 +1758,14 @@ export async function syncStoreSettingsToSupabase(
             }
           }
         }
-      }
-    } catch (e) {
+      return { success: true, newUsername: targetUsername };
+    } catch (e: any) {
       console.warn('Error sincronizando con Supabase:', e);
+      return {
+        success: false,
+        error: serverErrorMsg || e?.message || 'Error al guardar configuración en la base de datos.',
+      };
     }
-
-    return { success: true, newUsername: targetUsername };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al guardar configuración.' };
   }
@@ -2877,4 +2924,29 @@ export async function getCurrentUserStoreSlug(): Promise<string | null> {
     .maybeSingle();
 
   return store?.username || null;
+}
+
+export async function loadBusinessCategories(): Promise<string[]> {
+  try {
+    const { data, error } = await supabase
+      .from('business_categories')
+      .select('name')
+      .eq('isActive', true)
+      .order('sortOrder', { ascending: true });
+    if (!error && Array.isArray(data) && data.length > 0) {
+      return data.map((r: any) => String(r.name)).filter(Boolean);
+    }
+  } catch {}
+
+  try {
+    const res = await fetch('/api/rubros');
+    if (res.ok) {
+      const json = await res.json();
+      if (json?.success && Array.isArray(json.rubros) && json.rubros.length > 0) {
+        return json.rubros.map((r: any) => String(r.name)).filter(Boolean);
+      }
+    }
+  } catch {}
+
+  return DEFAULT_BUSINESS_CATEGORIES;
 }

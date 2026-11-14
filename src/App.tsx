@@ -436,10 +436,18 @@ export default function App() {
     if (pendingWritesRef.current > 0) return;
     if (Date.now() - lastWriteAtRef.current < 1500) return;
     isSyncingCatalogRef.current = true;
+    const startedAt = Date.now();
     try {
       const fresh = await loadStoreData(slug);
-      // Si durante la consulta empezó otra escritura, se descarta este resultado
-      if (!fresh || pendingWritesRef.current > 0) return;
+      // Si durante la consulta empezó o terminó otra escritura, se descarta este resultado para no revertir cambios recién guardados
+      if (
+        !fresh ||
+        pendingWritesRef.current > 0 ||
+        lastWriteAtRef.current >= startedAt ||
+        Date.now() - lastWriteAtRef.current < 1500
+      ) {
+        return;
+      }
       // Configuración (datos del negocio, horarios, medios de pago, campos del pedido, cupones, apariencia)
       if (!(activeTabRef.current === 'configuracion' && settingsDirtyRef.current)) {
         setSettings((prev) => {
@@ -617,7 +625,7 @@ export default function App() {
   const handleUpdateSettings = async (
     newSettings: Partial<StoreSettings>
   ): Promise<{ success: boolean; error?: string; newUsername?: string }> => {
-    const res = await syncStoreSettingsToSupabase(settings.username, newSettings);
+    const res = await trackWrite(() => syncStoreSettingsToSupabase(settings.username, newSettings));
     if (!res.success) {
       return res;
     }
