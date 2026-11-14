@@ -474,12 +474,56 @@ const upload = multer({
   limits: { fileSize: 30 * 1024 * 1024 }, // 30 MB max
 });
 
+const SELF_PAUSE_REASON = 'Tienda pausada temporalmente';
+
+function isStoreAdminSuspended(
+  store: { isDisabled?: boolean | null; disabledReason?: string | null } | null | undefined
+): boolean {
+  if (!store?.isDisabled) return false;
+  const reason = String(store.disabledReason || '').trim().toLowerCase();
+  return reason !== SELF_PAUSE_REASON.toLowerCase();
+}
+
+async function isAssetOwnedByOtherUser(userId: string, urlOrKey: string): Promise<boolean> {
+  const key = extractStorageKey(urlOrKey);
+  if (!key) return false;
+  const pattern = `%${key}%`;
+  const rows = await prisma.$queryRawUnsafe<Array<{ found: number }>>(
+    `SELECT 1 AS found FROM stores s
+     WHERE (s."userId" IS DISTINCT FROM $1)
+       AND (s."logoUrl" LIKE $2 OR s."bannerUrl" LIKE $2 OR s."mobileBannerUrl" LIKE $2)
+     UNION ALL
+     SELECT 1 AS found FROM products p
+     JOIN stores s ON s.id = p."storeId"
+     WHERE (s."userId" IS DISTINCT FROM $1)
+       AND EXISTS (SELECT 1 FROM unnest(p.images) img WHERE img LIKE $2)
+     UNION ALL
+     SELECT 1 AS found FROM balance_transactions bt
+     JOIN stores s ON s.id = bt."storeId"
+     WHERE (s."userId" IS DISTINCT FROM $1)
+       AND bt."receiptUrl" LIKE $2
+     LIMIT 1`,
+    userId,
+    pattern
+  ).catch(() => []);
+  return Boolean(rows && rows.length > 0);
+}
+
 // API Routes
 app.post('/api/r2/upload', upload.single('file'), async (req, res) => {
   try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+
     const file = req.file;
     const folder = req.body.folder || 'products';
     const oldUrl = req.body.oldUrl || req.body.previousUrl || '';
+
+    if (oldUrl && !auth.isAdmin && await isAssetOwnedByOtherUser(auth.user.id, oldUrl)) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado sobre la imagen anterior' });
+    }
 
     if (!file && !req.body.base64) {
       return res.status(400).json({ success: false, error: 'No se envió archivo de imagen' });
@@ -513,11 +557,21 @@ app.post('/api/r2/upload', upload.single('file'), async (req, res) => {
 
 app.post('/api/r2/delete', async (req, res) => {
   try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+
     const { url, key } = req.body;
     const target = url || key;
     if (!target) {
       return res.json({ success: true, deleted: false });
     }
+
+    if (!auth.isAdmin && await isAssetOwnedByOtherUser(auth.user.id, target)) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado: no puedes eliminar recursos de otra tienda' });
+    }
+
     const deleted = await deleteFromStorage(target);
     return res.json({ success: true, deleted });
   } catch (err: any) {
@@ -537,7 +591,7 @@ app.get('/api/r2/status', (_req, res) => {
 });
 
 const FULL_STORE_SUBQUERIES_SQL = `
-  row_to_json(s) AS store,
+  (to_jsonb(s) - 'adminNotes') AS store,
   COALESCE((
     SELECT json_agg(
       json_build_object(
@@ -762,8 +816,9 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
       },
     });
     if (!fallbackStore) return null;
+    const { adminNotes: _omitAdminNotes, ...safeFallbackStore } = fallbackStore as any;
     return {
-      ...fallbackStore,
+      ...safeFallbackStore,
       schedules: normalizeServerSchedules(fallbackStore.schedules || []),
       products: fallbackStore.products.map((pr: any) => ({
         ...pr,
@@ -894,8 +949,15 @@ app.post('/api/store/settings', async (req, res) => {
       return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
     }
 
-    if (!auth.isAdmin && store.userId && store.userId !== auth.user.id) {
+    if (!auth.isAdmin && store.userId !== auth.user.id) {
       return res.status(403).json({ success: false, error: 'Acceso denegado: No tienes permisos para modificar esta tienda' });
+    }
+
+    if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+      return res.status(403).json({
+        success: false,
+        error: 'Tu cuenta está suspendida por el administrador. Contacta a soporte para reactivarla.',
+      });
     }
 
     let targetUsername = store.username;
@@ -939,11 +1001,17 @@ app.post('/api/store/settings', async (req, res) => {
     if (updatedSettings.groupingMode !== undefined) storeUpdateData.groupingMode = updatedSettings.groupingMode;
     if (updatedSettings.layoutBlock !== undefined) storeUpdateData.layoutBlock = updatedSettings.layoutBlock;
     if (updatedSettings.isDisabled !== undefined) {
-      storeUpdateData.isDisabled = Boolean(updatedSettings.isDisabled);
-      storeUpdateData.disabledReason = updatedSettings.isDisabled
-        ? (updatedSettings.disabledReason ? String(updatedSettings.disabledReason) : (store.disabledReason || 'Tienda pausada temporalmente'))
-        : null;
-    } else if (updatedSettings.disabledReason !== undefined) {
+      const nextDisabled = Boolean(updatedSettings.isDisabled);
+      storeUpdateData.isDisabled = nextDisabled;
+      if (!auth.isAdmin) {
+        // El dueño solo puede realizar pausa voluntaria temporal o reactivar esa misma pausa
+        storeUpdateData.disabledReason = nextDisabled ? SELF_PAUSE_REASON : null;
+      } else {
+        storeUpdateData.disabledReason = nextDisabled
+          ? (updatedSettings.disabledReason ? String(updatedSettings.disabledReason) : (store.disabledReason || SELF_PAUSE_REASON))
+          : null;
+      }
+    } else if (auth.isAdmin && updatedSettings.disabledReason !== undefined) {
       storeUpdateData.disabledReason = updatedSettings.disabledReason ? String(updatedSettings.disabledReason) : null;
     }
     if (updatedSettings.logoUrl !== undefined) {
@@ -1231,7 +1299,7 @@ app.post('/api/orders/status', async (req, res) => {
 
     const order = await prisma.order.findUnique({
       where: { id: orderId },
-      select: { id: true, store: { select: { userId: true } } },
+      select: { id: true, store: { select: { userId: true, isDisabled: true, disabledReason: true } } },
     });
     if (!order) {
       return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
@@ -1239,6 +1307,9 @@ app.post('/api/orders/status', async (req, res) => {
 
     if (!auth.isAdmin && order.store.userId !== auth.user.id) {
       return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    }
+    if (!auth.isAdmin && isStoreAdminSuspended(order.store)) {
+      return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
     }
 
     const cleanStatus = status === 'Histórico' ? 'Historico' : status;
@@ -1269,7 +1340,7 @@ app.post('/api/orders/delete', async (req, res) => {
 
     const order = await prisma.order.findUnique({
       where: { id: orderId },
-      select: { id: true, store: { select: { userId: true } } },
+      select: { id: true, store: { select: { userId: true, isDisabled: true, disabledReason: true } } },
     });
     if (!order) {
       return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
@@ -1277,6 +1348,9 @@ app.post('/api/orders/delete', async (req, res) => {
 
     if (!auth.isAdmin && order.store.userId !== auth.user.id) {
       return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    }
+    if (!auth.isAdmin && isStoreAdminSuspended(order.store)) {
+      return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
     }
 
     await prisma.order.delete({ where: { id: orderId } });
@@ -1396,10 +1470,15 @@ app.post('/api/orders', async (req, res) => {
       items,
     } = req.body;
 
-    let targetStoreId = providedStoreId;
-    if (!targetStoreId && storeSlug) {
+    let targetStore: { id: string; isDisabled: boolean } | null = null;
+    if (providedStoreId) {
+      targetStore = await prisma.store.findUnique({
+        where: { id: String(providedStoreId) },
+        select: { id: true, isDisabled: true },
+      });
+    } else if (storeSlug) {
       const cleanSlug = String(storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
-      const store = await prisma.store.findFirst({
+      targetStore = await prisma.store.findFirst({
         where: {
           OR: [
             { username: cleanSlug },
@@ -1407,16 +1486,17 @@ app.post('/api/orders', async (req, res) => {
             { businessName: { equals: cleanSlug, mode: 'insensitive' } },
           ],
         },
-        select: { id: true },
+        select: { id: true, isDisabled: true },
       });
-      if (store) {
-        targetStoreId = store.id;
-      }
     }
 
-    if (!targetStoreId) {
+    if (!targetStore) {
       return res.status(400).json({ success: false, error: 'No se pudo identificar la tienda (falta storeSlug o storeId válido)' });
     }
+    if (targetStore.isDisabled) {
+      return res.status(403).json({ success: false, error: 'Esta tienda no está recibiendo pedidos en este momento.' });
+    }
+    const targetStoreId = targetStore.id;
 
     if (!items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ success: false, error: 'El pedido debe contener al menos un producto (items)' });
@@ -1511,14 +1591,40 @@ app.post('/api/products/delete', async (req, res) => {
 
     const prod = await prisma.product.findUnique({
       where: { id: productId },
-      select: { storeId: true, store: { select: { userId: true } } },
+      select: { storeId: true, store: { select: { userId: true, isDisabled: true, disabledReason: true } } },
     });
 
-    if (!auth.isAdmin && prod?.store && prod.store.userId !== auth.user.id) {
-      return res.status(403).json({ 
-        success: false, 
-        error: 'Acceso denegado: No tienes permisos para eliminar productos de esta tienda' 
+    if (!auth.isAdmin && prod?.store) {
+      if (prod.store.userId !== auth.user.id) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: No tienes permisos para eliminar productos de esta tienda',
+        });
+      }
+      if (isStoreAdminSuspended(prod.store)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Cuenta suspendida por el administrador.',
+        });
+      }
+    } else if (!auth.isAdmin && !prod && storeSlug) {
+      const cleanSlug = String(storeSlug).toLowerCase().trim();
+      const targetStore = await prisma.store.findFirst({
+        where: { OR: [{ username: cleanSlug }, { id: cleanSlug }] },
+        select: { userId: true, isDisabled: true, disabledReason: true },
       });
+      if (targetStore && targetStore.userId !== auth.user.id) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: No tienes permisos para eliminar productos de esta tienda',
+        });
+      }
+      if (targetStore && isStoreAdminSuspended(targetStore)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Cuenta suspendida por el administrador.',
+        });
+      }
     }
 
     deletedProductIds.add(productId);
@@ -1606,7 +1712,7 @@ app.post('/api/products/sync', async (req, res) => {
             { id: cleanSlug },
           ],
         },
-        select: { id: true, userId: true },
+        select: { id: true, userId: true, isDisabled: true, disabledReason: true },
       }),
       getVerifiedAuth(req, res),
     ]);
@@ -1622,10 +1728,17 @@ app.post('/api/products/sync', async (req, res) => {
       });
     }
 
-    if (!auth.isAdmin && store.userId && store.userId !== auth.user.id) {
+    if (!auth.isAdmin && store.userId !== auth.user.id) {
       return res.status(403).json({ 
         success: false, 
         error: 'Acceso denegado: No tienes permisos para modificar esta tienda' 
+      });
+    }
+
+    if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+      return res.status(403).json({
+        success: false,
+        error: 'Cuenta suspendida por el administrador.',
       });
     }
 
@@ -1925,7 +2038,7 @@ app.post('/api/catalog/reorder', async (req, res) => {
             { id: cleanSlug },
           ],
         },
-        select: { id: true, userId: true },
+        select: { id: true, userId: true, isDisabled: true, disabledReason: true },
       }),
       getVerifiedAuth(req, res),
     ]);
@@ -1938,8 +2051,12 @@ app.post('/api/catalog/reorder', async (req, res) => {
       return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
     }
 
-    if (!auth.isAdmin && store.userId && store.userId !== auth.user.id) {
+    if (!auth.isAdmin && store.userId !== auth.user.id) {
       return res.status(403).json({ success: false, error: 'Acceso denegado: No tienes permisos para modificar esta tienda' });
+    }
+
+    if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+      return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
     }
 
     const prodList: Array<{ id: string; category: string; sortOrder: number }> = Array.isArray(orderedProducts)
@@ -2449,7 +2566,8 @@ app.post('/api/auth/login', async (req, res) => {
           const pWhatsapp = String(pendingStore.whatsapp || '').trim();
           const pPhone = String(pendingStore.phone || pWhatsapp).trim();
           const pCountry = String(pendingStore.country || 'Perú').trim();
-          const bonusAmount = 15.00;
+          const saasCfg = await prisma.saasSetting.findUnique({ where: { id: 'default' } }).catch(() => null);
+          const bonusAmount = saasCfg ? Math.max(0, Number(saasCfg.welcomeBonusPEN) || 0) : 15.00;
 
           store = await prisma.$transaction(async (txPrisma) => {
             await txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`);
@@ -2493,19 +2611,21 @@ app.post('/api/auth/login', async (req, res) => {
               },
             });
 
-            await txPrisma.balanceTransaction.create({
-              data: {
-                id: `tx_bono_${s.id.substring(0, 8)}`,
-                storeId: s.id,
-                type: 'recarga_manual_admin',
-                title: 'Bono promocional de bienvenida',
-                amount: bonusAmount,
-                bonusAmount: null,
-                status: 'completado',
-                approvedAt: new Date().toISOString(),
-                adminNotes: 'Acreditación automática por registro de tienda en plataforma.',
-              },
-            });
+            if (bonusAmount > 0) {
+              await txPrisma.balanceTransaction.create({
+                data: {
+                  id: `tx_bono_${s.id.substring(0, 8)}`,
+                  storeId: s.id,
+                  type: 'recarga_manual_admin',
+                  title: 'Bono promocional de bienvenida',
+                  amount: bonusAmount,
+                  bonusAmount: null,
+                  status: 'completado',
+                  approvedAt: new Date().toISOString(),
+                  adminNotes: 'Acreditación automática por registro de tienda en plataforma.',
+                },
+              });
+            }
 
             await txPrisma.daySchedule.createMany({
               data: ALL_DB_DAYS.map((day) => ({

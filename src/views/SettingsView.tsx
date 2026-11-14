@@ -20,7 +20,6 @@ import {
   deleteCouponFromSupabase, 
   deleteOrderFieldFromSupabase, 
   loadBusinessCategories,
-  toggleStoreDisabledStatus, 
   updateStorePaymentMethodInSupabase,
   translateAuthError
 } from '../services/storeService';
@@ -537,6 +536,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [showEnableAccountModal, setShowEnableAccountModal] = useState(false);
   const [showDisableAccountModal, setShowDisableAccountModal] = useState(false);
   const [isAccountDisabled, setIsAccountDisabled] = useState(settings.isDisabled ?? false);
+  const [isTogglingAccount, setIsTogglingAccount] = useState(false);
+  useEffect(() => {
+    setIsAccountDisabled(settings.isDisabled ?? false);
+  }, [settings.isDisabled]);
   const [emailChangeNew, setEmailChangeNew] = useState(settings.email || 'asoranaperu@gmail.com');
   const [emailChangePassword, setEmailChangePassword] = useState('');
   const [emailChangeError, setEmailChangeError] = useState<string | null>(null);
@@ -1700,17 +1703,28 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={isTogglingAccount}
                     onClick={async () => {
-                      setIsAccountDisabled(false);
-                      await toggleStoreDisabledStatus(username, false);
-                      await onUpdateSettings({ isDisabled: false });
-                      setShowEnableAccountModal(false);
-                      setSavedSuccess(true);
-                      setTimeout(() => setSavedSuccess(false), 2500);
+                      setIsTogglingAccount(true);
+                      try {
+                        const res = await onUpdateSettings({ isDisabled: false, disabledReason: '' });
+                        if (res && res.success === false) {
+                          setShowEnableAccountModal(false);
+                          setErrorMessage(res.error || 'No se pudo habilitar la cuenta.');
+                          setTimeout(() => setErrorMessage(''), 6000);
+                          return;
+                        }
+                        setIsAccountDisabled(false);
+                        setShowEnableAccountModal(false);
+                        setSavedSuccess(true);
+                        setTimeout(() => setSavedSuccess(false), 2500);
+                      } finally {
+                        setIsTogglingAccount(false);
+                      }
                     }}
-                    className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
+                    className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
                   >
-                    Habilitar
+                    {isTogglingAccount ? 'Habilitando...' : 'Habilitar'}
                   </button>
                 </div>
               </div>
@@ -1745,17 +1759,31 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={isTogglingAccount}
                     onClick={async () => {
-                      setIsAccountDisabled(true);
-                      await toggleStoreDisabledStatus(username, true);
-                      await onUpdateSettings({ isDisabled: true });
-                      setShowDisableAccountModal(false);
-                      setSavedSuccess(true);
-                      setTimeout(() => setSavedSuccess(false), 2500);
+                      setIsTogglingAccount(true);
+                      try {
+                        const res = await onUpdateSettings({
+                          isDisabled: true,
+                          disabledReason: 'Tienda pausada temporalmente',
+                        });
+                        if (res && res.success === false) {
+                          setShowDisableAccountModal(false);
+                          setErrorMessage(res.error || 'No se pudo deshabilitar la cuenta.');
+                          setTimeout(() => setErrorMessage(''), 6000);
+                          return;
+                        }
+                        setIsAccountDisabled(true);
+                        setShowDisableAccountModal(false);
+                        setSavedSuccess(true);
+                        setTimeout(() => setSavedSuccess(false), 2500);
+                      } finally {
+                        setIsTogglingAccount(false);
+                      }
                     }}
-                    className="px-5 py-2 bg-rose-700 hover:bg-rose-800 text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
+                    className="px-5 py-2 bg-rose-700 hover:bg-rose-800 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
                   >
-                    Deshabilitar
+                    {isTogglingAccount ? 'Deshabilitando...' : 'Deshabilitar'}
                   </button>
                 </div>
               </div>

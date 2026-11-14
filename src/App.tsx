@@ -1,5 +1,5 @@
 import { useUnsavedChanges } from './hooks/useUnsavedChanges';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useLiveSync } from './hooks/useLiveSync';
 import { processAuthRedirect, isAuthRedirect } from './services/authRedirect';
 import { 
@@ -47,8 +47,11 @@ import { LoginView } from './views/LoginView';
 import { SignupView } from './views/SignupView';
 import { WelcomeView } from './views/WelcomeView';
 import { AuthResultView, AuthResultKind } from './views/AuthResultView';
-import { AdminPortalView } from './views/admin/AdminPortalView';
-import { checkIsAdmin } from './services/adminService';
+import { fetchSaasConfig } from './services/saasPublicService';
+
+const AdminPortalView = React.lazy(() =>
+  import('./views/admin/AdminPortalView').then((m) => ({ default: m.AdminPortalView }))
+);
 
 // Rutas de la app. El panel del negocio vive en la raíz '/' (sin slug ni /panel en la URL):
 // el negocio se obtiene de la sesión verificada en el servidor, no de la URL.
@@ -112,6 +115,7 @@ export default function App() {
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
   const [isUserAdmin, setIsUserAdmin] = useState<boolean>(false);
+  const [supportWhatsapp, setSupportWhatsapp] = useState<string>('');
   const [autoOpenPlanModal, setAutoOpenPlanModal] = useState<boolean>(false);
   const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState<boolean>(false);
   // Aviso global (resultado de enlaces de correo: confirmado, vencido, contraseña actualizada...)
@@ -789,10 +793,21 @@ export default function App() {
   const rawSubPlanName = String(subscription?.planName || '').toUpperCase();
   const isFreePlan = !rawSubPlanName || rawSubPlanName === 'PLAN_GRATUITO';
 
+  const isSystemSuspended =
+    Boolean(settings.isDisabled) &&
+    (settings.disabledReason || '').trim().toLowerCase() !== 'tienda pausada temporalmente';
+
   const isStorePlanDeactivated =
-    !isFreePlan &&
-    (subscription?.planIsActive === false ||
-      (Boolean(settings.isDisabled) && !/pausada temporalmente/i.test(settings.disabledReason || '')));
+    !isFreePlan && subscription?.planIsActive === false;
+
+  useEffect(() => {
+    if (!isSystemSuspended || supportWhatsapp) return;
+    fetchSaasConfig()
+      .then((cfg) => {
+        if (cfg?.supportWhatsapp) setSupportWhatsapp(cfg.supportWhatsapp);
+      })
+      .catch(() => {});
+  }, [isSystemSuspended, supportWhatsapp]);
 
   const hasExceededProductLimit =
     products.some((p) => Boolean(p.isArchived)) ||
@@ -821,7 +836,92 @@ export default function App() {
           <p className="text-sm font-semibold text-slate-700">Cerrando sesión...</p>
         </div>
       )}
-      {screen === 'dashboard' && (
+      {screen === 'dashboard' && isSystemSuspended && (
+        <div className="min-h-screen flex flex-col bg-[#f8fafc]">
+          <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-14 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-lg font-black tracking-tight text-[#1b4d3e]">LIDINI</span>
+              {settings.businessName && (
+                <span className="text-xs font-semibold text-slate-500 truncate max-w-[180px] sm:max-w-xs">
+                  • {settings.businessName}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {isUserAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.history.pushState(null, '', '/admin');
+                    setScreen('admin');
+                  }}
+                  className="px-3 py-1.5 text-xs font-bold text-[#1b4d3e] bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors cursor-pointer"
+                >
+                  Panel Admin
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+              >
+                Cerrar sesión
+              </button>
+            </div>
+          </header>
+
+          <main className="flex-1 flex items-center justify-center p-4">
+            <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-sm text-center space-y-5">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center text-2xl font-black">
+                !
+              </div>
+              <div className="space-y-2">
+                <h1 className="text-xl font-bold text-slate-900">
+                  Cuenta suspendida
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Tu tienda pública y tu panel administrador han sido suspendidos temporalmente por el equipo de administración.
+                </p>
+              </div>
+
+              {settings.disabledReason && (
+                <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-left text-xs text-slate-700">
+                  <span className="font-bold text-slate-900">Motivo registrado: </span>
+                  {settings.disabledReason}
+                </div>
+              )}
+
+              <div className="pt-1 flex flex-col sm:flex-row gap-2.5">
+                {(() => {
+                  const rawWa = (supportWhatsapp || '+51963793190').replace(/\D/g, '');
+                  const msg = encodeURIComponent(
+                    `Hola soporte LIDINI, mi tienda "${settings.businessName || settings.username}" aparece suspendida y quisiera revisar mi caso.`
+                  );
+                  return (
+                    <a
+                      href={`https://wa.me/${rawWa}?text=${msg}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 inline-flex items-center justify-center px-4 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-lg transition-colors"
+                    >
+                      Contactar Soporte
+                    </a>
+                  );
+                })()}
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex-1 px-4 py-2.5 bg-[#edf2f7] hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors cursor-pointer"
+                >
+                  Cerrar sesión
+                </button>
+              </div>
+            </div>
+          </main>
+        </div>
+      )}
+
+      {screen === 'dashboard' && !isSystemSuspended && (
         <>
           <Header
             activeTab={activeTab}
@@ -1016,24 +1116,34 @@ export default function App() {
       )}
 
       {screen === 'admin' && (
-        <AdminPortalView
-          onNavigateToCatalog={handleNavigateToCatalog}
-          onNavigateToLogin={() => {
-            window.history.pushState(null, '', '/login?next=admin');
-            setScreen('login');
-          }}
-          onLogout={handleLogout}
-        />
+        <Suspense
+          fallback={
+            <div className="min-h-screen flex items-center justify-center bg-[#f8fafc]">
+              <div className="w-10 h-10 rounded-full border-4 border-[#1e5144]/20 border-t-[#1e5144] animate-spin" />
+            </div>
+          }
+        >
+          <AdminPortalView
+            onNavigateToCatalog={handleNavigateToCatalog}
+            onNavigateToLogin={() => {
+              window.history.pushState(null, '', '/login?next=admin');
+              setScreen('login');
+            }}
+            onLogout={handleLogout}
+          />
+        </Suspense>
       )}
 
-      <BalanceModal
-        isOpen={isBalanceModalOpen}
-        onClose={() => setIsBalanceModalOpen(false)}
-        balance={balance}
-        transactions={transactions}
-        onAddTransaction={handleAddTransaction}
-        onAddBalance={handleAddBalance}
-      />
+      {!isSystemSuspended && (
+        <BalanceModal
+          isOpen={isBalanceModalOpen}
+          onClose={() => setIsBalanceModalOpen(false)}
+          balance={balance}
+          transactions={transactions}
+          onAddTransaction={handleAddTransaction}
+          onAddBalance={handleAddBalance}
+        />
+      )}
 
       {/* Help Modal */}
       {isHelpModalOpen && (

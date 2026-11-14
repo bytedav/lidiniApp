@@ -18,7 +18,7 @@ import { downloadOrderPdf, downloadComandaTicket, downloadComandaA4, formatOrder
 import { supabase } from '../utils/supabase';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
-import { NEWS_BADGE_CONFIG } from '../services/adminService';
+import { NEWS_BADGE_CONFIG } from '../services/saasPublicService';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { 
   IoNotificationsOutline, 
@@ -2214,9 +2214,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               const rawSubPlanName = String(subscription?.planName || '').toUpperCase();
               const isFreePlan = !rawSubPlanName || rawSubPlanName === 'PLAN_GRATUITO';
               const isStorePlanDeactivated =
-                !isFreePlan &&
-                (subscription?.planIsActive === false ||
-                  (Boolean(settings.isDisabled) && !/pausada temporalmente/i.test(settings.disabledReason || '')));
+                !isFreePlan && subscription?.planIsActive === false;
               const formattedMaxProducts =
                 isStorePlanDeactivated && /^\d+$/.test(String(planMaxProducts).trim())
                   ? `${String(planMaxProducts).trim()}.`

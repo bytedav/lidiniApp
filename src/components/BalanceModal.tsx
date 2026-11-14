@@ -16,7 +16,7 @@ import {
 } from 'react-icons/io5';
 import { BalanceTransaction } from '../types';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
-import { fetchSaasConfig, SaasConfig } from '../services/adminService';
+import { fetchSaasConfig, SaasConfig } from '../services/saasPublicService';
 
 interface BalanceModalProps {
   isOpen: boolean;
