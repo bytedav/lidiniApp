@@ -8,10 +8,8 @@ import {
   IoCardOutline,
   IoBicycleOutline,
   IoCartOutline,
-  IoDownloadOutline,
   IoSearchOutline,
   IoStatsChartOutline,
-  IoRefreshOutline,
 } from 'react-icons/io5';
 
 const ALL_REPORT_STATUSES = [
@@ -74,31 +72,28 @@ function formatShortDayLabel(ymd: string): string {
   return `${parts[2]}/${parts[1]}`;
 }
 
-function escapeCsvCell(val: string | number): string {
-  const s = String(val ?? '');
-  if (/[",\n]/.test(s)) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
-}
-
 export const ReportsView: React.FC<ReportsViewProps> = ({
   orders = [],
   products = [],
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<ReportesSubTab>('resumen');
-  const [datePreset, setDatePreset] = useState<DatePreset>('todos');
+  const [datePreset, setDatePreset] = useState<DatePreset>('7dias');
   const [productQuery, setProductQuery] = useState('');
   const [inspectedDay, setInspectedDay] = useState<string | null>(null);
 
   const todayStr = useMemo(() => toLocalYMD(new Date()), []);
+  const sevenDaysAgoStr = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 6);
+    return toLocalYMD(d);
+  }, []);
   const thirtyDaysAgoStr = useMemo(() => {
     const d = new Date();
     d.setDate(d.getDate() - 30);
     return toLocalYMD(d);
   }, []);
 
-  const [startDate, setStartDate] = useState(thirtyDaysAgoStr);
+  const [startDate, setStartDate] = useState(sevenDaysAgoStr);
   const [endDate, setEndDate] = useState(todayStr);
   const [showStatusPopover, setShowStatusPopover] = useState(false);
   const statusPopoverRef = useRef<HTMLDivElement>(null);
@@ -462,15 +457,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     [dailyTrend]
   );
 
-  const presetLabelMap: Record<DatePreset, string> = {
-    todos: 'Histórico completo',
-    hoy: 'Hoy',
-    ayer: 'Ayer',
-    '7dias': 'Últimos 7 días',
-    '30dias': 'Últimos 30 días',
-    custom: `${startDate || '...'} a ${endDate || '...'}`,
-  };
-
   const handleResetFilters = () => {
     setDatePreset('todos');
     setStartDate(thirtyDaysAgoStr);
@@ -481,84 +467,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const hasActiveFilter =
     datePreset !== 'todos' || selectedStatuses.length !== ALL_REPORT_STATUSES.length;
-
-  const handleExportCsv = () => {
-    if (filteredOrders.length === 0) return;
-
-    let headers: string[] = [];
-    let rows: Array<Array<string | number>> = [];
-    let suffix = activeSubTab;
-
-    if (activeSubTab === 'productos') {
-      headers = ['Posicion', 'Producto', 'Categoria', 'Unidades Vendidas', 'Ingresos (PEN)', '% del Total'];
-      rows = productMetrics.map((p, idx) => [
-        idx + 1,
-        p.name,
-        p.category,
-        p.quantity,
-        p.revenue.toFixed(2),
-        totalRevenue > 0 ? `${((p.revenue / totalRevenue) * 100).toFixed(1)}%` : '0%',
-      ]);
-    } else if (activeSubTab === 'categorias') {
-      headers = ['Posicion', 'Categoria', 'Productos con Venta', 'Unidades Vendidas', 'Ingresos (PEN)', 'Participacion'];
-      rows = categoryMetrics.map((c, idx) => [
-        idx + 1,
-        c.category,
-        c.productCount,
-        c.quantity,
-        c.revenue.toFixed(2),
-        totalRevenue > 0 ? `${((c.revenue / totalRevenue) * 100).toFixed(1)}%` : '0%',
-      ]);
-    } else if (activeSubTab === 'metodos-pago') {
-      headers = ['Metodo de Pago', 'Pedidos', 'Ingresos (PEN)', 'Ticket Promedio (PEN)', '% del Total'];
-      rows = paymentMethodMetrics.map((pm) => [
-        pm.method,
-        pm.count,
-        pm.revenue.toFixed(2),
-        (pm.count > 0 ? pm.revenue / pm.count : 0).toFixed(2),
-        totalRevenue > 0 ? `${((pm.revenue / totalRevenue) * 100).toFixed(1)}%` : '0%',
-      ]);
-    } else if (activeSubTab === 'metodos-envio') {
-      headers = ['Metodo de Envio', 'Pedidos', 'Ingresos (PEN)', 'Ticket Promedio (PEN)', '% del Total'];
-      rows = deliveryMethodMetrics.map((dm) => [
-        dm.method,
-        dm.count,
-        dm.revenue.toFixed(2),
-        (dm.count > 0 ? dm.revenue / dm.count : 0).toFixed(2),
-        totalRevenue > 0 ? `${((dm.revenue / totalRevenue) * 100).toFixed(1)}%` : '0%',
-      ]);
-    } else {
-      headers = ['ID Pedido', 'Fecha', 'Cliente', 'Estado', 'Metodo de Pago', 'Metodo de Envio', 'Total (PEN)'];
-      rows = filteredOrders.map((o) => {
-        const dt = parseOrderDate(o);
-        return [
-          o.id || '',
-          dt ? toLocalYMD(dt) : o.dateStr || '',
-          o.customerName || o.additionalFieldValues?.['Nombre completo'] || '',
-          normalizeStatus(o.status),
-          o.paymentMethod || o.additionalFieldValues?.['Forma de pago'] || 'No especificado',
-          o.deliveryMethod || o.additionalFieldValues?.['Método de entrega'] || 'No especificado',
-          (Number(o.amount) || 0).toFixed(2),
-        ];
-      });
-    }
-
-    const csvContent =
-      '\uFEFF' +
-      [headers, ...rows]
-        .map((line) => line.map(escapeCsvCell).join(','))
-        .join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `lidini-reporte-${suffix}-${todayStr}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
 
   const applyPreset = (preset: Exclude<DatePreset, 'custom'>) => {
     setDatePreset(preset);
@@ -572,9 +480,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       setStartDate(ymd);
       setEndDate(ymd);
     } else if (preset === '7dias') {
-      const d7 = new Date();
-      d7.setDate(d7.getDate() - 6);
-      setStartDate(toLocalYMD(d7));
+      setStartDate(sevenDaysAgoStr);
       setEndDate(todayStr);
     } else if (preset === '30dias') {
       setStartDate(thirtyDaysAgoStr);
@@ -584,57 +490,20 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-10 space-y-5">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-            Reportes
-          </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-500">
-            <span className="tabular-nums font-medium text-slate-700">
-              {validSalesOrders.length} {validSalesOrders.length === 1 ? 'venta válida' : 'ventas válidas'}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="tabular-nums">
-              {filteredOrders.length} {filteredOrders.length === 1 ? 'pedido total' : 'pedidos totales'}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>{presetLabelMap[datePreset]}</span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {hasActiveFilter && (
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="no-text-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <IoRefreshOutline className="w-4 h-4" />
-              <span>Limpiar filtros</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={filteredOrders.length === 0}
-            className="no-text-btn inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed text-sm font-semibold text-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <IoDownloadOutline className="w-4 h-4 text-[#1b4d3e]" />
-            <span>Exportar CSV</span>
-          </button>
-        </div>
+      {/* Page Header (CSS selector 1) */}
+      <div>
+        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+          Reportes
+        </h1>
       </div>
 
-      {/* Unified Filter Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-3 relative z-30">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          {/* Segmented Date Presets */}
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none] max-w-full">
+      {/* Filter Bar (CSS selector 2) */}
+      <div className="bg-[#f8fafc] border border-slate-200/80 rounded-xl p-3.5 sm:p-4 relative z-30">
+        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] gap-3 items-center">
+          {/* Date Preset Buttons */}
+          <div className="flex flex-wrap items-center gap-2">
             {(
               [
-                { id: 'todos', label: 'Histórico' },
-                { id: 'hoy', label: 'Hoy' },
                 { id: 'ayer', label: 'Ayer' },
                 { id: '7dias', label: 'Últimos 7 días' },
                 { id: '30dias', label: 'Últimos 30 días' },
@@ -646,10 +515,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   key={preset.id}
                   type="button"
                   onClick={() => applyPreset(preset.id)}
-                  className={`no-text-btn px-3 py-1.5 rounded-md text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[38px] ${
+                  className={`no-text-btn px-3 sm:px-3.5 py-1.5 rounded-md border text-[13px]! sm:text-sm! font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
-                      ? 'bg-[#1b4d3e] text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                      ? 'bg-[#1b4d3e] border-[#1b4d3e] text-white'
+                      : 'bg-white border-[#1b4d3e] text-[#1b4d3e] hover:bg-[#eff7f3]'
                   }`}
                 >
                   {preset.label}
@@ -658,112 +527,114 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             })}
           </div>
 
-          {/* Custom Date Range + Order Status Filter */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full lg:w-auto">
-            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-              <label className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 min-w-0">
-                <span className="text-xs font-semibold text-slate-500 shrink-0">Desde</span>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => {
-                    setStartDate(e.target.value);
-                    setDatePreset('custom');
-                  }}
-                  className="bg-transparent text-slate-800 outline-none w-full min-w-0 text-sm! font-medium"
-                />
-              </label>
-              <label className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 min-w-0">
-                <span className="text-xs font-semibold text-slate-500 shrink-0">Hasta</span>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => {
-                    setEndDate(e.target.value);
-                    setDatePreset('custom');
-                  }}
-                  className="bg-transparent text-slate-800 outline-none w-full min-w-0 text-sm! font-medium"
-                />
-              </label>
-            </div>
+          {/* Custom Date Range (Desde / Hasta) */}
+          <div className="grid grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] sm:flex sm:items-center gap-2 md:justify-self-end">
+            <span className="text-[13px] sm:text-sm font-bold text-slate-800 shrink-0">
+              Desde
+            </span>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => {
+                setStartDate(e.target.value);
+                setDatePreset('custom');
+              }}
+              aria-label="Desde"
+              className="bg-white border border-slate-200 focus:border-[#1b4d3e] rounded-md px-2 sm:px-3 py-1.5 text-slate-800 outline-none w-full sm:w-auto min-w-0 text-[13px]! sm:text-sm! font-medium"
+            />
+            <span className="text-[13px] sm:text-sm font-bold text-slate-800 shrink-0 sm:ml-1">
+              Hasta
+            </span>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => {
+                setEndDate(e.target.value);
+                setDatePreset('custom');
+              }}
+              aria-label="Hasta"
+              className="bg-white border border-slate-200 focus:border-[#1b4d3e] rounded-md px-2 sm:px-3 py-1.5 text-slate-800 outline-none w-full sm:w-auto min-w-0 text-[13px]! sm:text-sm! font-medium"
+            />
+          </div>
 
-            {/* Order status interactive multi-select */}
-            <div className="relative w-full sm:w-auto shrink-0" ref={statusPopoverRef}>
-              <button
-                type="button"
-                onClick={() => setShowStatusPopover((v) => !v)}
-                className="no-text-btn w-full sm:w-auto min-h-[42px] flex items-center justify-between gap-2 bg-white border border-slate-300 hover:border-slate-400 rounded-lg px-3.5 py-2 text-sm text-slate-800 cursor-pointer font-semibold transition-colors whitespace-nowrap"
-              >
-                <span className="text-slate-500 font-normal">Estado:</span>
-                <span className="truncate">
+          {/* Order Status Dropdown */}
+          <div className="relative w-full md:w-fit md:col-start-1" ref={statusPopoverRef}>
+            <button
+              type="button"
+              onClick={() => setShowStatusPopover((v) => !v)}
+              className="no-text-btn w-full md:w-auto flex items-center justify-between gap-3 bg-white border border-slate-200 hover:border-slate-300 rounded-lg px-3.5 py-2 text-[13px]! sm:text-sm! text-slate-800 cursor-pointer transition-colors whitespace-nowrap"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <span className="text-slate-500 font-normal shrink-0">Estado del pedido</span>
+                <span className="font-semibold text-slate-900 truncate">
                   {selectedStatuses.length === ALL_REPORT_STATUSES.length
                     ? 'Todos los estados'
                     : `${selectedStatuses.length} seleccionados`}
                 </span>
-                <IoChevronDownOutline
-                  className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
-                    showStatusPopover ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
+              </span>
+              <IoChevronDownOutline
+                className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
+                  showStatusPopover ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
 
-              {showStatusPopover && (
-                <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-xl shadow-xl border border-slate-200 z-50 p-4 animate-scale-in">
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-                    <span className="text-sm font-bold text-slate-900">
-                      Estado del pedido
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleSelectAllStatuses}
-                      className="no-text-btn text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
-                    >
-                      {selectedStatuses.length === ALL_REPORT_STATUSES.length
-                        ? 'Desmarcar todos'
-                        : 'Seleccionar todos'}
-                    </button>
-                  </div>
+            {showStatusPopover && (
+              <div className="absolute left-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-xl shadow-xl border border-slate-200 z-50 p-4 animate-scale-in">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
+                  <span className="text-sm font-bold text-slate-900">
+                    Estado del pedido
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleSelectAllStatuses}
+                    className="no-text-btn text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
+                  >
+                    {selectedStatuses.length === ALL_REPORT_STATUSES.length
+                      ? 'Desmarcar todos'
+                      : 'Seleccionar todos'}
+                  </button>
+                </div>
 
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {ALL_REPORT_STATUSES.map((status) => {
-                      const isChecked = selectedStatuses.includes(status);
-                      return (
-                        <button
-                          key={status}
-                          type="button"
-                          onClick={() => toggleStatus(status)}
-                          className={`no-text-btn flex items-center gap-2 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer border ${
+                <div className="grid grid-cols-2 gap-1.5">
+                  {ALL_REPORT_STATUSES.map((status) => {
+                    const isChecked = selectedStatuses.includes(status);
+                    return (
+                      <button
+                        key={status}
+                        type="button"
+                        onClick={() => toggleStatus(status)}
+                        className={`no-text-btn flex items-center gap-2 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer border ${
+                          isChecked
+                            ? 'bg-[#eff7f3] border-[#c8e3d5] text-slate-900'
+                            : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span
+                          className={`w-4 h-4 rounded flex items-center justify-center shrink-0 transition-colors ${
                             isChecked
-                              ? 'bg-[#eff7f3] border-[#c8e3d5] text-slate-900'
-                              : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                              ? 'bg-[#1b4d3e] text-white'
+                              : 'border border-slate-300 bg-white'
                           }`}
                         >
-                          <span
-                            className={`w-4 h-4 rounded flex items-center justify-center shrink-0 transition-colors ${
-                              isChecked
-                                ? 'bg-[#1b4d3e] text-white'
-                                : 'border border-slate-300 bg-white'
-                            }`}
-                          >
-                            {isChecked && <IoCheckmarkSharp className="w-3 h-3" />}
-                          </span>
-                          <span className="min-w-0 text-sm font-medium truncate">
-                            {status}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium tabular-nums">
-                    <span>
-                      {selectedStatuses.length} de {ALL_REPORT_STATUSES.length} estados
-                    </span>
-                    <span>{filteredOrders.length} pedidos</span>
-                  </div>
+                          {isChecked && <IoCheckmarkSharp className="w-3 h-3" />}
+                        </span>
+                        <span className="min-w-0 text-sm font-medium truncate">
+                          {status}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
-            </div>
+
+                <div className="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium tabular-nums">
+                  <span>
+                    {selectedStatuses.length} de {ALL_REPORT_STATUSES.length} estados
+                  </span>
+                  <span>{filteredOrders.length} pedidos</span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
