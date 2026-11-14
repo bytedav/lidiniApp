@@ -190,6 +190,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const dimensionsFileInputRef = useRef<HTMLInputElement>(null);
   const [selectedPlanillaFileName, setSelectedPlanillaFileName] = useState<string | null>(null);
   const [pendingPlanillaProducts, setPendingPlanillaProducts] = useState<Product[] | null>(null);
+  const [planillaSummary, setPlanillaSummary] = useState<{ matched: number; changed: number; unmatched: number } | null>(null);
+  const [planillaError, setPlanillaError] = useState<string | null>(null);
+  const [isSavingPlanilla, setIsSavingPlanilla] = useState(false);
+  const [importCatalogError, setImportCatalogError] = useState<string | null>(null);
+  const [isImportingCatalog, setIsImportingCatalog] = useState(false);
 
   const [renameCategoryTarget, setRenameCategoryTarget] = useState<string | null>(null);
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -922,246 +927,546 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     await Promise.resolve(onUpdateProducts(updated));
   };
 
-  // Helper to parse CSV rows
-  const parseCSVRows = (text: string): string[][] => {
-    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    return lines.map((line) => {
-      const row: string[] = [];
-      let inQuotes = false;
-      let currentField = '';
-      for (let i = 0; i < line.length; i++) {
-        const char = line[i];
-        if (char === '"' || char === "'") {
-          inQuotes = !inQuotes;
-        } else if ((char === ',' || char === ';') && !inQuotes) {
-          row.push(currentField.trim());
-          currentField = '';
-        } else {
-          currentField += char;
-        }
-      }
-      row.push(currentField.trim());
-      return row;
-    });
+  // Escapa una celda para CSV compatible con Excel (UTF-8 BOM)
+  const escapeCsvCell = (value: unknown): string => {
+    const str = value === null || value === undefined ? '' : String(value);
+    if (/[",\r\n;]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
   };
 
-  // 1. Download Planilla with actual Database Products
-  const handleDownloadProductsPlanilla = () => {
-    const headers = ['ID', 'Nombre', 'Precio', 'Precio anterior', 'Stock', 'Gestionar stock', 'Disponibilidad', 'Categoria'];
-    const rows = products.length > 0 
-      ? products.map((p) => [
-          p.id,
-          `"${(p.name || '').replace(/"/g, '""')}"`,
-          p.price ?? 0,
-          p.previousPrice ?? '',
-          p.stockQuantity ?? 0,
-          p.manageStock ? 'Sí' : 'No',
-          p.isAvailable !== false ? 'Disponible' : 'No disponible',
-          `"${(p.category || 'General').replace(/"/g, '""')}"`
-        ])
-      : [
-          ['prod_ejemplo', '"Producto Ejemplo"', '1500', '1800', '10', 'Sí', 'Disponible', '"General"']
-        ];
-    
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  // Helper numérico tolerante con formatos de Excel (ej: "15,50", "1,250.50", "S/ 45.00")
+  const parseCsvNumber = (raw: string | undefined): number | null => {
+    if (raw === undefined || raw === null) return null;
+    const cleaned = String(raw).replace(/[^\d.,-]/g, '').trim();
+    if (!cleaned) return null;
+    const hasComma = cleaned.includes(',');
+    const hasDot = cleaned.includes('.');
+    let normalized = cleaned;
+    if (hasComma && hasDot) {
+      if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
+        normalized = cleaned.replace(/\./g, '').replace(',', '.');
+      } else {
+        normalized = cleaned.replace(/,/g, '');
+      }
+    } else if (hasComma) {
+      const parts = cleaned.split(',');
+      if (parts.length === 2 && parts[1].length <= 2) {
+        normalized = `${parts[0]}.${parts[1]}`;
+      } else {
+        normalized = cleaned.replace(/,/g, '');
+      }
+    }
+    const num = Number(normalized);
+    return Number.isFinite(num) ? num : null;
+  };
+
+  // Parser RFC-4180 con soporte de comillas escapadas (""), saltos de línea dentro de celdas y separador "," o ";"
+  const parseCSVRows = (rawText: string): string[][] => {
+    const text = (rawText || '').replace(/^\uFEFF/, '');
+    if (!text.trim()) return [];
+
+    // Detectar delimitador predominante en la primera línea fuera de comillas (Excel ES/LatAm suele usar ";")
+    let commaCount = 0;
+    let semiCount = 0;
+    let inHeaderQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (ch === '"') {
+        inHeaderQuotes = !inHeaderQuotes;
+      } else if (!inHeaderQuotes && (ch === '\n' || ch === '\r')) {
+        break;
+      } else if (!inHeaderQuotes) {
+        if (ch === ',') commaCount++;
+        else if (ch === ';') semiCount++;
+      }
+    }
+    const delimiter = semiCount > commaCount ? ';' : ',';
+
+    const rows: string[][] = [];
+    let currentRow: string[] = [];
+    let currentField = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (text[i + 1] === '"') {
+            currentField += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          currentField += ch;
+        }
+      } else {
+        if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === delimiter) {
+          currentRow.push(currentField.trim());
+          currentField = '';
+        } else if (ch === '\r') {
+          if (text[i + 1] === '\n') i++;
+          currentRow.push(currentField.trim());
+          if (currentRow.some((cell) => cell.length > 0)) rows.push(currentRow);
+          currentRow = [];
+          currentField = '';
+        } else if (ch === '\n') {
+          currentRow.push(currentField.trim());
+          if (currentRow.some((cell) => cell.length > 0)) rows.push(currentRow);
+          currentRow = [];
+          currentField = '';
+        } else {
+          currentField += ch;
+        }
+      }
+    }
+
+    currentRow.push(currentField.trim());
+    if (currentRow.some((cell) => cell.length > 0)) {
+      rows.push(currentRow);
+    }
+
+    return rows;
+  };
+
+  const triggerCsvDownload = (filename: string, headers: string[], rows: unknown[][]) => {
+    const csvContent = [
+      headers.map(escapeCsvCell).join(','),
+      ...rows.map((r) => r.map(escapeCsvCell).join(',')),
+    ].join('\r\n');
     const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `planilla_productos_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', filename);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   };
 
-  // 2. Handle Planilla File Upload & Parse
+  // 1. Descargar planilla para edición masiva de productos existentes en Excel
+  const handleDownloadProductsPlanilla = () => {
+    setPlanillaError(null);
+    if (products.length === 0) {
+      setPlanillaError('Aún no tienes productos en tu catálogo para descargar y editar en planilla. Usa "Carga inicial" para importar productos nuevos.');
+      return;
+    }
+    const headers = ['ID', 'Nombre', 'Categoria', 'Precio', 'Precio anterior', 'Stock', 'Gestionar stock', 'Disponibilidad'];
+    const rows = products.map((p) => [
+      p.id,
+      p.name || '',
+      p.category || 'General',
+      p.price ?? 0,
+      p.productType === 'Promocional:' && p.previousPrice != null ? p.previousPrice : '',
+      p.manageStock ? (p.stockQuantity ?? 0) : '',
+      p.manageStock ? 'Sí' : 'No',
+      p.isAvailable !== false ? 'Disponible' : 'No disponible',
+    ]);
+    triggerCsvDownload(`planilla_edicion_productos_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+  };
+
+  // 2. Cargar planilla editada y detectar cambios contra productos existentes
   const handlePlanillaFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
 
+    setPlanillaError(null);
+    setPlanillaSummary(null);
+    setPendingPlanillaProducts(null);
     setSelectedPlanillaFileName(file.name);
+
     const reader = new FileReader();
     reader.onload = (event) => {
       try {
         const text = event.target?.result as string;
-        if (!text) return;
+        if (!text) {
+          setPlanillaError('El archivo seleccionado está vacío.');
+          return;
+        }
         const parsed = parseCSVRows(text);
         if (parsed.length < 2) {
-          alert('El archivo no contiene suficientes filas.');
+          setPlanillaError('El archivo no contiene filas de productos para actualizar.');
           return;
         }
 
-        const headers = parsed[0].map((h) => h.toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+        const headers = parsed[0].map((h) => h.toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
         const idIdx = headers.findIndex((h) => h === 'id');
-        const nameIdx = headers.findIndex((h) => h.includes('nombre') || h.includes('name') || h.includes('titulo'));
+        const nameIdx = headers.findIndex((h) => h === 'nombre' || h === 'name' || h === 'titulo' || h.includes('nombre'));
+        const catIdx = headers.findIndex((h) => h.includes('cat'));
         const priceIdx = headers.findIndex((h) => h === 'precio' || h === 'price');
         const prevPriceIdx = headers.findIndex((h) => h.includes('anterior') || h.includes('prev'));
         const stockIdx = headers.findIndex((h) => h.includes('stock') && !h.includes('gestionar'));
         const manageStockIdx = headers.findIndex((h) => h.includes('gestionar'));
-        const availIdx = headers.findIndex((h) => h.includes('disponib') || h.includes('status'));
+        const availIdx = headers.findIndex((h) => h.includes('disponib') || h.includes('status') || h === 'estado');
 
-        const updatedProducts = [...products];
-        let changesCount = 0;
-
-        for (let i = 1; i < parsed.length; i++) {
-          const row = parsed[i];
-          const rowId = idIdx !== -1 ? row[idIdx]?.trim() : '';
-          const rowName = nameIdx !== -1 ? row[nameIdx]?.trim().replace(/^"|"$/g, '') : '';
-
-          const pIdx = updatedProducts.findIndex((p) => 
-            (rowId && p.id === rowId) || 
-            (rowName && p.name.toLowerCase() === rowName.toLowerCase())
-          );
-
-          if (pIdx !== -1) {
-            const current = updatedProducts[pIdx];
-            const updated = { ...current };
-
-            if (priceIdx !== -1 && row[priceIdx]) {
-              const num = parseFloat(row[priceIdx].replace(/[^0-9.]/g, ''));
-              if (!isNaN(num)) updated.price = num;
-            }
-            if (prevPriceIdx !== -1 && row[prevPriceIdx]) {
-              const num = parseFloat(row[prevPriceIdx].replace(/[^0-9.]/g, ''));
-              if (!isNaN(num)) updated.previousPrice = num;
-            }
-            if (stockIdx !== -1 && row[stockIdx] !== undefined) {
-              const num = parseInt(row[stockIdx].replace(/[^0-9]/g, ''), 10);
-              if (!isNaN(num)) updated.stockQuantity = num;
-            }
-            if (manageStockIdx !== -1 && row[manageStockIdx]) {
-              const val = row[manageStockIdx].toLowerCase();
-              updated.manageStock = val.includes('si') || val.includes('sí') || val === 'true' || val === '1';
-            }
-            if (availIdx !== -1 && row[availIdx]) {
-              const val = row[availIdx].toLowerCase();
-              updated.isAvailable = !val.includes('no') && !val.includes('sin') && !val.includes('oculto');
-            }
-
-            updatedProducts[pIdx] = updated;
-            changesCount++;
-          }
-        }
-
-        setPendingPlanillaProducts(updatedProducts);
-        setPriceNotification(`Se detectaron ${changesCount} productos para actualizar de "${file.name}". Haz clic en "Confirmar cambios" para guardar.`);
-      } catch (err) {
-        console.error('Error al procesar planilla:', err);
-        alert('Error al leer el archivo CSV. Verifica el formato e inténtalo de nuevo.');
-      }
-    };
-    reader.readAsText(file);
-  };
-
-  const handleConfirmPlanillaChanges = () => {
-    if (pendingPlanillaProducts && onUpdateProducts) {
-      onUpdateProducts(pendingPlanillaProducts);
-      setPriceNotification(`¡Planilla sincronizada con éxito en la base de datos!`);
-      setShowPlanillaModal(false);
-      setPendingPlanillaProducts(null);
-      setSelectedPlanillaFileName(null);
-      setTimeout(() => setPriceNotification(null), 3500);
-    } else {
-      setShowPlanillaModal(false);
-    }
-  };
-
-  // 3. Import new catalog CSV directly into Database
-  const handleImportCatalogFile = (file: File) => {
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const text = event.target?.result as string;
-        if (!text) return;
-        const parsed = parseCSVRows(text);
-        if (parsed.length < 2) {
-          alert('El archivo no contiene filas de productos.');
+        if (idIdx === -1 && nameIdx === -1) {
+          setPlanillaError('No se encontró la columna "ID" ni "Nombre" en el CSV. Descarga la planilla actual e inténtalo de nuevo.');
           return;
         }
 
-        const headers = parsed[0].map((h) => h.toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
-        const nameIdx = headers.findIndex((h) => h.includes('nombre') || h.includes('name') || h.includes('title') || h.includes('titulo'));
-        const descIdx = headers.findIndex((h) => h.includes('desc'));
-        const priceIdx = headers.findIndex((h) => h.includes('precio') || h.includes('price'));
-        const prevPriceIdx = headers.findIndex((h) => h.includes('anterior') || h.includes('prev'));
-        const catIdx = headers.findIndex((h) => h.includes('cat'));
-        const stockIdx = headers.findIndex((h) => h.includes('stock'));
-
-        let newProds: Product[] = [];
-        const newCategories = new Set<string>();
+        const updatedProducts = [...products];
+        let matchedCount = 0;
+        let changedCount = 0;
+        let unmatchedCount = 0;
 
         for (let i = 1; i < parsed.length; i++) {
           const row = parsed[i];
-          const name = nameIdx !== -1 ? row[nameIdx]?.replace(/^"|"$/g, '').trim() : `Producto #${i}`;
+          const rowId = idIdx !== -1 ? (row[idIdx] || '').trim() : '';
+          const rowName = nameIdx !== -1 ? (row[nameIdx] || '').trim() : '';
+
+          let pIdx = -1;
+          if (rowId) {
+            pIdx = updatedProducts.findIndex((p) => p.id === rowId);
+          }
+          if (pIdx === -1 && !rowId && rowName) {
+            pIdx = updatedProducts.findIndex((p) => p.name.toLowerCase() === rowName.toLowerCase());
+          }
+
+          if (pIdx === -1) {
+            if (rowId || rowName) unmatchedCount++;
+            continue;
+          }
+
+          matchedCount++;
+          const current = updatedProducts[pIdx];
+          const updated: Product = { ...current };
+
+          if (nameIdx !== -1 && rowName) {
+            updated.name = rowName;
+          }
+          if (catIdx !== -1 && row[catIdx]?.trim()) {
+            updated.category = row[catIdx].trim();
+          }
+          if (priceIdx !== -1 && row[priceIdx] !== undefined && row[priceIdx].trim() !== '') {
+            const num = parseCsvNumber(row[priceIdx]);
+            if (num !== null && num >= 0) updated.price = num;
+          }
+          if (prevPriceIdx !== -1) {
+            const rawPrev = (row[prevPriceIdx] || '').trim();
+            if (!rawPrev) {
+              updated.previousPrice = undefined;
+              if (updated.productType === 'Promocional:') {
+                updated.productType = 'Disponible:';
+              }
+            } else {
+              const num = parseCsvNumber(rawPrev);
+              if (num !== null && num > 0) {
+                updated.previousPrice = num;
+                if (updated.productType !== 'A consultar:') {
+                  updated.productType = 'Promocional:';
+                }
+              }
+            }
+          }
+          if (manageStockIdx !== -1 && row[manageStockIdx] !== undefined && row[manageStockIdx].trim() !== '') {
+            const val = row[manageStockIdx].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            updated.manageStock = val === 'si' || val === 'true' || val === '1' || val === 'yes' || val.includes('con stock');
+          }
+          if (stockIdx !== -1) {
+            const rawStk = (row[stockIdx] || '').trim();
+            if (rawStk !== '') {
+              const parsedStk = parseCsvNumber(rawStk);
+              if (parsedStk !== null && parsedStk >= 0) {
+                updated.stockQuantity = Math.trunc(parsedStk);
+              }
+            }
+          }
+          if (updated.manageStock) {
+            const qty = updated.stockQuantity ?? 0;
+            updated.stockQuantity = qty;
+            updated.hasStock = qty > 0;
+          } else {
+            updated.hasStock = false;
+            updated.stockQuantity = undefined;
+          }
+          if (availIdx !== -1 && row[availIdx] !== undefined && row[availIdx].trim() !== '') {
+            const val = row[availIdx].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            updated.isAvailable = !val.includes('no') && !val.includes('sin') && !val.includes('oculto') && val !== 'false' && val !== '0';
+          }
+
+          const hasChanged =
+            updated.name !== current.name ||
+            (updated.category || 'General') !== (current.category || 'General') ||
+            Number(updated.price) !== Number(current.price) ||
+            (updated.previousPrice ?? null) !== (current.previousPrice ?? null) ||
+            updated.productType !== current.productType ||
+            Boolean(updated.manageStock) !== Boolean(current.manageStock) ||
+            (updated.stockQuantity ?? null) !== (current.stockQuantity ?? null) ||
+            Boolean(updated.hasStock) !== Boolean(current.hasStock) ||
+            Boolean(updated.isAvailable) !== Boolean(current.isAvailable);
+
+          if (hasChanged) {
+            changedCount++;
+          }
+          updatedProducts[pIdx] = updated;
+        }
+
+        setPlanillaSummary({ matched: matchedCount, changed: changedCount, unmatched: unmatchedCount });
+        if (matchedCount === 0) {
+          setPlanillaError('Ninguna fila coincidió con tus productos actuales. Asegúrate de usar la planilla descargada desde este panel y no modificar la columna ID.');
+          return;
+        }
+        setPendingPlanillaProducts(updatedProducts);
+      } catch (err) {
+        console.error('Error al procesar planilla:', err);
+        setPlanillaError('Error al leer el archivo CSV. Verifica el formato e inténtalo de nuevo.');
+      }
+    };
+    reader.readAsText(file, 'UTF-8');
+  };
+
+  const handleConfirmPlanillaChanges = async () => {
+    if (!pendingPlanillaProducts || !onUpdateProducts || isSavingPlanilla) {
+      setShowPlanillaModal(false);
+      return;
+    }
+    setIsSavingPlanilla(true);
+    setPlanillaError(null);
+    try {
+      await Promise.resolve(onUpdateProducts(pendingPlanillaProducts));
+      const changedCount = planillaSummary?.changed ?? 0;
+      setPriceNotification(
+        changedCount > 0
+          ? `¡${changedCount} producto(s) actualizados desde la planilla!`
+          : 'Planilla revisada (sin cambios pendientes).'
+      );
+      setShowPlanillaModal(false);
+      setPendingPlanillaProducts(null);
+      setPlanillaSummary(null);
+      setSelectedPlanillaFileName(null);
+      setTimeout(() => setPriceNotification(null), 3500);
+    } catch (err: any) {
+      setPlanillaError(err?.message || 'No se pudieron guardar los cambios en el servidor.');
+    } finally {
+      setIsSavingPlanilla(false);
+    }
+  };
+
+  // 3. Importar catálogo (exportación completa portable + plantilla de referencia + importación masiva)
+  const CATALOG_EXPORT_HEADERS = [
+    'Nombre',
+    'Categoria',
+    'Precio',
+    'Precio anterior',
+    'Descripcion',
+    'Stock',
+    'Gestionar stock',
+    'Disponibilidad',
+    'Tipo de producto',
+    'Imagenes',
+  ];
+
+  const handleDownloadCatalogTemplate = () => {
+    const sampleRows = [
+      [
+        'Camiseta Básica Algodón',
+        'Ropa',
+        '49.90',
+        '65.00',
+        'Camiseta 100% algodón peinado disponible en varias tallas.',
+        '25',
+        'Sí',
+        'Disponible',
+        'Promocional:',
+        '',
+      ],
+      [
+        'Taza Cerámica Personalizada',
+        'Accesorios',
+        '29.00',
+        '',
+        'Taza de cerámica de 11 oz apta para microondas.',
+        '',
+        'No',
+        'Disponible',
+        'Disponible:',
+        '',
+      ],
+    ];
+    triggerCsvDownload('plantilla_importar_catalogo.csv', CATALOG_EXPORT_HEADERS, sampleRows);
+  };
+
+  const handleExportCatalogCsv = () => {
+    if (products.length === 0) return;
+    const rows = products.map((p) => {
+      const imgs = (p.images && p.images.length > 0 ? p.images : p.imageUrl ? [p.imageUrl] : []).filter(Boolean);
+      return [
+        p.name || '',
+        p.category || 'General',
+        p.price ?? 0,
+        p.productType === 'Promocional:' && p.previousPrice != null ? p.previousPrice : '',
+        p.description || '',
+        p.manageStock ? (p.stockQuantity ?? 0) : '',
+        p.manageStock ? 'Sí' : 'No',
+        p.isAvailable !== false ? 'Disponible' : 'No disponible',
+        p.productType || 'Disponible:',
+        imgs.join('|'),
+      ];
+    });
+    triggerCsvDownload(`catalogo_productos_${new Date().toISOString().slice(0, 10)}.csv`, CATALOG_EXPORT_HEADERS, rows);
+  };
+
+  const handleImportCatalogFile = (file: File) => {
+    if (isImportingCatalog) return;
+    setImportCatalogError(null);
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      try {
+        const text = event.target?.result as string;
+        if (!text) {
+          setImportCatalogError('El archivo seleccionado está vacío.');
+          return;
+        }
+        const parsed = parseCSVRows(text);
+        if (parsed.length < 2) {
+          setImportCatalogError('El archivo no contiene filas de productos para importar.');
+          return;
+        }
+
+        const headers = parsed[0].map((h) => h.toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+        const nameIdx = headers.findIndex((h) => h.includes('nombre') || h.includes('name') || h.includes('title') || h.includes('titulo'));
+        const descIdx = headers.findIndex((h) => h.includes('desc'));
+        const priceIdx = headers.findIndex((h) => h === 'precio' || h === 'price');
+        const prevPriceIdx = headers.findIndex((h) => h.includes('anterior') || h.includes('prev'));
+        const catIdx = headers.findIndex((h) => h.includes('cat'));
+        const stockIdx = headers.findIndex((h) => h.includes('stock') && !h.includes('gestionar'));
+        const manageStockIdx = headers.findIndex((h) => h.includes('gestionar'));
+        const availIdx = headers.findIndex((h) => h.includes('disponib') || h.includes('status') || h === 'estado');
+        const typeIdx = headers.findIndex((h) => h.includes('tipo') || h.includes('type'));
+        const imgIdx = headers.findIndex((h) => h.includes('imagen') || h.includes('image') || h.includes('foto'));
+
+        if (nameIdx === -1) {
+          setImportCatalogError('El archivo CSV debe incluir una columna "Nombre". Descarga la plantilla de referencia para ver el formato.');
+          return;
+        }
+
+        let newProds: Product[] = [];
+        const newCategories = new Set<string>();
+        const existingLowerCats = new Set(categories.map((c) => c.trim().toLowerCase()));
+        const baseSort = products.reduce((max, p) => Math.max(max, p.sortOrder ?? -1), -1) + 1;
+
+        for (let i = 1; i < parsed.length; i++) {
+          const row = parsed[i];
+          const name = (row[nameIdx] || '').trim();
           if (!name) continue;
 
-          const price = priceIdx !== -1 ? parseFloat(row[priceIdx]?.replace(/[^0-9.]/g, '') || '0') : 0;
-          const prevPrice = prevPriceIdx !== -1 ? parseFloat(row[prevPriceIdx]?.replace(/[^0-9.]/g, '') || '') : undefined;
-          const desc = descIdx !== -1 ? row[descIdx]?.replace(/^"|"$/g, '').trim() : '';
-          const category = catIdx !== -1 && row[catIdx] ? row[catIdx].replace(/^"|"$/g, '').trim() : 'General';
-          const stock = stockIdx !== -1 ? parseInt(row[stockIdx]?.replace(/[^0-9]/g, '') || '0', 10) : 10;
+          const parsedPrice = priceIdx !== -1 ? parseCsvNumber(row[priceIdx]) : 0;
+          const price = parsedPrice !== null && parsedPrice >= 0 ? parsedPrice : 0;
+          const parsedPrevPrice = prevPriceIdx !== -1 ? parseCsvNumber(row[prevPriceIdx]) : null;
+          const desc = descIdx !== -1 ? (row[descIdx] || '').trim() : '';
+          const category = catIdx !== -1 && row[catIdx]?.trim() ? row[catIdx].trim() : 'General';
 
-          if (category && onAddCategory && !categories.includes(category)) {
+          const rawManage = manageStockIdx !== -1 ? (row[manageStockIdx] || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') : '';
+          const rawStock = stockIdx !== -1 ? parseCsvNumber(row[stockIdx]) : null;
+          const manageStock =
+            manageStockIdx !== -1 && rawManage
+              ? rawManage === 'si' || rawManage === 'true' || rawManage === '1' || rawManage === 'yes'
+              : rawStock !== null && rawStock > 0;
+          const stockQuantity = manageStock ? Math.max(0, Math.trunc(rawStock ?? 0)) : undefined;
+          const hasStock = manageStock ? (stockQuantity ?? 0) > 0 : false;
+
+          const rawAvail = availIdx !== -1 ? (row[availIdx] || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') : '';
+          const isAvailable = rawAvail
+            ? !rawAvail.includes('no') && !rawAvail.includes('sin') && !rawAvail.includes('oculto') && rawAvail !== 'false' && rawAvail !== '0'
+            : true;
+
+          const rawType = typeIdx !== -1 ? (row[typeIdx] || '').toLowerCase() : '';
+          let productType: Product['productType'] = 'Disponible:';
+          if (rawType.includes('consultar')) {
+            productType = 'A consultar:';
+          } else if (rawType.includes('promo') || (parsedPrevPrice !== null && parsedPrevPrice > 0)) {
+            productType = 'Promocional:';
+          }
+
+          const rawImgCell = imgIdx !== -1 ? (row[imgIdx] || '').trim() : '';
+          const parsedImages = rawImgCell
+            ? rawImgCell
+                .split(/[|,]/)
+                .map((s) => s.trim())
+                .filter((u) => /^https?:\/\//i.test(u))
+            : [];
+
+          if (category && !existingLowerCats.has(category.toLowerCase())) {
+            existingLowerCats.add(category.toLowerCase());
             newCategories.add(category);
           }
 
           const prod: Product = {
-            id: `prod_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+            id: `prod_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
             name,
             description: desc,
-            price: isNaN(price) ? 0 : price,
-            previousPrice: !isNaN(Number(prevPrice)) ? Number(prevPrice) : undefined,
+            price,
+            previousPrice: productType === 'Promocional:' && parsedPrevPrice !== null && parsedPrevPrice > 0 ? parsedPrevPrice : undefined,
+            productType,
             category: category || 'General',
-            stockQuantity: isNaN(stock) ? 0 : stock,
-            manageStock: stock > 0,
-            isAvailable: true,
-            hasStock: stock > 0,
-            imageUrl: '',
+            stockQuantity,
+            manageStock,
+            isAvailable,
+            hasStock,
+            imageUrl: parsedImages[0] || '',
+            images: parsedImages,
             isFeatured: false,
             badges: [],
             variants: [],
+            sortOrder: baseSort + newProds.length,
           };
 
           newProds.push(prod);
         }
 
+        if (newProds.length === 0) {
+          setImportCatalogError('No se encontraron productos válidos en el archivo CSV.');
+          return;
+        }
+
         // Validar límite de productos del plan antes de importar
+        let partialWarning = '';
         if (effectiveProductLimit !== null) {
           const remainingSlots = Math.max(0, effectiveProductLimit - products.length);
           if (remainingSlots <= 0) {
             setShowImportCatalogModal(false);
             setShowLimitModal(true);
-            alert(`No es posible importar nuevos productos. Tu ${planDisplayName} permite hasta ${effectiveProductLimit} productos y ya cuentas con ${products.length} productos registrados. Mejora tu plan para ampliar tu catálogo.`);
             return;
           }
           if (newProds.length > remainingSlots) {
-            alert(`El archivo contiene ${newProds.length} productos, pero tu plan dispone de ${remainingSlots} cupo(s) disponible(s) (máximo: ${effectiveProductLimit}). Solo se importarán los primeros ${remainingSlots} productos.`);
+            partialWarning = ` (se importaron los primeros ${remainingSlots} por el límite de tu ${planDisplayName})`;
             newProds = newProds.slice(0, remainingSlots);
           }
         }
 
-        // Register new categories in Supabase
+        setIsImportingCatalog(true);
         newCategories.forEach((cat) => {
           if (onAddCategory) onAddCategory(cat);
         });
 
-        // Add products to state and sync to Supabase
         if (onUpdateProducts) {
-          onUpdateProducts([...products, ...newProds]);
+          await Promise.resolve(onUpdateProducts([...products, ...newProds]));
         } else {
-          newProds.forEach((np) => onAddProduct(np));
+          for (const np of newProds) {
+            await Promise.resolve(onAddProduct(np));
+          }
         }
 
         setShowImportCatalogModal(false);
-        setPriceNotification(`¡${newProds.length} productos importados y guardados en tu catálogo!`);
-        setTimeout(() => setPriceNotification(null), 3500);
-      } catch (err) {
+        setImportCatalogError(null);
+        setPriceNotification(`¡${newProds.length} productos importados y guardados en tu catálogo${partialWarning}!`);
+        setTimeout(() => setPriceNotification(null), 4000);
+      } catch (err: any) {
         console.error('Error importando catálogo CSV:', err);
-        alert('Error al leer el archivo CSV de catálogo.');
+        setImportCatalogError(err?.message || 'Error al importar el archivo CSV de catálogo.');
+      } finally {
+        setIsImportingCatalog(false);
       }
     };
-    reader.readAsText(file);
+    reader.readAsText(file, 'UTF-8');
   };
 
   // 4. Dimensions CSV download & upload
@@ -1170,33 +1475,26 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     const rows = products.length > 0
       ? products.map((p) => [
           p.id,
-          `"${(p.name || '').replace(/"/g, '""')}"`,
+          p.name || '',
           p.weight || '',
           p.depth || '',
           p.height || '',
           p.width || ''
         ])
       : [
-          ['prod_1', '"Producto Ejemplo"', '1.5', '20', '30', '15']
+          ['prod_1', 'Producto Ejemplo', '1.5', '20', '30', '15']
         ];
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `dimensiones_productos_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    triggerCsvDownload(`dimensiones_productos_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
   };
 
   const handleDimensionsFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       try {
         const text = event.target?.result as string;
         if (!text) return;
@@ -1217,11 +1515,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         for (let i = 1; i < parsed.length; i++) {
           const row = parsed[i];
           const rowId = idIdx !== -1 ? row[idIdx]?.trim() : '';
-          const rowName = nameIdx !== -1 ? row[nameIdx]?.trim().replace(/^"|"$/g, '') : '';
+          const rowName = nameIdx !== -1 ? row[nameIdx]?.trim() : '';
 
           const pIdx = updated.findIndex((p) => 
             (rowId && p.id === rowId) || 
-            (rowName && p.name.toLowerCase() === rowName.toLowerCase())
+            (!rowId && rowName && p.name.toLowerCase() === rowName.toLowerCase())
           );
 
           if (pIdx !== -1) {
@@ -1238,22 +1536,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         }
 
         if (onUpdateProducts) {
-          onUpdateProducts(updated);
+          await Promise.resolve(onUpdateProducts(updated));
           setShowDimensionsModal(false);
           setPriceNotification(`¡Dimensiones de ${count} productos actualizadas en la base de datos!`);
           setTimeout(() => setPriceNotification(null), 3000);
         }
       } catch (err) {
         console.error('Error al procesar dimensiones CSV:', err);
-        alert('Error al leer el archivo de dimensiones.');
+        setPriceNotification('Error al leer el archivo de dimensiones.');
+        setTimeout(() => setPriceNotification(null), 3500);
       }
     };
-    reader.readAsText(file);
-  };
-
-  // Download Catalog CSV Template Reference
-  const handleDownloadCsvReference = () => {
-    handleDownloadProductsPlanilla();
+    reader.readAsText(file, 'UTF-8');
   };
 
   return (
@@ -2544,10 +2838,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 relative space-y-5 animate-scale-in">
             <button
+              type="button"
               onClick={() => {
+                if (isSavingPlanilla) return;
                 setShowPlanillaModal(false);
                 setSelectedPlanillaFileName(null);
                 setPendingPlanillaProducts(null);
+                setPlanillaSummary(null);
+                setPlanillaError(null);
               }}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
             >
@@ -2562,73 +2860,103 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <span className="font-bold text-slate-900 block mb-1">Instrucciones:</span>
               <div className="flex items-start gap-2">
                 <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Descargue la plantilla Excel/CSV con todos sus productos cada vez que vaya a realizar un cambio.</span>
+                <span>Descargue la plantilla Excel/CSV con sus productos actuales cada vez que vaya a editar.</span>
               </div>
               <div className="flex items-start gap-2">
                 <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Modifique las celdas: Precio, Precio anterior, Stock, Gestionar stock y Disponibilidad.</span>
+                <span>Edite las columnas: Nombre, Categoría, Precio, Precio anterior, Stock, Gestionar stock y Disponibilidad (no cambie el ID).</span>
               </div>
               <div className="flex items-start gap-2">
                 <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Para Gestionar stock use &quot;Sí&quot; o &quot;No&quot;. Para Disponibilidad use &quot;Disponible&quot; o &quot;No disponible&quot;.</span>
+                <span>Para Gestionar stock use &quot;Sí&quot; o &quot;No&quot;. Para Disponibilidad use &quot;Disponible&quot; o &quot;No disponible&quot;. Deje Precio anterior vacío para quitar oferta.</span>
               </div>
               <div className="flex items-start gap-2">
                 <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Guarde el archivo y súbalo nuevamente a continuación.</span>
+                <span>Guarde el archivo CSV y súbalo nuevamente a continuación para aplicar los cambios.</span>
               </div>
             </div>
 
             <button
               type="button"
               onClick={handleDownloadProductsPlanilla}
-              className="px-4 py-2.5 bg-[#2563eb] hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center gap-2"
+              disabled={products.length === 0}
+              className="px-4 py-2.5 bg-[#2563eb] hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
             >
               <IoDownloadOutline className="w-4 h-4" />
               <span>Descargar plantilla con productos ({products.length})</span>
             </button>
 
-            <div className="border-t border-slate-200/80 pt-4 flex items-center gap-3">
-              <input
-                type="file"
-                ref={planillaFileInputRef}
-                accept=".csv"
-                className="hidden"
-                onChange={handlePlanillaFileSelect}
-              />
-              <button
-                type="button"
-                onClick={() => planillaFileInputRef.current?.click()}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs rounded-xl cursor-pointer flex items-center gap-2"
-              >
-                <IoCloudUploadOutline className="w-4 h-4" />
-                <span>Seleccionar archivo CSV</span>
-              </button>
-              {selectedPlanillaFileName && (
-                <span className="text-xs font-semibold text-emerald-700 truncate max-w-[200px]">
-                  ✓ {selectedPlanillaFileName}
-                </span>
+            <div className="border-t border-slate-200/80 pt-4 space-y-2.5">
+              <div className="flex items-center gap-3 flex-wrap">
+                <input
+                  type="file"
+                  ref={planillaFileInputRef}
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={handlePlanillaFileSelect}
+                />
+                <button
+                  type="button"
+                  disabled={isSavingPlanilla}
+                  onClick={() => planillaFileInputRef.current?.click()}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs rounded-xl cursor-pointer flex items-center gap-2 disabled:opacity-60"
+                >
+                  <IoCloudUploadOutline className="w-4 h-4" />
+                  <span>Seleccionar archivo CSV</span>
+                </button>
+                {selectedPlanillaFileName && (
+                  <span className="text-xs font-semibold text-emerald-700 truncate max-w-[230px]">
+                    ✓ {selectedPlanillaFileName}
+                  </span>
+                )}
+              </div>
+
+              {planillaSummary && !planillaError && (
+                <div className="text-xs bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-3 py-2 font-medium">
+                  {planillaSummary.changed > 0
+                    ? `Se detectaron ${planillaSummary.changed} producto(s) con cambios listos para guardar (de ${planillaSummary.matched} encontrados).`
+                    : `Archivo leído (${planillaSummary.matched} productos coinciden), sin diferencias respecto al catálogo actual.`}
+                  {planillaSummary.unmatched > 0 && ` (${planillaSummary.unmatched} fila(s) no coincidieron con ningún ID.)`}
+                </div>
+              )}
+
+              {planillaError && (
+                <div className="text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3 py-2 font-medium flex items-start gap-2">
+                  <IoAlertCircleOutline className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{planillaError}</span>
+                </div>
               )}
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
+                disabled={isSavingPlanilla}
                 onClick={() => {
                   setShowPlanillaModal(false);
                   setSelectedPlanillaFileName(null);
                   setPendingPlanillaProducts(null);
+                  setPlanillaSummary(null);
+                  setPlanillaError(null);
                 }}
-                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-60"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={handleConfirmPlanillaChanges}
-                disabled={!pendingPlanillaProducts}
-                className="px-5 py-2 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={!pendingPlanillaProducts || !planillaSummary || planillaSummary.changed === 0 || isSavingPlanilla}
+                className="px-5 py-2 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2"
               >
-                Confirmar cambios
+                {isSavingPlanilla ? (
+                  <>
+                    <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Guardando...</span>
+                  </>
+                ) : (
+                  'Confirmar cambios'
+                )}
               </button>
             </div>
           </div>
@@ -2642,7 +2970,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
             <button
-              onClick={() => setShowImportCatalogModal(false)}
+              type="button"
+              onClick={() => {
+                if (isImportingCatalog) return;
+                setShowImportCatalogModal(false);
+                setImportCatalogError(null);
+              }}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
             >
               <IoCloseOutline className="w-5 h-5" />
@@ -2655,16 +2988,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <input
               type="file"
               ref={catalogFileInputRef}
-              accept=".csv"
+              accept=".csv,text/csv"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
+                e.target.value = '';
                 if (f) handleImportCatalogFile(f);
               }}
             />
 
             <div 
-              onClick={() => catalogFileInputRef.current?.click()}
+              onClick={() => {
+                if (!isImportingCatalog) catalogFileInputRef.current?.click();
+              }}
               onDragOver={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -2672,23 +3008,40 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               onDrop={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                if (isImportingCatalog) return;
                 const f = e.dataTransfer.files?.[0];
                 if (f) handleImportCatalogFile(f);
               }}
               className="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center bg-[#f8fafc] hover:bg-slate-100 cursor-pointer transition-colors space-y-2"
             >
-              <IoCloudUploadOutline className="w-8 h-8 text-slate-400 mx-auto" />
-              <p className="text-xs text-slate-600 font-medium">
-                Arrastrá tu archivo CSV o{' '}
-                <span className="text-emerald-700 font-bold underline">Seleccionalo desde tu computadora</span>
-              </p>
+              {isImportingCatalog ? (
+                <div className="flex flex-col items-center gap-2 py-2">
+                  <span className="w-7 h-7 border-3 border-emerald-200 border-t-[#1b4d3e] rounded-full animate-spin" />
+                  <p className="text-xs text-slate-700 font-semibold">Importando productos al catálogo...</p>
+                </div>
+              ) : (
+                <>
+                  <IoCloudUploadOutline className="w-8 h-8 text-slate-400 mx-auto" />
+                  <p className="text-xs text-slate-600 font-medium">
+                    Arrastrá tu archivo CSV o{' '}
+                    <span className="text-emerald-700 font-bold underline">Seleccionalo desde tu computadora</span>
+                  </p>
+                </>
+              )}
             </div>
+
+            {importCatalogError && (
+              <div className="text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3 py-2 font-medium flex items-start gap-2">
+                <IoAlertCircleOutline className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{importCatalogError}</span>
+              </div>
+            )}
 
             <p className="text-xs text-slate-600 leading-relaxed">
               El archivo .CSV tiene que tener un formato particular. Si no sabés cual es{' '}
               <button
                 type="button"
-                onClick={handleDownloadProductsPlanilla}
+                onClick={handleDownloadCatalogTemplate}
                 className="inline-flex items-center gap-1 text-emerald-700 font-bold underline cursor-pointer"
               >
                 <IoDownloadOutline className="w-3.5 h-3.5" />
@@ -2696,6 +3049,22 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               </button>{' '}
               para usarlo como referencia.
             </p>
+
+            {products.length > 0 && (
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-3">
+                <span className="text-[11px] text-slate-500">
+                  ¿Querés llevar tu catálogo a otra tienda?
+                </span>
+                <button
+                  type="button"
+                  onClick={handleExportCatalogCsv}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#edf2f6] hover:bg-[#e2e8f0] text-slate-800 text-xs font-semibold cursor-pointer shrink-0 transition-colors"
+                >
+                  <IoDownloadOutline className="w-3.5 h-3.5" />
+                  <span>Exportar catálogo ({products.length})</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
