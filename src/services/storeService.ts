@@ -2942,15 +2942,21 @@ export async function submitFeedbackToSupabase(storeSlug: string, message: strin
   }
 }
 
-export async function fetchNewsFromSupabase(storeId?: string, username?: string): Promise<any[]> {
+export async function fetchNewsFromSupabase(
+  storeId?: string,
+  username?: string,
+  forceFresh: boolean = false
+): Promise<any[]> {
   // 1. Intentar endpoint directo del backend con soporte de resiliencia
   try {
     const params = new URLSearchParams();
     if (storeId) params.set('storeId', storeId);
     if (username) params.set('username', username);
+    if (forceFresh) params.set('fresh', '1');
     const queryString = params.toString() ? `?${params.toString()}` : '';
     const res = await fetch(`/api/news${queryString}`, {
       headers: { Accept: 'application/json' },
+      ...(forceFresh ? { cache: 'no-store' as const } : {}),
     });
     if (res.ok) {
       const json = await res.json();
@@ -3423,7 +3429,7 @@ export async function loadBusinessCategories(forceFresh: boolean = false): Promi
         const json = await res.json();
         if (json?.success && Array.isArray(json.rubros) && json.rubros.length > 0) {
           const list = json.rubros.map((r: any) => String(r.name)).filter(Boolean);
-          rubrosClientCache = { data: list, expiresAt: Date.now() + 60_000 };
+          rubrosClientCache = { data: list, expiresAt: Date.now() + 20_000 };
           return list;
         }
       }
@@ -3437,7 +3443,7 @@ export async function loadBusinessCategories(forceFresh: boolean = false): Promi
         .order('sortOrder', { ascending: true });
       if (!error && Array.isArray(data) && data.length > 0) {
         const list = data.map((r: any) => String(r.name)).filter(Boolean);
-        rubrosClientCache = { data: list, expiresAt: Date.now() + 60_000 };
+        rubrosClientCache = { data: list, expiresAt: Date.now() + 20_000 };
         return list;
       }
     } catch {}

@@ -251,8 +251,32 @@ let plansCache: { data: any[]; expiresAt: number } | null = null;
 let saasConfigCache: { data: any; expiresAt: number } | null = null;
 let rubrosCache: { data: any[]; expiresAt: number } | null = null;
 let newsGlobalCache: { data: any[]; expiresAt: number } | null = null;
-const PUBLIC_CACHE_TTL_MS = 60_000;
-const NEWS_GLOBAL_CACHE_TTL_MS = 20_000;
+const PUBLIC_CACHE_TTL_MS = 20_000;
+const NEWS_GLOBAL_CACHE_TTL_MS = 15_000;
+const SERVER_STARTED_AT = new Date().toISOString();
+const FALLBACK_BUILD_ID =
+  process.env.BUILD_ID || process.env.K_REVISION || `srv-${Date.now().toString(36)}`;
+
+function getAppVersionInfo() {
+  let buildId = FALLBACK_BUILD_ID;
+  let builtAt = SERVER_STARTED_AT;
+  if (process.env.NODE_ENV === 'production') {
+    try {
+      const versionPath = path.resolve('dist/version.json');
+      if (fs.existsSync(versionPath)) {
+        const parsed = JSON.parse(fs.readFileSync(versionPath, 'utf8'));
+        if (parsed?.buildId) buildId = String(parsed.buildId);
+        if (parsed?.builtAt) builtAt = String(parsed.builtAt);
+      }
+    } catch {}
+  }
+  return {
+    buildId,
+    builtAt,
+    startedAt: SERVER_STARTED_AT,
+    env: process.env.NODE_ENV || 'development',
+  };
+}
 
 function extractAccessTokenFromCookies(cookies: Record<string, string> | undefined): string {
   if (!cookies) return '';
@@ -1089,7 +1113,15 @@ async function fetchFullStoreByOwner(userId: string, cleanEmail: string, extraUs
   }
 }
 
-// API: Lista global de planes vigentes desde PostgreSQL (con cache en memoria de 60s)
+// API: Versión del despliegue activo para auto-actualización inmediata de clientes
+app.get('/api/app-version', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  return res.json(getAppVersionInfo());
+});
+
+// API: Lista global de planes vigentes desde PostgreSQL (con cache en memoria de 20s)
 app.get('/api/plans', async (req, res) => {
   try {
     const forceFresh = req.query.fresh === '1';
@@ -4328,7 +4360,8 @@ app.get('/api/news', async (req, res) => {
       if (store) targetStoreId = store.id;
     }
 
-    if (!targetStoreId && newsGlobalCache && newsGlobalCache.expiresAt > Date.now()) {
+    const forceFresh = req.query.fresh === '1';
+    if (!forceFresh && !targetStoreId && newsGlobalCache && newsGlobalCache.expiresAt > Date.now()) {
       return res.json({ success: true, news: newsGlobalCache.data });
     }
 
@@ -5911,9 +5944,33 @@ async function startServer() {
 
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(path.resolve('dist')));
+    const distDir = path.resolve('dist');
+    const NO_CACHE_FILES = new Set([
+      'index.html',
+      'sw.js',
+      'registerSW.js',
+      'manifest.webmanifest',
+      'version.json',
+    ]);
+    app.use(
+      express.static(distDir, {
+        setHeaders(res, filePath) {
+          const base = path.basename(filePath);
+          if (NO_CACHE_FILES.has(base) || /^workbox-.*\.js$/i.test(base)) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
     app.get('/{*splat}', (_req, res) => {
-      res.sendFile(path.resolve('dist/index.html'));
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+      res.sendFile(path.join(distDir, 'index.html'));
     });
   }
 

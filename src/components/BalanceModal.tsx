@@ -85,10 +85,10 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [viewingReceipt, setViewingReceipt] = useState<{ url: string; name: string } | null>(null);
 
-  const syncModalConfig = async (initial = false) => {
+  const syncModalConfig = async (initial = false, forceFresh = false) => {
     if (initial && !saasConfig) setIsLoadingConfig(true);
     try {
-      const cfg = await fetchSaasConfig();
+      const cfg = await fetchSaasConfig(forceFresh);
       if (!cfg) return;
       setSaasConfig(cfg);
       if (initial) {
@@ -128,7 +128,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
     enabled: isOpen,
     channelName: 'balance-modal-saas-config',
     tables: [{ table: 'saas_settings' }],
-    onSync: () => syncModalConfig(false),
+    onSync: () => syncModalConfig(false, true),
     syncOnMount: false,
     pollMs: 10000,
     safetyPollMs: 45000,

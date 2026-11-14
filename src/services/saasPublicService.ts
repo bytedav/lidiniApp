@@ -110,7 +110,7 @@ export async function fetchSaasConfig(forceFresh: boolean = false): Promise<Saas
       if (res.ok) {
         const json = await res.json();
         if (json?.success && json.config) {
-          saasConfigClientCache = { data: json.config, expiresAt: Date.now() + 30_000 };
+          saasConfigClientCache = { data: json.config, expiresAt: Date.now() + 20_000 };
           return json.config;
         }
       }
@@ -147,7 +147,7 @@ export async function fetchPublicPlans(forceFresh: boolean = false): Promise<any
       if (res.ok) {
         const json = await res.json().catch(() => null);
         if (Array.isArray(json?.plans)) {
-          publicPlansClientCache = { data: json.plans, expiresAt: Date.now() + 60_000 };
+          publicPlansClientCache = { data: json.plans, expiresAt: Date.now() + 20_000 };
           return json.plans;
         }
       }

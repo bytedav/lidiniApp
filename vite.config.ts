@@ -2,13 +2,38 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig} from 'vite';
+import fs from 'fs';
 import {VitePWA} from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+export default defineConfig(({command}) => {
+  const buildId =
+    command === 'build'
+      ? process.env.BUILD_ID || process.env.K_REVISION || `b-${Date.now().toString(36)}`
+      : 'dev';
+
   return {
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(buildId),
+    },
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'lidini-build-version',
+        closeBundle() {
+          if (command !== 'build') return;
+          try {
+            const distDir = path.resolve(import.meta.dirname, 'dist');
+            if (fs.existsSync(distDir)) {
+              fs.writeFileSync(
+                path.join(distDir, 'version.json'),
+                JSON.stringify({ buildId, builtAt: new Date().toISOString() }),
+                'utf8'
+              );
+            }
+          } catch {}
+        },
+      },
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
@@ -52,10 +77,26 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
+          navigateFallback: null,
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          navigateFallbackDenylist: [/^\/api\//, /^\/uploads\//],
+          globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/index.html', '**/version.json'],
           runtimeCaching: [
+            {
+              urlPattern: ({request}) => request.mode === 'navigate',
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'lidini-pages',
+                networkTimeoutSeconds: 3,
+                expiration: {
+                  maxEntries: 5,
+                  maxAgeSeconds: 60 * 60 * 24,
+                },
+              },
+            },
             {
               urlPattern: /^\/api\/.*/i,
               handler: 'NetworkOnly',

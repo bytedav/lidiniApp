@@ -863,10 +863,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return '';
   });
 
-  const loadNewsData = (silent = false) => {
+  const loadNewsData = (silent = false, forceFresh = false) => {
     let isMounted = true;
     if (!silent) setIsLoadingNews(true);
-    fetchNewsFromSupabase(settings?.id, settings?.username)
+    fetchNewsFromSupabase(settings?.id, settings?.username, forceFresh)
       .then((data) => {
         if (isMounted) {
           const next = Array.isArray(data) ? data : [];
@@ -892,7 +892,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     enabled: Boolean(settings?.id || settings?.username),
     channelName: `news-live-${settings?.id || settings?.username}`,
     tables: [{ table: 'news' }],
-    onSync: () => { loadNewsData(true); },
+    onSync: () => { loadNewsData(true, true); },
     pollMs: 20000,
     safetyPollMs: 60000,
   });

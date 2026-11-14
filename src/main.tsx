@@ -7,7 +7,34 @@ import { UnsavedChangesProvider } from './hooks/useUnsavedChanges';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (import.meta.env.PROD) {
-    registerSW({ immediate: true });
+    let controllerReloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (controllerReloaded) return;
+      controllerReloaded = true;
+      window.dispatchEvent(new CustomEvent('lidini:update-ready', { detail: { buildId: `sw-${Date.now().toString(36)}` } }));
+    });
+
+    registerSW({
+      immediate: true,
+      onNeedRefresh() {
+        window.dispatchEvent(new CustomEvent('lidini:update-ready', { detail: { buildId: `sw-need-${Date.now().toString(36)}` } }));
+      },
+      onRegisteredSW(_swUrl, registration) {
+        if (!registration) return;
+        const checkSw = () => {
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+          registration.update().catch(() => {});
+        };
+        window.setInterval(() => {
+          if (document.visibilityState === 'visible') checkSw();
+        }, 60_000);
+        window.addEventListener('focus', checkSw);
+        window.addEventListener('online', checkSw);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') checkSw();
+        });
+      },
+    });
   } else {
     navigator.serviceWorker.getRegistrations().then((regs) => {
       regs.forEach((r) => r.unregister().catch(() => {}));

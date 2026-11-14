@@ -40,6 +40,7 @@ import { supabase } from './utils/supabase';
 import { Header } from './components/Header';
 import { BalanceModal } from './components/BalanceModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { HomeView } from './views/HomeView';
 import { ProductsView } from './views/ProductsView';
 import { ReportsView } from './views/ReportsView';
@@ -540,6 +541,7 @@ export default function App() {
       { table: 'coupons', filter: `storeId=eq.${storeId}` },
       { table: 'order_fields', filter: `storeId=eq.${storeId}` },
       { table: 'subscriptions', filter: `storeId=eq.${storeId}` },
+      { table: 'plans' },
     ],
     onSync: () => syncCatalog(),
     syncOnMount: false,
@@ -876,8 +878,8 @@ export default function App() {
 
   const [supportConfigLoaded, setSupportConfigLoaded] = useState(false);
 
-  const syncSupportConfig = () => {
-    fetchSaasConfig()
+  const syncSupportConfig = (forceFresh = false) => {
+    fetchSaasConfig(forceFresh)
       .then((cfg) => {
         setSupportConfigLoaded(true);
         setSupportWhatsapp((cfg?.supportWhatsapp || '').trim());
@@ -887,14 +889,14 @@ export default function App() {
 
   useEffect(() => {
     if (!isSystemSuspended && !isHelpModalOpen) return;
-    syncSupportConfig();
+    syncSupportConfig(false);
   }, [isSystemSuspended, isHelpModalOpen]);
 
   useLiveSync({
     enabled: Boolean(isSystemSuspended || isHelpModalOpen),
     channelName: 'saas-support-live',
     tables: [{ table: 'saas_settings' }],
-    onSync: syncSupportConfig,
+    onSync: () => syncSupportConfig(true),
     syncOnMount: false,
     pollMs: 12000,
     safetyPollMs: 45000,
@@ -1286,6 +1288,7 @@ export default function App() {
         </div>
       )}
       <OfflineIndicator />
+      <AppUpdateBanner />
     </div>
   );
 }
