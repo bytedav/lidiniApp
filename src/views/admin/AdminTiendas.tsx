@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   IoStorefrontOutline,
   IoSearchOutline,
@@ -17,8 +17,17 @@ import {
   IoLocationOutline,
   IoPricetagOutline,
   IoAlertCircleOutline,
+  IoDownloadOutline,
+  IoCreateOutline,
+  IoLayersOutline,
+  IoArrowUpCircleOutline,
+  IoArrowDownCircleOutline,
 } from 'react-icons/io5';
-import { AdminStoreItem } from '../../services/adminService';
+import {
+  AdminStoreItem,
+  downloadCsv,
+  fetchStoreFinancialHistory,
+} from '../../services/adminService';
 
 interface AdminTiendasProps {
   stores: AdminStoreItem[];
@@ -29,8 +38,12 @@ interface AdminTiendasProps {
   setStatusFilter: (f: string) => void;
   onRefresh: () => void;
   onAddBalance: (store: AdminStoreItem) => void;
+  onManageSubscription: (store: AdminStoreItem) => void;
+  onSaveAdminNotes: (store: AdminStoreItem, notes: string) => Promise<boolean>;
   onToggleStatus: (store: AdminStoreItem) => void;
   onDeleteStore: (store: AdminStoreItem) => void;
+  initialSelectedStoreId?: string | null;
+  onClearInitialSelectedStore?: () => void;
 }
 
 const getPlanLabel = (planName: string) => {
@@ -47,6 +60,20 @@ const getPlanBadgeClasses = (planName: string) => {
   return 'bg-emerald-100 text-emerald-800';
 };
 
+const cleanWhatsappDigits = (raw: string) => {
+  const digits = (raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 9 && digits.startsWith('9')) return `51${digits}`;
+  return digits;
+};
+
+const isStoreExpiringOrExpired = (store: AdminStoreItem) => {
+  if (store.planName === 'PLAN_GRATUITO' || !store.planExpiryDate) return false;
+  const expMs = new Date(store.planExpiryDate).getTime();
+  if (isNaN(expMs)) return false;
+  return expMs <= Date.now() + 7 * 24 * 60 * 60 * 1000;
+};
+
 export const AdminTiendas: React.FC<AdminTiendasProps> = ({
   stores,
   isLoading,
@@ -56,17 +83,105 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
   setStatusFilter,
   onRefresh,
   onAddBalance,
+  onManageSubscription,
+  onSaveAdminNotes,
   onToggleStatus,
   onDeleteStore,
+  initialSelectedStoreId,
+  onClearInitialSelectedStore,
 }) => {
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [storeHistory, setStoreHistory] = useState<any[]>([]);
+  const [isEditingNotes, setIsEditingNotes] = useState(false);
+  const [notesDraft, setNotesDraft] = useState('');
+  const [isSavingNotes, setIsSavingNotes] = useState(false);
+
+  useEffect(() => {
+    if (initialSelectedStoreId) {
+      setSelectedStoreId(initialSelectedStoreId);
+      onClearInitialSelectedStore?.();
+    }
+  }, [initialSelectedStoreId, onClearInitialSelectedStore]);
+
   const selectedStore = selectedStoreId ? stores.find((s) => s.id === selectedStoreId) || null : null;
+
+  useEffect(() => {
+    if (!selectedStore) {
+      setStoreHistory([]);
+      setIsEditingNotes(false);
+      return;
+    }
+    setNotesDraft(selectedStore.adminNotes || '');
+    setIsEditingNotes(false);
+    let active = true;
+    setHistoryLoading(true);
+    fetchStoreFinancialHistory(selectedStore.id).then((res) => {
+      if (!active) return;
+      setStoreHistory(res.transactions || []);
+      setHistoryLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [selectedStore?.id, selectedStore?.balance, selectedStore?.planName, selectedStore?.planExpiryDate]);
+
+  const displayedStores =
+    statusFilter === 'por_vencer' ? stores.filter((s) => isStoreExpiringOrExpired(s)) : stores;
+
+  const handleExportCsv = () => {
+    downloadCsv(
+      `lidini-empresas-${new Date().toISOString().slice(0, 10)}.csv`,
+      [
+        'Nombre Comercial',
+        'Slug',
+        'Rubro',
+        'País',
+        'Correo',
+        'WhatsApp',
+        'Plan',
+        'Ciclo',
+        'Vencimiento',
+        'Saldo (S/)',
+        'Productos',
+        'Pedidos',
+        'Estado',
+        'Fecha Registro',
+      ],
+      displayedStores.map((s) => [
+        s.businessName,
+        `/${s.username}`,
+        s.category,
+        s.country,
+        s.email,
+        s.whatsappNumber,
+        getPlanLabel(s.planName),
+        s.billingCycle || '',
+        s.planExpiryDate ? new Date(s.planExpiryDate).toLocaleDateString('es-PE') : 'Permanente',
+        Number(s.balance || 0).toFixed(2),
+        s.productCount,
+        s.orderCount,
+        s.isDisabled ? 'Suspendida' : 'Activa',
+        s.createdAt,
+      ])
+    );
+  };
+
+  const handleSaveNotes = async () => {
+    if (!selectedStore) return;
+    setIsSavingNotes(true);
+    const ok = await onSaveAdminNotes(selectedStore, notesDraft);
+    setIsSavingNotes(false);
+    if (ok) {
+      setIsEditingNotes(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
-      {/* Barra superior de filtros y búsqueda */}
-      <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex flex-col md:flex-row items-center justify-between gap-4">
-        <div className="relative w-full md:w-96">
+      {/* Barra superior de filtros, búsqueda y exportación */}
+      <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex flex-col lg:flex-row items-center justify-between gap-4">
+        <div className="relative w-full lg:w-96">
           <IoSearchOutline className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
           <input
             type="text"
@@ -77,11 +192,11 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full md:w-auto justify-end">
-          <div className="flex bg-slate-100 p-1 rounded-lg text-xs font-semibold">
+        <div className="flex items-center gap-2 w-full lg:w-auto justify-between lg:justify-end flex-wrap">
+          <div className="flex bg-slate-100 p-1 rounded-lg text-xs font-semibold overflow-x-auto">
             <button
               onClick={() => setStatusFilter('todas')}
-              className={`px-3 py-1.5 rounded-md transition whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
                 statusFilter === 'todas'
                   ? 'bg-white text-slate-900 shadow-2xs font-bold'
                   : 'text-slate-600 hover:text-slate-900'
@@ -91,7 +206,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
             </button>
             <button
               onClick={() => setStatusFilter('activas')}
-              className={`px-3 py-1.5 rounded-md transition whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
                 statusFilter === 'activas'
                   ? 'bg-white text-emerald-800 shadow-2xs font-bold'
                   : 'text-slate-600 hover:text-slate-900'
@@ -101,7 +216,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
             </button>
             <button
               onClick={() => setStatusFilter('inactivas')}
-              className={`px-3 py-1.5 rounded-md transition whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
                 statusFilter === 'inactivas'
                   ? 'bg-white text-rose-800 shadow-2xs font-bold'
                   : 'text-slate-600 hover:text-slate-900'
@@ -109,19 +224,42 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
             >
               Suspendidas
             </button>
+            <button
+              onClick={() => setStatusFilter('por_vencer')}
+              className={`px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
+                statusFilter === 'por_vencer'
+                  ? 'bg-white text-amber-800 shadow-2xs font-bold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Por vencer
+            </button>
           </div>
 
-          <button
-            onClick={onRefresh}
-            title="Refrescar lista"
-            className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition shrink-0"
-          >
-            <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={displayedStores.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              title="Exportar directorio a CSV"
+            >
+              <IoDownloadOutline className="w-4 h-4" />
+              <span>CSV</span>
+            </button>
+
+            <button
+              onClick={onRefresh}
+              title="Refrescar lista"
+              className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition shrink-0 cursor-pointer"
+            >
+              <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Tabla resumida: solo datos clave, detalle completo en ventana lateral */}
+      {/* Tabla resumida */}
       <div className="bg-white rounded-xl border border-slate-100 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs md:text-sm border-collapse">
@@ -144,7 +282,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     </div>
                   </td>
                 </tr>
-              ) : stores.length === 0 ? (
+              ) : displayedStores.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-slate-400">
                     <IoStorefrontOutline className="w-10 h-10 mx-auto mb-2 text-slate-300" />
@@ -152,7 +290,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   </td>
                 </tr>
               ) : (
-                stores.map((store) => (
+                displayedStores.map((store) => (
                   <tr
                     key={store.id}
                     onClick={() => setSelectedStoreId(store.id)}
@@ -168,13 +306,20 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     </td>
 
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${getPlanBadgeClasses(
-                          store.planName
-                        )}`}
-                      >
-                        {getPlanLabel(store.planName)}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${getPlanBadgeClasses(
+                            store.planName
+                          )}`}
+                        >
+                          {getPlanLabel(store.planName)}
+                        </span>
+                        {isStoreExpiringOrExpired(store) && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
+                            Por vencer
+                          </span>
+                        )}
+                      </div>
                     </td>
 
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
@@ -204,7 +349,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                           e.stopPropagation();
                           setSelectedStoreId(store.id);
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 rounded-lg transition whitespace-nowrap"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 rounded-lg transition whitespace-nowrap cursor-pointer"
                       >
                         <span>Ver</span>
                         <IoChevronForwardOutline className="w-3.5 h-3.5" />
@@ -340,9 +485,26 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     <IoMailOutline className="w-4 h-4 text-slate-400 shrink-0" />
                     <span className="font-medium break-all">{selectedStore.email || 'Sin correo'}</span>
                   </div>
-                  <div className="flex items-center gap-2.5">
-                    <IoLogoWhatsapp className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span className="font-medium">{selectedStore.whatsappNumber || 'Sin teléfono'}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <IoLogoWhatsapp className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span className="font-medium truncate">
+                        {selectedStore.whatsappNumber || 'Sin teléfono'}
+                      </span>
+                    </div>
+                    {cleanWhatsappDigits(selectedStore.whatsappNumber) && (
+                      <a
+                        href={`https://wa.me/${cleanWhatsappDigits(selectedStore.whatsappNumber)}?text=${encodeURIComponent(
+                          `Hola ${selectedStore.businessName}, te escribimos desde el equipo de LIDINI.`
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[11px] transition shrink-0"
+                      >
+                        <IoLogoWhatsapp className="w-3.5 h-3.5" />
+                        <span>Abrir WhatsApp</span>
+                      </a>
+                    )}
                   </div>
                   <div className="flex items-center gap-2.5">
                     <IoPricetagOutline className="w-4 h-4 text-slate-400 shrink-0" />
@@ -359,25 +521,135 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 </div>
               </div>
 
-              {/* Motivo de suspensión o notas */}
-              {(selectedStore.disabledReason || selectedStore.adminNotes) && (
-                <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-4 space-y-2">
+              {/* Notas internas editables */}
+              <div className="bg-amber-50/60 border border-amber-200/80 rounded-xl p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 font-bold text-amber-900">
                     <IoAlertCircleOutline className="w-4 h-4" />
-                    <span>Observaciones Administrativas</span>
+                    <span>Observaciones y Notas Internas</span>
                   </div>
-                  {selectedStore.disabledReason && (
-                    <p className="text-amber-800 leading-relaxed">
-                      <b>Motivo suspensión:</b> {selectedStore.disabledReason}
-                    </p>
-                  )}
-                  {selectedStore.adminNotes && (
-                    <p className="text-amber-800 leading-relaxed">
-                      <b>Notas:</b> {selectedStore.adminNotes}
-                    </p>
+                  {!isEditingNotes && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotesDraft(selectedStore.adminNotes || '');
+                        setIsEditingNotes(true);
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-900 hover:underline cursor-pointer"
+                    >
+                      <IoCreateOutline className="w-3.5 h-3.5" />
+                      <span>{selectedStore.adminNotes ? 'Editar' : 'Agregar nota'}</span>
+                    </button>
                   )}
                 </div>
-              )}
+
+                {selectedStore.disabledReason && (
+                  <p className="text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-2 leading-relaxed">
+                    <b>Motivo suspensión:</b> {selectedStore.disabledReason}
+                  </p>
+                )}
+
+                {isEditingNotes ? (
+                  <div className="space-y-2">
+                    <textarea
+                      rows={3}
+                      value={notesDraft}
+                      onChange={(e) => setNotesDraft(e.target.value)}
+                      placeholder="Anota acuerdos comerciales, seguimiento de soporte o detalles de pago..."
+                      className="w-full px-3 py-2 text-xs bg-white border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
+                    />
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingNotes(false)}
+                        className="px-3 py-1.5 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSavingNotes}
+                        onClick={handleSaveNotes}
+                        className="px-3 py-1.5 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg disabled:opacity-50 cursor-pointer"
+                      >
+                        {isSavingNotes ? 'Guardando...' : 'Guardar nota'}
+                      </button>
+                    </div>
+                  </div>
+                ) : selectedStore.adminNotes ? (
+                  <p className="text-amber-900 leading-relaxed whitespace-pre-line">
+                    {selectedStore.adminNotes}
+                  </p>
+                ) : (
+                  <p className="text-amber-800/70 italic">Sin notas internas registradas.</p>
+                )}
+              </div>
+
+              {/* Historial financiero reciente */}
+              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Historial de Saldo y Pagos
+                  </h4>
+                  <span className="text-[11px] text-slate-400">{storeHistory.length} mov.</span>
+                </div>
+
+                {historyLoading ? (
+                  <div className="py-4 text-center text-slate-400">Cargando movimientos...</div>
+                ) : storeHistory.length === 0 ? (
+                  <div className="py-4 text-center text-slate-400 italic">
+                    Sin transacciones registradas.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 max-h-60 overflow-y-auto pr-1">
+                    {storeHistory.map((tx) => {
+                      const amt = Number(tx.amount) || 0;
+                      const bonus = Number(tx.bonusAmount) || 0;
+                      const isPositive = amt >= 0;
+                      return (
+                        <div key={tx.id} className="py-2 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            {isPositive ? (
+                              <IoArrowUpCircleOutline className="w-4 h-4 text-emerald-600 shrink-0" />
+                            ) : (
+                              <IoArrowDownCircleOutline className="w-4 h-4 text-rose-600 shrink-0" />
+                            )}
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-800 truncate">{tx.title}</div>
+                              <div className="text-[10px] text-slate-400">
+                                {tx.createdAt
+                                  ? new Date(tx.createdAt).toLocaleDateString('es-PE', {
+                                      timeZone: 'America/Lima',
+                                    })
+                                  : ''}{' '}
+                                • {tx.status}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div
+                              className={`font-mono font-bold ${
+                                tx.status === 'rechazado'
+                                  ? 'text-slate-400 line-through'
+                                  : isPositive
+                                  ? 'text-emerald-700'
+                                  : 'text-rose-700'
+                              }`}
+                            >
+                              {isPositive ? `+S/ ${amt.toFixed(2)}` : `-S/ ${Math.abs(amt).toFixed(2)}`}
+                            </div>
+                            {bonus > 0 && (
+                              <div className="text-[10px] font-mono text-emerald-600">
+                                +S/ {bonus.toFixed(2)} bono
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Footer sticky de acciones */}
@@ -389,13 +661,24 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   className="py-2.5 px-3 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
                 >
                   <IoWalletOutline className="w-4 h-4" />
-                  <span>Acreditar Saldo</span>
+                  <span>Saldo (+/-)</span>
                 </button>
 
                 <button
                   type="button"
+                  onClick={() => onManageSubscription(selectedStore)}
+                  className="py-2.5 px-3 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <IoLayersOutline className="w-4 h-4" />
+                  <span>Gestionar Plan</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
                   onClick={() => onToggleStatus(selectedStore)}
-                  className={`py-2.5 px-3 text-xs font-bold rounded-lg border transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`py-2 px-3 text-xs font-bold rounded-lg border transition flex items-center justify-center gap-1.5 cursor-pointer ${
                     selectedStore.isDisabled
                       ? 'text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border-emerald-200'
                       : 'text-amber-800 bg-amber-50 hover:bg-amber-100 border-amber-200'
@@ -404,29 +687,29 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   {selectedStore.isDisabled ? (
                     <>
                       <IoCheckmarkCircleOutline className="w-4 h-4" />
-                      <span>Reactivar Tienda</span>
+                      <span>Reactivar</span>
                     </>
                   ) : (
                     <>
                       <IoCloseCircleOutline className="w-4 h-4" />
-                      <span>Suspender Tienda</span>
+                      <span>Suspender</span>
                     </>
                   )}
                 </button>
-              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const target = selectedStore;
-                  setSelectedStoreId(null);
-                  onDeleteStore(target);
-                }}
-                className="w-full py-2 px-3 text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <IoTrashOutline className="w-4 h-4" />
-                <span>Eliminar Empresa y Usuario</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedStore;
+                    setSelectedStoreId(null);
+                    onDeleteStore(target);
+                  }}
+                  className="py-2 px-3 text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <IoTrashOutline className="w-4 h-4" />
+                  <span>Eliminar</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   IoWalletOutline, 
   IoCloseOutline, 
@@ -11,14 +11,12 @@ import {
   IoCopyOutline, 
   IoCheckmarkOutline, 
   IoTrashOutline, 
-  IoSparklesOutline, 
   IoShieldCheckmarkOutline, 
-  IoEyeOutline, 
-  IoCloseCircleOutline, 
-  IoLogoWhatsapp
+  IoCloseCircleOutline
 } from 'react-icons/io5';
 import { BalanceTransaction } from '../types';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
+import { fetchSaasConfig, SaasConfig } from '../services/adminService';
 
 interface BalanceModalProps {
   isOpen: boolean;
@@ -37,7 +35,7 @@ interface RechargeTier {
   isPopular?: boolean;
 }
 
-const FIXED_TIERS: RechargeTier[] = [
+const DEFAULT_TIERS: RechargeTier[] = [
   {
     amount: 20,
     bonus: 0,
@@ -70,6 +68,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'resumen' | 'recargar'>('resumen');
   const [rechargeMethod, setRechargeMethod] = useState<'yape' | 'transferencia'>('yape');
+  const [saasConfig, setSaasConfig] = useState<SaasConfig | null>(null);
   
   // Selection: '20' | '50' | '100' | 'otro'
   const [selectedTierAmount, setSelectedTierAmount] = useState<number | 'otro'>(50);
@@ -84,7 +83,51 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [viewingReceipt, setViewingReceipt] = useState<{ url: string; name: string } | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    fetchSaasConfig().then((cfg) => {
+      if (!active || !cfg) return;
+      setSaasConfig(cfg);
+      if (cfg.yapeEnabled === false && cfg.transferEnabled !== false) {
+        setRechargeMethod('transferencia');
+      } else if (cfg.transferEnabled === false && cfg.yapeEnabled !== false) {
+        setRechargeMethod('yape');
+      }
+      if (Array.isArray(cfg.rechargeTiers) && cfg.rechargeTiers.length > 0) {
+        const popular = cfg.rechargeTiers.find((t) => t.isPopular) || cfg.rechargeTiers[0];
+        setSelectedTierAmount(popular.amount);
+        setCustomAmount(String(popular.amount));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
+
+  const activeTiers: RechargeTier[] =
+    saasConfig?.rechargeTiers && saasConfig.rechargeTiers.length > 0
+      ? saasConfig.rechargeTiers.map((t) => ({
+          amount: Number(t.amount) || 0,
+          bonus: Number(t.bonus) || 0,
+          total: +(Number(t.amount || 0) + Number(t.bonus || 0)).toFixed(2),
+          label: t.label || `S/ ${t.amount}`,
+          isPopular: Boolean(t.isPopular),
+        }))
+      : DEFAULT_TIERS;
+
+  const yapeEnabled = saasConfig ? saasConfig.yapeEnabled !== false : true;
+  const transferEnabled = saasConfig ? saasConfig.transferEnabled !== false : true;
+  const yapeHolderName = saasConfig?.yapeHolderName || 'Lidini Pagos S.A.C.';
+  const yapePhone = saasConfig?.yapePhone || '+51 987 654 321';
+  const bankAccountTitle = saasConfig?.bankAccountTitle || 'Lidini Soles Oficial (BCP)';
+  const bankCurrencyLabel = saasConfig?.bankCurrencyLabel || 'Soles';
+  const bankAccountNumber = saasConfig?.bankAccountNumber || '193-94827102-0-44';
+  const bankCci = saasConfig?.bankCci || '0021930094827102044';
+  const customTier50Bonus = saasConfig?.customTier50Bonus ?? 3;
+  const customTier100Pct = saasConfig?.customTier100Pct ?? 10;
 
   // Compute amounts based on selection
   let baseAmount = 0;
@@ -93,14 +136,14 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
   if (selectedTierAmount === 'otro') {
     baseAmount = Math.max(0, parseFloat(customAmount) || 0);
     if (baseAmount >= 100) {
-      bonusAmount = +(baseAmount * 0.10).toFixed(2);
+      bonusAmount = +(baseAmount * (customTier100Pct / 100)).toFixed(2);
     } else if (baseAmount >= 50) {
-      bonusAmount = 3.00;
+      bonusAmount = Number(customTier50Bonus) || 0;
     } else {
       bonusAmount = 0;
     }
   } else {
-    const tier = FIXED_TIERS.find((t) => t.amount === selectedTierAmount) || FIXED_TIERS[1];
+    const tier = activeTiers.find((t) => t.amount === selectedTierAmount) || activeTiers[0];
     baseAmount = tier.amount;
     bonusAmount = tier.bonus;
   }
@@ -408,45 +451,49 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                 <label className="block text-xs font-bold text-slate-800 mb-1.5">
                   1. Elige el medio de pago
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setRechargeMethod('yape')}
-                    className={`p-3 rounded-xl border text-left cursor-pointer transition-all flex items-center gap-2.5 ${
-                      rechargeMethod === 'yape'
-                        ? 'border-[#1b4d3e] bg-purple-50/50 text-[#1b4d3e] ring-2 ring-[#1b4d3e]'
-                        : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
-                    }`}
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center shrink-0">
-                      <IoQrCodeOutline className="w-5 h-5 text-purple-700" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-slate-900">YAPE</div>
-                    </div>
-                  </button>
+                <div className={`grid gap-2 ${yapeEnabled && transferEnabled ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                  {yapeEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => setRechargeMethod('yape')}
+                      className={`p-3 rounded-xl border text-left cursor-pointer transition-all flex items-center gap-2.5 ${
+                        rechargeMethod === 'yape'
+                          ? 'border-[#1b4d3e] bg-purple-50/50 text-[#1b4d3e] ring-2 ring-[#1b4d3e]'
+                          : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
+                      }`}
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center shrink-0">
+                        <IoQrCodeOutline className="w-5 h-5 text-purple-700" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold text-slate-900">YAPE</div>
+                      </div>
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => setRechargeMethod('transferencia')}
-                    className={`p-3 rounded-xl border text-left cursor-pointer transition-all flex items-center gap-2.5 ${
-                      rechargeMethod === 'transferencia'
-                        ? 'border-[#1b4d3e] bg-blue-50/50 text-[#1b4d3e] ring-2 ring-[#1b4d3e]'
-                        : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
-                    }`}
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center shrink-0">
-                      <IoWalletOutline className="w-5 h-5 text-blue-700" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-slate-900">TRANSFERENCIA</div>
-                    </div>
-                  </button>
+                  {transferEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => setRechargeMethod('transferencia')}
+                      className={`p-3 rounded-xl border text-left cursor-pointer transition-all flex items-center gap-2.5 ${
+                        rechargeMethod === 'transferencia'
+                          ? 'border-[#1b4d3e] bg-blue-50/50 text-[#1b4d3e] ring-2 ring-[#1b4d3e]'
+                          : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
+                      }`}
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center shrink-0">
+                        <IoWalletOutline className="w-5 h-5 text-blue-700" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold text-slate-900">TRANSFERENCIA</div>
+                      </div>
+                    </button>
+                  )}
                 </div>
               </div>
 
               {/* Bank Account / Yape info box */}
-              {rechargeMethod === 'yape' ? (
+              {rechargeMethod === 'yape' && yapeEnabled ? (
                 <div className="p-3.5 bg-purple-50/80 border border-purple-200 rounded-xl space-y-2">
                   <div className="flex items-center gap-3">
                     <div className="hidden sm:flex w-14 h-14 bg-white border border-purple-200 rounded-lg p-1 flex-col items-center justify-center shrink-0 shadow-2xs">
@@ -455,15 +502,15 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
                     <div className="space-y-0.5 flex-1">
                       <div className="text-[11px] text-purple-800">
-                        <strong className="text-purple-950">Lidini Pagos S.A.C.</strong>
+                        <strong className="text-purple-950">{yapeHolderName}</strong>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="font-extrabold text-sm sm:text-base text-purple-950 font-mono tracking-wide">
-                          +51 987 654 321
+                          {yapePhone}
                         </span>
                         <button
                           type="button"
-                          onClick={() => handleCopy('+51987654321', 'tel')}
+                          onClick={() => handleCopy(yapePhone.replace(/\s+/g, ''), 'tel')}
                           className="p-1 hover:bg-purple-200/60 rounded text-purple-800 transition-colors cursor-pointer"
                           title="Copiar número de teléfono"
                         >
@@ -480,19 +527,19 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               ) : (
                 <div className="p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl space-y-2 text-xs text-blue-950">
                   <div className="font-bold text-blue-900 flex items-center justify-between">
-                    <span>Lidini Soles Oficial (BCP)</span>
+                    <span>{bankAccountTitle}</span>
                     <span className="text-[10px] text-blue-700 bg-blue-100 px-1.5 py-0.5 rounded font-semibold">
-                      Soles
+                      {bankCurrencyLabel}
                     </span>
                   </div>
                   <div className="space-y-1 text-[11px]">
                     <div className="flex items-center justify-between">
-                      <span className="text-blue-800">Cta Cte Soles:</span>
+                      <span className="text-blue-800">Cta Cte:</span>
                       <div className="flex items-center gap-1 font-mono font-bold">
-                        <span>193-94827102-0-44</span>
+                        <span>{bankAccountNumber}</span>
                         <button
                           type="button"
-                          onClick={() => handleCopy('19394827102044', 'cta')}
+                          onClick={() => handleCopy(bankAccountNumber.replace(/-/g, ''), 'cta')}
                           className="hover:text-blue-700 p-0.5 cursor-pointer"
                         >
                           {copiedText === 'cta' ? (
@@ -503,28 +550,30 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                         </button>
                       </div>
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-blue-800">CCI Interbancario:</span>
-                      <div className="flex items-center gap-1 font-mono font-bold">
-                        <span>0021930094827102044</span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy('0021930094827102044', 'cci')}
-                          className="hover:text-blue-700 p-0.5 cursor-pointer"
-                        >
-                          {copiedText === 'cci' ? (
-                            <IoCheckmarkOutline className="w-3.5 h-3.5 text-emerald-600" />
-                          ) : (
-                            <IoCopyOutline className="w-3.5 h-3.5" />
-                          )}
-                        </button>
+                    {bankCci && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-blue-800">CCI Interbancario:</span>
+                        <div className="flex items-center gap-1 font-mono font-bold">
+                          <span>{bankCci}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(bankCci.replace(/-/g, ''), 'cci')}
+                            className="hover:text-blue-700 p-0.5 cursor-pointer"
+                          >
+                            {copiedText === 'cci' ? (
+                              <IoCheckmarkOutline className="w-3.5 h-3.5 text-emerald-600" />
+                            ) : (
+                              <IoCopyOutline className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                 </div>
               )}
 
-              {/* MONTOS FIJOS (S/ 20, 50, 100) */}
+              {/* MONTOS FIJOS */}
               <div className="space-y-2">
                 <div>
                   <label className="block text-xs font-bold text-slate-800">
@@ -533,7 +582,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">
-                  {FIXED_TIERS.map((tier) => {
+                  {activeTiers.map((tier) => {
                     const isSelected = selectedTierAmount === tier.amount;
                     return (
                       <button
@@ -547,12 +596,17 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                         }`}
                       >
                         <div className="w-full text-center">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block truncate">
                             {tier.label}
                           </span>
                           <div className="text-lg font-black text-slate-900 mt-0.5">
                             S/ {tier.amount}
                           </div>
+                          {tier.bonus > 0 && (
+                            <span className="text-[10px] font-bold text-emerald-700 block mt-0.5">
+                              +S/ {tier.bonus.toFixed(2)} bono
+                            </span>
+                          )}
                         </div>
                       </button>
                     );

@@ -216,6 +216,9 @@ app.use('/api', async (req, res, next) => {
     p === '/auth/logout' ||
     p === '/r2/status' ||
     p === '/orders' ||
+    p === '/saas/config' ||
+    p === '/plans' ||
+    p === '/rubros' ||
     p.startsWith('/store/') ||
     p.startsWith('/orders/track')
   ) {
@@ -2234,8 +2237,9 @@ app.post('/api/auth/register', async (req, res) => {
       }
     }
 
-    // 7. Crear tienda, suscripción gratuita de 15 días, transacción de bono de bienvenida y categoría
-    const bonusAmount = 15.00;
+    // 7. Crear tienda, suscripción gratuita, transacción de bono de bienvenida (desde saas_settings) y categoría
+    const saasCfg = await prisma.saasSetting.findUnique({ where: { id: 'default' } }).catch(() => null);
+    const bonusAmount = saasCfg ? Math.max(0, Number(saasCfg.welcomeBonusPEN) || 0) : 15.00;
     const newStore = await prisma.$transaction(async (txPrisma) => {
       // Asegurar usuario y habilitar actualización de balance en paralelo
       await Promise.all([
@@ -2288,20 +2292,25 @@ app.post('/api/auth/register', async (req, res) => {
             planConfigId: freePlan?.id ?? 'plan_gratuito',
           },
         }),
-        txPrisma.balanceTransaction.create({
-          data: {
-            id: `tx_bono_${store.id.substring(0, 8)}`,
-            storeId: store.id,
-            type: 'recarga_manual_admin',
-            title: 'Bono promocional de bienvenida',
-            amount: bonusAmount,
-            bonusAmount: null,
-            status: 'completado',
-            approvedAt: new Date().toISOString(),
-            adminNotes: 'Acreditación automática por registro de tienda en plataforma.',
-          },
-        }),
       ];
+
+      if (bonusAmount > 0) {
+        postCreateOps.push(
+          txPrisma.balanceTransaction.create({
+            data: {
+              id: `tx_bono_${store.id.substring(0, 8)}`,
+              storeId: store.id,
+              type: 'recarga_manual_admin',
+              title: 'Bono promocional de bienvenida',
+              amount: bonusAmount,
+              bonusAmount: null,
+              status: 'completado',
+              approvedAt: new Date().toISOString(),
+              adminNotes: 'Acreditación automática por registro de tienda en plataforma.',
+            },
+          })
+        );
+      }
 
       postCreateOps.push(
         txPrisma.daySchedule.createMany({
@@ -3161,6 +3170,891 @@ app.post('/api/admin/recharges/review', async (req, res) => {
   } catch (err: any) {
     console.error('Error in /api/admin/recharges/review:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al procesar recarga' });
+  }
+});
+
+// ============================================================================
+// SaaS Global Config (Público lectura / Admin escritura)
+// ============================================================================
+const DEFAULT_SAAS_CONFIG = {
+  id: 'default',
+  welcomeBonusPEN: 15,
+  yapeHolderName: 'Lidini Pagos S.A.C.',
+  yapePhone: '+51 987 654 321',
+  yapeEnabled: true,
+  bankName: 'BCP',
+  bankAccountTitle: 'Lidini Soles Oficial (BCP)',
+  bankAccountNumber: '193-94827102-0-44',
+  bankCci: '0021930094827102044',
+  bankCurrencyLabel: 'Soles',
+  transferEnabled: true,
+  rechargeTiers: [
+    { amount: 20, bonus: 0, label: 'Básico', isPopular: false },
+    { amount: 50, bonus: 3, label: 'Popular', isPopular: true },
+    { amount: 100, bonus: 10, label: 'Mejor Bono (+10%)', isPopular: false },
+  ],
+  customTier50Bonus: 3,
+  customTier100Pct: 10,
+  supportWhatsapp: '',
+};
+
+function serializeSaasConfig(row: any) {
+  if (!row) return DEFAULT_SAAS_CONFIG;
+  const tiers = Array.isArray(row.rechargeTiers)
+    ? row.rechargeTiers.map((t: any) => ({
+        amount: Number(t?.amount) || 0,
+        bonus: Number(t?.bonus) || 0,
+        label: String(t?.label || ''),
+        isPopular: Boolean(t?.isPopular),
+      }))
+    : DEFAULT_SAAS_CONFIG.rechargeTiers;
+  return {
+    id: row.id || 'default',
+    welcomeBonusPEN: Number(row.welcomeBonusPEN ?? 15),
+    yapeHolderName: row.yapeHolderName ?? DEFAULT_SAAS_CONFIG.yapeHolderName,
+    yapePhone: row.yapePhone ?? DEFAULT_SAAS_CONFIG.yapePhone,
+    yapeEnabled: row.yapeEnabled ?? true,
+    bankName: row.bankName ?? DEFAULT_SAAS_CONFIG.bankName,
+    bankAccountTitle: row.bankAccountTitle ?? DEFAULT_SAAS_CONFIG.bankAccountTitle,
+    bankAccountNumber: row.bankAccountNumber ?? DEFAULT_SAAS_CONFIG.bankAccountNumber,
+    bankCci: row.bankCci ?? DEFAULT_SAAS_CONFIG.bankCci,
+    bankCurrencyLabel: row.bankCurrencyLabel ?? DEFAULT_SAAS_CONFIG.bankCurrencyLabel,
+    transferEnabled: row.transferEnabled ?? true,
+    rechargeTiers: tiers,
+    customTier50Bonus: Number(row.customTier50Bonus ?? 3),
+    customTier100Pct: Number(row.customTier100Pct ?? 10),
+    supportWhatsapp: row.supportWhatsapp ?? '',
+    updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : undefined,
+  };
+}
+
+app.get('/api/saas/config', async (_req, res) => {
+  try {
+    const row = await prisma.saasSetting.findUnique({ where: { id: 'default' } });
+    return res.json({ success: true, config: serializeSaasConfig(row) });
+  } catch (err: any) {
+    console.warn('Error in GET /api/saas/config:', err?.message);
+    return res.json({ success: true, config: DEFAULT_SAAS_CONFIG });
+  }
+});
+
+app.put('/api/admin/saas-config', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const body = req.body || {};
+    const cleanTiers = Array.isArray(body.rechargeTiers)
+      ? body.rechargeTiers
+          .map((t: any) => ({
+            amount: Math.max(1, Number(t?.amount) || 0),
+            bonus: Math.max(0, Number(t?.bonus) || 0),
+            label: String(t?.label || '').trim() || `S/ ${Number(t?.amount) || 0}`,
+            isPopular: Boolean(t?.isPopular),
+          }))
+          .filter((t: any) => t.amount > 0)
+      : DEFAULT_SAAS_CONFIG.rechargeTiers;
+
+    const data = {
+      welcomeBonusPEN: Math.max(0, Number(body.welcomeBonusPEN ?? 15)),
+      yapeHolderName: String(body.yapeHolderName ?? '').trim() || DEFAULT_SAAS_CONFIG.yapeHolderName,
+      yapePhone: String(body.yapePhone ?? '').trim(),
+      yapeEnabled: body.yapeEnabled !== false,
+      bankName: String(body.bankName ?? '').trim() || 'BCP',
+      bankAccountTitle: String(body.bankAccountTitle ?? '').trim(),
+      bankAccountNumber: String(body.bankAccountNumber ?? '').trim(),
+      bankCci: String(body.bankCci ?? '').trim(),
+      bankCurrencyLabel: String(body.bankCurrencyLabel ?? '').trim() || 'Soles',
+      transferEnabled: body.transferEnabled !== false,
+      rechargeTiers: cleanTiers,
+      customTier50Bonus: Math.max(0, Number(body.customTier50Bonus ?? 3)),
+      customTier100Pct: Math.max(0, Math.min(100, Number(body.customTier100Pct ?? 10))),
+      supportWhatsapp: String(body.supportWhatsapp ?? '').trim(),
+    };
+
+    const saved = await prisma.saasSetting.upsert({
+      where: { id: 'default' },
+      update: data,
+      create: { id: 'default', ...data },
+    });
+
+    await prisma.adminAuditLog
+      .create({
+        data: {
+          adminUserId: adminCheck.user?.id,
+          action: 'EDITAR_CONFIG_SAAS',
+          targetEntity: 'SaasSetting',
+          targetId: 'default',
+          targetName: 'Configuración SaaS',
+          details: data,
+          ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+          userAgent: (req.headers['user-agent'] as string) || undefined,
+        },
+      })
+      .catch((e: any) => console.warn('Could not record audit log:', e?.message));
+
+    return res.json({ success: true, config: serializeSaasConfig(saved) });
+  } catch (err: any) {
+    console.error('Error in PUT /api/admin/saas-config:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al guardar configuración SaaS' });
+  }
+});
+
+// ============================================================================
+// Admin API: Métricas Financieras, Adopción y Alertas de Vencimiento
+// ============================================================================
+app.get('/api/admin/metrics', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const now = new Date();
+    const limaParts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Lima',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    })
+      .format(now)
+      .split('-');
+    const currentYear = Number(limaParts[0]);
+    const currentMonth = Number(limaParts[1]); // 1-12
+    const lastMonthDate = new Date(Date.UTC(currentYear, currentMonth - 2, 1));
+    const lastMonthYear = lastMonthDate.getUTCFullYear();
+    const lastMonthNum = lastMonthDate.getUTCMonth() + 1;
+    const sevenDaysAgoMs = now.getTime() - 7 * 24 * 60 * 60 * 1000;
+    const thirtyDaysAgoMs = now.getTime() - 30 * 24 * 60 * 60 * 1000;
+
+    const getLimaYearMonth = (dt: Date) => {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Lima',
+        year: 'numeric',
+        month: '2-digit',
+      })
+        .format(dt)
+        .split('-');
+      return { y: Number(parts[0]), m: Number(parts[1]) };
+    };
+
+    const [stores, txs, newsCount] = await Promise.all([
+      prisma.store.findMany({
+        where: { deletedAt: null },
+        select: {
+          id: true,
+          username: true,
+          businessName: true,
+          whatsappNumber: true,
+          email: true,
+          balance: true,
+          isDisabled: true,
+          createdAt: true,
+          subscription: {
+            select: {
+              planName: true,
+              billingCycle: true,
+              planExpiryDate: true,
+              planIsActive: true,
+              isCancelled: true,
+            },
+          },
+          _count: {
+            select: { products: true },
+          },
+        },
+      }),
+      prisma.balanceTransaction.findMany({
+        where: {
+          store: { deletedAt: null },
+        },
+        select: {
+          id: true,
+          type: true,
+          title: true,
+          amount: true,
+          bonusAmount: true,
+          status: true,
+          approvedAt: true,
+          createdAt: true,
+        },
+      }),
+      prisma.newsItem.count(),
+    ]);
+
+    const totalStores = stores.length;
+    const activeStores = stores.filter((s) => !s.isDisabled).length;
+    const disabledStores = stores.filter((s) => s.isDisabled).length;
+    const totalCirculatingBalance = stores.reduce((acc, s) => acc + (Number(s.balance) || 0), 0);
+    const newStoresThisWeek = stores.filter((s) => s.createdAt && new Date(s.createdAt).getTime() >= sevenDaysAgoMs).length;
+    const newStoresThisMonth = stores.filter((s) => {
+      if (!s.createdAt) return false;
+      const ym = getLimaYearMonth(new Date(s.createdAt));
+      return ym.y === currentYear && ym.m === currentMonth;
+    }).length;
+    const storesWithoutProducts = stores.filter((s) => (s._count?.products ?? 0) === 0).length;
+
+    let activeSubs = 0;
+    let freeSubs = 0;
+    let inicialSubs = 0;
+    let commercialSubs = 0;
+    let premiumSubs = 0;
+
+    const expiringSoonSubs: any[] = [];
+    const expiredSubs: any[] = [];
+
+    const nowMs = now.getTime();
+    const sevenDaysAheadMs = nowMs + 7 * 24 * 60 * 60 * 1000;
+
+    for (const s of stores) {
+      const sub = s.subscription;
+      const planName = String(sub?.planName || 'PLAN_GRATUITO').toUpperCase();
+      const isFree = planName === 'PLAN_GRATUITO' || !sub || sub.isCancelled || !sub.planIsActive;
+
+      if (sub?.planIsActive) activeSubs++;
+      if (isFree) {
+        freeSubs++;
+      } else if (planName === 'PLAN_INICIAL') {
+        inicialSubs++;
+      } else if (planName === 'PLAN_COMERCIAL') {
+        commercialSubs++;
+      } else if (planName === 'PLAN_PREMIUM') {
+        premiumSubs++;
+      }
+
+      if (!isFree && sub?.planExpiryDate) {
+        const expMs = new Date(sub.planExpiryDate).getTime();
+        if (!isNaN(expMs)) {
+          const daysRemaining = Math.ceil((expMs - nowMs) / (1000 * 60 * 60 * 24));
+          const item = {
+            storeId: s.id,
+            username: s.username,
+            businessName: s.businessName || s.username,
+            whatsappNumber: s.whatsappNumber || '',
+            email: s.email || '',
+            planName,
+            billingCycle: sub.billingCycle,
+            planExpiryDate: sub.planExpiryDate,
+            daysRemaining,
+          };
+          if (expMs < nowMs) {
+            expiredSubs.push(item);
+          } else if (expMs <= sevenDaysAheadMs) {
+            expiringSoonSubs.push(item);
+          }
+        }
+      }
+    }
+
+    expiringSoonSubs.sort((a, b) => a.daysRemaining - b.daysRemaining);
+    expiredSubs.sort((a, b) => b.daysRemaining - a.daysRemaining);
+
+    const paidSubs = inicialSubs + commercialSubs + premiumSubs;
+    const conversionRate = totalStores > 0 ? Number(((paidSubs / totalStores) * 100).toFixed(1)) : 0;
+
+    let pendingRecharges = 0;
+    let revenueThisMonth = 0;
+    let revenueLastMonth = 0;
+    let revenueTotal = 0;
+    let revenueLast30Days = 0;
+    let planSalesThisMonth = 0;
+    let bonusesGrantedTotal = 0;
+
+    for (const t of txs) {
+      if (t.status === 'pendiente_verificacion') {
+        pendingRecharges++;
+      }
+      if (t.status !== 'completado') continue;
+
+      const amt = Number(t.amount) || 0;
+      const bonus = Number(t.bonusAmount) || 0;
+      const refDateRaw = t.approvedAt || t.createdAt;
+      const refDate = refDateRaw ? new Date(refDateRaw) : new Date(t.createdAt);
+      const validDate = !isNaN(refDate.getTime()) ? refDate : new Date(t.createdAt);
+      const ym = getLimaYearMonth(validDate);
+
+      if (t.type === 'recarga_yape' || t.type === 'recarga_transferencia') {
+        revenueTotal += amt;
+        bonusesGrantedTotal += bonus;
+        if (ym.y === currentYear && ym.m === currentMonth) revenueThisMonth += amt;
+        if (ym.y === lastMonthYear && ym.m === lastMonthNum) revenueLastMonth += amt;
+        if (validDate.getTime() >= thirtyDaysAgoMs) revenueLast30Days += amt;
+      } else if (t.type === 'recarga_manual_admin') {
+        const isWelcomeOrPromo =
+          /bienvenida/i.test(t.title || '') || /^tx[-_]bono/i.test(t.id || '');
+        if (isWelcomeOrPromo) {
+          bonusesGrantedTotal += amt + bonus;
+        } else {
+          bonusesGrantedTotal += bonus;
+        }
+      } else if (t.type === 'pago_plan') {
+        const spent = Math.abs(amt);
+        if (ym.y === currentYear && ym.m === currentMonth) planSalesThisMonth += spent;
+      }
+    }
+
+    return res.json({
+      success: true,
+      metrics: {
+        totalStores,
+        activeStores,
+        disabledStores,
+        totalCirculatingBalance: Number(totalCirculatingBalance.toFixed(2)),
+        activeSubs,
+        freeSubs,
+        inicialSubs,
+        commercialSubs,
+        premiumSubs,
+        paidSubs,
+        conversionRate,
+        pendingRecharges,
+        totalNews: newsCount,
+        revenueThisMonth: Number(revenueThisMonth.toFixed(2)),
+        revenueLastMonth: Number(revenueLastMonth.toFixed(2)),
+        revenueLast30Days: Number(revenueLast30Days.toFixed(2)),
+        revenueTotal: Number(revenueTotal.toFixed(2)),
+        planSalesThisMonth: Number(planSalesThisMonth.toFixed(2)),
+        bonusesGrantedTotal: Number(bonusesGrantedTotal.toFixed(2)),
+        newStoresThisWeek,
+        newStoresThisMonth,
+        storesWithoutProducts,
+        expiringSoonSubs,
+        expiredSubs,
+      },
+    });
+  } catch (err: any) {
+    console.error('Error in GET /api/admin/metrics:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error cargando métricas' });
+  }
+});
+
+// ============================================================================
+// Admin API: Detalle e historial financiero de una empresa
+// ============================================================================
+app.get('/api/admin/stores/:storeId/history', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const { storeId } = req.params;
+    const [transactions, subscription] = await Promise.all([
+      prisma.balanceTransaction.findMany({
+        where: { storeId },
+        orderBy: { createdAt: 'desc' },
+        take: 40,
+      }),
+      prisma.subscription.findUnique({
+        where: { storeId },
+        include: { planConfig: { select: { name: true, productLimit: true, planKey: true } } },
+      }),
+    ]);
+
+    return res.json({
+      success: true,
+      transactions: transactions.map((t) => ({
+        ...t,
+        amount: Number(t.amount) || 0,
+        bonusAmount: t.bonusAmount != null ? Number(t.bonusAmount) : 0,
+      })),
+      subscription,
+    });
+  } catch (err: any) {
+    console.error('Error in GET /api/admin/stores/:storeId/history:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al obtener historial' });
+  }
+});
+
+// Admin API: Editar notas internas de una empresa
+app.post('/api/admin/stores/notes', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const { storeId, adminNotes } = req.body || {};
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'Falta storeId' });
+    }
+
+    const cleanNotes = typeof adminNotes === 'string' ? adminNotes.trim() : '';
+    const updated = await prisma.store.update({
+      where: { id: storeId },
+      data: { adminNotes: cleanNotes || null },
+      select: { id: true, username: true, adminNotes: true },
+    });
+
+    await prisma.adminAuditLog
+      .create({
+        data: {
+          adminUserId: adminCheck.user?.id,
+          action: 'EDITAR_NOTAS_EMPRESA',
+          targetEntity: 'Store',
+          targetId: updated.id,
+          targetName: updated.username,
+          details: { adminNotes: updated.adminNotes },
+          ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+          userAgent: (req.headers['user-agent'] as string) || undefined,
+        },
+      })
+      .catch((e: any) => console.warn('Could not record audit log:', e?.message));
+
+    return res.json({ success: true, adminNotes: updated.adminNotes || '' });
+  } catch (err: any) {
+    console.error('Error in POST /api/admin/stores/notes:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al guardar notas' });
+  }
+});
+
+// Admin API: Acreditar (+) o Ajustar (+/-) saldo manualmente en una empresa
+app.post('/api/admin/stores/balance', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const { storeId, mode = 'credit', amount, bonusAmount = 0, reason } = req.body || {};
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'Falta storeId' });
+    }
+
+    const numericAmount = Number(amount);
+    const numericBonus = Math.max(0, Number(bonusAmount) || 0);
+    const cleanReason = String(reason || '').trim();
+
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return res.status(400).json({ success: false, error: 'El monto debe ser mayor a 0' });
+    }
+    if (!cleanReason) {
+      return res.status(400).json({ success: false, error: 'Debes indicar el motivo del movimiento' });
+    }
+
+    const isDebit = mode === 'debit';
+    const delta = isDebit ? -numericAmount : numericAmount + numericBonus;
+
+    const result = await prisma.$transaction(async (txPrisma) => {
+      const store = await txPrisma.store.findUnique({
+        where: { id: storeId },
+        select: { id: true, username: true, balance: true },
+      });
+      if (!store) {
+        throw new Error('Tienda no encontrada');
+      }
+
+      const currentBalance = Number(store.balance) || 0;
+      const nextBalance = Number((currentBalance + delta).toFixed(2));
+      if (nextBalance < 0) {
+        throw new Error(`El descuento excede el saldo actual (S/ ${currentBalance.toFixed(2)})`);
+      }
+
+      await txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`);
+      const updatedStore = await txPrisma.store.update({
+        where: { id: storeId },
+        data: { balance: nextBalance },
+        select: { id: true, username: true, balance: true },
+      });
+
+      const txRecord = await txPrisma.balanceTransaction.create({
+        data: {
+          id: `tx_${isDebit ? 'adj' : 'adm'}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          storeId,
+          type: isDebit ? 'ajuste_admin' : 'recarga_manual_admin',
+          title: isDebit ? `Ajuste administrativo: ${cleanReason}` : `Acreditación manual: ${cleanReason}`,
+          amount: isDebit ? -numericAmount : numericAmount,
+          bonusAmount: !isDebit && numericBonus > 0 ? numericBonus : null,
+          status: 'completado',
+          approvedAt: new Date().toISOString(),
+          adminNotes: cleanReason,
+          adminUserId: adminCheck.user?.id,
+        },
+      });
+
+      return { updatedStore, txRecord, previousBalance: currentBalance, nextBalance };
+    });
+
+    await prisma.adminAuditLog
+      .create({
+        data: {
+          adminUserId: adminCheck.user?.id,
+          action: isDebit ? 'AJUSTAR_SALDO' : 'AGREGAR_SALDO_MANUAL',
+          targetEntity: 'Store',
+          targetId: result.updatedStore.id,
+          targetName: result.updatedStore.username,
+          details: {
+            mode,
+            amount: numericAmount,
+            bonus: isDebit ? 0 : numericBonus,
+            previousBalance: result.previousBalance,
+            newBalance: result.nextBalance,
+            reason: cleanReason,
+            transactionId: result.txRecord.id,
+          },
+          ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+          userAgent: (req.headers['user-agent'] as string) || undefined,
+        },
+      })
+      .catch((e: any) => console.warn('Could not record audit log:', e?.message));
+
+    return res.json({ success: true, newBalance: result.nextBalance });
+  } catch (err: any) {
+    console.error('Error in POST /api/admin/stores/balance:', err);
+    return res.status(400).json({ success: false, error: err?.message || 'Error al actualizar saldo' });
+  }
+});
+
+// Admin API: Cambiar o extender plan/suscripción manualmente
+app.post('/api/admin/stores/subscription', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const { storeId, planName, billingCycle, planExpiryDate, planIsActive = true, reason } = req.body || {};
+    if (!storeId || !planName) {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos (storeId, planName)' });
+    }
+
+    const validPlans = ['PLAN_GRATUITO', 'PLAN_INICIAL', 'PLAN_COMERCIAL', 'PLAN_PREMIUM'];
+    const normalizedPlan = String(planName).toUpperCase();
+    if (!validPlans.includes(normalizedPlan)) {
+      return res.status(400).json({ success: false, error: 'Plan no válido' });
+    }
+
+    const validCycles = ['mensual', 'trimestral', 'anual'];
+    const normalizedCycle = validCycles.includes(billingCycle) ? billingCycle : 'mensual';
+    const isFree = normalizedPlan === 'PLAN_GRATUITO';
+
+    const store = await prisma.store.findUnique({
+      where: { id: storeId },
+      select: { id: true, username: true },
+    });
+    if (!store) {
+      return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    }
+
+    const planKey = normalizedPlan.replace('PLAN_', '').toLowerCase();
+    const planCfg = await prisma.planConfig.findFirst({
+      where: { planKey },
+      select: { id: true, name: true },
+    });
+
+    let normalizedExpiry: string | null = null;
+    if (!isFree && planExpiryDate) {
+      const dt = new Date(planExpiryDate);
+      if (!isNaN(dt.getTime())) {
+        normalizedExpiry = dt.toISOString();
+      }
+    } else if (!isFree && !planExpiryDate) {
+      const days = normalizedCycle === 'anual' ? 365 : normalizedCycle === 'trimestral' ? 90 : 30;
+      normalizedExpiry = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+    }
+
+    const sub = await prisma.subscription.upsert({
+      where: { storeId },
+      update: {
+        planName: normalizedPlan as any,
+        billingCycle: normalizedCycle as any,
+        planExpiryDate: normalizedExpiry,
+        planIsActive: isFree ? true : Boolean(planIsActive),
+        isCancelled: false,
+        ...(planCfg?.id ? { planConfigId: planCfg.id } : {}),
+      },
+      create: {
+        id: `sub_${storeId}`,
+        storeId,
+        planName: normalizedPlan as any,
+        billingCycle: normalizedCycle as any,
+        planExpiryDate: normalizedExpiry,
+        planIsActive: isFree ? true : Boolean(planIsActive),
+        isCancelled: false,
+        planConfigId: planCfg?.id || `plan_${planKey}`,
+      },
+    });
+
+    await prisma.adminAuditLog
+      .create({
+        data: {
+          adminUserId: adminCheck.user?.id,
+          action: 'MODIFICAR_SUSCRIPCION',
+          targetEntity: 'Subscription',
+          targetId: sub.id,
+          targetName: store.username,
+          details: {
+            storeId,
+            planName: normalizedPlan,
+            billingCycle: normalizedCycle,
+            planExpiryDate: normalizedExpiry,
+            planIsActive: sub.planIsActive,
+            reason: String(reason || '').trim() || 'Actualización manual desde SuperAdmin',
+          },
+          ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+          userAgent: (req.headers['user-agent'] as string) || undefined,
+        },
+      })
+      .catch((e: any) => console.warn('Could not record audit log:', e?.message));
+
+    return res.json({ success: true, subscription: sub });
+  } catch (err: any) {
+    console.error('Error in POST /api/admin/stores/subscription:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al modificar suscripción' });
+  }
+});
+
+// ============================================================================
+// Admin API: Gestión de Rubros (business_categories)
+// ============================================================================
+app.get('/api/admin/rubros', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+    const rubros = await prisma.businessCategory.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+    return res.json({ success: true, rubros });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Error al cargar rubros' });
+  }
+});
+
+app.post('/api/admin/rubros', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const { id, name, sortOrder, isActive } = req.body || {};
+    const cleanName = String(name || '').trim();
+    if (!cleanName) {
+      return res.status(400).json({ success: false, error: 'El nombre del rubro es obligatorio' });
+    }
+
+    const slugId =
+      id && String(id).trim()
+        ? String(id).trim()
+        : `rubro_${cleanName
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_+|_+$/g, '')}`;
+
+    const duplicate = await prisma.businessCategory.findFirst({
+      where: {
+        name: { equals: cleanName, mode: 'insensitive' },
+        ...(id ? { id: { not: String(id) } } : {}),
+      },
+    });
+    if (duplicate) {
+      return res.status(400).json({ success: false, error: `Ya existe un rubro llamado "${duplicate.name}"` });
+    }
+
+    const saved = await prisma.businessCategory.upsert({
+      where: { id: slugId },
+      update: {
+        name: cleanName,
+        ...(sortOrder !== undefined ? { sortOrder: Number(sortOrder) || 0 } : {}),
+        ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {}),
+      },
+      create: {
+        id: slugId,
+        name: cleanName,
+        sortOrder: Number(sortOrder) || 0,
+        isActive: isActive !== false,
+      },
+    });
+
+    await prisma.adminAuditLog
+      .create({
+        data: {
+          adminUserId: adminCheck.user?.id,
+          action: 'GESTIONAR_RUBRO',
+          targetEntity: 'BusinessCategory',
+          targetId: saved.id,
+          targetName: saved.name,
+          details: { operation: id ? 'update' : 'create', rubro: saved },
+          ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+          userAgent: (req.headers['user-agent'] as string) || undefined,
+        },
+      })
+      .catch((e: any) => console.warn('Could not record audit log:', e?.message));
+
+    return res.json({ success: true, rubro: saved });
+  } catch (err: any) {
+    console.error('Error in POST /api/admin/rubros:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al guardar rubro' });
+  }
+});
+
+app.delete('/api/admin/rubros/:id', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const { id } = req.params;
+    const existing = await prisma.businessCategory.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ success: false, error: 'Rubro no encontrado' });
+    }
+
+    await prisma.businessCategory.delete({ where: { id } });
+
+    await prisma.adminAuditLog
+      .create({
+        data: {
+          adminUserId: adminCheck.user?.id,
+          action: 'GESTIONAR_RUBRO',
+          targetEntity: 'BusinessCategory',
+          targetId: id,
+          targetName: existing.name,
+          details: { operation: 'delete', name: existing.name },
+          ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+          userAgent: (req.headers['user-agent'] as string) || undefined,
+        },
+      })
+      .catch((e: any) => console.warn('Could not record audit log:', e?.message));
+
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar rubro' });
+  }
+});
+
+// ============================================================================
+// Admin API: Gestión de Usuarios y Roles Administrativos (SuperAdmin)
+// ============================================================================
+app.get('/api/admin/users', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const q = String(req.query.q || '').trim();
+    const roleFilter = String(req.query.role || 'admins').trim();
+
+    const where: any = {};
+    if (roleFilter === 'admins') {
+      where.role = { in: ['admin', 'superadmin'] };
+    } else if (roleFilter === 'users') {
+      where.role = 'user';
+    }
+    if (q) {
+      where.OR = [
+        { email: { contains: q, mode: 'insensitive' } },
+        { stores: { some: { OR: [{ username: { contains: q, mode: 'insensitive' } }, { businessName: { contains: q, mode: 'insensitive' } }] } } },
+      ];
+    }
+
+    const users = await prisma.user.findMany({
+      where,
+      orderBy: [{ role: 'desc' }, { createdAt: 'desc' }],
+      take: 80,
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+        stores: {
+          where: { deletedAt: null },
+          select: { id: true, username: true, businessName: true },
+        },
+      },
+    });
+
+    return res.json({ success: true, users });
+  } catch (err: any) {
+    console.error('Error in GET /api/admin/users:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al cargar usuarios' });
+  }
+});
+
+app.post('/api/admin/users/role', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    if (adminCheck.user?.role !== 'superadmin') {
+      return res.status(403).json({
+        success: false,
+        error: 'Solo un SuperAdmin puede modificar roles o estados de administradores.',
+      });
+    }
+
+    const { userId, role, isActive } = req.body || {};
+    if (!userId) {
+      return res.status(400).json({ success: false, error: 'Falta userId' });
+    }
+
+    if (userId === adminCheck.user.id) {
+      return res.status(400).json({
+        success: false,
+        error: 'No puedes cambiar tu propio rol ni desactivar tu propia cuenta por seguridad.',
+      });
+    }
+
+    const target = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, role: true, isActive: true },
+    });
+    if (!target) {
+      return res.status(404).json({ success: false, error: 'Usuario no encontrado' });
+    }
+
+    const updateData: any = {};
+    if (role !== undefined) {
+      if (!['user', 'admin', 'superadmin'].includes(role)) {
+        return res.status(400).json({ success: false, error: 'Rol no válido' });
+      }
+      updateData.role = role;
+    }
+    if (isActive !== undefined) {
+      updateData.isActive = Boolean(isActive);
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: updateData,
+      select: { id: true, email: true, role: true, isActive: true },
+    });
+
+    await prisma.adminAuditLog
+      .create({
+        data: {
+          adminUserId: adminCheck.user?.id,
+          action: 'GESTIONAR_ROL_ADMIN',
+          targetEntity: 'User',
+          targetId: updated.id,
+          targetName: updated.email,
+          details: {
+            previousRole: target.role,
+            newRole: updated.role,
+            previousActive: target.isActive,
+            newActive: updated.isActive,
+          },
+          ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+          userAgent: (req.headers['user-agent'] as string) || undefined,
+        },
+      })
+      .catch((e: any) => console.warn('Could not record audit log:', e?.message));
+
+    return res.json({ success: true, user: updated });
+  } catch (err: any) {
+    console.error('Error in POST /api/admin/users/role:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar usuario' });
   }
 });
 

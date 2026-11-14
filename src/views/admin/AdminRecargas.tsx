@@ -11,7 +11,9 @@ import {
   IoCalendarOutline,
   IoCardOutline,
   IoOpenOutline,
+  IoDownloadOutline,
 } from 'react-icons/io5';
+import { downloadCsv } from '../../services/adminService';
 
 interface AdminRecargasProps {
   recharges: any[];
@@ -44,13 +46,74 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
   onReview,
 }) => {
   const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
-  const selectedTx = selectedTxId ? recharges.find((r) => r.id === selectedTxId) || null : null;
+  const [dateFrom, setDateFrom] = useState<string>('');
+  const [dateTo, setDateTo] = useState<string>('');
+
+  const filteredRecharges = recharges.filter((tx) => {
+    if (!dateFrom && !dateTo) return true;
+    const rawDate = tx.createdAt ? new Date(tx.createdAt) : null;
+    if (!rawDate || isNaN(rawDate.getTime())) return false;
+    if (dateFrom) {
+      const fromMs = new Date(`${dateFrom}T00:00:00`).getTime();
+      if (rawDate.getTime() < fromMs) return false;
+    }
+    if (dateTo) {
+      const toMs = new Date(`${dateTo}T23:59:59.999`).getTime();
+      if (rawDate.getTime() > toMs) return false;
+    }
+    return true;
+  });
+
+  const selectedTx = selectedTxId
+    ? filteredRecharges.find((r) => r.id === selectedTxId) ||
+      recharges.find((r) => r.id === selectedTxId) ||
+      null
+    : null;
+
+  const handleExportCsv = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    downloadCsv(
+      `lidini-recargas-${statusFilter}-${today}.csv`,
+      [
+        'ID',
+        'Comercio',
+        'Slug',
+        'Correo',
+        'Metodo',
+        'Codigo Operacion',
+        'Monto (S/)',
+        'Bono (S/)',
+        'Total Acreditado (S/)',
+        'Estado',
+        'Fecha Solicitud',
+        'Fecha Revision',
+        'Notas Admin',
+      ],
+      filteredRecharges.map((tx) => [
+        tx.id,
+        tx.storeName || '',
+        tx.storeUsername || '',
+        tx.storeEmail || '',
+        getMethodLabel(tx.type),
+        tx.operationCode || '',
+        Number(tx.amount || 0).toFixed(2),
+        Number(tx.bonusAmount || 0).toFixed(2),
+        getTotalCredit(tx).toFixed(2),
+        tx.status || '',
+        tx.createdAt ? new Date(tx.createdAt).toLocaleString('es-PE', { timeZone: 'America/Lima' }) : '',
+        tx.approvedAt && !isNaN(new Date(tx.approvedAt).getTime())
+          ? new Date(tx.approvedAt).toLocaleString('es-PE', { timeZone: 'America/Lima' })
+          : tx.approvedAt || '',
+        tx.adminNotes || '',
+      ])
+    );
+  };
 
   return (
     <div className="space-y-6">
-      {/* Barra superior de filtros y actualización */}
-      <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex bg-slate-100 p-1 rounded-lg text-xs font-semibold w-full sm:w-auto overflow-x-auto">
+      {/* Barra superior de filtros, fechas y exportación */}
+      <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex bg-slate-100 p-1 rounded-lg text-xs font-semibold w-full lg:w-auto overflow-x-auto">
           <button
             onClick={() => setStatusFilter('pendientes')}
             className={`px-3 py-1.5 rounded-md transition whitespace-nowrap ${
@@ -93,13 +156,56 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
           </button>
         </div>
 
-        <button
-          onClick={onRefresh}
-          title="Refrescar comprobantes"
-          className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition self-end sm:self-auto shrink-0"
-        >
-          <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-        </button>
+        <div className="flex flex-wrap items-center gap-2 justify-end">
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs">
+            <span className="text-[11px] font-semibold text-slate-500">Desde</span>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="bg-transparent text-slate-700 text-xs focus:outline-none"
+            />
+            <span className="text-[11px] font-semibold text-slate-500 ml-1">Hasta</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="bg-transparent text-slate-700 text-xs focus:outline-none"
+            />
+            {(dateFrom || dateTo) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDateFrom('');
+                  setDateTo('');
+                }}
+                title="Limpiar fechas"
+                className="text-slate-400 hover:text-slate-700 ml-1"
+              >
+                <IoCloseOutline className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filteredRecharges.length === 0}
+            title="Exportar lista filtrada a CSV (Excel)"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition disabled:opacity-50 cursor-pointer shrink-0"
+          >
+            <IoDownloadOutline className="w-4 h-4" />
+            <span>CSV ({filteredRecharges.length})</span>
+          </button>
+
+          <button
+            onClick={onRefresh}
+            title="Refrescar comprobantes"
+            className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition shrink-0"
+          >
+            <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
       </div>
 
       {/* Tabla resumida: solo datos importantes */}
@@ -125,7 +231,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                     </div>
                   </td>
                 </tr>
-              ) : recharges.length === 0 ? (
+              ) : filteredRecharges.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-slate-400">
                     <IoReceiptOutline className="w-10 h-10 mx-auto mb-2 text-slate-300" />
@@ -133,7 +239,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                   </td>
                 </tr>
               ) : (
-                recharges.map((tx) => (
+                filteredRecharges.map((tx) => (
                   <tr
                     key={tx.id}
                     onClick={() => setSelectedTxId(tx.id)}

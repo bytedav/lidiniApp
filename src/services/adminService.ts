@@ -162,14 +162,138 @@ export interface AdminFeedbackItem {
   storeName?: string;
 }
 
+export interface ExpiringSubAlert {
+  storeId: string;
+  username: string;
+  businessName: string;
+  whatsappNumber: string;
+  email: string;
+  planName: string;
+  billingCycle: string;
+  planExpiryDate: string;
+  daysRemaining: number;
+}
+
+export interface SaaSMetrics {
+  totalStores: number;
+  activeStores: number;
+  disabledStores: number;
+  totalCirculatingBalance: number;
+  activeSubs: number;
+  freeSubs: number;
+  inicialSubs: number;
+  commercialSubs: number;
+  premiumSubs: number;
+  paidSubs: number;
+  conversionRate: number;
+  pendingRecharges: number;
+  totalNews: number;
+  revenueThisMonth: number;
+  revenueLastMonth: number;
+  revenueLast30Days: number;
+  revenueTotal: number;
+  planSalesThisMonth: number;
+  bonusesGrantedTotal: number;
+  newStoresThisWeek: number;
+  newStoresThisMonth: number;
+  storesWithoutProducts: number;
+  expiringSoonSubs: ExpiringSubAlert[];
+  expiredSubs: ExpiringSubAlert[];
+}
+
+export interface SaasRechargeTier {
+  amount: number;
+  bonus: number;
+  label: string;
+  isPopular?: boolean;
+}
+
+export interface SaasConfig {
+  id: string;
+  welcomeBonusPEN: number;
+  yapeHolderName: string;
+  yapePhone: string;
+  yapeEnabled: boolean;
+  bankName: string;
+  bankAccountTitle: string;
+  bankAccountNumber: string;
+  bankCci: string;
+  bankCurrencyLabel: string;
+  transferEnabled: boolean;
+  rechargeTiers: SaasRechargeTier[];
+  customTier50Bonus: number;
+  customTier100Pct: number;
+  supportWhatsapp: string;
+  updatedAt?: string;
+}
+
+export interface AdminBusinessCategory {
+  id: string;
+  name: string;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt?: string;
+}
+
+export interface AdminUserItem {
+  id: string;
+  email: string;
+  role: 'user' | 'admin' | 'superadmin';
+  isActive: boolean;
+  createdAt: string;
+  stores: { id: string; username: string; businessName: string }[];
+}
+
+export const EMPTY_SAAS_METRICS: SaaSMetrics = {
+  totalStores: 0,
+  activeStores: 0,
+  disabledStores: 0,
+  totalCirculatingBalance: 0,
+  activeSubs: 0,
+  freeSubs: 0,
+  inicialSubs: 0,
+  commercialSubs: 0,
+  premiumSubs: 0,
+  paidSubs: 0,
+  conversionRate: 0,
+  pendingRecharges: 0,
+  totalNews: 0,
+  revenueThisMonth: 0,
+  revenueLastMonth: 0,
+  revenueLast30Days: 0,
+  revenueTotal: 0,
+  planSalesThisMonth: 0,
+  bonusesGrantedTotal: 0,
+  newStoresThisWeek: 0,
+  newStoresThisMonth: 0,
+  storesWithoutProducts: 0,
+  expiringSoonSubs: [],
+  expiredSubs: [],
+};
+
 // ----------------------------------------------------------------------------
 // MÉTRICAS GLOBALES DEL SAAS
 // ----------------------------------------------------------------------------
 
-export async function fetchSaaSMetrics() {
+export async function fetchSaaSMetrics(): Promise<SaaSMetrics> {
   try {
-    // 1. Tiendas totales (excluyendo eliminadas)
-    const { data: stores, error: storesErr } = await supabase
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/metrics', {
+      credentials: 'include',
+      headers,
+    });
+    if (res.ok) {
+      const json = await res.json();
+      if (json?.success && json.metrics) {
+        return { ...EMPTY_SAAS_METRICS, ...json.metrics };
+      }
+    }
+  } catch (err) {
+    console.warn('Error fetching /api/admin/metrics, using Supabase fallback:', err);
+  }
+
+  try {
+    const { data: stores } = await supabase
       .from('stores')
       .select('id, balance, isDisabled')
       .is('deletedAt', null);
@@ -179,51 +303,41 @@ export async function fetchSaaSMetrics() {
     const disabledStores = stores?.filter((s) => s.isDisabled).length || 0;
     const totalCirculatingBalance = stores?.reduce((acc, s) => acc + (Number(s.balance) || 0), 0) || 0;
 
-    // 2. Suscripciones activas
     const { data: subs } = await supabase
       .from('subscriptions')
       .select('planName, planIsActive');
 
     const activeSubs = subs?.filter((s) => s.planIsActive).length || 0;
+    const inicialSubs = subs?.filter((s) => s.planName === 'PLAN_INICIAL' && s.planIsActive).length || 0;
     const commercialSubs = subs?.filter((s) => s.planName === 'PLAN_COMERCIAL' && s.planIsActive).length || 0;
     const premiumSubs = subs?.filter((s) => s.planName === 'PLAN_PREMIUM' && s.planIsActive).length || 0;
 
-    // 3. Recargas pendientes de verificación
     const { data: pendingTxs } = await supabase
       .from('balance_transactions')
       .select('id')
       .eq('status', 'pendiente_verificacion');
 
     const pendingRecharges = pendingTxs?.length || 0;
-
-    // 4. Novedades activas
     const { data: news } = await supabase.from('news').select('id');
     const totalNews = news?.length || 0;
 
     return {
+      ...EMPTY_SAAS_METRICS,
       totalStores,
       activeStores,
       disabledStores,
       totalCirculatingBalance,
       activeSubs,
+      inicialSubs,
       commercialSubs,
       premiumSubs,
+      paidSubs: inicialSubs + commercialSubs + premiumSubs,
       pendingRecharges,
       totalNews,
     };
   } catch (err) {
     console.warn('Error fetching SaaS metrics:', err);
-    return {
-      totalStores: 0,
-      activeStores: 0,
-      disabledStores: 0,
-      totalCirculatingBalance: 0,
-      activeSubs: 0,
-      commercialSubs: 0,
-      premiumSubs: 0,
-      pendingRecharges: 0,
-      totalNews: 0,
-    };
+    return { ...EMPTY_SAAS_METRICS };
   }
 }
 
@@ -485,8 +599,40 @@ export async function deleteStoreByAdmin(
 }
 
 // ----------------------------------------------------------------------------
-// AGREGAR O AJUSTAR SALDO MANUALMENTE A UNA EMPRESA VÍA RPC EN EL SERVIDOR
+// AGREGAR O AJUSTAR SALDO MANUALMENTE A UNA EMPRESA
 // ----------------------------------------------------------------------------
+
+export async function adjustStoreBalance(
+  storeId: string,
+  mode: 'credit' | 'debit',
+  amount: number,
+  bonusAmount: number = 0,
+  reason: string
+): Promise<{ success: boolean; newBalance?: number; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/stores/balance', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ storeId, mode, amount, bonusAmount, reason }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true, newBalance: Number(json.newBalance) };
+    }
+    if (res.status < 500 && json?.error) {
+      return { success: false, error: json.error };
+    }
+  } catch (err) {
+    console.warn('Error llamando /api/admin/stores/balance:', err);
+  }
+
+  if (mode === 'credit') {
+    return addManualBalanceToStore(storeId, '', amount, bonusAmount, reason);
+  }
+  return { success: false, error: 'No se pudo procesar el ajuste de saldo' };
+}
 
 export async function addManualBalanceToStore(
   storeId: string,
@@ -513,6 +659,81 @@ export async function addManualBalanceToStore(
     return { success: true, newBalance: Number(data.newBalance) };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al agregar saldo' };
+  }
+}
+
+export async function fetchStoreFinancialHistory(storeId: string): Promise<{
+  transactions: any[];
+  subscription: any | null;
+}> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch(`/api/admin/stores/${encodeURIComponent(storeId)}/history`, {
+      credentials: 'include',
+      headers,
+    });
+    if (res.ok) {
+      const json = await res.json();
+      if (json?.success) {
+        return {
+          transactions: json.transactions || [],
+          subscription: json.subscription || null,
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('Error fetching store history:', err);
+  }
+  return { transactions: [], subscription: null };
+}
+
+export async function updateStoreAdminNotes(
+  storeId: string,
+  adminNotes: string
+): Promise<{ success: boolean; adminNotes?: string; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/stores/notes', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ storeId, adminNotes }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true, adminNotes: json.adminNotes || '' };
+    }
+    return { success: false, error: json?.error || 'Error al guardar notas' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al guardar notas' };
+  }
+}
+
+export async function updateStoreSubscription(
+  storeId: string,
+  payload: {
+    planName: string;
+    billingCycle: string;
+    planExpiryDate?: string | null;
+    planIsActive: boolean;
+    reason?: string;
+  }
+): Promise<{ success: boolean; subscription?: any; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/stores/subscription', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ storeId, ...payload }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true, subscription: json.subscription };
+    }
+    return { success: false, error: json?.error || 'Error al modificar suscripción' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al modificar suscripción' };
   }
 }
 
@@ -998,4 +1219,177 @@ export async function fetchAdminAuditLogs(limit: number = 100): Promise<AdminAud
     return [];
   }
 }
+
+// ----------------------------------------------------------------------------
+// CONFIGURACIÓN GLOBAL DEL SAAS, RUBROS Y EQUIPO ADMIN
+// ----------------------------------------------------------------------------
+
+export async function fetchSaasConfig(): Promise<SaasConfig | null> {
+  try {
+    const res = await fetch('/api/saas/config', { credentials: 'include' });
+    if (res.ok) {
+      const json = await res.json();
+      if (json?.success && json.config) return json.config;
+    }
+  } catch (err) {
+    console.warn('Error fetching /api/saas/config:', err);
+  }
+  return null;
+}
+
+export async function updateSaasConfig(
+  config: Partial<SaasConfig>
+): Promise<{ success: boolean; config?: SaasConfig; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/saas-config', {
+      method: 'PUT',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(config),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true, config: json.config };
+    }
+    return { success: false, error: json?.error || 'Error al guardar configuración' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al guardar configuración' };
+  }
+}
+
+export async function fetchAdminRubros(): Promise<AdminBusinessCategory[]> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/rubros', {
+      credentials: 'include',
+      headers,
+    });
+    if (res.ok) {
+      const json = await res.json();
+      if (json?.success) return json.rubros || [];
+    }
+  } catch (err) {
+    console.warn('Error fetching admin rubros:', err);
+  }
+  return [];
+}
+
+export async function saveAdminRubro(payload: {
+  id?: string;
+  name: string;
+  sortOrder?: number;
+  isActive?: boolean;
+}): Promise<{ success: boolean; rubro?: AdminBusinessCategory; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/rubros', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true, rubro: json.rubro };
+    }
+    return { success: false, error: json?.error || 'Error al guardar rubro' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al guardar rubro' };
+  }
+}
+
+export async function deleteAdminRubro(
+  id: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch(`/api/admin/rubros/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers,
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true };
+    }
+    return { success: false, error: json?.error || 'Error al eliminar rubro' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al eliminar rubro' };
+  }
+}
+
+export async function fetchAdminUsers(
+  roleFilter: 'admins' | 'users' | 'all' = 'admins',
+  query: string = ''
+): Promise<AdminUserItem[]> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const params = new URLSearchParams({ role: roleFilter });
+    if (query.trim()) params.set('q', query.trim());
+    const res = await fetch(`/api/admin/users?${params.toString()}`, {
+      credentials: 'include',
+      headers,
+    });
+    if (res.ok) {
+      const json = await res.json();
+      if (json?.success) return json.users || [];
+    }
+  } catch (err) {
+    console.warn('Error fetching admin users:', err);
+  }
+  return [];
+}
+
+export async function updateAdminUserRole(
+  userId: string,
+  payload: { role?: 'user' | 'admin' | 'superadmin'; isActive?: boolean }
+): Promise<{ success: boolean; user?: AdminUserItem; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/users/role', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ userId, ...payload }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true, user: json.user };
+    }
+    return { success: false, error: json?.error || 'Error al actualizar usuario' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al actualizar usuario' };
+  }
+}
+
+export function downloadCsv(
+  filename: string,
+  headers: string[],
+  rows: (string | number | boolean | null | undefined)[][]
+) {
+  const escapeCell = (val: string | number | boolean | null | undefined) => {
+    const str = val === null || val === undefined ? '' : String(val);
+    if (/[",\n\r;]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+  const csvLines = [
+    headers.map(escapeCell).join(','),
+    ...rows.map((row) => row.map(escapeCell).join(',')),
+  ];
+  const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], {
+    type: 'text/csv;charset=utf-8;',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 

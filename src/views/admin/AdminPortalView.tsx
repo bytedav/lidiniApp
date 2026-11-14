@@ -13,7 +13,9 @@ import {
   IoLogOutOutline,
   IoArrowBackOutline,
   IoAddOutline,
-  IoRemoveOutline
+  IoRemoveOutline,
+  IoSettingsOutline,
+  IoCalendarOutline,
 } from 'react-icons/io5';
 import { Header } from '../../components/Header';
 import { useLiveSync } from '../../hooks/useLiveSync';
@@ -28,7 +30,9 @@ import {
   fetchAdminAuditLogs,
   toggleStoreStatus,
   deleteStoreByAdmin,
-  addManualBalanceToStore,
+  adjustStoreBalance,
+  updateStoreAdminNotes,
+  updateStoreSubscription,
   reviewRechargeTransaction,
   updateSaaSPlan,
   createAdminNews,
@@ -36,11 +40,13 @@ import {
   fetchNewsBadgesFromDB,
   DEFAULT_NEWS_BADGES,
   NEWS_BADGE_CONFIG,
+  EMPTY_SAAS_METRICS,
+  SaaSMetrics,
   AdminStoreItem,
   AdminPlanItem,
   AdminNewsItem,
   AdminFeedbackItem,
-  AdminAuditLogItem
+  AdminAuditLogItem,
 } from '../../services/adminService';
 import { AdminResumen } from './AdminResumen';
 import { AdminTiendas } from './AdminTiendas';
@@ -49,6 +55,7 @@ import { AdminPlanes } from './AdminPlanes';
 import { AdminNovedades } from './AdminNovedades';
 import { AdminFeedbacks } from './AdminFeedbacks';
 import { AdminAuditoria } from './AdminAuditoria';
+import { AdminConfiguracion } from './AdminConfiguracion';
 
 interface AdminPortalViewProps {
   onNavigateToCatalog: () => void;
@@ -71,17 +78,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   const [activeTab, setActiveTab] = useState<string>('resumen');
 
   // Datos
-  const [metrics, setMetrics] = useState({
-    totalStores: 0,
-    activeStores: 0,
-    disabledStores: 0,
-    totalCirculatingBalance: 0,
-    activeSubs: 0,
-    commercialSubs: 0,
-    premiumSubs: 0,
-    pendingRecharges: 0,
-    totalNews: 0,
-  });
+  const [metrics, setMetrics] = useState<SaaSMetrics>(EMPTY_SAAS_METRICS);
+  const [storeToInspect, setStoreToInspect] = useState<string | null>(null);
 
   const [stores, setStores] = useState<AdminStoreItem[]>([]);
   const [storesLoading, setStoresLoading] = useState(false);
@@ -105,12 +103,22 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   const [auditLogsLoading, setAuditLogsLoading] = useState(false);
 
   // Estados de Modales
-  // 1. Agregar Saldo
+  // 1. Ajustar / Acreditar Saldo (+/-)
   const [storeForBalance, setStoreForBalance] = useState<AdminStoreItem | null>(null);
+  const [balanceMode, setBalanceMode] = useState<'credit' | 'debit'>('credit');
   const [balanceAmount, setBalanceAmount] = useState<number>(0);
   const [balanceBonus, setBalanceBonus] = useState<number>(0);
   const [balanceReason, setBalanceReason] = useState<string>('');
   const [isSubmittingBalance, setIsSubmittingBalance] = useState(false);
+
+  // 1b. Gestionar Plan / Suscripción Manual
+  const [storeForSubscription, setStoreForSubscription] = useState<AdminStoreItem | null>(null);
+  const [subPlanName, setSubPlanName] = useState<string>('PLAN_GRATUITO');
+  const [subBillingCycle, setSubBillingCycle] = useState<string>('mensual');
+  const [subExpiryDate, setSubExpiryDate] = useState<string>('');
+  const [subIsActive, setSubIsActive] = useState<boolean>(true);
+  const [subReason, setSubReason] = useState<string>('');
+  const [isSubmittingSub, setIsSubmittingSub] = useState<boolean>(false);
 
   // 2. Suspender / Activar Tienda
   const [storeForToggle, setStoreForToggle] = useState<AdminStoreItem | null>(null);
@@ -266,7 +274,15 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   // Actualización automática (AJAX silencioso) de la pestaña activa, sin parpadeos ni recargar la página.
   // Se pausa cuando hay un modal abierto para no interferir con lo que el admin está haciendo.
   const anyModalOpen = Boolean(
-    storeForBalance || storeForDelete || txForReview || planForEdit || isCreateNewsOpen || newsToDelete || viewingReceiptUrl
+    storeForBalance ||
+      storeForToggle ||
+      storeForSubscription ||
+      storeForDelete ||
+      txForReview ||
+      planForEdit ||
+      isCreateNewsOpen ||
+      newsToDelete ||
+      viewingReceiptUrl
   );
 
   const refreshActiveTab = () => {
@@ -332,29 +348,90 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     }
   }, [rechargesFilter]);
 
-  // Manejador de agregar saldo manual
+  // Manejador de ajuste de saldo manual (+/-)
   const handleConfirmAddBalance = async () => {
     if (!storeForBalance) return;
     setIsSubmittingBalance(true);
 
-    const res = await addManualBalanceToStore(
+    const effectiveBonus = balanceMode === 'credit' ? balanceBonus : 0;
+    const res = await adjustStoreBalance(
       storeForBalance.id,
-      storeForBalance.username,
+      balanceMode,
       balanceAmount,
-      balanceBonus,
-      balanceReason,
-      adminUser?.id
+      effectiveBonus,
+      balanceReason
     );
 
     setIsSubmittingBalance(false);
     if (res.success) {
-      showToast(`Se acreditaron S/ ${balanceAmount} a ${storeForBalance.businessName}`);
+      showToast(
+        balanceMode === 'credit'
+          ? `Se acreditaron S/ ${(balanceAmount + effectiveBonus).toFixed(2)} a ${storeForBalance.businessName}`
+          : `Se descontaron S/ ${balanceAmount.toFixed(2)} de ${storeForBalance.businessName}`
+      );
       setStoreForBalance(null);
       loadStores();
       loadMetrics();
       loadAuditLogs();
     } else {
-      showToast(res.error || 'Error al agregar saldo', 'error');
+      showToast(res.error || 'Error al ajustar saldo', 'error');
+    }
+  };
+
+  // Manejador de notas internas de la empresa
+  const handleSaveAdminNotes = async (store: AdminStoreItem, notes: string): Promise<boolean> => {
+    const res = await updateStoreAdminNotes(store.id, notes);
+    if (res.success) {
+      showToast(`Notas internas guardadas para ${store.businessName}`);
+      loadStores(true);
+      loadAuditLogs(true);
+      return true;
+    }
+    showToast(res.error || 'Error al guardar notas', 'error');
+    return false;
+  };
+
+  // Manejador de suscripción manual
+  const handleOpenSubscriptionModal = (st: AdminStoreItem) => {
+    setStoreForSubscription(st);
+    setSubPlanName(st.planName || 'PLAN_GRATUITO');
+    setSubBillingCycle(st.billingCycle || 'mensual');
+    setSubExpiryDate(st.planExpiryDate ? st.planExpiryDate.slice(0, 10) : '');
+    setSubIsActive(st.planIsActive !== false);
+    setSubReason('');
+  };
+
+  const addDaysToSubExpiry = (days: number) => {
+    const currentMs = subExpiryDate ? new Date(`${subExpiryDate}T00:00:00`).getTime() : 0;
+    const baseMs = currentMs > Date.now() ? currentMs : Date.now();
+    const nextDate = new Date(baseMs + days * 24 * 60 * 60 * 1000);
+    setSubExpiryDate(nextDate.toISOString().slice(0, 10));
+  };
+
+  const handleConfirmSubscription = async () => {
+    if (!storeForSubscription) return;
+    setIsSubmittingSub(true);
+    const res = await updateStoreSubscription(storeForSubscription.id, {
+      planName: subPlanName,
+      billingCycle: subBillingCycle,
+      planExpiryDate:
+        subPlanName === 'PLAN_GRATUITO'
+          ? null
+          : subExpiryDate
+          ? new Date(`${subExpiryDate}T23:59:59`).toISOString()
+          : null,
+      planIsActive: subPlanName === 'PLAN_GRATUITO' ? true : subIsActive,
+      reason: subReason,
+    });
+    setIsSubmittingSub(false);
+    if (res.success) {
+      showToast(`Suscripción actualizada para ${storeForSubscription.businessName}`);
+      setStoreForSubscription(null);
+      loadStores();
+      loadMetrics();
+      loadAuditLogs();
+    } else {
+      showToast(res.error || 'Error al actualizar suscripción', 'error');
     }
   };
 
@@ -594,6 +671,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     { id: 'novedades', label: 'Novedades', icon: <IoMegaphoneOutline className="w-4 h-4" /> },
     { id: 'feedbacks', label: 'Feedbacks', icon: <IoChatbubbleEllipsesOutline className="w-4 h-4" /> },
     { id: 'auditoria', label: 'Auditoría', icon: <IoShieldCheckmarkOutline className="w-4 h-4" /> },
+    { id: 'configuracion', label: 'Configuración', icon: <IoSettingsOutline className="w-4 h-4" /> },
   ];
 
   return (
@@ -636,6 +714,12 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             metrics={metrics}
             feedbacks={feedbacks}
             onNavigateTab={(tab) => setActiveTab(tab)}
+            onInspectStore={(storeId) => {
+              setStoreToInspect(storeId);
+              setStoresFilter('todas');
+              setStoresSearch('');
+              setActiveTab('tiendas');
+            }}
           />
         )}
 
@@ -650,15 +734,20 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             onRefresh={loadStores}
             onAddBalance={(st) => {
               setStoreForBalance(st);
+              setBalanceMode('credit');
               setBalanceAmount(0);
               setBalanceBonus(0);
               setBalanceReason('');
             }}
+            onManageSubscription={handleOpenSubscriptionModal}
+            onSaveAdminNotes={handleSaveAdminNotes}
             onToggleStatus={(st) => {
               setStoreForToggle(st);
               setToggleReason('');
             }}
             onDeleteStore={(st) => setStoreForDelete(st)}
+            initialSelectedStoreId={storeToInspect}
+            onClearInitialSelectedStore={() => setStoreToInspect(null)}
           />
         )}
 
@@ -719,13 +808,21 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             onRefresh={loadAuditLogs}
           />
         )}
+
+        {activeTab === 'configuracion' && (
+          <AdminConfiguracion
+            adminRole={adminRole}
+            currentUserId={adminUser?.id}
+            onToast={showToast}
+          />
+        )}
       </main>
 
       {/* =========================================================================
           MODALES DE INTERACCIÓN ADMINISTRATIVA
           ========================================================================= */}
 
-      {/* 1. Modal: Agregar Saldo Manual */}
+      {/* 1. Modal: Ajustar / Acreditar Saldo Manual (+/-) */}
       {storeForBalance && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
           <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
@@ -733,7 +830,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               <div className="flex items-center gap-2">
                 <IoWalletOutline className="w-5 h-5 text-[#164e43]" />
                 <h4 className="font-bold text-slate-800 text-sm">
-                  Acreditar Saldo a {storeForBalance.businessName}
+                  Ajustar Saldo — {storeForBalance.businessName}
                 </h4>
               </div>
               <button
@@ -745,16 +842,46 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             </div>
 
             <div className="p-4 space-y-4">
-              <div className="text-xs text-slate-500">
-                Saldo actual de la empresa:{' '}
-                <span className="font-bold font-mono text-slate-800">
+              <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-lg text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setBalanceMode('credit')}
+                  className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-md transition cursor-pointer ${
+                    balanceMode === 'credit'
+                      ? 'bg-white text-emerald-800 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <IoAddOutline className="w-4 h-4" />
+                  <span>Acreditar (+)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBalanceMode('debit');
+                    setBalanceBonus(0);
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-md transition cursor-pointer ${
+                    balanceMode === 'debit'
+                      ? 'bg-white text-rose-700 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <IoRemoveOutline className="w-4 h-4" />
+                  <span>Descontar (-)</span>
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between text-xs bg-slate-50 border border-slate-200/70 rounded-lg px-3 py-2">
+                <span className="text-slate-500">Saldo actual:</span>
+                <span className="font-bold font-mono text-slate-900">
                   S/ {Number(storeForBalance.balance || 0).toFixed(2)}
                 </span>
               </div>
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Monto Principal (S/):
+                  {balanceMode === 'credit' ? 'Monto Principal (S/):' : 'Monto a Descontar (S/):'}
                 </label>
                 <input
                   type="number"
@@ -766,19 +893,21 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 />
               </div>
 
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Monto de Bono o Regalo (Opcional S/):
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.10"
-                  value={balanceBonus}
-                  onChange={(e) => setBalanceBonus(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 focus:border-[#164e43] text-slate-800 font-mono"
-                />
-              </div>
+              {balanceMode === 'credit' && (
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Monto de Bono o Regalo (Opcional S/):
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.10"
+                    value={balanceBonus}
+                    onChange={(e) => setBalanceBonus(Number(e.target.value))}
+                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 focus:border-[#164e43] text-slate-800 font-mono"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">
@@ -786,11 +915,37 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </label>
                 <textarea
                   rows={2}
+                  placeholder={
+                    balanceMode === 'credit'
+                      ? 'Ej: Bono promocional o recarga directa verificada...'
+                      : 'Ej: Corrección de error de recarga o reembolso...'
+                  }
                   value={balanceReason}
                   onChange={(e) => setBalanceReason(e.target.value)}
                   className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 focus:border-[#164e43] text-slate-800"
                 />
               </div>
+
+              {(() => {
+                const current = Number(storeForBalance.balance || 0);
+                const delta =
+                  balanceMode === 'credit'
+                    ? (Number(balanceAmount) || 0) + (Number(balanceBonus) || 0)
+                    : -(Number(balanceAmount) || 0);
+                const resulting = current + delta;
+                return (
+                  <div
+                    className={`flex items-center justify-between text-xs rounded-lg px-3 py-2 border ${
+                      resulting < 0
+                        ? 'bg-rose-50 border-rose-200 text-rose-800'
+                        : 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                    }`}
+                  >
+                    <span className="font-semibold">Saldo resultante:</span>
+                    <span className="font-extrabold font-mono">S/ {resulting.toFixed(2)}</span>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
@@ -801,11 +956,24 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 Cancelar
               </button>
               <button
-                disabled={isSubmittingBalance || balanceAmount <= 0 || !balanceReason.trim()}
+                disabled={
+                  isSubmittingBalance ||
+                  balanceAmount <= 0 ||
+                  !balanceReason.trim() ||
+                  (balanceMode === 'debit' && balanceAmount > Number(storeForBalance.balance || 0))
+                }
                 onClick={handleConfirmAddBalance}
-                className="px-4 py-2 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition shadow-2xs disabled:opacity-50"
+                className={`px-4 py-2 text-xs font-bold text-white rounded-lg transition shadow-2xs disabled:opacity-50 ${
+                  balanceMode === 'credit'
+                    ? 'bg-[#164e43] hover:bg-[#123e35]'
+                    : 'bg-rose-700 hover:bg-rose-800'
+                }`}
               >
-                {isSubmittingBalance ? 'Acreditando...' : 'Confirmar Acreditación'}
+                {isSubmittingBalance
+                  ? 'Procesando...'
+                  : balanceMode === 'credit'
+                  ? 'Confirmar Acreditación'
+                  : 'Confirmar Descuento'}
               </button>
             </div>
           </div>
@@ -1449,6 +1617,134 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 ) : (
                   <span>Sí, eliminar</span>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 9. Modal: Gestionar Plan / Suscripción Manual */}
+      {storeForSubscription && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2">
+                <IoLayersOutline className="w-5 h-5 text-[#164e43]" />
+                <h4 className="font-bold text-slate-800 text-sm">
+                  Gestionar Plan — {storeForSubscription.businessName}
+                </h4>
+              </div>
+              <button
+                onClick={() => setStoreForSubscription(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Plan:</label>
+                  <select
+                    value={subPlanName}
+                    onChange={(e) => setSubPlanName(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
+                  >
+                    <option value="PLAN_GRATUITO">Plan Gratuito</option>
+                    <option value="PLAN_INICIAL">Plan Inicial</option>
+                    <option value="PLAN_COMERCIAL">Plan Comercial</option>
+                    <option value="PLAN_PREMIUM">Plan Premium</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Ciclo:</label>
+                  <select
+                    disabled={subPlanName === 'PLAN_GRATUITO'}
+                    value={subBillingCycle}
+                    onChange={(e) => setSubBillingCycle(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 disabled:opacity-50"
+                  >
+                    <option value="mensual">Mensual</option>
+                    <option value="trimestral">Trimestral</option>
+                    <option value="anual">Anual</option>
+                  </select>
+                </div>
+              </div>
+
+              {subPlanName !== 'PLAN_GRATUITO' && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <IoCalendarOutline className="w-4 h-4 text-slate-400" />
+                      <span>Fecha de Vencimiento:</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={subIsActive}
+                        onChange={(e) => setSubIsActive(e.target.checked)}
+                        className="rounded border-slate-300 text-[#164e43] focus:ring-[#164e43]"
+                      />
+                      <span>Suscripción Activa</span>
+                    </label>
+                  </div>
+
+                  <input
+                    type="date"
+                    value={subExpiryDate}
+                    onChange={(e) => setSubExpiryDate(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
+                  />
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { label: '+15 días', days: 15 },
+                      { label: '+1 mes', days: 30 },
+                      { label: '+3 meses', days: 90 },
+                      { label: '+1 año', days: 365 },
+                    ].map((opt) => (
+                      <button
+                        key={opt.days}
+                        type="button"
+                        onClick={() => addDaysToSubExpiry(opt.days)}
+                        className="px-2.5 py-1 text-[11px] font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition cursor-pointer"
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Motivo (Opcional):
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej: Extensión comercial por pago directo o cortesía"
+                  value={subReason}
+                  onChange={(e) => setSubReason(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                onClick={() => setStoreForSubscription(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition"
+              >
+                Cancelar
+              </button>
+              <button
+                disabled={isSubmittingSub}
+                onClick={handleConfirmSubscription}
+                className="px-4 py-2 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition shadow-2xs disabled:opacity-50"
+              >
+                {isSubmittingSub ? 'Guardando...' : 'Guardar Plan'}
               </button>
             </div>
           </div>

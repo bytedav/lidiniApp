@@ -28,7 +28,17 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
     if (action.includes('RECHAZAR') || action.includes('DESACTIVAR') || action.includes('ELIMINAR')) {
       return 'bg-rose-100 text-rose-800';
     }
-    if (action.includes('EDITAR') || action.includes('ACTIVAR')) {
+    if (action.includes('GESTIONAR_ROL')) {
+      return 'bg-purple-100 text-purple-800';
+    }
+    if (action.includes('MODIFICAR_SUSCRIPCION') || action.includes('AJUSTAR_SALDO')) {
+      return 'bg-sky-100 text-sky-800';
+    }
+    if (
+      action.includes('EDITAR') ||
+      action.includes('ACTIVAR') ||
+      action.includes('GESTIONAR_RUBRO')
+    ) {
       return 'bg-amber-100 text-amber-800';
     }
     return 'bg-slate-100 text-slate-800';

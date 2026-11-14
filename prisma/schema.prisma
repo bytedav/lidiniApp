@@ -415,6 +415,28 @@ model BusinessCategory {
   @@map("business_categories")
 }
 
+/// GLOBAL: configuración comercial y cuentas de cobro del SaaS. Lectura pública; edición solo por administradores.
+model SaasSetting {
+  id                  String   @id @default("default")
+  welcomeBonusPEN     Decimal  @default(15.00) @db.Decimal(10, 2)
+  yapeHolderName      String   @default("Lidini Pagos S.A.C.")
+  yapePhone           String   @default("+51 987 654 321")
+  yapeEnabled         Boolean  @default(true)
+  bankName            String   @default("BCP")
+  bankAccountTitle    String   @default("Lidini Soles Oficial (BCP)")
+  bankAccountNumber   String   @default("193-94827102-0-44")
+  bankCci             String   @default("0021930094827102044")
+  bankCurrencyLabel   String   @default("Soles")
+  transferEnabled     Boolean  @default(true)
+  rechargeTiers       Json     @default("[{\"amount\":20,\"bonus\":0,\"label\":\"Básico\",\"isPopular\":false},{\"amount\":50,\"bonus\":3,\"label\":\"Popular\",\"isPopular\":true},{\"amount\":100,\"bonus\":10,\"label\":\"Mejor Bono (+10%)\",\"isPopular\":false}]")
+  customTier50Bonus   Decimal  @default(3.00) @db.Decimal(10, 2)
+  customTier100Pct    Decimal  @default(10.00) @db.Decimal(5, 2)
+  supportWhatsapp     String   @default("")
+  updatedAt           DateTime @default(now()) @updatedAt
+
+  @@map("saas_settings")
+}
+
 /// GLOBAL, solo administradores; inmutable.
 model AdminAuditLog {
   id           String                 @id @default(dbgenerated("(gen_random_uuid())::text"))
@@ -461,16 +483,22 @@ enum NewsBadge {
 enum AdminAuditAction {
   AGREGAR_SALDO
   AGREGAR_SALDO_MANUAL
+  AJUSTAR_SALDO
   EDITAR_PLAN
+  MODIFICAR_SUSCRIPCION
   DESACTIVAR_EMPRESA
   ACTIVAR_EMPRESA
   ELIMINAR_EMPRESA
+  EDITAR_NOTAS_EMPRESA
   CREAR_NOVEDAD
   PUBLICAR_NOVEDAD
   EDITAR_NOVEDAD
   ELIMINAR_NOVEDAD
   APROBAR_RECARGA
   RECHAZAR_RECARGA
+  GESTIONAR_RUBRO
+  EDITAR_CONFIG_SAAS
+  GESTIONAR_ROL_ADMIN
 }
 
 enum AdminAuditTargetEntity {
@@ -479,6 +507,9 @@ enum AdminAuditTargetEntity {
   News
   User
   BalanceTransaction
+  Subscription
+  BusinessCategory
+  SaasSetting
 }
 
 enum DayOfWeek {
