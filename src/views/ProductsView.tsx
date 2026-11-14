@@ -875,6 +875,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       const edited = stockEditItems[prod.id];
       if (!edited) return prod;
       const isPromo = edited.productType === 'Promocional:';
+      const isConsult = edited.productType === 'A consultar:';
       const isAvailable = edited.productType === 'Disponible:' || isPromo;
       const parsedPrice =
         edited.price.trim() !== '' && Number.isFinite(Number(edited.price))
@@ -887,11 +888,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       return {
         ...prod,
         productType: edited.productType,
-        manageStock: edited.manageStock,
-        stockQuantity: edited.stockQuantity,
+        manageStock: isConsult ? false : edited.manageStock,
+        stockQuantity: isConsult ? undefined : edited.stockQuantity,
         isAvailable,
-        hasStock: !edited.manageStock || edited.stockQuantity > 0,
-        price: isPromo ? parsedPrice : prod.price,
+        hasStock: isConsult ? false : (!edited.manageStock || edited.stockQuantity > 0),
+        price: isConsult ? 0 : (isPromo ? parsedPrice : prod.price),
         previousPrice: isPromo ? (parsedPrevPrice ?? 0) : undefined,
       };
     });
@@ -2458,46 +2459,49 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         </div>
                       )}
 
-                      {/* Gestionar stock toggle */}
-                      <div className="flex items-center justify-start gap-3 pt-0.5">
-                        <div className="flex items-center gap-1.5 text-[13px]! sm:text-sm! text-slate-700">
-                          <span>Gestionar stock</span>
-                          <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleUpdateStockItem(prod.id, { manageStock: !item.manageStock })
-                          }
-                          className={`no-text-btn w-11 h-6 flex items-center rounded-full p-0.5 cursor-pointer transition-colors shrink-0 ${
-                            item.manageStock ? 'bg-[#1b4d3e]' : 'bg-slate-300'
-                          }`}
-                        >
-                          <div
-                            className={`bg-white w-5 h-5 rounded-full shadow-md transform transition-transform ${
-                              item.manageStock ? 'translate-x-5' : 'translate-x-0'
-                            }`}
-                          />
-                        </button>
-                      </div>
+                      {/* Gestionar stock y Stock actual (ocultos en tipo "A consultar:") */}
+                      {item.productType !== 'A consultar:' && (
+                        <>
+                          <div className="flex items-center justify-start gap-3 pt-0.5">
+                            <div className="flex items-center gap-1.5 text-[13px]! sm:text-sm! text-slate-700">
+                              <span>Gestionar stock</span>
+                              <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateStockItem(prod.id, { manageStock: !item.manageStock })
+                              }
+                              className={`no-text-btn w-11 h-6 flex items-center rounded-full p-0.5 cursor-pointer transition-colors shrink-0 ${
+                                item.manageStock ? 'bg-[#1b4d3e]' : 'bg-slate-300'
+                              }`}
+                            >
+                              <div
+                                className={`bg-white w-5 h-5 rounded-full shadow-md transform transition-transform ${
+                                  item.manageStock ? 'translate-x-5' : 'translate-x-0'
+                                }`}
+                              />
+                            </button>
+                          </div>
 
-                      {/* Stock actual number input with steppers */}
-                      <div className="flex items-center justify-start gap-3 pt-0.5">
-                        <span className="text-[13px]! sm:text-sm! text-slate-700 font-medium">
-                          Stock actual:
-                        </span>
-                        <input
-                          type="number"
-                          min="0"
-                          value={item.stockQuantity}
-                          onChange={(e) =>
-                            handleUpdateStockItem(prod.id, {
-                              stockQuantity: Math.max(0, parseInt(e.target.value) || 0),
-                            })
-                          }
-                          className="w-24 px-2.5 py-1.5 text-[14px]! sm:text-sm! border border-slate-200 rounded-lg text-center text-slate-800 outline-none focus:border-emerald-600"
-                        />
-                      </div>
+                          <div className="flex items-center justify-start gap-3 pt-0.5">
+                            <span className="text-[13px]! sm:text-sm! text-slate-700 font-medium">
+                              Stock actual:
+                            </span>
+                            <input
+                              type="number"
+                              min="0"
+                              value={item.stockQuantity}
+                              onChange={(e) =>
+                                handleUpdateStockItem(prod.id, {
+                                  stockQuantity: Math.max(0, parseInt(e.target.value) || 0),
+                                })
+                              }
+                              className="w-24 px-2.5 py-1.5 text-[14px]! sm:text-sm! border border-slate-200 rounded-lg text-center text-slate-800 outline-none focus:border-emerald-600"
+                            />
+                          </div>
+                        </>
+                      )}
                     </div>
                   );
                 })

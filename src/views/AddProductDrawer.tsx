@@ -319,13 +319,14 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       (img) => typeof img === 'string' && img.trim() && !img.startsWith('blob:') && !img.startsWith('data:')
     );
 
+    const isConsult = isAvailable === 'A consultar:';
     const parsedPrice = parseFloat(price);
     const parsedPrevPrice = previousPrice.trim() !== '' ? parseFloat(previousPrice) : undefined;
 
     const newProduct: Product = {
       id: !isCreatingNew && initialProduct?.id ? initialProduct.id : `prod-${now}-${rand}`,
       name: name.trim() || 'Nuevo Producto',
-      price: Number.isFinite(parsedPrice) ? parsedPrice : 0,
+      price: isConsult ? 0 : (Number.isFinite(parsedPrice) ? parsedPrice : 0),
       previousPrice:
         isAvailable === 'Promocional:' && parsedPrevPrice !== undefined && Number.isFinite(parsedPrevPrice)
           ? parsedPrevPrice
@@ -337,9 +338,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       productType: isAvailable,
       isAvailable: isAvailable === 'Disponible:' || isAvailable === 'Promocional:',
       // Con cantidad => el producto CONTROLA stock (se descuenta por pedido). Sin cantidad => ilimitado.
-      hasStock: hasStock && !(stockQuantity !== '' && parseInt(stockQuantity, 10) === 0),
-      stockQuantity: hasStock && stockQuantity !== '' && !isNaN(parseInt(stockQuantity, 10)) ? parseInt(stockQuantity, 10) : undefined,
-      manageStock: hasStock && stockQuantity !== '' && !isNaN(parseInt(stockQuantity, 10)),
+      hasStock: isConsult ? false : (hasStock && !(stockQuantity !== '' && parseInt(stockQuantity, 10) === 0)),
+      stockQuantity: isConsult
+        ? undefined
+        : (hasStock && stockQuantity !== '' && !isNaN(parseInt(stockQuantity, 10)) ? parseInt(stockQuantity, 10) : undefined),
+      manageStock: isConsult ? false : (hasStock && stockQuantity !== '' && !isNaN(parseInt(stockQuantity, 10))),
       isFeatured,
       badges: selectedBadges,
       variants: cleanedVariants,
@@ -512,77 +515,57 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 </select>
               </div>
 
-              {/* Incluir stock disponible Toggle */}
-              <div className="flex items-center gap-3 pt-1">
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={hasStock}
-                    onChange={(e) => {
-                      setHasStock(e.target.checked);
-                      setIsDirty(true);
-                    }}
-                    className="sr-only peer"
-                  />
-                  <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-                </label>
-                <span className="text-xs text-slate-700 font-medium">Incluir stock disponible</span>
-              </div>
+              {/* Incluir stock disponible Toggle (oculto en tipo "A consultar:") */}
+              {isAvailable !== 'A consultar:' && (
+                <>
+                  <div className="flex items-center gap-3 pt-1">
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={hasStock}
+                        onChange={(e) => {
+                          setHasStock(e.target.checked);
+                          setIsDirty(true);
+                        }}
+                        className="sr-only peer"
+                      />
+                      <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
+                    </label>
+                    <span className="text-xs text-slate-700 font-medium">Incluir stock disponible</span>
+                  </div>
 
-              {/* Cantidad en stock (aparece cuando hasStock está activado) */}
-              {hasStock && (
-                <div className="space-y-1.5 animate-fade-in pl-1 pt-1 bg-slate-50/70 p-3 rounded-lg border border-slate-200">
-                  <label className="block font-bold text-slate-800 text-xs">
-                    Cantidad en stock <span className="text-emerald-600 font-bold">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    value={stockQuantity}
-                    onChange={(e) => {
-                      setStockQuantity(e.target.value);
-                      setIsDirty(true);
-                    }}
-                    placeholder="0"
-                    className="w-32 px-3 py-1.5 bg-white rounded-md text-xs font-semibold text-slate-800 outline-none border border-slate-300 focus:border-[#1b4d3e]"
-                    min="0"
-                  />
-                  <p className="text-[11px] text-slate-500 leading-tight">
-                    Se descontará luego de cada pedido. Si no lo completás vamos a considerar que el stock es ilimitado.
-                  </p>
-                </div>
+                  {/* Cantidad en stock (aparece cuando hasStock está activado) */}
+                  {hasStock && (
+                    <div className="space-y-1.5 animate-fade-in pl-1 pt-1 bg-slate-50/70 p-3 rounded-lg border border-slate-200">
+                      <label className="block font-bold text-slate-800 text-xs">
+                        Cantidad en stock <span className="text-emerald-600 font-bold">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        value={stockQuantity}
+                        onChange={(e) => {
+                          setStockQuantity(e.target.value);
+                          setIsDirty(true);
+                        }}
+                        placeholder="0"
+                        className="w-32 px-3 py-1.5 bg-white rounded-md text-xs font-semibold text-slate-800 outline-none border border-slate-300 focus:border-[#1b4d3e]"
+                        min="0"
+                      />
+                      <p className="text-[11px] text-slate-500 leading-tight">
+                        Se descontará luego de cada pedido. Si no lo completás vamos a considerar que el stock es ilimitado.
+                      </p>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
-            {/* 5. Precio & Precio original si es promocional */}
-            <div className={isAvailable === 'Promocional:' ? 'grid grid-cols-2 gap-3' : ''}>
-              <div>
-                <label className="block font-bold text-slate-800 mb-1.5">
-                  Precio <span className="text-emerald-600 font-bold">*</span>
-                </label>
-                <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
-                  <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    value={price}
-                    onChange={(e) => {
-                      setPrice(e.target.value);
-                      setIsDirty(true);
-                    }}
-                    className="w-full bg-transparent text-sm text-slate-900 outline-none"
-                    placeholder="0"
-                    required
-                  />
-                </div>
-                <p className="mt-1 text-[11px] text-slate-500">Precio base</p>
-              </div>
-
-              {/* Precio original para tipo Promocional */}
-              {isAvailable === 'Promocional:' && (
-                <div className="animate-fade-in">
+            {/* 5. Precio & Precio original si es promocional (oculto en tipo "A consultar:") */}
+            {isAvailable !== 'A consultar:' && (
+              <div className={isAvailable === 'Promocional:' ? 'grid grid-cols-2 gap-3' : ''}>
+                <div>
                   <label className="block font-bold text-slate-800 mb-1.5">
-                    Precio original <span className="text-emerald-600 font-bold">*</span>
+                    Precio <span className="text-emerald-600 font-bold">*</span>
                   </label>
                   <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
                     <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
@@ -590,9 +573,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       type="number"
                       step="any"
                       min="0"
-                      value={previousPrice}
+                      value={price}
                       onChange={(e) => {
-                        setPreviousPrice(e.target.value);
+                        setPrice(e.target.value);
                         setIsDirty(true);
                       }}
                       className="w-full bg-transparent text-sm text-slate-900 outline-none"
@@ -600,12 +583,38 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       required
                     />
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    Valor sin promoción
-                  </p>
+                  <p className="mt-1 text-[11px] text-slate-500">Precio base</p>
                 </div>
-              )}
-            </div>
+
+                {/* Precio original para tipo Promocional */}
+                {isAvailable === 'Promocional:' && (
+                  <div className="animate-fade-in">
+                    <label className="block font-bold text-slate-800 mb-1.5">
+                      Precio original <span className="text-emerald-600 font-bold">*</span>
+                    </label>
+                    <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
+                      <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        value={previousPrice}
+                        onChange={(e) => {
+                          setPreviousPrice(e.target.value);
+                          setIsDirty(true);
+                        }}
+                        className="w-full bg-transparent text-sm text-slate-900 outline-none"
+                        placeholder="0"
+                        required
+                      />
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Valor sin promoción
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* 6. Peso y dimensiones con cubo 3D */}
             <div className="border border-slate-200 rounded-xl p-4 bg-[#fbfdfc] space-y-3.5">
