@@ -406,6 +406,9 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       loadStores();
       loadMetrics();
       loadAuditLogs();
+      loadRecharges(true);
+      loadNews(true);
+      loadFeedbacks(true);
     } else {
       showToast(res.error || 'Error al eliminar tienda', 'error');
     }

@@ -2688,7 +2688,7 @@ app.post('/api/admin/news/delete', async (req, res) => {
   }
 });
 
-// Admin API: Delete Store & Associated User (Eliminación Total en Cascada)
+// Admin API: Delete Store & Associated User (Eliminación Total en Cascada sin huérfanos)
 app.post('/api/admin/stores/delete', async (req, res) => {
   try {
     const adminCheck = await getVerifiedAdminUser(req, res);
@@ -2707,7 +2707,7 @@ app.post('/api/admin/stores/delete', async (req, res) => {
       where: { id: storeId },
       include: {
         user: true,
-        products: { select: { images: true } },
+        products: { select: { id: true, images: true } },
         transactions: { select: { receiptUrl: true } },
       },
     });
@@ -2717,150 +2717,260 @@ app.post('/api/admin/stores/delete', async (req, res) => {
     }
 
     const targetUserId = store.userId;
+    const targetUserEmail = (store.user?.email || store.email || '').trim().toLowerCase();
     const isOwnerAdmin =
       store.user?.role === 'admin' ||
       store.user?.role === 'superadmin' ||
       store.userId === adminCheck.user?.id;
 
-    // 1. Limpieza de imágenes en almacenamiento (Cloudflare R2 / Local)
-    const urlsToDelete: string[] = [];
-    if (store.logoUrl) urlsToDelete.push(store.logoUrl);
-    if (store.bannerUrl) urlsToDelete.push(store.bannerUrl);
-    if (store.mobileBannerUrl) urlsToDelete.push(store.mobileBannerUrl);
+    // 1. Recolectar todas las URLs de imágenes/archivos asociadas a la empresa (logo, banners, productos y comprobantes)
+    const rawUrls: string[] = [];
+    if (store.logoUrl) rawUrls.push(store.logoUrl);
+    if (store.bannerUrl) rawUrls.push(store.bannerUrl);
+    if (store.mobileBannerUrl) rawUrls.push(store.mobileBannerUrl);
     for (const p of store.products) {
       if (Array.isArray(p.images)) {
         for (const img of p.images) {
-          if (img) urlsToDelete.push(img);
+          if (img) rawUrls.push(img);
         }
       }
     }
     for (const t of store.transactions) {
-      if (t.receiptUrl) urlsToDelete.push(t.receiptUrl);
+      if (t.receiptUrl) rawUrls.push(t.receiptUrl);
     }
 
-    if (urlsToDelete.length > 0) {
-      Promise.allSettled(urlsToDelete.map((u) => deleteFromStorage(u))).catch((err) =>
-        console.warn('[AdminDeleteStore] Error cleaning storage images:', err?.message)
-      );
-    }
+    const uniqueCandidateUrls = Array.from(
+      new Set(
+        rawUrls
+          .map((u) => (typeof u === 'string' ? u.trim() : ''))
+          .filter((u) => Boolean(u) && !u.startsWith('data:') && !u.startsWith('blob:'))
+      )
+    );
 
     if (hardDelete) {
-      // 2. Eliminación de datos secundarios y relacionales
-      await prisma.feedback.deleteMany({
-        where: {
-          OR: [
-            { storeId: store.id },
-            ...(targetUserId && !isOwnerAdmin ? [{ userId: targetUserId }] : []),
-          ],
-        },
-      });
+      // Evitar que cualquier sincronización en vuelo de otra pestaña recree productos eliminados
+      for (const p of store.products) {
+        if (p.id) deletedProductIds.add(p.id);
+      }
 
-      await prisma.newsItem.deleteMany({
-        where: {
-          OR: [
-            { storeId: store.id },
-            ...(targetUserId && !isOwnerAdmin ? [{ authorId: targetUserId }] : []),
-          ],
-        },
-      });
+      // Verificar si alguna URL de imagen estuviera compartida con otra tienda (defensivo)
+      let urlsToDelete = uniqueCandidateUrls;
+      if (uniqueCandidateUrls.length > 0) {
+        const [otherStores, otherProducts, otherTxs] = await Promise.all([
+          prisma.store.findMany({
+            where: {
+              id: { not: store.id },
+              OR: [
+                { logoUrl: { in: uniqueCandidateUrls } },
+                { bannerUrl: { in: uniqueCandidateUrls } },
+                { mobileBannerUrl: { in: uniqueCandidateUrls } },
+              ],
+            },
+            select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
+          }),
+          prisma.product.findMany({
+            where: {
+              storeId: { not: store.id },
+              images: { hasSome: uniqueCandidateUrls },
+            },
+            select: { images: true },
+          }),
+          prisma.balanceTransaction.findMany({
+            where: {
+              storeId: { not: store.id },
+              receiptUrl: { in: uniqueCandidateUrls },
+            },
+            select: { receiptUrl: true },
+          }),
+        ]);
 
-      await prisma.$executeRawUnsafe(
-        `DELETE FROM public.order_items WHERE "orderId" IN (SELECT id FROM public.orders WHERE "storeId" = $1)`,
-        store.id
-      );
-
-      await prisma.order.deleteMany({ where: { storeId: store.id } });
-
-      await prisma.$executeRawUnsafe(
-        `DELETE FROM public.product_variant_options WHERE "variantId" IN (
-          SELECT pvo.id FROM public.product_variants pvo 
-          JOIN public.products p ON pvo."productId" = p.id 
-          WHERE p."storeId" = $1
-        )`,
-        store.id
-      );
-
-      await prisma.$executeRawUnsafe(
-        `DELETE FROM public.product_variants WHERE "productId" IN (
-          SELECT id FROM public.products WHERE "storeId" = $1
-        )`,
-        store.id
-      );
-
-      await prisma.product.deleteMany({ where: { storeId: store.id } });
-      await prisma.category.deleteMany({ where: { storeId: store.id } });
-
-      await prisma.$executeRawUnsafe(
-        `DELETE FROM public.time_ranges WHERE "scheduleId" IN (
-          SELECT id FROM public.day_schedules WHERE "storeId" = $1
-        )`,
-        store.id
-      );
-
-      await prisma.daySchedule.deleteMany({ where: { storeId: store.id } });
-      await prisma.subscription.deleteMany({ where: { storeId: store.id } });
-      await prisma.balanceTransaction.deleteMany({ where: { storeId: store.id } });
-      await prisma.coupon.deleteMany({ where: { storeId: store.id } });
-      await prisma.orderField.deleteMany({ where: { storeId: store.id } });
-      await prisma.storePaymentMethod.deleteMany({ where: { storeId: store.id } });
-
-      // 3. Eliminar la tienda
-      await prisma.store.delete({ where: { id: store.id } });
-
-      // 4. Si el usuario dueño no es admin y no tiene más tiendas, eliminarlo de public.users y auth.users
-      let userDeleted = false;
-      if (targetUserId && !isOwnerAdmin) {
-        const remainingStores = await prisma.store.count({
-          where: { userId: targetUserId },
-        });
-
-        if (remainingStores === 0) {
-          console.log(`[API /api/admin/stores/delete] Eliminando usuario ${store.user?.email} (${targetUserId}) de public.users y auth.users...`);
-
-          // Eliminar de auth.users (cascada sesiones, refresh tokens e identidades)
-          try {
-            await prisma.$executeRawUnsafe(
-              `DELETE FROM auth.users WHERE id = $1::uuid`,
-              targetUserId
-            );
-          } catch (authErr: any) {
-            console.warn('[AdminDeleteStore] auth.users deletion error:', authErr?.message);
+        const sharedUrls = new Set<string>();
+        for (const os of otherStores) {
+          if (os.logoUrl) sharedUrls.add(os.logoUrl.trim());
+          if (os.bannerUrl) sharedUrls.add(os.bannerUrl.trim());
+          if (os.mobileBannerUrl) sharedUrls.add(os.mobileBannerUrl.trim());
+        }
+        for (const op of otherProducts) {
+          for (const img of op.images || []) {
+            if (img) sharedUrls.add(img.trim());
           }
+        }
+        for (const ot of otherTxs) {
+          if (ot.receiptUrl) sharedUrls.add(ot.receiptUrl.trim());
+        }
 
-          // Eliminar de public.users si todavía persiste
-          try {
-            await prisma.user.delete({ where: { id: targetUserId } });
-          } catch (pubUserErr: any) {
-            console.warn('[AdminDeleteStore] public.users deletion note:', pubUserErr?.message);
-          }
-
-          userDeleted = true;
+        if (sharedUrls.size > 0) {
+          urlsToDelete = uniqueCandidateUrls.filter((u) => !sharedUrls.has(u));
         }
       }
 
-      // 5. Registro de auditoría
-      await prisma.adminAuditLog.create({
-        data: {
-          adminUserId: adminCheck.user?.id,
-          action: 'ELIMINAR_EMPRESA',
-          targetEntity: 'Store',
-          targetId: store.id,
-          targetName: store.username,
-          details: {
-            storeId: store.id,
-            username: store.username,
-            businessName: store.businessName,
-            userDeleted,
-            userEmail: store.user?.email,
-            deletedBy: adminCheck.user?.email,
-          },
-          ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
-          userAgent: (req.headers['user-agent'] as string) || undefined,
-        },
-      }).catch((e: any) => console.warn('Could not record audit log:', e?.message));
+      // 2. Eliminación atómica en PostgreSQL (datos secundarios, tienda, usuario y auth.users)
+      const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      let userDeleted = false;
 
-      console.log(`[API /api/admin/stores/delete] Tienda ${store.username} y usuario eliminados con éxito.`);
-      return res.json({ success: true, deleted: true, storeId: store.id, userDeleted });
+      await prisma.$transaction(
+        async (tx) => {
+          await tx.feedback.deleteMany({
+            where: {
+              OR: [
+                { storeId: store.id },
+                ...(targetUserId && !isOwnerAdmin ? [{ userId: targetUserId }] : []),
+              ],
+            },
+          });
+
+          await tx.newsItem.deleteMany({
+            where: {
+              OR: [
+                { storeId: store.id },
+                ...(targetUserId && !isOwnerAdmin ? [{ authorId: targetUserId }] : []),
+              ],
+            },
+          });
+
+          await tx.$executeRawUnsafe(
+            `DELETE FROM public.order_items WHERE "orderId" IN (SELECT id FROM public.orders WHERE "storeId" = $1)`,
+            store.id
+          );
+
+          await tx.order.deleteMany({ where: { storeId: store.id } });
+
+          await tx.$executeRawUnsafe(
+            `DELETE FROM public.product_variant_options WHERE "variantId" IN (
+              SELECT pv.id FROM public.product_variants pv
+              JOIN public.products p ON pv."productId" = p.id
+              WHERE p."storeId" = $1
+            )`,
+            store.id
+          );
+
+          await tx.$executeRawUnsafe(
+            `DELETE FROM public.product_variants WHERE "productId" IN (
+              SELECT id FROM public.products WHERE "storeId" = $1
+            )`,
+            store.id
+          );
+
+          await tx.product.deleteMany({ where: { storeId: store.id } });
+          await tx.category.deleteMany({ where: { storeId: store.id } });
+
+          await tx.$executeRawUnsafe(
+            `DELETE FROM public.time_ranges WHERE "scheduleId" IN (
+              SELECT id FROM public.day_schedules WHERE "storeId" = $1
+            )`,
+            store.id
+          );
+
+          await tx.daySchedule.deleteMany({ where: { storeId: store.id } });
+          await tx.subscription.deleteMany({ where: { storeId: store.id } });
+          await tx.balanceTransaction.deleteMany({ where: { storeId: store.id } });
+          await tx.coupon.deleteMany({ where: { storeId: store.id } });
+          await tx.orderField.deleteMany({ where: { storeId: store.id } });
+          await tx.storePaymentMethod.deleteMany({ where: { storeId: store.id } });
+
+          // Eliminar la tienda raíz
+          await tx.store.delete({ where: { id: store.id } });
+
+          // Si el usuario dueño no es admin y no tiene más tiendas, eliminarlo de public.users, storage.objects y auth.users
+          if (targetUserId && !isOwnerAdmin) {
+            const remainingStores = await tx.store.count({
+              where: { userId: targetUserId },
+            });
+
+            if (remainingStores === 0) {
+              console.log(
+                `[API /api/admin/stores/delete] Eliminando usuario ${targetUserEmail || targetUserId} (${targetUserId}) de public.users y auth.users...`
+              );
+
+              await tx.balanceTransaction.updateMany({
+                where: { adminUserId: targetUserId },
+                data: { adminUserId: null },
+              });
+              await tx.adminAuditLog.updateMany({
+                where: { adminUserId: targetUserId },
+                data: { adminUserId: null },
+              });
+
+              if (uuidRegex.test(targetUserId)) {
+                await tx.$executeRawUnsafe(`DELETE FROM auth.users WHERE id = $1::uuid`, targetUserId);
+              }
+
+              await tx.user.deleteMany({ where: { id: targetUserId } });
+
+              // Limpieza defensiva si existiera otro registro residual sin tiendas con exactamente el mismo email
+              if (targetUserEmail) {
+                const residualUsers = await tx.user.findMany({
+                  where: {
+                    email: { equals: targetUserEmail, mode: 'insensitive' },
+                    role: 'user',
+                  },
+                  select: { id: true, _count: { select: { stores: true } } },
+                });
+                for (const ru of residualUsers) {
+                  if (ru._count.stores === 0) {
+                    await tx.feedback.deleteMany({ where: { userId: ru.id } });
+                    await tx.newsItem.deleteMany({ where: { authorId: ru.id } });
+                    if (uuidRegex.test(ru.id)) {
+                      await tx.$executeRawUnsafe(`DELETE FROM auth.users WHERE id = $1::uuid`, ru.id).catch(() => {});
+                    }
+                    await tx.user.deleteMany({ where: { id: ru.id } });
+                  }
+                }
+              }
+
+              userDeleted = true;
+            }
+          }
+        },
+        { timeout: 30000 }
+      );
+
+      // 3. Una vez confirmada la transacción en BD, eliminar todas las imágenes asociadas en Cloudflare R2 / Storage local
+      let storageDeletedCount = 0;
+      if (urlsToDelete.length > 0) {
+        const results = await Promise.allSettled(urlsToDelete.map((u) => deleteFromStorage(u)));
+        storageDeletedCount = results.filter((r) => r.status === 'fulfilled' && r.value === true).length;
+        const failed = results.filter((r) => r.status === 'rejected').length;
+        if (failed > 0) {
+          console.warn(`[AdminDeleteStore] ${failed} imágenes no pudieron eliminarse de R2/local.`);
+        }
+      }
+
+      // 4. Registro de auditoría
+      await prisma.adminAuditLog
+        .create({
+          data: {
+            adminUserId: adminCheck.user?.id,
+            action: 'ELIMINAR_EMPRESA',
+            targetEntity: 'Store',
+            targetId: store.id,
+            targetName: store.username,
+            details: {
+              storeId: store.id,
+              username: store.username,
+              businessName: store.businessName,
+              userDeleted,
+              userEmail: store.user?.email || store.email,
+              storageUrlsFound: urlsToDelete.length,
+              storageDeletedCount,
+              deletedBy: adminCheck.user?.email,
+            },
+            ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+            userAgent: (req.headers['user-agent'] as string) || undefined,
+          },
+        })
+        .catch((e: any) => console.warn('Could not record audit log:', e?.message));
+
+      console.log(
+        `[API /api/admin/stores/delete] Tienda ${store.username} eliminada (userDeleted=${userDeleted}, storageDeleted=${storageDeletedCount}/${urlsToDelete.length}).`
+      );
+      return res.json({
+        success: true,
+        deleted: true,
+        storeId: store.id,
+        userDeleted,
+        storageDeletedCount,
+      });
     } else {
       // Soft-delete
       await prisma.store.update({

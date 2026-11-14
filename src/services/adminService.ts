@@ -1,5 +1,18 @@
 import { supabase } from '../utils/supabase';
 import { NewsBadge } from '../types';
+import { clearPrefetchedStoreCache } from './storeService';
+import { deleteImageFromR2 } from './r2Service';
+
+async function getAdminAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data?.session?.access_token) {
+      headers.Authorization = `Bearer ${data.session.access_token}`;
+    }
+  } catch {}
+  return headers;
+}
 
 export const DEFAULT_NEWS_BADGES: NewsBadge[] = [
   'NUEVO',
@@ -362,6 +375,7 @@ export async function deleteStoreByAdmin(
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
 
     const clearLocalKeys = () => {
+      clearPrefetchedStoreCache();
       if (typeof window !== 'undefined') {
         const cleanSlug = storeUsername.toLowerCase().trim();
         const keysToRemove = [
@@ -378,16 +392,20 @@ export async function deleteStoreByAdmin(
           'lidini_schedule_' + cleanSlug,
           'lidini_feedbacks_' + cleanSlug,
           'lidini_alias_' + cleanSlug,
+          'lidini_news_seen_' + cleanSlug,
         ];
         keysToRemove.forEach((key) => localStorage.removeItem(key));
       }
     };
 
+    const headers = await getAdminAuthHeaders();
+
     // 1. Intentar primero con la API dedicada del servidor (elimina tienda, catálogo, pedidos, imágenes R2 y cuenta de usuario en Supabase Auth y PostgreSQL)
+    let shouldTryRpcFallback = false;
     try {
       const res = await fetch('/api/admin/stores/delete', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         credentials: 'include',
         body: JSON.stringify({
           storeId,
@@ -396,20 +414,54 @@ export async function deleteStoreByAdmin(
         }),
       });
 
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success) {
-          clearLocalKeys();
-          return { success: true };
-        } else if (json.error) {
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        clearLocalKeys();
+        return { success: true };
+      }
+
+      if (res.status === 404 || res.status >= 502) {
+        shouldTryRpcFallback = true;
+      } else if (json?.error) {
+        // Si falló autenticación en cookies/API o error de servidor, probar fallback RPC solo tras recolectar imágenes
+        if (res.status === 401) {
+          shouldTryRpcFallback = true;
+        } else {
           return { success: false, error: json.error };
         }
+      } else {
+        shouldTryRpcFallback = true;
       }
     } catch (apiErr) {
       console.warn('Error llamando /api/admin/stores/delete, probando fallback RPC:', apiErr);
+      shouldTryRpcFallback = true;
     }
 
-    // 2. Fallback a RPC admin_delete_store
+    if (!shouldTryRpcFallback) {
+      return { success: false, error: 'Error al eliminar tienda' };
+    }
+
+    // 2. Fallback a RPC admin_delete_store (recolectando antes las URLs de imágenes para no dejarlas huérfanas en R2)
+    const pendingMediaUrls: string[] = [];
+    try {
+      const [{ data: stRow }, { data: prodRows }, { data: txRows }] = await Promise.all([
+        supabase.from('stores').select('logoUrl, bannerUrl, mobileBannerUrl').eq('id', storeId).maybeSingle(),
+        supabase.from('products').select('images').eq('storeId', storeId),
+        supabase.from('balance_transactions').select('receiptUrl').eq('storeId', storeId),
+      ]);
+      if (stRow?.logoUrl) pendingMediaUrls.push(stRow.logoUrl);
+      if (stRow?.bannerUrl) pendingMediaUrls.push(stRow.bannerUrl);
+      if (stRow?.mobileBannerUrl) pendingMediaUrls.push(stRow.mobileBannerUrl);
+      for (const p of prodRows || []) {
+        for (const img of p.images || []) {
+          if (img) pendingMediaUrls.push(img);
+        }
+      }
+      for (const t of txRows || []) {
+        if (t.receiptUrl) pendingMediaUrls.push(t.receiptUrl);
+      }
+    } catch {}
+
     const { data, error } = await supabase.rpc('admin_delete_store', {
       p_store_id: storeId,
       p_hard_delete: true,
@@ -418,6 +470,11 @@ export async function deleteStoreByAdmin(
 
     if (error || !data?.success) {
       return { success: false, error: error?.message || data?.error || 'Error al eliminar tienda' };
+    }
+
+    if (pendingMediaUrls.length > 0) {
+      const uniqueUrls = Array.from(new Set(pendingMediaUrls));
+      await Promise.allSettled(uniqueUrls.map((u) => deleteImageFromR2(u)));
     }
 
     clearLocalKeys();
@@ -507,10 +564,11 @@ export async function reviewRechargeTransaction(
 ): Promise<{ success: boolean; error?: string; newsId?: string }> {
   // 1. Intentar endpoint directo del backend en el servidor
   try {
+    const headers = await getAdminAuthHeaders();
     const srvRes = await fetch('/api/admin/recharges/review', {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         txId,
         newStatus,
@@ -753,10 +811,11 @@ export async function deleteAdminNews(
 
   // 1. Intentar eliminación mediante API directa del backend
   try {
+    const headers = await getAdminAuthHeaders();
     const res = await fetch('/api/admin/news/delete', {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ newsId: id }),
     });
     if (res.ok) {

@@ -351,8 +351,8 @@ model Feedback {
   userId    String?
   message   String
   createdAt DateTime @default(now())
-  store     Store?   @relation(fields: [storeId], references: [id])
-  user      User?    @relation(fields: [userId], references: [id])
+  store     Store?   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([storeId])
   @@map("feedbacks")
