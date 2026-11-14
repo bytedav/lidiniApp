@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { IoChevronDownOutline, IoChevronUpOutline, IoTrashOutline, IoCloseOutline, IoCreateOutline, IoChatbubbleOutline, IoCheckmarkCircle, IoAddOutline } from 'react-icons/io5';
 import { OrderField } from '../types';
-import { DEFAULT_DELIVERY_OPTIONS, SYSTEM_FIELD_DESCRIPTIONS, isSystemOrderField, resolveSystemKey } from '../mockData';
+import { DEFAULT_DELIVERY_OPTIONS, SYSTEM_FIELD_DESCRIPTIONS, isSystemOrderField, resolveDeliveryOptionsOrder, resolveSystemKey } from '../mockData';
 
 /* ------------------------------------------------------------------ */
 /* Constantes y utilidades                                             */
@@ -74,7 +74,7 @@ export const sanitizeOrderFields = (fields: OrderField[]): OrderField[] => {
         return {
           ...base,
           type: 'radio' as const,
-          options: [...DEFAULT_DELIVERY_OPTIONS],
+          options: resolveDeliveryOptionsOrder(f.options),
           optionNotes: [],
           shippingService: service,
           fixedShippingCost: service === 'costo-fijo' ? Number(f.fixedShippingCost) || 0 : undefined,
@@ -237,30 +237,73 @@ const SHIPPING_LABELS: Record<NonNullable<OrderField['shippingService']>, string
 };
 
 const DeliveryBody: React.FC<{ field: OrderField; update: (patch: Partial<OrderField>) => void }> = ({ field, update }) => {
-  const [preview, setPreview] = useState<'retiro' | 'envio'>('retiro');
+  const [retiro, envio] = DEFAULT_DELIVERY_OPTIONS;
+  const ordered = resolveDeliveryOptionsOrder(field.options);
+  const defaultOption: 'retiro' | 'envio' = ordered[0] === envio ? 'envio' : 'retiro';
+
+  const [showShippingConfig, setShowShippingConfig] = useState(defaultOption === 'envio');
   const [costText, setCostText] = useState(field.fixedShippingCost != null ? String(field.fixedShippingCost) : '');
   const service = field.shippingService || 'costo-fijo';
-  const [retiro, envio] = DEFAULT_DELIVERY_OPTIONS;
 
-  const Row: React.FC<{ id: 'retiro' | 'envio'; label: string }> = ({ id, label }) => (
-    <button
-      type="button"
-      onClick={() => setPreview(id)}
-      className="w-full flex items-center gap-3 bg-[#e9ebee] rounded-md px-3 py-3 text-left cursor-pointer"
-    >
-      <span className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${preview === id ? 'bg-[#1b4d3e]' : 'bg-white border border-slate-300'}`}>
-        {preview === id && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-      </span>
-      <span className="text-sm text-slate-900">{label}</span>
-    </button>
-  );
+  const selectDefaultOption = (id: 'retiro' | 'envio') => {
+    const nextOptions = id === 'envio' ? [envio, retiro] : [retiro, envio];
+    update({ options: nextOptions });
+    if (id === 'envio') setShowShippingConfig(true);
+  };
+
+  const Row: React.FC<{ id: 'retiro' | 'envio'; label: string }> = ({ id, label }) => {
+    const isDefault = defaultOption === id;
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => selectDefaultOption(id)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectDefaultOption(id);
+          }
+        }}
+        className={`w-full flex items-center justify-between gap-3 rounded-md px-3 py-3 text-left cursor-pointer transition-colors ${
+          isDefault ? 'bg-emerald-50/80 border border-emerald-200' : 'bg-[#e9ebee] border border-transparent hover:bg-slate-200/80'
+        }`}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <span className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${isDefault ? 'bg-[#1b4d3e]' : 'bg-white border border-slate-300'}`}>
+            {isDefault && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+          </span>
+          <span className={`text-sm ${isDefault ? 'font-semibold text-slate-900' : 'text-slate-900'}`}>{label}</span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {isDefault && (
+            <span className="text-[11px] font-semibold text-[#1b4d3e]">Por defecto</span>
+          )}
+          {id === 'envio' && !isDefault && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowShippingConfig((v) => !v);
+              }}
+              className="text-[11px] font-semibold text-slate-600 hover:text-[#1b4d3e] underline cursor-pointer"
+            >
+              {showShippingConfig ? 'Ocultar costo' : 'Configurar envío'}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-2">
+      <p className="text-xs text-slate-500">
+        Ambas opciones aparecerán en tu tienda; la seleccionada quedará marcada por defecto.
+      </p>
       <Row id="retiro" label={retiro} />
       <Row id="envio" label={envio} />
 
-      {preview === 'envio' && (
+      {(defaultOption === 'envio' || showShippingConfig) && (
         <div className="pt-1">
           <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200">
             <span className="text-sm text-slate-800">Servicio de envío</span>

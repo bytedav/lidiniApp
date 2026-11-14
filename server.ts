@@ -29,7 +29,17 @@ const resolveOrderFieldSystemKey = (f: { name?: string; id?: string; systemKey?:
 
 const resolveOrderFieldOptions = (f: { name?: string; id?: string; systemKey?: string | null; options?: string[] }): string[] => {
   const isDelivery = resolveOrderFieldSystemKey(f) === 'entrega';
-  if (isDelivery) return ['Retiro en el comercio', 'Envío a domicilio'];
+  if (isDelivery) {
+    const first = String(f.options?.[0] || '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    if (first.includes('envio') || first.includes('domicilio')) {
+      return ['Envío a domicilio', 'Retiro en el comercio'];
+    }
+    return ['Retiro en el comercio', 'Envío a domicilio'];
+  }
   return f.options || [];
 };
 

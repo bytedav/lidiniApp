@@ -112,6 +112,23 @@ export const normalizeBusinessHoursSchedule = (rawSchedules?: any[] | null): Day
 
 export const DEFAULT_DELIVERY_OPTIONS = ['Retiro en el comercio', 'Envío a domicilio'];
 
+/**
+ * Mantiene ambas opciones de entrega y coloca primero la elegida por defecto
+ * (la tienda pública toma `options[0]` como selección inicial).
+ */
+export const resolveDeliveryOptionsOrder = (options?: string[] | null): string[] => {
+  const [retiro, envio] = DEFAULT_DELIVERY_OPTIONS;
+  const first = (options?.[0] || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (first.includes('envio') || first.includes('domicilio')) {
+    return [envio, retiro];
+  }
+  return [retiro, envio];
+};
+
 /** Textos fijos que se muestran bajo el título de cada campo base. */
 export const SYSTEM_FIELD_DESCRIPTIONS: Record<string, string> = {
   nombre: 'Permite a tus clientes escribir su nombre en el pedido',
@@ -163,7 +180,7 @@ export const isSystemOrderField = (f: { name?: string; id?: string; systemKey?: 
 
 /** Opciones que se guardan en BD para un campo del pedido (el de entrega nunca queda vacío). */
 export const resolveOrderFieldOptions = (f: { name?: string; id?: string; systemKey?: string | null; options?: string[] }): string[] => {
-  if (isDeliveryField(f)) return [...DEFAULT_DELIVERY_OPTIONS];
+  if (isDeliveryField(f)) return resolveDeliveryOptionsOrder(f.options);
   return f.options || [];
 };
 
@@ -196,7 +213,7 @@ export const ensureDefaultOrderFields = (fields?: OrderField[] | null): OrderFie
         name: raw.name?.trim() || def?.name || '',
         type: sysKey === 'pago' || sysKey === 'entrega' ? 'radio' : sysKey === 'aclaraciones' ? 'textarea' : 'text',
         description: SYSTEM_FIELD_DESCRIPTIONS[sysKey] ?? raw.description ?? '',
-        options: sysKey === 'entrega' ? [...DEFAULT_DELIVERY_OPTIONS] : raw.options || [],
+        options: sysKey === 'entrega' ? resolveDeliveryOptionsOrder(raw.options) : raw.options || [],
         shippingService: sysKey === 'entrega' ? (raw.shippingService || 'costo-fijo') : raw.shippingService,
       });
     } else {
