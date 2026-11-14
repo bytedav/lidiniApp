@@ -204,61 +204,63 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full lg:w-auto justify-between lg:justify-end flex-wrap">
-          <div className="inline-flex rounded-md shadow-2xs bg-white overflow-x-auto max-w-full">
-            <button
-              onClick={() => setStatusFilter('todas')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors whitespace-nowrap cursor-pointer ${
-                statusFilter === 'todas'
-                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              Todas
-            </button>
-            <button
-              onClick={() => setStatusFilter('activas')}
-              className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap cursor-pointer ${
-                statusFilter === 'activas'
-                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              Activas
-            </button>
-            <button
-              onClick={() => setStatusFilter('deshabilitadas')}
-              className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap cursor-pointer ${
-                statusFilter === 'deshabilitadas'
-                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              Deshabilitadas
-            </button>
-            <button
-              onClick={() => setStatusFilter('inactivas')}
-              className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap cursor-pointer ${
-                statusFilter === 'inactivas'
-                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              Suspendidas
-            </button>
-            <button
-              onClick={() => setStatusFilter('por_vencer')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border-t border-b border-r transition-colors whitespace-nowrap cursor-pointer ${
-                statusFilter === 'por_vencer'
-                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              Por vencer
-            </button>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto lg:justify-end">
+          <div className="w-full lg:w-auto overflow-x-auto max-w-full pb-1 lg:pb-0">
+            <div className="inline-flex w-max rounded-md shadow-2xs bg-white">
+              <button
+                onClick={() => setStatusFilter('todas')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  statusFilter === 'todas'
+                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                Todas
+              </button>
+              <button
+                onClick={() => setStatusFilter('activas')}
+                className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  statusFilter === 'activas'
+                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                Activas
+              </button>
+              <button
+                onClick={() => setStatusFilter('deshabilitadas')}
+                className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  statusFilter === 'deshabilitadas'
+                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                Deshabilitadas
+              </button>
+              <button
+                onClick={() => setStatusFilter('inactivas')}
+                className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  statusFilter === 'inactivas'
+                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                Suspendidas
+              </button>
+              <button
+                onClick={() => setStatusFilter('por_vencer')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  statusFilter === 'por_vencer'
+                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                Por vencer
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-2 shrink-0">
             <button
               type="button"
               onClick={handleExportCsv}
@@ -393,7 +395,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
           </table>
         </div>
         {displayedStores.length > visibleLimit && (
-          <div className="p-3 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between text-xs">
+          <div className="p-3 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="text-slate-500">
               Mostrando {visibleStores.length} de {displayedStores.length} empresas
             </span>
@@ -535,7 +537,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     <IoMailOutline className="w-4 h-4 text-slate-400 shrink-0" />
                     <span className="font-medium break-all">{selectedStore.email || 'Sin correo'}</span>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <IoLogoWhatsapp className="w-4 h-4 text-emerald-600 shrink-0" />
                       <span className="font-medium truncate">
@@ -713,19 +715,21 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 <button
                   type="button"
                   onClick={() => onAddBalance(selectedStore)}
-                  className="py-2.5 px-3 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
+                  className="py-2.5 px-2.5 sm:px-3 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer min-w-0"
                 >
-                  <IoWalletOutline className="w-4 h-4" />
-                  <span>Saldo (+/-)</span>
+                  <IoWalletOutline className="w-4 h-4 shrink-0" />
+                  <span className="sm:hidden">Saldo</span>
+                  <span className="hidden sm:inline">Saldo (+/-)</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onManageSubscription(selectedStore)}
-                  className="py-2.5 px-3 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="py-2.5 px-2.5 sm:px-3 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
                 >
-                  <IoLayersOutline className="w-4 h-4" />
-                  <span>Gestionar Plan</span>
+                  <IoLayersOutline className="w-4 h-4 shrink-0" />
+                  <span className="sm:hidden">Plan</span>
+                  <span className="hidden sm:inline">Gestionar Plan</span>
                 </button>
               </div>
 

@@ -25,10 +25,10 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
   return (
     <div className="space-y-6">
       {/* Cabecera */}
-      <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex items-center justify-between">
-        <h3 className="font-bold text-slate-900 text-sm md:text-base flex items-center gap-2">
-          <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600" />
-          Buzón de Sugerencias y Feedbacks
+      <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex items-center justify-between gap-3">
+        <h3 className="font-bold text-slate-900 text-sm md:text-base flex items-center gap-2 min-w-0 flex-1">
+          <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
+          <span className="truncate">Buzón de Sugerencias y Feedbacks</span>
         </h3>
 
         <button

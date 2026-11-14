@@ -116,83 +116,89 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
     <div className="space-y-5">
       {/* Barra superior estilo ReportsView */}
       <div className="bg-[#f8fafc] border border-slate-200/80 rounded-xl p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-2xs">
-        <div className="inline-flex rounded-md shadow-2xs bg-white overflow-x-auto max-w-full w-fit">
-          <button
-            onClick={() => {
-              setStatusFilter('pendientes');
-              setVisibleLimit(20);
-            }}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors whitespace-nowrap cursor-pointer ${
-              statusFilter === 'pendientes'
-                ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            Pendientes
-          </button>
-          <button
-            onClick={() => {
-              setStatusFilter('completados');
-              setVisibleLimit(20);
-            }}
-            className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap cursor-pointer ${
-              statusFilter === 'completados'
-                ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            Completados
-          </button>
-          <button
-            onClick={() => {
-              setStatusFilter('rechazados');
-              setVisibleLimit(20);
-            }}
-            className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap cursor-pointer ${
-              statusFilter === 'rechazados'
-                ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            Rechazados
-          </button>
-          <button
-            onClick={() => {
-              setStatusFilter('todas');
-              setVisibleLimit(20);
-            }}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border-t border-b border-r transition-colors whitespace-nowrap cursor-pointer ${
-              statusFilter === 'todas'
-                ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            Todas
-          </button>
+        <div className="w-full lg:w-auto overflow-x-auto max-w-full pb-1 lg:pb-0">
+          <div className="inline-flex w-max rounded-md shadow-2xs bg-white">
+            <button
+              onClick={() => {
+                setStatusFilter('pendientes');
+                setVisibleLimit(20);
+              }}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                statusFilter === 'pendientes'
+                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              Pendientes
+            </button>
+            <button
+              onClick={() => {
+                setStatusFilter('completados');
+                setVisibleLimit(20);
+              }}
+              className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                statusFilter === 'completados'
+                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              Completados
+            </button>
+            <button
+              onClick={() => {
+                setStatusFilter('rechazados');
+                setVisibleLimit(20);
+              }}
+              className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                statusFilter === 'rechazados'
+                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              Rechazados
+            </button>
+            <button
+              onClick={() => {
+                setStatusFilter('todas');
+                setVisibleLimit(20);
+              }}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                statusFilter === 'todas'
+                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              Todas
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 justify-end">
-          <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-md px-2.5 py-1 text-xs">
-            <span className="text-[11px] font-semibold text-slate-500">Desde</span>
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => {
-                setDateFrom(e.target.value);
-                setVisibleLimit(20);
-              }}
-              className="bg-transparent text-slate-700 text-xs focus:outline-none"
-            />
-            <span className="text-[11px] font-semibold text-slate-500 ml-1">Hasta</span>
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => {
-                setDateTo(e.target.value);
-                setVisibleLimit(20);
-              }}
-              className="bg-transparent text-slate-700 text-xs focus:outline-none"
-            />
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:justify-end w-full lg:w-auto">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 bg-white border border-slate-300 rounded-md px-2.5 py-1.5 sm:py-1 text-xs w-full sm:w-auto min-w-0">
+            <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
+              <span className="text-[11px] font-semibold text-slate-500 shrink-0">Desde</span>
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => {
+                  setDateFrom(e.target.value);
+                  setVisibleLimit(20);
+                }}
+                className="bg-transparent text-slate-700 text-xs focus:outline-none min-w-0 max-w-full"
+              />
+            </div>
+            <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+              <span className="text-[11px] font-semibold text-slate-500 shrink-0">Hasta</span>
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => {
+                  setDateTo(e.target.value);
+                  setVisibleLimit(20);
+                }}
+                className="bg-transparent text-slate-700 text-xs focus:outline-none min-w-0 max-w-full"
+              />
+            </div>
             {(dateFrom || dateTo) && (
               <button
                 type="button"
@@ -201,31 +207,33 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                   setDateTo('');
                 }}
                 title="Limpiar fechas"
-                className="text-slate-400 hover:text-slate-700 ml-1"
+                className="text-slate-400 hover:text-slate-700 self-end sm:self-auto shrink-0 cursor-pointer"
               >
                 <IoCloseOutline className="w-4 h-4" />
               </button>
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={filteredRecharges.length === 0}
-            title="Exportar lista filtrada a CSV (Excel)"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1b4d3e] bg-white hover:bg-emerald-50 border border-slate-300 rounded-md transition disabled:opacity-50 cursor-pointer shrink-0"
-          >
-            <IoDownloadOutline className="w-4 h-4" />
-            <span>CSV ({filteredRecharges.length})</span>
-          </button>
+          <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={filteredRecharges.length === 0}
+              title="Exportar lista filtrada a CSV (Excel)"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1b4d3e] bg-white hover:bg-emerald-50 border border-slate-300 rounded-md transition disabled:opacity-50 cursor-pointer shrink-0"
+            >
+              <IoDownloadOutline className="w-4 h-4" />
+              <span>CSV ({filteredRecharges.length})</span>
+            </button>
 
-          <button
-            onClick={onRefresh}
-            title="Refrescar comprobantes"
-            className="p-2 text-slate-600 hover:text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition shrink-0 cursor-pointer"
-          >
-            <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-          </button>
+            <button
+              onClick={onRefresh}
+              title="Refrescar comprobantes"
+              className="p-2 text-slate-600 hover:text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition shrink-0 cursor-pointer"
+            >
+              <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -322,7 +330,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
           </table>
         </div>
         {filteredRecharges.length > visibleLimit && (
-          <div className="p-3 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between text-xs">
+          <div className="p-3 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="text-slate-500">
               Mostrando {visibleRecharges.length} de {filteredRecharges.length} recargas
             </span>
@@ -520,7 +528,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             {/* Footer sticky */}
             <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0">
               {selectedTx.status === 'pendiente_verificacion' ? (
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={() => onReview(selectedTx, false)}

@@ -35,10 +35,10 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
   return (
     <div className="space-y-6">
       {/* Cabecera */}
-      <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex items-center justify-between">
-        <h3 className="font-bold text-slate-900 text-sm md:text-base flex items-center gap-2">
-          <IoLayersOutline className="w-5 h-5 text-[#164e43]" />
-          Tarifas y Planes
+      <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex items-center justify-between gap-3">
+        <h3 className="font-bold text-slate-900 text-sm md:text-base flex items-center gap-2 min-w-0 flex-1">
+          <IoLayersOutline className="w-5 h-5 text-[#164e43] shrink-0" />
+          <span className="truncate">Tarifas y Planes</span>
         </h3>
         <button
           onClick={onRefresh}
@@ -108,14 +108,14 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                       )}
                     </div>
 
-                    <div className="text-xs text-slate-600 flex items-center justify-between gap-2">
+                    <div className="text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
                       <span className="text-slate-500 font-medium">Capacidad:</span>
-                      <span className="font-bold text-slate-800 whitespace-nowrap">{plan.maxProducts}</span>
+                      <span className="font-bold text-slate-800">{plan.maxProducts}</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="pt-3 flex items-center justify-between gap-2">
+                <div className="pt-3 flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={(e) => {
@@ -196,9 +196,9 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                       </div>
                       {!isFreePlan && (
                         <>
-                          <div className="flex items-center justify-between pt-2 border-t border-slate-200/80">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80">
                             <span className="text-slate-600">Ciclo Trimestral:</span>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
                               <span className="font-bold font-mono text-slate-900">
                                 S/ {Number(selectedPlan.trimestralTotalPricePEN || 0).toFixed(2)}
                               </span>
@@ -212,9 +212,9 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                               )}
                             </div>
                           </div>
-                          <div className="flex items-center justify-between pt-2 border-t border-slate-200/80">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80">
                             <span className="text-slate-600">Ciclo Anual:</span>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
                               <span className="font-bold font-mono text-slate-900">
                                 S/ {Number(selectedPlan.anualTotalPricePEN || 0).toFixed(2)}
                               </span>
@@ -249,7 +249,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex items-center gap-2.5">
+            <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => {
@@ -257,15 +257,15 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                   setSelectedPlanId(null);
                   onEditPlan(target);
                 }}
-                className="flex-1 py-2.5 px-4 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
+                className="w-full sm:flex-1 py-2.5 px-4 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
               >
-                <IoCreateOutline className="w-4 h-4" />
+                <IoCreateOutline className="w-4 h-4 shrink-0" />
                 <span>Modificar Tarifas</span>
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedPlanId(null)}
-                className="py-2.5 px-4 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition cursor-pointer"
+                className="w-full sm:w-auto py-2.5 px-4 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition cursor-pointer"
               >
                 Cerrar
               </button>

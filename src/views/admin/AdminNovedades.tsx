@@ -33,13 +33,13 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
   return (
     <div className="space-y-6">
       {/* Barra superior */}
-      <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex items-center justify-between gap-4">
-        <h3 className="font-bold text-slate-900 text-sm md:text-base flex items-center gap-2">
-          <IoMegaphoneOutline className="w-5 h-5 text-[#164e43]" />
-          Novedades y Anuncios
+      <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
+        <h3 className="font-bold text-slate-900 text-sm md:text-base flex items-center gap-2 min-w-0 flex-1">
+          <IoMegaphoneOutline className="w-5 h-5 text-[#164e43] shrink-0" />
+          <span className="truncate">Novedades y Anuncios</span>
         </h3>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 ml-auto">
           <button
             onClick={onRefresh}
             title="Refrescar novedades"
@@ -50,10 +50,11 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
 
           <button
             onClick={onOpenCreate}
-            className="px-3.5 py-2 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition flex items-center gap-1.5 shadow-2xs whitespace-nowrap"
+            className="px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition flex items-center gap-1.5 shadow-2xs whitespace-nowrap"
           >
-            <IoAddCircleOutline className="w-4 h-4" />
-            <span>Nueva Novedad</span>
+            <IoAddCircleOutline className="w-4 h-4 shrink-0" />
+            <span className="sm:hidden">Nueva</span>
+            <span className="hidden sm:inline">Nueva Novedad</span>
           </button>
         </div>
       </div>
@@ -239,7 +240,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex items-center gap-2.5">
+            <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => {
@@ -247,15 +248,15 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                   setSelectedNewsId(null);
                   onDeleteNews(target);
                 }}
-                className="flex-1 py-2.5 px-4 text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full sm:flex-1 py-2.5 px-4 text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <IoTrashOutline className="w-4 h-4" />
+                <IoTrashOutline className="w-4 h-4 shrink-0" />
                 <span>Eliminar Comunicado</span>
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedNewsId(null)}
-                className="flex-1 py-2.5 px-4 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition cursor-pointer"
+                className="w-full sm:flex-1 py-2.5 px-4 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition cursor-pointer"
               >
                 Cerrar
               </button>

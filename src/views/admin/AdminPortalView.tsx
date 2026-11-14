@@ -681,7 +681,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   ];
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-800 pb-12">
+    <div className="min-h-screen bg-[#f8fafc] text-slate-800 pb-12 overflow-x-clip">
       {/* Toast Notificación */}
       {toastMessage && (
         <div
@@ -856,7 +856,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 <label className="text-xs font-bold text-slate-800 block mb-2">
                   ¿Qué vas a hacer? <span className="text-emerald-600">*</span>
                 </label>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={() => setBalanceMode('credit')}
@@ -910,7 +910,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </span>
               </div>
 
-              <div className={balanceMode === 'credit' ? 'grid grid-cols-2 gap-3' : ''}>
+              <div className={balanceMode === 'credit' ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : ''}>
                 <div>
                   <label className="text-xs font-bold text-slate-800 block mb-1.5">
                     {balanceMode === 'credit' ? 'Monto (S/) *' : 'Monto a descontar (S/) *'}
@@ -1038,7 +1038,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               </div>
             </div>
 
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex flex-wrap justify-end gap-2">
               <button
                 onClick={() => setStoreForToggle(null)}
                 className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition"
@@ -1100,7 +1100,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               </div>
             </div>
 
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex flex-wrap justify-end gap-2">
               <button
                 onClick={() => setStoreForDelete(null)}
                 className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition"
@@ -1207,7 +1207,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
               {!reviewIsApprove && (
                 <div className="p-2.5 rounded-lg bg-amber-50/80 border border-amber-200/80 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-amber-900">
                       Etiqueta / Badge para Novedades:
                     </span>
@@ -1260,7 +1260,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               </div>
             </div>
 
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex flex-wrap justify-end gap-2">
               <button
                 onClick={() => setTxForReview(null)}
                 className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition"
@@ -1314,7 +1314,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold text-slate-700 block mb-1">
                     Tarifa Mensual (S/):
@@ -1356,7 +1356,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
               {planForEdit.planKey !== 'gratuito' && (
                 <>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="text-xs font-bold text-slate-700 block mb-1">
                         Total Trimestral (S/):
@@ -1395,7 +1395,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="text-xs font-bold text-slate-700 block mb-1">
                         Total Anual (S/):
@@ -1437,7 +1437,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               )}
             </div>
 
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex flex-wrap justify-end gap-2">
               <button
                 onClick={() => setPlanForEdit(null)}
                 className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition"
@@ -1496,7 +1496,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-bold text-slate-700">
@@ -1554,7 +1554,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               </div>
             </div>
 
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex flex-wrap justify-end gap-2">
               <button
                 onClick={() => setIsCreateNewsOpen(false)}
                 className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition"
@@ -1619,7 +1619,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               Esta novedad dejará de mostrarse en los catálogos y paneles de los usuarios. Esta acción no se puede deshacer.
             </p>
 
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-slate-100">
               <button
                 type="button"
                 disabled={isDeletingNews}
@@ -1668,7 +1668,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             </div>
 
             <div className="px-5 pb-5 space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold text-slate-800 block mb-1.5">Plan</label>
                   <select

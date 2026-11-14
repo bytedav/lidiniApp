@@ -109,7 +109,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
           {metrics.pendingRecharges > 0 && (
             <button
               onClick={() => onNavigateTab('recargas')}
-              className="w-full text-left bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-center justify-between gap-3 hover:bg-amber-100/80 transition-colors shadow-2xs cursor-pointer"
+              className="w-full text-left bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:bg-amber-100/80 transition-colors shadow-2xs cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0">
@@ -191,10 +191,10 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
 
           {/* Últimos feedbacks */}
           <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600" />
-                Últimos feedbacks
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0">
+                <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
+                <span>Últimos feedbacks</span>
               </h3>
               <button
                 onClick={() => onNavigateTab('feedbacks')}
@@ -318,7 +318,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
 
           {/* Distribución de planes */}
           <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 mb-4">
               <h3 className="text-sm font-bold text-slate-900">Distribución de Suscripciones</h3>
               <span className="text-xs font-bold text-[#1b4d3e]">
                 Conversión a pago: {metrics.conversionRate}% ({metrics.paidSubs} de pago)

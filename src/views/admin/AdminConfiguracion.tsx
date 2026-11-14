@@ -315,8 +315,8 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
           className="space-y-6"
         >
           {/* Header limpio sin caja exterior, igual a SettingsView */}
-          <div className="flex items-center justify-between gap-3">
-            <div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
                 Cuentas de Cobro y Bonos
               </h2>
@@ -327,7 +327,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
             <button
               type="submit"
               disabled={savingConfig || loadingConfig}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer disabled:opacity-75 shrink-0"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer disabled:opacity-75 shrink-0 self-start sm:self-auto"
             >
               {savingConfig ? 'Guardando...' : 'Guardar'}
             </button>
@@ -348,17 +348,17 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                     config.yapeEnabled ? 'border-emerald-300' : 'border-slate-200'
                   }`}
                 >
-                  <div className="p-4 flex items-center justify-between gap-3">
+                  <div className="p-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                     <button
                       type="button"
                       onClick={() => setOpenSection(openSection === 'yape' ? 'bonos' : 'yape')}
-                      className="flex items-center gap-2 text-left cursor-pointer flex-1"
+                      className="flex items-center gap-2 text-left cursor-pointer min-w-0 flex-1"
                     >
                       <h3 className="font-bold text-sm text-slate-900">Yape / Plin</h3>
                       {openSection === 'yape' ? (
-                        <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
+                        <IoChevronUpOutline className="w-4 h-4 text-slate-400 shrink-0" />
                       ) : (
-                        <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
+                        <IoChevronDownOutline className="w-4 h-4 text-slate-400 shrink-0" />
                       )}
                     </button>
                     <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -404,19 +404,19 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                     config.transferEnabled ? 'border-emerald-300' : 'border-slate-200'
                   }`}
                 >
-                  <div className="p-4 flex items-center justify-between gap-3">
+                  <div className="p-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                     <button
                       type="button"
                       onClick={() =>
                         setOpenSection(openSection === 'transfer' ? 'yape' : 'transfer')
                       }
-                      className="flex items-center gap-2 text-left cursor-pointer flex-1"
+                      className="flex items-center gap-2 text-left cursor-pointer min-w-0 flex-1"
                     >
                       <h3 className="font-bold text-sm text-slate-900">Transferencia Bancaria</h3>
                       {openSection === 'transfer' ? (
-                        <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
+                        <IoChevronUpOutline className="w-4 h-4 text-slate-400 shrink-0" />
                       ) : (
-                        <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
+                        <IoChevronDownOutline className="w-4 h-4 text-slate-400 shrink-0" />
                       )}
                     </button>
                     <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -549,8 +549,8 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               {/* Columna derecha: Paquetes de Recarga */}
               <div className="lg:col-span-6">
                 <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="min-w-0 flex-1">
                       <h3 className="font-bold text-sm text-slate-900">Paquetes de Recarga</h3>
                       <p className="text-[11px] text-slate-500">
                         Montos rápidos y bonos visibles al recargar saldo
@@ -559,9 +559,9 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                     <button
                       type="button"
                       onClick={handleAddTier}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#1b4d3e] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#1b4d3e] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition cursor-pointer shrink-0"
                     >
-                      <IoAddOutline className="w-4 h-4" />
+                      <IoAddOutline className="w-4 h-4 shrink-0" />
                       <span>Agregar</span>
                     </button>
                   </div>
@@ -570,9 +570,9 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                     {config.rechargeTiers.map((tier, idx) => (
                       <div
                         key={idx}
-                        className="grid grid-cols-12 gap-2 items-center bg-[#f8fafc] border border-slate-200/80 rounded-md p-2"
+                        className="grid grid-cols-12 gap-2 items-end bg-[#f8fafc] border border-slate-200/80 rounded-md p-2.5 sm:p-2"
                       >
-                        <div className="col-span-3">
+                        <div className="col-span-6 sm:col-span-3">
                           <label className="text-[10px] font-bold text-slate-500 block">S/</label>
                           <input
                             type="number"
@@ -585,7 +585,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded font-mono font-bold text-slate-800 text-xs"
                           />
                         </div>
-                        <div className="col-span-3">
+                        <div className="col-span-6 sm:col-span-3">
                           <label className="text-[10px] font-bold text-slate-500 block">
                             Bono (S/)
                           </label>
@@ -600,7 +600,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded font-mono font-bold text-emerald-700 text-xs"
                           />
                         </div>
-                        <div className="col-span-4">
+                        <div className="col-span-8 sm:col-span-4">
                           <label className="text-[10px] font-bold text-slate-500 block">
                             Etiqueta
                           </label>
@@ -611,7 +611,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-slate-800 text-xs"
                           />
                         </div>
-                        <div className="col-span-2 flex items-center justify-end gap-1 pt-3">
+                        <div className="col-span-4 sm:col-span-2 flex items-center justify-end gap-1 pb-0.5 sm:pb-0 sm:pt-3">
                           <button
                             type="button"
                             onClick={() => handleTierChange(idx, { isPopular: !tier.isPopular })}
@@ -642,7 +642,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                     ))}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
                     <div>
                       <label className="block font-bold mb-1 text-slate-700">
                         Bono libre S/50-99 (S/):
@@ -687,8 +687,8 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
       {/* ===================================================================== */}
       {subTab === 'rubros' && (
         <div className="space-y-6">
-          <div className="flex items-center justify-between gap-3">
-            <div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
                 Rubros de Negocio
               </h2>
@@ -704,9 +704,9 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                 setRubroSortOrder(rubros.length + 1);
                 setShowRubroForm((v) => !v);
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer shrink-0 self-start sm:self-auto"
             >
-              <IoAddOutline className="w-4 h-4" />
+              <IoAddOutline className="w-4 h-4 shrink-0" />
               <span>Agregar rubro</span>
             </button>
           </div>
@@ -738,7 +738,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                   className="w-full px-3 py-2 bg-[#edf2f7] rounded-md font-mono text-xs sm:text-sm outline-none"
                 />
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center justify-end gap-2 shrink-0 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => {
@@ -772,11 +772,11 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               rubros.map((r) => (
                 <div
                   key={r.id}
-                  className={`bg-white rounded-lg p-3.5 px-4 flex items-center justify-between gap-3 border shadow-2xs transition ${
+                  className={`bg-white rounded-lg p-3.5 px-4 flex items-center justify-between gap-2 sm:gap-3 border shadow-2xs transition ${
                     r.isActive ? 'border-emerald-300' : 'border-slate-200 opacity-75'
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                     <span className="w-7 h-7 rounded-md bg-[#edf2f7] text-slate-700 font-mono font-bold text-xs flex items-center justify-center shrink-0">
                       {r.sortOrder}
                     </span>
@@ -853,40 +853,42 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
 
           {/* Barra de filtro estilo ReportsView */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="inline-flex rounded-md shadow-2xs bg-white w-fit">
-              <button
-                type="button"
-                onClick={() => setUserRoleFilter('admins')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors cursor-pointer ${
-                  userRoleFilter === 'admins'
-                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                Administradores
-              </button>
-              <button
-                type="button"
-                onClick={() => setUserRoleFilter('users')}
-                className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors cursor-pointer ${
-                  userRoleFilter === 'users'
-                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                Comercios
-              </button>
-              <button
-                type="button"
-                onClick={() => setUserRoleFilter('all')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border-t border-b border-r transition-colors cursor-pointer ${
-                  userRoleFilter === 'all'
-                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                Todos
-              </button>
+            <div className="w-full md:w-auto overflow-x-auto max-w-full pb-1 md:pb-0">
+              <div className="inline-flex w-max rounded-md shadow-2xs bg-white">
+                <button
+                  type="button"
+                  onClick={() => setUserRoleFilter('admins')}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    userRoleFilter === 'admins'
+                      ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  Administradores
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUserRoleFilter('users')}
+                  className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    userRoleFilter === 'users'
+                      ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  Comercios
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUserRoleFilter('all')}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    userRoleFilter === 'all'
+                      ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  Todos
+                </button>
+              </div>
             </div>
 
             <form
@@ -896,7 +898,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               }}
               className="flex items-center gap-2 w-full md:w-auto"
             >
-              <div className="relative flex-1 md:w-64">
+              <div className="relative flex-1 min-w-0 md:w-64">
                 <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -908,7 +910,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               </div>
               <button
                 type="submit"
-                className="px-4 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition cursor-pointer"
+                className="px-4 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition cursor-pointer shrink-0"
               >
                 Buscar
               </button>
@@ -960,8 +962,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             {u.stores && u.stores.length > 0 ? (
                               u.stores.map((st) => (
                                 <div key={st.id} className="text-slate-700">
-                                  <span className="font-semibold">{st.businessName}</span>{' '}
-                                  <span className="font-mono text-slate-400">/{st.username}</span>
+                                  <span className="font-semibold">{st.businessName}</span>
                                 </div>
                               ))
                             ) : (
