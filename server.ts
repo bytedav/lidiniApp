@@ -2854,14 +2854,39 @@ async function startServer() {
   const httpServer = http.createServer(app);
 
   if (process.env.NODE_ENV !== 'production') {
+    const isHmrDisabled = process.env.DISABLE_HMR === 'true';
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: process.env.DISABLE_HMR === 'true' ? false : { server: httpServer },
+        hmr: isHmrDisabled ? false : { server: httpServer },
+        ws: isHmrDisabled ? false : { server: httpServer },
       },
       appType: 'spa',
     });
+
+    const hmrActive =
+      !isHmrDisabled &&
+      vite.config.server.hmr !== false &&
+      vite.config.server.ws !== false;
+
+    if (!hmrActive) {
+      app.get('/@vite/client', async (_req, res, next) => {
+        try {
+          const result = await vite.transformRequest('/@vite/client');
+          if (!result) return next();
+          const safeCode = result.code.replace(
+            /transport\.connect\s*\(\s*createHMRHandler\s*\(\s*handleMessage\s*\)\s*\)\s*;?/,
+            '/* HMR disabled: WebSocket connection skipped */'
+          );
+          res.setHeader('Cache-Control', 'no-cache');
+          res.type('application/javascript; charset=utf-8').send(safeCode);
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
+
     app.use(vite.middlewares);
   } else {
     app.use(express.static(path.resolve('dist')));
