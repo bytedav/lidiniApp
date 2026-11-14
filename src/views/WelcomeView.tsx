@@ -11,7 +11,6 @@ import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { 
   IoCheckmarkCircle, 
   IoChevronForwardOutline, 
-  IoArrowBackOutline,
   IoCopyOutline,
   IoOpenOutline,
   IoSparklesOutline,
@@ -544,50 +543,39 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             <div className="pt-6 border-t border-slate-100 flex items-center justify-between">
               <button
                 type="button"
-                onClick={() => setCurrentStep(1)}
+                onClick={() => handleNextFromStep2(true)}
                 disabled={isSaving}
-                className="flex items-center gap-1 text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <IoArrowBackOutline className="w-4 h-4" />
-                <span>Volver</span>
+                Omitir
               </button>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => handleNextFromStep2(true)}
-                  disabled={isSaving}
-                  className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Omitir
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleNextFromStep2(false)}
-                  disabled={isSaving}
-                  aria-busy={isSaving}
-                  className={`relative overflow-hidden flex items-center justify-center gap-2 min-w-[150px] px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 transition-all duration-150 cursor-pointer disabled:cursor-not-allowed ${
-                    isSaving ? 'scale-[0.98] opacity-95' : ''
-                  }`}
-                >
-                  {isSaving && (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-btn-shimmer"
-                    />
-                  )}
-                  {isSaving ? (
-                    <span className="relative inline-flex items-center gap-2">
-                      <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
-                      <span className="animate-pulse">Guardando...</span>
-                    </span>
-                  ) : (
-                    <span className="relative inline-flex items-center gap-2">
-                      <span>Continuar</span>
-                      <IoChevronForwardOutline className="w-4 h-4" />
-                    </span>
-                  )}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => handleNextFromStep2(false)}
+                disabled={isSaving}
+                aria-busy={isSaving}
+                className={`relative overflow-hidden flex items-center justify-center gap-2 min-w-[150px] px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 transition-all duration-150 cursor-pointer disabled:cursor-not-allowed ${
+                  isSaving ? 'scale-[0.98] opacity-95' : ''
+                }`}
+              >
+                {isSaving && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-btn-shimmer"
+                  />
+                )}
+                {isSaving ? (
+                  <span className="relative inline-flex items-center gap-2">
+                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
+                    <span className="animate-pulse">Guardando...</span>
+                  </span>
+                ) : (
+                  <span className="relative inline-flex items-center gap-2">
+                    <span>Continuar</span>
+                    <IoChevronForwardOutline className="w-4 h-4" />
+                  </span>
+                )}
+              </button>
             </div>
           </div>
         )}
@@ -704,50 +692,39 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             <div className="pt-6 border-t border-slate-100 flex items-center justify-between">
               <button
                 type="button"
-                onClick={() => setCurrentStep(2)}
+                onClick={() => handleNextFromStep3(true)}
                 disabled={isSaving}
-                className="flex items-center gap-1 text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <IoArrowBackOutline className="w-4 h-4" />
-                <span>Volver</span>
+                Omitir
               </button>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => handleNextFromStep3(true)}
-                  disabled={isSaving}
-                  className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Omitir
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleNextFromStep3(false)}
-                  disabled={isSaving}
-                  aria-busy={isSaving}
-                  className={`relative overflow-hidden flex items-center justify-center gap-2 min-w-[150px] px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 transition-all duration-150 cursor-pointer disabled:cursor-not-allowed ${
-                    isSaving ? 'scale-[0.98] opacity-95' : ''
-                  }`}
-                >
-                  {isSaving && (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-btn-shimmer"
-                    />
-                  )}
-                  {isSaving ? (
-                    <span className="relative inline-flex items-center gap-2">
-                      <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
-                      <span className="animate-pulse">Guardando...</span>
-                    </span>
-                  ) : (
-                    <span className="relative inline-flex items-center gap-2">
-                      <span>Continuar</span>
-                      <IoChevronForwardOutline className="w-4 h-4" />
-                    </span>
-                  )}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => handleNextFromStep3(false)}
+                disabled={isSaving}
+                aria-busy={isSaving}
+                className={`relative overflow-hidden flex items-center justify-center gap-2 min-w-[150px] px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 transition-all duration-150 cursor-pointer disabled:cursor-not-allowed ${
+                  isSaving ? 'scale-[0.98] opacity-95' : ''
+                }`}
+              >
+                {isSaving && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-btn-shimmer"
+                  />
+                )}
+                {isSaving ? (
+                  <span className="relative inline-flex items-center gap-2">
+                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
+                    <span className="animate-pulse">Guardando...</span>
+                  </span>
+                ) : (
+                  <span className="relative inline-flex items-center gap-2">
+                    <span>Continuar</span>
+                    <IoChevronForwardOutline className="w-4 h-4" />
+                  </span>
+                )}
+              </button>
             </div>
           </div>
         )}
