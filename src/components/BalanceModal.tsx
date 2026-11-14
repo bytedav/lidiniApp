@@ -69,6 +69,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
   const [activeTab, setActiveTab] = useState<'resumen' | 'recargar'>('resumen');
   const [rechargeMethod, setRechargeMethod] = useState<'yape' | 'transferencia'>('yape');
   const [saasConfig, setSaasConfig] = useState<SaasConfig | null>(null);
+  const [isLoadingConfig, setIsLoadingConfig] = useState(false);
   
   // Selection: '20' | '50' | '100' | 'otro'
   const [selectedTierAmount, setSelectedTierAmount] = useState<number | 'otro'>(50);
@@ -86,20 +87,25 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    fetchSaasConfig().then((cfg) => {
-      if (!active || !cfg) return;
-      setSaasConfig(cfg);
-      if (cfg.yapeEnabled === false && cfg.transferEnabled !== false) {
-        setRechargeMethod('transferencia');
-      } else if (cfg.transferEnabled === false && cfg.yapeEnabled !== false) {
-        setRechargeMethod('yape');
-      }
-      if (Array.isArray(cfg.rechargeTiers) && cfg.rechargeTiers.length > 0) {
-        const popular = cfg.rechargeTiers.find((t) => t.isPopular) || cfg.rechargeTiers[0];
-        setSelectedTierAmount(popular.amount);
-        setCustomAmount(String(popular.amount));
-      }
-    });
+    setIsLoadingConfig(true);
+    fetchSaasConfig()
+      .then((cfg) => {
+        if (!active || !cfg) return;
+        setSaasConfig(cfg);
+        if (cfg.yapeEnabled === false && cfg.transferEnabled !== false) {
+          setRechargeMethod('transferencia');
+        } else if (cfg.transferEnabled === false && cfg.yapeEnabled !== false) {
+          setRechargeMethod('yape');
+        }
+        if (Array.isArray(cfg.rechargeTiers) && cfg.rechargeTiers.length > 0) {
+          const popular = cfg.rechargeTiers.find((t) => t.isPopular) || cfg.rechargeTiers[0];
+          setSelectedTierAmount(popular.amount);
+          setCustomAmount(String(popular.amount));
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingConfig(false);
+      });
     return () => {
       active = false;
     };
@@ -192,6 +198,11 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
   const handleSubmitRecharge = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+
+    if (!yapeEnabled && !transferEnabled) {
+      setErrorMessage('No hay medios de pago activos en este momento.');
+      return;
+    }
 
     if (baseAmount <= 0) {
       setErrorMessage('Por favor ingresa un monto válido a recargar.');
@@ -443,6 +454,19 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                 )}
               </div>
             </>
+          ) : isLoadingConfig ? (
+            <div className="py-16 text-center text-xs text-slate-400">
+              Cargando medios de pago disponibles...
+            </div>
+          ) : !yapeEnabled && !transferEnabled ? (
+            <div className="p-5 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-2">
+              <div className="text-sm font-bold text-slate-800">
+                No hay medios de pago habilitados por el momento
+              </div>
+              <p className="text-xs text-slate-500">
+                El administrador aún no ha activado métodos de pago para recargas. Intenta nuevamente más tarde o comunícate con soporte.
+              </p>
+            </div>
           ) : (
             /* RECHARGE FORM */
             <form onSubmit={handleSubmitRecharge} className="space-y-4">
@@ -524,7 +548,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                     </div>
                   </div>
                 </div>
-              ) : (
+              ) : transferEnabled ? (
                 <div className="p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl space-y-2 text-xs text-blue-950">
                   <div className="font-bold text-blue-900 flex items-center justify-between">
                     <span>{bankAccountTitle}</span>
@@ -571,7 +595,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                     )}
                   </div>
                 </div>
-              )}
+              ) : null}
 
               {/* MONTOS FIJOS */}
               <div className="space-y-2">

@@ -235,6 +235,23 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     }
   };
 
+  const handleTogglePaymentMethod = async (
+    field: 'yapeEnabled' | 'transferEnabled',
+    label: string,
+    next: boolean
+  ) => {
+    const nextConfig = { ...config, [field]: next };
+    setConfig(nextConfig);
+    const res = await updateSaasConfig(nextConfig);
+    if (res.success && res.config) {
+      setConfig(res.config);
+      onToast(`${label} ${next ? 'activado' : 'desactivado'}`);
+    } else {
+      setConfig(config);
+      onToast(res.error || 'No se pudo actualizar el medio de pago', 'error');
+    }
+  };
+
   return (
     <div className="space-y-6 animate-fade-in">
       {/* SubTabs estilo SettingsView de Admin Clientes */}
@@ -305,7 +322,9 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                       <input
                         type="checkbox"
                         checked={config.yapeEnabled}
-                        onChange={(e) => setConfig({ ...config, yapeEnabled: e.target.checked })}
+                        onChange={(e) =>
+                          handleTogglePaymentMethod('yapeEnabled', 'Yape / Plin', e.target.checked)
+                        }
                         className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                       />
                       <span className="text-xs font-medium text-slate-800">Activar</span>
@@ -362,7 +381,11 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                         type="checkbox"
                         checked={config.transferEnabled}
                         onChange={(e) =>
-                          setConfig({ ...config, transferEnabled: e.target.checked })
+                          handleTogglePaymentMethod(
+                            'transferEnabled',
+                            'Transferencia Bancaria',
+                            e.target.checked
+                          )
                         }
                         className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                       />
