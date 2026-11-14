@@ -24,6 +24,14 @@ import {
   translateAuthError
 } from '../services/storeService';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
+import { ImageCropModal } from '../components/ImageCropModal';
+import {
+  ImageCropSpec,
+  LoadedImageInfo,
+  loadImageFromFile,
+  matchesTargetAspect,
+  prepareDirectUploadFile,
+} from '../utils/imageProcessor';
 import { supabase } from '../utils/supabase';
 import { authRedirectUrl } from '../services/authRedirect';
 import { 
@@ -367,28 +375,97 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
 
   const bannerFileRef = useRef<HTMLInputElement>(null);
   const logoFileRef = useRef<HTMLInputElement>(null);
+  const [isUploadingBanner, setIsUploadingBanner] = useState(false);
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [cropState, setCropState] = useState<{
+    image: LoadedImageInfo;
+    spec: ImageCropSpec;
+    onUpload: (readyFile: File) => Promise<void>;
+  } | null>(null);
+
+  const uploadBannerFile = async (readyFile: File) => {
+    setIsUploadingBanner(true);
+    try {
+      const res = await uploadImageToR2(readyFile, 'design', bannerUrl);
+      if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
+        setBannerUrl(res.url);
+      } else {
+        alert('Error al subir imagen de portada a R2: ' + (res?.error || 'No se pudo subir el archivo.'));
+      }
+    } catch (err: any) {
+      console.error('Error al subir banner:', err);
+      alert('Error al subir portada a R2: ' + (err?.message || 'Error de red'));
+    } finally {
+      setIsUploadingBanner(false);
+    }
+  };
+
+  const uploadLogoFile = async (readyFile: File) => {
+    setIsUploadingLogo(true);
+    try {
+      const res = await uploadImageToR2(readyFile, 'design', logoUrl);
+      if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
+        setLogoUrl(res.url);
+      } else {
+        alert('Error al subir logo a R2: ' + (res?.error || 'No se pudo subir el archivo.'));
+      }
+    } catch (err: any) {
+      console.error('Error al subir logo:', err);
+      alert('Error al subir logo a R2: ' + (err?.message || 'Error de red'));
+    } finally {
+      setIsUploadingLogo(false);
+    }
+  };
+
+  const processSelectedImage = async (
+    file: File,
+    spec: ImageCropSpec,
+    onUpload: (readyFile: File) => Promise<void>
+  ) => {
+    let loaded: LoadedImageInfo | null = null;
+    try {
+      loaded = await loadImageFromFile(file);
+      if (matchesTargetAspect(loaded.width, loaded.height, spec.targetWidth, spec.targetHeight)) {
+        const readyFile = await prepareDirectUploadFile(
+          file,
+          loaded,
+          spec.targetWidth,
+          spec.targetHeight,
+          spec.fileNameBase
+        );
+        URL.revokeObjectURL(loaded.objectUrl);
+        loaded = null;
+        await onUpload(readyFile);
+      } else {
+        setCropState({ image: loaded, spec, onUpload });
+      }
+    } catch (err: any) {
+      if (loaded) URL.revokeObjectURL(loaded.objectUrl);
+      alert(err?.message || 'No se pudo procesar la imagen.');
+    }
+  };
 
   const handleBannerFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 25 * 1024 * 1024) {
-        alert('La imagen no debe superar los 25MB.');
-        e.target.value = '';
-        return;
-      }
-      try {
-        const res = await uploadImageToR2(file, 'design', bannerUrl);
-        if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
-          setBannerUrl(res.url);
-        } else {
-          alert('Error al subir imagen de portada a R2: ' + (res?.error || 'No se pudo subir el archivo.'));
-        }
-      } catch (err: any) {
-        console.error('Error al subir banner:', err);
-        alert('Error al subir portada a R2: ' + (err?.message || 'Error de red'));
-      }
-    }
     e.target.value = '';
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) {
+      alert('La imagen no debe superar los 25MB.');
+      return;
+    }
+    await processSelectedImage(
+      file,
+      {
+        title: 'Ajustar cabecera',
+        targetWidth: 1120,
+        targetHeight: 224,
+        shape: 'rect',
+        allowContain: true,
+        storeColor: selectedColor,
+        fileNameBase: 'banner',
+      },
+      uploadBannerFile
+    );
   };
 
   const handleRemoveBanner = () => {
@@ -400,25 +477,25 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
 
   const handleLogoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 25 * 1024 * 1024) {
-        alert('La imagen no debe superar los 25MB.');
-        e.target.value = '';
-        return;
-      }
-      try {
-        const res = await uploadImageToR2(file, 'design', logoUrl);
-        if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
-          setLogoUrl(res.url);
-        } else {
-          alert('Error al subir logo a R2: ' + (res?.error || 'No se pudo subir el archivo.'));
-        }
-      } catch (err: any) {
-        console.error('Error al subir logo:', err);
-        alert('Error al subir logo a R2: ' + (err?.message || 'Error de red'));
-      }
-    }
     e.target.value = '';
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) {
+      alert('La imagen no debe superar los 25MB.');
+      return;
+    }
+    await processSelectedImage(
+      file,
+      {
+        title: 'Ajustar logo',
+        targetWidth: 600,
+        targetHeight: 600,
+        shape: 'circle',
+        allowContain: true,
+        storeColor: selectedColor,
+        fileNameBase: 'logo',
+      },
+      uploadLogoFile
+    );
   };
 
   const handleRemoveLogo = () => {
@@ -1707,6 +1784,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   <div className="w-full h-36 rounded-xl overflow-hidden relative border border-slate-200">
                     <img src={bannerUrl} alt="Portada" className="w-full h-full object-cover" />
                     <button
+                      type="button"
                       onClick={handleRemoveBanner}
                       className="absolute top-2 right-2 px-2 py-1 bg-black/60 text-white rounded text-[10px] hover:bg-black cursor-pointer"
                     >
@@ -1715,12 +1793,18 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   </div>
                 ) : (
                   <div 
-                    onClick={() => bannerFileRef.current?.click()}
+                    onClick={() => !isUploadingBanner && bannerFileRef.current?.click()}
                     className="w-full h-44 bg-[#edf2f7] border border-dashed border-slate-400 rounded-lg flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200/80 transition-colors"
                   >
-                    <span className="text-xl font-light mb-0.5 text-slate-800">+</span>
-                    <span className="text-xs font-normal text-slate-800">Subir imagen</span>
-                    <span className="text-[11px] text-slate-600 mt-0.5 font-normal">1120 x 224</span>
+                    {isUploadingBanner ? (
+                      <div className="w-5 h-5 border-2 border-slate-400 border-t-[#1b4d3e] rounded-full animate-spin" />
+                    ) : (
+                      <>
+                        <span className="text-xl font-light mb-0.5 text-slate-800">+</span>
+                        <span className="text-xs font-normal text-slate-800">Subir imagen</span>
+                        <span className="text-[11px] text-slate-600 mt-0.5 font-normal">1120 x 224</span>
+                      </>
+                    )}
                   </div>
                 )}
 
@@ -1730,6 +1814,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-white shadow-lg relative bg-white">
                       <img src={logoUrl} alt="Logo" className="w-full h-full object-cover" />
                       <button
+                        type="button"
                         onClick={handleRemoveLogo}
                         className="absolute inset-0 bg-black/50 text-white text-[9px] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
                       >
@@ -1738,11 +1823,17 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     </div>
                   ) : (
                     <div 
-                      onClick={() => logoFileRef.current?.click()}
+                      onClick={() => !isUploadingLogo && logoFileRef.current?.click()}
                       className="w-20 h-20 rounded-full bg-white border border-dashed border-slate-400 shadow-sm flex flex-col items-center justify-center text-slate-700 cursor-pointer hover:bg-slate-50"
                     >
-                      <span className="text-base font-light text-slate-800">+</span>
-                      <span className="text-[10px] text-slate-800 text-center leading-tight">Subir logo<br/>600 x 600</span>
+                      {isUploadingLogo ? (
+                        <div className="w-4 h-4 border-2 border-slate-400 border-t-[#1b4d3e] rounded-full animate-spin" />
+                      ) : (
+                        <>
+                          <span className="text-base font-light text-slate-800">+</span>
+                          <span className="text-[10px] text-slate-800 text-center leading-tight">Subir logo<br/>600 x 600</span>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
@@ -2933,6 +3024,26 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           </div>
         </div>
       )}
+
+      <ImageCropModal
+        isOpen={Boolean(cropState)}
+        image={cropState?.image || null}
+        spec={cropState?.spec || null}
+        onCancel={() => {
+          if (cropState?.image?.objectUrl) URL.revokeObjectURL(cropState.image.objectUrl);
+          setCropState(null);
+        }}
+        onConfirm={async (croppedFile) => {
+          if (!cropState) return;
+          const { image, onUpload } = cropState;
+          try {
+            await onUpload(croppedFile);
+          } finally {
+            URL.revokeObjectURL(image.objectUrl);
+            setCropState(null);
+          }
+        }}
+      />
     </div>
   );
 };

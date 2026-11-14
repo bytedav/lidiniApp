@@ -14,6 +14,14 @@ import {
 } from 'react-icons/io5';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
+import { ImageCropModal } from '../components/ImageCropModal';
+import {
+  ImageCropSpec,
+  LoadedImageInfo,
+  loadImageFromFile,
+  matchesTargetAspect,
+  prepareDirectUploadFile,
+} from '../utils/imageProcessor';
 
 interface AddProductDrawerProps {
   isOpen: boolean;
@@ -64,6 +72,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   // Multi-image state
   const [images, setImages] = useState<string[]>([]);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [cropState, setCropState] = useState<{
+    image: LoadedImageInfo;
+    spec: ImageCropSpec;
+  } | null>(null);
   
   // Variants state & collapse management (default collapsed when editing existing variants)
   const [variants, setVariants] = useState<ProductVariant[]>([]);
@@ -196,31 +208,63 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     }
   };
 
+  const uploadProductImageFile = async (readyFile: File) => {
+    setIsDirty(true);
+    setIsUploadingImage(true);
+    try {
+      const res = await uploadImageToR2(readyFile, 'products');
+      if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
+        setImages((prev) => [...prev, res.url]);
+      } else {
+        alert('Error al subir la imagen a Cloudflare R2: ' + (res?.error || 'No se pudo completar la subida.'));
+      }
+    } catch (err: any) {
+      console.error('Error subiendo imagen a R2:', err);
+      alert('Error al subir imagen a Cloudflare R2: ' + (err?.message || 'Error de red'));
+    } finally {
+      setIsUploadingImage(false);
+    }
+  };
+
   const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 25 * 1024 * 1024) {
-        alert('La imagen no debe superar los 25MB.');
-        e.target.value = '';
-        return;
-      }
-      setIsDirty(true);
-      setIsUploadingImage(true);
-      try {
-        const res = await uploadImageToR2(file, 'products');
-        if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
-          setImages((prev) => [...prev, res.url]);
-        } else {
-          alert('Error al subir la imagen a Cloudflare R2: ' + (res?.error || 'No se pudo completar la subida.'));
-        }
-      } catch (err: any) {
-        console.error('Error subiendo imagen a R2:', err);
-        alert('Error al subir imagen a Cloudflare R2: ' + (err?.message || 'Error de red'));
-      } finally {
-        setIsUploadingImage(false);
-      }
-    }
     e.target.value = '';
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) {
+      alert('La imagen no debe superar los 25MB.');
+      return;
+    }
+
+    const spec: ImageCropSpec = {
+      title: 'Ajustar imagen de producto',
+      targetWidth: 600,
+      targetHeight: 600,
+      shape: 'rect',
+      allowContain: true,
+      fileNameBase: 'producto',
+    };
+
+    let loaded: LoadedImageInfo | null = null;
+    try {
+      loaded = await loadImageFromFile(file);
+      if (matchesTargetAspect(loaded.width, loaded.height, spec.targetWidth, spec.targetHeight)) {
+        const readyFile = await prepareDirectUploadFile(
+          file,
+          loaded,
+          spec.targetWidth,
+          spec.targetHeight,
+          spec.fileNameBase
+        );
+        URL.revokeObjectURL(loaded.objectUrl);
+        loaded = null;
+        await uploadProductImageFile(readyFile);
+      } else {
+        setCropState({ image: loaded, spec });
+      }
+    } catch (err: any) {
+      if (loaded) URL.revokeObjectURL(loaded.objectUrl);
+      alert(err?.message || 'No se pudo procesar la imagen.');
+    }
   };
 
   const handleRemoveImage = (index: number) => {
@@ -1128,6 +1172,26 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           </form>
         </div>
       </div>
+
+      <ImageCropModal
+        isOpen={Boolean(cropState)}
+        image={cropState?.image || null}
+        spec={cropState?.spec || null}
+        onCancel={() => {
+          if (cropState?.image?.objectUrl) URL.revokeObjectURL(cropState.image.objectUrl);
+          setCropState(null);
+        }}
+        onConfirm={async (croppedFile) => {
+          if (!cropState) return;
+          const { image } = cropState;
+          try {
+            await uploadProductImageFile(croppedFile);
+          } finally {
+            URL.revokeObjectURL(image.objectUrl);
+            setCropState(null);
+          }
+        }}
+      />
     </>
   );
 };
