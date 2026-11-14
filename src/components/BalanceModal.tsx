@@ -17,6 +17,7 @@ import {
 import { BalanceTransaction } from '../types';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { fetchSaasConfig, SaasConfig } from '../services/saasPublicService';
+import { useLiveSync } from '../hooks/useLiveSync';
 
 interface BalanceModalProps {
   isOpen: boolean;
@@ -84,14 +85,13 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [viewingReceipt, setViewingReceipt] = useState<{ url: string; name: string } | null>(null);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    let active = true;
-    setIsLoadingConfig(true);
-    fetchSaasConfig()
-      .then((cfg) => {
-        if (!active || !cfg) return;
-        setSaasConfig(cfg);
+  const syncModalConfig = async (initial = false) => {
+    if (initial && !saasConfig) setIsLoadingConfig(true);
+    try {
+      const cfg = await fetchSaasConfig();
+      if (!cfg) return;
+      setSaasConfig(cfg);
+      if (initial) {
         if (cfg.yapeEnabled === false && cfg.transferEnabled !== false) {
           setRechargeMethod('transferencia');
         } else if (cfg.transferEnabled === false && cfg.yapeEnabled !== false) {
@@ -102,14 +102,37 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
           setSelectedTierAmount(popular.amount);
           setCustomAmount(String(popular.amount));
         }
-      })
-      .finally(() => {
-        if (active) setIsLoadingConfig(false);
-      });
-    return () => {
-      active = false;
-    };
+      } else {
+        setRechargeMethod((prev) => {
+          if (prev === 'yape' && cfg.yapeEnabled === false && cfg.transferEnabled !== false) {
+            return 'transferencia';
+          }
+          if (prev === 'transferencia' && cfg.transferEnabled === false && cfg.yapeEnabled !== false) {
+            return 'yape';
+          }
+          return prev;
+        });
+      }
+    } finally {
+      if (initial) setIsLoadingConfig(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    void syncModalConfig(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
+
+  useLiveSync({
+    enabled: isOpen,
+    channelName: 'balance-modal-saas-config',
+    tables: [{ table: 'saas_settings' }],
+    onSync: () => syncModalConfig(false),
+    syncOnMount: false,
+    pollMs: 10000,
+    safetyPollMs: 45000,
+  });
 
   if (!isOpen) return null;
 

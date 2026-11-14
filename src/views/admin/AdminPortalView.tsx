@@ -249,24 +249,24 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     setAuditLogsLoading(false);
   };
 
-  // Recargar datos bajo demanda: solo la información que necesita la pestaña activa
+  // Recargar datos bajo demanda: AJAX silencioso si la pestaña ya tiene datos previos
   useEffect(() => {
     if (!isAdmin) return;
     if (activeTab === 'resumen') {
       loadMetrics();
       loadFeedbacks(true);
     } else if (activeTab === 'tiendas') {
-      loadStores();
+      loadStores(stores.length > 0);
     } else if (activeTab === 'recargas') {
-      loadRecharges();
+      loadRecharges(recharges.length > 0);
     } else if (activeTab === 'planes') {
-      loadPlans();
+      loadPlans(plans.length > 0);
     } else if (activeTab === 'novedades') {
-      loadNews();
+      loadNews(newsList.length > 0);
     } else if (activeTab === 'feedbacks') {
-      loadFeedbacks();
+      loadFeedbacks(feedbacks.length > 0);
     } else if (activeTab === 'auditoria') {
-      loadAuditLogs();
+      loadAuditLogs(auditLogs.length > 0);
     }
   }, [activeTab, isAdmin]);
 

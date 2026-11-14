@@ -3,6 +3,7 @@ import { IoEyeOffOutline, IoEyeOutline, IoChevronDownOutline, IoCheckmarkCircle,
 import { loadBusinessCategories, registerUserAndStore, RegisterData } from '../services/storeService';
 import { DEFAULT_BUSINESS_CATEGORIES } from '../mockData';
 import { StoreSettings } from '../types';
+import { useLiveSync } from '../hooks/useLiveSync';
 
 interface SignupViewProps {
   onSuccess: (newStore: StoreSettings) => void;
@@ -23,13 +24,24 @@ export const SignupView: React.FC<SignupViewProps> = ({
   const [category, setCategory] = useState('');
   const [categoryOptions, setCategoryOptions] = useState<string[]>(DEFAULT_BUSINESS_CATEGORIES);
 
+  const refreshSignupCategories = async () => {
+    const cats = await loadBusinessCategories();
+    if (cats.length > 0) setCategoryOptions(cats);
+  };
+
   React.useEffect(() => {
-    let active = true;
-    loadBusinessCategories().then((cats) => {
-      if (active && cats.length > 0) setCategoryOptions(cats);
-    });
-    return () => { active = false; };
+    void refreshSignupCategories();
   }, []);
+
+  useLiveSync({
+    enabled: true,
+    channelName: 'signup-rubros-live',
+    tables: [{ table: 'business_categories' }],
+    onSync: refreshSignupCategories,
+    syncOnMount: false,
+    pollMs: 20000,
+    safetyPollMs: 60000,
+  });
   const [selectedCountry, setSelectedCountry] = useState(COUNTRY_OPTIONS[0]);
   const [whatsappPhone, setWhatsappPhone] = useState('');
   const [selectedPersonalCountry, setSelectedPersonalCountry] = useState(COUNTRY_OPTIONS[0]);

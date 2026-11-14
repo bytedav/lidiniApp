@@ -15,6 +15,7 @@ import {
 import { SubTabsNav } from '../components/SubTabsNav';
 import { OrderFieldsEditor, sanitizeOrderFields } from './OrderFieldsEditor';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
+import { useLiveSync } from '../hooks/useLiveSync';
 import { colorPalette, DEFAULT_BUSINESS_CATEGORIES, ensureDefaultOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, normalizeBusinessHoursSchedule } from '../mockData';
 import { 
   deleteCouponFromSupabase, 
@@ -215,13 +216,26 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [businessCategories, setBusinessCategories] = useState<string[]>(DEFAULT_BUSINESS_CATEGORIES);
   const [keywords, setKeywords] = useState(settings.keywords);
 
+  const refreshBusinessCategories = async () => {
+    const cats = await loadBusinessCategories();
+    if (cats.length > 0) setBusinessCategories(cats);
+  };
+
   useEffect(() => {
-    let active = true;
-    loadBusinessCategories().then((cats) => {
-      if (active && cats.length > 0) setBusinessCategories(cats);
-    });
-    return () => { active = false; };
-  }, []);
+    if (activeSubTab === 'informacion-general') {
+      void refreshBusinessCategories();
+    }
+  }, [activeSubTab]);
+
+  useLiveSync({
+    enabled: true,
+    channelName: 'settings-rubros-live',
+    tables: [{ table: 'business_categories' }],
+    onSync: refreshBusinessCategories,
+    syncOnMount: false,
+    pollMs: 20000,
+    safetyPollMs: 60000,
+  });
   const [country, setCountry] = useState(settings.country);
   const [hasBusinessHours, setHasBusinessHours] = useState(settings.hasBusinessHours ?? false);
   const [businessHoursTimezone, setBusinessHoursTimezone] = useState(

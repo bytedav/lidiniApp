@@ -496,11 +496,14 @@ export default function App() {
     safetyPollMs: 30000,
   });
 
-  // Al cambiar de pestaña del panel, se refresca al instante lo que se va a mostrar
+  // Al cambiar de pestaña del panel o volver desde /admin, se refresca al instante lo que se va a mostrar
   useEffect(() => {
-    if (screen === 'dashboard') syncCatalog();
+    if (screen === 'dashboard') {
+      syncCatalog();
+      syncBalance();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab]);
+  }, [activeTab, screen]);
 
   // Al abrir el modal de saldo, refrescar al instante
   useEffect(() => {
@@ -800,14 +803,31 @@ export default function App() {
   const isStorePlanDeactivated =
     !isFreePlan && subscription?.planIsActive === false;
 
-  useEffect(() => {
-    if (!isSystemSuspended || supportWhatsapp) return;
+  const [supportConfigLoaded, setSupportConfigLoaded] = useState(false);
+
+  const syncSupportConfig = () => {
     fetchSaasConfig()
       .then((cfg) => {
-        if (cfg?.supportWhatsapp) setSupportWhatsapp(cfg.supportWhatsapp);
+        setSupportConfigLoaded(true);
+        setSupportWhatsapp((cfg?.supportWhatsapp || '').trim());
       })
-      .catch(() => {});
-  }, [isSystemSuspended, supportWhatsapp]);
+      .catch(() => setSupportConfigLoaded(true));
+  };
+
+  useEffect(() => {
+    if (!isSystemSuspended && !isHelpModalOpen) return;
+    syncSupportConfig();
+  }, [isSystemSuspended, isHelpModalOpen]);
+
+  useLiveSync({
+    enabled: Boolean(isSystemSuspended || isHelpModalOpen),
+    channelName: 'saas-support-live',
+    tables: [{ table: 'saas_settings' }],
+    onSync: syncSupportConfig,
+    syncOnMount: false,
+    pollMs: 12000,
+    safetyPollMs: 45000,
+  });
 
   const hasExceededProductLimit =
     products.some((p) => Boolean(p.isArchived)) ||
@@ -893,7 +913,8 @@ export default function App() {
 
               <div className="pt-1 flex flex-col sm:flex-row gap-2.5">
                 {(() => {
-                  const rawWa = (supportWhatsapp || '+51963793190').replace(/\D/g, '');
+                  const rawWa = supportWhatsapp.replace(/\D/g, '');
+                  if (!rawWa) return null;
                   const msg = encodeURIComponent(
                     `Hola soporte LIDINI, mi tienda "${settings.businessName || settings.username}" aparece suspendida y quisiera revisar mi caso.`
                   );
@@ -1164,10 +1185,23 @@ export default function App() {
                 ¿Necesitas soporte técnico o tienes dudas con tu tienda? Estamos listos para ayudarte vía WhatsApp oficial.
               </p>
             </div>
-            <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-lg text-emerald-900 font-medium flex items-center justify-between">
-              <span>WhatsApp de Soporte</span>
-              <span className="font-bold">+51 963 793 190</span>
-            </div>
+            {supportWhatsapp.replace(/\D/g, '') ? (
+              <a
+                href={`https://wa.me/${supportWhatsapp.replace(/\D/g, '')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-3 bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-900 font-medium flex items-center justify-between transition-colors"
+              >
+                <span>WhatsApp de Soporte</span>
+                <span className="font-bold">{supportWhatsapp}</span>
+              </a>
+            ) : (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-600 text-xs">
+                {supportConfigLoaded
+                  ? 'Aún no se ha configurado un número de WhatsApp de soporte en la plataforma.'
+                  : 'Cargando canal de soporte...'}
+              </div>
+            )}
             <div className="flex justify-end pt-2">
               <button
                 type="button"

@@ -25,6 +25,7 @@ import {
   fetchAdminUsers,
   updateAdminUserRole,
 } from '../../services/adminService';
+import { useLiveSync } from '../../hooks/useLiveSync';
 
 interface AdminConfiguracionProps {
   adminRole: string;
@@ -54,7 +55,7 @@ const DEFAULT_CONFIG: SaasConfig = {
   ],
   customTier50Bonus: 3,
   customTier100Pct: 10,
-  supportWhatsapp: '51934159235',
+  supportWhatsapp: '',
 };
 
 export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
@@ -89,38 +90,48 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
 
   const isSuperAdmin = adminRole === 'superadmin';
+  const configDirtyRef = React.useRef(false);
 
-  const loadConfig = async () => {
-    setLoadingConfig(true);
-    const cfg = await fetchSaasConfig();
-    if (cfg) setConfig(cfg);
-    setLoadingConfig(false);
+  const markConfigDirty = (updater: (prev: SaasConfig) => SaasConfig) => {
+    configDirtyRef.current = true;
+    setConfig(updater);
   };
 
-  const loadRubros = async () => {
-    setLoadingRubros(true);
+  const loadConfig = async (silent = false) => {
+    if (!silent) setLoadingConfig(true);
+    const cfg = await fetchSaasConfig();
+    if (cfg && (!silent || (!configDirtyRef.current && !savingConfig))) {
+      setConfig(cfg);
+    }
+    if (!silent) setLoadingConfig(false);
+  };
+
+  const loadRubros = async (silent = false) => {
+    if (!silent) setLoadingRubros(true);
     const list = await fetchAdminRubros();
     setRubros(list);
     setRubrosLoaded(true);
-    setLoadingRubros(false);
+    if (!silent) setLoadingRubros(false);
   };
 
-  const loadUsers = async (filter = userRoleFilter, q = userSearch) => {
-    setLoadingUsers(true);
+  const loadUsers = async (filter = userRoleFilter, q = userSearch, silent = false) => {
+    if (!silent) setLoadingUsers(true);
     const list = await fetchAdminUsers(filter, q);
     setUsers(list);
-    setLoadingUsers(false);
+    if (!silent) setLoadingUsers(false);
   };
 
   useEffect(() => {
-    loadConfig();
+    loadConfig(false);
   }, []);
 
   useEffect(() => {
-    if (subTab === 'rubros' && !rubrosLoaded) {
-      loadRubros();
+    if (subTab === 'cobros') {
+      loadConfig(true);
+    } else if (subTab === 'rubros') {
+      loadRubros(rubrosLoaded);
     } else if (subTab === 'equipo') {
-      loadUsers(userRoleFilter, userSearch);
+      loadUsers(userRoleFilter, userSearch, users.length > 0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subTab]);
@@ -132,12 +143,37 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userRoleFilter]);
 
+  useLiveSync({
+    enabled: true,
+    channelName: 'admin-config-live',
+    tables: [
+      { table: 'saas_settings' },
+      { table: 'business_categories' },
+      { table: 'users' },
+    ],
+    onSync: () => {
+      if (document.visibilityState !== 'visible') return;
+      if (subTab === 'cobros' && !configDirtyRef.current && !savingConfig) {
+        void loadConfig(true);
+      } else if (subTab === 'rubros' && !showRubroForm && !savingRubro) {
+        void loadRubros(true);
+      } else if (subTab === 'equipo' && !updatingUserId) {
+        void loadUsers(userRoleFilter, userSearch, true);
+      }
+    },
+    syncOnMount: false,
+    pollMs: 10000,
+    safetyPollMs: 45000,
+    debounceMs: 500,
+  });
+
   const handleSaveConfig = async (e?: React.FormEvent) => {
     e?.preventDefault();
     setSavingConfig(true);
     const res = await updateSaasConfig(config);
     setSavingConfig(false);
     if (res.success && res.config) {
+      configDirtyRef.current = false;
       setConfig(res.config);
       onToast('Configuración guardada correctamente');
     } else {
@@ -146,7 +182,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
   };
 
   const handleTierChange = (idx: number, patch: Partial<SaasRechargeTier>) => {
-    setConfig((prev) => {
+    markConfigDirty((prev) => {
       const next = [...prev.rechargeTiers];
       next[idx] = { ...next[idx], ...patch };
       return { ...prev, rechargeTiers: next };
@@ -154,7 +190,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
   };
 
   const handleAddTier = () => {
-    setConfig((prev) => ({
+    markConfigDirty((prev) => ({
       ...prev,
       rechargeTiers: [
         ...prev.rechargeTiers,
@@ -164,7 +200,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
   };
 
   const handleRemoveTier = (idx: number) => {
-    setConfig((prev) => ({
+    markConfigDirty((prev) => ({
       ...prev,
       rechargeTiers: prev.rechargeTiers.filter((_, i) => i !== idx),
     }));
@@ -187,7 +223,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
       setRubroSortOrder(0);
       setEditingRubro(null);
       setShowRubroForm(false);
-      loadRubros();
+      loadRubros(true);
     } else {
       onToast(res.error || 'Error al guardar rubro', 'error');
     }
@@ -202,7 +238,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     });
     if (res.success) {
       onToast(`Rubro "${r.name}" ${!r.isActive ? 'activado' : 'ocultado'}`);
-      loadRubros();
+      loadRubros(true);
     } else {
       onToast(res.error || 'Error al cambiar estado del rubro', 'error');
     }
@@ -214,7 +250,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     setDeletingRubroId(null);
     if (res.success) {
       onToast(`Rubro "${r.name}" eliminado`);
-      loadRubros();
+      loadRubros(true);
     } else {
       onToast(res.error || 'Error al eliminar rubro', 'error');
     }
@@ -229,7 +265,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     setUpdatingUserId(null);
     if (res.success) {
       onToast(`Permisos actualizados para ${targetUser.email}`);
-      loadUsers(userRoleFilter, userSearch);
+      loadUsers(userRoleFilter, userSearch, true);
     } else {
       onToast(res.error || 'No se pudo actualizar permisos', 'error');
     }
@@ -244,6 +280,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     setConfig(nextConfig);
     const res = await updateSaasConfig(nextConfig);
     if (res.success && res.config) {
+      configDirtyRef.current = false;
       setConfig(res.config);
       onToast(`${label} ${next ? 'activado' : 'desactivado'}`);
     } else {
@@ -270,7 +307,13 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
       {/* SUB-TAB 1: COBROS Y BONOS (Diseño Medios de Pago + Información)       */}
       {/* ===================================================================== */}
       {subTab === 'cobros' && (
-        <form onSubmit={handleSaveConfig} className="space-y-6">
+        <form
+          onSubmit={handleSaveConfig}
+          onChangeCapture={() => {
+            configDirtyRef.current = true;
+          }}
+          className="space-y-6"
+        >
           {/* Header limpio sin caja exterior, igual a SettingsView */}
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -492,7 +535,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                         </label>
                         <input
                           type="text"
-                          placeholder="51934159235"
+                          placeholder="Ej: 51999999999"
                           value={config.supportWhatsapp}
                           onChange={(e) => setConfig({ ...config, supportWhatsapp: e.target.value })}
                           className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs sm:text-sm font-mono outline-none"

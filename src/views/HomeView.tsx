@@ -352,6 +352,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       const { data } = await supabase
         .from('plans')
         .select('*')
+        .eq('isActive', true)
         .order('sortOrder', { ascending: true });
       if (data && data.length > 0) rows = data;
     } catch {}
@@ -442,13 +443,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Mientras el modal está abierto, los precios/planes que cambie el admin se ven al instante.
+  // Planes y límites en vivo vía AJAX: cualquier ajuste del admin se refleja sin recargar.
   useLiveSync({
-    enabled: showPlanModal,
-    channelName: 'plans-live',
+    enabled: Boolean(settings?.id || settings?.username),
+    channelName: `plans-live-${settings?.id || settings?.username || 'global'}`,
     tables: [{ table: 'plans' }],
     onSync: fetchPlansConfig,
-    pollMs: 15000,
+    syncOnMount: false,
+    pollMs: showPlanModal ? 10000 : 25000,
     safetyPollMs: 60000,
   });
 
