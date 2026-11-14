@@ -14,7 +14,6 @@ import {
   IoCalendarOutline,
   IoCubeOutline,
   IoReceiptOutline,
-  IoOpenOutline,
   IoLocationOutline,
   IoPricetagOutline,
   IoAlertCircleOutline,
@@ -250,14 +249,6 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 </div>
                 <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
                   <span className="font-mono text-[#164e43] font-semibold">/{selectedStore.username}</span>
-                  <a
-                    href={`/${selectedStore.username}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-[#164e43] underline"
-                  >
-                    Abrir catálogo <IoOpenOutline className="w-3 h-3" />
-                  </a>
                 </div>
               </div>
 
