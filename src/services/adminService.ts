@@ -50,6 +50,23 @@ export interface AdminStoreItem {
   createdAt: string;
 }
 
+export const CLIENT_SELF_DISABLE_REASON = 'Tienda pausada temporalmente';
+
+export function isClientDisabledStore(
+  store: { isDisabled?: boolean | null; disabledReason?: string | null } | null | undefined
+): boolean {
+  return (
+    Boolean(store?.isDisabled) &&
+    String(store?.disabledReason || '').trim().toLowerCase() === CLIENT_SELF_DISABLE_REASON.toLowerCase()
+  );
+}
+
+export function isAdminSuspendedStore(
+  store: { isDisabled?: boolean | null; disabledReason?: string | null } | null | undefined
+): boolean {
+  return Boolean(store?.isDisabled) && !isClientDisabledStore(store);
+}
+
 export interface AdminPlanItem {
   id: string;
   planKey: string;
@@ -126,6 +143,7 @@ export interface SaaSMetrics {
   totalStores: number;
   activeStores: number;
   disabledStores: number;
+  pausedStores?: number;
   totalCirculatingBalance: number;
   activeSubs: number;
   freeSubs: number;
@@ -172,6 +190,7 @@ export const EMPTY_SAAS_METRICS: SaaSMetrics = {
   totalStores: 0,
   activeStores: 0,
   disabledStores: 0,
+  pausedStores: 0,
   totalCirculatingBalance: 0,
   activeSubs: 0,
   freeSubs: 0,
@@ -219,12 +238,13 @@ export async function fetchSaaSMetrics(): Promise<SaaSMetrics> {
   try {
     const { data: stores } = await supabase
       .from('stores')
-      .select('id, balance, isDisabled')
+      .select('id, balance, isDisabled, disabledReason')
       .is('deletedAt', null);
 
     const totalStores = stores?.length || 0;
     const activeStores = stores?.filter((s) => !s.isDisabled).length || 0;
-    const disabledStores = stores?.filter((s) => s.isDisabled).length || 0;
+    const disabledStores = stores?.filter((s) => isAdminSuspendedStore(s)).length || 0;
+    const pausedStores = stores?.filter((s) => isClientDisabledStore(s)).length || 0;
     const totalCirculatingBalance = stores?.reduce((acc, s) => acc + (Number(s.balance) || 0), 0) || 0;
 
     const { data: subs } = await supabase
@@ -250,6 +270,7 @@ export async function fetchSaaSMetrics(): Promise<SaaSMetrics> {
       totalStores,
       activeStores,
       disabledStores,
+      pausedStores,
       totalCirculatingBalance,
       activeSubs,
       inicialSubs,
@@ -300,7 +321,7 @@ export async function fetchAllStoresForAdmin(
 
     if (statusFilter === 'activas') {
       query = query.eq('isDisabled', false);
-    } else if (statusFilter === 'inactivas') {
+    } else if (statusFilter === 'inactivas' || statusFilter === 'deshabilitadas') {
       query = query.eq('isDisabled', true);
     }
 
@@ -358,6 +379,12 @@ export async function fetchAllStoresForAdmin(
         createdAt: st.createdAt ? new Date(st.createdAt).toLocaleDateString('es-PE') : '',
       };
     });
+
+    if (statusFilter === 'inactivas') {
+      items = items.filter((st) => isAdminSuspendedStore(st));
+    } else if (statusFilter === 'deshabilitadas') {
+      items = items.filter((st) => isClientDisabledStore(st));
+    }
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();

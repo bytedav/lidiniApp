@@ -809,7 +809,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           category,
           keywords,
           country,
-          isDisabled: isAccountDisabled,
           hasBusinessHours,
           businessHoursTimezone,
           businessHoursSchedule,

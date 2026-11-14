@@ -1006,11 +1006,14 @@ app.post('/api/store/settings', async (req, res) => {
       const nextDisabled = Boolean(updatedSettings.isDisabled);
       storeUpdateData.isDisabled = nextDisabled;
       if (!auth.isAdmin) {
-        // El dueño solo puede realizar pausa voluntaria temporal o reactivar esa misma pausa
+        // El dueño solo puede realizar pausa voluntaria temporal o reactivar esa misma pausa (nunca suspenderse)
         storeUpdateData.disabledReason = nextDisabled ? SELF_PAUSE_REASON : null;
       } else {
+        const incomingReason = updatedSettings.disabledReason !== undefined
+          ? String(updatedSettings.disabledReason || '').trim()
+          : '';
         storeUpdateData.disabledReason = nextDisabled
-          ? (updatedSettings.disabledReason ? String(updatedSettings.disabledReason) : (store.disabledReason || SELF_PAUSE_REASON))
+          ? (incomingReason || (store.disabledReason && isStoreAdminSuspended(store) ? store.disabledReason : SELF_PAUSE_REASON))
           : null;
       }
     } else if (auth.isAdmin && updatedSettings.disabledReason !== undefined) {
@@ -1279,7 +1282,12 @@ app.post('/api/store/settings', async (req, res) => {
       }
     }
 
-    return res.json({ success: true, newUsername: targetUsername });
+    return res.json({
+      success: true,
+      newUsername: targetUsername,
+      ...(storeUpdateData.isDisabled !== undefined ? { isDisabled: storeUpdateData.isDisabled } : {}),
+      ...(storeUpdateData.disabledReason !== undefined ? { disabledReason: storeUpdateData.disabledReason || '' } : {}),
+    });
   } catch (err: any) {
     console.error('Error in /api/store/settings:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar configuración' });
@@ -3473,6 +3481,7 @@ app.get('/api/admin/metrics', async (req, res) => {
           email: true,
           balance: true,
           isDisabled: true,
+          disabledReason: true,
           createdAt: true,
           subscription: {
             select: {
@@ -3508,7 +3517,8 @@ app.get('/api/admin/metrics', async (req, res) => {
 
     const totalStores = stores.length;
     const activeStores = stores.filter((s) => !s.isDisabled).length;
-    const disabledStores = stores.filter((s) => s.isDisabled).length;
+    const disabledStores = stores.filter((s) => isStoreAdminSuspended(s)).length;
+    const pausedStores = stores.filter((s) => s.isDisabled && !isStoreAdminSuspended(s)).length;
     const totalCirculatingBalance = stores.reduce((acc, s) => acc + (Number(s.balance) || 0), 0);
     const newStoresThisWeek = stores.filter((s) => s.createdAt && new Date(s.createdAt).getTime() >= sevenDaysAgoMs).length;
     const newStoresThisMonth = stores.filter((s) => {
@@ -3623,6 +3633,7 @@ app.get('/api/admin/metrics', async (req, res) => {
         totalStores,
         activeStores,
         disabledStores,
+        pausedStores,
         totalCirculatingBalance: Number(totalCirculatingBalance.toFixed(2)),
         activeSubs,
         freeSubs,

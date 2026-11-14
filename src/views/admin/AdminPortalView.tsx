@@ -47,6 +47,8 @@ import {
   AdminNewsItem,
   AdminFeedbackItem,
   AdminAuditLogItem,
+  isAdminSuspendedStore,
+  CLIENT_SELF_DISABLE_REASON,
 } from '../../services/adminService';
 import { AdminResumen } from './AdminResumen';
 import { AdminTiendas } from './AdminTiendas';
@@ -438,11 +440,17 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     if (!storeForToggle) return;
     setIsSubmittingToggle(true);
 
-    const newDisabled = !storeForToggle.isDisabled;
+    const isCurrentlySuspended = isAdminSuspendedStore(storeForToggle);
+    const newDisabled = !isCurrentlySuspended;
+    const cleanedReason = toggleReason.trim();
+    const safeReason =
+      newDisabled && cleanedReason.toLowerCase() === CLIENT_SELF_DISABLE_REASON.toLowerCase()
+        ? 'Desactivado por el administrador'
+        : cleanedReason;
     const res = await toggleStoreStatus(
       storeForToggle.id,
       newDisabled,
-      toggleReason,
+      safeReason,
       adminUser?.id
     );
 
@@ -1003,7 +1011,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
           <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <h4 className="font-bold text-slate-800 text-sm">
-                {storeForToggle.isDisabled ? 'Reactivar Tienda' : 'Suspender Tienda'}
+                {isAdminSuspendedStore(storeForToggle) ? 'Reactivar Tienda' : 'Suspender Tienda'}
               </h4>
               <button
                 onClick={() => setStoreForToggle(null)}
@@ -1041,7 +1049,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 disabled={isSubmittingToggle}
                 onClick={handleConfirmToggleStatus}
                 className={`inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white rounded-lg transition shadow-2xs disabled:opacity-75 disabled:cursor-not-allowed ${
-                  storeForToggle.isDisabled
+                  isAdminSuspendedStore(storeForToggle)
                     ? 'bg-[#164e43] hover:bg-[#123e35]'
                     : 'bg-rose-700 hover:bg-rose-800'
                 }`}
@@ -1051,7 +1059,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                     <span>Guardando...</span>
                   </>
-                ) : storeForToggle.isDisabled ? (
+                ) : isAdminSuspendedStore(storeForToggle) ? (
                   'Reactivar'
                 ) : (
                   'Suspender'

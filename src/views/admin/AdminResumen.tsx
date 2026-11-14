@@ -137,6 +137,12 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                   <span className="text-emerald-700 font-bold whitespace-nowrap">{metrics.activeStores} activas</span>
                   <span className="text-slate-300">•</span>
                   <span className="text-rose-600 font-bold whitespace-nowrap">{metrics.disabledStores} suspendidas</span>
+                  {(metrics.pausedStores || 0) > 0 && (
+                    <>
+                      <span className="text-slate-300">•</span>
+                      <span className="text-amber-700 font-bold whitespace-nowrap">{metrics.pausedStores} deshabilitadas</span>
+                    </>
+                  )}
                 </>
               }
             />

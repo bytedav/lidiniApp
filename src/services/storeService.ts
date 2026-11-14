@@ -671,6 +671,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     address: storeRow.address ?? '',
     highlightMessage: storeRow.highlightMessage ?? '',
     isDisabled: storeRow.isDisabled ?? false,
+    disabledReason: storeRow.disabledReason ?? '',
     hasBusinessHours: storeRow.hasBusinessHours ?? false,
     businessHoursTimezone: storeRow.businessHoursTimezone ?? 'America/Lima',
     businessHoursSchedule: [],
@@ -1048,6 +1049,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
     address: storeRow.address ?? '',
     highlightMessage: storeRow.highlightMessage ?? '',
     isDisabled: storeRow.isDisabled ?? false,
+    disabledReason: storeRow.disabledReason ?? '',
     hasBusinessHours: storeRow.hasBusinessHours ?? false,
     businessHoursTimezone: storeRow.businessHoursTimezone ?? 'America/Lima',
     businessHoursSchedule: [],
@@ -1432,7 +1434,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
 export async function syncStoreSettingsToSupabase(
   username: string,
   updatedSettings: Partial<StoreSettings>
-): Promise<{ success: boolean; error?: string; newUsername?: string }> {
+): Promise<{ success: boolean; error?: string; newUsername?: string; isDisabled?: boolean; disabledReason?: string }> {
   try {
     const currentSlug = username.toLowerCase().trim();
     let targetUsername = currentSlug;
@@ -1482,7 +1484,12 @@ export async function syncStoreSettingsToSupabase(
       const srvData = await srvRes.json().catch(() => null);
       if (srvRes.ok) {
         if (srvData?.success) {
-          return { success: true, newUsername: srvData.newUsername || targetUsername };
+          return {
+            success: true,
+            newUsername: srvData.newUsername || targetUsername,
+            ...(srvData.isDisabled !== undefined ? { isDisabled: Boolean(srvData.isDisabled) } : {}),
+            ...(srvData.disabledReason !== undefined ? { disabledReason: srvData.disabledReason || '' } : {}),
+          };
         }
         if (srvData?.error) {
           return { success: false, error: srvData.error };
@@ -1896,12 +1903,11 @@ export async function refreshBalanceData(
 
 export async function toggleStoreDisabledStatus(
   storeSlug: string,
-  isDisabled: boolean,
-  disabledReason?: string
+  isDisabled: boolean
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const cleanSlug = (storeSlug || '').toLowerCase().trim();
-    const resolvedReason = isDisabled ? (disabledReason || 'Tienda pausada temporalmente') : null;
+    const resolvedReason = isDisabled ? 'Tienda pausada temporalmente' : null;
 
     // 1. Ruta del servidor (evita que trg_protect_store_admin_fields bloquee al dueño autenticado)
     try {

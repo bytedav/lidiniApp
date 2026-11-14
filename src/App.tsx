@@ -458,6 +458,21 @@ export default function App() {
           const strip = (s: StoreSettings) => ({ ...s, balance: 0, transactions: [] });
           return sameJson(strip(prev), strip(fresh.settings)) ? prev : { ...fresh.settings, balance: prev.balance };
         });
+      } else {
+        // Incluso con el formulario sucio, sincronizar estado de suspensión/pausa del servidor
+        setSettings((prev) => {
+          if (
+            prev.isDisabled === fresh.settings.isDisabled &&
+            (prev.disabledReason || '') === (fresh.settings.disabledReason || '')
+          ) {
+            return prev;
+          }
+          return {
+            ...prev,
+            isDisabled: fresh.settings.isDisabled,
+            disabledReason: fresh.settings.disabledReason,
+          };
+        });
       }
       setProducts((prev) => (sameJson(prev, fresh.products || []) ? prev : fresh.products || []));
       setCategories((prev) => (sameJson(prev, fresh.categories || []) ? prev : fresh.categories || []));
@@ -638,7 +653,13 @@ export default function App() {
     }
     settingsDirtyRef.current = false;
     const finalUsername = res.newUsername || newSettings.username || settings.username;
-    setSettings((prev) => ({ ...prev, ...newSettings, username: finalUsername }));
+    setSettings((prev) => ({
+      ...prev,
+      ...newSettings,
+      ...(res.isDisabled !== undefined ? { isDisabled: res.isDisabled } : {}),
+      ...(res.disabledReason !== undefined ? { disabledReason: res.disabledReason } : {}),
+      username: finalUsername,
+    }));
     return res;
   };
 
@@ -796,9 +817,12 @@ export default function App() {
   const rawSubPlanName = String(subscription?.planName || '').toUpperCase();
   const isFreePlan = !rawSubPlanName || rawSubPlanName === 'PLAN_GRATUITO';
 
-  const isSystemSuspended =
+  const isClientSelfPaused =
     Boolean(settings.isDisabled) &&
-    (settings.disabledReason || '').trim().toLowerCase() !== 'tienda pausada temporalmente';
+    (settings.disabledReason || '').trim().toLowerCase() === 'tienda pausada temporalmente';
+
+  const isSystemSuspended =
+    Boolean(settings.isDisabled) && !isClientSelfPaused;
 
   const isStorePlanDeactivated =
     !isFreePlan && subscription?.planIsActive === false;

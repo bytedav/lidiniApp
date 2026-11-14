@@ -27,6 +27,8 @@ import {
   AdminStoreItem,
   downloadCsv,
   fetchStoreFinancialHistory,
+  isClientDisabledStore,
+  isAdminSuspendedStore,
 } from '../../services/adminService';
 
 interface AdminTiendasProps {
@@ -167,7 +169,11 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
         Number(s.balance || 0).toFixed(2),
         s.productCount,
         s.orderCount,
-        s.isDisabled ? 'Suspendida' : 'Activa',
+        isAdminSuspendedStore(s)
+          ? 'Suspendida'
+          : isClientDisabledStore(s)
+          ? 'Deshabilitada por cliente'
+          : 'Activa',
         s.createdAt,
       ])
     );
@@ -219,6 +225,16 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               }`}
             >
               Activas
+            </button>
+            <button
+              onClick={() => setStatusFilter('deshabilitadas')}
+              className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap cursor-pointer ${
+                statusFilter === 'deshabilitadas'
+                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              Deshabilitadas
             </button>
             <button
               onClick={() => setStatusFilter('inactivas')}
@@ -301,7 +317,11 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     key={store.id}
                     onClick={() => setSelectedStoreId(store.id)}
                     className={`cursor-pointer hover:bg-slate-50/80 transition-colors ${
-                      store.isDisabled ? 'bg-rose-50/30' : ''
+                      isAdminSuspendedStore(store)
+                        ? 'bg-rose-50/30'
+                        : isClientDisabledStore(store)
+                        ? 'bg-amber-50/30'
+                        : ''
                     }`}
                   >
                     <td className="py-3.5 px-4 max-w-[260px]">
@@ -335,10 +355,15 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     </td>
 
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                      {store.isDisabled ? (
+                      {isAdminSuspendedStore(store) ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
                           <IoCloseCircleOutline className="w-3.5 h-3.5 shrink-0" />
                           Suspendida
+                        </span>
+                      ) : isClientDisabledStore(store) ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
+                          <IoAlertCircleOutline className="w-3.5 h-3.5 shrink-0" />
+                          Deshabilitada
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
@@ -400,10 +425,15 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   <h2 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
                     {selectedStore.businessName}
                   </h2>
-                  {selectedStore.isDisabled ? (
+                  {isAdminSuspendedStore(selectedStore) ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
                       <IoCloseCircleOutline className="w-3.5 h-3.5" />
                       Suspendida
+                    </span>
+                  ) : isClientDisabledStore(selectedStore) ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
+                      <IoAlertCircleOutline className="w-3.5 h-3.5" />
+                      Deshabilitada por cliente
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
@@ -563,9 +593,14 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   )}
                 </div>
 
-                {selectedStore.disabledReason && (
+                {isAdminSuspendedStore(selectedStore) && selectedStore.disabledReason && (
                   <p className="text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-2 leading-relaxed">
                     <b>Motivo suspensión:</b> {selectedStore.disabledReason}
+                  </p>
+                )}
+                {isClientDisabledStore(selectedStore) && (
+                  <p className="text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2 leading-relaxed">
+                    <b>Estado de la tienda:</b> Deshabilitada temporalmente por el cliente (puede reactivarla desde su panel).
                   </p>
                 )}
 
@@ -699,12 +734,12 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   type="button"
                   onClick={() => onToggleStatus(selectedStore)}
                   className={`py-2 px-3 text-xs font-bold rounded-lg border transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                    selectedStore.isDisabled
+                    isAdminSuspendedStore(selectedStore)
                       ? 'text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border-emerald-200'
                       : 'text-amber-800 bg-amber-50 hover:bg-amber-100 border-amber-200'
                   }`}
                 >
-                  {selectedStore.isDisabled ? (
+                  {isAdminSuspendedStore(selectedStore) ? (
                     <>
                       <IoCheckmarkCircleOutline className="w-4 h-4" />
                       <span>Reactivar</span>
