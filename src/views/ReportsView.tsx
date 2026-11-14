@@ -543,7 +543,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveSubTab(tab.id)}
-                  className={`no-text-btn px-4 sm:px-5 py-2.5 text-[14px]! sm:text-[15px]! font-bold transition-colors relative cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`no-text-btn px-4 sm:px-5 py-2.5 text-[17px]! sm:text-lg! font-bold transition-colors relative cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
                       ? 'text-[#1b4d3e]'
                       : 'text-slate-700 hover:text-slate-900'
