@@ -274,11 +274,8 @@ const DeliveryBody: React.FC<{ field: OrderField; update: (patch: Partial<OrderF
           </span>
           <span className={`text-sm ${isDefault ? 'font-semibold text-slate-900' : 'text-slate-900'}`}>{label}</span>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {isDefault && (
-            <span className="text-[11px] font-semibold text-[#1b4d3e]">Por defecto</span>
-          )}
-          {id === 'envio' && !isDefault && (
+        {id === 'envio' && !isDefault && (
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={(e) => {
@@ -289,8 +286,8 @@ const DeliveryBody: React.FC<{ field: OrderField; update: (patch: Partial<OrderF
             >
               {showShippingConfig ? 'Ocultar costo' : 'Configurar envío'}
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     );
   };
