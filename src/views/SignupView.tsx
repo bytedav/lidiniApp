@@ -166,7 +166,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
     // Mismo estilo que la pantalla "Nueva contraseña"
     return (
       <main className="min-h-screen flex-1 bg-[#eff5f2] flex flex-col justify-center items-center px-4 py-16 sm:py-20 relative">
-        <div className="w-full max-w-[390px] bg-white rounded-2xl shadow-[0_4px_25px_rgba(0,0,0,0.06)] p-7 pt-16 relative">
+        <div className="w-full max-w-[390px] bg-white rounded-2xl border border-emerald-900/10 shadow-[0_10px_30px_rgba(15,23,42,0.08)] p-7 pt-16 relative">
           <div className="w-24 h-24 rounded-full bg-[#1e5144] text-white flex items-center justify-center absolute -top-12 left-1/2 -translate-x-1/2 shadow-sm">
             <IoMailOutline className="w-10 h-10" />
           </div>
@@ -196,10 +196,10 @@ export const SignupView: React.FC<SignupViewProps> = ({
   }
 
   return (
-    <main className="min-h-screen flex-1 bg-white lg:bg-[#48bb78] p-0 lg:px-12 lg:pt-10 lg:pb-12 flex">
-      <div className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-12 items-start">
+    <main className="min-h-screen flex-1 bg-[#48bb78] px-4 pt-6 pb-8 sm:px-8 lg:px-12 lg:pt-10 lg:pb-12 flex">
+      <div className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-12 items-start">
         {/* Columna izquierda / Encabezado móvil */}
-        <section className="bg-[#48bb78] px-6 py-7 sm:px-10 sm:py-9 lg:bg-transparent lg:p-0 lg:col-span-6 flex flex-col justify-start lg:pt-4 text-left">
+        <section className="px-1 lg:p-0 lg:col-span-6 flex flex-col justify-start lg:pt-4 text-left">
           <div>
             <div className="inline-flex items-center gap-2.5 lg:gap-3">
               <svg
@@ -276,11 +276,11 @@ export const SignupView: React.FC<SignupViewProps> = ({
           </div>
         </section>
 
-        {/* Columna derecha / Formulario blanco en móvil */}
-        <section className="lg:col-span-6 flex justify-center lg:justify-end items-start bg-white lg:bg-transparent pb-10 lg:pb-12">
-          <div className="w-full lg:max-w-[540px] bg-white lg:rounded-2xl lg:shadow-[0_14px_45px_rgba(0,0,0,0.10)] px-6 py-7 sm:px-10 sm:py-8 lg:p-9 relative">
+        {/* Columna derecha / Tarjeta del formulario */}
+        <section className="lg:col-span-6 flex justify-center lg:justify-end items-start lg:pb-0">
+          <div className="w-full lg:max-w-[540px] bg-white rounded-2xl border border-emerald-950/10 shadow-[0_14px_40px_rgba(0,0,0,0.14)] px-5 py-6 sm:px-8 sm:py-8 lg:p-9 relative">
             <div className="mb-6">
-              <h2 className="!text-[26px] sm:!text-[28px] font-bold text-slate-900 tracking-tight">
+              <h2 className="!text-[25px] sm:!text-[28px] font-bold text-slate-900 tracking-tight">
                 Crea tu cuenta gratis
               </h2>
             </div>

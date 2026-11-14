@@ -244,7 +244,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   // VISTA: LOGIN REGULAR
   // =========================================================================
   return (
-    <main className="min-h-screen flex-1 bg-[#eff5f2] flex flex-col justify-center items-center px-4 py-16 sm:py-20 relative">
+    <main className="min-h-screen flex-1 bg-[#eff5f2] flex flex-col justify-center items-center px-0 sm:px-4 py-16 sm:py-20 relative">
       {/* Forgot Password Modal */}
       {showForgotModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
@@ -308,7 +308,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       )}
 
       {/* Main Login Card */}
-      <div className="w-full max-w-[390px] bg-white rounded-2xl shadow-[0_4px_25px_rgba(0,0,0,0.06)] p-7 pt-16 relative">
+      <div className="w-full max-w-none sm:max-w-[390px] bg-[#eff5f2] sm:bg-white rounded-none sm:rounded-2xl shadow-none sm:shadow-[0_4px_25px_rgba(0,0,0,0.06)] px-6 py-7 pt-16 sm:p-7 sm:pt-16 relative">
         {/* Top overlapping circular avatar */}
         <div className="w-24 h-24 rounded-full bg-[#1e5144] text-white flex items-center justify-center text-3xl font-light absolute -top-12 left-1/2 -translate-x-1/2 shadow-sm">
           {initialLetter}
@@ -349,7 +349,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 if (errorMessage) setErrorMessage(null);
                 if (infoMessage) setInfoMessage(null);
               }}
-              className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-[#3b5998]/40 focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none transition-all font-normal"
+              className="w-full px-3.5 py-3 rounded-lg bg-white sm:bg-[#edf2fa] border border-[#3b5998]/40 focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none transition-all font-normal"
               placeholder="tu@email.com"
               required
             />
@@ -378,7 +378,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   if (errorMessage) setErrorMessage(null);
                   if (infoMessage) setInfoMessage(null);
                 }}
-                className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-transparent focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none transition-all pr-11 font-normal"
+                className="w-full px-3.5 py-3 rounded-lg bg-white sm:bg-[#edf2fa] border border-slate-200/80 sm:border-transparent focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none transition-all pr-11 font-normal"
                 required
               />
               <button
@@ -408,7 +408,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
         {/* Bottom register link */}
         {onNavigateToSignup && (
-          <div className="mt-7 text-center border-t border-slate-100 pt-5">
+          <div className="mt-7 text-center border-t border-slate-200/70 sm:border-slate-100 pt-5">
             <span className="text-slate-600 text-base">¿No tienes una cuenta? </span>
             <button
               type="button"
