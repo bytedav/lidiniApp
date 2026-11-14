@@ -706,7 +706,11 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       />
 
       {/* Contenedor Principal */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6">
+      <main
+        className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6 ${
+          activeTab === 'resumen' || activeTab === 'configuracion' ? 'pt-1' : 'pt-3'
+        }`}
+      >
         {activeTab === 'resumen' && (
           <AdminResumen
             metrics={metrics}
