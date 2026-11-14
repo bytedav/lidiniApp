@@ -1043,14 +1043,18 @@ app.post('/api/store/settings', async (req, res) => {
       }
     }
 
+    const tasks: Promise<any>[] = [];
+
     if (Object.keys(storeUpdateData).length > 0) {
-      await prisma.store.update({
-        where: { id: store.id },
-        data: storeUpdateData,
-      });
+      tasks.push(
+        prisma.store.update({
+          where: { id: store.id },
+          data: storeUpdateData,
+        })
+      );
     }
 
-    // Métodos de pago
+    // Métodos de pago (en paralelo)
     if (updatedSettings.paymentMethods) {
       const pm = updatedSettings.paymentMethods;
       const pmList: { key: string; name: string; isAct: boolean; inst?: string | null; bank?: string | null; holder?: string | null; num?: string | null; cci?: string | null; ph?: string | null; opt: any; unit: any; amt: any; note: string }[] = [];
@@ -1119,137 +1123,161 @@ app.post('/api/store/settings', async (req, res) => {
         });
       }
 
-      for (const item of pmList) {
-        await prisma.storePaymentMethod.upsert({
-          where: { storeId_methodKey: { storeId: store.id, methodKey: item.key } },
-          update: {
-            name: item.name,
-            isActive: item.isAct,
-            instructions: item.inst,
-            bankName: item.bank,
-            accountHolder: item.holder,
-            accountNumber: item.num,
-            cciOrAlias: item.cci,
-            phone: item.ph,
-            adjustmentOption: item.opt,
-            adjustmentUnit: item.unit,
-            adjustmentAmount: item.amt,
-            clientNote: item.note,
-          },
-          create: {
-            storeId: store.id,
-            methodKey: item.key,
-            name: item.name,
-            isActive: item.isAct,
-            instructions: item.inst,
-            bankName: item.bank,
-            accountHolder: item.holder,
-            accountNumber: item.num,
-            cciOrAlias: item.cci,
-            phone: item.ph,
-            adjustmentOption: item.opt,
-            adjustmentUnit: item.unit,
-            adjustmentAmount: item.amt,
-            clientNote: item.note,
-          },
-        }).catch((e: any) => console.warn('Error upserting payment method:', e?.message));
+      if (pmList.length > 0) {
+        tasks.push(
+          Promise.all(
+            pmList.map((item) =>
+              prisma.storePaymentMethod
+                .upsert({
+                  where: { storeId_methodKey: { storeId: store.id, methodKey: item.key } },
+                  update: {
+                    name: item.name,
+                    isActive: item.isAct,
+                    instructions: item.inst,
+                    bankName: item.bank,
+                    accountHolder: item.holder,
+                    accountNumber: item.num,
+                    cciOrAlias: item.cci,
+                    phone: item.ph,
+                    adjustmentOption: item.opt,
+                    adjustmentUnit: item.unit,
+                    adjustmentAmount: item.amt,
+                    clientNote: item.note,
+                  },
+                  create: {
+                    storeId: store.id,
+                    methodKey: item.key,
+                    name: item.name,
+                    isActive: item.isAct,
+                    instructions: item.inst,
+                    bankName: item.bank,
+                    accountHolder: item.holder,
+                    accountNumber: item.num,
+                    cciOrAlias: item.cci,
+                    phone: item.ph,
+                    adjustmentOption: item.opt,
+                    adjustmentUnit: item.unit,
+                    adjustmentAmount: item.amt,
+                    clientNote: item.note,
+                  },
+                })
+                .catch((e: any) => console.warn('Error upserting payment method:', e?.message))
+            )
+          )
+        );
       }
     }
 
-    // Campos del pedido
+    // Campos del pedido (1 lectura + actualizaciones en paralelo)
     if (updatedSettings.orderFields && Array.isArray(updatedSettings.orderFields)) {
-      const keepCustomIds: string[] = [];
-      for (let i = 0; i < updatedSettings.orderFields.length; i++) {
-        const f = updatedSettings.orderFields[i];
-        const sysKey = resolveOrderFieldSystemKey(f);
-        const isDelivery = sysKey === 'entrega';
-        const service = isDelivery ? (f.shippingService || 'costo-fijo') : null;
-        const data = {
-          name: f.name,
-          isActive: f.isActive ?? true,
-          isRequired: f.isRequired ?? false,
-          description: f.description || '',
-          clientNote: f.clientNote || '',
-          type: f.type || 'text',
-          options: resolveOrderFieldOptions({ ...f, systemKey: sysKey }),
-          optionNotes: Array.isArray(f.optionNotes) ? f.optionNotes : [],
-          shippingService: service,
-          fixedShippingCost: service === 'costo-fijo' ? Number(f.fixedShippingCost) || 0 : null,
-          systemKey: sysKey,
-          sortOrder: i,
-        };
-        try {
-          if (sysKey) {
-            // Campos base: uno por tienda e identificado por systemKey (o nombre legado si tenía systemKey null).
-            const existingByKey = await prisma.orderField.findUnique({
-              where: { storeId_systemKey: { storeId: store.id, systemKey: sysKey } },
-            });
-            if (existingByKey) {
-              await prisma.orderField.update({ where: { id: existingByKey.id }, data });
-            } else {
-              const existingByName = await prisma.orderField.findUnique({
-                where: { storeId_name: { storeId: store.id, name: f.name } },
-              });
-              if (existingByName) {
-                await prisma.orderField.update({ where: { id: existingByName.id }, data });
-              } else {
-                await prisma.orderField.create({ data: { ...data, storeId: store.id } });
-              }
-            }
-          } else {
-            const fieldId = f.id || globalThis.crypto.randomUUID();
-            keepCustomIds.push(fieldId);
-            await prisma.orderField.upsert({
-              where: { id: fieldId },
-              update: data,
-              create: { ...data, id: fieldId, storeId: store.id },
-            });
+      tasks.push(
+        (async () => {
+          const existingFields = await prisma.orderField.findMany({
+            where: { storeId: store.id },
+            select: { id: true, systemKey: true, name: true },
+          });
+          const byKey = new Map<string, string>();
+          const byName = new Map<string, string>();
+          for (const ef of existingFields) {
+            if (ef.systemKey) byKey.set(ef.systemKey, ef.id);
+            if (ef.name) byName.set(ef.name, ef.id);
           }
-        } catch (e: any) {
-          console.warn('Error upserting order field:', e?.message);
-          throw new Error(`No se pudo guardar el campo "${f.name}": ${e?.message || 'error desconocido'}`);
-        }
-      }
-      // Solo campos personalizados que ya no están en la lista; nunca eliminar campos base del sistema.
-      await prisma.orderField.deleteMany({
-        where: { storeId: store.id, systemKey: null, id: { notIn: keepCustomIds } },
-      });
+
+          const keepCustomIds: string[] = [];
+          const fieldOps: Promise<any>[] = updatedSettings.orderFields.map((f: any, i: number) => {
+            const sysKey = resolveOrderFieldSystemKey(f);
+            const isDelivery = sysKey === 'entrega';
+            const service = isDelivery ? (f.shippingService || 'costo-fijo') : null;
+            const data = {
+              name: f.name,
+              isActive: f.isActive ?? true,
+              isRequired: f.isRequired ?? false,
+              description: f.description || '',
+              clientNote: f.clientNote || '',
+              type: f.type || 'text',
+              options: resolveOrderFieldOptions({ ...f, systemKey: sysKey }),
+              optionNotes: Array.isArray(f.optionNotes) ? f.optionNotes : [],
+              shippingService: service,
+              fixedShippingCost: service === 'costo-fijo' ? Number(f.fixedShippingCost) || 0 : null,
+              systemKey: sysKey,
+              sortOrder: i,
+            };
+
+            const runOp = async () => {
+              if (sysKey) {
+                const matchId = byKey.get(sysKey) || byName.get(f.name);
+                if (matchId) {
+                  await prisma.orderField.update({ where: { id: matchId }, data });
+                } else {
+                  await prisma.orderField.create({ data: { ...data, storeId: store.id } });
+                }
+              } else {
+                const fieldId = f.id || globalThis.crypto.randomUUID();
+                keepCustomIds.push(fieldId);
+                await prisma.orderField.upsert({
+                  where: { id: fieldId },
+                  update: data,
+                  create: { ...data, id: fieldId, storeId: store.id },
+                });
+              }
+            };
+
+            return runOp().catch((e: any) => {
+              console.warn('Error upserting order field:', e?.message);
+              throw new Error(`No se pudo guardar el campo "${f.name}": ${e?.message || 'error desconocido'}`);
+            });
+          });
+
+          await Promise.all(fieldOps);
+          await prisma.orderField.deleteMany({
+            where: { storeId: store.id, systemKey: null, id: { notIn: keepCustomIds } },
+          });
+        })()
+      );
     }
 
-    // Cupones
+    // Cupones (en paralelo)
     if (updatedSettings.coupons && Array.isArray(updatedSettings.coupons)) {
-      for (const c of updatedSettings.coupons) {
-        if (!c.code || !c.code.trim()) continue;
-        const couponId = c.id || `cp_${Date.now()}_${c.code.trim().toUpperCase()}`;
-        await prisma.coupon.upsert({
-          where: { id: couponId },
-          update: {
-            code: c.code.trim().toUpperCase(),
-            title: c.title || null,
-            description: c.description || null,
-            type: c.type || 'percentage',
-            value: Number(c.value) || 0,
-            minPurchase: Number(c.minPurchase) || 0,
-            expirationDate: c.expirationDate || null,
-            isActive: c.isActive ?? true,
-          },
-          create: {
-            id: couponId,
-            storeId: store.id,
-            code: c.code.trim().toUpperCase(),
-            title: c.title || null,
-            description: c.description || null,
-            type: c.type || 'percentage',
-            value: Number(c.value) || 0,
-            minPurchase: Number(c.minPurchase) || 0,
-            expirationDate: c.expirationDate || null,
-            isActive: c.isActive ?? true,
-          },
-        }).catch((e: any) => console.warn('Error upserting coupon:', e?.message));
+      const validCoupons = updatedSettings.coupons.filter((c: any) => c?.code && String(c.code).trim());
+      if (validCoupons.length > 0) {
+        tasks.push(
+          Promise.all(
+            validCoupons.map((c: any) => {
+              const couponId = c.id || `cp_${Date.now()}_${c.code.trim().toUpperCase()}`;
+              return prisma.coupon
+                .upsert({
+                  where: { id: couponId },
+                  update: {
+                    code: c.code.trim().toUpperCase(),
+                    title: c.title || null,
+                    description: c.description || null,
+                    type: c.type || 'percentage',
+                    value: Number(c.value) || 0,
+                    minPurchase: Number(c.minPurchase) || 0,
+                    expirationDate: c.expirationDate || null,
+                    isActive: c.isActive ?? true,
+                  },
+                  create: {
+                    id: couponId,
+                    storeId: store.id,
+                    code: c.code.trim().toUpperCase(),
+                    title: c.title || null,
+                    description: c.description || null,
+                    type: c.type || 'percentage',
+                    value: Number(c.value) || 0,
+                    minPurchase: Number(c.minPurchase) || 0,
+                    expirationDate: c.expirationDate || null,
+                    isActive: c.isActive ?? true,
+                  },
+                })
+                .catch((e: any) => console.warn('Error upserting coupon:', e?.message));
+            })
+          )
+        );
       }
     }
 
-    // Horarios de atención (siempre asegura los 7 días de Lunes a Domingo; faltantes quedan en abierto_24h)
+    // Horarios de atención (todos los días en paralelo)
     if (updatedSettings.businessHoursSchedule && Array.isArray(updatedSettings.businessHoursSchedule)) {
       const incomingByDay = new Map<string, any>();
       for (const s of updatedSettings.businessHoursSchedule) {
@@ -1258,28 +1286,36 @@ app.post('/api/store/settings', async (req, res) => {
         if (!incomingByDay.has(dayKey)) incomingByDay.set(dayKey, s);
       }
 
-      for (const dayKey of ALL_DB_DAYS) {
-        const s = incomingByDay.get(dayKey);
-        const modeDb = (
-          !s ? 'abierto_24h' : s.mode === 'cerrado' ? 'cerrado' : s.mode === 'con-horarios' || s.mode === 'con_horarios' ? 'con_horarios' : 'abierto_24h'
-        ) as any;
-        const sched = await prisma.daySchedule.upsert({
-          where: { storeId_day: { storeId: store.id, day: dayKey as any } },
-          update: { mode: modeDb },
-          create: { storeId: store.id, day: dayKey as any, mode: modeDb },
-        });
-        await prisma.timeRange.deleteMany({ where: { scheduleId: sched.id } });
-        if (modeDb === 'con_horarios' && Array.isArray(s?.ranges) && s.ranges.length > 0) {
-          await prisma.timeRange.createMany({
-            data: s.ranges.map((r: any, idx: number) => ({
-              id: r.id || `tr_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-              scheduleId: sched.id,
-              open: String(r.open || '09:00'),
-              close: String(r.close || '18:00'),
-            })),
-          });
-        }
-      }
+      tasks.push(
+        Promise.all(
+          ALL_DB_DAYS.map(async (dayKey) => {
+            const s = incomingByDay.get(dayKey);
+            const modeDb = (
+              !s ? 'abierto_24h' : s.mode === 'cerrado' ? 'cerrado' : s.mode === 'con-horarios' || s.mode === 'con_horarios' ? 'con_horarios' : 'abierto_24h'
+            ) as any;
+            const sched = await prisma.daySchedule.upsert({
+              where: { storeId_day: { storeId: store.id, day: dayKey as any } },
+              update: { mode: modeDb },
+              create: { storeId: store.id, day: dayKey as any, mode: modeDb },
+            });
+            await prisma.timeRange.deleteMany({ where: { scheduleId: sched.id } });
+            if (modeDb === 'con_horarios' && Array.isArray(s?.ranges) && s.ranges.length > 0) {
+              await prisma.timeRange.createMany({
+                data: s.ranges.map((r: any, idx: number) => ({
+                  id: r.id || `tr_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+                  scheduleId: sched.id,
+                  open: String(r.open || '09:00'),
+                  close: String(r.close || '18:00'),
+                })),
+              });
+            }
+          })
+        )
+      );
+    }
+
+    if (tasks.length > 0) {
+      await Promise.all(tasks);
     }
 
     return res.json({

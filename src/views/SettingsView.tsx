@@ -25,14 +25,6 @@ import {
   translateAuthError
 } from '../services/storeService';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
-import { ImageCropModal } from '../components/ImageCropModal';
-import {
-  ImageCropSpec,
-  LoadedImageInfo,
-  loadImageFromFile,
-  matchesTargetAspect,
-  prepareDirectUploadFile,
-} from '../utils/imageProcessor';
 import { supabase } from '../utils/supabase';
 import { authRedirectUrl } from '../services/authRedirect';
 import { 
@@ -249,6 +241,29 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const dirtyRef = useRef<boolean>(false);
   const savingRef = useRef<string | null>(null);
   savingRef.current = savingButtonId;
+  const savedRelationalSnapshotRef = useRef<{
+    schedule: string;
+    orderFields: string;
+    paymentMethods: string;
+    coupons: string;
+  }>({
+    schedule: JSON.stringify(normalizeBusinessHoursSchedule(settings.businessHoursSchedule)),
+    orderFields: JSON.stringify(
+      sanitizeOrderFields(
+        ensureDefaultOrderFields(
+          settings.orderFields && settings.orderFields.length > 0
+            ? JSON.parse(JSON.stringify(settings.orderFields))
+            : undefined
+        )
+      )
+    ),
+    paymentMethods: JSON.stringify(settings.paymentMethods || initialPaymentMethods),
+    coupons: JSON.stringify(settings.coupons || initialCoupons),
+  });
+  const markFormDirty = () => {
+    dirtyRef.current = true;
+    setHasUnsavedFieldChanges(true);
+  };
 
   // Sincronizar estados locales cuando settings se cargan desde Supabase/BD
   useEffect(() => {
@@ -272,7 +287,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setCountry(settings.country || 'Perú');
     setHasBusinessHours(settings.hasBusinessHours ?? false);
     setBusinessHoursTimezone(settings.businessHoursTimezone || 'America/Lima');
-    setBusinessHoursSchedule(normalizeBusinessHoursSchedule(settings.businessHoursSchedule));
+    const nextSchedule = normalizeBusinessHoursSchedule(settings.businessHoursSchedule);
+    setBusinessHoursSchedule(nextSchedule);
     setFacebookPage(settings.facebookPage || '');
     setInstagramUser(settings.instagramUser || '');
     setTwitterUser(settings.twitterUser || '');
@@ -287,14 +303,21 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setLogoUrl(settings.logoUrl || '');
     setEmail(settings.email || 'asoranaperu@gmail.com');
     setIsAccountDisabled(settings.isDisabled ?? false);
+    let nextOrderFieldsSnapshot = savedRelationalSnapshotRef.current.orderFields;
     if (settings.orderFields && settings.orderFields.length > 0) {
-      setOrderFields(ensureDefaultOrderFields(JSON.parse(JSON.stringify(settings.orderFields))));
+      const nextFields = ensureDefaultOrderFields(JSON.parse(JSON.stringify(settings.orderFields)));
+      setOrderFields(nextFields);
+      nextOrderFieldsSnapshot = JSON.stringify(sanitizeOrderFields(nextFields));
     }
+    let nextCouponsSnapshot = savedRelationalSnapshotRef.current.coupons;
     if (settings.coupons && settings.coupons.length > 0) {
       setCoupons(settings.coupons);
+      nextCouponsSnapshot = JSON.stringify(settings.coupons);
     }
+    let nextPmSnapshot = savedRelationalSnapshotRef.current.paymentMethods;
     if (settings.paymentMethods) {
       setPaymentMethods(settings.paymentMethods);
+      nextPmSnapshot = JSON.stringify(settings.paymentMethods);
       setCashActive(settings.paymentMethods.cash?.isActive ?? true);
       setTransferActive(settings.paymentMethods.transfer?.isActive ?? true);
       setCoordinateActive(settings.paymentMethods.coordinate?.isActive ?? true);
@@ -328,9 +351,16 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     if (settings.minOrder) {
       setMinOrder(settings.minOrder);
     }
+    savedRelationalSnapshotRef.current = {
+      schedule: JSON.stringify(nextSchedule),
+      orderFields: nextOrderFieldsSnapshot,
+      paymentMethods: nextPmSnapshot,
+      coupons: nextCouponsSnapshot,
+    };
   }, [settings]);
 
   const handleDayModeChange = (dayName: string, mode: DayScheduleMode) => {
+    markFormDirty();
     setBusinessHoursSchedule((prev) =>
       prev.map((d) => {
         if (d.day !== dayName) return d;
@@ -349,6 +379,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     field: 'open' | 'close',
     value: string
   ) => {
+    markFormDirty();
     setBusinessHoursSchedule((prev) =>
       prev.map((d) => {
         if (d.day !== dayName) return d;
@@ -363,6 +394,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   };
 
   const handleAddRange = (dayName: string) => {
+    markFormDirty();
     setBusinessHoursSchedule((prev) =>
       prev.map((d) => {
         if (d.day !== dayName) return d;
@@ -380,6 +412,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   };
 
   const handleRemoveRange = (dayName: string, rangeId: string) => {
+    markFormDirty();
     setBusinessHoursSchedule((prev) =>
       prev.map((d) => {
         if (d.day !== dayName) return d;
@@ -416,11 +449,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const logoFileRef = useRef<HTMLInputElement>(null);
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
-  const [cropState, setCropState] = useState<{
-    image: LoadedImageInfo;
-    spec: ImageCropSpec;
-    onUpload: (readyFile: File) => Promise<void>;
-  } | null>(null);
 
   const uploadBannerFile = async (readyFile: File) => {
     setIsUploadingBanner(true);
@@ -428,6 +456,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       const res = await uploadImageToR2(readyFile, 'design', bannerUrl);
       if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
         setBannerUrl(res.url);
+        markFormDirty();
       } else {
         alert('Error al subir imagen de portada a R2: ' + (res?.error || 'No se pudo subir el archivo.'));
       }
@@ -445,6 +474,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       const res = await uploadImageToR2(readyFile, 'design', logoUrl);
       if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
         setLogoUrl(res.url);
+        markFormDirty();
       } else {
         alert('Error al subir logo a R2: ' + (res?.error || 'No se pudo subir el archivo.'));
       }
@@ -456,55 +486,19 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     }
   };
 
-  const processSelectedImage = async (
-    file: File,
-    spec: ImageCropSpec,
-    onUpload: (readyFile: File) => Promise<void>
-  ) => {
-    let loaded: LoadedImageInfo | null = null;
-    try {
-      loaded = await loadImageFromFile(file);
-      if (matchesTargetAspect(loaded.width, loaded.height, spec.targetWidth, spec.targetHeight)) {
-        const readyFile = await prepareDirectUploadFile(
-          file,
-          loaded,
-          spec.targetWidth,
-          spec.targetHeight,
-          spec.fileNameBase
-        );
-        URL.revokeObjectURL(loaded.objectUrl);
-        loaded = null;
-        await onUpload(readyFile);
-      } else {
-        setCropState({ image: loaded, spec, onUpload });
-      }
-    } catch (err: any) {
-      if (loaded) URL.revokeObjectURL(loaded.objectUrl);
-      alert(err?.message || 'No se pudo procesar la imagen.');
-    }
-  };
-
   const handleBannerFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
-    if (file.size > 25 * 1024 * 1024) {
-      alert('La imagen no debe superar los 25MB.');
-      return;
+    try {
+      if (file.size > 25 * 1024 * 1024) {
+        alert('La imagen no debe superar los 25MB.');
+        return;
+      }
+      await uploadBannerFile(file);
+    } finally {
+      input.value = '';
     }
-    await processSelectedImage(
-      file,
-      {
-        title: 'Ajustar cabecera',
-        targetWidth: 1120,
-        targetHeight: 224,
-        shape: 'rect',
-        allowContain: true,
-        storeColor: selectedColor,
-        fileNameBase: 'banner',
-      },
-      uploadBannerFile
-    );
   };
 
   const handleRemoveBanner = () => {
@@ -512,29 +506,22 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       deleteImageFromR2(bannerUrl);
     }
     setBannerUrl('');
+    markFormDirty();
   };
 
   const handleLogoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
-    if (file.size > 25 * 1024 * 1024) {
-      alert('La imagen no debe superar los 25MB.');
-      return;
+    try {
+      if (file.size > 25 * 1024 * 1024) {
+        alert('La imagen no debe superar los 25MB.');
+        return;
+      }
+      await uploadLogoFile(file);
+    } finally {
+      input.value = '';
     }
-    await processSelectedImage(
-      file,
-      {
-        title: 'Ajustar logo',
-        targetWidth: 600,
-        targetHeight: 600,
-        shape: 'circle',
-        allowContain: true,
-        storeColor: selectedColor,
-        fileNameBase: 'logo',
-      },
-      uploadLogoFile
-    );
   };
 
   const handleRemoveLogo = () => {
@@ -542,6 +529,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       deleteImageFromR2(logoUrl);
     }
     setLogoUrl('');
+    markFormDirty();
   };
 
   // Account & Email Modal
@@ -794,44 +782,56 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       setPaymentMethods(updatedPaymentMethods);
 
       const sanitizedOrderFields = sanitizeOrderFields(orderFields);
+      const scheduleJson = JSON.stringify(businessHoursSchedule);
+      const orderFieldsJson = JSON.stringify(sanitizedOrderFields);
+      const pmJson = JSON.stringify(updatedPaymentMethods);
+      const couponsJson = JSON.stringify(coupons);
 
-      const [res]: [any, unknown] = await Promise.all([
-        Promise.resolve(onUpdateSettings({
-          businessName,
-          username,
-          description,
-          whatsappNumber,
-          isWhatsappVerified,
-          personalPhone,
-          isPersonalPhoneVerified,
-          address,
-          highlightMessage,
-          category,
-          keywords,
-          country,
-          hasBusinessHours,
-          businessHoursTimezone,
-          businessHoursSchedule,
-          facebookPage,
-          instagramUser,
-          twitterUser,
-          tiktokUser,
-          primaryColor: selectedColor,
-          isDarkMode,
-          hideDecimals,
-          groupingMode,
-          layoutBlock,
-          bannerUrl,
-          mobileBannerUrl,
-          logoUrl,
-          email,
-          orderFields: sanitizedOrderFields,
-          paymentMethods: updatedPaymentMethods,
-          coupons,
-          minOrder,
-        })),
-        new Promise((resolve) => setTimeout(resolve, 350)),
-      ]);
+      const settingsPayload: Partial<StoreSettings> = {
+        businessName,
+        username,
+        description,
+        whatsappNumber,
+        isWhatsappVerified,
+        personalPhone,
+        isPersonalPhoneVerified,
+        address,
+        highlightMessage,
+        category,
+        keywords,
+        country,
+        hasBusinessHours,
+        businessHoursTimezone,
+        facebookPage,
+        instagramUser,
+        twitterUser,
+        tiktokUser,
+        primaryColor: selectedColor,
+        isDarkMode,
+        hideDecimals,
+        groupingMode,
+        layoutBlock,
+        bannerUrl,
+        mobileBannerUrl,
+        logoUrl,
+        email,
+        minOrder,
+      };
+
+      if (scheduleJson !== savedRelationalSnapshotRef.current.schedule) {
+        settingsPayload.businessHoursSchedule = businessHoursSchedule;
+      }
+      if (orderFieldsJson !== savedRelationalSnapshotRef.current.orderFields) {
+        settingsPayload.orderFields = sanitizedOrderFields;
+      }
+      if (pmJson !== savedRelationalSnapshotRef.current.paymentMethods) {
+        settingsPayload.paymentMethods = updatedPaymentMethods;
+      }
+      if (couponsJson !== savedRelationalSnapshotRef.current.coupons) {
+        settingsPayload.coupons = coupons;
+      }
+
+      const res: any = await Promise.resolve(onUpdateSettings(settingsPayload));
 
       if (res && res.success === false) {
         setErrorMessage(res.error || 'No se pudieron guardar los cambios.');
@@ -843,6 +843,12 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         setUsername(res.newUsername);
       }
 
+      savedRelationalSnapshotRef.current = {
+        schedule: scheduleJson,
+        orderFields: orderFieldsJson,
+        paymentMethods: pmJson,
+        coupons: couponsJson,
+      };
       dirtyRef.current = false;
       setHasUnsavedFieldChanges(false);
       setSavedSuccess(true);
@@ -1954,7 +1960,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   <button
                     key={col.hex}
                     type="button"
-                    onClick={() => setSelectedColor(col.hex)}
+                    onClick={() => {
+                      setSelectedColor(col.hex);
+                      markFormDirty();
+                    }}
                     style={{ backgroundColor: col.hex }}
                     className={`w-9 h-9 rounded-lg transition-all cursor-pointer relative ${
                       isSelected
@@ -2023,7 +2032,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Fluida */}
                 <div
-                  onClick={() => setGroupingMode('fluida')}
+                  onClick={() => {
+                    setGroupingMode('fluida');
+                    markFormDirty();
+                  }}
                   className={`bg-[#edf2f7] p-4 rounded-xl border transition-all cursor-pointer flex flex-col items-center text-center ${
                     groupingMode === 'fluida' ? 'border-[#1b4d3e]' : 'border-transparent'
                   }`}
@@ -2041,7 +2053,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
 
                 {/* Colapsada matching image_600c044a.png */}
                 <div
-                  onClick={() => setGroupingMode('colapsada')}
+                  onClick={() => {
+                    setGroupingMode('colapsada');
+                    markFormDirty();
+                  }}
                   className={`bg-[#edf2f7] p-4 rounded-xl border transition-all cursor-pointer flex flex-col items-center text-center ${
                     groupingMode === 'colapsada' ? 'border-[#1b4d3e]' : 'border-transparent'
                   }`}
@@ -2081,7 +2096,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Vertical */}
                 <div
-                  onClick={() => setLayoutBlock('vertical')}
+                  onClick={() => {
+                    setLayoutBlock('vertical');
+                    markFormDirty();
+                  }}
                   className={`bg-[#edf2f7] p-4 rounded-xl border transition-all cursor-pointer flex flex-col items-center text-center ${
                     layoutBlock === 'vertical' ? 'border-[#1b4d3e]' : 'border-transparent'
                   }`}
@@ -2105,7 +2123,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
 
                 {/* Horizontal matching image_94322891.png */}
                 <div
-                  onClick={() => setLayoutBlock('horizontal')}
+                  onClick={() => {
+                    setLayoutBlock('horizontal');
+                    markFormDirty();
+                  }}
                   className={`bg-[#edf2f7] p-4 rounded-xl border transition-all cursor-pointer flex flex-col items-center text-center ${
                     layoutBlock === 'horizontal' ? 'border-[#1b4d3e]' : 'border-transparent'
                   }`}
@@ -3124,25 +3145,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         </div>
       )}
 
-      <ImageCropModal
-        isOpen={Boolean(cropState)}
-        image={cropState?.image || null}
-        spec={cropState?.spec || null}
-        onCancel={() => {
-          if (cropState?.image?.objectUrl) URL.revokeObjectURL(cropState.image.objectUrl);
-          setCropState(null);
-        }}
-        onConfirm={async (croppedFile) => {
-          if (!cropState) return;
-          const { image, onUpload } = cropState;
-          try {
-            await onUpload(croppedFile);
-          } finally {
-            URL.revokeObjectURL(image.objectUrl);
-            setCropState(null);
-          }
-        }}
-      />
     </div>
   );
 };

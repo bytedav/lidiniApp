@@ -1586,209 +1586,219 @@ export async function syncStoreSettingsToSupabase(
       }
 
       const storeId = store.id;
-      const userId = store.userId;
+      const fallbackTasks: Promise<any>[] = [];
 
       if (Object.keys(payload).length > 0) {
-        const { data: updatedRow, error: storeErr } = await supabase
-          .from('stores')
-          .update(payload)
-          .eq('id', storeId)
-          .select('id')
-          .maybeSingle();
-        if (storeErr) {
-          return { success: false, error: 'No se pudo guardar en la base de datos: ' + storeErr.message };
+        fallbackTasks.push(
+          (async () => {
+            const { data: updatedRow, error: storeErr } = await supabase
+              .from('stores')
+              .update(payload)
+              .eq('id', storeId)
+              .select('id')
+              .maybeSingle();
+            if (storeErr) {
+              throw new Error('No se pudo guardar en la base de datos: ' + storeErr.message);
+            }
+            if (!updatedRow?.id) {
+              throw new Error(serverErrorMsg || 'No tienes permisos activos para actualizar esta tienda. Inicia sesión nuevamente.');
+            }
+          })()
+        );
+      }
+
+      if (updatedSettings.paymentMethods) {
+        const pm = updatedSettings.paymentMethods;
+        const pmRows: Record<string, any>[] = [];
+
+        if (pm.cash) {
+          const isCashActive = pm.cash.isActive ?? true;
+          const cashOpt = isCashActive ? (pm.cash.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.cash.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
+          const cashAmt = isCashActive && cashOpt !== 'ninguna_opcion' && pm.cash.fieldConfig?.amount != null && String(pm.cash.fieldConfig.amount).trim() !== '' ? Number(pm.cash.fieldConfig.amount) : null;
+          const cashNote = isCashActive ? (pm.cash.fieldConfig?.clientNote || '') : '';
+          pmRows.push({
+            storeId,
+            methodKey: 'cash',
+            name: 'Efectivo',
+            isActive: isCashActive,
+            instructions: isCashActive ? (pm.cash.instructions || null) : null,
+            adjustmentOption: cashOpt,
+            adjustmentUnit: pm.cash.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
+            adjustmentAmount: cashAmt,
+            clientNote: cashNote,
+          });
         }
-        if (!updatedRow?.id) {
-          return {
-            success: false,
-            error: serverErrorMsg || 'No tienes permisos activos para actualizar esta tienda. Inicia sesión nuevamente.',
-          };
+
+        if (pm.transfer) {
+          const isTransferActive = pm.transfer.isActive ?? true;
+          const transferOpt = isTransferActive ? (pm.transfer.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.transfer.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
+          const transferAmt = isTransferActive && transferOpt !== 'ninguna_opcion' && pm.transfer.fieldConfig?.amount != null && String(pm.transfer.fieldConfig.amount).trim() !== '' ? Number(pm.transfer.fieldConfig.amount) : null;
+          const transferNote = isTransferActive ? (pm.transfer.fieldConfig?.clientNote || '') : '';
+          pmRows.push({
+            storeId,
+            methodKey: 'transfer',
+            name: 'Transferencia',
+            isActive: isTransferActive,
+            bankName: isTransferActive ? (pm.transfer.bankName || null) : null,
+            accountHolder: isTransferActive ? (pm.transfer.accountHolder || null) : null,
+            accountNumber: isTransferActive ? (pm.transfer.accountNumber || null) : null,
+            cciOrAlias: isTransferActive ? (pm.transfer.cciOrAlias || null) : null,
+            adjustmentOption: transferOpt,
+            adjustmentUnit: pm.transfer.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
+            adjustmentAmount: transferAmt,
+            clientNote: transferNote,
+          });
+        }
+
+        if (pm.coordinate) {
+          const isCoordActive = pm.coordinate.isActive ?? true;
+          const coordOpt = isCoordActive ? (pm.coordinate.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.coordinate.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
+          const coordAmt = isCoordActive && coordOpt !== 'ninguna_opcion' && pm.coordinate.fieldConfig?.amount != null && String(pm.coordinate.fieldConfig.amount).trim() !== '' ? Number(pm.coordinate.fieldConfig.amount) : null;
+          const coordNote = isCoordActive ? (pm.coordinate.fieldConfig?.clientNote || '') : '';
+          pmRows.push({
+            storeId,
+            methodKey: 'coordinate',
+            name: 'A coordinar',
+            isActive: isCoordActive,
+            instructions: isCoordActive ? (pm.coordinate.instructions || null) : null,
+            adjustmentOption: coordOpt,
+            adjustmentUnit: pm.coordinate.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
+            adjustmentAmount: coordAmt,
+            clientNote: coordNote,
+          });
+        }
+
+        if (pm.yapePlin) {
+          const isYapeActive = pm.yapePlin.isActive ?? true;
+          const yapeOpt = isYapeActive ? (pm.yapePlin.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.yapePlin.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
+          const yapeAmt = isYapeActive && yapeOpt !== 'ninguna_opcion' && pm.yapePlin.fieldConfig?.amount != null && String(pm.yapePlin.fieldConfig.amount).trim() !== '' ? Number(pm.yapePlin.fieldConfig.amount) : null;
+          const yapeNote = isYapeActive ? (pm.yapePlin.fieldConfig?.clientNote || '') : '';
+          pmRows.push({
+            storeId,
+            methodKey: 'yapePlin',
+            name: 'Yape / Plin',
+            isActive: isYapeActive,
+            phone: isYapeActive ? (pm.yapePlin.phone || null) : null,
+            accountHolder: isYapeActive ? (pm.yapePlin.holderName || null) : null,
+            adjustmentOption: yapeOpt,
+            adjustmentUnit: pm.yapePlin.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
+            adjustmentAmount: yapeAmt,
+            clientNote: yapeNote,
+          });
+        }
+
+        if (pmRows.length > 0) {
+          fallbackTasks.push(
+            Promise.resolve(supabase.from('store_payment_methods').upsert(pmRows, { onConflict: 'storeId,methodKey' }))
+          );
         }
       }
 
-        // OJO: public.users.email NO se escribe desde el cliente. Lo sincroniza el trigger
-        // on_auth_user_updated cuando Supabase Auth confirma el cambio de correo.
-
-        if (updatedSettings.paymentMethods) {
-          const pm = updatedSettings.paymentMethods;
-          if (pm.cash) {
-            const isCashActive = pm.cash.isActive ?? true;
-            const cashOpt = isCashActive ? (pm.cash.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.cash.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
-            const cashAmt = isCashActive && cashOpt !== 'ninguna_opcion' && pm.cash.fieldConfig?.amount != null && String(pm.cash.fieldConfig.amount).trim() !== '' ? Number(pm.cash.fieldConfig.amount) : null;
-            const cashNote = isCashActive ? (pm.cash.fieldConfig?.clientNote || '') : '';
-
-            await supabase.from('store_payment_methods').upsert({
-              storeId,
-              methodKey: 'cash',
-              name: 'Efectivo',
-              isActive: isCashActive,
-              instructions: isCashActive ? (pm.cash.instructions || null) : null,
-              adjustmentOption: cashOpt,
-              adjustmentUnit: pm.cash.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-              adjustmentAmount: cashAmt,
-              clientNote: cashNote,
-            }, { onConflict: 'storeId,methodKey' });
-          }
-
-          if (pm.transfer) {
-            const isTransferActive = pm.transfer.isActive ?? true;
-            const transferOpt = isTransferActive ? (pm.transfer.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.transfer.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
-            const transferAmt = isTransferActive && transferOpt !== 'ninguna_opcion' && pm.transfer.fieldConfig?.amount != null && String(pm.transfer.fieldConfig.amount).trim() !== '' ? Number(pm.transfer.fieldConfig.amount) : null;
-            const transferNote = isTransferActive ? (pm.transfer.fieldConfig?.clientNote || '') : '';
-
-            await supabase.from('store_payment_methods').upsert({
-              storeId,
-              methodKey: 'transfer',
-              name: 'Transferencia',
-              isActive: isTransferActive,
-              bankName: isTransferActive ? (pm.transfer.bankName || null) : null,
-              accountHolder: isTransferActive ? (pm.transfer.accountHolder || null) : null,
-              accountNumber: isTransferActive ? (pm.transfer.accountNumber || null) : null,
-              cciOrAlias: isTransferActive ? (pm.transfer.cciOrAlias || null) : null,
-              adjustmentOption: transferOpt,
-              adjustmentUnit: pm.transfer.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-              adjustmentAmount: transferAmt,
-              clientNote: transferNote,
-            }, { onConflict: 'storeId,methodKey' });
-          }
-
-          if (pm.coordinate) {
-            const isCoordActive = pm.coordinate.isActive ?? true;
-            const coordOpt = isCoordActive ? (pm.coordinate.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.coordinate.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
-            const coordAmt = isCoordActive && coordOpt !== 'ninguna_opcion' && pm.coordinate.fieldConfig?.amount != null && String(pm.coordinate.fieldConfig.amount).trim() !== '' ? Number(pm.coordinate.fieldConfig.amount) : null;
-            const coordNote = isCoordActive ? (pm.coordinate.fieldConfig?.clientNote || '') : '';
-
-            await supabase.from('store_payment_methods').upsert({
-              storeId,
-              methodKey: 'coordinate',
-              name: 'A coordinar',
-              isActive: isCoordActive,
-              instructions: isCoordActive ? (pm.coordinate.instructions || null) : null,
-              adjustmentOption: coordOpt,
-              adjustmentUnit: pm.coordinate.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-              adjustmentAmount: coordAmt,
-              clientNote: coordNote,
-            }, { onConflict: 'storeId,methodKey' });
-          }
-
-          if (pm.yapePlin) {
-            const isYapeActive = pm.yapePlin.isActive ?? true;
-            const yapeOpt = isYapeActive ? (pm.yapePlin.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.yapePlin.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
-            const yapeAmt = isYapeActive && yapeOpt !== 'ninguna_opcion' && pm.yapePlin.fieldConfig?.amount != null && String(pm.yapePlin.fieldConfig.amount).trim() !== '' ? Number(pm.yapePlin.fieldConfig.amount) : null;
-            const yapeNote = isYapeActive ? (pm.yapePlin.fieldConfig?.clientNote || '') : '';
-
-            await supabase.from('store_payment_methods').upsert({
-              storeId,
-              methodKey: 'yapePlin',
-              name: 'Yape / Plin',
-              isActive: isYapeActive,
-              phone: isYapeActive ? (pm.yapePlin.phone || null) : null,
-              accountHolder: isYapeActive ? (pm.yapePlin.holderName || null) : null,
-              adjustmentOption: yapeOpt,
-              adjustmentUnit: pm.yapePlin.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-              adjustmentAmount: yapeAmt,
-              clientNote: yapeNote,
-            }, { onConflict: 'storeId,methodKey' });
-          }
-        }
-
-        if (updatedSettings.orderFields && Array.isArray(updatedSettings.orderFields)) {
-          const incoming = updatedSettings.orderFields;
-          const rows = incoming.map((f, i) => {
-            const sysKey = resolveSystemKey(f);
-            const row: Record<string, unknown> = {
-              storeId,
-              name: f.name,
-              isActive: f.isActive ?? true,
-              isRequired: f.isRequired ?? false,
-              description: f.description || '',
-              clientNote: f.clientNote || '',
-              type: f.type || 'text',
-              options: resolveOrderFieldOptions({ ...f, systemKey: sysKey }),
-              optionNotes: f.optionNotes || [],
-              shippingService: sysKey === 'entrega' ? (f.shippingService || 'costo-fijo') : null,
-              fixedShippingCost:
-                sysKey === 'entrega' && (f.shippingService || 'costo-fijo') === 'costo-fijo'
-                  ? String(Number(f.fixedShippingCost) || 0)
-                  : null,
-              systemKey: sysKey,
-              sortOrder: i,
-            };
-            // Los ids de ejemplo ("f1".."f5") no son únicos entre tiendas: los campos base se
-            // identifican por (tienda, systemKey) y la base genera su id; los personalizados usan su UUID.
-            if (!sysKey) row.id = f.id || (globalThis.crypto as Crypto).randomUUID();
-            return row;
-          });
-
-          const sys = rows.filter((r) => r.systemKey);
-          const custom = rows.filter((r) => !r.systemKey);
-
-          if (sys.length > 0) {
-            const { error: sysErr } = await supabase.from('order_fields').upsert(sys, { onConflict: 'storeId,systemKey' });
-            if (sysErr) return { success: false, error: `No se pudieron guardar los campos base: ${sysErr.message}` };
-          }
-          if (custom.length > 0) {
-            const { error: customErr } = await supabase.from('order_fields').upsert(custom, { onConflict: 'id' });
-            if (customErr) return { success: false, error: `No se pudieron guardar los campos adicionales: ${customErr.message}` };
-          }
-
-          // Los campos personalizados que ya no están en la lista se eliminan de la base.
-          const keepIds = custom.map((r) => String(r.id));
-          const { data: existing } = await supabase.from('order_fields').select('id, name, systemKey').eq('storeId', storeId);
-          const toDelete = (existing || []).filter((r: any) => !resolveSystemKey(r) && !keepIds.includes(r.id)).map((r: any) => r.id);
-          if (toDelete.length > 0) {
-            await supabase.from('order_fields').delete().eq('storeId', storeId).in('id', toDelete);
-          }
-        }
-
-        if (updatedSettings.coupons && Array.isArray(updatedSettings.coupons)) {
-          for (const c of updatedSettings.coupons) {
-            const couponId = c.id || `coup_${Date.now()}`;
-            await supabase.from('coupons').upsert({
-              id: couponId,
-              storeId,
-              code: c.code,
-              title: c.title || '',
-              description: c.description || '',
-              type: c.type || 'percentage',
-              value: String(c.value),
-              minPurchase: c.minPurchase ? String(c.minPurchase) : '0',
-              expirationDate: c.expirationDate || null,
-              isActive: c.isActive ?? true,
-            }, { onConflict: 'id' });
-          }
-        }
-
-        if (updatedSettings.businessHoursSchedule && Array.isArray(updatedSettings.businessHoursSchedule)) {
-          for (const s of updatedSettings.businessHoursSchedule) {
-            const dayKey = s.day === 'Miércoles' ? 'Miercoles' : s.day === 'Sábado' ? 'Sabado' : s.day;
-            const modeDb = s.mode === 'abierto-24h' ? 'abierto_24h' : s.mode === 'cerrado' ? 'cerrado' : 'con_horarios';
-
-            const { data: schedRow } = await supabase
-              .from('day_schedules')
-              .upsert({
+      if (updatedSettings.orderFields && Array.isArray(updatedSettings.orderFields)) {
+        fallbackTasks.push(
+          (async () => {
+            const incoming = updatedSettings.orderFields!;
+            const rows = incoming.map((f, i) => {
+              const sysKey = resolveSystemKey(f);
+              const row: Record<string, unknown> = {
                 storeId,
-                day: dayKey,
-                mode: modeDb,
-              }, { onConflict: 'storeId,day' })
-              .select('id')
-              .single();
+                name: f.name,
+                isActive: f.isActive ?? true,
+                isRequired: f.isRequired ?? false,
+                description: f.description || '',
+                clientNote: f.clientNote || '',
+                type: f.type || 'text',
+                options: resolveOrderFieldOptions({ ...f, systemKey: sysKey }),
+                optionNotes: f.optionNotes || [],
+                shippingService: sysKey === 'entrega' ? (f.shippingService || 'costo-fijo') : null,
+                fixedShippingCost:
+                  sysKey === 'entrega' && (f.shippingService || 'costo-fijo') === 'costo-fijo'
+                    ? String(Number(f.fixedShippingCost) || 0)
+                    : null,
+                systemKey: sysKey,
+                sortOrder: i,
+              };
+              if (!sysKey) row.id = f.id || (globalThis.crypto as Crypto).randomUUID();
+              return row;
+            });
 
-            if (schedRow?.id && s.ranges && Array.isArray(s.ranges)) {
-              await supabase.from('time_ranges').delete().eq('scheduleId', schedRow.id);
-              if (modeDb === 'con_horarios' && s.ranges.length > 0) {
-                await supabase.from('time_ranges').insert(
-                  s.ranges.map((r, rIdx) => ({
-                    id: r.id || `tr_${Date.now()}_${rIdx}`,
-                    scheduleId: schedRow.id,
-                    open: r.open,
-                    close: r.close,
-                  }))
-                );
-              }
+            const sys = rows.filter((r) => r.systemKey);
+            const custom = rows.filter((r) => !r.systemKey);
+            const keepIds = custom.map((r) => String(r.id));
+
+            const [{ error: sysErr }, { error: customErr }, { data: existing }] = await Promise.all([
+              sys.length > 0 ? supabase.from('order_fields').upsert(sys, { onConflict: 'storeId,systemKey' }) : Promise.resolve({ error: null }),
+              custom.length > 0 ? supabase.from('order_fields').upsert(custom, { onConflict: 'id' }) : Promise.resolve({ error: null }),
+              supabase.from('order_fields').select('id, name, systemKey').eq('storeId', storeId),
+            ]);
+
+            if (sysErr) throw new Error(`No se pudieron guardar los campos base: ${sysErr.message}`);
+            if (customErr) throw new Error(`No se pudieron guardar los campos adicionales: ${customErr.message}`);
+
+            const toDelete = (existing || []).filter((r: any) => !resolveSystemKey(r) && !keepIds.includes(r.id)).map((r: any) => r.id);
+            if (toDelete.length > 0) {
+              await supabase.from('order_fields').delete().eq('storeId', storeId).in('id', toDelete);
             }
-          }
-        }
+          })()
+        );
+      }
+
+      if (updatedSettings.coupons && Array.isArray(updatedSettings.coupons) && updatedSettings.coupons.length > 0) {
+        fallbackTasks.push(
+          Promise.resolve(
+            supabase.from('coupons').upsert(
+              updatedSettings.coupons.map((c) => ({
+                id: c.id || `coup_${Date.now()}_${c.code}`,
+                storeId,
+                code: c.code,
+                title: c.title || '',
+                description: c.description || '',
+                type: c.type || 'percentage',
+                value: String(c.value),
+                minPurchase: c.minPurchase ? String(c.minPurchase) : '0',
+                expirationDate: c.expirationDate || null,
+                isActive: c.isActive ?? true,
+              })),
+              { onConflict: 'id' }
+            )
+          )
+        );
+      }
+
+      if (updatedSettings.businessHoursSchedule && Array.isArray(updatedSettings.businessHoursSchedule)) {
+        fallbackTasks.push(
+          Promise.all(
+            updatedSettings.businessHoursSchedule.map(async (s) => {
+              const dayKey = s.day === 'Miércoles' ? 'Miercoles' : s.day === 'Sábado' ? 'Sabado' : s.day;
+              const modeDb = s.mode === 'abierto-24h' ? 'abierto_24h' : s.mode === 'cerrado' ? 'cerrado' : 'con_horarios';
+
+              const { data: schedRow } = await supabase
+                .from('day_schedules')
+                .upsert({ storeId, day: dayKey, mode: modeDb }, { onConflict: 'storeId,day' })
+                .select('id')
+                .single();
+
+              if (schedRow?.id && s.ranges && Array.isArray(s.ranges)) {
+                await supabase.from('time_ranges').delete().eq('scheduleId', schedRow.id);
+                if (modeDb === 'con_horarios' && s.ranges.length > 0) {
+                  await supabase.from('time_ranges').insert(
+                    s.ranges.map((r, rIdx) => ({
+                      id: r.id || `tr_${Date.now()}_${rIdx}`,
+                      scheduleId: schedRow.id,
+                      open: r.open,
+                      close: r.close,
+                    }))
+                  );
+                }
+              }
+            })
+          )
+        );
+      }
+
+      if (fallbackTasks.length > 0) {
+        await Promise.all(fallbackTasks);
+      }
       return { success: true, newUsername: targetUsername };
     } catch (e: any) {
       console.warn('Error sincronizando con Supabase:', e);

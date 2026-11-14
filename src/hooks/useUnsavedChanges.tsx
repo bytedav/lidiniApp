@@ -35,6 +35,7 @@ export const UnsavedChangesProvider: React.FC<{ children: React.ReactNode }> = (
   const guardsRef = useRef<Map<string, UnsavedGuard>>(new Map());
   const [pending, setPending] = useState<{ proceed: () => void } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const isSavingRef = useRef(false);
 
   const dirtyGuards = () => Array.from(guardsRef.current.values()).filter((g) => g.isDirty());
 
@@ -67,12 +68,12 @@ export const UnsavedChangesProvider: React.FC<{ children: React.ReactNode }> = (
   }, []);
 
   const handleStay = useCallback(() => {
-    if (!isSaving) setPending(null);
-  }, [isSaving]);
+    if (!isSavingRef.current) setPending(null);
+  }, []);
 
   const handleDiscard = useCallback(() => {
     const current = pending;
-    if (!current) return;
+    if (!current || isSavingRef.current) return;
     dirtyGuards().forEach((g) => g.discard?.());
     setPending(null);
     current.proceed();
@@ -80,7 +81,8 @@ export const UnsavedChangesProvider: React.FC<{ children: React.ReactNode }> = (
 
   const handleSave = useCallback(async () => {
     const current = pending;
-    if (!current || isSaving) return;
+    if (!current || isSavingRef.current) return;
+    isSavingRef.current = true;
     setIsSaving(true);
     try {
       for (const g of dirtyGuards()) {
@@ -91,9 +93,10 @@ export const UnsavedChangesProvider: React.FC<{ children: React.ReactNode }> = (
       setPending(null);
       current.proceed();
     } finally {
+      isSavingRef.current = false;
       setIsSaving(false);
     }
-  }, [pending, isSaving]);
+  }, [pending]);
 
   const value = useMemo(
     () => ({ registerGuard, requestLeave, hasUnsavedChanges }),

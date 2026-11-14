@@ -8,14 +8,6 @@ import {
 import { colorPalette, initialSchedule } from '../mockData';
 import { syncStoreSettingsToSupabase } from '../services/storeService';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
-import { ImageCropModal } from '../components/ImageCropModal';
-import {
-  ImageCropSpec,
-  LoadedImageInfo,
-  loadImageFromFile,
-  matchesTargetAspect,
-  prepareDirectUploadFile,
-} from '../utils/imageProcessor';
 import { 
   IoCheckmarkCircle, 
   IoChevronForwardOutline, 
@@ -121,11 +113,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   const logoFileRef = useRef<HTMLInputElement>(null);
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
-  const [cropState, setCropState] = useState<{
-    image: LoadedImageInfo;
-    spec: ImageCropSpec;
-    onUpload: (readyFile: File) => Promise<void>;
-  } | null>(null);
 
   const uploadBannerFile = async (readyFile: File) => {
     setIsUploadingBanner(true);
@@ -161,55 +148,19 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
     }
   };
 
-  const processSelectedImage = async (
-    file: File,
-    spec: ImageCropSpec,
-    onUpload: (readyFile: File) => Promise<void>
-  ) => {
-    let loaded: LoadedImageInfo | null = null;
-    try {
-      loaded = await loadImageFromFile(file);
-      if (matchesTargetAspect(loaded.width, loaded.height, spec.targetWidth, spec.targetHeight)) {
-        const readyFile = await prepareDirectUploadFile(
-          file,
-          loaded,
-          spec.targetWidth,
-          spec.targetHeight,
-          spec.fileNameBase
-        );
-        URL.revokeObjectURL(loaded.objectUrl);
-        loaded = null;
-        await onUpload(readyFile);
-      } else {
-        setCropState({ image: loaded, spec, onUpload });
-      }
-    } catch (err: any) {
-      if (loaded) URL.revokeObjectURL(loaded.objectUrl);
-      alert(err?.message || 'No se pudo procesar la imagen.');
-    }
-  };
-
   const handleBannerFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
-    if (file.size > 25 * 1024 * 1024) {
-      alert('La imagen no debe superar los 25MB.');
-      return;
+    try {
+      if (file.size > 25 * 1024 * 1024) {
+        alert('La imagen no debe superar los 25MB.');
+        return;
+      }
+      await uploadBannerFile(file);
+    } finally {
+      input.value = '';
     }
-    await processSelectedImage(
-      file,
-      {
-        title: 'Ajustar cabecera',
-        targetWidth: 1120,
-        targetHeight: 224,
-        shape: 'rect',
-        allowContain: true,
-        storeColor: primaryColor,
-        fileNameBase: 'banner',
-      },
-      uploadBannerFile
-    );
   };
 
   const handleRemoveBanner = () => {
@@ -220,26 +171,18 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   };
 
   const handleLogoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
-    if (file.size > 25 * 1024 * 1024) {
-      alert('La imagen no debe superar los 25MB.');
-      return;
+    try {
+      if (file.size > 25 * 1024 * 1024) {
+        alert('La imagen no debe superar los 25MB.');
+        return;
+      }
+      await uploadLogoFile(file);
+    } finally {
+      input.value = '';
     }
-    await processSelectedImage(
-      file,
-      {
-        title: 'Ajustar logo',
-        targetWidth: 600,
-        targetHeight: 600,
-        shape: 'circle',
-        allowContain: true,
-        storeColor: primaryColor,
-        fileNameBase: 'logo',
-      },
-      uploadLogoFile
-    );
   };
 
   const handleRemoveLogo = () => {
@@ -784,25 +727,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
         )}
       </div>
 
-      <ImageCropModal
-        isOpen={Boolean(cropState)}
-        image={cropState?.image || null}
-        spec={cropState?.spec || null}
-        onCancel={() => {
-          if (cropState?.image?.objectUrl) URL.revokeObjectURL(cropState.image.objectUrl);
-          setCropState(null);
-        }}
-        onConfirm={async (croppedFile) => {
-          if (!cropState) return;
-          const { image, onUpload } = cropState;
-          try {
-            await onUpload(croppedFile);
-          } finally {
-            URL.revokeObjectURL(image.objectUrl);
-            setCropState(null);
-          }
-        }}
-      />
     </main>
   );
 };

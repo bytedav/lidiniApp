@@ -14,11 +14,6 @@ import {
 } from 'react-icons/io5';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
-import {
-  LoadedImageInfo,
-  loadImageFromFile,
-  optimizeImagePreservingAspect,
-} from '../utils/imageProcessor';
 
 interface AddProductDrawerProps {
   isOpen: boolean;
@@ -217,31 +212,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
-    if (file.size > 25 * 1024 * 1024) {
-      alert('La imagen no debe superar los 25MB.');
-      return;
-    }
-
-    if (file.type === 'image/svg+xml') {
-      await uploadProductImageFile(file);
-      return;
-    }
-
-    let loaded: LoadedImageInfo | null = null;
-    setIsUploadingImage(true);
     try {
-      loaded = await loadImageFromFile(file);
-      const readyFile = await optimizeImagePreservingAspect(file, loaded, 1200, 'producto');
-      URL.revokeObjectURL(loaded.objectUrl);
-      loaded = null;
-      await uploadProductImageFile(readyFile);
-    } catch (err: any) {
-      if (loaded) URL.revokeObjectURL(loaded.objectUrl);
-      setIsUploadingImage(false);
-      alert(err?.message || 'No se pudo procesar la imagen.');
+      if (file.size > 25 * 1024 * 1024) {
+        alert('La imagen no debe superar los 25MB.');
+        return;
+      }
+      await uploadProductImageFile(file);
+    } finally {
+      input.value = '';
     }
   };
 
