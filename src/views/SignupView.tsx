@@ -237,25 +237,25 @@ export const SignupView: React.FC<SignupViewProps> = ({
             pedidos ilimitados por WhatsApp.
           </p>
 
-          <ul className="mt-7 lg:mt-9 space-y-4 !text-base sm:!text-lg lg:!text-[19px] text-[#0f2e1d]">
+          <ul className="mt-7 lg:mt-9 space-y-4 !text-base sm:!text-lg lg:!text-[19px] text-white">
             <li className="flex items-center gap-3.5">
               <IoCheckmarkCircleOutline className="w-6 h-6 text-[#114228] shrink-0" />
-              <span>
-                <strong className="font-bold text-[#0a2315]">Ahorra tiempo</strong> en la gestión de
+              <span className="text-white">
+                <strong className="font-bold text-white">Ahorra tiempo</strong> en la gestión de
                 tu negocio
               </span>
             </li>
             <li className="flex items-center gap-3.5">
               <IoCheckmarkCircleOutline className="w-6 h-6 text-[#114228] shrink-0" />
-              <span>
+              <span className="text-white">
                 Administra tu tienda{' '}
-                <strong className="font-bold text-[#0a2315]">desde cualquier dispositivo</strong>
+                <strong className="font-bold text-white">desde cualquier dispositivo</strong>
               </span>
             </li>
             <li className="flex items-center gap-3.5">
               <IoCheckmarkCircleOutline className="w-6 h-6 text-[#114228] shrink-0" />
-              <span>
-                <strong className="font-bold text-[#0a2315]">Alcanza más clientes</strong>{' '}
+              <span className="text-white">
+                <strong className="font-bold text-white">Alcanza más clientes</strong>{' '}
                 vendiendo por internet
               </span>
             </li>
