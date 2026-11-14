@@ -1029,7 +1029,16 @@ const FULL_STORE_SUBQUERIES_SQL = `
       ) ORDER BY o."createdAt" DESC
     )
     FROM (SELECT * FROM orders WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 100) o
-  ), '[]'::json) AS orders
+  ), '[]'::json) AS orders,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', sv.id,
+        'visitedAt', to_char(sv."visitedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      ) ORDER BY sv."visitedAt" DESC
+    )
+    FROM (SELECT id, "visitedAt" FROM store_visits WHERE "storeId" = s.id ORDER BY "visitedAt" DESC LIMIT 10000) sv
+  ), '[]'::json) AS visits
 `;
 
 const ALL_DB_DAYS = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado', 'Domingo'] as const;
@@ -1065,6 +1074,7 @@ function mapSqlRowToFullStore(r: any) {
     subscription: r.subscription || null,
     transactions: r.transactions || [],
     orders: r.orders || [],
+    visits: r.visits || [],
   };
 }
 
@@ -1109,6 +1119,7 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
         subscription: { include: { planConfig: true } },
         transactions: { orderBy: { createdAt: 'desc' }, take: 50 },
         orders: { orderBy: { createdAt: 'desc' }, take: 100, include: { items: true } },
+        visits: { orderBy: { visitedAt: 'desc' }, take: 10000, select: { id: true, visitedAt: true } },
       },
     });
     if (!fallbackStore) return null;
@@ -2136,6 +2147,148 @@ app.post('/api/orders', async (req, res) => {
   } catch (err: any) {
     console.error('Error creating order via API:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al registrar pedido' });
+  }
+});
+
+/**
+ * API PÚBLICA PARA REGISTRAR VISITAS POR SESIÓN DE NAVEGADOR
+ * Evita inflar visitas por recargas en la misma sesión y excluye pruebas del dueño autenticado.
+ */
+app.post('/api/visits', async (req, res) => {
+  try {
+    let body = req.body;
+    if (typeof body === 'string') {
+      try { body = JSON.parse(body); } catch { body = {}; }
+    }
+    const { storeSlug, storeId: providedStoreId, sessionKey: rawSessionKey } = body || {};
+
+    let targetStore: { id: string; userId: string; isDisabled: boolean; deletedAt: Date | null } | null = null;
+    if (providedStoreId) {
+      targetStore = await prisma.store.findUnique({
+        where: { id: String(providedStoreId) },
+        select: { id: true, userId: true, isDisabled: true, deletedAt: true },
+      });
+    } else if (storeSlug) {
+      const cleanSlug = String(storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+      if (cleanSlug) {
+        targetStore = await prisma.store.findFirst({
+          where: {
+            deletedAt: null,
+            OR: [
+              { username: cleanSlug },
+              { id: cleanSlug },
+              { businessName: { equals: cleanSlug, mode: 'insensitive' } },
+            ],
+          },
+          select: { id: true, userId: true, isDisabled: true, deletedAt: true },
+        });
+      }
+    }
+
+    if (!targetStore || targetStore.deletedAt) {
+      return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    }
+    if (targetStore.isDisabled) {
+      return res.json({ success: true, recorded: false, reason: 'disabled' });
+    }
+
+    // Si el dueño está autenticado en este navegador probando su propia tienda, no contar la visita
+    const hasAuthCookieOrHeader = Boolean(
+      req.headers.authorization ||
+      Object.keys(req.cookies || {}).some((k) => k.startsWith('sb-'))
+    );
+    if (hasAuthCookieOrHeader) {
+      const auth = await getVerifiedAuth(req, res).catch(() => ({ authenticated: false, user: null, dbUser: null, isAdmin: false }));
+      if (auth.authenticated && (auth.user?.id === targetStore.userId || auth.dbUser?.id === targetStore.userId)) {
+        return res.json({ success: true, recorded: false, reason: 'owner' });
+      }
+    }
+
+    // Deduplicación por sesión del navegador: usa sessionKey enviado o cookie de sesión generada
+    let sessionKey = typeof rawSessionKey === 'string' ? rawSessionKey.trim().slice(0, 128) : '';
+    if (!sessionKey) {
+      const existingCookie = typeof req.cookies?.lidini_visit_sid === 'string' ? req.cookies.lidini_visit_sid.trim() : '';
+      if (existingCookie) {
+        sessionKey = existingCookie.slice(0, 128);
+      } else {
+        sessionKey = `sid_${globalThis.crypto.randomUUID()}`;
+        const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+        res.cookie('lidini_visit_sid', sessionKey, {
+          httpOnly: true,
+          sameSite: isHttps ? 'none' : 'lax',
+          secure: isHttps,
+          path: '/',
+        });
+      }
+    }
+
+    if (process.env.DATABASE_URL) {
+      const inserted = await prisma.$queryRawUnsafe<{ id: string }[]>(
+        `INSERT INTO public.store_visits ("storeId", "sessionKey", "visitedAt")
+         VALUES ($1, $2, NOW())
+         ON CONFLICT ("storeId", "sessionKey") WHERE "sessionKey" IS NOT NULL DO NOTHING
+         RETURNING id`,
+        targetStore.id,
+        sessionKey
+      );
+      const visitId = inserted?.[0]?.id || null;
+      return res.status(visitId ? 201 : 200).json({
+        success: true,
+        recorded: Boolean(visitId),
+        id: visitId,
+      });
+    }
+
+    return res.json({ success: true, recorded: false });
+  } catch (err: any) {
+    console.error('Error recording visit via API:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al registrar visita' });
+  }
+});
+
+/**
+ * API PROTEGIDA PARA CONSULTAR VISITAS DE LA TIENDA
+ */
+app.get('/api/visits', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado' });
+    }
+
+    const storeSlug = String(req.query.storeSlug || '').toLowerCase().trim();
+    const providedStoreId = String(req.query.storeId || '').trim();
+
+    const targetStore = providedStoreId
+      ? await prisma.store.findUnique({ where: { id: providedStoreId }, select: { id: true, userId: true } })
+      : storeSlug
+      ? await prisma.store.findFirst({ where: { username: storeSlug, deletedAt: null }, select: { id: true, userId: true } })
+      : await prisma.store.findFirst({ where: { userId: auth.dbUser?.id || auth.user.id, deletedAt: null }, select: { id: true, userId: true } });
+
+    if (!targetStore) {
+      return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    }
+    if (!isStoreOwnerOrAdmin(auth, targetStore.userId)) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    }
+
+    const visits = await prisma.storeVisit.findMany({
+      where: { storeId: targetStore.id },
+      orderBy: { visitedAt: 'desc' },
+      take: 10000,
+      select: { id: true, visitedAt: true },
+    });
+
+    return res.json({
+      success: true,
+      visits: visits.map((v) => ({
+        id: v.id,
+        visitedAt: v.visitedAt instanceof Date ? v.visitedAt.toISOString() : String(v.visitedAt),
+      })),
+    });
+  } catch (err: any) {
+    console.error('Error fetching visits:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al obtener visitas' });
   }
 });
 

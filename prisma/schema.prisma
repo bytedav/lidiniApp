@@ -75,6 +75,7 @@ model Store {
   orders                  Order[]
   products                Product[]
   paymentMethods          StorePaymentMethod[]
+  visits                  StoreVisit[]
   user                    User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   subscription            Subscription?
   news                    NewsItem[]
@@ -342,6 +343,18 @@ model OrderItem {
   @@index([orderId])
   @@index([productId])
   @@map("order_items")
+}
+
+/// TENANT (el catálogo público registra visitas; solo la empresa o admin leen)
+model StoreVisit {
+  id         String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId    String
+  sessionKey String?
+  visitedAt  DateTime @default(now())
+  store      Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, visitedAt])
+  @@map("store_visits")
 }
 
 /// TENANT (la empresa ve los suyos; el admin ve todos)

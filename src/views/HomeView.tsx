@@ -3,6 +3,7 @@ import {
   InicioSubTab, 
   StoreSettings,
   BalanceTransaction,
+  StoreVisit,
   PLANS_CONFIG,
   PlanDefinition
 } from '../types';
@@ -88,6 +89,7 @@ interface Order {
   shippingAddress?: string;
   notes?: string;
   additionalFieldValues?: Record<string, string>;
+  createdAt?: string | Date;
 }
 
 interface HomeViewProps {
@@ -100,6 +102,7 @@ interface HomeViewProps {
   onDeductBalance?: (amount: number) => void;
   onOpenBalanceModal?: () => void;
   orders?: Order[];
+  visits?: StoreVisit[];
   onUpdateOrderStatus?: (orderId: string, newStatus: OrderStatus) => void;
   onDeleteOrder?: (orderId: string) => void;
   onUpdateSubscription?: (sub: any) => void;
@@ -172,6 +175,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onDeductBalance,
   onOpenBalanceModal,
   orders: initialOrdersProp,
+  visits = [],
   onUpdateOrderStatus,
   onDeleteOrder,
   onUpdateSubscription,
@@ -179,7 +183,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onClearAutoOpenPlanModal,
 }) => {
   const [subTab, setSubTab] = useState<InicioSubTab>('general');
-  const [reportPeriod, setReportPeriod] = useState('Ayer');
+  const [reportPeriod, setReportPeriod] = useState('Últimos 7 días');
   const [orderFilterStatus, setOrderFilterStatus] = useState<string>('Todos');
   const [orderSearchId, setOrderSearchId] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
@@ -907,26 +911,122 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const hasUnreadNews = unreadNews.length > 0;
   const hasStoreSpecificUnread = unreadNews.some((item) => Boolean(item.storeId));
 
-  // Dynamic report metrics computed from actual store orders in the database
-  const reportSalesCount = orders.filter((o) => o.status !== 'Cancelado' && o.status !== 'Rechazado').length;
-  const reportTotalAmount = orders
-    .filter((o) => o.status !== 'Cancelado' && o.status !== 'Rechazado')
-    .reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
-  const reportAvgTicket = reportSalesCount > 0 ? (reportTotalAmount / reportSalesCount).toFixed(2) : '0.00';
+  // Dynamic report metrics computed from actual store orders & visits in the database
+  const toHomeLocalYMD = (d: Date): string => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  const parseHomeDate = (raw: unknown): Date | null => {
+    if (!raw) return null;
+    if (raw instanceof Date) return isNaN(raw.getTime()) ? null : raw;
+    const str = String(raw).trim();
+    if (!str) return null;
+    const iso = new Date(str);
+    if (!isNaN(iso.getTime())) return iso;
+    const m = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (m) {
+      const parsed = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+      return isNaN(parsed.getTime()) ? null : parsed;
+    }
+    return null;
+  };
+  const getHomePeriodBounds = (period: string) => {
+    const now = new Date();
+    const mkOffset = (deltaDays: number) => {
+      const d = new Date(now);
+      d.setDate(d.getDate() + deltaDays);
+      return toHomeLocalYMD(d);
+    };
+    if (period === 'Hoy') {
+      return {
+        curr: { start: mkOffset(0), end: mkOffset(0) },
+        prev: { start: mkOffset(-1), end: mkOffset(-1) },
+      };
+    }
+    if (period === 'Ayer') {
+      return {
+        curr: { start: mkOffset(-1), end: mkOffset(-1) },
+        prev: { start: mkOffset(-2), end: mkOffset(-2) },
+      };
+    }
+    if (period === 'Últimos 30 días') {
+      return {
+        curr: { start: mkOffset(-29), end: mkOffset(0) },
+        prev: { start: mkOffset(-59), end: mkOffset(-30) },
+      };
+    }
+    return {
+      curr: { start: mkOffset(-6), end: mkOffset(0) },
+      prev: { start: mkOffset(-13), end: mkOffset(-7) },
+    };
+  };
+
+  const homeBounds = getHomePeriodBounds(reportPeriod);
+  const validOrdersAll = orders.filter((o) => o.status !== 'Cancelado' && o.status !== 'Rechazado');
+  const periodOrders = validOrdersAll.filter((o) => {
+    const dt = parseHomeDate(o.createdAt || o.dateStr);
+    if (!dt) return false;
+    const ymd = toHomeLocalYMD(dt);
+    return ymd >= homeBounds.curr.start && ymd <= homeBounds.curr.end;
+  });
+  const prevPeriodOrders = validOrdersAll.filter((o) => {
+    const dt = parseHomeDate(o.createdAt || o.dateStr);
+    if (!dt) return false;
+    const ymd = toHomeLocalYMD(dt);
+    return ymd >= homeBounds.prev.start && ymd <= homeBounds.prev.end;
+  });
+
+  const periodVisitsCount = visits.filter((v) => {
+    const dt = parseHomeDate(v.visitedAt);
+    if (!dt) return false;
+    const ymd = toHomeLocalYMD(dt);
+    return ymd >= homeBounds.curr.start && ymd <= homeBounds.curr.end;
+  }).length;
+  const prevPeriodVisitsCount = visits.filter((v) => {
+    const dt = parseHomeDate(v.visitedAt);
+    if (!dt) return false;
+    const ymd = toHomeLocalYMD(dt);
+    return ymd >= homeBounds.prev.start && ymd <= homeBounds.prev.end;
+  }).length;
+
+  const reportSalesCount = periodOrders.length;
+  const reportTotalAmount = periodOrders.reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+  const reportAvgTicketNum = reportSalesCount > 0 ? reportTotalAmount / reportSalesCount : 0;
+  const reportAvgTicket = reportAvgTicketNum.toFixed(2);
+
+  const prevSalesCount = prevPeriodOrders.length;
+  const prevTotalAmount = prevPeriodOrders.reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+  const prevAvgTicketNum = prevSalesCount > 0 ? prevTotalAmount / prevSalesCount : 0;
+
+  const formatHomeDelta = (curr: number, prev: number) => {
+    if (prev === 0) return { label: '0%', tone: 'text-slate-400' };
+    const pct = ((curr - prev) / prev) * 100;
+    if (Math.abs(pct) < 0.05) return { label: '0%', tone: 'text-slate-400' };
+    const val = Math.abs(pct);
+    const formatted = Number.isInteger(val) ? `${val}%` : `${val.toFixed(2).replace(/\.?0+$/, '')}%`;
+    return {
+      label: `${pct > 0 ? '↑' : '↓'} ${formatted}`,
+      tone: pct > 0 ? 'text-[#1b4d3e] font-semibold' : 'text-rose-500 font-semibold',
+    };
+  };
+
+  const homeVisitsDelta = formatHomeDelta(periodVisitsCount, prevPeriodVisitsCount);
+  const homeSalesDelta = formatHomeDelta(reportSalesCount, prevSalesCount);
+  const homeAvgDelta = formatHomeDelta(reportAvgTicketNum, prevAvgTicketNum);
 
   const productSalesMap = new Map<string, { count: number; total: number }>();
-  orders
-    .filter((o) => o.status !== 'Cancelado' && o.status !== 'Rechazado')
-    .forEach((o) => {
-      (o.items || []).forEach((item) => {
-        const key = item.name;
-        const current = productSalesMap.get(key) || { count: 0, total: 0 };
-        productSalesMap.set(key, {
-          count: current.count + (item.quantity || 1),
-          total: current.total + (Number(item.price) || 0) * (item.quantity || 1),
-        });
+  periodOrders.forEach((o) => {
+    (o.items || []).forEach((item) => {
+      const key = item.name;
+      const current = productSalesMap.get(key) || { count: 0, total: 0 };
+      productSalesMap.set(key, {
+        count: current.count + (item.quantity || 1),
+        total: current.total + (Number(item.price) || 0) * (item.quantity || 1),
       });
     });
+  });
 
   const topSoldProducts = Array.from(productSalesMap.entries())
     .map(([name, data]) => ({ name, ...data }))
@@ -2121,9 +2221,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </span>
                   <div className="text-right">
                     <span className="font-bold text-sm text-slate-900">
-                      0
+                      {periodVisitsCount.toLocaleString('en-US')}
                     </span>
-                    <span className="block text-[10px] text-slate-400">0%</span>
+                    <span className={`block text-[10px] ${homeVisitsDelta.tone}`}>{homeVisitsDelta.label}</span>
                   </div>
                 </div>
 
@@ -2135,8 +2235,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <span className="font-bold text-sm text-slate-900">
                       {reportSalesCount}
                     </span>
-                    <span className="block text-[10px] text-slate-400">
-                      0%
+                    <span className={`block text-[10px] ${homeSalesDelta.tone}`}>
+                      {homeSalesDelta.label}
                     </span>
                   </div>
                 </div>
@@ -2149,7 +2249,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <span className="font-bold text-sm text-slate-900">
                       S/ {reportAvgTicket}
                     </span>
-                    <span className="block text-[10px] text-slate-400">0%</span>
+                    <span className={`block text-[10px] ${homeAvgDelta.tone}`}>{homeAvgDelta.label}</span>
                   </div>
                 </div>
               </div>
@@ -2167,6 +2267,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <option value="Ayer">Ayer</option>
                   <option value="Hoy">Hoy</option>
                   <option value="Últimos 7 días">Últimos 7 días</option>
+                  <option value="Últimos 30 días">Últimos 30 días</option>
                 </select>
               </div>
               {topSoldProducts.length === 0 ? (

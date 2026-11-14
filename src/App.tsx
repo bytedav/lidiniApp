@@ -7,7 +7,8 @@ import {
   MainTab, 
   StoreSettings, 
   Product,
-  BalanceTransaction
+  BalanceTransaction,
+  StoreVisit
 } from './types';
 import { 
   initialSettings,
@@ -115,6 +116,7 @@ export default function App() {
   const [balance, setBalance] = useState<number>(0);
   const [transactions, setTransactions] = useState<BalanceTransaction[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
+  const [visits, setVisits] = useState<StoreVisit[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [subscription, setSubscription] = useState<any>(null);
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
@@ -146,6 +148,7 @@ export default function App() {
     setCategories([]);
     setTransactions([]);
     setOrders([]);
+    setVisits([]);
     setBalance(0);
     setSubscription(null);
     setSettings({ ...initialSettings });
@@ -166,6 +169,7 @@ export default function App() {
     setBalance(data.balance || 0);
     setTransactions(data.transactions || []);
     setOrders(data.orders || []);
+    setVisits(data.visits || []);
     setSubscription(data.subscription || null);
     return true;
   };
@@ -521,6 +525,7 @@ export default function App() {
       setProducts((prev) => (sameJson(prev, fresh.products || []) ? prev : fresh.products || []));
       setCategories((prev) => (sameJson(prev, fresh.categories || []) ? prev : fresh.categories || []));
       setOrders((prev) => (sameJson(prev, fresh.orders || []) ? prev : fresh.orders || []));
+      setVisits((prev) => (sameJson(prev, fresh.visits || []) ? prev : fresh.visits || []));
       setSubscription((prev: any) => (sameJson(prev, fresh.subscription || null) ? prev : fresh.subscription || null));
       if (typeof fresh.balance === 'number') setBalance((prev) => (prev === fresh.balance ? prev : fresh.balance));
       if (fresh.transactions) {
@@ -540,6 +545,7 @@ export default function App() {
       { table: 'products', filter: `storeId=eq.${storeId}` },
       { table: 'orders', filter: `storeId=eq.${storeId}` },
       { table: 'order_items' },
+      { table: 'store_visits', filter: `storeId=eq.${storeId}` },
       { table: 'categories', filter: `storeId=eq.${storeId}` },
       { table: 'stores', filter: `id=eq.${storeId}` },
       { table: 'store_payment_methods', filter: `storeId=eq.${storeId}` },
@@ -1092,6 +1098,7 @@ export default function App() {
                 onDeductBalance={handleDeductBalance}
                 onOpenBalanceModal={() => setIsBalanceModalOpen(true)}
                 orders={orders}
+                visits={visits}
                 onUpdateOrderStatus={(orderId, newStatus) => {
                   const prevStatus = orders.find((o) => o.id === orderId)?.status;
                   setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o)));
@@ -1143,7 +1150,7 @@ export default function App() {
               />
             )}
             {activeTab === 'reportes' && (
-              <ReportsView orders={orders} products={products} categories={categories} />
+              <ReportsView orders={orders} visits={visits} products={products} categories={categories} />
             )}
             {activeTab === 'configuracion' && (
               <SettingsView

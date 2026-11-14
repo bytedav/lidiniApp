@@ -292,6 +292,11 @@ export interface Order {
   createdAt?: string | Date;
 }
 
+export interface StoreVisit {
+  id: string;
+  visitedAt: string | Date;
+}
+
 export type Role = 'user' | 'admin' | 'superadmin';
 export type NewsTargetAudience = 'todos' | 'inicial' | 'comercial' | 'premium';
 export type NewsBadge =

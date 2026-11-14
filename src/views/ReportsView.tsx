@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { ReportesSubTab, Product } from '../types';
+import { ReportesSubTab, Product, StoreVisit } from '../types';
 import {
   IoChevronDownOutline,
   IoCheckmarkSharp,
@@ -21,6 +21,7 @@ type DatePreset = 'todos' | 'hoy' | 'ayer' | '7dias' | '30dias' | 'custom';
 
 interface ReportsViewProps {
   orders?: any[];
+  visits?: StoreVisit[];
   products?: Product[];
   categories?: string[];
 }
@@ -51,6 +52,14 @@ function parseOrderDate(order: any): Date | null {
   return null;
 }
 
+function parseVisitDate(visit: StoreVisit): Date | null {
+  const raw = visit?.visitedAt;
+  if (!raw) return null;
+  if (raw instanceof Date) return isNaN(raw.getTime()) ? null : raw;
+  const parsed = new Date(String(raw).trim());
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
+
 function formatMoney(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   return `S/ ${safe.toLocaleString('en-US', {
@@ -61,6 +70,7 @@ function formatMoney(amount: number): string {
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
   orders = [],
+  visits = [],
   products = [],
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<ReportesSubTab>('resumen');
@@ -220,6 +230,38 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     return { start: toLocalYMD(prevStart), end: toLocalYMD(prevEnd) };
   }, [datePreset, startDate, endDate]);
 
+  const filteredVisits = useMemo(() => {
+    return visits.filter((visit) => {
+      if (datePreset === 'todos') return true;
+      const dt = parseVisitDate(visit);
+      if (!dt) return false;
+      const dayStr = toLocalYMD(dt);
+
+      if (datePreset === 'hoy') {
+        return dayStr === todayStr;
+      }
+      if (datePreset === 'ayer') {
+        const y = new Date();
+        y.setDate(y.getDate() - 1);
+        return dayStr === toLocalYMD(y);
+      }
+      if (datePreset === '7dias') {
+        const d7 = new Date();
+        d7.setDate(d7.getDate() - 6);
+        return dayStr >= toLocalYMD(d7) && dayStr <= todayStr;
+      }
+      if (datePreset === '30dias') {
+        const d30 = new Date();
+        d30.setDate(d30.getDate() - 29);
+        return dayStr >= toLocalYMD(d30) && dayStr <= todayStr;
+      }
+
+      if (startDate && dayStr < startDate) return false;
+      if (endDate && dayStr > endDate) return false;
+      return true;
+    });
+  }, [visits, datePreset, startDate, endDate, todayStr]);
+
   const previousPeriodMetrics = useMemo(() => {
     if (!comparisonWindow) return null;
     const prevValidOrders = orders.filter((order) => {
@@ -234,11 +276,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       return ymd >= comparisonWindow.start && ymd <= comparisonWindow.end;
     });
 
+    const prevVisitsCount = visits.filter((visit) => {
+      const dt = parseVisitDate(visit);
+      if (!dt) return false;
+      const ymd = toLocalYMD(dt);
+      return ymd >= comparisonWindow.start && ymd <= comparisonWindow.end;
+    }).length;
+
     const revenue = prevValidOrders.reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
     const count = prevValidOrders.length;
     const avg = count > 0 ? revenue / count : 0;
-    return { revenue, count, avg };
-  }, [orders, selectedStatuses, comparisonWindow]);
+    const conversionRate = prevVisitsCount > 0 ? (count / prevVisitsCount) * 100 : 0;
+    return { revenue, count, avg, visits: prevVisitsCount, conversionRate };
+  }, [orders, visits, selectedStatuses, comparisonWindow]);
 
   const formatDelta = (curr: number, prev: number | undefined): { text: string; isUp: boolean } | null => {
     if (!previousPeriodMetrics || prev === undefined || prev === 0) return null;
@@ -263,6 +313,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const salesCount = validSalesOrders.length;
   const avgTicket = salesCount > 0 ? totalRevenue / salesCount : 0;
+  const visitsCount = filteredVisits.length;
+  const conversionRate = visitsCount > 0 ? (salesCount / visitsCount) * 100 : 0;
+  const formattedConversion =
+    conversionRate === 0
+      ? '0%'
+      : Number.isInteger(conversionRate)
+      ? `${conversionRate}%`
+      : `${conversionRate.toFixed(2).replace(/\.?0+$/, '')}%`;
 
   // Product sales aggregation
   const productMetrics = useMemo(() => {
@@ -370,8 +428,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   };
 
   const revDelta = formatDelta(totalRevenue, previousPeriodMetrics?.revenue);
+  const visitsDelta = formatDelta(visitsCount, previousPeriodMetrics?.visits);
   const countDelta = formatDelta(salesCount, previousPeriodMetrics?.count);
   const avgDelta = formatDelta(avgTicket, previousPeriodMetrics?.avg);
+  const conversionDelta = formatDelta(conversionRate, previousPeriodMetrics?.conversionRate);
 
   const subTabs: Array<{ id: ReportesSubTab; label: string }> = [
     { id: 'resumen', label: 'Resumen' },
@@ -622,8 +682,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   </p>
                 )}
                 <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
-                  0
+                  {visitsCount.toLocaleString('en-US')}
                 </div>
+                {visitsDelta && (
+                  <div
+                    className={`mt-2 text-xs font-semibold tabular-nums ${
+                      visitsDelta.isUp ? 'text-[#1b4d3e]' : 'text-rose-500'
+                    }`}
+                  >
+                    {visitsDelta.text}
+                  </div>
+                )}
               </div>
 
               {/* Cantidad de ventas */}
@@ -715,8 +784,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   </p>
                 )}
                 <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
-                  0%
+                  {formattedConversion}
                 </div>
+                {conversionDelta && (
+                  <div
+                    className={`mt-2 text-xs font-semibold tabular-nums ${
+                      conversionDelta.isUp ? 'text-[#1b4d3e]' : 'text-rose-500'
+                    }`}
+                  >
+                    {conversionDelta.text}
+                  </div>
+                )}
               </div>
             </div>
           </div>

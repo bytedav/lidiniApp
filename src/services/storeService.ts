@@ -11,6 +11,7 @@ import {
   BalanceTransaction, 
   Order, 
   OrderStatus, 
+  StoreVisit,
   PaymentMethodsConfig 
 } from '../types';
 import { 
@@ -1066,6 +1067,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
   const orders: Order[] = (storeRow.orders || []).map((o: any) => ({
     id: o.id,
     dateStr: o.dateStr || (o.createdAt ? new Date(o.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE')),
+    createdAt: o.createdAt,
     amount: Number(o.amount),
     currency: o.currency || 'PEN',
     status: orderStatusFromDb(o.status),
@@ -1084,6 +1086,11 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
       productId: it.productId || null,
       variantOptionIds: it.variantOptionIds || [],
     })),
+  }));
+
+  const visits: StoreVisit[] = (storeRow.visits || []).map((v: any) => ({
+    id: v.id,
+    visitedAt: v.visitedAt ? (v.visitedAt instanceof Date ? v.visitedAt.toISOString() : String(v.visitedAt)) : new Date().toISOString(),
   }));
 
   let subscription: any = storeRow.subscription ? { ...storeRow.subscription } : null;
@@ -1119,6 +1126,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     balance: baseSettings.balance ?? 15.00,
     transactions,
     orders,
+    visits,
     subscription,
   };
 }
@@ -1130,6 +1138,7 @@ const inFlightStoreLoad = new Map<string, Promise<{
   balance: number;
   transactions: BalanceTransaction[];
   orders: Order[];
+  visits?: StoreVisit[];
   subscription?: any;
 } | null>>();
 
@@ -1140,6 +1149,7 @@ export async function loadStoreData(slug: string): Promise<{
   balance: number;
   transactions: BalanceTransaction[];
   orders: Order[];
+  visits?: StoreVisit[];
   subscription?: any;
 } | null> {
   const cleanSlug = sanitizeSlug(slug);
@@ -1167,6 +1177,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
   balance: number;
   transactions: BalanceTransaction[];
   orders: Order[];
+  visits?: StoreVisit[];
   subscription?: any;
 } | null> {
   // 0. Reutilizar datos precargados del login o /api/auth/me (consumo único)
@@ -1283,6 +1294,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
   let resolvedCategories: string[] = [];
   let resolvedTransactions: BalanceTransaction[] = [];
   let resolvedOrders: Order[] = [];
+  let resolvedVisits: StoreVisit[] = [];
   let resolvedSubscription: any = null;
 
   try {
@@ -1573,6 +1585,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
         resolvedOrders = ordersData.map((o) => ({
           id: o.id,
           dateStr: o.dateStr || (o.createdAt ? new Date(o.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE')),
+          createdAt: o.createdAt,
           amount: Number(o.amount),
           currency: o.currency || 'PEN',
           status: orderStatusFromDb(o.status),
@@ -1591,6 +1604,19 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
             productId: it.productId || null,
             variantOptionIds: it.variantOptionIds || [],
           })),
+        }));
+      }
+      const { data: visitsData } = await supabase
+        .from('store_visits')
+        .select('id, visitedAt')
+        .eq('storeId', storeId)
+        .order('visitedAt', { ascending: false })
+        .limit(10000);
+
+      if (visitsData && visitsData.length > 0) {
+        resolvedVisits = visitsData.map((v: any) => ({
+          id: v.id,
+          visitedAt: v.visitedAt,
         }));
       }
     }
@@ -1623,6 +1649,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
     balance: resolvedSettings.balance ?? 15.00,
     transactions: resolvedTransactions,
     orders: resolvedOrders,
+    visits: resolvedVisits,
     subscription: resolvedSubscription,
   };
 }
