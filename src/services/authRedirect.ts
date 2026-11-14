@@ -1,4 +1,5 @@
 import { supabase } from '../utils/supabase';
+import { primeClientAccessToken } from './storeService';
 
 /**
  * Manejo centralizado de los enlaces de los correos de Supabase Auth
@@ -162,6 +163,7 @@ export function processAuthRedirect(): Promise<AuthRedirectOutcome | null> {
     cleanUrl();
 
     if (session) {
+      primeClientAccessToken(session.access_token, session.expires_at, session.refresh_token);
       return { flow, ok: true, hasSession: true, needsPassword: needsPasswordFlow };
     }
 

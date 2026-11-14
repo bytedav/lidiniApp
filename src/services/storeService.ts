@@ -186,31 +186,157 @@ function readAccessTokenFromCookies(): { token: string; isFresh: boolean } | nul
   return null;
 }
 
-let inMemoryAccessToken: { token: string; expiresAtMs: number } | null = null;
+const SESSION_TOKEN_STORAGE_KEY = 'lidini_session_token';
 
-export function primeClientAccessToken(token?: string | null, expiresAtSec?: number | null): void {
+let inMemoryAccessToken: { token: string; refreshToken?: string; expiresAtMs: number } | null = null;
+let inFlightRefreshPromise: Promise<string> | null = null;
+
+function readStoredSessionToken(): { token: string; refreshToken?: string; expiresAtMs: number } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage?.getItem(SESSION_TOKEN_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.access_token && typeof parsed.access_token === 'string') {
+      return {
+        token: parsed.access_token,
+        refreshToken: typeof parsed.refresh_token === 'string' ? parsed.refresh_token : undefined,
+        expiresAtMs: parsed.expires_at ? Number(parsed.expires_at) * 1000 : 0,
+      };
+    }
+  } catch {}
+  return null;
+}
+
+export function clearClientAccessToken(): void {
+  inMemoryAccessToken = null;
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage?.removeItem(SESSION_TOKEN_STORAGE_KEY);
+    } catch {}
+  }
+}
+
+export function primeClientAccessToken(
+  token?: string | null,
+  expiresAtSec?: number | null,
+  refreshToken?: string | null
+): void {
   const clean = (token || '').trim();
   if (!clean) return;
+  let resolvedExpSec = expiresAtSec ? Number(expiresAtSec) : 0;
+  if (!resolvedExpSec) {
+    try {
+      const parts = clean.split('.');
+      if (parts.length === 3) {
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const payload = JSON.parse(atob(b64));
+        if (payload?.exp) resolvedExpSec = Number(payload.exp);
+      }
+    } catch {}
+  }
+  const expiresAtMs = resolvedExpSec ? resolvedExpSec * 1000 : Date.now() + 50 * 60_000;
+  const effectiveRefresh = (refreshToken || inMemoryAccessToken?.refreshToken || '').trim() || undefined;
   inMemoryAccessToken = {
     token: clean,
-    expiresAtMs: expiresAtSec ? Number(expiresAtSec) * 1000 : Date.now() + 50 * 60_000,
+    refreshToken: effectiveRefresh,
+    expiresAtMs,
   };
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage?.setItem(
+        SESSION_TOKEN_STORAGE_KEY,
+        JSON.stringify({
+          access_token: clean,
+          refresh_token: effectiveRefresh,
+          expires_at: Math.floor(expiresAtMs / 1000),
+        })
+      );
+    } catch {}
+  }
+}
+
+export async function refreshClientSessionToken(): Promise<string> {
+  if (inFlightRefreshPromise) return inFlightRefreshPromise;
+  inFlightRefreshPromise = (async () => {
+    try {
+      const stored = inMemoryAccessToken || readStoredSessionToken();
+      const refreshToken = stored?.refreshToken;
+      const res = await withTimeout(
+        refreshToken
+          ? supabase.auth.refreshSession({ refresh_token: refreshToken })
+          : supabase.auth.refreshSession(),
+        4000,
+        null
+      );
+      const s = res?.data?.session;
+      if (s?.access_token) {
+        primeClientAccessToken(s.access_token, s.expires_at, s.refresh_token);
+        return `Bearer ${s.access_token}`;
+      }
+    } catch {}
+    return '';
+  })().finally(() => {
+    inFlightRefreshPromise = null;
+  });
+  return inFlightRefreshPromise;
+}
+
+export async function fetchWithAuthRetry(
+  url: string,
+  init: RequestInit = {}
+): Promise<Response> {
+  const authHeader = await getClientAuthHeader();
+  const baseHeaders = new Headers(init.headers || {});
+  if (authHeader && !baseHeaders.has('Authorization')) {
+    baseHeaders.set('Authorization', authHeader);
+  }
+  let res = await fetch(url, {
+    ...init,
+    credentials: init.credentials ?? 'include',
+    headers: baseHeaders,
+  });
+  if (res.status === 401) {
+    const refreshed = await refreshClientSessionToken();
+    if (refreshed && refreshed !== authHeader) {
+      const retryHeaders = new Headers(init.headers || {});
+      retryHeaders.set('Authorization', refreshed);
+      res = await fetch(url, {
+        ...init,
+        credentials: init.credentials ?? 'include',
+        headers: retryHeaders,
+      });
+    }
+  }
+  return res;
 }
 
 export async function getClientAuthHeader(): Promise<string> {
   try {
-    if (inMemoryAccessToken?.token && inMemoryAccessToken.expiresAtMs > Date.now() + 60_000) {
+    if (inMemoryAccessToken?.token && inMemoryAccessToken.expiresAtMs > Date.now() + 30_000) {
       return `Bearer ${inMemoryAccessToken.token}`;
     }
 
     let fallbackToken = inMemoryAccessToken?.token || '';
+    const storedToken = readStoredSessionToken();
+    if (storedToken?.token) {
+      if (storedToken.expiresAtMs > Date.now() + 30_000) {
+        inMemoryAccessToken = storedToken;
+        return `Bearer ${storedToken.token}`;
+      }
+      if (!inMemoryAccessToken && storedToken.refreshToken) {
+        inMemoryAccessToken = storedToken;
+      }
+      fallbackToken = fallbackToken || storedToken.token;
+    }
+
     const cookieToken = readAccessTokenFromCookies();
     if (cookieToken?.isFresh) {
-      inMemoryAccessToken = { token: cookieToken.token, expiresAtMs: Date.now() + 50 * 60_000 };
+      primeClientAccessToken(cookieToken.token);
       return `Bearer ${cookieToken.token}`;
     }
     if (cookieToken?.token) {
-      fallbackToken = cookieToken.token;
+      fallbackToken = fallbackToken || cookieToken.token;
     }
 
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -222,8 +348,8 @@ export async function getClientAuthHeader(): Promise<string> {
             const parsed = JSON.parse(raw);
             if (parsed?.access_token) {
               const expiresAtMs = parsed.expires_at ? Number(parsed.expires_at) * 1000 : 0;
-              if (expiresAtMs > Date.now() + 60_000) {
-                inMemoryAccessToken = { token: parsed.access_token, expiresAtMs };
+              if (expiresAtMs > Date.now() + 30_000) {
+                primeClientAccessToken(parsed.access_token, parsed.expires_at, parsed.refresh_token);
                 return `Bearer ${parsed.access_token}`;
               }
               fallbackToken = fallbackToken || parsed.access_token;
@@ -232,12 +358,19 @@ export async function getClientAuthHeader(): Promise<string> {
         }
       }
     }
-    const sessionResult = await withTimeout(supabase.auth.getSession(), 600, null);
+
+    const sessionResult = await withTimeout(supabase.auth.getSession(), 2000, null);
     if (sessionResult?.data?.session?.access_token) {
       const s = sessionResult.data.session;
-      primeClientAccessToken(s.access_token, s.expires_at);
+      primeClientAccessToken(s.access_token, s.expires_at, s.refresh_token);
       return `Bearer ${s.access_token}`;
     }
+
+    const refreshed = await refreshClientSessionToken();
+    if (refreshed) {
+      return refreshed;
+    }
+
     if (fallbackToken) {
       return `Bearer ${fallbackToken}`;
     }
@@ -313,6 +446,12 @@ export function clearPrefetchedStoreCache(): void {
 // Comprueba de forma síncrona si el navegador tiene alguna cookie o token de sesión Supabase
 export function hasBrowserAuthHints(): boolean {
   if (typeof window === 'undefined') return false;
+  if (inMemoryAccessToken?.token) return true;
+  try {
+    if (window.sessionStorage?.getItem(SESSION_TOKEN_STORAGE_KEY)) {
+      return true;
+    }
+  } catch {}
   try {
     if (document.cookie) {
       const cookies = document.cookie.split(';');
@@ -343,7 +482,7 @@ export function clearActiveSession(): Promise<void> {
 
   clearingPromise = (async () => {
     inMemorySession = null;
-    inMemoryAccessToken = null;
+    clearClientAccessToken();
     clearPrefetchedStoreCache();
     wipeBrowserAuthStorage();
 
@@ -392,7 +531,7 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
     const authHeader = await getClientAuthHeader();
 
     const url = options?.includeStore ? '/api/auth/me?includeStore=1' : '/api/auth/me';
-    const res = await fetch(url, {
+    let res = await fetch(url, {
       credentials: 'include',
       cache: 'no-store',
       signal: AbortSignal.timeout(8000),
@@ -401,6 +540,20 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
         ...(authHeader ? { 'Authorization': authHeader } : {}),
       },
     });
+    if (res.status === 401) {
+      const refreshed = await refreshClientSessionToken();
+      if (refreshed && refreshed !== authHeader) {
+        res = await fetch(url, {
+          credentials: 'include',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(8000),
+          headers: {
+            'Accept': 'application/json',
+            'Authorization': refreshed,
+          },
+        });
+      }
+    }
     if (res.ok) {
       const data = await res.json();
       if (data.authenticated && data.user) {
@@ -528,7 +681,7 @@ export async function validateLoginCredentials(
       }
 
       if (session?.access_token) {
-        primeClientAccessToken(session.access_token, session.expires_at);
+        primeClientAccessToken(session.access_token, session.expires_at, session.refresh_token);
       }
 
       // Sincronizar sesión en el cliente Supabase en segundo plano (el servidor ya emitió las cookies SSR)
@@ -577,6 +730,14 @@ export async function validateLoginCredentials(
         success: false, 
         error: translateAuthError(authError?.message || '') 
       };
+    }
+
+    if (authData.session?.access_token) {
+      primeClientAccessToken(
+        authData.session.access_token,
+        authData.session.expires_at,
+        authData.session.refresh_token
+      );
     }
 
     const userId = authData.user.id;
@@ -1495,9 +1656,9 @@ export async function syncStoreSettingsToSupabase(
     // 1. Intento rápido vía API AJAX del backend (actualización atómica en PostgreSQL y validación de username único)
     let serverErrorMsg = '';
     try {
-      const authHeader = await getClientAuthHeader();
+      let authHeader = await getClientAuthHeader();
 
-      const srvRes = await fetch('/api/store/settings', {
+      let srvRes = await fetch('/api/store/settings', {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -1506,6 +1667,21 @@ export async function syncStoreSettingsToSupabase(
         },
         body: JSON.stringify({ storeSlug: currentSlug, settings: updatedSettings }),
       });
+      if (srvRes.status === 401) {
+        const refreshed = await refreshClientSessionToken();
+        if (refreshed && refreshed !== authHeader) {
+          authHeader = refreshed;
+          srvRes = await fetch('/api/store/settings', {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': refreshed,
+            },
+            body: JSON.stringify({ storeSlug: currentSlug, settings: updatedSettings }),
+          });
+        }
+      }
       const srvData = await srvRes.json().catch(() => null);
       if (srvRes.ok) {
         if (srvData?.success) {
@@ -1948,8 +2124,8 @@ export async function refreshBalanceData(
 
   // 1. Ruta rápida vía servidor (1 RTT en PostgreSQL con caché de JWKS)
   try {
-    const authHeader = await getClientAuthHeader();
-    const res = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}/balance`, {
+    let authHeader = await getClientAuthHeader();
+    let res = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}/balance`, {
       credentials: 'include',
       cache: 'no-store',
       headers: {
@@ -1957,6 +2133,19 @@ export async function refreshBalanceData(
         ...(authHeader ? { Authorization: authHeader } : {}),
       },
     });
+    if (res.status === 401) {
+      const refreshed = await refreshClientSessionToken();
+      if (refreshed && refreshed !== authHeader) {
+        res = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}/balance`, {
+          credentials: 'include',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/json',
+            Authorization: refreshed,
+          },
+        });
+      }
+    }
     if (res.ok) {
       const json = await res.json().catch(() => null);
       if (json?.success && json.storeId) {
@@ -2005,14 +2194,9 @@ export async function toggleStoreDisabledStatus(
 
     // 1. Ruta del servidor (evita que trg_protect_store_admin_fields bloquee al dueño autenticado)
     try {
-      const authHeader = await getClientAuthHeader();
-      const srvRes = await fetch('/api/store/settings', {
+      const srvRes = await fetchWithAuthRetry('/api/store/settings', {
         method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authHeader ? { Authorization: authHeader } : {}),
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           storeSlug: cleanSlug,
           settings: { isDisabled, disabledReason: resolvedReason },
@@ -2117,8 +2301,8 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
 
   // 1. Persistencia backend garantizada en PostgreSQL (Prisma)
   try {
-    const authHeader = await getClientAuthHeader();
-    const res = await fetch('/api/products/sync', {
+    let authHeader = await getClientAuthHeader();
+    let res = await fetch('/api/products/sync', {
       method: 'POST',
       credentials: 'include',
       headers: {
@@ -2127,6 +2311,21 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
       },
       body: JSON.stringify({ product, storeSlug: cleanSlug }),
     });
+    if (res.status === 401) {
+      const refreshed = await refreshClientSessionToken();
+      if (refreshed && refreshed !== authHeader) {
+        authHeader = refreshed;
+        res = await fetch('/api/products/sync', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': refreshed,
+          },
+          body: JSON.stringify({ product, storeSlug: cleanSlug }),
+        });
+      }
+    }
     const json = await res.json().catch(() => null);
     if (res.ok && json?.success) {
       return; // Sincronización atómica exitosa y rápida en PostgreSQL
@@ -2306,8 +2505,8 @@ export async function syncProductsBulkToSupabase(products: Product[], storeSlug?
   const hasVariants = valid.some((p) => Array.isArray(p.variants) && p.variants.length > 0);
   if (!hasVariants && cleanSlug) {
     try {
-      const authHeader = await getClientAuthHeader();
-      const res = await fetch('/api/products/bulk-sync', {
+      let authHeader = await getClientAuthHeader();
+      let res = await fetch('/api/products/bulk-sync', {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -2316,6 +2515,21 @@ export async function syncProductsBulkToSupabase(products: Product[], storeSlug?
         },
         body: JSON.stringify({ products: valid, storeSlug: cleanSlug }),
       });
+      if (res.status === 401) {
+        const refreshed = await refreshClientSessionToken();
+        if (refreshed && refreshed !== authHeader) {
+          authHeader = refreshed;
+          res = await fetch('/api/products/bulk-sync', {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: refreshed,
+            },
+            body: JSON.stringify({ products: valid, storeSlug: cleanSlug }),
+          });
+        }
+      }
       const json = await res.json().catch(() => null);
       if (res.ok && json?.success) {
         return;
@@ -2346,15 +2560,9 @@ export async function deleteProductFromSupabase(
 
   // 1. Eliminación en el backend con verificación de permisos y cascada en PostgreSQL
   try {
-    const authHeader = await getClientAuthHeader();
-
-    const res = await fetch('/api/products/delete', {
+    const res = await fetchWithAuthRetry('/api/products/delete', {
       method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(authHeader ? { 'Authorization': authHeader } : {}),
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ productId, storeSlug: cleanSlug }),
     });
     if (res.ok) {
@@ -2388,14 +2596,9 @@ export async function cancelAndDowngradeToFreePlan(storeSlug: string): Promise<{
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
     try {
-      const authHeader = await getClientAuthHeader();
-      const res = await fetch('/api/plans/cancel', {
+      const res = await fetchWithAuthRetry('/api/plans/cancel', {
         method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authHeader ? { Authorization: authHeader } : {}),
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ storeSlug: cleanSlug }),
       });
       const json = await res.json().catch(() => null);
@@ -2444,14 +2647,9 @@ export async function addCategoryToSupabase(categoryName: string, storeSlug: str
 
   try {
     try {
-      const authHeader = await getClientAuthHeader();
-      const res = await fetch('/api/categories', {
+      const res = await fetchWithAuthRetry('/api/categories', {
         method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authHeader ? { Authorization: authHeader } : {}),
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ storeSlug: cleanSlug, name: cleanCat }),
       });
       if (res.ok) {
@@ -2500,14 +2698,9 @@ export async function syncCategoryRenameToSupabase(oldName: string, newName: str
 
   try {
     try {
-      const authHeader = await getClientAuthHeader();
-      const res = await fetch('/api/categories/rename', {
+      const res = await fetchWithAuthRetry('/api/categories/rename', {
         method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authHeader ? { Authorization: authHeader } : {}),
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ storeSlug: cleanSlug, oldName: cleanOld, newName: cleanNew }),
       });
       if (res.ok) {
@@ -2545,15 +2738,9 @@ export async function syncCatalogOrderToSupabase(
   }));
 
   try {
-    const authHeader = await getClientAuthHeader();
-
-    const res = await fetch('/api/catalog/reorder', {
+    const res = await fetchWithAuthRetry('/api/catalog/reorder', {
       method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(authHeader ? { Authorization: authHeader } : {}),
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         storeSlug: cleanSlug,
         categories: orderedCategories,
@@ -2662,15 +2849,9 @@ export async function deleteOrderFieldFromSupabase(fieldId: string, storeSlug: s
 export async function updateOrderStatusInSupabase(orderId: string, status: OrderStatus, _storeSlug?: string): Promise<boolean> {
   // 1. Intento rápido vía API AJAX del backend (atómico en PostgreSQL)
   try {
-    const authHeader = await getClientAuthHeader();
-
-    const res = await fetch('/api/orders/status', {
+    const res = await fetchWithAuthRetry('/api/orders/status', {
       method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(authHeader ? { 'Authorization': authHeader } : {}),
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ orderId, status }),
     });
     if (res.ok) {
@@ -2696,15 +2877,9 @@ export async function updateOrderStatusInSupabase(orderId: string, status: Order
 export async function deleteOrderFromSupabase(orderId: string, _storeSlug?: string): Promise<void> {
   // 1. Intento rápido vía API AJAX del backend
   try {
-    const authHeader = await getClientAuthHeader();
-
-    const res = await fetch('/api/orders/delete', {
+    const res = await fetchWithAuthRetry('/api/orders/delete', {
       method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(authHeader ? { 'Authorization': authHeader } : {}),
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ orderId }),
     });
     if (res.ok) {
@@ -2766,14 +2941,9 @@ export async function addBalanceTransactionToSupabase(tx: BalanceTransaction, st
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
     try {
-      const authHeader = await getClientAuthHeader();
-      const res = await fetch('/api/balance/transactions', {
+      const res = await fetchWithAuthRetry('/api/balance/transactions', {
         method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authHeader ? { Authorization: authHeader } : {}),
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ storeSlug: cleanSlug, transaction: tx }),
       });
       if (res.ok) {
@@ -2834,14 +3004,9 @@ export async function atomicPayPlanWithBalance(
 
   try {
     try {
-      const authHeader = await getClientAuthHeader();
-      const res = await fetch('/api/plans/pay-balance', {
+      const res = await fetchWithAuthRetry('/api/plans/pay-balance', {
         method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authHeader ? { Authorization: authHeader } : {}),
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           storeSlug: cleanSlug,
           amountPEN,
@@ -2909,14 +3074,9 @@ export async function submitFeedbackToSupabase(storeSlug: string, message: strin
   if (!cleanMsg) return false;
   try {
     try {
-      const authHeader = await getClientAuthHeader();
-      const res = await fetch('/api/feedbacks', {
+      const res = await fetchWithAuthRetry('/api/feedbacks', {
         method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authHeader ? { Authorization: authHeader } : {}),
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ storeSlug: cleanSlug, message: cleanMsg }),
       });
       if (res.ok) {
@@ -3104,7 +3264,7 @@ export async function registerUserAndStore(
 
       if (res.ok && result?.success && result?.store) {
         if (result.session?.access_token) {
-          primeClientAccessToken(result.session.access_token, result.session.expires_at);
+          primeClientAccessToken(result.session.access_token, result.session.expires_at, result.session.refresh_token);
           if (result.session.refresh_token) {
             void supabase.auth.setSession({
               access_token: result.session.access_token,
@@ -3165,7 +3325,7 @@ export async function registerUserAndStore(
 
       if (loginRes.ok && loginData?.success) {
         if (loginData.session?.access_token) {
-          primeClientAccessToken(loginData.session.access_token, loginData.session.expires_at);
+          primeClientAccessToken(loginData.session.access_token, loginData.session.expires_at, loginData.session.refresh_token);
           if (loginData.session.refresh_token) {
             void supabase.auth.setSession({
               access_token: loginData.session.access_token,
@@ -3262,6 +3422,11 @@ export async function registerUserAndStore(
           password: cleanPassword,
         });
         if (fallbackSignIn?.session?.access_token) {
+          primeClientAccessToken(
+            fallbackSignIn.session.access_token,
+            fallbackSignIn.session.expires_at,
+            fallbackSignIn.session.refresh_token
+          );
           const meRes = await fetchWithTimeout(
             '/api/auth/me?includeStore=1',
             {
@@ -3298,6 +3463,11 @@ export async function registerUserAndStore(
     }
 
     if (authData.session) {
+      primeClientAccessToken(
+        authData.session.access_token,
+        authData.session.expires_at,
+        authData.session.refresh_token
+      );
       const { data: rpcRes, error: rpcErr } = await supabase.rpc('register_store', {
         p_username: cleanUsername,
         p_business_name: cleanBusinessName,

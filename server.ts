@@ -159,15 +159,19 @@ type CachedDbUser = { id: string; email: string; role: string; isActive: boolean
 const USER_CACHE_TTL_MS = 30_000;
 const userCacheById = new Map<string, CachedDbUser>();
 
-function primeUserCache(u: { id: string; email: string; role: string; isActive: boolean } | null | undefined) {
+function primeUserCache(u: { id: string; email: string; role: string; isActive: boolean } | null | undefined, aliasId?: string) {
   if (!u?.id) return;
-  userCacheById.set(u.id, {
+  const entry: CachedDbUser = {
     id: u.id,
     email: u.email,
     role: u.role,
     isActive: Boolean(u.isActive),
     expiresAt: Date.now() + USER_CACHE_TTL_MS,
-  });
+  };
+  userCacheById.set(u.id, entry);
+  if (aliasId && aliasId !== u.id) {
+    userCacheById.set(aliasId, entry);
+  }
 }
 
 function invalidateUserCache(userId?: string) {
@@ -359,7 +363,7 @@ function createExpressSupabaseClient(
     } as any;
   }
 
-  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
+  const isHttps = req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase().includes('https') || process.env.NODE_ENV === 'production';
   return createServerClient(
     supabaseUrl,
     supabaseKey,
@@ -542,8 +546,26 @@ async function getVerifiedAuth(req: express.Request, res: express.Response) {
       },
       select: { id: true, email: true, role: true, isActive: true },
     });
+    if (!dbUser && user.id && cleanEmail) {
+      dbUser = await prisma.user.upsert({
+        where: { id: user.id },
+        update: { email: cleanEmail, isActive: true },
+        create: { id: user.id, email: cleanEmail, role: 'user', isActive: true },
+        select: { id: true, email: true, role: true, isActive: true },
+      }).catch(async () => {
+        return prisma.user.findFirst({
+          where: {
+            OR: [
+              { id: user.id },
+              { email: { equals: cleanEmail, mode: 'insensitive' as const } },
+            ],
+          },
+          select: { id: true, email: true, role: true, isActive: true },
+        });
+      });
+    }
     if (dbUser) {
-      primeUserCache(dbUser);
+      primeUserCache(dbUser, user.id);
     }
   }
 
@@ -558,6 +580,15 @@ async function getVerifiedAuth(req: express.Request, res: express.Response) {
     dbUser,
     isAdmin,
   };
+}
+
+function isStoreOwnerOrAdmin(
+  auth: { isAdmin?: boolean; user?: { id?: string } | null; dbUser?: { id?: string } | null },
+  ownerUserId?: string | null
+): boolean {
+  if (auth.isAdmin) return true;
+  if (!ownerUserId) return false;
+  return ownerUserId === auth.user?.id || ownerUserId === auth.dbUser?.id;
 }
 
 // Local storage directory for fallback
@@ -1260,7 +1291,7 @@ app.get('/api/store/:slug/balance', async (req, res) => {
       return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
     }
 
-    if (!auth.isAdmin && row.userId !== auth.user.id) {
+    if (!isStoreOwnerOrAdmin(auth, row.userId)) {
       return res.status(403).json({ success: false, error: 'Acceso denegado' });
     }
 
@@ -1298,7 +1329,7 @@ app.post('/api/store/settings', async (req, res) => {
       return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
     }
 
-    if (!auth.isAdmin && store.userId !== auth.user.id) {
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
       return res.status(403).json({ success: false, error: 'Acceso denegado: No tienes permisos para modificar esta tienda' });
     }
 
@@ -1778,7 +1809,7 @@ app.post('/api/orders/status', async (req, res) => {
            SET "status" = $2::"OrderStatus", "updatedAt" = NOW()
            FROM target t
            WHERE o.id = t.id
-             AND ($3::boolean OR t."userId" = $4)
+             AND ($3::boolean OR t."userId" = $4 OR t."userId" = $6)
              AND ($3::boolean OR NOT (t."isDisabled" = true AND LOWER(COALESCE(t."disabledReason", '')) <> $5))
            RETURNING o.id, o.status::text AS status
          )
@@ -1793,13 +1824,14 @@ app.post('/api/orders/status', async (req, res) => {
         cleanStatus,
         auth.isAdmin,
         auth.user.id,
-        SELF_PAUSE_REASON.toLowerCase()
+        SELF_PAUSE_REASON.toLowerCase(),
+        auth.dbUser?.id || auth.user.id
       );
       const r = rows?.[0];
       if (!r || !r.found) {
         return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
       }
-      if (!auth.isAdmin && r.userId !== auth.user.id) {
+      if (!isStoreOwnerOrAdmin(auth, r.userId)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
       if (!auth.isAdmin && isStoreAdminSuspended({ isDisabled: r.isDisabled, disabledReason: r.disabledReason })) {
@@ -1816,7 +1848,7 @@ app.post('/api/orders/status', async (req, res) => {
       return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
     }
 
-    if (!auth.isAdmin && order.store.userId !== auth.user.id) {
+    if (!isStoreOwnerOrAdmin(auth, order.store.userId)) {
       return res.status(403).json({ success: false, error: 'Acceso denegado' });
     }
     if (!auth.isAdmin && isStoreAdminSuspended(order.store)) {
@@ -1860,7 +1892,7 @@ app.post('/api/orders/delete', async (req, res) => {
            DELETE FROM "orders" o
            USING target t
            WHERE o.id = t.id
-             AND ($2::boolean OR t."userId" = $3)
+             AND ($2::boolean OR t."userId" = $3 OR t."userId" = $5)
              AND ($2::boolean OR NOT (t."isDisabled" = true AND LOWER(COALESCE(t."disabledReason", '')) <> $4))
            RETURNING o.id
          )
@@ -1873,13 +1905,14 @@ app.post('/api/orders/delete', async (req, res) => {
         orderId,
         auth.isAdmin,
         auth.user.id,
-        SELF_PAUSE_REASON.toLowerCase()
+        SELF_PAUSE_REASON.toLowerCase(),
+        auth.dbUser?.id || auth.user.id
       );
       const r = rows?.[0];
       if (!r || !r.found) {
         return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
       }
-      if (!auth.isAdmin && r.userId !== auth.user.id) {
+      if (!isStoreOwnerOrAdmin(auth, r.userId)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
       if (!auth.isAdmin && isStoreAdminSuspended({ isDisabled: r.isDisabled, disabledReason: r.disabledReason })) {
@@ -1896,7 +1929,7 @@ app.post('/api/orders/delete', async (req, res) => {
       return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
     }
 
-    if (!auth.isAdmin && order.store.userId !== auth.user.id) {
+    if (!isStoreOwnerOrAdmin(auth, order.store.userId)) {
       return res.status(403).json({ success: false, error: 'Acceso denegado' });
     }
     if (!auth.isAdmin && isStoreAdminSuspended(order.store)) {
@@ -2127,7 +2160,7 @@ app.post('/api/products/delete', async (req, res) => {
     ]);
 
     if (!auth.isAdmin && prod?.store) {
-      if (prod.store.userId !== auth.user.id) {
+      if (!isStoreOwnerOrAdmin(auth, prod.store.userId)) {
         return res.status(403).json({
           success: false,
           error: 'Acceso denegado: No tienes permisos para eliminar productos de esta tienda',
@@ -2140,7 +2173,7 @@ app.post('/api/products/delete', async (req, res) => {
         });
       }
     } else if (!auth.isAdmin && !prod && targetStore) {
-      if (targetStore.userId !== auth.user.id) {
+      if (!isStoreOwnerOrAdmin(auth, targetStore.userId)) {
         return res.status(403).json({
           success: false,
           error: 'Acceso denegado: No tienes permisos para eliminar productos de esta tienda',
@@ -2276,7 +2309,7 @@ app.post('/api/products/sync', async (req, res) => {
       });
     }
 
-    if (!auth.isAdmin && store.userId !== auth.user.id) {
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
       return res.status(403).json({
         success: false,
         error: 'Acceso denegado: No tienes permisos para modificar esta tienda',
@@ -2613,7 +2646,7 @@ app.post('/api/products/bulk-sync', async (req, res) => {
     if (!store) {
       return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
     }
-    if (!auth.isAdmin && store.userId !== auth.user.id) {
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
       return res.status(403).json({ success: false, error: 'Acceso denegado: No tienes permisos para modificar esta tienda' });
     }
     if (!auth.isAdmin && isStoreAdminSuspended(store)) {
@@ -2857,7 +2890,7 @@ app.post('/api/catalog/reorder', async (req, res) => {
       return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
     }
 
-    if (!auth.isAdmin && store.userId !== auth.user.id) {
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
       return res.status(403).json({ success: false, error: 'Acceso denegado: No tienes permisos para modificar esta tienda' });
     }
 
@@ -2974,7 +3007,7 @@ app.post('/api/categories', async (req, res) => {
 
     const store = await getCachedStoreSummary(cleanSlug);
     if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-    if (!auth.isAdmin && store.userId !== auth.user.id) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
     if (!auth.isAdmin && isStoreAdminSuspended(store)) return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
 
     const newId = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -3010,7 +3043,7 @@ app.post('/api/categories/rename', async (req, res) => {
 
     const store = await getCachedStoreSummary(cleanSlug);
     if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-    if (!auth.isAdmin && store.userId !== auth.user.id) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
     if (!auth.isAdmin && isStoreAdminSuspended(store)) return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
 
     await prisma.category.updateMany({
@@ -3037,7 +3070,7 @@ app.post('/api/balance/transactions', async (req, res) => {
 
     const store = await getCachedStoreSummary(cleanSlug);
     if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-    if (!auth.isAdmin && store.userId !== auth.user.id) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
     if (!auth.isAdmin && isStoreAdminSuspended(store)) return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
 
     const allowedMerchantTypes = ['recarga_yape', 'recarga_transferencia', 'pago_plan'];
@@ -3081,7 +3114,7 @@ app.post('/api/plans/pay-balance', async (req, res) => {
 
     const store = await getCachedStoreSummary(cleanSlug);
     if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-    if (!auth.isAdmin && store.userId !== auth.user.id) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
     if (!auth.isAdmin && isStoreAdminSuspended(store)) return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
 
     const targetDate = new Date();
@@ -3127,7 +3160,7 @@ app.post('/api/plans/cancel', async (req, res) => {
 
     const store = await getCachedStoreSummary(cleanSlug);
     if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-    if (!auth.isAdmin && store.userId !== auth.user.id) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
 
     const rows = await prisma.$queryRawUnsafe<Array<{ result: any }>>(
       `SELECT public.cancel_and_downgrade_to_free_plan($1::text) AS result`,
@@ -4003,7 +4036,7 @@ app.post('/api/auth/logout', (req, res) => {
     }
   }
 
-  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
+  const isHttps = req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase().includes('https') || process.env.NODE_ENV === 'production';
   const names = Object.keys(req.cookies || {}).filter(
     (n) => n.startsWith('sb-') || n.includes('auth-token') || n.includes('supabase')
   );

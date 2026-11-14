@@ -33,7 +33,9 @@ import {
   getVerifiedSession,
   hasBrowserAuthHints,
   completePendingStoreRegistration,
-  primeStoreDataCache
+  primeStoreDataCache,
+  primeClientAccessToken,
+  clearClientAccessToken
 } from './services/storeService';
 import { deleteImageFromR2 } from './services/r2Service';
 import { supabase } from './utils/supabase';
@@ -336,7 +338,11 @@ export default function App() {
     // IMPORTANTE: este callback debe ser síncrono y NO llamar a supabase.* ni a fetch con await.
     // Hacerlo dentro de onAuthStateChange provoca un deadlock con el lock interno de auth
     // (signInWithPassword/setSession quedaban esperando y el login se quedaba en "Iniciando sesión...").
-    const { data: { subscription: authSub } } = supabase.auth.onAuthStateChange((event) => {
+    const { data: { subscription: authSub } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session?.access_token) {
+        primeClientAccessToken(session.access_token, session.expires_at, session.refresh_token);
+      }
+
       if (event === 'PASSWORD_RECOVERY') {
         recoveryRef.current = true;
         setIsPasswordRecoveryMode(true);
@@ -346,6 +352,7 @@ export default function App() {
       }
 
       if (event === 'SIGNED_OUT') {
+        clearClientAccessToken();
         setIsUserAdmin(false);
         setIsPasswordRecoveryMode(false);
         recoveryRef.current = false;
