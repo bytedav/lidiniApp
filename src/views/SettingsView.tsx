@@ -1694,8 +1694,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
             <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
               <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
                 <button
+                  type="button"
+                  disabled={isTogglingAccount}
                   onClick={() => setShowEnableAccountModal(false)}
-                  className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded border border-slate-200"
+                  className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer p-1 rounded border border-slate-200"
                 >
                   <IoCloseOutline className="w-4 h-4" />
                 </button>
@@ -1710,8 +1712,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                 <div className="flex items-center justify-end gap-2 pt-3">
                   <button
                     type="button"
+                    disabled={isTogglingAccount}
                     onClick={() => setShowEnableAccountModal(false)}
-                    className="px-5 py-2 bg-[#edf2f7] text-slate-700 font-bold rounded hover:bg-slate-200 cursor-pointer text-xs transition-colors"
+                    className="px-5 py-2 bg-[#edf2f7] text-slate-700 font-bold rounded hover:bg-slate-200 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer text-xs transition-colors"
                   >
                     Volver
                   </button>
@@ -1719,6 +1722,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     type="button"
                     disabled={isTogglingAccount}
                     onClick={async () => {
+                      if (isTogglingAccount) return;
                       setIsTogglingAccount(true);
                       try {
                         const res = await onUpdateSettings({ isDisabled: false, disabledReason: '' });
@@ -1736,9 +1740,16 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                         setIsTogglingAccount(false);
                       }
                     }}
-                    className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] disabled:hover:bg-[#1b4d3e] disabled:opacity-75 disabled:cursor-not-allowed text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
                   >
-                    {isTogglingAccount ? 'Habilitando...' : 'Habilitar'}
+                    {isTogglingAccount ? (
+                      <>
+                        <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        <span>Habilitando...</span>
+                      </>
+                    ) : (
+                      'Habilitar'
+                    )}
                   </button>
                 </div>
               </div>
@@ -1750,8 +1761,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
             <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
               <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
                 <button
+                  type="button"
+                  disabled={isTogglingAccount}
                   onClick={() => setShowDisableAccountModal(false)}
-                  className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded border border-slate-200"
+                  className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer p-1 rounded border border-slate-200"
                 >
                   <IoCloseOutline className="w-4 h-4" />
                 </button>
@@ -1766,8 +1779,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                 <div className="flex items-center justify-end gap-2 pt-3">
                   <button
                     type="button"
+                    disabled={isTogglingAccount}
                     onClick={() => setShowDisableAccountModal(false)}
-                    className="px-5 py-2 bg-[#edf2f7] text-slate-700 font-bold rounded hover:bg-slate-200 cursor-pointer text-xs transition-colors"
+                    className="px-5 py-2 bg-[#edf2f7] text-slate-700 font-bold rounded hover:bg-slate-200 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer text-xs transition-colors"
                   >
                     Volver
                   </button>
@@ -1775,6 +1789,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     type="button"
                     disabled={isTogglingAccount}
                     onClick={async () => {
+                      if (isTogglingAccount) return;
                       setIsTogglingAccount(true);
                       try {
                         const res = await onUpdateSettings({
@@ -1795,9 +1810,16 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                         setIsTogglingAccount(false);
                       }
                     }}
-                    className="px-5 py-2 bg-rose-700 hover:bg-rose-800 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2 bg-rose-700 hover:bg-rose-800 disabled:hover:bg-rose-700 disabled:opacity-75 disabled:cursor-not-allowed text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
                   >
-                    {isTogglingAccount ? 'Deshabilitando...' : 'Deshabilitar'}
+                    {isTogglingAccount ? (
+                      <>
+                        <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        <span>Deshabilitando...</span>
+                      </>
+                    ) : (
+                      'Deshabilitar'
+                    )}
                   </button>
                 </div>
               </div>

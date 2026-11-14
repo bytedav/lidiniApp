@@ -178,25 +178,18 @@ async function extractVerifiedUser(req: express.Request, res: express.Response) 
 
   const supabase = (req as any).supabase || createExpressSupabaseClient(req, res);
 
-  // Si solo viene Bearer token (sin cookies), validar directamente el token sin hacer llamada extra por cookies
-  if (!hasAuthCookie && bearerToken) {
+  // Si viene Bearer token en Authorization header, validarlo primero (1 sola llamada sin parsear/refrescar cookies)
+  if (bearerToken) {
     try {
       const { data: { user } } = await supabase.auth.getUser(bearerToken);
       if (user) return user;
     } catch {}
-    return null;
   }
 
   // Regla clave: En el servidor usa supabase.auth.getUser(), no getSession().
-  try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) return user;
-  } catch {}
-
-  // Fallback con Bearer token en Authorization header si el navegador restringió cookies en iframe
-  if (bearerToken) {
+  if (hasAuthCookie) {
     try {
-      const { data: { user } } = await supabase.auth.getUser(bearerToken);
+      const { data: { user } } = await supabase.auth.getUser();
       if (user) return user;
     } catch {}
   }
@@ -931,20 +924,29 @@ app.post('/api/store/settings', async (req, res) => {
     }
 
     const cleanSlug = String(storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
-    const store = await prisma.store.findFirst({
-      where: {
-        OR: [
-          { username: cleanSlug },
-          { id: cleanSlug },
-        ],
-      },
-    });
+    const [store, auth] = await Promise.all([
+      prisma.store.findFirst({
+        where: {
+          OR: [
+            { username: cleanSlug },
+            { id: cleanSlug },
+          ],
+        },
+        select: {
+          id: true,
+          username: true,
+          userId: true,
+          isDisabled: true,
+          disabledReason: true,
+        },
+      }),
+      getVerifiedAuth(req, res),
+    ]);
 
     if (!store) {
       return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
     }
 
-    const auth = await getVerifiedAuth(req, res);
     if (!auth.authenticated || !auth.user) {
       return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
     }

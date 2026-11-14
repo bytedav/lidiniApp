@@ -129,9 +129,74 @@ function withTimeout<T>(promise: PromiseLike<T>, ms: number, fallback: T | null)
   });
 }
 
+function parseSupabaseTokenRaw(raw: string): { access_token?: string; expires_at?: number } | null {
+  try {
+    let text = raw.trim();
+    if (text.startsWith('base64-')) {
+      const b64 = text.slice(7).replace(/-/g, '+').replace(/_/g, '/');
+      text = atob(b64);
+    }
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function readAccessTokenFromCookies(): { token: string; isFresh: boolean } | null {
+  if (typeof document === 'undefined' || !document.cookie) return null;
+  try {
+    const cookieMap = new Map<string, string>();
+    for (const part of document.cookie.split(';')) {
+      const eq = part.indexOf('=');
+      if (eq === -1) continue;
+      const name = part.slice(0, eq).trim();
+      const val = decodeURIComponent(part.slice(eq + 1).trim());
+      if (name.startsWith('sb-') && name.includes('-auth-token')) {
+        cookieMap.set(name, val);
+      }
+    }
+    if (cookieMap.size === 0) return null;
+
+    // Agrupar cookies simples (sb-xxx-auth-token) o en chunks (sb-xxx-auth-token.0, .1, ...)
+    const baseNames = new Set<string>();
+    for (const k of cookieMap.keys()) {
+      baseNames.add(k.replace(/\.\d+$/, ''));
+    }
+
+    for (const base of baseNames) {
+      let combined = cookieMap.get(base) || '';
+      if (!combined) {
+        const chunks: string[] = [];
+        for (let i = 0; cookieMap.has(`${base}.${i}`); i++) {
+          chunks.push(cookieMap.get(`${base}.${i}`) || '');
+        }
+        combined = chunks.join('');
+      }
+      if (!combined) continue;
+      const parsed = parseSupabaseTokenRaw(combined);
+      if (parsed?.access_token) {
+        const expiresAtMs = parsed.expires_at ? Number(parsed.expires_at) * 1000 : 0;
+        return {
+          token: parsed.access_token,
+          isFresh: expiresAtMs > Date.now() + 60_000,
+        };
+      }
+    }
+  } catch {}
+  return null;
+}
+
 async function getClientAuthHeader(): Promise<string> {
   try {
     let fallbackToken = '';
+    const cookieToken = readAccessTokenFromCookies();
+    if (cookieToken?.isFresh) {
+      return `Bearer ${cookieToken.token}`;
+    }
+    if (cookieToken?.token) {
+      fallbackToken = cookieToken.token;
+    }
+
     if (typeof window !== 'undefined' && window.localStorage) {
       for (let i = 0; i < window.localStorage.length; i++) {
         const k = window.localStorage.key(i) || '';
@@ -144,13 +209,13 @@ async function getClientAuthHeader(): Promise<string> {
               if (expiresAtMs > Date.now() + 60_000) {
                 return `Bearer ${parsed.access_token}`;
               }
-              fallbackToken = parsed.access_token;
+              fallbackToken = fallbackToken || parsed.access_token;
             }
           }
         }
       }
     }
-    const sessionResult = await withTimeout(supabase.auth.getSession(), 2000, null);
+    const sessionResult = await withTimeout(supabase.auth.getSession(), 600, null);
     if (sessionResult?.data?.session?.access_token) {
       return `Bearer ${sessionResult.data.session.access_token}`;
     }
