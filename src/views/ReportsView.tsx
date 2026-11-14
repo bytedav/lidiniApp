@@ -190,6 +190,93 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     });
   }, [orders, selectedStatuses, datePreset, startDate, endDate, todayStr]);
 
+  // Previous equal-length period comparison for bounded date presets
+  const comparisonWindow = useMemo((): { start: string; end: string } | null => {
+    const parseYMD = (ymd: string): Date | null => {
+      const m = ymd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return null;
+      return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    };
+
+    if (datePreset === 'todos') return null;
+
+    if (datePreset === 'hoy') {
+      const d = new Date();
+      d.setDate(d.getDate() - 1);
+      const y = toLocalYMD(d);
+      return { start: y, end: y };
+    }
+    if (datePreset === 'ayer') {
+      const d = new Date();
+      d.setDate(d.getDate() - 2);
+      const y = toLocalYMD(d);
+      return { start: y, end: y };
+    }
+    if (datePreset === '7dias') {
+      const s = new Date();
+      s.setDate(s.getDate() - 13);
+      const e = new Date();
+      e.setDate(e.getDate() - 7);
+      return { start: toLocalYMD(s), end: toLocalYMD(e) };
+    }
+    if (datePreset === '30dias') {
+      const s = new Date();
+      s.setDate(s.getDate() - 59);
+      const e = new Date();
+      e.setDate(e.getDate() - 30);
+      return { start: toLocalYMD(s), end: toLocalYMD(e) };
+    }
+
+    const sDate = parseYMD(startDate);
+    const eDate = parseYMD(endDate);
+    if (!sDate || !eDate || sDate > eDate) return null;
+    const spanDays = Math.round((eDate.getTime() - sDate.getTime()) / 86400000) + 1;
+    const prevEnd = new Date(sDate);
+    prevEnd.setDate(prevEnd.getDate() - 1);
+    const prevStart = new Date(prevEnd);
+    prevStart.setDate(prevStart.getDate() - (spanDays - 1));
+    return { start: toLocalYMD(prevStart), end: toLocalYMD(prevEnd) };
+  }, [datePreset, startDate, endDate]);
+
+  const previousPeriodMetrics = useMemo(() => {
+    if (!comparisonWindow) return null;
+    const prevValidOrders = orders.filter((order) => {
+      if (order.status === 'Cancelado' || order.status === 'Rechazado') return false;
+      const normStatus = normalizeStatus(order.status);
+      const isStatusMatch =
+        selectedStatuses.includes(normStatus) || selectedStatuses.includes(order.status);
+      if (!isStatusMatch) return false;
+      const dt = parseOrderDate(order);
+      if (!dt) return false;
+      const ymd = toLocalYMD(dt);
+      return ymd >= comparisonWindow.start && ymd <= comparisonWindow.end;
+    });
+
+    const revenue = prevValidOrders.reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+    const count = prevValidOrders.length;
+    const avg = count > 0 ? revenue / count : 0;
+    const units = prevValidOrders.reduce(
+      (sum, o) =>
+        sum +
+        (o.items || []).reduce((itemSum: number, item: any) => itemSum + (Number(item.quantity) || 1), 0),
+      0
+    );
+    return { revenue, count, avg, units };
+  }, [orders, selectedStatuses, comparisonWindow]);
+
+  const formatDelta = (curr: number, prev: number | undefined): { text: string; tone: 'up' | 'down' | 'neutral' } | null => {
+    if (!previousPeriodMetrics || prev === undefined) return null;
+    if (prev === 0 && curr === 0) return { text: 'Sin cambios vs período anterior', tone: 'neutral' };
+    if (prev === 0 && curr > 0) return { text: '↑ Nuevo vs período anterior', tone: 'up' };
+    const pct = ((curr - prev) / prev) * 100;
+    if (Math.abs(pct) < 0.05) return { text: '0% vs período anterior', tone: 'neutral' };
+    const arrow = pct > 0 ? '↑' : '↓';
+    return {
+      text: `${arrow} ${Math.abs(pct).toFixed(1)}% vs período anterior`,
+      tone: pct > 0 ? 'up' : 'down',
+    };
+  };
+
   const validSalesOrders = useMemo(() => {
     return filteredOrders.filter((o) => o.status !== 'Cancelado' && o.status !== 'Rechazado');
   }, [filteredOrders]);
@@ -213,7 +300,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         const qty = Number(item.quantity) || 1;
         const rev = (Number(item.price) || 0) * qty;
 
-        const matchedProd = products.find((p) => p.name.toLowerCase() === pName.toLowerCase());
+        const matchedProd = products.find(
+          (p) => (item.productId && p.id === item.productId) || p.name.toLowerCase() === pName.toLowerCase()
+        );
         const cat = matchedProd?.category || 'General';
 
         const existing = map.get(pName) || { name: pName, quantity: 0, revenue: 0, category: cat };
@@ -292,7 +381,20 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue || b.count - a.count);
   }, [validSalesOrders]);
 
-  // Daily trend data for Resumen
+  // Status distribution for Resumen
+  const statusMetrics = useMemo(() => {
+    const map = new Map<string, { status: string; count: number; revenue: number }>();
+    filteredOrders.forEach((order) => {
+      const s = normalizeStatus(order.status);
+      const curr = map.get(s) || { status: s, count: 0, revenue: 0 };
+      curr.count += 1;
+      curr.revenue += Number(order.amount) || 0;
+      map.set(s, curr);
+    });
+    return Array.from(map.values()).sort((a, b) => b.count - a.count || b.revenue - a.revenue);
+  }, [filteredOrders]);
+
+  // Complete timeline trend data for Resumen (fills bounded calendar days cleanly)
   const dailyTrend = useMemo(() => {
     const byDay = new Map<string, { day: string; revenue: number; orders: number }>();
     validSalesOrders.forEach((order) => {
@@ -304,10 +406,56 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       curr.orders += 1;
       byDay.set(ymd, curr);
     });
+
+    const buildRangeDays = (startYmd: string, endYmd: string, maxDays: number) => {
+      const parseYMD = (ymd: string) => {
+        const [y, m, d] = ymd.split('-').map(Number);
+        return new Date(y, m - 1, d);
+      };
+      const s = parseYMD(startYmd);
+      const e = parseYMD(endYmd);
+      if (isNaN(s.getTime()) || isNaN(e.getTime()) || s > e) return [];
+      const totalDays = Math.round((e.getTime() - s.getTime()) / 86400000) + 1;
+      const offset = totalDays > maxDays ? totalDays - maxDays : 0;
+      const cursor = new Date(s);
+      cursor.setDate(cursor.getDate() + offset);
+      const result: Array<{ day: string; revenue: number; orders: number }> = [];
+      while (cursor <= e) {
+        const ymd = toLocalYMD(cursor);
+        result.push(byDay.get(ymd) || { day: ymd, revenue: 0, orders: 0 });
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      return result;
+    };
+
+    if (datePreset === 'hoy') {
+      return [byDay.get(todayStr) || { day: todayStr, revenue: 0, orders: 0 }];
+    }
+    if (datePreset === 'ayer') {
+      const y = new Date();
+      y.setDate(y.getDate() - 1);
+      const ymd = toLocalYMD(y);
+      return [byDay.get(ymd) || { day: ymd, revenue: 0, orders: 0 }];
+    }
+    if (datePreset === '7dias') {
+      const d7 = new Date();
+      d7.setDate(d7.getDate() - 6);
+      return buildRangeDays(toLocalYMD(d7), todayStr, 7);
+    }
+    if (datePreset === '30dias') {
+      const d14 = new Date();
+      d14.setDate(d14.getDate() - 13);
+      return buildRangeDays(toLocalYMD(d14), todayStr, 14);
+    }
+    if (datePreset === 'custom' && startDate && endDate) {
+      const filled = buildRangeDays(startDate, endDate, 14);
+      if (filled.length > 0) return filled;
+    }
+
     return Array.from(byDay.values())
       .sort((a, b) => a.day.localeCompare(b.day))
       .slice(-14);
-  }, [validSalesOrders]);
+  }, [validSalesOrders, datePreset, startDate, endDate, todayStr]);
 
   const maxDailyRevenue = useMemo(
     () => Math.max(...dailyTrend.map((d) => d.revenue), 1),
@@ -636,142 +784,241 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       />
 
       {/* SUBTAB 1: RESUMEN */}
-      {activeSubTab === 'resumen' && (
-        <div className="space-y-5">
-          {/* 4-column flat KPI strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <div className="bg-white border border-slate-200 rounded-xl p-5">
-              <div className="text-sm font-medium text-slate-500">Total ingresado</div>
-              <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
-                {formatMoney(totalRevenue)}
-              </div>
-              <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
-                En {salesCount} {salesCount === 1 ? 'orden válida' : 'órdenes válidas'}
-              </div>
-            </div>
+      {activeSubTab === 'resumen' && (() => {
+        const revDelta = formatDelta(totalRevenue, previousPeriodMetrics?.revenue);
+        const countDelta = formatDelta(salesCount, previousPeriodMetrics?.count);
+        const avgDelta = formatDelta(avgTicket, previousPeriodMetrics?.avg);
+        const unitsDelta = formatDelta(totalUnitsSold, previousPeriodMetrics?.units);
 
-            <div className="bg-white border border-slate-200 rounded-xl p-5">
-              <div className="text-sm font-medium text-slate-500">Cantidad de ventas</div>
-              <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
-                {salesCount}
-              </div>
-              <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
-                {cancelledCount} {cancelledCount === 1 ? 'cancelado o rechazado' : 'cancelados o rechazados'}
-              </div>
-            </div>
+        const deltaColor = (tone: 'up' | 'down' | 'neutral') =>
+          tone === 'up'
+            ? 'text-[#1b4d3e] font-semibold'
+            : tone === 'down'
+              ? 'text-rose-600 font-semibold'
+              : 'text-slate-500';
 
-            <div className="bg-white border border-slate-200 rounded-xl p-5">
-              <div className="text-sm font-medium text-slate-500">Ticket promedio</div>
-              <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
-                {formatMoney(avgTicket)}
-              </div>
-              <div className="mt-1.5 text-xs text-slate-500">
-                Promedio por pedido válido
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl p-5">
-              <div className="text-sm font-medium text-slate-500">Artículos vendidos</div>
-              <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
-                {totalUnitsSold}
-              </div>
-              <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
-                En {productMetrics.length} {productMetrics.length === 1 ? 'producto' : 'productos'}
-              </div>
-            </div>
-          </div>
-
-          {validSalesOrders.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-xl py-14 px-6 text-center space-y-3">
-              <IoStatsChartOutline className="w-11 h-11 mx-auto text-slate-300" />
-              <div className="space-y-1">
-                <p className="text-base font-bold text-slate-900">
-                  No hay ventas registradas en este filtro
-                </p>
-                <p className="text-sm text-slate-500 max-w-md mx-auto">
-                  Los pedidos válidos que coincidan con el rango de fechas y estados aparecerán aquí con su detalle de productos y medios de pago.
-                </p>
-              </div>
-              {hasActiveFilter && (
-                <button
-                  type="button"
-                  onClick={handleResetFilters}
-                  className="no-text-btn inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1b4d3e] hover:bg-[#164034] text-white text-sm font-semibold transition-colors cursor-pointer"
+        return (
+          <div className="space-y-5">
+            {/* 4-column flat KPI strip */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div className="bg-white border border-slate-200 rounded-xl p-5">
+                <div className="text-sm font-medium text-slate-500">Total ingresado</div>
+                <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
+                  {formatMoney(totalRevenue)}
+                </div>
+                <div
+                  className={`mt-1.5 text-xs tabular-nums ${
+                    revDelta ? deltaColor(revDelta.tone) : 'text-slate-500'
+                  }`}
                 >
-                  Ver todo el histórico
-                </button>
-              )}
+                  {revDelta
+                    ? revDelta.text
+                    : `En ${salesCount} ${salesCount === 1 ? 'orden válida' : 'órdenes válidas'}`}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-xl p-5">
+                <div className="text-sm font-medium text-slate-500">Cantidad de ventas</div>
+                <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
+                  {salesCount}
+                </div>
+                <div
+                  className={`mt-1.5 text-xs tabular-nums ${
+                    countDelta ? deltaColor(countDelta.tone) : 'text-slate-500'
+                  }`}
+                >
+                  {countDelta
+                    ? countDelta.text
+                    : `${cancelledCount} ${
+                        cancelledCount === 1 ? 'cancelado o rechazado' : 'cancelados o rechazados'
+                      }`}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-xl p-5">
+                <div className="text-sm font-medium text-slate-500">Ticket promedio</div>
+                <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
+                  {formatMoney(avgTicket)}
+                </div>
+                <div
+                  className={`mt-1.5 text-xs tabular-nums ${
+                    avgDelta ? deltaColor(avgDelta.tone) : 'text-slate-500'
+                  }`}
+                >
+                  {avgDelta ? avgDelta.text : 'Promedio por pedido válido'}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-xl p-5">
+                <div className="text-sm font-medium text-slate-500">Artículos vendidos</div>
+                <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
+                  {totalUnitsSold}
+                </div>
+                <div
+                  className={`mt-1.5 text-xs tabular-nums ${
+                    unitsDelta ? deltaColor(unitsDelta.tone) : 'text-slate-500'
+                  }`}
+                >
+                  {unitsDelta
+                    ? unitsDelta.text
+                    : `En ${productMetrics.length} ${
+                        productMetrics.length === 1 ? 'producto' : 'productos'
+                      }`}
+                </div>
+              </div>
             </div>
-          ) : (
-            <>
-              {/* Daily Revenue Trend */}
-              {dailyTrend.length > 0 && (() => {
-                const selectedTrend =
-                  dailyTrend.find((d) => d.day === inspectedDay) || null;
-                return (
-                  <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+
+            {filteredOrders.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-xl py-14 px-6 text-center space-y-3">
+                <IoStatsChartOutline className="w-11 h-11 mx-auto text-slate-300" />
+                <div className="space-y-1">
+                  <p className="text-base font-bold text-slate-900">
+                    No hay ventas registradas en este filtro
+                  </p>
+                  <p className="text-sm text-slate-500 max-w-md mx-auto">
+                    Los pedidos que coincidan con el rango de fechas y estados aparecerán aquí con su evolución, productos y medios de pago.
+                  </p>
+                </div>
+                {hasActiveFilter && (
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="no-text-btn inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1b4d3e] hover:bg-[#164034] text-white text-sm font-semibold transition-colors cursor-pointer"
+                  >
+                    Ver todo el histórico
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                {/* Middle Row: Daily Revenue Timeline + Order Status Breakdown */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                  <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
                       <div>
                         <h2 className="text-base font-bold text-slate-900">
-                          Evolución diaria de ingresos
+                          Evolución de ingresos
                         </h2>
                         <p className="text-sm text-slate-500">
-                          Últimos {dailyTrend.length}{' '}
-                          {dailyTrend.length === 1 ? 'día con ventas' : 'días con ventas'} dentro del período
+                          {dailyTrend.length === 1
+                            ? 'Detalle del día seleccionado'
+                            : `Serie de ${dailyTrend.length} días dentro del período`}
                         </p>
                       </div>
                       <div className="text-sm font-semibold text-[#1b4d3e] tabular-nums">
-                        {selectedTrend ? (
-                          <span>
-                            {formatShortDayLabel(selectedTrend.day)} · {formatMoney(selectedTrend.revenue)} ({selectedTrend.orders}{' '}
-                            {selectedTrend.orders === 1 ? 'pedido' : 'pedidos'})
-                          </span>
-                        ) : (
-                          <span>Pico diario: {formatMoney(maxDailyRevenue)}</span>
-                        )}
+                        {(() => {
+                          const selectedTrend =
+                            dailyTrend.find((d) => d.day === inspectedDay) || null;
+                          if (selectedTrend) {
+                            return (
+                              <span>
+                                {formatShortDayLabel(selectedTrend.day)} ·{' '}
+                                {formatMoney(selectedTrend.revenue)} ({selectedTrend.orders}{' '}
+                                {selectedTrend.orders === 1 ? 'pedido' : 'pedidos'})
+                              </span>
+                            );
+                          }
+                          return <span>Pico diario: {formatMoney(maxDailyRevenue)}</span>;
+                        })()}
                       </div>
                     </div>
 
-                    <div className="flex items-end gap-2 sm:gap-3 h-40 pt-3 border-b border-slate-100 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]">
-                      {dailyTrend.map((d) => {
-                        const heightPct = Math.max(10, Math.round((d.revenue / maxDailyRevenue) * 100));
-                        const isInspected = inspectedDay === d.day;
-                        return (
-                          <button
-                            key={d.day}
-                            type="button"
-                            onMouseEnter={() => setInspectedDay(d.day)}
-                            onMouseLeave={() => setInspectedDay(null)}
-                            onClick={() =>
-                              setInspectedDay((prev) => (prev === d.day ? null : d.day))
-                            }
-                            className="no-text-btn flex-1 min-w-[40px] max-w-[84px] h-full flex flex-col justify-end items-center gap-1.5 group cursor-pointer focus:outline-none"
-                            aria-label={`${formatShortDayLabel(d.day)}: ${formatMoney(d.revenue)}`}
-                          >
-                            <div className="w-full flex-1 flex items-end justify-center">
-                              <div
-                                className={`w-full max-w-[34px] rounded-t-md transition-colors ${
-                                  isInspected
-                                    ? 'bg-[#1b4d3e]'
-                                    : 'bg-[#1b4d3e]/80 group-hover:bg-[#1b4d3e]'
+                    <div className="relative pt-2">
+                      <div className="pointer-events-none absolute inset-x-0 top-2 bottom-8 flex flex-col justify-between">
+                        <div className="border-t border-dashed border-slate-100" />
+                        <div className="border-t border-dashed border-slate-100" />
+                        <div className="border-t border-slate-200" />
+                      </div>
+
+                      <div className="relative z-10 flex items-end gap-1.5 sm:gap-2.5 h-44 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]">
+                        {dailyTrend.map((d) => {
+                          const hasSales = d.revenue > 0;
+                          const heightPct = hasSales
+                            ? Math.max(10, Math.round((d.revenue / maxDailyRevenue) * 100))
+                            : 3;
+                          const isInspected = inspectedDay === d.day;
+                          return (
+                            <button
+                              key={d.day}
+                              type="button"
+                              onMouseEnter={() => setInspectedDay(d.day)}
+                              onMouseLeave={() => setInspectedDay(null)}
+                              onClick={() =>
+                                setInspectedDay((prev) => (prev === d.day ? null : d.day))
+                              }
+                              className="no-text-btn flex-1 min-w-[34px] max-w-[84px] h-full flex flex-col justify-end items-center gap-2 group cursor-pointer focus:outline-none"
+                              aria-label={`${formatShortDayLabel(d.day)}: ${formatMoney(d.revenue)}`}
+                            >
+                              <div className="w-full flex-1 flex items-end justify-center">
+                                <div
+                                  className={`w-full max-w-[32px] rounded-t-md transition-colors ${
+                                    !hasSales
+                                      ? isInspected
+                                        ? 'bg-slate-300'
+                                        : 'bg-slate-200'
+                                      : isInspected
+                                        ? 'bg-[#1b4d3e]'
+                                        : 'bg-[#1b4d3e]/80 group-hover:bg-[#1b4d3e]'
+                                  }`}
+                                  style={{ height: `${heightPct}%` }}
+                                />
+                              </div>
+                              <span
+                                className={`text-xs tabular-nums transition-colors ${
+                                  isInspected ? 'text-[#1b4d3e] font-bold' : 'text-slate-500'
                                 }`}
-                                style={{ height: `${heightPct}%` }}
+                              >
+                                {formatShortDayLabel(d.day)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Order Status Distribution */}
+                  <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 flex flex-col">
+                    <div className="pb-3 border-b border-slate-100 flex items-baseline justify-between gap-2">
+                      <h2 className="text-base font-bold text-slate-900">Estado de pedidos</h2>
+                      <span className="text-xs text-slate-500 tabular-nums">
+                        {filteredOrders.length}{' '}
+                        {filteredOrders.length === 1 ? 'pedido' : 'pedidos'}
+                      </span>
+                    </div>
+
+                    <div className="pt-3.5 space-y-3 flex-1">
+                      {statusMetrics.map((sm) => {
+                        const pct =
+                          filteredOrders.length > 0
+                            ? (sm.count / filteredOrders.length) * 100
+                            : 0;
+                        const isCancelled =
+                          sm.status === 'Cancelado' || sm.status === 'Rechazado';
+                        return (
+                          <div key={sm.status} className="space-y-1">
+                            <div className="flex items-baseline justify-between gap-2 text-sm">
+                              <span className="font-semibold text-slate-800 truncate">
+                                {sm.status}
+                              </span>
+                              <span className="tabular-nums text-slate-700 shrink-0">
+                                {sm.count} · {pct.toFixed(0)}%
+                              </span>
+                            </div>
+                            <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                              <div
+                                className={`h-1.5 rounded-full transition-all ${
+                                  isCancelled ? 'bg-rose-500' : 'bg-[#1b4d3e]'
+                                }`}
+                                style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
                               />
                             </div>
-                            <span
-                              className={`text-xs tabular-nums pb-1.5 transition-colors ${
-                                isInspected ? 'text-[#1b4d3e] font-bold' : 'text-slate-500'
-                              }`}
-                            >
-                              {formatShortDayLabel(d.day)}
-                            </span>
-                          </button>
+                          </div>
                         );
                       })}
                     </div>
                   </div>
-                );
-              })()}
+                </div>
 
               {/* 2-Column Breakdown */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -913,7 +1160,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* SUBTAB 2: PRODUCTOS */}
       {activeSubTab === 'productos' && (

@@ -1093,8 +1093,13 @@ export default function App() {
                 onOpenBalanceModal={() => setIsBalanceModalOpen(true)}
                 orders={orders}
                 onUpdateOrderStatus={(orderId, newStatus) => {
+                  const prevStatus = orders.find((o) => o.id === orderId)?.status;
                   setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o)));
-                  trackWrite(() => updateOrderStatusInSupabase(orderId, newStatus, settings.username));
+                  void trackWrite(() => updateOrderStatusInSupabase(orderId, newStatus, settings.username)).then((ok) => {
+                    if (!ok && prevStatus) {
+                      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: prevStatus } : o)));
+                    }
+                  });
                 }}
                 onDeleteOrder={(orderId) => {
                   setOrders((prev) => prev.filter((o) => o.id !== orderId));

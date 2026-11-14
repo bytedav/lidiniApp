@@ -1794,7 +1794,12 @@ app.post('/api/orders/status', async (req, res) => {
       return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
     }
 
-    const cleanStatus = status === 'Histórico' ? 'Historico' : status;
+    const normalizedStatus = status === 'Histórico' ? 'Historico' : status === 'Cobrados' ? 'Cobrado' : String(status).trim();
+    const validStatuses = new Set(['Pendiente', 'Confirmado', 'Cobrado', 'Enviado', 'Entregado', 'Cancelado', 'Rechazado', 'Historico']);
+    const cleanStatus = validStatuses.has(normalizedStatus) ? normalizedStatus : '';
+    if (!cleanStatus) {
+      return res.status(400).json({ success: false, error: 'Estado de pedido inválido' });
+    }
 
     if (process.env.DATABASE_URL) {
       const rows = await prisma.$queryRawUnsafe<any[]>(
@@ -1806,7 +1811,7 @@ app.post('/api/orders/status', async (req, res) => {
          ),
          upd AS (
            UPDATE "orders" o
-           SET "status" = $2::"OrderStatus", "updatedAt" = NOW()
+           SET "status" = $2::"OrderStatus"
            FROM target t
            WHERE o.id = t.id
              AND ($3::boolean OR t."userId" = $4 OR t."userId" = $6)
@@ -1837,7 +1842,10 @@ app.post('/api/orders/status', async (req, res) => {
       if (!auth.isAdmin && isStoreAdminSuspended({ isDisabled: r.isDisabled, disabledReason: r.disabledReason })) {
         return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
       }
-      return res.json({ success: true, order: { id: r.updatedId || orderId, status: r.updatedStatus || cleanStatus } });
+      if (!r.updatedId) {
+        return res.status(500).json({ success: false, error: 'No se pudo actualizar el estado del pedido' });
+      }
+      return res.json({ success: true, order: { id: r.updatedId, status: r.updatedStatus || cleanStatus } });
     }
 
     const order = await prisma.order.findUnique({
