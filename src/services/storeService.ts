@@ -186,11 +186,27 @@ function readAccessTokenFromCookies(): { token: string; isFresh: boolean } | nul
   return null;
 }
 
-async function getClientAuthHeader(): Promise<string> {
+let inMemoryAccessToken: { token: string; expiresAtMs: number } | null = null;
+
+export function primeClientAccessToken(token?: string | null, expiresAtSec?: number | null): void {
+  const clean = (token || '').trim();
+  if (!clean) return;
+  inMemoryAccessToken = {
+    token: clean,
+    expiresAtMs: expiresAtSec ? Number(expiresAtSec) * 1000 : Date.now() + 50 * 60_000,
+  };
+}
+
+export async function getClientAuthHeader(): Promise<string> {
   try {
-    let fallbackToken = '';
+    if (inMemoryAccessToken?.token && inMemoryAccessToken.expiresAtMs > Date.now() + 60_000) {
+      return `Bearer ${inMemoryAccessToken.token}`;
+    }
+
+    let fallbackToken = inMemoryAccessToken?.token || '';
     const cookieToken = readAccessTokenFromCookies();
     if (cookieToken?.isFresh) {
+      inMemoryAccessToken = { token: cookieToken.token, expiresAtMs: Date.now() + 50 * 60_000 };
       return `Bearer ${cookieToken.token}`;
     }
     if (cookieToken?.token) {
@@ -207,6 +223,7 @@ async function getClientAuthHeader(): Promise<string> {
             if (parsed?.access_token) {
               const expiresAtMs = parsed.expires_at ? Number(parsed.expires_at) * 1000 : 0;
               if (expiresAtMs > Date.now() + 60_000) {
+                inMemoryAccessToken = { token: parsed.access_token, expiresAtMs };
                 return `Bearer ${parsed.access_token}`;
               }
               fallbackToken = fallbackToken || parsed.access_token;
@@ -217,7 +234,9 @@ async function getClientAuthHeader(): Promise<string> {
     }
     const sessionResult = await withTimeout(supabase.auth.getSession(), 600, null);
     if (sessionResult?.data?.session?.access_token) {
-      return `Bearer ${sessionResult.data.session.access_token}`;
+      const s = sessionResult.data.session;
+      primeClientAccessToken(s.access_token, s.expires_at);
+      return `Bearer ${s.access_token}`;
     }
     if (fallbackToken) {
       return `Bearer ${fallbackToken}`;
@@ -265,15 +284,28 @@ let clearingPromise: Promise<void> | null = null;
 
 // Cache de un solo uso (TTL corto) para reutilizar la tienda completa devuelta por /api/auth/login o /api/auth/me
 const prefetchedStoreCache = new Map<string, { rawStore: any; expiresAt: number }>();
+const resolvedStoreCache = new Map<string, { record: { id: string; userId?: string; username: string; balance?: number }; expiresAt: number }>();
 
 export function primeStoreDataCache(slug: string, rawStore: any): void {
   const clean = (slug || '').toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
   if (!clean || !rawStore) return;
   prefetchedStoreCache.set(clean, { rawStore, expiresAt: Date.now() + 15000 });
+  if (rawStore.id) {
+    resolvedStoreCache.set(clean, {
+      record: {
+        id: rawStore.id,
+        userId: rawStore.userId,
+        username: rawStore.username || clean,
+        balance: rawStore.balance != null ? Number(rawStore.balance) : undefined,
+      },
+      expiresAt: Date.now() + 5 * 60_000,
+    });
+  }
 }
 
 export function clearPrefetchedStoreCache(): void {
   prefetchedStoreCache.clear();
+  resolvedStoreCache.clear();
 }
 
 // Comprueba de forma síncrona si el navegador tiene alguna cookie o token de sesión Supabase
@@ -309,6 +341,7 @@ export function clearActiveSession(): Promise<void> {
 
   clearingPromise = (async () => {
     inMemorySession = null;
+    inMemoryAccessToken = null;
     clearPrefetchedStoreCache();
     wipeBrowserAuthStorage();
 
@@ -490,6 +523,10 @@ export async function validateLoginCredentials(
 
       if (fullStore && effectiveSlug) {
         primeStoreDataCache(effectiveSlug, fullStore);
+      }
+
+      if (session?.access_token) {
+        primeClientAccessToken(session.access_token, session.expires_at);
       }
 
       // Sincronizar sesión en el cliente Supabase en segundo plano (el servidor ya emitió las cookies SSR)
@@ -1449,25 +1486,11 @@ export async function syncStoreSettingsToSupabase(
       }
 
       if (cleanNew !== currentSlug) {
-        try {
-          const { data: existingStore } = await supabase
-            .from('stores')
-            .select('id, username')
-            .eq('username', cleanNew)
-            .maybeSingle();
-
-          if (existingStore && existingStore.username === cleanNew) {
-            return {
-              success: false,
-              error: `El nombre de usuario "${cleanNew}" ya está en uso por otra tienda.`,
-            };
-          }
-        } catch {}
         targetUsername = cleanNew;
       }
     }
 
-    // 1. Intento rápido vía API AJAX del backend (actualización atómica en PostgreSQL)
+    // 1. Intento rápido vía API AJAX del backend (actualización atómica en PostgreSQL y validación de username único)
     let serverErrorMsg = '';
     try {
       const authHeader = await getClientAuthHeader();
@@ -1484,6 +1507,9 @@ export async function syncStoreSettingsToSupabase(
       const srvData = await srvRes.json().catch(() => null);
       if (srvRes.ok) {
         if (srvData?.success) {
+          if (targetUsername !== currentSlug) {
+            resolvedStoreCache.delete(currentSlug);
+          }
           return {
             success: true,
             newUsername: srvData.newUsername || targetUsername,
@@ -1814,35 +1840,46 @@ export async function syncStoreSettingsToSupabase(
 
 export async function resolveStoreRecord(slugOrUsername?: string): Promise<{ id: string; userId?: string; username: string; balance?: number } | null> {
   const clean = (slugOrUsername || '').toLowerCase().trim();
+  const cacheStoreRecord = (rec: { id: string; userId?: string; username: string; balance?: number }) => {
+    const entry = { record: rec, expiresAt: Date.now() + 5 * 60_000 };
+    if (clean) resolvedStoreCache.set(clean, entry);
+    if (rec.username) resolvedStoreCache.set(rec.username.toLowerCase(), entry);
+    return rec;
+  };
 
   if (clean) {
+    const cached = resolvedStoreCache.get(clean);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.record;
+    }
+
     const { data: direct } = await supabase
       .from('stores')
       .select('id, userId, username, balance')
       .eq('username', clean)
       .maybeSingle();
-    if (direct?.id) return direct;
+    if (direct?.id) return cacheStoreRecord(direct);
 
     const { data: byName } = await supabase
       .from('stores')
       .select('id, userId, username, balance')
       .ilike('businessName', clean)
       .maybeSingle();
-    if (byName?.id) return byName;
+    if (byName?.id) return cacheStoreRecord(byName);
 
     const { data: alt } = await supabase
       .from('stores')
       .select('id, userId, username, balance')
       .or(`id.eq.${sanitizeSlug(clean)},id.eq.store_${sanitizeSlug(clean)}`)
       .maybeSingle();
-    if (alt?.id) return alt;
+    if (alt?.id) return cacheStoreRecord(alt);
 
     const { data: pubStore } = await supabase
       .from('public_stores')
       .select('id, username')
       .or(`username.eq.${clean},id.eq.${sanitizeSlug(clean)},id.eq.store_${sanitizeSlug(clean)}`)
       .maybeSingle();
-    if (pubStore?.id) return { id: pubStore.id, username: pubStore.username };
+    if (pubStore?.id) return cacheStoreRecord({ id: pubStore.id, username: pubStore.username });
   }
 
   try {
@@ -1853,7 +1890,7 @@ export async function resolveStoreRecord(slugOrUsername?: string): Promise<{ id:
         .select('id, userId, username, balance')
         .eq('userId', user.id)
         .maybeSingle();
-      if (byUser?.id) return byUser;
+      if (byUser?.id) return cacheStoreRecord(byUser);
     }
   } catch {}
 
@@ -1861,27 +1898,16 @@ export async function resolveStoreRecord(slugOrUsername?: string): Promise<{ id:
 }
 
 // ----------------------------------------------------------------------------
-// REFRESCO LIGERO DE SALDO + MOVIMIENTOS (AJAX, sin recargar la página)
+// REFRESCO LIGERO DE SALDO + MOVIMIENTOS (1 sola llamada API en PostgreSQL)
 // ----------------------------------------------------------------------------
 export async function refreshBalanceData(
   slug: string
 ): Promise<{ storeId: string; balance: number; transactions: BalanceTransaction[] } | null> {
-  try {
-    const store = await resolveStoreRecord(slug);
-    if (!store?.id) return null;
+  const cleanSlug = sanitizeSlug(slug);
+  if (!cleanSlug) return null;
 
-    const [{ data: storeRow, error: storeErr }, { data: txData, error: txErr }] = await Promise.all([
-      supabase.from('stores').select('balance').eq('id', store.id).maybeSingle(),
-      supabase
-        .from('balance_transactions')
-        .select('*')
-        .eq('storeId', store.id)
-        .order('createdAt', { ascending: false }),
-    ]);
-
-    if (storeErr || txErr || !storeRow) return null;
-
-    const transactions: BalanceTransaction[] = (txData || []).map((t: any) => {
+  const mapTxList = (txData: any[]): BalanceTransaction[] =>
+    (txData || []).map((t: any) => {
       const isPureBonus = (t.title && /bienvenida/i.test(t.title)) || (t.id && /^tx[-_]bono/i.test(t.id)) || (t.bonusAmount && Number(t.bonusAmount) === Number(t.amount));
       const amountNum = Number(t.amount || 0);
       const bonusNum = (!isPureBonus && t.bonusAmount) ? Number(t.bonusAmount) : undefined;
@@ -1904,7 +1930,49 @@ export async function refreshBalanceData(
       };
     });
 
-    return { storeId: store.id, balance: Number(storeRow.balance) || 0, transactions };
+  // 1. Ruta rápida vía servidor (1 RTT en PostgreSQL con caché de JWKS)
+  try {
+    const authHeader = await getClientAuthHeader();
+    const res = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}/balance`, {
+      credentials: 'include',
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/json',
+        ...(authHeader ? { Authorization: authHeader } : {}),
+      },
+    });
+    if (res.ok) {
+      const json = await res.json().catch(() => null);
+      if (json?.success && json.storeId) {
+        return {
+          storeId: json.storeId,
+          balance: Number(json.balance) || 0,
+          transactions: mapTxList(json.transactions || []),
+        };
+      }
+    }
+    if (res.status === 401 || res.status === 403 || res.status === 404) {
+      return null;
+    }
+  } catch {}
+
+  // 2. Fallback directo a Supabase
+  try {
+    const store = await resolveStoreRecord(cleanSlug);
+    if (!store?.id) return null;
+
+    const [{ data: storeRow, error: storeErr }, { data: txData, error: txErr }] = await Promise.all([
+      supabase.from('stores').select('balance').eq('id', store.id).maybeSingle(),
+      supabase
+        .from('balance_transactions')
+        .select('*')
+        .eq('storeId', store.id)
+        .order('createdAt', { ascending: false }),
+    ]);
+
+    if (storeErr || txErr || !storeRow) return null;
+
+    return { storeId: store.id, balance: Number(storeRow.balance) || 0, transactions: mapTxList(txData || []) };
   } catch (e) {
     console.warn('No se pudo refrescar el saldo:', e);
     return null;
@@ -2195,6 +2263,56 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
       })
     );
   }
+}
+
+export async function syncProductsBulkToSupabase(products: Product[], storeSlug?: string): Promise<void> {
+  const valid = (products || []).filter((p) => p && p.id);
+  if (valid.length === 0) return;
+
+  if (valid.length === 1) {
+    return syncProductToSupabase(valid[0], storeSlug);
+  }
+
+  let cleanSlug = (storeSlug || '').toLowerCase().trim();
+  if (!cleanSlug) {
+    const session = getActiveSession();
+    if (session?.slug) {
+      cleanSlug = session.slug.toLowerCase().trim();
+    }
+  }
+
+  const hasVariants = valid.some((p) => Array.isArray(p.variants) && p.variants.length > 0);
+  if (!hasVariants && cleanSlug) {
+    try {
+      const authHeader = await getClientAuthHeader();
+      const res = await fetch('/api/products/bulk-sync', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authHeader ? { Authorization: authHeader } : {}),
+        },
+        body: JSON.stringify({ products: valid, storeSlug: cleanSlug }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        return;
+      }
+      if (res.status >= 400 && res.status < 500 && json?.error) {
+        throw new Error(json.error);
+      }
+      if (res.status === 500 && json?.error) {
+        throw new Error(json.error);
+      }
+    } catch (apiErr: any) {
+      if (apiErr instanceof Error && apiErr.message && !/fetch|network|timeout|abort/i.test(apiErr.message)) {
+        throw apiErr;
+      }
+      console.warn('API /api/products/bulk-sync fallback:', apiErr);
+    }
+  }
+
+  await Promise.all(valid.map((p) => syncProductToSupabase(p, cleanSlug)));
 }
 
 export async function deleteProductFromSupabase(
@@ -2832,23 +2950,17 @@ export async function registerUserAndStore(
       const result = await res.json().catch(() => null);
 
       if (res.ok && result?.success && result?.store) {
-        try {
-          if (result.session?.access_token && result.session?.refresh_token) {
-            await withTimeout(
-              Promise.resolve().then(() => supabase.auth.setSession(result.session)),
-              1000,
-              null
-            );
-          } else {
-            await withTimeout(
-              Promise.resolve().then(() =>
-                supabase.auth.signInWithPassword({ email: cleanEmail, password: cleanPassword })
-              ),
-              1500,
-              null
-            );
+        if (result.session?.access_token) {
+          primeClientAccessToken(result.session.access_token, result.session.expires_at);
+          if (result.session.refresh_token) {
+            void supabase.auth.setSession({
+              access_token: result.session.access_token,
+              refresh_token: result.session.refresh_token,
+            }).catch(() => {});
           }
-        } catch {}
+        } else {
+          void supabase.auth.signInWithPassword({ email: cleanEmail, password: cleanPassword }).catch(() => {});
+        }
 
         setActiveSession({
           userId: result.store.id || '',
@@ -2899,20 +3011,15 @@ export async function registerUserAndStore(
       const loginData = await loginRes.json().catch(() => null);
 
       if (loginRes.ok && loginData?.success) {
-        try {
-          if (loginData.session?.access_token && loginData.session?.refresh_token) {
-            await withTimeout(
-              Promise.resolve().then(() =>
-                supabase.auth.setSession({
-                  access_token: loginData.session.access_token,
-                  refresh_token: loginData.session.refresh_token,
-                })
-              ),
-              1000,
-              null
-            );
+        if (loginData.session?.access_token) {
+          primeClientAccessToken(loginData.session.access_token, loginData.session.expires_at);
+          if (loginData.session.refresh_token) {
+            void supabase.auth.setSession({
+              access_token: loginData.session.access_token,
+              refresh_token: loginData.session.refresh_token,
+            }).catch(() => {});
           }
-        } catch {}
+        }
 
         const effectiveSlug = loginData.slug || loginData.store?.username || '';
         const srcStore = loginData.fullStore || loginData.store;

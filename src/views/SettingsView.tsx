@@ -18,10 +18,8 @@ import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { colorPalette, DEFAULT_BUSINESS_CATEGORIES, ensureDefaultOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, normalizeBusinessHoursSchedule } from '../mockData';
 import { 
-  deleteCouponFromSupabase, 
   deleteOrderFieldFromSupabase, 
   loadBusinessCategories,
-  updateStorePaymentMethodInSupabase,
   translateAuthError
 } from '../services/storeService';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
@@ -787,36 +785,37 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       const pmJson = JSON.stringify(updatedPaymentMethods);
       const couponsJson = JSON.stringify(coupons);
 
-      const settingsPayload: Partial<StoreSettings> = {
-        businessName,
-        username,
-        description,
-        whatsappNumber,
-        isWhatsappVerified,
-        personalPhone,
-        isPersonalPhoneVerified,
-        address,
-        highlightMessage,
-        category,
-        keywords,
-        country,
-        hasBusinessHours,
-        businessHoursTimezone,
-        facebookPage,
-        instagramUser,
-        twitterUser,
-        tiktokUser,
-        primaryColor: selectedColor,
-        isDarkMode,
-        hideDecimals,
-        groupingMode,
-        layoutBlock,
-        bannerUrl,
-        mobileBannerUrl,
-        logoUrl,
-        email,
-        minOrder,
-      };
+      const settingsPayload: Partial<StoreSettings> = {};
+      if (businessName !== (settings.businessName || '')) settingsPayload.businessName = businessName;
+      if (username !== (settings.username || '')) settingsPayload.username = username;
+      if (description !== (settings.description || '')) settingsPayload.description = description;
+      if (whatsappNumber !== (settings.whatsappNumber || '')) settingsPayload.whatsappNumber = whatsappNumber;
+      if (isWhatsappVerified !== (settings.isWhatsappVerified ?? false)) settingsPayload.isWhatsappVerified = isWhatsappVerified;
+      if (personalPhone !== (settings.personalPhone || '')) settingsPayload.personalPhone = personalPhone;
+      if (isPersonalPhoneVerified !== (settings.isPersonalPhoneVerified ?? false)) settingsPayload.isPersonalPhoneVerified = isPersonalPhoneVerified;
+      if (address !== (settings.address || '')) settingsPayload.address = address;
+      if (highlightMessage !== (settings.highlightMessage || '')) settingsPayload.highlightMessage = highlightMessage;
+      if (category !== (settings.category || 'Moda y accesorios')) settingsPayload.category = category;
+      if (keywords !== (settings.keywords || '')) settingsPayload.keywords = keywords;
+      if (country !== (settings.country || 'Perú')) settingsPayload.country = country;
+      if (hasBusinessHours !== (settings.hasBusinessHours ?? false)) settingsPayload.hasBusinessHours = hasBusinessHours;
+      if (businessHoursTimezone !== (settings.businessHoursTimezone || 'America/Lima')) settingsPayload.businessHoursTimezone = businessHoursTimezone;
+      if (facebookPage !== (settings.facebookPage || '')) settingsPayload.facebookPage = facebookPage;
+      if (instagramUser !== (settings.instagramUser || '')) settingsPayload.instagramUser = instagramUser;
+      if (twitterUser !== (settings.twitterUser || '')) settingsPayload.twitterUser = twitterUser;
+      if (tiktokUser !== (settings.tiktokUser || '')) settingsPayload.tiktokUser = tiktokUser;
+      if (selectedColor !== (settings.primaryColor || '#1e5144')) settingsPayload.primaryColor = selectedColor;
+      if (isDarkMode !== (settings.isDarkMode ?? false)) settingsPayload.isDarkMode = isDarkMode;
+      if (hideDecimals !== (settings.hideDecimals ?? false)) settingsPayload.hideDecimals = hideDecimals;
+      if (groupingMode !== (settings.groupingMode || 'colapsada')) settingsPayload.groupingMode = groupingMode;
+      if (layoutBlock !== (settings.layoutBlock || 'horizontal')) settingsPayload.layoutBlock = layoutBlock;
+      if (bannerUrl !== (settings.bannerUrl || '')) settingsPayload.bannerUrl = bannerUrl;
+      if (mobileBannerUrl !== (settings.mobileBannerUrl || '')) settingsPayload.mobileBannerUrl = mobileBannerUrl;
+      if (logoUrl !== (settings.logoUrl || '')) settingsPayload.logoUrl = logoUrl;
+      if (email !== (settings.email || 'asoranaperu@gmail.com')) settingsPayload.email = email;
+      if (JSON.stringify(minOrder) !== JSON.stringify(settings.minOrder || initialMinOrder)) {
+        settingsPayload.minOrder = minOrder;
+      }
 
       if (scheduleJson !== savedRelationalSnapshotRef.current.schedule) {
         settingsPayload.businessHoursSchedule = businessHoursSchedule;
@@ -831,16 +830,18 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         settingsPayload.coupons = coupons;
       }
 
-      const res: any = await Promise.resolve(onUpdateSettings(settingsPayload));
+      if (Object.keys(settingsPayload).length > 0) {
+        const res: any = await Promise.resolve(onUpdateSettings(settingsPayload));
 
-      if (res && res.success === false) {
-        setErrorMessage(res.error || 'No se pudieron guardar los cambios.');
-        setTimeout(() => setErrorMessage(''), 6000);
-        return false;
-      }
+        if (res && res.success === false) {
+          setErrorMessage(res.error || 'No se pudieron guardar los cambios.');
+          setTimeout(() => setErrorMessage(''), 6000);
+          return false;
+        }
 
-      if (res?.newUsername) {
-        setUsername(res.newUsername);
+        if (res?.newUsername) {
+          setUsername(res.newUsername);
+        }
       }
 
       savedRelationalSnapshotRef.current = {
@@ -904,6 +905,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     };
     const updated = [...coupons, newCoupon];
     setCoupons(updated);
+    savedRelationalSnapshotRef.current.coupons = JSON.stringify(updated);
     onUpdateSettings({ coupons: updated });
     setShowAddCouponModal(false);
     setNewCouponCode('');
@@ -913,18 +915,16 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   };
 
   const handleDeleteCoupon = (id: string) => {
-    const toDelete = coupons.find((c) => c.id === id);
     const updated = coupons.filter((c) => c.id !== id);
     setCoupons(updated);
+    savedRelationalSnapshotRef.current.coupons = JSON.stringify(updated);
     onUpdateSettings({ coupons: updated });
-    if (toDelete) {
-      deleteCouponFromSupabase(toDelete.id || toDelete.code, username);
-    }
   };
 
   const handleToggleCoupon = (id: string) => {
     const updated = coupons.map((c) => (c.id === id ? { ...c, isActive: !c.isActive } : c));
     setCoupons(updated);
+    savedRelationalSnapshotRef.current.coupons = JSON.stringify(updated);
     onUpdateSettings({ coupons: updated });
   };
 
@@ -2239,14 +2239,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       onChange={async (e) => {
                         const next = e.target.checked;
                         setCashActive(next);
-                        await updateStorePaymentMethodInSupabase(username, 'cash', {
-                          isActive: next,
-                          instructions: paymentMethods.cash?.instructions || 'Pago en efectivo al recibir el pedido.',
-                          adjustmentOption: cashOption === 'Descuento' ? 'descuento' : cashOption === 'Recargo' ? 'recargo' : 'ninguna_opcion',
-                          adjustmentUnit: cashUnit === '%' ? 'porcentaje' : 'dolar',
-                          adjustmentAmount: cashAmount ? String(cashAmount) : '',
-                          clientNote: cashNote || '',
-                        });
                         const updatedPm: PaymentMethodsConfig = {
                           ...paymentMethods,
                           cash: {
@@ -2256,6 +2248,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                           },
                         };
                         setPaymentMethods(updatedPm);
+                        savedRelationalSnapshotRef.current.paymentMethods = JSON.stringify(updatedPm);
                         await onUpdateSettings({ paymentMethods: updatedPm });
                         setSavedSuccess(true);
                         setTimeout(() => setSavedSuccess(false), 2000);
@@ -2278,26 +2271,19 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       onChange={async (e) => {
                         const next = e.target.checked;
                         setYapePlinActive(next);
-                        await updateStorePaymentMethodInSupabase(username, 'yapePlin', {
-                          isActive: next,
-                          phone: yapePlinPhone,
-                          holderName: yapePlinHolder,
-                          adjustmentOption: yapePlinOption,
-                          adjustmentUnit: yapePlinUnit === '%' ? 'porcentaje' : 'dolar',
-                          adjustmentAmount: yapePlinAmount ? String(yapePlinAmount) : '',
-                          clientNote: yapePlinNote || '',
-                        });
                         const updatedPm: PaymentMethodsConfig = {
                           ...paymentMethods,
                           yapePlin: {
                             ...paymentMethods.yapePlin,
                             isActive: next,
                             phone: yapePlinPhone,
+                            accountHolder: yapePlinHolder,
                             holderName: yapePlinHolder,
                             fieldConfig: { option: yapePlinOption, unit: yapePlinUnit, amount: yapePlinAmount, clientNote: yapePlinNote },
                           },
                         };
                         setPaymentMethods(updatedPm);
+                        savedRelationalSnapshotRef.current.paymentMethods = JSON.stringify(updatedPm);
                         await onUpdateSettings({ paymentMethods: updatedPm });
                         setSavedSuccess(true);
                         setTimeout(() => setSavedSuccess(false), 2000);
@@ -2348,17 +2334,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       onChange={async (e) => {
                         const next = e.target.checked;
                         setTransferActive(next);
-                        await updateStorePaymentMethodInSupabase(username, 'transfer', {
-                          isActive: next,
-                          bankName: transferBankName,
-                          accountHolder: transferAccountHolder,
-                          accountNumber: transferAccountNumber,
-                          cciOrAlias: transferCciOrAlias,
-                          adjustmentOption: transferOption === 'Descuento' ? 'descuento' : transferOption === 'Recargo' ? 'recargo' : 'ninguna_opcion',
-                          adjustmentUnit: transferUnit === '%' ? 'porcentaje' : 'dolar',
-                          adjustmentAmount: transferAmount ? String(transferAmount) : '',
-                          clientNote: transferNote || '',
-                        });
                         const updatedPm: PaymentMethodsConfig = {
                           ...paymentMethods,
                           transfer: {
@@ -2372,6 +2347,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                           },
                         };
                         setPaymentMethods(updatedPm);
+                        savedRelationalSnapshotRef.current.paymentMethods = JSON.stringify(updatedPm);
                         await onUpdateSettings({ paymentMethods: updatedPm });
                         setSavedSuccess(true);
                         setTimeout(() => setSavedSuccess(false), 2000);
@@ -2450,14 +2426,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       onChange={async (e) => {
                         const next = e.target.checked;
                         setCoordinateActive(next);
-                        await updateStorePaymentMethodInSupabase(username, 'coordinate', {
-                          isActive: next,
-                          instructions: paymentMethods.coordinate?.instructions || 'Coordinar con el vendedor.',
-                          adjustmentOption: coordinateOption === 'Descuento' ? 'descuento' : coordinateOption === 'Recargo' ? 'recargo' : 'ninguna_opcion',
-                          adjustmentUnit: coordinateUnit === '%' ? 'porcentaje' : 'dolar',
-                          adjustmentAmount: coordinateAmount ? String(coordinateAmount) : '',
-                          clientNote: coordinateNote || '',
-                        });
                         const updatedPm: PaymentMethodsConfig = {
                           ...paymentMethods,
                           coordinate: {
@@ -2467,6 +2435,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                           },
                         };
                         setPaymentMethods(updatedPm);
+                        savedRelationalSnapshotRef.current.paymentMethods = JSON.stringify(updatedPm);
                         await onUpdateSettings({ paymentMethods: updatedPm });
                         setSavedSuccess(true);
                         setTimeout(() => setSavedSuccess(false), 2000);

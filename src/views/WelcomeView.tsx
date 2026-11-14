@@ -64,7 +64,11 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
   const handleNextFromStep1 = async (skip: boolean = false) => {
     if (isSaving) return;
-    if (!skip) {
+    const changed =
+      primaryColor !== (currentStore.primaryColor || '#1e5144') ||
+      bannerUrl !== (currentStore.bannerUrl || '') ||
+      logoUrl !== (currentStore.logoUrl || '');
+    if (!skip && changed) {
       await saveCurrentProgress({
         primaryColor,
         bannerUrl,
@@ -77,7 +81,10 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
   const handleNextFromStep2 = async (skip: boolean = false) => {
     if (isSaving) return;
-    if (!skip) {
+    const changed =
+      groupingMode !== (currentStore.groupingMode || 'colapsada') ||
+      layoutBlock !== (currentStore.layoutBlock || 'horizontal');
+    if (!skip && changed) {
       await saveCurrentProgress({
         groupingMode,
         layoutBlock,
@@ -89,7 +96,13 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
   const handleNextFromStep3 = async (skip: boolean = false) => {
     if (isSaving) return;
-    if (!skip) {
+    const changed =
+      hasBusinessHours !== (currentStore.hasBusinessHours ?? false) ||
+      facebookPage !== (currentStore.facebookPage || '') ||
+      instagramUser !== (currentStore.instagramUser || '') ||
+      twitterUser !== (currentStore.twitterUser || '') ||
+      tiktokUser !== (currentStore.tiktokUser || '');
+    if (!skip && changed) {
       await saveCurrentProgress({
         hasBusinessHours,
         facebookPage,

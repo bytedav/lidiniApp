@@ -1,5 +1,5 @@
 import { supabase } from '../utils/supabase';
-import { clearPrefetchedStoreCache } from './storeService';
+import { clearPrefetchedStoreCache, getClientAuthHeader } from './storeService';
 import { deleteImageFromR2 } from './r2Service';
 import {
   DEFAULT_NEWS_BADGES,
@@ -18,12 +18,10 @@ export type { SaasRechargeTier, SaasConfig };
 
 async function getAdminAuthHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  try {
-    const { data } = await supabase.auth.getSession();
-    if (data?.session?.access_token) {
-      headers.Authorization = `Bearer ${data.session.access_token}`;
-    }
-  } catch {}
+  const authHeader = await getClientAuthHeader();
+  if (authHeader) {
+    headers.Authorization = authHeader;
+  }
   return headers;
 }
 
@@ -979,9 +977,7 @@ export async function deleteAdminNews(
   id: string,
   _adminUserId?: string
 ): Promise<{ success: boolean; error?: string }> {
-  let isDeleted = false;
-
-  // 1. Intentar eliminación mediante API directa del backend
+  // 1. Intentar eliminación mediante API directa del backend (si tiene éxito, evitar RPC duplicado)
   try {
     const headers = await getAdminAuthHeaders();
     const res = await fetch('/api/admin/news/delete', {
@@ -992,13 +988,13 @@ export async function deleteAdminNews(
     });
     if (res.ok) {
       const json = await res.json();
-      if (json.success) isDeleted = true;
+      if (json.success) return { success: true };
     }
   } catch (apiErr) {
     console.warn('Error llamando /api/admin/news/delete:', apiErr);
   }
 
-  // 2. Intentar también vía RPC de Supabase para mantener sincronizado
+  // 2. Fallback vía RPC de Supabase solo si la API no respondió
   try {
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
     const { data, error } = await supabase.rpc('admin_delete_news', {
@@ -1007,14 +1003,10 @@ export async function deleteAdminNews(
     });
 
     if (!error && data?.success) {
-      isDeleted = true;
+      return { success: true };
     }
   } catch (rpcErr) {
     console.warn('Error en supabase.rpc admin_delete_news:', rpcErr);
-  }
-
-  if (isDeleted) {
-    return { success: true };
   }
 
   return { success: false, error: 'No se pudo eliminar el comunicado.' };
@@ -1066,9 +1058,13 @@ export async function checkIsAdmin(): Promise<{
     // 1. Verificación primaria en el servidor con cookies SSR (@supabase/ssr)
     // El servidor valida el token con supabase.auth.getUser() y consulta el rol directamente en PostgreSQL
     try {
+      const authHeader = await getClientAuthHeader();
       const srvRes = await fetch('/api/auth/me', {
         credentials: 'include',
-        headers: { 'Accept': 'application/json' },
+        headers: {
+          'Accept': 'application/json',
+          ...(authHeader ? { 'Authorization': authHeader } : {}),
+        },
       });
       if (srvRes.ok) {
         const srvData = await srvRes.json();

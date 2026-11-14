@@ -126,7 +126,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   onUpdateProduct,
   onDeleteProduct,
   onUpdateProducts,
-  onRenameCategory,
+  onRenameCategory: _onRenameCategory,
   onAddCategory,
   onSaveCatalogOrder,
   subscription,
@@ -782,10 +782,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
     setIsSavingMassPrices(true);
     try {
-      await Promise.all([
-        Promise.resolve(onUpdateProducts(updated)),
-        new Promise((r) => setTimeout(r, 350)),
-      ]);
+      await Promise.resolve(onUpdateProducts(updated));
       setShowPriceModal(false);
       setPriceNotification('¡Precios actualizados masivamente con éxito!');
       setTimeout(() => setPriceNotification(null), 3000);
@@ -812,10 +809,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     });
     setIsSavingMassDimensions(true);
     try {
-      await Promise.all([
-        Promise.resolve(onUpdateProducts(updated)),
-        new Promise((r) => setTimeout(r, 350)),
-      ]);
+      await Promise.resolve(onUpdateProducts(updated));
       setShowDimensionsModal(false);
       setPriceNotification('¡Dimensiones actualizadas masivamente!');
       setTimeout(() => setPriceNotification(null), 3000);
@@ -870,10 +864,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     });
     setIsSavingMassStock(true);
     try {
-      await Promise.all([
-        Promise.resolve(onUpdateProducts(updated)),
-        new Promise((r) => setTimeout(r, 350)),
-      ]);
+      await Promise.resolve(onUpdateProducts(updated));
       setShowStockModal(false);
       setPriceNotification('¡Stocks actualizados con éxito!');
       setTimeout(() => setPriceNotification(null), 3000);
@@ -883,7 +874,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   // Handle Category Rename
-  const handleConfirmCategoryRename = () => {
+  const handleConfirmCategoryRename = async () => {
     if (!renameCategoryTarget || !newCategoryName.trim() || !onUpdateProducts) return;
     const cleanNewName = newCategoryName.trim();
     const updated = products.map((p) => {
@@ -892,12 +883,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       }
       return p;
     });
-    onUpdateProducts(updated);
-    if (onRenameCategory) {
-      onRenameCategory(renameCategoryTarget, cleanNewName);
-    }
     setRenameCategoryTarget(null);
     setNewCategoryName('');
+    await Promise.resolve(onUpdateProducts(updated));
   };
 
   // Helper to parse CSV rows

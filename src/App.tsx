@@ -17,6 +17,7 @@ import {
   loadStoreData, 
   syncStoreSettingsToSupabase, 
   syncProductToSupabase, 
+  syncProductsBulkToSupabase,
   deleteProductFromSupabase,
   syncCategoryRenameToSupabase,
   syncCatalogOrderToSupabase,
@@ -133,7 +134,10 @@ export default function App() {
   const settingsRef = useRef<StoreSettings>(settings);
   settingsRef.current = settings;
 
+  const lastStoreLoadedAtRef = useRef(0);
+
   const resetStoreState = () => {
+    lastStoreLoadedAtRef.current = 0;
     setProducts([]);
     setCategories([]);
     setTransactions([]);
@@ -151,6 +155,7 @@ export default function App() {
     const data = await loadStoreData(targetSlug);
     if (!data) return false;
 
+    lastStoreLoadedAtRef.current = Date.now();
     setSettings(data.settings);
     setProducts(data.products || []);
     setCategories(data.categories || []);
@@ -415,6 +420,7 @@ export default function App() {
   const pendingWritesRef = useRef(0);
   const lastWriteAtRef = useRef(0);
   const isSyncingCatalogRef = useRef(false);
+  const syncTimerRef = useRef<number | null>(null);
 
   // Envuelve cualquier escritura a la BD: mientras haya una en curso no se sobrescribe el estado local.
   const trackWrite = async <T,>(job: () => Promise<T> | T): Promise<T> => {
@@ -425,7 +431,13 @@ export default function App() {
       pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
       lastWriteAtRef.current = Date.now();
       // al terminar la escritura, se refleja lo que realmente quedó guardado (después de la ventana anti-pisado de 1.5s)
-      window.setTimeout(() => { syncCatalog(); }, 1600);
+      if (syncTimerRef.current) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+      syncTimerRef.current = window.setTimeout(() => {
+        syncTimerRef.current = null;
+        syncCatalog();
+      }, 1600);
     }
   };
 
@@ -536,7 +548,7 @@ export default function App() {
 
   // Al cambiar de pestaña del panel o volver desde /admin, se refresca al instante lo que se va a mostrar
   useEffect(() => {
-    if (screen === 'dashboard') {
+    if (screen === 'dashboard' && Date.now() - lastStoreLoadedAtRef.current >= 4000) {
       syncCatalog();
       syncBalance();
     }
@@ -769,7 +781,7 @@ export default function App() {
     });
     const toSync = changed.length > 0 ? changed : updatedProducts;
     try {
-      return await trackWrite(() => Promise.all(toSync.map((p) => syncProductToSupabase(p, targetSlug))));
+      return await trackWrite(() => syncProductsBulkToSupabase(toSync, targetSlug));
     } catch (err) {
       setProducts(prevProducts);
       setCategories(prevCategories);

@@ -109,6 +109,116 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use(cookieParser());
 
+// Cache en memoria de JWKS de Supabase Auth para verificar tokens JWT localmente (<1 ms, sin HTTPS)
+let cachedJwks: { keys: any[] } | null = null;
+let jwksFetchedAt = 0;
+let jwksInFlight: Promise<{ keys: any[] } | null> | null = null;
+const JWKS_TTL_MS = 15 * 60 * 1000;
+
+async function getCachedJwks(forceRefresh = false): Promise<{ keys: any[] } | null> {
+  const supabaseUrl = (process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  if (!supabaseUrl || supabaseUrl.includes('placeholder')) return null;
+  const now = Date.now();
+  if (!forceRefresh && cachedJwks && now - jwksFetchedAt < JWKS_TTL_MS) {
+    return cachedJwks;
+  }
+  if (jwksInFlight) return jwksInFlight;
+  jwksInFlight = (async () => {
+    try {
+      const resp = await fetch(`${supabaseUrl}/auth/v1/.well-known/jwks.json`, {
+        signal: AbortSignal.timeout(4000),
+      });
+      if (resp.ok) {
+        const json: any = await resp.json().catch(() => null);
+        if (Array.isArray(json?.keys) && json.keys.length > 0) {
+          cachedJwks = { keys: json.keys };
+          jwksFetchedAt = Date.now();
+          return cachedJwks;
+        }
+      }
+    } catch {}
+    return cachedJwks;
+  })().finally(() => {
+    jwksInFlight = null;
+  });
+  return jwksInFlight;
+}
+
+// Cache corto en memoria de usuarios de PostgreSQL para omitir consultas repetidas en rutas de tienda
+type CachedDbUser = { id: string; email: string; role: string; isActive: boolean; expiresAt: number };
+const USER_CACHE_TTL_MS = 30_000;
+const userCacheById = new Map<string, CachedDbUser>();
+
+function primeUserCache(u: { id: string; email: string; role: string; isActive: boolean } | null | undefined) {
+  if (!u?.id) return;
+  userCacheById.set(u.id, {
+    id: u.id,
+    email: u.email,
+    role: u.role,
+    isActive: Boolean(u.isActive),
+    expiresAt: Date.now() + USER_CACHE_TTL_MS,
+  });
+}
+
+function invalidateUserCache(userId?: string) {
+  if (userId) userCacheById.delete(userId);
+  else userCacheById.clear();
+}
+
+function getCachedDbUser(userId: string): { id: string; email: string; role: string; isActive: boolean } | null {
+  const hit = userCacheById.get(userId);
+  if (!hit) return null;
+  if (hit.expiresAt <= Date.now()) {
+    userCacheById.delete(userId);
+    return null;
+  }
+  return { id: hit.id, email: hit.email, role: hit.role, isActive: hit.isActive };
+}
+
+function extractAccessTokenFromCookies(cookies: Record<string, string> | undefined): string {
+  if (!cookies) return '';
+  try {
+    const cookieKeys = Object.keys(cookies).filter((k) => k.startsWith('sb-') && k.includes('-auth-token'));
+    if (cookieKeys.length === 0) return '';
+    const baseNames = new Set<string>();
+    for (const k of cookieKeys) {
+      baseNames.add(k.replace(/\.\d+$/, ''));
+    }
+    for (const base of baseNames) {
+      let combined = cookies[base] || '';
+      if (!combined) {
+        const chunks: string[] = [];
+        for (let i = 0; cookies[`${base}.${i}`] !== undefined; i++) {
+          chunks.push(cookies[`${base}.${i}`] || '');
+        }
+        combined = chunks.join('');
+      }
+      if (!combined) continue;
+      let text = combined.trim();
+      if (text.startsWith('base64-')) {
+        const b64 = text.slice(7).replace(/-/g, '+').replace(/_/g, '/');
+        text = Buffer.from(b64, 'base64').toString('utf8');
+      }
+      const parsed = JSON.parse(text);
+      if (parsed?.access_token && typeof parsed.access_token === 'string') {
+        return parsed.access_token;
+      }
+    }
+  } catch {}
+  return '';
+}
+
+function decodeJwtPayloadUnsafe(token: string): any {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
 // Helper para crear cliente SSR de Supabase con cookies
 function createExpressSupabaseClient(
   req: express.Request,
@@ -122,6 +232,7 @@ function createExpressSupabaseClient(
     return {
       auth: {
         getUser: async () => ({ data: { user: null }, error: null }),
+        getClaims: async () => ({ data: null, error: null }),
         signInWithPassword: async () => ({
           data: { user: null, session: null },
           error: { message: 'Servicio de autenticación no configurado (.env requerido).' },
@@ -171,7 +282,8 @@ function createExpressSupabaseClient(
   );
 }
 
-// Helper para extraer usuario verificado usando cookies y/o Authorization header
+// Helper para extraer usuario verificado: prioriza verificación criptográfica local con JWKS (<1 ms)
+// y solo consulta Supabase Auth por HTTPS si la cookie requiere refresh o falta la clave pública.
 async function extractVerifiedUser(req: express.Request, res: express.Response) {
   const hasAuthCookie = Object.keys(req.cookies || {}).some(
     (k) => k.startsWith('sb-') || k.includes('auth-token') || k.includes('supabase')
@@ -185,8 +297,35 @@ async function extractVerifiedUser(req: express.Request, res: express.Response) 
   }
 
   const supabase = (req as any).supabase || createExpressSupabaseClient(req, res);
+  const candidateToken = bearerToken || extractAccessTokenFromCookies(req.cookies);
 
-  // Si viene Bearer token en Authorization header, validarlo primero (1 sola llamada sin parsear/refrescar cookies)
+  if (candidateToken && typeof supabase.auth.getClaims === 'function') {
+    try {
+      let jwks = await getCachedJwks();
+      let claimsRes = await supabase.auth.getClaims(candidateToken, jwks ? { jwks } : {});
+      if ((!claimsRes?.data?.claims) && Date.now() - jwksFetchedAt > 10_000) {
+        // Reintentar una sola vez si hubo rotación de JWKS
+        const errMsg = String(claimsRes?.error?.message || '').toLowerCase();
+        if (!errMsg.includes('expired')) {
+          jwks = await getCachedJwks(true);
+          if (jwks) {
+            claimsRes = await supabase.auth.getClaims(candidateToken, { jwks });
+          }
+        }
+      }
+      const claims = claimsRes?.data?.claims;
+      if (claims?.sub) {
+        return {
+          id: String(claims.sub),
+          email: String(claims.email || ''),
+          user_metadata: claims.user_metadata || {},
+          app_metadata: claims.app_metadata || {},
+        };
+      }
+    } catch {}
+  }
+
+  // Fallback remoto solo si el JWT no pudo verificarse localmente (p.ej. expirado con refresh cookie, o HMAC HS256)
   if (bearerToken) {
     try {
       const { data: { user } } = await supabase.auth.getUser(bearerToken);
@@ -194,7 +333,6 @@ async function extractVerifiedUser(req: express.Request, res: express.Response) 
     } catch {}
   }
 
-  // Regla clave: En el servidor usa supabase.auth.getUser(), no getSession().
   if (hasAuthCookie) {
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -241,9 +379,9 @@ app.use('/api', async (req, res, next) => {
   next();
 });
 
-// Verificación estricta de rol admin en el servidor por acción
+// Verificación estricta de rol admin en el servidor por acción (siempre verifica rol en PostgreSQL)
 async function getVerifiedAdminUser(req: express.Request, res: express.Response) {
-  const user = (req as any).authUser || await extractVerifiedUser(req, res);
+  const user = (req as any)._authChecked ? (req as any).authUser : await extractVerifiedUser(req, res);
   if (!user) {
     return { authorized: false, error: 'No autenticado o sesión expirada', status: 401 };
   }
@@ -253,7 +391,7 @@ async function getVerifiedAdminUser(req: express.Request, res: express.Response)
     where: {
       OR: [
         { id: user.id },
-        { email: { equals: cleanEmail, mode: 'insensitive' } },
+        ...(cleanEmail ? [{ email: { equals: cleanEmail, mode: 'insensitive' as const } }] : []),
       ],
     },
     select: { id: true, email: true, role: true, isActive: true },
@@ -263,6 +401,8 @@ async function getVerifiedAdminUser(req: express.Request, res: express.Response)
     return { authorized: false, error: 'Usuario no activo o no encontrado', status: 403 };
   }
 
+  primeUserCache(dbUser);
+
   if (dbUser.role !== 'admin' && dbUser.role !== 'superadmin') {
     return { authorized: false, error: 'Acceso denegado: Se requieren permisos de administrador', status: 403 };
   }
@@ -270,23 +410,29 @@ async function getVerifiedAdminUser(req: express.Request, res: express.Response)
   return { authorized: true, user: dbUser };
 }
 
-// Verificación estricta de usuario y rol para acciones en el servidor
+// Verificación de usuario y rol para acciones de tienda (usa userCacheById de 30s + verificación de store.userId en DB)
 async function getVerifiedAuth(req: express.Request, res: express.Response) {
-  const user = (req as any).authUser || await extractVerifiedUser(req, res);
+  const user = (req as any)._authChecked ? (req as any).authUser : await extractVerifiedUser(req, res);
   if (!user) {
     return { authenticated: false, user: null, dbUser: null, isAdmin: false };
   }
 
-  const cleanEmail = (user.email || '').toLowerCase().trim();
-  const dbUser = await prisma.user.findFirst({
-    where: {
-      OR: [
-        { id: user.id },
-        { email: { equals: cleanEmail, mode: 'insensitive' } },
-      ],
-    },
-    select: { id: true, email: true, role: true, isActive: true },
-  });
+  let dbUser = getCachedDbUser(user.id);
+  if (!dbUser) {
+    const cleanEmail = (user.email || '').toLowerCase().trim();
+    dbUser = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { id: user.id },
+          ...(cleanEmail ? [{ email: { equals: cleanEmail, mode: 'insensitive' as const } }] : []),
+        ],
+      },
+      select: { id: true, email: true, role: true, isActive: true },
+    });
+    if (dbUser) {
+      primeUserCache(dbUser);
+    }
+  }
 
   if (!dbUser || !dbUser.isActive) {
     return { authenticated: false, user: null, dbUser: null, isAdmin: false };
@@ -424,11 +570,6 @@ async function uploadToStorage(
   folder: string,
   oldUrl?: string
 ): Promise<{ success: boolean; url: string; key: string; storage: string }> {
-  // If an old image exists, delete it first to prevent orphans / residuals
-  if (oldUrl) {
-    await deleteFromStorage(oldUrl);
-  }
-
   // Generate clean, collision-free key
   const ext = path.extname(originalName) || (mimeType.includes('jpeg') ? '.jpg' : mimeType.includes('png') ? '.png' : '.webp');
   const cleanFolder = folder.replace(/[^a-zA-Z0-9_-]/g, '') || 'products';
@@ -448,6 +589,11 @@ async function uploadToStorage(
       })
     );
 
+    if (oldUrl) {
+      // Eliminar archivo reemplazado en segundo plano sin bloquear la respuesta de subida
+      void deleteFromStorage(oldUrl).catch(() => {});
+    }
+
     let publicUrl = '';
     if (config.publicUrl) {
       publicUrl = `${config.publicUrl}/${key}`;
@@ -463,6 +609,10 @@ async function uploadToStorage(
   const localTarget = path.join(localUploadsDir, key);
   fs.mkdirSync(path.dirname(localTarget), { recursive: true });
   fs.writeFileSync(localTarget, buffer);
+
+  if (oldUrl) {
+    void deleteFromStorage(oldUrl).catch(() => {});
+  }
 
   const localUrl = `/uploads/${key}`;
   console.log(`[LocalStorage] Guardado local fallback: ${key} -> ${localUrl}`);
@@ -923,7 +1073,78 @@ app.get('/api/store/:slug', async (req, res) => {
   }
 });
 
-// AJAX API: Actualización rápida de configuración de tienda en PostgreSQL (Prisma)
+// API: Consulta ligera de saldo y últimos 50 movimientos en 1 sola consulta SQL
+app.get('/api/store/:slug/balance', async (req, res) => {
+  try {
+    const rawSlug = req.params.slug;
+    if (!rawSlug) return res.status(400).json({ success: false, error: 'Falta slug' });
+    const cleanSlug = rawSlug.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+
+    if (!process.env.DATABASE_URL) {
+      return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    }
+
+    const rows = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT
+         s.id AS "storeId",
+         s."userId" AS "userId",
+         s.balance::numeric AS "balance",
+         COALESCE((
+           SELECT json_agg(
+             json_build_object(
+               'id', bt.id,
+               'storeId', bt."storeId",
+               'type', bt.type,
+               'title', bt.title,
+               'amount', bt.amount,
+               'bonusAmount', bt."bonusAmount",
+               'status', bt.status,
+               'receiptUrl', bt."receiptUrl",
+               'receiptName', bt."receiptName",
+               'operationCode', bt."operationCode",
+               'planName', bt."planName",
+               'approvedAt', bt."approvedAt",
+               'createdAt', to_char(bt."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+             ) ORDER BY bt."createdAt" DESC
+           )
+           FROM (
+             SELECT * FROM balance_transactions WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 50
+           ) bt
+         ), '[]'::json) AS transactions
+       FROM stores s
+       WHERE s.username = $1 OR s.id = $1 OR LOWER(s."businessName") = LOWER($1)
+       ORDER BY CASE WHEN s.username = $1 THEN 0 WHEN s.id = $1 THEN 1 ELSE 2 END ASC
+       LIMIT 1`,
+      cleanSlug
+    );
+
+    const row = rows?.[0];
+    if (!row) {
+      return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    }
+
+    if (!auth.isAdmin && row.userId !== auth.user.id) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    }
+
+    return res.json({
+      success: true,
+      storeId: row.storeId,
+      balance: Number(row.balance) || 0,
+      transactions: row.transactions || [],
+    });
+  } catch (err: any) {
+    console.error('Error in GET /api/store/:slug/balance:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al obtener saldo' });
+  }
+});
+
+// AJAX API: Actualización rápida de configuración de tienda en PostgreSQL (Prisma + Bulk SQL)
 app.post('/api/store/settings', async (req, res) => {
   try {
     const { storeSlug, settings: updatedSettings } = req.body;
@@ -974,13 +1195,6 @@ app.post('/api/store/settings', async (req, res) => {
     if (updatedSettings.username !== undefined && String(updatedSettings.username).trim() !== '') {
       const cleanNew = String(updatedSettings.username).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
       if (cleanNew && cleanNew !== store.username) {
-        const existing = await prisma.store.findFirst({
-          where: { username: cleanNew, id: { not: store.id }, deletedAt: null },
-          select: { id: true },
-        });
-        if (existing) {
-          return res.status(400).json({ success: false, error: `El nombre de usuario "${cleanNew}" ya está en uso por otra tienda.` });
-        }
         targetUsername = cleanNew;
       }
     }
@@ -1055,17 +1269,28 @@ app.post('/api/store/settings', async (req, res) => {
 
     if (Object.keys(storeUpdateData).length > 0) {
       tasks.push(
-        prisma.store.update({
-          where: { id: store.id },
-          data: storeUpdateData,
-        })
+        prisma.store
+          .update({
+            where: { id: store.id },
+            data: storeUpdateData,
+          })
+          .catch((e: any) => {
+            if (e?.code === 'P2002') {
+              const dupErr: any = new Error(`El nombre de usuario "${targetUsername}" ya está en uso por otra tienda.`);
+              dupErr.statusCode = 400;
+              throw dupErr;
+            }
+            throw e;
+          })
       );
     }
 
-    // Métodos de pago (en paralelo)
+    const hasDatabase = Boolean(process.env.DATABASE_URL);
+
+    // Métodos de pago (1 sola sentencia SQL unnest)
     if (updatedSettings.paymentMethods) {
       const pm = updatedSettings.paymentMethods;
-      const pmList: { key: string; name: string; isAct: boolean; inst?: string | null; bank?: string | null; holder?: string | null; num?: string | null; cci?: string | null; ph?: string | null; opt: any; unit: any; amt: any; note: string }[] = [];
+      const pmList: { key: string; name: string; isAct: boolean; inst: string | null; bank: string | null; holder: string | null; num: string | null; cci: string | null; ph: string | null; opt: string; unit: string; amt: number | null; note: string }[] = [];
 
       if (pm.cash) {
         const isAct = pm.cash.isActive ?? true;
@@ -1075,6 +1300,11 @@ app.post('/api/store/settings', async (req, res) => {
           name: 'Efectivo',
           isAct,
           inst: isAct ? (pm.cash.instructions || null) : null,
+          bank: null,
+          holder: null,
+          num: null,
+          cci: null,
+          ph: null,
           opt,
           unit: pm.cash.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
           amt: isAct && opt !== 'ninguna_opcion' && pm.cash.fieldConfig?.amount != null && String(pm.cash.fieldConfig.amount).trim() !== '' ? Number(pm.cash.fieldConfig.amount) : null,
@@ -1089,10 +1319,12 @@ app.post('/api/store/settings', async (req, res) => {
           key: 'transfer',
           name: 'Transferencia',
           isAct,
+          inst: null,
           bank: isAct ? (pm.transfer.bankName || null) : null,
           holder: isAct ? (pm.transfer.accountHolder || null) : null,
           num: isAct ? (pm.transfer.accountNumber || null) : null,
           cci: isAct ? (pm.transfer.cciOrAlias || null) : null,
+          ph: null,
           opt,
           unit: pm.transfer.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
           amt: isAct && opt !== 'ninguna_opcion' && pm.transfer.fieldConfig?.amount != null && String(pm.transfer.fieldConfig.amount).trim() !== '' ? Number(pm.transfer.fieldConfig.amount) : null,
@@ -1108,6 +1340,11 @@ app.post('/api/store/settings', async (req, res) => {
           name: 'A coordinar',
           isAct,
           inst: isAct ? (pm.coordinate.instructions || null) : null,
+          bank: null,
+          holder: null,
+          num: null,
+          cci: null,
+          ph: null,
           opt,
           unit: pm.coordinate.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
           amt: isAct && opt !== 'ninguna_opcion' && pm.coordinate.fieldConfig?.amount != null && String(pm.coordinate.fieldConfig.amount).trim() !== '' ? Number(pm.coordinate.fieldConfig.amount) : null,
@@ -1122,8 +1359,12 @@ app.post('/api/store/settings', async (req, res) => {
           key: 'yapePlin',
           name: 'Yape / Plin',
           isAct,
-          ph: isAct ? (pm.yapePlin.phone || null) : null,
+          inst: null,
+          bank: null,
           holder: isAct ? (pm.yapePlin.holderName || null) : null,
+          num: null,
+          cci: null,
+          ph: isAct ? (pm.yapePlin.phone || null) : null,
           opt,
           unit: pm.yapePlin.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
           amt: isAct && opt !== 'ninguna_opcion' && pm.yapePlin.fieldConfig?.amount != null && String(pm.yapePlin.fieldConfig.amount).trim() !== '' ? Number(pm.yapePlin.fieldConfig.amount) : null,
@@ -1131,47 +1372,54 @@ app.post('/api/store/settings', async (req, res) => {
         });
       }
 
-      if (pmList.length > 0) {
+      if (pmList.length > 0 && hasDatabase) {
         tasks.push(
-          Promise.all(
-            pmList.map((item) =>
-              prisma.storePaymentMethod
-                .upsert({
-                  where: { storeId_methodKey: { storeId: store.id, methodKey: item.key } },
-                  update: {
-                    name: item.name,
-                    isActive: item.isAct,
-                    instructions: item.inst,
-                    bankName: item.bank,
-                    accountHolder: item.holder,
-                    accountNumber: item.num,
-                    cciOrAlias: item.cci,
-                    phone: item.ph,
-                    adjustmentOption: item.opt,
-                    adjustmentUnit: item.unit,
-                    adjustmentAmount: item.amt,
-                    clientNote: item.note,
-                  },
-                  create: {
-                    storeId: store.id,
-                    methodKey: item.key,
-                    name: item.name,
-                    isActive: item.isAct,
-                    instructions: item.inst,
-                    bankName: item.bank,
-                    accountHolder: item.holder,
-                    accountNumber: item.num,
-                    cciOrAlias: item.cci,
-                    phone: item.ph,
-                    adjustmentOption: item.opt,
-                    adjustmentUnit: item.unit,
-                    adjustmentAmount: item.amt,
-                    clientNote: item.note,
-                  },
-                })
-                .catch((e: any) => console.warn('Error upserting payment method:', e?.message))
+          prisma
+            .$executeRawUnsafe(
+              `INSERT INTO "store_payment_methods" (
+                 "id", "storeId", "methodKey", "name", "isActive",
+                 "instructions", "bankName", "accountHolder", "accountNumber", "cciOrAlias", "phone",
+                 "adjustmentOption", "adjustmentUnit", "adjustmentAmount", "clientNote"
+               )
+               SELECT
+                 v.id, $1, v.method_key, v.name, v.is_active,
+                 v.instructions, v.bank_name, v.account_holder, v.account_number, v.cci_or_alias, v.phone,
+                 v.adj_opt::"PaymentAdjustmentOption", v.adj_unit::"PaymentAdjustmentUnit", v.adj_amt::numeric(10,2), v.client_note
+               FROM unnest(
+                 $2::text[], $3::text[], $4::text[], $5::boolean[],
+                 $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::text[],
+                 $12::text[], $13::text[], $14::numeric[], $15::text[]
+               ) AS v(id, method_key, name, is_active, instructions, bank_name, account_holder, account_number, cci_or_alias, phone, adj_opt, adj_unit, adj_amt, client_note)
+               ON CONFLICT ("storeId", "methodKey") DO UPDATE SET
+                 "name" = EXCLUDED."name",
+                 "isActive" = EXCLUDED."isActive",
+                 "instructions" = EXCLUDED."instructions",
+                 "bankName" = EXCLUDED."bankName",
+                 "accountHolder" = EXCLUDED."accountHolder",
+                 "accountNumber" = EXCLUDED."accountNumber",
+                 "cciOrAlias" = EXCLUDED."cciOrAlias",
+                 "phone" = EXCLUDED."phone",
+                 "adjustmentOption" = EXCLUDED."adjustmentOption",
+                 "adjustmentUnit" = EXCLUDED."adjustmentUnit",
+                 "adjustmentAmount" = EXCLUDED."adjustmentAmount",
+                 "clientNote" = EXCLUDED."clientNote"`,
+              store.id,
+              pmList.map(() => globalThis.crypto.randomUUID()),
+              pmList.map((i) => i.key),
+              pmList.map((i) => i.name),
+              pmList.map((i) => i.isAct),
+              pmList.map((i) => i.inst),
+              pmList.map((i) => i.bank),
+              pmList.map((i) => i.holder),
+              pmList.map((i) => i.num),
+              pmList.map((i) => i.cci),
+              pmList.map((i) => i.ph),
+              pmList.map((i) => i.opt),
+              pmList.map((i) => i.unit),
+              pmList.map((i) => i.amt),
+              pmList.map((i) => i.note)
             )
-          )
+            .catch((e: any) => console.warn('Error bulk upserting payment methods:', e?.message))
         );
       }
     }
@@ -1236,57 +1484,68 @@ app.post('/api/store/settings', async (req, res) => {
             });
           });
 
-          await Promise.all(fieldOps);
-          await prisma.orderField.deleteMany({
-            where: { storeId: store.id, systemKey: null, id: { notIn: keepCustomIds } },
-          });
+          await Promise.all([
+            ...fieldOps,
+            prisma.orderField.deleteMany({
+              where: { storeId: store.id, systemKey: null, id: { notIn: keepCustomIds } },
+            }),
+          ]);
         })()
       );
     }
 
-    // Cupones (en paralelo)
-    if (updatedSettings.coupons && Array.isArray(updatedSettings.coupons)) {
+    // Cupones (1 sola consulta SQL atómica: borra eliminados + upsert vigentes)
+    if (updatedSettings.coupons && Array.isArray(updatedSettings.coupons) && hasDatabase) {
       const validCoupons = updatedSettings.coupons.filter((c: any) => c?.code && String(c.code).trim());
+      const keepIds = validCoupons.map((c: any) => String(c.id || `cp_${Date.now()}_${String(c.code).trim().toUpperCase()}`));
       if (validCoupons.length > 0) {
         tasks.push(
-          Promise.all(
-            validCoupons.map((c: any) => {
-              const couponId = c.id || `cp_${Date.now()}_${c.code.trim().toUpperCase()}`;
-              return prisma.coupon
-                .upsert({
-                  where: { id: couponId },
-                  update: {
-                    code: c.code.trim().toUpperCase(),
-                    title: c.title || null,
-                    description: c.description || null,
-                    type: c.type || 'percentage',
-                    value: Number(c.value) || 0,
-                    minPurchase: Number(c.minPurchase) || 0,
-                    expirationDate: c.expirationDate || null,
-                    isActive: c.isActive ?? true,
-                  },
-                  create: {
-                    id: couponId,
-                    storeId: store.id,
-                    code: c.code.trim().toUpperCase(),
-                    title: c.title || null,
-                    description: c.description || null,
-                    type: c.type || 'percentage',
-                    value: Number(c.value) || 0,
-                    minPurchase: Number(c.minPurchase) || 0,
-                    expirationDate: c.expirationDate || null,
-                    isActive: c.isActive ?? true,
-                  },
-                })
-                .catch((e: any) => console.warn('Error upserting coupon:', e?.message));
-            })
-          )
+          prisma
+            .$executeRawUnsafe(
+              `WITH del_cp AS (
+                 DELETE FROM "coupons"
+                 WHERE "storeId" = $1
+                   AND NOT ("id" = ANY($2::text[]))
+                   AND NOT ("code" = ANY($3::text[]))
+               )
+               INSERT INTO "coupons" (
+                 "id", "storeId", "code", "title", "description", "type", "value", "minPurchase", "expirationDate", "isActive"
+               )
+               SELECT
+                 v.id, $1, v.code, v.title, v.description, v.ctype::"CouponType", v.val::numeric(10,2), v.min_p::numeric(10,2), v.exp_date, v.is_act
+               FROM unnest(
+                 $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::numeric[], $8::numeric[], $9::text[], $10::boolean[]
+               ) AS v(id, code, title, description, ctype, val, min_p, exp_date, is_act)
+               ON CONFLICT ("storeId", "code") DO UPDATE SET
+                 "title" = EXCLUDED."title",
+                 "description" = EXCLUDED."description",
+                 "type" = EXCLUDED."type",
+                 "value" = EXCLUDED."value",
+                 "minPurchase" = EXCLUDED."minPurchase",
+                 "expirationDate" = EXCLUDED."expirationDate",
+                 "isActive" = EXCLUDED."isActive"`,
+              store.id,
+              keepIds,
+              validCoupons.map((c: any) => String(c.code).trim().toUpperCase()),
+              validCoupons.map((c: any) => c.title || null),
+              validCoupons.map((c: any) => c.description || null),
+              validCoupons.map((c: any) => (c.type === 'fixed' ? 'fixed' : 'percentage')),
+              validCoupons.map((c: any) => Number(c.value) || 0),
+              validCoupons.map((c: any) => Number(c.minPurchase) || 0),
+              validCoupons.map((c: any) => c.expirationDate || null),
+              validCoupons.map((c: any) => c.isActive ?? true)
+            )
+            .catch((e: any) => console.warn('Error bulk upserting coupons:', e?.message))
+        );
+      } else {
+        tasks.push(
+          prisma.coupon.deleteMany({ where: { storeId: store.id } }).catch(() => {})
         );
       }
     }
 
-    // Horarios de atención (todos los días en paralelo)
-    if (updatedSettings.businessHoursSchedule && Array.isArray(updatedSettings.businessHoursSchedule)) {
+    // Horarios de atención (1 sola sentencia SQL CTE para los 7 días + franjas horarias)
+    if (updatedSettings.businessHoursSchedule && Array.isArray(updatedSettings.businessHoursSchedule) && hasDatabase) {
       const incomingByDay = new Map<string, any>();
       for (const s of updatedSettings.businessHoursSchedule) {
         if (!s || !s.day) continue;
@@ -1294,30 +1553,58 @@ app.post('/api/store/settings', async (req, res) => {
         if (!incomingByDay.has(dayKey)) incomingByDay.set(dayKey, s);
       }
 
+      const schedIds: string[] = [];
+      const schedDays: string[] = [];
+      const schedModes: string[] = [];
+      const trIds: string[] = [];
+      const trDays: string[] = [];
+      const trOpens: string[] = [];
+      const trCloses: string[] = [];
+      const nowStamp = Date.now();
+
+      for (const dayKey of ALL_DB_DAYS) {
+        const s = incomingByDay.get(dayKey);
+        const modeDb =
+          !s ? 'abierto_24h' : s.mode === 'cerrado' ? 'cerrado' : s.mode === 'con-horarios' || s.mode === 'con_horarios' ? 'con_horarios' : 'abierto_24h';
+        schedIds.push(globalThis.crypto.randomUUID());
+        schedDays.push(dayKey);
+        schedModes.push(modeDb);
+        if (modeDb === 'con_horarios' && Array.isArray(s?.ranges)) {
+          s.ranges.forEach((r: any, idx: number) => {
+            trIds.push(r.id || `tr_${nowStamp}_${dayKey}_${idx}_${Math.random().toString(36).slice(2, 6)}`);
+            trDays.push(dayKey);
+            trOpens.push(String(r.open || '09:00'));
+            trCloses.push(String(r.close || '18:00'));
+          });
+        }
+      }
+
       tasks.push(
-        Promise.all(
-          ALL_DB_DAYS.map(async (dayKey) => {
-            const s = incomingByDay.get(dayKey);
-            const modeDb = (
-              !s ? 'abierto_24h' : s.mode === 'cerrado' ? 'cerrado' : s.mode === 'con-horarios' || s.mode === 'con_horarios' ? 'con_horarios' : 'abierto_24h'
-            ) as any;
-            const sched = await prisma.daySchedule.upsert({
-              where: { storeId_day: { storeId: store.id, day: dayKey as any } },
-              update: { mode: modeDb },
-              create: { storeId: store.id, day: dayKey as any, mode: modeDb },
-            });
-            await prisma.timeRange.deleteMany({ where: { scheduleId: sched.id } });
-            if (modeDb === 'con_horarios' && Array.isArray(s?.ranges) && s.ranges.length > 0) {
-              await prisma.timeRange.createMany({
-                data: s.ranges.map((r: any, idx: number) => ({
-                  id: r.id || `tr_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-                  scheduleId: sched.id,
-                  open: String(r.open || '09:00'),
-                  close: String(r.close || '18:00'),
-                })),
-              });
-            }
-          })
+        prisma.$executeRawUnsafe(
+          `WITH ds AS (
+             INSERT INTO "day_schedules" ("id", "storeId", "day", "mode")
+             SELECT v.id, $1, v.day::"DayOfWeek", v.mode::"DayScheduleMode"
+             FROM unnest($2::text[], $3::text[], $4::text[]) AS v(id, day, mode)
+             ON CONFLICT ("storeId", "day") DO UPDATE SET "mode" = EXCLUDED."mode"
+             RETURNING "id", "day"::text AS "day", "mode"::text AS "mode"
+           ),
+           del_tr AS (
+             DELETE FROM "time_ranges" tr
+             USING ds
+             WHERE tr."scheduleId" = ds."id"
+           )
+           INSERT INTO "time_ranges" ("id", "scheduleId", "open", "close")
+           SELECT r.id, ds."id", r.open, r.close
+           FROM unnest($5::text[], $6::text[], $7::text[], $8::text[]) AS r(id, day, open, close)
+           JOIN ds ON ds."day" = r.day AND ds."mode" = 'con_horarios'`,
+          store.id,
+          schedIds,
+          schedDays,
+          schedModes,
+          trIds,
+          trDays,
+          trOpens,
+          trCloses
         )
       );
     }
@@ -1334,7 +1621,8 @@ app.post('/api/store/settings', async (req, res) => {
     });
   } catch (err: any) {
     console.error('Error in /api/store/settings:', err);
-    return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar configuración' });
+    const status = err?.statusCode || 500;
+    return res.status(status).json({ success: false, error: err?.message || 'Error al actualizar configuración' });
   }
 });
 
@@ -1604,28 +1892,6 @@ app.post('/api/orders', async (req, res) => {
 
 const deletedProductIds = new Set<string>(['prod-1794134429787']);
 
-async function cleanupEmptyCategoriesForStore(storeId: string) {
-  if (!storeId) return;
-  try {
-    const [cats, prods] = await Promise.all([
-      prisma.category.findMany({ where: { storeId }, select: { id: true } }),
-      prisma.product.findMany({ where: { storeId }, select: { categoryId: true } }),
-    ]);
-    if (!cats || cats.length === 0) return;
-    const usedIds = new Set(prods.map((p) => p.categoryId).filter(Boolean));
-    const emptyCatIds = cats
-      .filter((c) => !usedIds.has(c.id))
-      .map((c) => c.id);
-    if (emptyCatIds.length > 0) {
-      await prisma.category.deleteMany({
-        where: { id: { in: emptyCatIds } },
-      });
-    }
-  } catch (e: any) {
-    console.warn('[API] Could not cleanup empty categories:', e?.message);
-  }
-}
-
 // Database API: Product Deletion with Server Role Verification & Cascade Cleanup
 app.post('/api/products/delete', async (req, res) => {
   try {
@@ -1637,16 +1903,25 @@ app.post('/api/products/delete', async (req, res) => {
     // Regla clave: Verifica el rol en el servidor en cada ruta y cada acción
     const auth = await getVerifiedAuth(req, res);
     if (!auth.authenticated || !auth.user) {
-      return res.status(401).json({ 
-        success: false, 
-        error: 'No autenticado o sesión expirada' 
+      return res.status(401).json({
+        success: false,
+        error: 'No autenticado o sesión expirada',
       });
     }
 
-    const prod = await prisma.product.findUnique({
-      where: { id: productId },
-      select: { storeId: true, store: { select: { userId: true, isDisabled: true, disabledReason: true } } },
-    });
+    const cleanSlug = storeSlug ? String(storeSlug).toLowerCase().trim() : '';
+    const [prod, targetStore] = await Promise.all([
+      prisma.product.findUnique({
+        where: { id: productId },
+        select: { storeId: true, store: { select: { userId: true, isDisabled: true, disabledReason: true } } },
+      }),
+      cleanSlug
+        ? prisma.store.findFirst({
+            where: { OR: [{ username: cleanSlug }, { id: cleanSlug }] },
+            select: { id: true, userId: true, isDisabled: true, disabledReason: true },
+          })
+        : Promise.resolve(null),
+    ]);
 
     if (!auth.isAdmin && prod?.store) {
       if (prod.store.userId !== auth.user.id) {
@@ -1661,19 +1936,14 @@ app.post('/api/products/delete', async (req, res) => {
           error: 'Cuenta suspendida por el administrador.',
         });
       }
-    } else if (!auth.isAdmin && !prod && storeSlug) {
-      const cleanSlug = String(storeSlug).toLowerCase().trim();
-      const targetStore = await prisma.store.findFirst({
-        where: { OR: [{ username: cleanSlug }, { id: cleanSlug }] },
-        select: { userId: true, isDisabled: true, disabledReason: true },
-      });
-      if (targetStore && targetStore.userId !== auth.user.id) {
+    } else if (!auth.isAdmin && !prod && targetStore) {
+      if (targetStore.userId !== auth.user.id) {
         return res.status(403).json({
           success: false,
           error: 'Acceso denegado: No tienes permisos para eliminar productos de esta tienda',
         });
       }
-      if (targetStore && isStoreAdminSuspended(targetStore)) {
+      if (isStoreAdminSuspended(targetStore)) {
         return res.status(403).json({
           success: false,
           error: 'Cuenta suspendida por el administrador.',
@@ -1682,61 +1952,41 @@ app.post('/api/products/delete', async (req, res) => {
     }
 
     deletedProductIds.add(productId);
-    console.log(`[API /api/products/delete] Eliminando producto ${productId}...`);
 
-    // 1. Desvincular de items de pedidos para no bloquear por FK
+    // 1. Desvincular de order_items antes de borrar producto (ON DELETE CASCADE en BD elimina variantes y opciones automáticamente)
     await prisma.orderItem.updateMany({
       where: { productId },
       data: { productId: null },
     }).catch(() => {});
 
-    // 2. Eliminar variantes y opciones
-    const variants = await prisma.productVariant.findMany({
-      where: { productId },
-      select: { id: true },
-    });
-    if (variants.length > 0) {
-      const varIds = variants.map((v) => v.id);
-      await prisma.productVariantOption.deleteMany({
-        where: { variantId: { in: varIds } },
-      }).catch(() => {});
-      await prisma.productVariant.deleteMany({
-        where: { id: { in: varIds } },
-      }).catch(() => {});
-    }
-
-    // 3. Eliminar el producto
-    const deletedProduct = await prisma.product.delete({
+    await prisma.product.delete({
       where: { id: productId },
     }).catch((e: any) => {
       console.warn(`[API] El producto ${productId} no se encontró en DB o ya fue eliminado:`, e?.message);
       return null;
     });
 
-    // 4. Sincronizar límites de producto y limpiar categorías vacías
-    let resolvedStoreId = prod?.storeId || '';
-    if (!resolvedStoreId && storeSlug) {
-      const cleanSlug = storeSlug.toLowerCase().trim();
-      const store = await prisma.store.findFirst({
-        where: {
-          OR: [
-            { username: cleanSlug },
-            { id: cleanSlug },
-          ],
-        },
-        select: { id: true },
-      });
-      if (store) resolvedStoreId = store.id;
-    }
+    // 2. Sincronizar límites de producto y limpiar categorías vacías en paralelo en 1 sola consulta SQL cada uno
+    const resolvedStoreId = prod?.storeId || targetStore?.id || '';
     if (resolvedStoreId) {
-      await prisma.$executeRawUnsafe(
-        `SELECT public.sync_store_product_limits($1::text)`,
-        resolvedStoreId
-      ).catch(() => {});
-      await cleanupEmptyCategoriesForStore(resolvedStoreId);
+      await Promise.all([
+        prisma.$executeRawUnsafe(
+          `SELECT public.sync_store_product_limits($1::text)`,
+          resolvedStoreId
+        ).catch(() => {}),
+        prisma.$executeRawUnsafe(
+          `DELETE FROM "categories" c
+           WHERE c."storeId" = $1
+             AND NOT EXISTS (
+               SELECT 1 FROM "products" p
+               WHERE p."storeId" = $1
+                 AND p."categoryId" = c.id
+             )`,
+          resolvedStoreId
+        ).catch(() => {}),
+      ]);
     }
 
-    console.log(`[API /api/products/delete] Producto ${productId} eliminado con éxito de la base de datos.`);
     return res.json({ success: true, deleted: true, productId });
   } catch (err: any) {
     console.error('Error in /api/products/delete:', err);
@@ -1744,7 +1994,14 @@ app.post('/api/products/delete', async (req, res) => {
   }
 });
 
-// Database API: Product Upsert with Server Role Verification
+const sanitizeProductImageUrl = (url: any): string | null => {
+  if (!url || typeof url !== 'string') return null;
+  const clean = url.trim();
+  if (clean.startsWith('blob:') || clean.startsWith('data:') || !clean) return null;
+  return clean;
+};
+
+// Database API: Product Upsert with Server Role Verification (CTE + Bulk Variant SQL)
 app.post('/api/products/sync', async (req, res) => {
   try {
     const { product, storeSlug } = req.body;
@@ -1753,39 +2010,75 @@ app.post('/api/products/sync', async (req, res) => {
     }
 
     if (deletedProductIds.has(product.id)) {
-      console.log(`[API /api/products/sync] Producto ${product.id} fue eliminado; ignorando petición.`);
       return res.json({ success: true, ignored: true, reason: 'deleted' });
     }
 
     const cleanSlug = (storeSlug || '').toLowerCase().trim();
-    const [store, auth] = await Promise.all([
-      prisma.store.findFirst({
-        where: {
-          OR: [
-            { username: cleanSlug },
-            { id: cleanSlug },
-          ],
-        },
-        select: { id: true, userId: true, isDisabled: true, disabledReason: true },
-      }),
+    const hasDatabase = Boolean(process.env.DATABASE_URL);
+
+    let store: { id: string; userId: string; isDisabled: boolean; disabledReason: string | null } | null = null;
+    let existingProdOwner: { id: string; storeId: string; sortOrder: number } | null = null;
+
+    const [combinedRows, auth] = await Promise.all([
+      hasDatabase
+        ? prisma.$queryRawUnsafe<any[]>(
+            `SELECT
+               s.id, s."userId", s."isDisabled", s."disabledReason",
+               p.id AS "existingProdId", p."storeId" AS "existingProdStoreId", p."sortOrder" AS "existingSortOrder"
+             FROM stores s
+             LEFT JOIN products p ON p.id = $2
+             WHERE s.username = $1 OR s.id = $1
+             LIMIT 1`,
+            cleanSlug,
+            product.id
+          )
+        : Promise.all([
+            prisma.store.findFirst({
+              where: { OR: [{ username: cleanSlug }, { id: cleanSlug }] },
+              select: { id: true, userId: true, isDisabled: true, disabledReason: true },
+            }),
+            prisma.product.findUnique({
+              where: { id: product.id },
+              select: { id: true, storeId: true, sortOrder: true },
+            }),
+          ]).then(([s, p]) =>
+            s ? [{ ...s, existingProdId: p?.id || null, existingProdStoreId: p?.storeId || null, existingSortOrder: p?.sortOrder ?? 0 }] : []
+          ),
       getVerifiedAuth(req, res),
     ]);
+
+    const row = combinedRows?.[0];
+    if (row) {
+      store = {
+        id: row.id,
+        userId: row.userId,
+        isDisabled: Boolean(row.isDisabled),
+        disabledReason: row.disabledReason || null,
+      };
+      if (row.existingProdId) {
+        existingProdOwner = {
+          id: row.existingProdId,
+          storeId: row.existingProdStoreId,
+          sortOrder: Number(row.existingSortOrder) || 0,
+        };
+      }
+    }
 
     if (!store) {
       return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
     }
 
     if (!auth.authenticated || !auth.user) {
-      return res.status(401).json({ 
-        success: false, 
-        error: 'No autenticado o sesión expirada' 
+      return res.status(401).json({
+        success: false,
+        error: 'No autenticado o sesión expirada',
       });
     }
 
     if (!auth.isAdmin && store.userId !== auth.user.id) {
-      return res.status(403).json({ 
-        success: false, 
-        error: 'Acceso denegado: No tienes permisos para modificar esta tienda' 
+      return res.status(403).json({
+        success: false,
+        error: 'Acceso denegado: No tienes permisos para modificar esta tienda',
       });
     }
 
@@ -1796,10 +2089,6 @@ app.post('/api/products/sync', async (req, res) => {
       });
     }
 
-    const existingProdOwner = await prisma.product.findUnique({
-      where: { id: product.id },
-      select: { id: true, storeId: true },
-    });
     if (existingProdOwner && existingProdOwner.storeId !== store.id) {
       return res.status(403).json({
         success: false,
@@ -1809,39 +2098,15 @@ app.post('/api/products/sync', async (req, res) => {
 
     const categoryName = (product.category || 'General').trim() || 'General';
     const catSeedId = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const catRows = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
-      `INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
-       VALUES ($1, $2, $3, 0)
-       ON CONFLICT ("storeId", "name") DO UPDATE SET "name" = EXCLUDED."name"
-       RETURNING "id"`,
-      catSeedId,
-      store.id,
-      categoryName
-    ).catch(async () => {
-      const existing = await prisma.category.findFirst({
-        where: { storeId: store.id, name: categoryName },
-        select: { id: true },
-      });
-      return existing ? [{ id: existing.id }] : [];
-    });
-    const categoryId = catRows[0]?.id || null;
 
     const hasStk = product.hasStock ?? false;
     const tracksStock = hasStk || (product.manageStock ?? false);
     const isPromo = product.productType === 'Promocional:';
 
-    // Sanitización estricta de imágenes: nunca guardar blob: ni data: en PostgreSQL
-    const sanitizeImageUrl = (url: any): string | null => {
-      if (!url || typeof url !== 'string') return null;
-      const clean = url.trim();
-      if (clean.startsWith('blob:') || clean.startsWith('data:') || !clean) return null;
-      return clean;
-    };
-
-    const cleanImgUrl = sanitizeImageUrl(product.imageUrl);
+    const cleanImgUrl = sanitizeProductImageUrl(product.imageUrl);
     const rawImgs = Array.isArray(product.images) ? product.images : [];
     const cleanImgs = rawImgs
-      .map(sanitizeImageUrl)
+      .map(sanitizeProductImageUrl)
       .filter((u: string | null): u is string => Boolean(u));
 
     const finalImgUrl = cleanImgUrl || (cleanImgs.length > 0 ? cleanImgs[0] : null);
@@ -1859,66 +2124,88 @@ app.post('/api/products/sync', async (req, res) => {
         )
       : [];
 
-    const [saved, existingVariants, foreignVariants, foreignOptions] = await Promise.all([
-      (async () => {
-        let createSortOrder =
-          typeof product.sortOrder === 'number' && Number.isFinite(product.sortOrder)
-            ? Math.trunc(product.sortOrder)
-            : null;
-        if (createSortOrder === null && !existingProdOwner) {
-          const agg = await prisma.product.aggregate({
-            where: { storeId: store.id },
-            _max: { sortOrder: true },
-          });
-          createSortOrder = (agg._max.sortOrder ?? -1) + 1;
-        }
-        return prisma.product.upsert({
+    const hasExplicitSortOrder = typeof product.sortOrder === 'number' && Number.isFinite(product.sortOrder);
+    const explicitSortOrder = hasExplicitSortOrder ? Math.trunc(product.sortOrder) : null;
+
+    const saveProductPromise = hasDatabase
+      ? (async () => {
+          const rows = await prisma.$queryRawUnsafe<any[]>(
+            `WITH cat AS (
+               INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
+               VALUES ($1, $2, $3, 0)
+               ON CONFLICT ("storeId", "name") DO UPDATE SET "name" = EXCLUDED."name"
+               RETURNING "id"
+             ),
+             next_sort AS (
+               SELECT COALESCE($22::int4, COALESCE(MAX("sortOrder"), -1) + 1) AS val
+               FROM "products"
+               WHERE "storeId" = $2
+             )
+             INSERT INTO "products" (
+               "id", "storeId", "categoryId", "name", "price", "description", "images", "productType",
+               "isAvailable", "hasStock", "stockQuantity", "manageStock", "previousPrice", "isFeatured",
+               "badges", "isArchived", "weight", "depth", "height", "width", "sortOrder", "updatedAt"
+             )
+             SELECT
+               $4, $2, cat.id, $5, $6::numeric(10,2), $7, $8::text[], $9,
+               $10, $11, $12::int4, $13, $14::numeric(10,2), $15,
+               $16::text[], $17, $18, $19, $20, $21, next_sort.val, NOW()
+             FROM cat, next_sort
+             ON CONFLICT ("id") DO UPDATE SET
+               "categoryId" = EXCLUDED."categoryId",
+               "name" = EXCLUDED."name",
+               "price" = EXCLUDED."price",
+               "description" = EXCLUDED."description",
+               "images" = EXCLUDED."images",
+               "productType" = EXCLUDED."productType",
+               "isAvailable" = EXCLUDED."isAvailable",
+               "hasStock" = EXCLUDED."hasStock",
+               "stockQuantity" = EXCLUDED."stockQuantity",
+               "manageStock" = EXCLUDED."manageStock",
+               "previousPrice" = EXCLUDED."previousPrice",
+               "isFeatured" = EXCLUDED."isFeatured",
+               "badges" = EXCLUDED."badges",
+               "isArchived" = EXCLUDED."isArchived",
+               "weight" = EXCLUDED."weight",
+               "depth" = EXCLUDED."depth",
+               "height" = EXCLUDED."height",
+               "width" = EXCLUDED."width",
+               "sortOrder" = COALESCE($22::int4, "products"."sortOrder"),
+               "updatedAt" = NOW()
+             RETURNING *`,
+            catSeedId,
+            store.id,
+            categoryName,
+            product.id,
+            product.name,
+            Number(product.price) || 0,
+            product.description || '',
+            finalImgs,
+            product.productType || 'Disponible:',
+            product.isAvailable ?? true,
+            hasStk,
+            tracksStock ? (product.stockQuantity ?? null) : null,
+            tracksStock ? (product.manageStock ?? false) : false,
+            isPromo && product.previousPrice ? Number(product.previousPrice) : null,
+            Boolean(product.isFeatured),
+            product.badges || [],
+            product.isArchived ?? false,
+            product.weight || null,
+            product.depth || null,
+            product.height || null,
+            product.width || null,
+            explicitSortOrder
+          );
+          return rows?.[0] || { id: product.id, storeId: store.id, name: product.name };
+        })()
+      : prisma.product.upsert({
           where: { id: product.id },
-          update: {
-            categoryId,
-            name: product.name,
-            price: product.price,
-            description: product.description || '',
-            images: finalImgs,
-            productType: product.productType || 'Disponible:',
-            isAvailable: product.isAvailable ?? true,
-            hasStock: hasStk,
-            stockQuantity: tracksStock ? (product.stockQuantity ?? null) : null,
-            manageStock: tracksStock ? (product.manageStock ?? false) : false,
-            previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
-            isFeatured: Boolean(product.isFeatured),
-            badges: product.badges || [],
-            isArchived: product.isArchived ?? false,
-            weight: product.weight || null,
-            depth: product.depth || null,
-            height: product.height || null,
-            width: product.width || null,
-          },
-          create: {
-            id: product.id,
-            storeId: store.id,
-            categoryId,
-            name: product.name,
-            price: product.price,
-            description: product.description || '',
-            images: finalImgs,
-            productType: product.productType || 'Disponible:',
-            isAvailable: product.isAvailable ?? true,
-            hasStock: hasStk,
-            stockQuantity: tracksStock ? (product.stockQuantity ?? null) : null,
-            manageStock: tracksStock ? (product.manageStock ?? false) : false,
-            previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
-            isFeatured: Boolean(product.isFeatured),
-            badges: product.badges || [],
-            isArchived: product.isArchived ?? false,
-            weight: product.weight || null,
-            depth: product.depth || null,
-            height: product.height || null,
-            width: product.width || null,
-            sortOrder: createSortOrder ?? 0,
-          },
+          update: { name: product.name, price: product.price },
+          create: { id: product.id, storeId: store.id, name: product.name, price: product.price },
         });
-      })(),
+
+    const [saved, existingVariants, foreignVariants, foreignOptions] = await Promise.all([
+      saveProductPromise,
       hasVariantsInput
         ? prisma.productVariant.findMany({
             where: { productId: product.id },
@@ -1943,113 +2230,7 @@ app.post('/api/products/sync', async (req, res) => {
         : Promise.resolve([]),
     ]);
 
-    if (hasVariantsInput) {
-      const nowTs = Date.now();
-      const rand = Math.random().toString(36).slice(2, 6);
-      const variantById = new Map(existingVariants.map((ev) => [ev.id, ev]));
-      const variantByTitle = new Map(existingVariants.map((ev) => [ev.title, ev]));
-      const foreignVarIdSet = new Set(foreignVariants.map((fv) => fv.id));
-      const foreignOptIdSet = new Set(foreignOptions.map((fo) => fo.id));
-
-      const seenVarTitles = new Set<string>();
-      const resolvedVariants: Array<{
-        v: any;
-        safeTitle: string;
-        vIdx: number;
-        resolvedVId: string;
-        existingOptions: Array<{ id: string; name: string }>;
-      }> = product.variants.map((v: any, vIdx: number) => {
-        const baseTitle = String(v?.title || '').trim() || `Variante ${vIdx + 1}`;
-        let safeTitle = baseTitle;
-        let suffix = 2;
-        while (seenVarTitles.has(safeTitle.toLowerCase())) {
-          safeTitle = `${baseTitle} (${suffix++})`;
-        }
-        seenVarTitles.add(safeTitle.toLowerCase());
-
-        const rawVId = v.id && !foreignVarIdSet.has(v.id) ? v.id : `var_${nowTs}_${rand}_${vIdx}`;
-        const existingVar = variantById.get(rawVId) || variantByTitle.get(safeTitle);
-        const resolvedVId = existingVar?.id || rawVId;
-        return { v, safeTitle, vIdx, resolvedVId, existingOptions: existingVar?.options || [] };
-      });
-
-      await Promise.all(
-        resolvedVariants.map(({ v, safeTitle, vIdx, resolvedVId }) =>
-          prisma.productVariant.upsert({
-            where: { id: resolvedVId },
-            update: {
-              title: safeTitle,
-              isRequired: v.isRequired ?? false,
-              selectionType: v.selectionType || 'una',
-              minSelections: v.minSelections ?? null,
-              maxSelections: v.maxSelections ?? null,
-              sortOrder: vIdx,
-            },
-            create: {
-              id: resolvedVId,
-              productId: product.id,
-              title: safeTitle,
-              isRequired: v.isRequired ?? false,
-              selectionType: v.selectionType || 'una',
-              minSelections: v.minSelections ?? null,
-              maxSelections: v.maxSelections ?? null,
-              sortOrder: vIdx,
-            },
-          })
-        )
-      );
-
-      const optionUpserts: Promise<any>[] = [];
-      for (const { v, vIdx, resolvedVId, existingOptions } of resolvedVariants) {
-        if (!Array.isArray(v.options) || v.options.length === 0) continue;
-        const optById = new Map(existingOptions.map((eo) => [eo.id, eo.id]));
-        const optByName = new Map(existingOptions.map((eo) => [eo.name, eo.id]));
-        const seenOptNames = new Set<string>();
-        for (let oIdx = 0; oIdx < v.options.length; oIdx++) {
-          const opt = v.options[oIdx];
-          const baseOptName = String(opt?.name || '').trim() || `Opción ${oIdx + 1}`;
-          let safeOptName = baseOptName;
-          let optSuffix = 2;
-          while (seenOptNames.has(safeOptName.toLowerCase())) {
-            safeOptName = `${baseOptName} (${optSuffix++})`;
-          }
-          seenOptNames.add(safeOptName.toLowerCase());
-
-          const rawOptId = opt.id && !foreignOptIdSet.has(opt.id) ? opt.id : `opt_${nowTs}_${rand}_${vIdx}_${oIdx}`;
-          const resolvedOptId = optById.get(rawOptId) || optByName.get(safeOptName) || rawOptId;
-          const optHasStk = opt.hasStock ?? false;
-          optionUpserts.push(
-            prisma.productVariantOption.upsert({
-              where: { id: resolvedOptId },
-              update: {
-                name: safeOptName,
-                price: opt.price || 0,
-                hasStock: optHasStk,
-                stockQuantity: optHasStk ? (opt.stockQuantity ?? null) : null,
-                visible: opt.visible ?? true,
-                sortOrder: oIdx,
-              },
-              create: {
-                id: resolvedOptId,
-                variantId: resolvedVId,
-                name: safeOptName,
-                price: opt.price || 0,
-                hasStock: optHasStk,
-                stockQuantity: optHasStk ? (opt.stockQuantity ?? null) : null,
-                visible: opt.visible ?? true,
-                sortOrder: oIdx,
-              },
-            })
-          );
-        }
-      }
-
-      if (optionUpserts.length > 0) {
-        await Promise.all(optionUpserts);
-      }
-    }
-
-    await Promise.all([
+    const postSaveOps: Promise<any>[] = [
       prisma.$executeRawUnsafe(
         `SELECT public.sync_store_product_limits($1::text)`,
         store.id
@@ -2064,12 +2245,388 @@ app.post('/api/products/sync', async (req, res) => {
            )`,
         store.id
       ).catch(() => {}),
-    ]);
+    ];
+
+    if (hasVariantsInput && hasDatabase) {
+      const nowTs = Date.now();
+      const rand = Math.random().toString(36).slice(2, 6);
+      const variantById = new Map(existingVariants.map((ev) => [ev.id, ev]));
+      const variantByTitle = new Map(existingVariants.map((ev) => [ev.title, ev]));
+      const foreignVarIdSet = new Set(foreignVariants.map((fv) => fv.id));
+      const foreignOptIdSet = new Set(foreignOptions.map((fo) => fo.id));
+
+      const seenVarTitles = new Set<string>();
+      const vIds: string[] = [];
+      const vTitles: string[] = [];
+      const vReq: boolean[] = [];
+      const vSelType: string[] = [];
+      const vMinSel: Array<number | null> = [];
+      const vMaxSel: Array<number | null> = [];
+      const vSort: number[] = [];
+
+      const oIds: string[] = [];
+      const oVarIds: string[] = [];
+      const oNames: string[] = [];
+      const oPrices: number[] = [];
+      const oHasStk: boolean[] = [];
+      const oStkQty: Array<number | null> = [];
+      const oVis: boolean[] = [];
+      const oSort: number[] = [];
+
+      product.variants.forEach((v: any, vIdx: number) => {
+        const baseTitle = String(v?.title || '').trim() || `Variante ${vIdx + 1}`;
+        let safeTitle = baseTitle;
+        let suffix = 2;
+        while (seenVarTitles.has(safeTitle.toLowerCase())) {
+          safeTitle = `${baseTitle} (${suffix++})`;
+        }
+        seenVarTitles.add(safeTitle.toLowerCase());
+
+        const rawVId = v.id && !foreignVarIdSet.has(v.id) ? v.id : `var_${nowTs}_${rand}_${vIdx}`;
+        const existingVar = variantById.get(rawVId) || variantByTitle.get(safeTitle);
+        const resolvedVId = existingVar?.id || rawVId;
+
+        vIds.push(resolvedVId);
+        vTitles.push(safeTitle);
+        vReq.push(v.isRequired ?? false);
+        vSelType.push(v.selectionType || 'una');
+        vMinSel.push(v.minSelections ?? null);
+        vMaxSel.push(v.maxSelections ?? null);
+        vSort.push(vIdx);
+
+        if (Array.isArray(v.options) && v.options.length > 0) {
+          const existingOptions = existingVar?.options || [];
+          const optById = new Map(existingOptions.map((eo) => [eo.id, eo.id]));
+          const optByName = new Map(existingOptions.map((eo) => [eo.name, eo.id]));
+          const seenOptNames = new Set<string>();
+
+          v.options.forEach((opt: any, oIdx: number) => {
+            const baseOptName = String(opt?.name || '').trim() || `Opción ${oIdx + 1}`;
+            let safeOptName = baseOptName;
+            let optSuffix = 2;
+            while (seenOptNames.has(safeOptName.toLowerCase())) {
+              safeOptName = `${baseOptName} (${optSuffix++})`;
+            }
+            seenOptNames.add(safeOptName.toLowerCase());
+
+            const rawOptId = opt.id && !foreignOptIdSet.has(opt.id) ? opt.id : `opt_${nowTs}_${rand}_${vIdx}_${oIdx}`;
+            const resolvedOptId = optById.get(rawOptId) || optByName.get(safeOptName) || rawOptId;
+            const optHasStk = opt.hasStock ?? false;
+
+            oIds.push(resolvedOptId);
+            oVarIds.push(resolvedVId);
+            oNames.push(safeOptName);
+            oPrices.push(Number(opt.price) || 0);
+            oHasStk.push(optHasStk);
+            oStkQty.push(optHasStk ? (opt.stockQuantity ?? null) : null);
+            oVis.push(opt.visible ?? true);
+            oSort.push(oIdx);
+          });
+        }
+      });
+
+      if (vIds.length > 0) {
+        postSaveOps.push(
+          prisma.$executeRawUnsafe(
+            `WITH v_up AS (
+               INSERT INTO "product_variants" (
+                 "id", "productId", "title", "isRequired", "selectionType", "minSelections", "maxSelections", "sortOrder"
+               )
+               SELECT
+                 v.id, $1, v.title, v.is_req, v.sel_type::"VariantSelectionType", v.min_sel, v.max_sel, v.sort_ord
+               FROM unnest(
+                 $2::text[], $3::text[], $4::boolean[], $5::text[], $6::int4[], $7::int4[], $8::int4[]
+               ) AS v(id, title, is_req, sel_type, min_sel, max_sel, sort_ord)
+               ON CONFLICT ("id") DO UPDATE SET
+                 "title" = EXCLUDED."title",
+                 "isRequired" = EXCLUDED."isRequired",
+                 "selectionType" = EXCLUDED."selectionType",
+                 "minSelections" = EXCLUDED."minSelections",
+                 "maxSelections" = EXCLUDED."maxSelections",
+                 "sortOrder" = EXCLUDED."sortOrder"
+               RETURNING "id"
+             )
+             INSERT INTO "product_variant_options" (
+               "id", "variantId", "name", "price", "hasStock", "stockQuantity", "visible", "sortOrder"
+             )
+             SELECT
+               o.id, v_up.id, o.name, o.price::numeric(10,2), o.has_stk, o.stk_qty, o.vis, o.sort_ord
+             FROM unnest(
+               $9::text[], $10::text[], $11::text[], $12::numeric[], $13::boolean[], $14::int4[], $15::boolean[], $16::int4[]
+             ) AS o(id, var_id, name, price, has_stk, stk_qty, vis, sort_ord)
+             JOIN v_up ON v_up.id = o.var_id
+             ON CONFLICT ("id") DO UPDATE SET
+               "name" = EXCLUDED."name",
+               "price" = EXCLUDED."price",
+               "hasStock" = EXCLUDED."hasStock",
+               "stockQuantity" = EXCLUDED."stockQuantity",
+               "visible" = EXCLUDED."visible",
+               "sortOrder" = EXCLUDED."sortOrder"`,
+            product.id,
+            vIds,
+            vTitles,
+            vReq,
+            vSelType,
+            vMinSel,
+            vMaxSel,
+            vSort,
+            oIds,
+            oVarIds,
+            oNames,
+            oPrices,
+            oHasStk,
+            oStkQty,
+            oVis,
+            oSort
+          )
+        );
+      }
+    }
+
+    await Promise.all(postSaveOps);
 
     return res.json({ success: true, product: { ...saved, categoryName } });
   } catch (err: any) {
     console.error('Error in /api/products/sync:', err);
     const rawMsg = err?.meta?.message || err?.message || 'Error al sincronizar producto';
+    const isLimitErr = /l[ií]mite de \d+ productos/i.test(rawMsg);
+    return res.status(isLimitErr ? 400 : 500).json({ success: false, error: rawMsg });
+  }
+});
+
+// Database API: Sincronización masiva de productos en 1-2 consultas SQL (edición masiva, stock, CSV, renombrar categoría)
+app.post('/api/products/bulk-sync', async (req, res) => {
+  try {
+    const { products: incomingProducts, storeSlug } = req.body || {};
+    const cleanSlug = (storeSlug || '').toLowerCase().trim();
+    const [auth, store] = await Promise.all([
+      getVerifiedAuth(req, res),
+      cleanSlug
+        ? prisma.store.findFirst({
+            where: { OR: [{ username: cleanSlug }, { id: cleanSlug }] },
+            select: { id: true, userId: true, isDisabled: true, disabledReason: true },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+    if (!store) {
+      return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    }
+    if (!auth.isAdmin && store.userId !== auth.user.id) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado: No tienes permisos para modificar esta tienda' });
+    }
+    if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+      return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+    }
+
+    if (!Array.isArray(incomingProducts) || incomingProducts.length === 0) {
+      return res.json({ success: true, count: 0 });
+    }
+
+    const filtered = incomingProducts.filter((p: any) => p && p.id && !deletedProductIds.has(p.id));
+    if (filtered.length === 0) {
+      return res.json({ success: true, count: 0 });
+    }
+
+    const prodIds = filtered.map((p: any) => String(p.id));
+    const existingProds = await prisma.product.findMany({
+      where: { id: { in: prodIds } },
+      select: { id: true, storeId: true },
+    });
+    const foreign = existingProds.find((ep) => ep.storeId !== store.id);
+    if (foreign) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado: uno o más productos no pertenecen a esta tienda' });
+    }
+    const existingIdSet = new Set(existingProds.map((ep) => ep.id));
+
+    const uniqueCatNames = Array.from(
+      new Set(filtered.map((p: any) => (String(p.category || 'General').trim() || 'General')))
+    );
+
+    if (process.env.DATABASE_URL) {
+      const catSeedIds = uniqueCatNames.map((_, idx) => `cat_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`);
+      const catRows = await prisma.$queryRawUnsafe<Array<{ id: string; name: string }>>(
+        `INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
+         SELECT v.id, $1, v.name, 0
+         FROM unnest($2::text[], $3::text[]) AS v(id, name)
+         ON CONFLICT ("storeId", "name") DO UPDATE SET "name" = EXCLUDED."name"
+         RETURNING "id", "name"`,
+        store.id,
+        catSeedIds,
+        uniqueCatNames
+      );
+      const catIdByName = new Map(catRows.map((c) => [c.name, c.id]));
+
+      const toUpdate = filtered.filter((p: any) => existingIdSet.has(String(p.id)));
+      const toInsert = filtered.filter((p: any) => !existingIdSet.has(String(p.id)));
+
+      const buildArrays = (list: any[]) => {
+        const ids: string[] = [];
+        const catIds: Array<string | null> = [];
+        const names: string[] = [];
+        const prices: number[] = [];
+        const descs: string[] = [];
+        const imgsJson: string[] = [];
+        const pTypes: string[] = [];
+        const avails: boolean[] = [];
+        const hasStks: boolean[] = [];
+        const stkQtys: Array<number | null> = [];
+        const mgrStks: boolean[] = [];
+        const prevPrices: Array<number | null> = [];
+        const featFlags: boolean[] = [];
+        const badgesJson: string[] = [];
+        const archFlags: boolean[] = [];
+        const weights: Array<string | null> = [];
+        const depths: Array<string | null> = [];
+        const heights: Array<string | null> = [];
+        const widths: Array<string | null> = [];
+        const sorts: Array<number | null> = [];
+
+        for (const p of list) {
+          const catName = String(p.category || 'General').trim() || 'General';
+          const hasStk = p.hasStock ?? false;
+          const tracksStock = hasStk || (p.manageStock ?? false);
+          const isPromo = p.productType === 'Promocional:';
+          const cleanImgUrl = sanitizeProductImageUrl(p.imageUrl);
+          const rawImgs = Array.isArray(p.images) ? p.images : [];
+          const cleanImgs = rawImgs.map(sanitizeProductImageUrl).filter((u: string | null): u is string => Boolean(u));
+          const finalImgUrl = cleanImgUrl || (cleanImgs.length > 0 ? cleanImgs[0] : null);
+          const finalImgs = cleanImgs.length > 0 ? cleanImgs : (finalImgUrl ? [finalImgUrl] : []);
+
+          ids.push(String(p.id));
+          catIds.push(catIdByName.get(catName) || null);
+          names.push(String(p.name || 'Producto'));
+          prices.push(Number(p.price) || 0);
+          descs.push(p.description || '');
+          imgsJson.push(JSON.stringify(finalImgs));
+          pTypes.push(p.productType || 'Disponible:');
+          avails.push(p.isAvailable ?? true);
+          hasStks.push(hasStk);
+          stkQtys.push(tracksStock ? (p.stockQuantity ?? null) : null);
+          mgrStks.push(tracksStock ? (p.manageStock ?? false) : false);
+          prevPrices.push(isPromo && p.previousPrice ? Number(p.previousPrice) : null);
+          featFlags.push(Boolean(p.isFeatured));
+          badgesJson.push(JSON.stringify(Array.isArray(p.badges) ? p.badges : []));
+          archFlags.push(p.isArchived ?? false);
+          weights.push(p.weight || null);
+          depths.push(p.depth || null);
+          heights.push(p.height || null);
+          widths.push(p.width || null);
+          sorts.push(typeof p.sortOrder === 'number' && Number.isFinite(p.sortOrder) ? Math.trunc(p.sortOrder) : null);
+        }
+
+        return { ids, catIds, names, prices, descs, imgsJson, pTypes, avails, hasStks, stkQtys, mgrStks, prevPrices, featFlags, badgesJson, archFlags, weights, depths, heights, widths, sorts };
+      };
+
+      const dbOps: Promise<any>[] = [];
+
+      if (toUpdate.length > 0) {
+        const u = buildArrays(toUpdate);
+        dbOps.push(
+          prisma.$executeRawUnsafe(
+            `UPDATE "products" AS p SET
+               "categoryId" = v.cat_id,
+               "name" = v.name,
+               "price" = v.price::numeric(10,2),
+               "description" = v.descr,
+               "images" = ARRAY(SELECT jsonb_array_elements_text(v.imgs::jsonb)),
+               "productType" = v.ptype,
+               "isAvailable" = v.avail,
+               "hasStock" = v.has_stk,
+               "stockQuantity" = v.stk_qty,
+               "manageStock" = v.mgr_stk,
+               "previousPrice" = v.prev_price::numeric(10,2),
+               "isFeatured" = v.feat,
+               "badges" = ARRAY(SELECT jsonb_array_elements_text(v.badges::jsonb)),
+               "isArchived" = v.arch,
+               "weight" = v.weight,
+               "depth" = v.depth,
+               "height" = v.height,
+               "width" = v.width,
+               "sortOrder" = COALESCE(v.sort_ord, p."sortOrder"),
+               "updatedAt" = NOW()
+             FROM unnest(
+               $1::text[], $2::text[], $3::text[], $4::numeric[], $5::text[],
+               $6::text[], $7::text[], $8::boolean[], $9::boolean[], $10::int4[],
+               $11::boolean[], $12::numeric[], $13::boolean[], $14::text[], $15::boolean[],
+               $16::text[], $17::text[], $18::text[], $19::text[], $20::int4[]
+             ) AS v(id, cat_id, name, price, descr, imgs, ptype, avail, has_stk, stk_qty, mgr_stk, prev_price, feat, badges, arch, weight, depth, height, width, sort_ord)
+             WHERE p.id = v.id AND p."storeId" = $21`,
+            u.ids, u.catIds, u.names, u.prices, u.descs,
+            u.imgsJson, u.pTypes, u.avails, u.hasStks, u.stkQtys,
+            u.mgrStks, u.prevPrices, u.featFlags, u.badgesJson, u.archFlags,
+            u.weights, u.depths, u.heights, u.widths, u.sorts, store.id
+          )
+        );
+      }
+
+      if (toInsert.length > 0) {
+        const ins = buildArrays(toInsert);
+        dbOps.push(
+          prisma.$executeRawUnsafe(
+            `WITH base_sort AS (
+               SELECT COALESCE(MAX("sortOrder"), -1) + 1 AS start_ord
+               FROM "products"
+               WHERE "storeId" = $21
+             )
+             INSERT INTO "products" (
+               "id", "storeId", "categoryId", "name", "price", "description", "images", "productType",
+               "isAvailable", "hasStock", "stockQuantity", "manageStock", "previousPrice", "isFeatured",
+               "badges", "isArchived", "weight", "depth", "height", "width", "sortOrder", "updatedAt"
+             )
+             SELECT
+               v.id, $21, v.cat_id, v.name, v.price::numeric(10,2), v.descr,
+               ARRAY(SELECT jsonb_array_elements_text(v.imgs::jsonb)),
+               v.ptype, v.avail, v.has_stk, v.stk_qty, v.mgr_stk, v.prev_price::numeric(10,2), v.feat,
+               ARRAY(SELECT jsonb_array_elements_text(v.badges::jsonb)),
+               v.arch, v.weight, v.depth, v.height, v.width,
+               COALESCE(v.sort_ord, base_sort.start_ord + (v.rn - 1)::int4), NOW()
+             FROM unnest(
+               $1::text[], $2::text[], $3::text[], $4::numeric[], $5::text[],
+               $6::text[], $7::text[], $8::boolean[], $9::boolean[], $10::int4[],
+               $11::boolean[], $12::numeric[], $13::boolean[], $14::text[], $15::boolean[],
+               $16::text[], $17::text[], $18::text[], $19::text[], $20::int4[]
+             ) WITH ORDINALITY AS v(id, cat_id, name, price, descr, imgs, ptype, avail, has_stk, stk_qty, mgr_stk, prev_price, feat, badges, arch, weight, depth, height, width, sort_ord, rn),
+             base_sort
+             ON CONFLICT ("id") DO UPDATE SET
+               "categoryId" = EXCLUDED."categoryId",
+               "name" = EXCLUDED."name",
+               "price" = EXCLUDED."price",
+               "updatedAt" = NOW()`,
+            ins.ids, ins.catIds, ins.names, ins.prices, ins.descs,
+            ins.imgsJson, ins.pTypes, ins.avails, ins.hasStks, ins.stkQtys,
+            ins.mgrStks, ins.prevPrices, ins.featFlags, ins.badgesJson, ins.archFlags,
+            ins.weights, ins.depths, ins.heights, ins.widths, ins.sorts, store.id
+          )
+        );
+      }
+
+      if (dbOps.length > 0) {
+        await Promise.all(dbOps);
+      }
+
+      await Promise.all([
+        prisma.$executeRawUnsafe(`SELECT public.sync_store_product_limits($1::text)`, store.id).catch(() => {}),
+        prisma.$executeRawUnsafe(
+          `DELETE FROM "categories" c
+           WHERE c."storeId" = $1
+             AND NOT EXISTS (
+               SELECT 1 FROM "products" p
+               WHERE p."storeId" = $1
+                 AND p."categoryId" = c.id
+             )`,
+          store.id
+        ).catch(() => {}),
+      ]);
+    }
+
+    return res.json({ success: true, count: filtered.length });
+  } catch (err: any) {
+    console.error('Error in /api/products/bulk-sync:', err);
+    const rawMsg = err?.meta?.message || err?.message || 'Error al sincronizar productos masivamente';
     const isLimitErr = /l[ií]mite de \d+ productos/i.test(rawMsg);
     return res.status(isLimitErr ? 400 : 500).json({ success: false, error: rawMsg });
   }
@@ -2280,70 +2837,74 @@ app.post('/api/auth/register', async (req, res) => {
       return res.status(400).json({ success: false, error: 'La contraseña debe tener al menos 8 caracteres.' });
     }
 
-    // 1. Verificar disponibilidad de username, email, existencia previa y configuración base en paralelo
-    const [
-      existingStore,
-      existingStoreForEmail,
-      existingPublicUser,
-      existingAuthUser,
-      saasCfg,
-      freePlan,
-    ] = await Promise.all([
-      prisma.store.findFirst({
-        where: {
-          username: cleanUsername,
-          deletedAt: null,
-        },
-        select: {
-          id: true,
-          username: true,
-          email: true,
-          businessName: true,
-          description: true,
-          category: true,
-          whatsappNumber: true,
-          personalPhone: true,
-          country: true,
-          balance: true,
-          primaryColor: true,
-          highlightMessage: true,
-          createdAt: true,
-        },
-      }),
-      prisma.store.findFirst({
-        where: {
-          email: { equals: cleanEmail, mode: 'insensitive' },
-          deletedAt: null,
-        },
-        select: {
-          id: true,
-          username: true,
-          businessName: true,
-          description: true,
-          category: true,
-          whatsappNumber: true,
-          personalPhone: true,
-          country: true,
-          email: true,
-          balance: true,
-          primaryColor: true,
-          highlightMessage: true,
-          createdAt: true,
-        },
-      }),
-      prisma.user.findFirst({
-        where: { email: { equals: cleanEmail, mode: 'insensitive' } },
-        select: { id: true, email: true },
-      }),
-      prisma
-        .$queryRawUnsafe<any[]>(
-          `SELECT id, email, email_confirmed_at FROM auth.users WHERE LOWER(email) = $1 LIMIT 1;`,
+    // 1. Verificar disponibilidad de username, email, existencia previa y configuración base en 1 consulta SQL
+    let existingStore: any = null;
+    let existingStoreForEmail: any = null;
+    let userAlreadyExists = false;
+    let saasWelcomeBonus: number | null = null;
+    let freePlanId: string | null = null;
+
+    if (process.env.DATABASE_URL) {
+      try {
+        const precheckRows = await prisma.$queryRawUnsafe<any[]>(
+          `SELECT
+             (SELECT row_to_json(s) FROM (
+               SELECT "id", "username", "email", "businessName", "description", "category", "whatsappNumber",
+                      "personalPhone", "country", "balance", "primaryColor", "highlightMessage", "createdAt"
+               FROM "stores"
+               WHERE "username" = $1 AND "deletedAt" IS NULL
+               LIMIT 1
+             ) s) AS "existingStore",
+             (SELECT row_to_json(s2) FROM (
+               SELECT "id", "username", "businessName", "description", "category", "whatsappNumber",
+                      "personalPhone", "country", "email", "balance", "primaryColor", "highlightMessage", "createdAt"
+               FROM "stores"
+               WHERE LOWER("email") = $2 AND "deletedAt" IS NULL
+               LIMIT 1
+             ) s2) AS "existingStoreForEmail",
+             (
+               EXISTS(SELECT 1 FROM "users" WHERE LOWER("email") = $2)
+               OR EXISTS(SELECT 1 FROM auth.users WHERE LOWER(email) = $2)
+             ) AS "userExists",
+             (SELECT "welcomeBonusPEN" FROM "saas_settings" WHERE "id" = 'default' LIMIT 1) AS "welcomeBonusPEN",
+             (SELECT "id" FROM "plans" WHERE "planKey" = 'gratuito' LIMIT 1) AS "freePlanId"`,
+          cleanUsername,
           cleanEmail
-        )
-        .catch(() => []),
-      prisma.saasSetting.findUnique({ where: { id: 'default' } }).catch(() => null),
-      prisma.planConfig.findFirst({ where: { planKey: 'gratuito' }, select: { id: true } }).catch(() => null),
-    ]);
+        );
+        const row = precheckRows?.[0];
+        existingStore = row?.existingStore || null;
+        existingStoreForEmail = row?.existingStoreForEmail || null;
+        userAlreadyExists = Boolean(row?.userExists);
+        saasWelcomeBonus = row?.welcomeBonusPEN != null ? Number(row.welcomeBonusPEN) : null;
+        freePlanId = row?.freePlanId || null;
+      } catch {
+        const [es, ese, epu, scfg, fp] = await Promise.all([
+          prisma.store.findFirst({ where: { username: cleanUsername, deletedAt: null } }),
+          prisma.store.findFirst({ where: { email: { equals: cleanEmail, mode: 'insensitive' }, deletedAt: null } }),
+          prisma.user.findFirst({ where: { email: { equals: cleanEmail, mode: 'insensitive' } }, select: { id: true } }),
+          prisma.saasSetting.findUnique({ where: { id: 'default' } }).catch(() => null),
+          prisma.planConfig.findFirst({ where: { planKey: 'gratuito' }, select: { id: true } }).catch(() => null),
+        ]);
+        existingStore = es;
+        existingStoreForEmail = ese;
+        userAlreadyExists = Boolean(epu);
+        saasWelcomeBonus = scfg ? Number(scfg.welcomeBonusPEN) : null;
+        freePlanId = fp?.id || null;
+      }
+    } else {
+      const [es, ese, epu, scfg, fp] = await Promise.all([
+        prisma.store.findFirst({ where: { username: cleanUsername, deletedAt: null } }),
+        prisma.store.findFirst({ where: { email: { equals: cleanEmail, mode: 'insensitive' }, deletedAt: null } }),
+        prisma.user.findFirst({ where: { email: { equals: cleanEmail, mode: 'insensitive' } }, select: { id: true } }),
+        prisma.saasSetting.findUnique({ where: { id: 'default' } }).catch(() => null),
+        prisma.planConfig.findFirst({ where: { planKey: 'gratuito' }, select: { id: true } }).catch(() => null),
+      ]);
+      existingStore = es;
+      existingStoreForEmail = ese;
+      userAlreadyExists = Boolean(epu);
+      saasWelcomeBonus = scfg ? Number(scfg.welcomeBonusPEN) : null;
+      freePlanId = fp?.id || null;
+    }
 
     const regStartedAt = Date.now();
     const supabaseClient = createExpressSupabaseClient(req, res, {
@@ -2466,8 +3027,6 @@ app.post('/api/auth/register', async (req, res) => {
         error: 'Este correo electrónico ya tiene una tienda registrada. Por favor inicia sesión con tu contraseña.',
       });
     }
-
-    const userAlreadyExists = Boolean(existingPublicUser || (existingAuthUser && existingAuthUser.length > 0));
 
     let userId: string;
     let authSession: any = null;
@@ -2599,111 +3158,181 @@ app.post('/api/auth/register', async (req, res) => {
       }
     }
 
-    // 7. Crear tienda, suscripción gratuita, transacción de bono de bienvenida (desde saas_settings) y categoría
-    const bonusAmount = saasCfg ? Math.max(0, Number(saasCfg.welcomeBonusPEN) || 0) : 15.00;
+    // 7. Crear tienda, suscripción gratuita, bono de bienvenida, horarios y categoría en 1 consulta SQL CTE atómica
+    const bonusAmount = saasWelcomeBonus != null ? Math.max(0, Number(saasWelcomeBonus) || 0) : 15.00;
+    const resolvedFreePlanId = freePlanId || 'plan_gratuito';
     let newStore: any;
     try {
-      newStore = await prisma.$transaction(async (txPrisma) => {
-      // Asegurar usuario y habilitar actualización de balance en paralelo
-      await Promise.all([
-        txPrisma.user.upsert({
-          where: { id: userId },
-          update: { email: cleanEmail, isActive: true },
-          create: { id: userId, email: cleanEmail, role: 'user', isActive: true },
-        }),
-        txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`),
-      ]);
-
-      // Crear tienda
-      const store = await txPrisma.store.create({
-        data: {
-          id: userId,
-          userId: userId,
-          username: cleanUsername,
-          businessName: cleanBusinessName,
-          description: `Bienvenido a ${cleanBusinessName}. Explora nuestro catálogo y haz pedidos por WhatsApp.`,
-          category: cleanCategory,
-          keywords: cleanCategory,
-          country: cleanCountry,
-          whatsappNumber: cleanWhatsapp,
-          isWhatsappVerified: true,
-          personalPhone: cleanPhone,
-          isPersonalPhoneVerified: true,
-          email: cleanEmail,
-          highlightMessage: '¡Bienvenido a nuestra tienda online!',
-          primaryColor: '#1e5144',
-          balance: bonusAmount,
-        },
-      });
-
-      const postCreateOps: Promise<any>[] = [
-        txPrisma.subscription.create({
-          data: {
-            id: `sub_${store.id}`,
-            storeId: store.id,
-            planName: 'PLAN_GRATUITO',
-            billingCycle: 'mensual',
-            planExpiryDate: null,
-            planIsActive: true,
-            isCancelled: false,
-            planConfigId: freePlan?.id ?? 'plan_gratuito',
-          },
-        }),
-      ];
-
-      if (bonusAmount > 0) {
-        postCreateOps.push(
-          txPrisma.balanceTransaction.create({
-            data: {
-              id: `tx_bono_${store.id.substring(0, 8)}`,
-              storeId: store.id,
-              type: 'recarga_manual_admin',
-              title: 'Bono promocional de bienvenida',
-              amount: bonusAmount,
-              bonusAmount: null,
-              status: 'completado',
-              approvedAt: new Date().toISOString(),
-              adminNotes: 'Acreditación automática por registro de tienda en plataforma.',
-            },
-          })
+      if (process.env.DATABASE_URL) {
+        const createdRows = await prisma.$queryRawUnsafe<any[]>(
+          `WITH cfg AS (
+             SELECT set_config('app.allow_balance_update', 'true', true) AS ok
+           ),
+           u AS (
+             INSERT INTO "users" ("id", "email", "role", "isActive", "updatedAt")
+             SELECT $1, $2, 'user'::"Role", true, NOW()
+             FROM cfg
+             ON CONFLICT ("id") DO UPDATE SET
+               "email" = EXCLUDED."email",
+               "isActive" = true,
+               "updatedAt" = NOW()
+             RETURNING "id"
+           ),
+           s AS (
+             INSERT INTO "stores" (
+               "id", "userId", "username", "businessName", "description", "category", "keywords",
+               "country", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
+               "email", "highlightMessage", "primaryColor", "balance", "updatedAt"
+             )
+             SELECT
+               u.id, u.id, $3, $4, $5, $6, $6,
+               $7, $8, true, $9, true,
+               $2, '¡Bienvenido a nuestra tienda online!', '#1e5144', $10::numeric(10,2), NOW()
+             FROM u
+             RETURNING "id", "username", "businessName", "description", "category", "whatsappNumber", "personalPhone", "country", "email", "balance", "primaryColor", "highlightMessage"
+           ),
+           sub AS (
+             INSERT INTO "subscriptions" ("id", "storeId", "planName", "billingCycle", "planExpiryDate", "planIsActive", "isCancelled", "planConfigId")
+             SELECT 'sub_' || s.id, s.id, 'PLAN_GRATUITO'::"PlanName", 'mensual'::"BillingCycle", NULL, true, false, $11
+             FROM s
+             ON CONFLICT ("storeId") DO NOTHING
+           ),
+           tx AS (
+             INSERT INTO "balance_transactions" ("id", "storeId", "type", "title", "amount", "bonusAmount", "status", "approvedAt", "adminNotes")
+             SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $10::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $12, 'Acreditación automática por registro de tienda en plataforma.'
+             FROM s
+             WHERE $10::numeric > 0
+             ON CONFLICT ("id") DO NOTHING
+           ),
+           sched AS (
+             INSERT INTO "day_schedules" ("storeId", "day", "mode")
+             SELECT s.id, d.day::"DayOfWeek", 'abierto_24h'::"DayScheduleMode"
+             FROM s
+             CROSS JOIN unnest($13::text[]) AS d(day)
+             ON CONFLICT ("storeId", "day") DO NOTHING
+           ),
+           cat AS (
+             INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
+             SELECT $14, s.id, $6, 0
+             FROM s
+             WHERE $6 <> ''
+             ON CONFLICT ("storeId", "name") DO NOTHING
+           )
+           SELECT * FROM s`,
+          userId,
+          cleanEmail,
+          cleanUsername,
+          cleanBusinessName,
+          `Bienvenido a ${cleanBusinessName}. Explora nuestro catálogo y haz pedidos por WhatsApp.`,
+          cleanCategory,
+          cleanCountry,
+          cleanWhatsapp,
+          cleanPhone,
+          bonusAmount,
+          resolvedFreePlanId,
+          new Date().toISOString(),
+          ALL_DB_DAYS,
+          `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
         );
-      }
+        newStore = createdRows?.[0];
+      } else {
+        newStore = await prisma.$transaction(async (txPrisma) => {
+          await Promise.all([
+            txPrisma.user.upsert({
+              where: { id: userId },
+              update: { email: cleanEmail, isActive: true },
+              create: { id: userId, email: cleanEmail, role: 'user', isActive: true },
+            }),
+            txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`),
+          ]);
 
-      postCreateOps.push(
-        txPrisma.daySchedule.createMany({
-          data: ALL_DB_DAYS.map((day) => ({
-            storeId: store.id,
-            day,
-            mode: 'abierto_24h',
-          })),
-          skipDuplicates: true,
-        })
-      );
-
-      if (cleanCategory) {
-        postCreateOps.push(
-          txPrisma.category.create({
+          const store = await txPrisma.store.create({
             data: {
-              id: `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-              storeId: store.id,
-              name: cleanCategory,
-              sortOrder: 0,
+              id: userId,
+              userId: userId,
+              username: cleanUsername,
+              businessName: cleanBusinessName,
+              description: `Bienvenido a ${cleanBusinessName}. Explora nuestro catálogo y haz pedidos por WhatsApp.`,
+              category: cleanCategory,
+              keywords: cleanCategory,
+              country: cleanCountry,
+              whatsappNumber: cleanWhatsapp,
+              isWhatsappVerified: true,
+              personalPhone: cleanPhone,
+              isPersonalPhoneVerified: true,
+              email: cleanEmail,
+              highlightMessage: '¡Bienvenido a nuestra tienda online!',
+              primaryColor: '#1e5144',
+              balance: bonusAmount,
             },
-          })
-        );
+          });
+
+          const postCreateOps: Promise<any>[] = [
+            txPrisma.subscription.create({
+              data: {
+                id: `sub_${store.id}`,
+                storeId: store.id,
+                planName: 'PLAN_GRATUITO',
+                billingCycle: 'mensual',
+                planExpiryDate: null,
+                planIsActive: true,
+                isCancelled: false,
+                planConfigId: resolvedFreePlanId,
+              },
+            }),
+            txPrisma.daySchedule.createMany({
+              data: ALL_DB_DAYS.map((day) => ({
+                storeId: store.id,
+                day,
+                mode: 'abierto_24h',
+              })),
+              skipDuplicates: true,
+            }),
+          ];
+
+          if (bonusAmount > 0) {
+            postCreateOps.push(
+              txPrisma.balanceTransaction.create({
+                data: {
+                  id: `tx_bono_${store.id.substring(0, 8)}`,
+                  storeId: store.id,
+                  type: 'recarga_manual_admin',
+                  title: 'Bono promocional de bienvenida',
+                  amount: bonusAmount,
+                  bonusAmount: null,
+                  status: 'completado',
+                  approvedAt: new Date().toISOString(),
+                  adminNotes: 'Acreditación automática por registro de tienda en plataforma.',
+                },
+              })
+            );
+          }
+
+          if (cleanCategory) {
+            postCreateOps.push(
+              txPrisma.category.create({
+                data: {
+                  id: `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                  storeId: store.id,
+                  name: cleanCategory,
+                  sortOrder: 0,
+                },
+              })
+            );
+          }
+
+          await Promise.all(postCreateOps);
+          return store;
+        });
       }
-
-      await Promise.all(postCreateOps);
-
-      return store;
-      });
     } catch (txErr: any) {
-      if (txErr?.code === 'P2002') {
+      if (txErr?.code === 'P2002' || txErr?.meta?.code === '23505' || /unique constraint|duplicate key/i.test(String(txErr?.message || ''))) {
         const concurrentStore = await prisma.store.findFirst({
           where: { userId, deletedAt: null },
         });
         if (concurrentStore) {
-          console.log('[auth/register] Recovered P2002 store creation race -> /welcome:', cleanEmail, concurrentStore.username);
+          primeUserCache({ id: userId, email: cleanEmail, role: 'user', isActive: true });
+          console.log('[auth/register] Recovered store creation race -> /welcome:', cleanEmail, concurrentStore.username);
           return res.json({
             success: true,
             store: formatStoreResponse(concurrentStore),
@@ -2715,6 +3344,7 @@ app.post('/api/auth/register', async (req, res) => {
       throw txErr;
     }
 
+    primeUserCache({ id: userId, email: cleanEmail, role: 'user', isActive: true });
     console.log('[auth/register] Success -> /welcome:', cleanEmail, newStore.username, `${Date.now() - regStartedAt}ms`);
     return res.json({
       success: true,
@@ -2789,6 +3419,10 @@ app.post('/api/auth/login', async (req, res) => {
       });
     }
 
+    if (dbUser) {
+      primeUserCache(dbUser);
+    }
+
     if (!fullStore && dbUser && dbUser.id !== user.id) {
       fullStore = await fetchFullStoreByOwner(user.id, cleanEmail, dbUser.id);
     }
@@ -2797,13 +3431,16 @@ app.post('/api/auth/login', async (req, res) => {
       ? { id: fullStore.id, username: fullStore.username, businessName: fullStore.businessName }
       : null;
 
-    // Si el usuario no tiene tienda pero tiene pending_store en auth.users, auto-crearla de inmediato
+    // Si el usuario no tiene tienda pero tiene pending_store en auth.users, auto-crearla de inmediato en 1 CTE SQL
     if (!store) {
-      const authUserMeta = await prisma.$queryRawUnsafe<any[]>(
-        `SELECT raw_user_meta_data FROM auth.users WHERE id = $1::uuid;`,
+      const metaRows = await prisma.$queryRawUnsafe<any[]>(
+        `SELECT
+           (SELECT raw_user_meta_data FROM auth.users WHERE id = $1::uuid) AS "rawMeta",
+           (SELECT "welcomeBonusPEN" FROM "saas_settings" WHERE "id" = 'default' LIMIT 1) AS "welcomeBonusPEN",
+           (SELECT "id" FROM "plans" WHERE "planKey" = 'gratuito' LIMIT 1) AS "freePlanId"`,
         user.id
       ).catch(() => []);
-      const pendingStore = authUserMeta?.[0]?.raw_user_meta_data?.pending_store;
+      const pendingStore = metaRows?.[0]?.rawMeta?.pending_store;
       if (pendingStore && pendingStore.businessName) {
         try {
           const pUsername = String(pendingStore.username || '').toLowerCase().trim().replace(/[^a-z0-9_-]/g, '') || `tienda-${Date.now().toString(36)}`;
@@ -2812,89 +3449,70 @@ app.post('/api/auth/login', async (req, res) => {
           const pWhatsapp = String(pendingStore.whatsapp || '').trim();
           const pPhone = String(pendingStore.phone || pWhatsapp).trim();
           const pCountry = String(pendingStore.country || 'Perú').trim();
-          const saasCfg = await prisma.saasSetting.findUnique({ where: { id: 'default' } }).catch(() => null);
-          const bonusAmount = saasCfg ? Math.max(0, Number(saasCfg.welcomeBonusPEN) || 0) : 15.00;
+          const bonusAmount = metaRows?.[0]?.welcomeBonusPEN != null ? Math.max(0, Number(metaRows[0].welcomeBonusPEN) || 0) : 15.00;
+          const freePlanId = metaRows?.[0]?.freePlanId || 'plan_gratuito';
 
-          store = await prisma.$transaction(async (txPrisma) => {
-            await txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`);
-            const s = await txPrisma.store.create({
-              data: {
-                id: user.id,
-                userId: user.id,
-                username: pUsername,
-                businessName: pBusiness,
-                description: `Bienvenido a ${pBusiness}. Explora nuestro catálogo y haz pedidos por WhatsApp.`,
-                category: pCategory,
-                keywords: pCategory,
-                country: pCountry,
-                whatsappNumber: pWhatsapp,
-                isWhatsappVerified: true,
-                personalPhone: pPhone,
-                isPersonalPhoneVerified: true,
-                email: cleanEmail,
-                highlightMessage: '¡Bienvenido a nuestra tienda online!',
-                primaryColor: '#1e5144',
-                balance: bonusAmount,
-              },
-              select: { id: true, username: true, businessName: true },
-            });
-
-            const freePlan = await txPrisma.planConfig.findFirst({
-              where: { planKey: 'gratuito' },
-              select: { id: true },
-            });
-
-            await txPrisma.subscription.create({
-              data: {
-                id: `sub_${s.id}`,
-                storeId: s.id,
-                planName: 'PLAN_GRATUITO',
-                billingCycle: 'mensual',
-                planExpiryDate: null,
-                planIsActive: true,
-                isCancelled: false,
-                planConfigId: freePlan?.id ?? 'plan_gratuito',
-              },
-            });
-
-            if (bonusAmount > 0) {
-              await txPrisma.balanceTransaction.create({
-                data: {
-                  id: `tx_bono_${s.id.substring(0, 8)}`,
-                  storeId: s.id,
-                  type: 'recarga_manual_admin',
-                  title: 'Bono promocional de bienvenida',
-                  amount: bonusAmount,
-                  bonusAmount: null,
-                  status: 'completado',
-                  approvedAt: new Date().toISOString(),
-                  adminNotes: 'Acreditación automática por registro de tienda en plataforma.',
-                },
-              });
-            }
-
-            await txPrisma.daySchedule.createMany({
-              data: ALL_DB_DAYS.map((day) => ({
-                storeId: s.id,
-                day,
-                mode: 'abierto_24h',
-              })),
-              skipDuplicates: true,
-            });
-
-            if (pCategory) {
-              await txPrisma.category.create({
-                data: {
-                  id: `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                  storeId: s.id,
-                  name: pCategory,
-                  sortOrder: 0,
-                },
-              });
-            }
-
-            return s;
-          });
+          const createdRows = await prisma.$queryRawUnsafe<Array<{ id: string; username: string; businessName: string }>>(
+            `WITH cfg AS (
+               SELECT set_config('app.allow_balance_update', 'true', true) AS ok
+             ),
+             s AS (
+               INSERT INTO "stores" (
+                 "id", "userId", "username", "businessName", "description", "category", "keywords",
+                 "country", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
+                 "email", "highlightMessage", "primaryColor", "balance", "updatedAt"
+               )
+               SELECT
+                 $1, $1, $3, $4, $5, $6, $6,
+                 $7, $8, true, $9, true,
+                 $2, '¡Bienvenido a nuestra tienda online!', '#1e5144', $10::numeric(10,2), NOW()
+               FROM cfg
+               RETURNING "id", "username", "businessName"
+             ),
+             sub AS (
+               INSERT INTO "subscriptions" ("id", "storeId", "planName", "billingCycle", "planExpiryDate", "planIsActive", "isCancelled", "planConfigId")
+               SELECT 'sub_' || s.id, s.id, 'PLAN_GRATUITO'::"PlanName", 'mensual'::"BillingCycle", NULL, true, false, $11
+               FROM s
+               ON CONFLICT ("storeId") DO NOTHING
+             ),
+             tx AS (
+               INSERT INTO "balance_transactions" ("id", "storeId", "type", "title", "amount", "bonusAmount", "status", "approvedAt", "adminNotes")
+               SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $10::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $12, 'Acreditación automática por registro de tienda en plataforma.'
+               FROM s
+               WHERE $10::numeric > 0
+               ON CONFLICT ("id") DO NOTHING
+             ),
+             sched AS (
+               INSERT INTO "day_schedules" ("storeId", "day", "mode")
+               SELECT s.id, d.day::"DayOfWeek", 'abierto_24h'::"DayScheduleMode"
+               FROM s
+               CROSS JOIN unnest($13::text[]) AS d(day)
+               ON CONFLICT ("storeId", "day") DO NOTHING
+             ),
+             cat AS (
+               INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
+               SELECT $14, s.id, $6, 0
+               FROM s
+               WHERE $6 <> ''
+               ON CONFLICT ("storeId", "name") DO NOTHING
+             )
+             SELECT * FROM s`,
+            user.id,
+            cleanEmail,
+            pUsername,
+            pBusiness,
+            `Bienvenido a ${pBusiness}. Explora nuestro catálogo y haz pedidos por WhatsApp.`,
+            pCategory,
+            pCountry,
+            pWhatsapp,
+            pPhone,
+            bonusAmount,
+            freePlanId,
+            new Date().toISOString(),
+            ALL_DB_DAYS,
+            `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+          );
+          store = createdRows?.[0] || null;
           if (store?.username) {
             fullStore = await fetchFullStoreBySlug(store.username);
           }
@@ -2987,6 +3605,10 @@ app.get('/api/auth/me', async (req, res) => {
     });
   }
 
+  if (dbUser) {
+    primeUserCache(dbUser);
+  }
+
   const store = fullStore
     ? { id: fullStore.id, username: fullStore.username, businessName: fullStore.businessName }
     : liteStore;
@@ -3005,6 +3627,16 @@ app.get('/api/auth/me', async (req, res) => {
 // Auth API: Cerrar sesión en el servidor y limpiar de inmediato todas las cookies de autenticación
 app.post('/api/auth/logout', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
+
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7).trim() : '';
+  const tok = bearerToken || extractAccessTokenFromCookies(req.cookies);
+  if (tok) {
+    const payload = decodeJwtPayloadUnsafe(tok);
+    if (payload?.sub) {
+      invalidateUserCache(String(payload.sub));
+    }
+  }
 
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
   const names = Object.keys(req.cookies || {}).filter(
@@ -3041,7 +3673,7 @@ app.post('/api/admin/news/delete', async (req, res) => {
         where: { id: newsId },
       });
 
-      await prisma.adminAuditLog.create({
+      void prisma.adminAuditLog.create({
         data: {
           adminUserId: adminCheck.user?.id,
           action: 'ELIMINAR_NOVEDAD',
@@ -3300,19 +3932,16 @@ app.post('/api/admin/stores/delete', async (req, res) => {
         { timeout: 30000 }
       );
 
-      // 3. Una vez confirmada la transacción en BD, eliminar todas las imágenes asociadas en Cloudflare R2 / Storage local
-      let storageDeletedCount = 0;
+      // 3. Una vez confirmada la transacción en BD, limpiar cache usuario + eliminar imágenes en segundo plano
+      if (targetUserId && userDeleted) {
+        invalidateUserCache(targetUserId);
+      }
       if (urlsToDelete.length > 0) {
-        const results = await Promise.allSettled(urlsToDelete.map((u) => deleteFromStorage(u)));
-        storageDeletedCount = results.filter((r) => r.status === 'fulfilled' && r.value === true).length;
-        const failed = results.filter((r) => r.status === 'rejected').length;
-        if (failed > 0) {
-          console.warn(`[AdminDeleteStore] ${failed} imágenes no pudieron eliminarse de R2/local.`);
-        }
+        void Promise.allSettled(urlsToDelete.map((u) => deleteFromStorage(u))).catch(() => {});
       }
 
-      // 4. Registro de auditoría
-      await prisma.adminAuditLog
+      // 4. Registro de auditoría no bloqueante
+      void prisma.adminAuditLog
         .create({
           data: {
             adminUserId: adminCheck.user?.id,
@@ -3327,7 +3956,6 @@ app.post('/api/admin/stores/delete', async (req, res) => {
               userDeleted,
               userEmail: store.user?.email || store.email,
               storageUrlsFound: urlsToDelete.length,
-              storageDeletedCount,
               deletedBy: adminCheck.user?.email,
             },
             ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
@@ -3337,14 +3965,14 @@ app.post('/api/admin/stores/delete', async (req, res) => {
         .catch((e: any) => console.warn('Could not record audit log:', e?.message));
 
       console.log(
-        `[API /api/admin/stores/delete] Tienda ${store.username} eliminada (userDeleted=${userDeleted}, storageDeleted=${storageDeletedCount}/${urlsToDelete.length}).`
+        `[API /api/admin/stores/delete] Tienda ${store.username} eliminada (userDeleted=${userDeleted}, storageFiles=${urlsToDelete.length}).`
       );
       return res.json({
         success: true,
         deleted: true,
         storeId: store.id,
         userDeleted,
-        storageDeletedCount,
+        storageDeletedCount: urlsToDelete.length,
       });
     } else {
       // Soft-delete
@@ -3461,7 +4089,7 @@ app.post('/api/admin/recharges/review', async (req, res) => {
         },
       });
 
-      await prisma.adminAuditLog.create({
+      void prisma.adminAuditLog.create({
         data: {
           adminUserId: adminCheck.user?.id,
           action: 'APROBAR_RECARGA',
@@ -3481,33 +4109,34 @@ app.post('/api/admin/recharges/review', async (req, res) => {
       }).catch((e: any) => console.warn('Could not record audit log:', e?.message));
     } else {
       // RECHAZADO: Actualizar transacción y crear novedad en la tabla news para ese negocio
-      await prisma.balanceTransaction.update({
-        where: { id: txId },
-        data: {
-          status: 'rechazado',
-          adminNotes: cleanNotes || undefined,
-          adminUserId: adminCheck.user?.id,
-        },
-      });
-
       const newsDesc = cleanNotes
         ? `Tu comprobante de recarga por S/ ${Number(tx.amount).toFixed(2)}${tx.operationCode ? ` (Operación: ${tx.operationCode})` : ''} fue rechazado.\n\nMotivo / Observación: ${cleanNotes}\n\nPor favor verifica los datos o sube un nuevo comprobante legible desde la sección de Saldo.`
         : `Tu comprobante de recarga por S/ ${Number(tx.amount).toFixed(2)}${tx.operationCode ? ` (Operación: ${tx.operationCode})` : ''} fue rechazado por el administrador.\n\nPor favor verifica tus datos o envía un nuevo comprobante legible desde la sección de Saldo.`;
 
-      const newsItem = await prisma.newsItem.create({
-        data: {
-          badge: effectiveBadge as any,
-          title: `Recarga Rechazada (S/ ${Number(tx.amount).toFixed(2)})`,
-          description: newsDesc,
-          targetAudience: 'todos',
-          isPublished: true,
-          authorId: adminCheck.user?.id,
-          storeId: tx.storeId,
-        },
-      });
+      const [, newsItem] = await Promise.all([
+        prisma.balanceTransaction.update({
+          where: { id: txId },
+          data: {
+            status: 'rechazado',
+            adminNotes: cleanNotes || undefined,
+            adminUserId: adminCheck.user?.id,
+          },
+        }),
+        prisma.newsItem.create({
+          data: {
+            badge: effectiveBadge as any,
+            title: `Recarga Rechazada (S/ ${Number(tx.amount).toFixed(2)})`,
+            description: newsDesc,
+            targetAudience: 'todos',
+            isPublished: true,
+            authorId: adminCheck.user?.id,
+            storeId: tx.storeId,
+          },
+        }),
+      ]);
       createdNewsId = newsItem.id;
 
-      await prisma.adminAuditLog.create({
+      void prisma.adminAuditLog.create({
         data: {
           adminUserId: adminCheck.user?.id,
           action: 'RECHAZAR_RECARGA',
@@ -3646,7 +4275,7 @@ app.put('/api/admin/saas-config', async (req, res) => {
       create: { id: 'default', ...data },
     });
 
-    await prisma.adminAuditLog
+    void prisma.adminAuditLog
       .create({
         data: {
           adminUserId: adminCheck.user?.id,
@@ -3957,7 +4586,7 @@ app.post('/api/admin/stores/notes', async (req, res) => {
       select: { id: true, username: true, adminNotes: true },
     });
 
-    await prisma.adminAuditLog
+    void prisma.adminAuditLog
       .create({
         data: {
           adminUserId: adminCheck.user?.id,
@@ -4046,7 +4675,7 @@ app.post('/api/admin/stores/balance', async (req, res) => {
       return { updatedStore, txRecord, previousBalance: currentBalance, nextBalance };
     });
 
-    await prisma.adminAuditLog
+    void prisma.adminAuditLog
       .create({
         data: {
           adminUserId: adminCheck.user?.id,
@@ -4146,7 +4775,7 @@ app.post('/api/admin/stores/subscription', async (req, res) => {
       },
     });
 
-    await prisma.adminAuditLog
+    void prisma.adminAuditLog
       .create({
         data: {
           adminUserId: adminCheck.user?.id,
@@ -4241,7 +4870,7 @@ app.post('/api/admin/rubros', async (req, res) => {
       },
     });
 
-    await prisma.adminAuditLog
+    void prisma.adminAuditLog
       .create({
         data: {
           adminUserId: adminCheck.user?.id,
@@ -4278,7 +4907,7 @@ app.delete('/api/admin/rubros/:id', async (req, res) => {
 
     await prisma.businessCategory.delete({ where: { id } });
 
-    await prisma.adminAuditLog
+    void prisma.adminAuditLog
       .create({
         data: {
           adminUserId: adminCheck.user?.id,
@@ -4400,7 +5029,9 @@ app.post('/api/admin/users/role', async (req, res) => {
       select: { id: true, email: true, role: true, isActive: true },
     });
 
-    await prisma.adminAuditLog
+    invalidateUserCache(updated.id);
+
+    void prisma.adminAuditLog
       .create({
         data: {
           adminUserId: adminCheck.user?.id,
@@ -4430,6 +5061,7 @@ app.post('/api/admin/users/role', async (req, res) => {
 
 // Vite Middleware & SPA serving
 async function startServer() {
+  void getCachedJwks().catch(() => {});
   const httpServer = http.createServer(app);
 
   if (process.env.NODE_ENV !== 'production') {

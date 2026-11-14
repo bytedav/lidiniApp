@@ -1,4 +1,4 @@
-import { supabase } from '../utils/supabase';
+import { getClientAuthHeader } from './storeService';
 
 /**
  * Servicio cliente para interactuar con Cloudflare R2 vía la API proxy interna.
@@ -39,14 +39,8 @@ export async function uploadImageToR2(
   folder: 'products' | 'design' | 'receipts' = 'products',
   oldUrl?: string
 ): Promise<R2UploadResult> {
-  // Obtener token Bearer si existe sesión
-  let authHeader = '';
-  try {
-    const { data } = await supabase.auth.getSession();
-    if (data?.session?.access_token) {
-      authHeader = `Bearer ${data.session.access_token}`;
-    }
-  } catch {}
+  // Obtener token Bearer al instante desde cache/cookies/storage si existe sesión
+  const authHeader = await getClientAuthHeader();
 
   const commonHeaders: Record<string, string> = {
     ...(authHeader ? { Authorization: authHeader } : {}),
@@ -166,13 +160,7 @@ export async function deleteImageFromR2(urlOrKey?: string): Promise<boolean> {
   const clean = urlOrKey.trim();
   if (clean.startsWith('data:') || clean.startsWith('blob:') || !clean) return true;
 
-  let authHeader = '';
-  try {
-    const { data } = await supabase.auth.getSession();
-    if (data?.session?.access_token) {
-      authHeader = `Bearer ${data.session.access_token}`;
-    }
-  } catch {}
+  const authHeader = await getClientAuthHeader();
 
   try {
     const response = await fetch('/api/r2/delete', {
