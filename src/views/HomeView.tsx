@@ -2198,7 +2198,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <div key={idx} className={`flex items-center justify-between text-xs ${idx > 0 ? 'pt-2' : 'pb-1'}`}>
                       <span className="font-semibold text-slate-800">{prod.name}</span>
                       <span className="font-bold text-slate-900">
-                        {prod.count} {prod.count === 1 ? 'venta' : 'ventas'} (S/ {prod.total.toFixed(2)})
+                        {prod.count} {prod.count === 1 ? 'venta' : 'ventas'}
                       </span>
                     </div>
                   ))}
