@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { IoChevronDownOutline, IoChevronUpOutline, IoTrashOutline, IoCloseOutline, IoCreateOutline, IoChatbubbleOutline, IoCheckmarkCircle, IoAddOutline } from 'react-icons/io5';
 import { OrderField } from '../types';
-import { DEFAULT_DELIVERY_OPTIONS, SYSTEM_FIELD_DESCRIPTIONS, isPaymentField } from '../mockData';
+import { DEFAULT_DELIVERY_OPTIONS, SYSTEM_FIELD_DESCRIPTIONS, isSystemOrderField, resolveSystemKey } from '../mockData';
 
 /* ------------------------------------------------------------------ */
 /* Constantes y utilidades                                             */
@@ -59,9 +59,11 @@ export const sanitizeOrderFields = (fields: OrderField[]): OrderField[] => {
       }
       usedNames.add(name.toLowerCase());
 
-      const isDelivery = f.systemKey === 'entrega';
+      const sysKey = resolveSystemKey(f);
+      const isDelivery = sysKey === 'entrega';
       const base: OrderField = {
         ...f,
+        systemKey: sysKey,
         name,
         isRequired: f.isActive && f.type !== 'note' ? f.isRequired : false,
         clientNote: (f.clientNote || '').trim(),
@@ -79,7 +81,7 @@ export const sanitizeOrderFields = (fields: OrderField[]): OrderField[] => {
         };
       }
 
-      if (f.type === 'radio' && !f.systemKey) {
+      if (f.type === 'radio' && !sysKey) {
         const rows = (f.options || [])
           .map((label, i) => ({ label: (label || '').trim(), note: ((f.optionNotes || [])[i] || '').trim() }))
           .filter((r) => r.label);
@@ -92,7 +94,7 @@ export const sanitizeOrderFields = (fields: OrderField[]): OrderField[] => {
         };
       }
 
-      return { ...base, options: isPaymentField(f) ? f.options || [] : [], optionNotes: [], shippingService: undefined, fixedShippingCost: undefined };
+      return { ...base, options: sysKey === 'pago' ? f.options || [] : [], optionNotes: [], shippingService: undefined, fixedShippingCost: undefined };
     });
 };
 
@@ -386,14 +388,15 @@ interface CardProps {
 }
 
 const FieldCard: React.FC<CardProps> = ({ field, collapsed, onToggleCollapsed, update, onDelete, isNameTaken, dragHandlers }) => {
-  // "Forma de pago" está ligado a los métodos de pago: solo se puede activar y marcar obligatorio.
-  const isPayment = isPaymentField(field);
-  const isSystem = !!field.systemKey || isPayment;
+  // Campos por defecto del sistema (incluidos registros heredados sin systemKey): no se pueden editar ni eliminar.
+  const sysKey = resolveSystemKey(field);
+  const isPayment = sysKey === 'pago';
+  const isSystem = !!sysKey;
   const isCustom = !isSystem;
   const choosingFormat = isCustom && !field.type;
   const format = formatOf(field.type);
   const isNote = field.type === 'note' && !isPayment;
-  const description = isPayment ? SYSTEM_FIELD_DESCRIPTIONS.pago : field.systemKey ? SYSTEM_FIELD_DESCRIPTIONS[field.systemKey] : undefined;
+  const description = sysKey ? SYSTEM_FIELD_DESCRIPTIONS[sysKey] : undefined;
 
   const chooseFormat = (fmt: Format) => {
     const def = FORMATS.find((f) => f.label === fmt)!;
@@ -491,15 +494,15 @@ const FieldCard: React.FC<CardProps> = ({ field, collapsed, onToggleCollapsed, u
             {description && <p className="text-sm text-slate-600">{description}</p>}
 
             {/* ---------- Cuerpo por tipo ---------- */}
-            {field.systemKey === 'entrega' && (
+            {sysKey === 'entrega' && (
               <>
                 <DeliveryBody field={field} update={update} />
                 <NoteEditor key={field.id} value={field.clientNote || ''} max={MAX_NOTE.radio} onChange={(v) => update({ clientNote: v })} />
               </>
             )}
 
-            {(field.systemKey === 'nombre' || field.systemKey === 'direccion' || field.systemKey === 'aclaraciones') && (
-              <NoteEditor key={field.id} value={field.clientNote || ''} max={field.systemKey === 'aclaraciones' ? MAX_NOTE.textarea : MAX_NOTE.text} onChange={(v) => update({ clientNote: v })} />
+            {(sysKey === 'nombre' || sysKey === 'direccion' || sysKey === 'aclaraciones') && (
+              <NoteEditor key={field.id} value={field.clientNote || ''} max={sysKey === 'aclaraciones' ? MAX_NOTE.textarea : MAX_NOTE.text} onChange={(v) => update({ clientNote: v })} />
             )}
 
             {isCustom && field.type === 'text' && (
@@ -566,7 +569,7 @@ export const OrderFieldsEditor: React.FC<EditorProps> = ({ fields, onChange, onD
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
 
-  const hasDraft = fields.some((f) => !f.systemKey && !f.type);
+  const hasDraft = fields.some((f) => !resolveSystemKey(f) && !f.type);
 
   const updateField = (id: string, patch: Partial<OrderField>) => onChange(fields.map((f) => (f.id === id ? { ...f, ...patch } : f)));
 
@@ -598,6 +601,7 @@ export const OrderFieldsEditor: React.FC<EditorProps> = ({ fields, onChange, onD
           onToggleCollapsed={() => setCollapsed((prev) => { const n = new Set(prev); n.has(field.id) ? n.delete(field.id) : n.add(field.id); return n; })}
           update={(patch) => updateField(field.id, patch)}
           onDelete={() => {
+            if (isSystemOrderField(field)) return;
             onChange(fields.filter((f) => f.id !== field.id));
             if (field.type) onDeleteField(field);
           }}

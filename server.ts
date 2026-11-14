@@ -9,8 +9,26 @@ import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client
 import { PrismaClient } from '@prisma/client';
 import { createServerClient } from '@supabase/ssr';
 
+const resolveOrderFieldSystemKey = (f: { name?: string; id?: string; systemKey?: string | null }): string | null => {
+  if (f.systemKey && ['nombre', 'pago', 'entrega', 'direccion', 'aclaraciones'].includes(f.systemKey)) {
+    return f.systemKey;
+  }
+  if (f.id === 'f1') return 'nombre';
+  if (f.id === 'f2') return 'pago';
+  if (f.id === 'f3') return 'entrega';
+  if (f.id === 'f4') return 'direccion';
+  if (f.id === 'f5') return 'aclaraciones';
+  const norm = (f.name || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (norm === 'nombre completo') return 'nombre';
+  if (norm === 'forma de pago' || norm === 'metodo de pago') return 'pago';
+  if (norm === 'metodo de entrega') return 'entrega';
+  if (norm === 'direccion de envio') return 'direccion';
+  if (norm === 'aclaraciones del pedido') return 'aclaraciones';
+  return null;
+};
+
 const resolveOrderFieldOptions = (f: { name?: string; id?: string; systemKey?: string | null; options?: string[] }): string[] => {
-  const isDelivery = f.systemKey === 'entrega' || (f.name || '').trim().toLowerCase() === 'método de entrega' || f.id === 'f3';
+  const isDelivery = resolveOrderFieldSystemKey(f) === 'entrega';
   if (isDelivery) return ['Retiro en el comercio', 'Envío a domicilio'];
   return f.options || [];
 };
@@ -1022,7 +1040,8 @@ app.post('/api/store/settings', async (req, res) => {
       const keepCustomIds: string[] = [];
       for (let i = 0; i < updatedSettings.orderFields.length; i++) {
         const f = updatedSettings.orderFields[i];
-        const isDelivery = f.systemKey === 'entrega';
+        const sysKey = resolveOrderFieldSystemKey(f);
+        const isDelivery = sysKey === 'entrega';
         const service = isDelivery ? (f.shippingService || 'costo-fijo') : null;
         const data = {
           name: f.name,
@@ -1031,21 +1050,31 @@ app.post('/api/store/settings', async (req, res) => {
           description: f.description || '',
           clientNote: f.clientNote || '',
           type: f.type || 'text',
-          options: resolveOrderFieldOptions(f),
+          options: resolveOrderFieldOptions({ ...f, systemKey: sysKey }),
           optionNotes: Array.isArray(f.optionNotes) ? f.optionNotes : [],
           shippingService: service,
           fixedShippingCost: service === 'costo-fijo' ? Number(f.fixedShippingCost) || 0 : null,
-          systemKey: f.systemKey || null,
+          systemKey: sysKey,
           sortOrder: i,
         };
         try {
-          if (f.systemKey) {
-            // Campos base: uno por tienda e identificado por systemKey (el nombre visible puede cambiar).
-            await prisma.orderField.upsert({
-              where: { storeId_systemKey: { storeId: store.id, systemKey: f.systemKey } },
-              update: data,
-              create: { ...data, storeId: store.id },
+          if (sysKey) {
+            // Campos base: uno por tienda e identificado por systemKey (o nombre legado si tenía systemKey null).
+            const existingByKey = await prisma.orderField.findUnique({
+              where: { storeId_systemKey: { storeId: store.id, systemKey: sysKey } },
             });
+            if (existingByKey) {
+              await prisma.orderField.update({ where: { id: existingByKey.id }, data });
+            } else {
+              const existingByName = await prisma.orderField.findUnique({
+                where: { storeId_name: { storeId: store.id, name: f.name } },
+              });
+              if (existingByName) {
+                await prisma.orderField.update({ where: { id: existingByName.id }, data });
+              } else {
+                await prisma.orderField.create({ data: { ...data, storeId: store.id } });
+              }
+            }
           } else {
             const fieldId = f.id || globalThis.crypto.randomUUID();
             keepCustomIds.push(fieldId);
@@ -1060,7 +1089,7 @@ app.post('/api/store/settings', async (req, res) => {
           throw new Error(`No se pudo guardar el campo "${f.name}": ${e?.message || 'error desconocido'}`);
         }
       }
-      // Campos personalizados que ya no están en la lista.
+      // Solo campos personalizados que ya no están en la lista; nunca eliminar campos base del sistema.
       await prisma.orderField.deleteMany({
         where: { storeId: store.id, systemKey: null, id: { notIn: keepCustomIds } },
       });

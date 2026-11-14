@@ -2,6 +2,7 @@ import {
   Product, 
   StoreSettings, 
   OrderField, 
+  OrderFieldSystemKey,
   Coupon, 
   PaymentMethodsConfig, 
   MinimumOrderConfig, 
@@ -58,8 +59,35 @@ export const SYSTEM_FIELD_DESCRIPTIONS: Record<string, string> = {
   aclaraciones: 'Permite a tus clientes escribir alguna aclaración en su pedido',
 };
 
-const isDeliveryField = (f: { name?: string; id?: string; systemKey?: string | null }) =>
-  f.systemKey === 'entrega' || (f.name || '').trim().toLowerCase() === 'método de entrega' || f.id === 'f3';
+const SYSTEM_KEYS = new Set<OrderFieldSystemKey>(['nombre', 'pago', 'entrega', 'direccion', 'aclaraciones']);
+
+const normalizeOrderFieldName = (value?: string | null): string =>
+  (value || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+export const resolveSystemKey = (f: { name?: string; id?: string; systemKey?: string | null }): OrderFieldSystemKey | null => {
+  if (f.systemKey && SYSTEM_KEYS.has(f.systemKey as OrderFieldSystemKey)) {
+    return f.systemKey as OrderFieldSystemKey;
+  }
+  if (f.id === 'f1') return 'nombre';
+  if (f.id === 'f2') return 'pago';
+  if (f.id === 'f3') return 'entrega';
+  if (f.id === 'f4') return 'direccion';
+  if (f.id === 'f5') return 'aclaraciones';
+  const norm = normalizeOrderFieldName(f.name);
+  if (norm === 'nombre completo') return 'nombre';
+  if (norm === 'forma de pago' || norm === 'metodo de pago') return 'pago';
+  if (norm === 'metodo de entrega') return 'entrega';
+  if (norm === 'direccion de envio') return 'direccion';
+  if (norm === 'aclaraciones del pedido') return 'aclaraciones';
+  return null;
+};
+
+export const isDeliveryField = (f: { name?: string; id?: string; systemKey?: string | null }): boolean =>
+  resolveSystemKey(f) === 'entrega';
 
 /**
  * Campo "Forma de pago": está ligado a los métodos de pago de la tienda, por eso no se puede
@@ -67,9 +95,10 @@ const isDeliveryField = (f: { name?: string; id?: string; systemKey?: string | n
  * También reconoce filas antiguas que quedaron guardadas sin systemKey pero con ese nombre.
  */
 export const isPaymentField = (f: { name?: string; id?: string; systemKey?: string | null }): boolean =>
-  f.systemKey === 'pago' ||
-  (!f.systemKey && ['forma de pago', 'método de pago', 'metodo de pago'].includes((f.name || '').trim().toLowerCase())) ||
-  f.id === 'f2';
+  resolveSystemKey(f) === 'pago';
+
+export const isSystemOrderField = (f: { name?: string; id?: string; systemKey?: string | null }): boolean =>
+  Boolean(resolveSystemKey(f));
 
 /** Opciones que se guardan en BD para un campo del pedido (el de entrega nunca queda vacío). */
 export const resolveOrderFieldOptions = (f: { name?: string; id?: string; systemKey?: string | null; options?: string[] }): string[] => {
@@ -87,6 +116,66 @@ export const initialOrderFields: OrderField[] = [
   { id: 'f4', systemKey: 'direccion', name: 'Dirección de envío', isActive: false, isRequired: false, type: 'text', description: SYSTEM_FIELD_DESCRIPTIONS.direccion },
   { id: 'f5', systemKey: 'aclaraciones', name: 'Aclaraciones del pedido', isActive: false, isRequired: false, type: 'textarea', description: SYSTEM_FIELD_DESCRIPTIONS.aclaraciones },
 ];
+
+export const ensureDefaultOrderFields = (fields?: OrderField[] | null): OrderField[] => {
+  if (!fields || fields.length === 0) {
+    return JSON.parse(JSON.stringify(initialOrderFields));
+  }
+  const seenKeys = new Set<OrderFieldSystemKey>();
+  const normalized: OrderField[] = [];
+  for (const raw of fields) {
+    const sysKey = resolveSystemKey(raw);
+    if (sysKey) {
+      if (seenKeys.has(sysKey)) continue;
+      seenKeys.add(sysKey);
+      const def = initialOrderFields.find((d) => d.systemKey === sysKey);
+      normalized.push({
+        ...raw,
+        systemKey: sysKey,
+        name: raw.name?.trim() || def?.name || '',
+        type: sysKey === 'pago' || sysKey === 'entrega' ? 'radio' : sysKey === 'aclaraciones' ? 'textarea' : 'text',
+        description: SYSTEM_FIELD_DESCRIPTIONS[sysKey] ?? raw.description ?? '',
+        options: sysKey === 'entrega' ? [...DEFAULT_DELIVERY_OPTIONS] : raw.options || [],
+        shippingService: sysKey === 'entrega' ? (raw.shippingService || 'costo-fijo') : raw.shippingService,
+      });
+    } else {
+      normalized.push({ ...raw, systemKey: null });
+    }
+  }
+  const result = [...normalized];
+  for (let idx = 0; idx < initialOrderFields.length; idx++) {
+    const def = initialOrderFields[idx];
+    if (!def.systemKey || seenKeys.has(def.systemKey)) continue;
+    const item: OrderField = { ...def, options: def.options ? [...def.options] : [] };
+    // Insert right after the closest preceding default field present in result,
+    // or right before the closest following default field present in result.
+    let insertAt = -1;
+    for (let prev = idx - 1; prev >= 0; prev--) {
+      const prevKey = initialOrderFields[prev].systemKey;
+      const pos = result.findIndex((r) => r.systemKey === prevKey);
+      if (pos >= 0) {
+        insertAt = pos + 1;
+        break;
+      }
+    }
+    if (insertAt < 0) {
+      for (let next = idx + 1; next < initialOrderFields.length; next++) {
+        const nextKey = initialOrderFields[next].systemKey;
+        const pos = result.findIndex((r) => r.systemKey === nextKey);
+        if (pos >= 0) {
+          insertAt = pos;
+          break;
+        }
+      }
+    }
+    if (insertAt >= 0) {
+      result.splice(insertAt, 0, item);
+    } else {
+      result.push(item);
+    }
+  }
+  return result;
+};
 
 export const initialCoupons: Coupon[] = [];
 

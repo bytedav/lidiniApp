@@ -15,7 +15,7 @@ import {
 import { SubTabsNav } from '../components/SubTabsNav';
 import { OrderFieldsEditor, sanitizeOrderFields } from './OrderFieldsEditor';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
-import { colorPalette, initialOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialSchedule } from '../mockData';
+import { colorPalette, ensureDefaultOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialSchedule } from '../mockData';
 import { 
   deleteCouponFromSupabase, 
   deleteOrderFieldFromSupabase, 
@@ -248,7 +248,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setEmail(settings.email || 'asoranaperu@gmail.com');
     setIsAccountDisabled(settings.isDisabled ?? false);
     if (settings.orderFields && settings.orderFields.length > 0) {
-      setOrderFields(JSON.parse(JSON.stringify(settings.orderFields)));
+      setOrderFields(ensureDefaultOrderFields(JSON.parse(JSON.stringify(settings.orderFields))));
     }
     if (settings.coupons && settings.coupons.length > 0) {
       setCoupons(settings.coupons);
@@ -503,9 +503,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   };
 
   const [orderFields, setOrderFields] = useState<OrderField[]>(() => {
-    return settings.orderFields && settings.orderFields.length > 0
-      ? JSON.parse(JSON.stringify(settings.orderFields))
-      : JSON.parse(JSON.stringify(initialOrderFields));
+    return ensureDefaultOrderFields(
+      settings.orderFields && settings.orderFields.length > 0
+        ? JSON.parse(JSON.stringify(settings.orderFields))
+        : undefined
+    );
   });
   const [hasUnsavedFieldChanges, setHasUnsavedFieldChanges] = useState(false);
   const [openCouponId, setOpenCouponId] = useState<string | null>('c1');

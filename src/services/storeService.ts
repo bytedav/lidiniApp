@@ -17,6 +17,8 @@ import {
   getStoreDataBySlug, 
   initialSettings, 
   initialOrderFields, 
+  ensureDefaultOrderFields,
+  resolveSystemKey,
   resolveOrderFieldOptions,
   initialPaymentMethods, 
   initialCoupons, 
@@ -710,20 +712,22 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
   }
 
   if (storeRow.orderFields && Array.isArray(storeRow.orderFields) && storeRow.orderFields.length > 0) {
-    baseSettings.orderFields = storeRow.orderFields.map((f: any) => ({
-      id: f.id,
-      systemKey: f.systemKey || null,
-      name: f.name,
-      isActive: f.isActive,
-      isRequired: f.isRequired,
-      description: f.description || '',
-      clientNote: f.clientNote || '',
-      type: f.type || 'text',
-      options: f.options || [],
-      optionNotes: f.optionNotes || [],
-      shippingService: f.shippingService || undefined,
-      fixedShippingCost: f.fixedShippingCost != null ? Number(f.fixedShippingCost) : undefined,
-    }));
+    baseSettings.orderFields = ensureDefaultOrderFields(
+      storeRow.orderFields.map((f: any) => ({
+        id: f.id,
+        systemKey: resolveSystemKey(f),
+        name: f.name,
+        isActive: f.isActive,
+        isRequired: f.isRequired,
+        description: f.description || '',
+        clientNote: f.clientNote || '',
+        type: f.type || 'text',
+        options: f.options || [],
+        optionNotes: f.optionNotes || [],
+        shippingService: f.shippingService || undefined,
+        fixedShippingCost: f.fixedShippingCost != null ? Number(f.fixedShippingCost) : undefined,
+      }))
+    );
   }
 
   if (storeRow.coupons && Array.isArray(storeRow.coupons) && storeRow.coupons.length > 0) {
@@ -1189,20 +1193,22 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
         .order('sortOrder', { ascending: true });
 
       if (fieldsData && fieldsData.length > 0) {
-        resolvedSettings.orderFields = fieldsData.map((f) => ({
-          id: f.id,
-          systemKey: f.systemKey || null,
-          name: f.name,
-          isActive: f.isActive,
-          isRequired: f.isRequired,
-          description: f.description || '',
-          clientNote: f.clientNote || '',
-          type: f.type || 'text',
-          options: f.options || [],
-          optionNotes: f.optionNotes || [],
-          shippingService: f.shippingService || undefined,
-          fixedShippingCost: f.fixedShippingCost != null ? Number(f.fixedShippingCost) : undefined,
-        }));
+        resolvedSettings.orderFields = ensureDefaultOrderFields(
+          fieldsData.map((f) => ({
+            id: f.id,
+            systemKey: resolveSystemKey(f),
+            name: f.name,
+            isActive: f.isActive,
+            isRequired: f.isRequired,
+            description: f.description || '',
+            clientNote: f.clientNote || '',
+            type: f.type || 'text',
+            options: f.options || [],
+            optionNotes: f.optionNotes || [],
+            shippingService: f.shippingService || undefined,
+            fixedShippingCost: f.fixedShippingCost != null ? Number(f.fixedShippingCost) : undefined,
+          }))
+        );
       }
 
       const { data: couponsData } = await supabase
@@ -1613,6 +1619,7 @@ export async function syncStoreSettingsToSupabase(
         if (updatedSettings.orderFields && Array.isArray(updatedSettings.orderFields)) {
           const incoming = updatedSettings.orderFields;
           const rows = incoming.map((f, i) => {
+            const sysKey = resolveSystemKey(f);
             const row: Record<string, unknown> = {
               storeId,
               name: f.name,
@@ -1621,19 +1628,19 @@ export async function syncStoreSettingsToSupabase(
               description: f.description || '',
               clientNote: f.clientNote || '',
               type: f.type || 'text',
-              options: resolveOrderFieldOptions(f),
+              options: resolveOrderFieldOptions({ ...f, systemKey: sysKey }),
               optionNotes: f.optionNotes || [],
-              shippingService: f.systemKey === 'entrega' ? (f.shippingService || 'costo-fijo') : null,
+              shippingService: sysKey === 'entrega' ? (f.shippingService || 'costo-fijo') : null,
               fixedShippingCost:
-                f.systemKey === 'entrega' && (f.shippingService || 'costo-fijo') === 'costo-fijo'
+                sysKey === 'entrega' && (f.shippingService || 'costo-fijo') === 'costo-fijo'
                   ? String(Number(f.fixedShippingCost) || 0)
                   : null,
-              systemKey: f.systemKey || null,
+              systemKey: sysKey,
               sortOrder: i,
             };
             // Los ids de ejemplo ("f1".."f5") no son únicos entre tiendas: los campos base se
             // identifican por (tienda, systemKey) y la base genera su id; los personalizados usan su UUID.
-            if (!f.systemKey) row.id = f.id || (globalThis.crypto as Crypto).randomUUID();
+            if (!sysKey) row.id = f.id || (globalThis.crypto as Crypto).randomUUID();
             return row;
           });
 
@@ -1651,8 +1658,8 @@ export async function syncStoreSettingsToSupabase(
 
           // Los campos personalizados que ya no están en la lista se eliminan de la base.
           const keepIds = custom.map((r) => String(r.id));
-          const { data: existing } = await supabase.from('order_fields').select('id, systemKey').eq('storeId', storeId);
-          const toDelete = (existing || []).filter((r: any) => !r.systemKey && !keepIds.includes(r.id)).map((r: any) => r.id);
+          const { data: existing } = await supabase.from('order_fields').select('id, name, systemKey').eq('storeId', storeId);
+          const toDelete = (existing || []).filter((r: any) => !resolveSystemKey(r) && !keepIds.includes(r.id)).map((r: any) => r.id);
           if (toDelete.length > 0) {
             await supabase.from('order_fields').delete().eq('storeId', storeId).in('id', toDelete);
           }
