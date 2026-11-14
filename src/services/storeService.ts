@@ -817,14 +817,31 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     })),
   }));
 
-  let subscription: any = storeRow.subscription ? { ...storeRow.subscription } : {
-    planName: 'PRUEBA_GRATUITA',
-    productLimit: 15,
-    planMaxProducts: '15',
-    planConfigName: 'Plan Gratuito',
-    planIsActive: true,
-    isCancelled: false,
-  };
+  let subscription: any = storeRow.subscription ? { ...storeRow.subscription } : null;
+  if (subscription) {
+    const rawName = String(subscription.planName || '').toUpperCase();
+    if (rawName === 'PRUEBA_GRATUITA' || rawName === 'PLAN_GRATUITO' || !subscription.planName) {
+      subscription.planName = 'PLAN_GRATUITO';
+      subscription.planExpiryDate = null;
+      subscription.isCancelled = false;
+      subscription.planIsActive = true;
+    }
+    if (subscription.productLimit === undefined && subscription.planConfig) {
+      subscription.productLimit = subscription.planConfig.productLimit ?? null;
+    }
+    if (!subscription.planConfigName && subscription.planConfig?.name) {
+      subscription.planConfigName = subscription.planConfig.name;
+    }
+  } else {
+    subscription = {
+      planName: 'PLAN_GRATUITO',
+      productLimit: 25,
+      planConfigName: 'PLAN GRATUITO',
+      planExpiryDate: null,
+      planIsActive: true,
+      isCancelled: false,
+    };
+  }
 
   return {
     settings: baseSettings,
@@ -1198,27 +1215,67 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
         }));
       }
 
-      const { data: subData } = await supabase
-        .from('subscriptions')
-        .select('*')
-        .eq('storeId', storeId)
-        .maybeSingle();
+      const [{ data: subData }, { data: plansRows }] = await Promise.all([
+        supabase
+          .from('subscriptions')
+          .select('*')
+          .eq('storeId', storeId)
+          .maybeSingle(),
+        supabase
+          .from('plans')
+          .select('id, planKey, name, productLimit')
+          .order('sortOrder', { ascending: true }),
+      ]);
+
+      const planById = new Map<string, any>();
+      const planByKey = new Map<string, any>();
+      (plansRows || []).forEach((p: any) => {
+        if (p?.id) planById.set(p.id, p);
+        if (p?.planKey) planByKey.set(String(p.planKey).toLowerCase(), p);
+      });
+      const freePlanCfg = planByKey.get('gratuito');
 
       if (subData) {
         resolvedSubscription = { ...subData };
         const rawPlanName = (resolvedSubscription.planName || '').toUpperCase();
-        if (rawPlanName === 'PRUEBA_GRATUITA' || !resolvedSubscription.planName || resolvedSubscription.isCancelled || !resolvedSubscription.planIsActive) {
-          resolvedSubscription.planName = 'PRUEBA_GRATUITA';
-          resolvedSubscription.productLimit = 15;
-          resolvedSubscription.planMaxProducts = '15';
-          resolvedSubscription.planConfigName = 'Plan Gratuito';
+        const isFree =
+          rawPlanName === 'PLAN_GRATUITO' ||
+          rawPlanName === 'PRUEBA_GRATUITA' ||
+          !resolvedSubscription.planName ||
+          resolvedSubscription.isCancelled ||
+          !resolvedSubscription.planIsActive;
+
+        if (isFree) {
+          resolvedSubscription.planName = 'PLAN_GRATUITO';
+          resolvedSubscription.planExpiryDate = null;
+          resolvedSubscription.planIsActive = true;
+          resolvedSubscription.isCancelled = false;
+          const freeLimit = freePlanCfg ? freePlanCfg.productLimit : (resolvedSubscription.productLimit ?? 25);
+          resolvedSubscription.productLimit = freeLimit;
+          resolvedSubscription.planMaxProducts = freeLimit !== null && freeLimit !== undefined ? String(freeLimit) : 'Sin límite.';
+          resolvedSubscription.planConfigName = freePlanCfg?.name || 'PLAN GRATUITO';
+          resolvedSubscription.planConfigId = freePlanCfg?.id || resolvedSubscription.planConfigId || 'plan_gratuito';
+        } else {
+          const derivedKey = rawPlanName.replace('PLAN_', '').toLowerCase();
+          const matchedCfg = (resolvedSubscription.planConfigId && planById.get(resolvedSubscription.planConfigId))
+            || planByKey.get(derivedKey);
+          if (matchedCfg) {
+            resolvedSubscription.productLimit = matchedCfg.productLimit ?? null;
+            resolvedSubscription.planConfigName = matchedCfg.name;
+            resolvedSubscription.planMaxProducts = matchedCfg.productLimit !== null && matchedCfg.productLimit !== undefined
+              ? String(matchedCfg.productLimit)
+              : 'Sin límite.';
+          }
         }
       } else {
+        const freeLimit = freePlanCfg ? freePlanCfg.productLimit : 25;
         resolvedSubscription = {
-          planName: 'PRUEBA_GRATUITA',
-          productLimit: 15,
-          planMaxProducts: '15',
-          planConfigName: 'Plan Gratuito',
+          planName: 'PLAN_GRATUITO',
+          productLimit: freeLimit,
+          planMaxProducts: freeLimit !== null && freeLimit !== undefined ? String(freeLimit) : 'Sin límite.',
+          planConfigName: freePlanCfg?.name || 'PLAN GRATUITO',
+          planConfigId: freePlanCfg?.id || 'plan_gratuito',
+          planExpiryDate: null,
           planIsActive: true,
           isCancelled: false,
         };
@@ -2734,9 +2791,10 @@ export async function registerUserAndStore(
 
     if (res.ok && result.success && result.store) {
       if (result.session) {
-        try {
-          await supabase.auth.setSession(result.session);
-        } catch {}
+        void Promise.race([
+          supabase.auth.setSession(result.session).catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, 150)),
+        ]);
       }
       setActiveSession({
         userId: result.store.id || '',

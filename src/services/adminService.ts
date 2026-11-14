@@ -263,21 +263,27 @@ export async function fetchAllStoresForAdmin(
     const plansLimitMap: Record<string, number | null> = {};
     if (plansData) {
       plansData.forEach((p: any) => {
-        plansLimitMap[p.planKey] = p.productLimit;
+        if (p?.planKey) {
+          plansLimitMap[String(p.planKey).toLowerCase()] = p.productLimit ?? null;
+        }
       });
     }
 
     let items: AdminStoreItem[] = data.map((st: any) => {
       const sub = Array.isArray(st.subscriptions) ? st.subscriptions[0] : st.subscriptions;
-      const planKey = (sub?.planName || '')
-        .toLowerCase()
-        .replace('plan_', '');
+      const rawPlanName = String(sub?.planName || 'PLAN_GRATUITO').toUpperCase();
+      const isFree =
+        rawPlanName === 'PLAN_GRATUITO' ||
+        rawPlanName === 'PRUEBA_GRATUITA' ||
+        !sub?.planName ||
+        sub?.isCancelled ||
+        sub?.planIsActive === false;
+      const planKey = isFree ? 'gratuito' : rawPlanName.replace('PLAN_', '').toLowerCase();
 
-      const isFree = planKey === 'prueba_gratuita' || !sub?.planName || sub?.isCancelled;
-      const defaultLimit = isFree ? 15 : (planKey === 'inicial') ? 25 : (planKey === 'comercial') ? 50 : null;
-      const resolvedLimit = typeof plansLimitMap[planKey] === 'number'
+      const hasPlanConfig = Object.prototype.hasOwnProperty.call(plansLimitMap, planKey);
+      const resolvedLimit = hasPlanConfig
         ? plansLimitMap[planKey]
-        : (planKey === 'premium' ? null : (typeof sub?.productLimit === 'number' ? sub.productLimit : defaultLimit));
+        : (planKey === 'premium' ? null : (typeof sub?.productLimit === 'number' ? sub.productLimit : null));
 
       return {
         id: st.id,
@@ -292,9 +298,9 @@ export async function fetchAllStoresForAdmin(
         isDisabled: st.isDisabled ?? false,
         disabledReason: st.disabledReason || '',
         adminNotes: st.adminNotes || '',
-        planName: sub?.planName || 'PRUEBA_GRATUITA',
-        billingCycle: sub?.billingCycle || 'trimestral',
-        planExpiryDate: sub?.planExpiryDate || '',
+        planName: isFree ? 'PLAN_GRATUITO' : rawPlanName,
+        billingCycle: sub?.billingCycle || 'mensual',
+        planExpiryDate: isFree ? '' : (sub?.planExpiryDate || ''),
         planIsActive: sub?.planIsActive ?? true,
         productLimit: resolvedLimit,
         productCount: Number(st.products?.[0]?.count ?? 0),

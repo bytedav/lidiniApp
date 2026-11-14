@@ -42,14 +42,16 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
       </div>
 
       {/* Grid de Tarjetas de Planes */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
         {isLoading ? (
-          <div className="col-span-3 py-16 text-center text-slate-400">
+          <div className="col-span-full py-16 text-center text-slate-400">
             <IoRefreshOutline className="w-6 h-6 animate-spin mx-auto mb-2 text-[#164e43]" />
             <span>Cargando...</span>
           </div>
         ) : (
-          plans.map((plan) => (
+          plans.map((plan) => {
+            const isFreePlan = plan.planKey === 'gratuito' || Number(plan.monthlyRatePEN || 0) === 0;
+            return (
             <div
               key={plan.id}
               className="bg-white rounded-xl border border-slate-100 shadow-2xs p-5 flex flex-col justify-between hover:shadow-md transition relative overflow-hidden"
@@ -62,6 +64,8 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                       ? 'bg-[#a855f7] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
                       : plan.planKey === 'comercial'
                       ? 'bg-[#ff7b72] text-white font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
+                      : plan.planKey === 'gratuito'
+                      ? 'bg-emerald-100 text-emerald-800 font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
                       : 'bg-[#86efac] text-slate-800 font-extrabold text-[11px] sm:text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs'
                   }`}
                 >
@@ -81,43 +85,56 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
               <div className="space-y-3 mb-5 border-b border-slate-100 pb-4">
                 <div>
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                    Tarifa Mensual
+                    {isFreePlan ? 'Plan Permanente' : 'Tarifa Mensual'}
                   </span>
-                  <div className="text-2xl font-black text-slate-900 font-mono">
-                    S/ {Number(plan.monthlyRatePEN || 0).toFixed(2)}
-                    <span className="text-xs font-normal text-slate-500 font-sans ml-1">/ mes</span>
-                  </div>
+                  {isFreePlan ? (
+                    <div className="text-2xl font-black text-emerald-700 font-mono">
+                      Gratis
+                      <span className="text-xs font-medium text-slate-500 font-sans ml-1.5">para siempre</span>
+                    </div>
+                  ) : (
+                    <div className="text-2xl font-black text-slate-900 font-mono">
+                      S/ {Number(plan.monthlyRatePEN || 0).toFixed(2)}
+                      <span className="text-xs font-normal text-slate-500 font-sans ml-1">/ mes</span>
+                    </div>
+                  )}
                 </div>
 
-                <div className="bg-slate-50 rounded-lg p-3 space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-600 font-medium">Trimestral</span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-bold text-slate-900 font-mono">
-                        S/ {Number(plan.trimestralTotalPricePEN || 0).toFixed(2)}
-                      </span>
-                      {plan.trimestralDiscountPercent > 0 && (
-                        <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">
-                          {plan.trimestralDiscountPercent}% OFF
+                {!isFreePlan ? (
+                  <div className="bg-slate-50 rounded-lg p-3 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-600 font-medium">Trimestral</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-slate-900 font-mono">
+                          S/ {Number(plan.trimestralTotalPricePEN || 0).toFixed(2)}
                         </span>
-                      )}
+                        {plan.trimestralDiscountPercent > 0 && (
+                          <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">
+                            {plan.trimestralDiscountPercent}% OFF
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center justify-between pt-1.5 border-t border-slate-200/60">
-                    <span className="text-slate-600 font-medium">Anual</span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-bold text-slate-900 font-mono">
-                        S/ {Number(plan.anualTotalPricePEN || 0).toFixed(2)}
-                      </span>
-                      {plan.anualDiscountPercent > 0 && (
-                        <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">
-                          {plan.anualDiscountPercent}% OFF
+                    <div className="flex items-center justify-between pt-1.5 border-t border-slate-200/60">
+                      <span className="text-slate-600 font-medium">Anual</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-slate-900 font-mono">
+                          S/ {Number(plan.anualTotalPricePEN || 0).toFixed(2)}
                         </span>
-                      )}
+                        {plan.anualDiscountPercent > 0 && (
+                          <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">
+                            {plan.anualDiscountPercent}% OFF
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="bg-emerald-50/70 border border-emerald-100 rounded-lg p-3 text-xs text-emerald-800">
+                    Sin costo mensual ni fecha de vencimiento. Se asigna automáticamente al registrarse.
+                  </div>
+                )}
 
                 <div className="text-xs text-slate-600 flex items-center justify-between">
                   <span className="text-slate-500 font-medium">Capacidad:</span>
@@ -156,7 +173,8 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                 <span>Modificar Tarifas</span>
               </button>
             </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>

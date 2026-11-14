@@ -448,10 +448,14 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     if (!planForEdit) return;
     setIsSubmittingPlan(true);
 
-    let computedLimit: number | null = null;
-    if (editPlanData.maxProducts) {
+    let computedLimit: number | null =
+      editPlanData.productLimit === undefined ? (planForEdit.productLimit ?? null) : editPlanData.productLimit;
+
+    if (editPlanData.productLimit === undefined && editPlanData.maxProducts) {
       const lower = editPlanData.maxProducts.toLowerCase();
-      if (!lower.includes('sin l') && !lower.includes('ilimitad')) {
+      if (lower.includes('sin l') || lower.includes('ilimitad')) {
+        computedLimit = null;
+      } else {
         const match = editPlanData.maxProducts.match(/(\d+)/);
         if (match) {
           computedLimit = parseInt(match[1], 10);
@@ -459,9 +463,14 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       }
     }
 
+    const trimestralTotal = Number(editPlanData.trimestralTotalPricePEN ?? 0);
+    const anualTotal = Number(editPlanData.anualTotalPricePEN ?? 0);
+
     const payload = {
       ...editPlanData,
       productLimit: computedLimit,
+      trimestralMonthlyRatePEN: trimestralTotal > 0 ? Number((trimestralTotal / 3).toFixed(2)) : 0,
+      anualMonthlyRatePEN: anualTotal > 0 ? Number((anualTotal / 12).toFixed(2)) : 0,
     };
 
     const res = await updateSaaSPlan(planForEdit.id, payload, adminUser?.id);
@@ -1115,6 +1124,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   </label>
                   <input
                     type="number"
+                    min="0"
                     step="0.10"
                     value={editPlanData.monthlyRatePEN ?? 0}
                     onChange={(e) =>
@@ -1126,92 +1136,108 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
                 <div>
                   <label className="text-xs font-bold text-slate-700 block mb-1">
-                    Capacidad / Límite:
-                  </label>
-                  <input
-                    type="text"
-                    value={editPlanData.maxProducts || ''}
-                    onChange={(e) =>
-                      setEditPlanData({ ...editPlanData, maxProducts: e.target.value })
-                    }
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">
-                    Total Trimestral (S/):
+                    Límite de Productos (vacío = Sin límite):
                   </label>
                   <input
                     type="number"
-                    step="0.10"
-                    value={editPlanData.trimestralTotalPricePEN ?? 0}
-                    onChange={(e) =>
+                    min="1"
+                    placeholder="Sin límite"
+                    value={editPlanData.productLimit ?? ''}
+                    onChange={(e) => {
+                      const raw = e.target.value.trim();
+                      const num = raw === '' ? null : Math.max(1, parseInt(raw, 10) || 1);
                       setEditPlanData({
                         ...editPlanData,
-                        trimestralTotalPricePEN: Number(e.target.value),
-                      })
-                    }
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">
-                    Descuento Trimestral (%):
-                  </label>
-                  <input
-                    type="number"
-                    value={editPlanData.trimestralDiscountPercent ?? 0}
-                    onChange={(e) =>
-                      setEditPlanData({
-                        ...editPlanData,
-                        trimestralDiscountPercent: Number(e.target.value),
-                      })
-                    }
+                        productLimit: num,
+                        maxProducts: num === null ? 'Sin límite.' : `Hasta ${num} productos.`,
+                      });
+                    }}
                     className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">
-                    Total Anual (S/):
-                  </label>
-                  <input
-                    type="number"
-                    step="0.10"
-                    value={editPlanData.anualTotalPricePEN ?? 0}
-                    onChange={(e) =>
-                      setEditPlanData({
-                        ...editPlanData,
-                        anualTotalPricePEN: Number(e.target.value),
-                      })
-                    }
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
-                  />
-                </div>
+              {planForEdit.planKey !== 'gratuito' && (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-bold text-slate-700 block mb-1">
+                        Total Trimestral (S/):
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.10"
+                        value={editPlanData.trimestralTotalPricePEN ?? 0}
+                        onChange={(e) =>
+                          setEditPlanData({
+                            ...editPlanData,
+                            trimestralTotalPricePEN: Number(e.target.value),
+                          })
+                        }
+                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
+                      />
+                    </div>
 
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">
-                    Descuento Anual (%):
-                  </label>
-                  <input
-                    type="number"
-                    value={editPlanData.anualDiscountPercent ?? 0}
-                    onChange={(e) =>
-                      setEditPlanData({
-                        ...editPlanData,
-                        anualDiscountPercent: Number(e.target.value),
-                      })
-                    }
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
-                  />
-                </div>
-              </div>
+                    <div>
+                      <label className="text-xs font-bold text-slate-700 block mb-1">
+                        Descuento Trimestral (%):
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={editPlanData.trimestralDiscountPercent ?? 0}
+                        onChange={(e) =>
+                          setEditPlanData({
+                            ...editPlanData,
+                            trimestralDiscountPercent: Number(e.target.value),
+                          })
+                        }
+                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-bold text-slate-700 block mb-1">
+                        Total Anual (S/):
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.10"
+                        value={editPlanData.anualTotalPricePEN ?? 0}
+                        onChange={(e) =>
+                          setEditPlanData({
+                            ...editPlanData,
+                            anualTotalPricePEN: Number(e.target.value),
+                          })
+                        }
+                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-slate-700 block mb-1">
+                        Descuento Anual (%):
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={editPlanData.anualDiscountPercent ?? 0}
+                        onChange={(e) =>
+                          setEditPlanData({
+                            ...editPlanData,
+                            anualDiscountPercent: Number(e.target.value),
+                          })
+                        }
+                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">

@@ -175,11 +175,15 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                           ? 'Premium'
                           : store.planName === 'PLAN_COMERCIAL'
                           ? 'Comercial'
-                          : store.planName === 'PRUEBA_GRATUITA'
-                          ? 'Prueba Gratuita'
+                          : store.planName === 'PLAN_GRATUITO' || store.planName === 'PRUEBA_GRATUITA'
+                          ? 'Plan Gratuito'
                           : store.planName.replace('PLAN_', '')}
                       </span>
-                      {(() => {
+                      {store.planName === 'PLAN_GRATUITO' || store.planName === 'PRUEBA_GRATUITA' ? (
+                        <div className="text-[10px] text-emerald-700 font-medium mt-0.5">
+                          Permanente
+                        </div>
+                      ) : (() => {
                         if (!store.planExpiryDate) return null;
                         const d = new Date(store.planExpiryDate);
                         if (isNaN(d.getTime())) return null;

@@ -169,9 +169,9 @@ export const initialTransactions: BalanceTransaction[] = [];
 export const initialOrders: Order[] = [];
 
 export const initialSubscriptionData = {
-  planName: 'PRUEBA_GRATUITA',
-  billingCycle: 'trimestral',
-  planExpiryDate: '',
+  planName: 'PLAN_GRATUITO',
+  billingCycle: 'mensual',
+  planExpiryDate: null as string | null,
   planIsActive: true,
   isCancelled: false,
   productLimit: 25,

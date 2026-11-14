@@ -191,23 +191,39 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [orderToDelete, setOrderToDelete] = useState<any | null>(null);
 
-  // Subscription Plan & Payment State - dynamically derived from database subscription
-  const [currentPlan, setCurrentPlan] = useState<'PRUEBA GRATUITA' | 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM'>(() => {
-    if (subscription?.planName && !subscription?.isCancelled) {
+  // Subscription Plan & Payment State - dynamically derived from database subscription & plans
+  const isSubFree = (sub: any) => {
+    const raw = String(sub?.planName || '').toUpperCase();
+    return !sub || !sub.planName || sub.isCancelled || sub.planIsActive === false || raw === 'PLAN_GRATUITO' || raw === 'PRUEBA_GRATUITA';
+  };
+
+  const [freePlanLimit, setFreePlanLimit] = useState<number | null>(() => {
+    if (subscription && isSubFree(subscription) && typeof subscription.productLimit === 'number') {
+      return subscription.productLimit;
+    }
+    return 25;
+  });
+  const [freePlanName, setFreePlanName] = useState<string>('PLAN GRATUITO');
+
+  const [currentPlan, setCurrentPlan] = useState<'PLAN GRATUITO' | 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM'>(() => {
+    if (subscription?.planName && !subscription?.isCancelled && subscription?.planIsActive !== false) {
       if (subscription.planName === 'PLAN_INICIAL') return 'PLAN INICIAL';
       if (subscription.planName === 'PLAN_COMERCIAL') return 'PLAN COMERCIAL';
       if (subscription.planName === 'PLAN_PREMIUM') return 'PLAN PREMIUM';
     }
-    return 'PRUEBA GRATUITA';
+    return 'PLAN GRATUITO';
   });
   const [planMaxProducts, setPlanMaxProducts] = useState(() => {
-    if (subscription?.isCancelled || !subscription?.planName || subscription?.planName === 'PRUEBA_GRATUITA') return '15';
-    if (subscription?.productLimit) return String(subscription.productLimit);
-    if (subscription?.planName === 'PLAN_PREMIUM') return 'Sin límite.';
-    return '15';
+    if (subscription && subscription.productLimit === null && String(subscription.planName || '').toUpperCase().includes('PREMIUM')) {
+      return 'Sin límite.';
+    }
+    if (typeof subscription?.productLimit === 'number') {
+      return String(subscription.productLimit);
+    }
+    return '25';
   });
   const [planExpiryDate, setPlanExpiryDate] = useState(() => {
-    if (!subscription?.planExpiryDate) return '';
+    if (isSubFree(subscription) || !subscription?.planExpiryDate) return '';
     const d = new Date(subscription.planExpiryDate);
     return isNaN(d.getTime()) ? String(subscription.planExpiryDate) : d.toLocaleDateString('es-PE');
   });
@@ -230,17 +246,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
         return;
       }
 
-      setCurrentPlan('PRUEBA GRATUITA');
-      setPlanMaxProducts('15');
+      const resolvedFreeLimit = res.subscription?.productLimit !== undefined
+        ? res.subscription.productLimit
+        : freePlanLimit;
+      const resolvedFreeLimitText = resolvedFreeLimit === null || resolvedFreeLimit === undefined
+        ? 'Sin límite.'
+        : String(resolvedFreeLimit);
+      const resolvedFreeName = res.subscription?.planConfigName || freePlanName || 'PLAN GRATUITO';
+
+      setCurrentPlan('PLAN GRATUITO');
+      setPlanMaxProducts(resolvedFreeLimitText);
+      setPlanExpiryDate('');
       setPlanIsActive(true);
 
       const downgradedSub = {
-        planName: 'PRUEBA_GRATUITA',
-        productLimit: 15,
-        planMaxProducts: '15',
-        planConfigName: 'Plan Gratuito',
+        planName: 'PLAN_GRATUITO',
+        productLimit: resolvedFreeLimit,
+        planMaxProducts: resolvedFreeLimitText,
+        planConfigName: resolvedFreeName,
+        planConfigId: res.subscription?.planConfigId || 'plan_gratuito',
+        planExpiryDate: null,
         planIsActive: true,
-        isCancelled: true,
+        isCancelled: false,
       };
 
       if (onUpdateSubscription) {
@@ -255,39 +282,51 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
   };
 
-  useEffect(() => {
-    if (subscription) {
-      if (subscription.isCancelled || subscription.planName === 'PRUEBA_GRATUITA' || !subscription.planName) {
-        setCurrentPlan('PRUEBA GRATUITA');
-        setPlanMaxProducts('15');
-      } else if (subscription.planName === 'PLAN_INICIAL') {
-        setCurrentPlan('PLAN INICIAL');
-        setPlanMaxProducts(subscription.productLimit ? String(subscription.productLimit) : '25');
-      } else if (subscription.planName === 'PLAN_COMERCIAL') {
-        setCurrentPlan('PLAN COMERCIAL');
-        setPlanMaxProducts(subscription.productLimit ? String(subscription.productLimit) : '50');
-      } else if (subscription.planName === 'PLAN_PREMIUM') {
-        setCurrentPlan('PLAN PREMIUM');
-        setPlanMaxProducts('Sin límite.');
-      } else {
-        setCurrentPlan('PRUEBA GRATUITA');
-        setPlanMaxProducts('15');
-      }
-
-      if (subscription.planExpiryDate) {
-        const d = new Date(subscription.planExpiryDate);
-        setPlanExpiryDate(isNaN(d.getTime()) ? String(subscription.planExpiryDate) : d.toLocaleDateString('es-PE'));
-      }
-      if (typeof subscription.planIsActive === 'boolean') {
-        setPlanIsActive(subscription.planIsActive && !subscription.isCancelled);
-      }
-    }
-  }, [subscription]);
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [planBillingCycle, setPlanBillingCycle] = useState<'mensual' | 'trimestral' | 'anual'>('trimestral');
   const [selectedMobilePlan, setSelectedMobilePlan] = useState<'inicial' | 'comercial' | 'premium'>('inicial');
   const [showMobileFeatures, setShowMobileFeatures] = useState(true);
   const [plansConfig, setPlansConfig] = useState(PLANS_CONFIG);
+
+  useEffect(() => {
+    if (subscription) {
+      const raw = String(subscription.planName || '').toUpperCase();
+      if (subscription.isCancelled || subscription.planIsActive === false || raw === 'PLAN_GRATUITO' || raw === 'PRUEBA_GRATUITA' || !subscription.planName) {
+        setCurrentPlan('PLAN GRATUITO');
+        const lim = subscription.productLimit !== undefined ? subscription.productLimit : freePlanLimit;
+        setPlanMaxProducts(lim === null ? 'Sin límite.' : String(lim ?? 25));
+        setPlanExpiryDate('');
+        setPlanIsActive(true);
+      } else if (raw === 'PLAN_INICIAL') {
+        setCurrentPlan('PLAN INICIAL');
+        const lim = subscription.productLimit !== undefined ? subscription.productLimit : plansConfig.inicial.productLimit;
+        setPlanMaxProducts(lim === null ? 'Sin límite.' : String(lim ?? 50));
+      } else if (raw === 'PLAN_COMERCIAL') {
+        setCurrentPlan('PLAN COMERCIAL');
+        const lim = subscription.productLimit !== undefined ? subscription.productLimit : plansConfig.comercial.productLimit;
+        setPlanMaxProducts(lim === null ? 'Sin límite.' : String(lim ?? 100));
+      } else if (raw === 'PLAN_PREMIUM') {
+        setCurrentPlan('PLAN PREMIUM');
+        const lim = subscription.productLimit !== undefined ? subscription.productLimit : plansConfig.premium.productLimit;
+        setPlanMaxProducts(lim === null || lim === undefined ? 'Sin límite.' : String(lim));
+      } else {
+        setCurrentPlan('PLAN GRATUITO');
+        const lim = subscription.productLimit !== undefined ? subscription.productLimit : freePlanLimit;
+        setPlanMaxProducts(lim === null ? 'Sin límite.' : String(lim ?? 25));
+        setPlanExpiryDate('');
+      }
+
+      if (!isSubFree(subscription)) {
+        if (subscription.planExpiryDate) {
+          const d = new Date(subscription.planExpiryDate);
+          setPlanExpiryDate(isNaN(d.getTime()) ? String(subscription.planExpiryDate) : d.toLocaleDateString('es-PE'));
+        }
+        if (typeof subscription.planIsActive === 'boolean') {
+          setPlanIsActive(subscription.planIsActive && !subscription.isCancelled);
+        }
+      }
+    }
+  }, [subscription, freePlanLimit, plansConfig]);
 
   const getPlanBenefitsList = (plan: PlanDefinition) => {
     const rawLimit = plan.maxProducts || 'Productos';
@@ -306,59 +345,106 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return [capacityText, ...standardFeatures];
   };
 
-  // Cargar configuración de planes únicamente bajo demanda cuando el usuario abre el modal de cambio de plan
+  // Cargar configuración vigente de planes desde PostgreSQL (incluye Plan Gratuito y límites reales)
   const fetchPlansConfig = async (): Promise<void> => {
-    await supabase
-      .from('plans')
-      .select('*')
-      .order('sortOrder', { ascending: true })
-      .then(({ data }: any) => {
-        if (data && data.length > 0) {
-          const newConfig = { ...PLANS_CONFIG };
-          data.forEach((p: any) => {
-            const key = p.planKey as 'inicial' | 'comercial' | 'premium';
-            if (newConfig[key]) {
-              newConfig[key] = {
-                ...newConfig[key],
-                name: p.name,
-                maxProducts: p.maxProducts || (p.productLimit ? `Hasta ${p.productLimit} productos.` : 'Sin límite.'),
-                features: p.features && p.features.length > 0 ? p.features : newConfig[key].features,
-                pricing: {
-                  mensual: {
-                    monthlyRatePEN: Number(p.monthlyRatePEN) || newConfig[key].pricing.mensual.monthlyRatePEN,
-                    monthlyRateCents: Math.round((Number(p.monthlyRatePEN) || 0) * 100),
-                    totalPricePEN: Number(p.monthlyRatePEN) || newConfig[key].pricing.mensual.totalPricePEN,
-                    totalPriceCents: Math.round((Number(p.monthlyRatePEN) || 0) * 100),
-                    originalPricePEN: Number(p.monthlyRatePEN) || newConfig[key].pricing.mensual.originalPricePEN,
-                    originalPriceCents: Math.round((Number(p.monthlyRatePEN) || 0) * 100),
-                    discountPercent: 0,
-                  },
-                  trimestral: {
-                    monthlyRatePEN: Number(p.trimestralMonthlyRatePEN) || newConfig[key].pricing.trimestral.monthlyRatePEN,
-                    monthlyRateCents: Math.round((Number(p.trimestralMonthlyRatePEN) || 0) * 100),
-                    totalPricePEN: Number(p.trimestralTotalPricePEN) || newConfig[key].pricing.trimestral.totalPricePEN,
-                    totalPriceCents: Math.round((Number(p.trimestralTotalPricePEN) || 0) * 100),
-                    originalPricePEN: Number(p.trimestralOriginalPricePEN) || newConfig[key].pricing.trimestral.originalPricePEN,
-                    originalPriceCents: Math.round((Number(p.trimestralOriginalPricePEN) || 0) * 100),
-                    discountPercent: p.trimestralDiscountPercent ?? newConfig[key].pricing.trimestral.discountPercent,
-                  },
-                  anual: {
-                    monthlyRatePEN: Number(p.anualMonthlyRatePEN) || newConfig[key].pricing.anual.monthlyRatePEN,
-                    monthlyRateCents: Math.round((Number(p.anualMonthlyRatePEN) || 0) * 100),
-                    totalPricePEN: Number(p.anualTotalPricePEN) || newConfig[key].pricing.anual.totalPricePEN,
-                    totalPriceCents: Math.round((Number(p.anualTotalPricePEN) || 0) * 100),
-                    originalPricePEN: Number(p.anualOriginalPricePEN) || newConfig[key].pricing.anual.originalPricePEN,
-                    originalPriceCents: Math.round((Number(p.anualOriginalPricePEN) || 0) * 100),
-                    discountPercent: p.anualDiscountPercent ?? newConfig[key].pricing.anual.discountPercent,
-                  },
-                },
-              };
-            }
-          });
-          setPlansConfig(newConfig);
+    let rows: any[] = [];
+    try {
+      const { data } = await supabase
+        .from('plans')
+        .select('*')
+        .order('sortOrder', { ascending: true });
+      if (data && data.length > 0) rows = data;
+    } catch {}
+
+    if (rows.length === 0) {
+      try {
+        const res = await fetch('/api/plans', { credentials: 'include' });
+        if (res.ok) {
+          const json = await res.json().catch(() => null);
+          if (Array.isArray(json?.plans)) rows = json.plans;
+        }
+      } catch {}
+    }
+
+    if (rows.length > 0) {
+      const newConfig = { ...PLANS_CONFIG };
+      rows.forEach((p: any) => {
+        const rawKey = String(p.planKey || '').toLowerCase();
+        if (rawKey === 'gratuito') {
+          setFreePlanLimit(p.productLimit ?? null);
+          if (p.name) setFreePlanName(p.name);
+          return;
+        }
+        const key = rawKey as 'inicial' | 'comercial' | 'premium';
+        if (newConfig[key]) {
+          const monthlyRate = p.monthlyRatePEN !== undefined && p.monthlyRatePEN !== null
+            ? Number(p.monthlyRatePEN)
+            : newConfig[key].pricing.mensual.monthlyRatePEN;
+          const trimMonthly = p.trimestralMonthlyRatePEN !== undefined && p.trimestralMonthlyRatePEN !== null
+            ? Number(p.trimestralMonthlyRatePEN)
+            : newConfig[key].pricing.trimestral.monthlyRatePEN;
+          const trimTotal = p.trimestralTotalPricePEN !== undefined && p.trimestralTotalPricePEN !== null
+            ? Number(p.trimestralTotalPricePEN)
+            : newConfig[key].pricing.trimestral.totalPricePEN;
+          const trimOrig = p.trimestralOriginalPricePEN !== undefined && p.trimestralOriginalPricePEN !== null
+            ? Number(p.trimestralOriginalPricePEN)
+            : newConfig[key].pricing.trimestral.originalPricePEN;
+          const anualMonthly = p.anualMonthlyRatePEN !== undefined && p.anualMonthlyRatePEN !== null
+            ? Number(p.anualMonthlyRatePEN)
+            : newConfig[key].pricing.anual.monthlyRatePEN;
+          const anualTotal = p.anualTotalPricePEN !== undefined && p.anualTotalPricePEN !== null
+            ? Number(p.anualTotalPricePEN)
+            : newConfig[key].pricing.anual.totalPricePEN;
+          const anualOrig = p.anualOriginalPricePEN !== undefined && p.anualOriginalPricePEN !== null
+            ? Number(p.anualOriginalPricePEN)
+            : newConfig[key].pricing.anual.originalPricePEN;
+
+          newConfig[key] = {
+            ...newConfig[key],
+            name: p.name,
+            productLimit: p.productLimit ?? null,
+            maxProducts: p.maxProducts || (p.productLimit !== null && p.productLimit !== undefined ? `Hasta ${p.productLimit} productos.` : 'Sin límite.'),
+            features: p.features && p.features.length > 0 ? p.features : newConfig[key].features,
+            pricing: {
+              mensual: {
+                monthlyRatePEN: monthlyRate,
+                monthlyRateCents: Math.round(monthlyRate * 100),
+                totalPricePEN: monthlyRate,
+                totalPriceCents: Math.round(monthlyRate * 100),
+                originalPricePEN: monthlyRate,
+                originalPriceCents: Math.round(monthlyRate * 100),
+                discountPercent: 0,
+              },
+              trimestral: {
+                monthlyRatePEN: trimMonthly,
+                monthlyRateCents: Math.round(trimMonthly * 100),
+                totalPricePEN: trimTotal,
+                totalPriceCents: Math.round(trimTotal * 100),
+                originalPricePEN: trimOrig,
+                originalPriceCents: Math.round(trimOrig * 100),
+                discountPercent: p.trimestralDiscountPercent ?? newConfig[key].pricing.trimestral.discountPercent,
+              },
+              anual: {
+                monthlyRatePEN: anualMonthly,
+                monthlyRateCents: Math.round(anualMonthly * 100),
+                totalPricePEN: anualTotal,
+                totalPriceCents: Math.round(anualTotal * 100),
+                originalPricePEN: anualOrig,
+                originalPriceCents: Math.round(anualOrig * 100),
+                discountPercent: p.anualDiscountPercent ?? newConfig[key].pricing.anual.discountPercent,
+              },
+            },
+          };
         }
       });
+      setPlansConfig(newConfig);
+    }
   };
+
+  useEffect(() => {
+    void fetchPlansConfig();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Mientras el modal está abierto, los precios/planes que cambie el admin se ven al instante.
   useLiveSync({
@@ -383,7 +469,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // Checkout & Payment State (Yape / Transferencia / Saldo con precio en Soles)
   const [checkoutPlan, setCheckoutPlan] = useState<{
     id: 'inicial' | 'comercial' | 'premium';
-    name: 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM';
+    name: 'PLAN GRATUITO' | 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM';
     monthlyRate: number;
     monthlyRateCents: number;
     totalPrice: number;
@@ -393,6 +479,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     discountPercent: number;
     billingCycle: 'mensual' | 'trimestral' | 'anual';
     maxProducts: string;
+    productLimit?: number | null;
     badgeBg: string;
     badgeText: string;
   } | null>(null);
@@ -423,6 +510,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       discountPercent: pricing.discountPercent,
       billingCycle: planBillingCycle,
       maxProducts: plan.maxProducts,
+      productLimit: plan.productLimit ?? null,
       badgeBg: plan.badgeBg,
       badgeText: plan.badgeText,
     });
@@ -504,7 +592,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
         }
 
         setCurrentPlan(checkoutPlan.name);
-        setPlanMaxProducts(checkoutPlan.maxProducts);
+        setPlanMaxProducts(
+          checkoutPlan.productLimit !== null && checkoutPlan.productLimit !== undefined
+            ? String(checkoutPlan.productLimit)
+            : checkoutPlan.maxProducts
+        );
         setPlanIsActive(true);
 
         const newSubObj = {
@@ -513,7 +605,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           planExpiryDate: res.expiryDate || new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
           planIsActive: true,
           isCancelled: false,
-          productLimit: checkoutPlan.id === 'inicial' ? 25 : checkoutPlan.id === 'comercial' ? 50 : null,
+          productLimit: checkoutPlan.productLimit ?? null,
+          planConfigName: checkoutPlan.name,
         };
 
         if (onUpdateSubscription) {
@@ -575,7 +668,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const handleFinishUpgrade = () => {
     if (checkoutPlan) {
       setCurrentPlan(checkoutPlan.name);
-      setPlanMaxProducts(checkoutPlan.maxProducts);
+      setPlanMaxProducts(
+        checkoutPlan.productLimit !== null && checkoutPlan.productLimit !== undefined
+          ? String(checkoutPlan.productLimit)
+          : checkoutPlan.maxProducts
+      );
       setPlanIsActive(true);
       const d = new Date();
       if (checkoutPlan.billingCycle === 'mensual') d.setMonth(d.getMonth() + 1);
@@ -591,7 +688,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           planExpiryDate: d.toISOString(),
           planIsActive: true,
           isCancelled: false,
-          productLimit: checkoutPlan.id === 'inicial' ? 25 : checkoutPlan.id === 'comercial' ? 50 : null,
+          productLimit: checkoutPlan.productLimit ?? null,
+          planConfigName: checkoutPlan.name,
         });
       }
     }
@@ -2135,10 +2233,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
 
               <div className="pt-2 border-t border-slate-100">
-                {currentPlan === 'PRUEBA GRATUITA' || subscription?.isCancelled ? (
+                {currentPlan === 'PLAN GRATUITO' || subscription?.isCancelled ? (
                   <>
                     <p className="text-[11px] text-slate-500 leading-relaxed">
-                      Los productos que superen este límite quedarán archivados.
+                      Plan gratuito permanente. Los productos que superen este límite quedarán archivados.
                     </p>
                   </>
                 ) : (
@@ -2663,7 +2761,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 ¿Dar de baja tu plan actual?
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Al dar de baja tu plan, tu comercio volverá de forma inmediata al <strong className="text-slate-900 font-semibold">Plan Gratuito</strong> con un límite máximo de <strong className="text-slate-900 font-semibold">15 productos</strong>.
+                Al dar de baja tu plan, tu comercio volverá de forma inmediata al <strong className="text-slate-900 font-semibold">{freePlanName || 'Plan Gratuito'}</strong> con un límite máximo de <strong className="text-slate-900 font-semibold">{freePlanLimit !== null && freePlanLimit !== undefined ? `${freePlanLimit} productos` : 'productos ilimitados'}</strong>.
               </p>
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 leading-relaxed">
                 <strong>Saldo no Rembolsable:</strong>

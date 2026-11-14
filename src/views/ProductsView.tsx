@@ -140,30 +140,25 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Cálculo de límite de productos según el plan activo
+  // Cálculo de límite de productos según el plan activo en base de datos
   const effectiveProductLimit: number | null = (() => {
-    if (typeof subscription?.productLimit === 'number') {
+    if (subscription && typeof subscription.productLimit === 'number') {
       return subscription.productLimit;
     }
-    const rawPlan = (subscription?.planName || '').toUpperCase();
-    if (rawPlan === 'PRUEBA_GRATUITA' || rawPlan.includes('GRATUITO')) {
-      return 15;
-    }
-    if (rawPlan.includes('INICIAL')) {
-      return 25;
-    }
-    if (rawPlan.includes('COMERCIAL')) {
-      return 50;
-    }
-    if (rawPlan.includes('PREMIUM')) {
+    if (subscription && subscription.productLimit === null && String(subscription.planName || '').toUpperCase().includes('PREMIUM')) {
       return null;
     }
-    return 15; // Por defecto el plan es gratuito (límite 15)
+    const rawPlan = (subscription?.planName || '').toUpperCase();
+    if (rawPlan.includes('PREMIUM')) return null;
+    if (rawPlan.includes('COMERCIAL')) return 100;
+    if (rawPlan.includes('INICIAL')) return 50;
+    return 25;
   })();
 
   const planDisplayName = (() => {
+    if (subscription?.planConfigName) return subscription.planConfigName;
     const raw = (subscription?.planName || '').toUpperCase();
-    if (raw === 'PRUEBA_GRATUITA' || raw.includes('GRATUITO')) return 'Plan Gratuito';
+    if (raw === 'PLAN_GRATUITO' || raw === 'PRUEBA_GRATUITA' || raw.includes('GRATUITO')) return 'Plan Gratuito';
     if (raw.includes('INICIAL')) return 'Plan Inicial';
     if (raw.includes('COMERCIAL')) return 'Plan Comercial';
     if (raw.includes('PREMIUM')) return 'Plan Premium';

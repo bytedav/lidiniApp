@@ -581,7 +581,32 @@ const FULL_STORE_SUBQUERIES_SQL = `
   COALESCE((SELECT json_agg(row_to_json(pm)) FROM store_payment_methods pm WHERE pm."storeId" = s.id), '[]'::json) AS "paymentMethods",
   COALESCE((SELECT json_agg(row_to_json(ofld) ORDER BY ofld."sortOrder" ASC) FROM order_fields ofld WHERE ofld."storeId" = s.id), '[]'::json) AS "orderFields",
   COALESCE((SELECT json_agg(row_to_json(cp)) FROM coupons cp WHERE cp."storeId" = s.id), '[]'::json) AS coupons,
-  (SELECT row_to_json(sub) FROM subscriptions sub WHERE sub."storeId" = s.id LIMIT 1) AS subscription,
+  (
+    SELECT json_build_object(
+      'id', sub.id,
+      'storeId', sub."storeId",
+      'planName', CASE WHEN sub."planName"::text = 'PRUEBA_GRATUITA' THEN 'PLAN_GRATUITO' ELSE sub."planName"::text END,
+      'billingCycle', sub."billingCycle"::text,
+      'planExpiryDate', CASE WHEN sub."planName"::text IN ('PLAN_GRATUITO', 'PRUEBA_GRATUITA') THEN NULL ELSE sub."planExpiryDate" END,
+      'planIsActive', sub."planIsActive",
+      'isCancelled', sub."isCancelled",
+      'productLimit', CASE WHEN p.id IS NOT NULL THEN p."productLimit" ELSE sub."productLimit" END,
+      'planConfigId', COALESCE(p.id, sub."planConfigId"),
+      'planConfigName', p.name,
+      'planKey', p."planKey"
+    )
+    FROM subscriptions sub
+    LEFT JOIN plans p ON (
+      p.id = sub."planConfigId"
+      OR LOWER(p."planKey") = CASE
+        WHEN sub."planName"::text IN ('PLAN_GRATUITO', 'PRUEBA_GRATUITA') THEN 'gratuito'
+        ELSE LOWER(REPLACE(sub."planName"::text, 'PLAN_', ''))
+      END
+    )
+    WHERE sub."storeId" = s.id
+    ORDER BY CASE WHEN p.id = sub."planConfigId" THEN 0 ELSE 1 END
+    LIMIT 1
+  ) AS subscription,
   COALESCE((
     SELECT json_agg(
       json_build_object(
@@ -679,7 +704,7 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
         paymentMethods: true,
         orderFields: { orderBy: { sortOrder: 'asc' } },
         coupons: true,
-        subscription: true,
+        subscription: { include: { planConfig: true } },
         transactions: { orderBy: { createdAt: 'desc' }, take: 50 },
         orders: { orderBy: { createdAt: 'desc' }, take: 100, include: { items: true } },
       },
@@ -708,6 +733,32 @@ async function fetchFullStoreByOwner(userId: string, cleanEmail: string, extraUs
     return null;
   }
 }
+
+// API: Lista global de planes vigentes desde PostgreSQL
+app.get('/api/plans', async (_req, res) => {
+  try {
+    const plans = await prisma.planConfig.findMany({
+      where: { isActive: true },
+      orderBy: { sortOrder: 'asc' },
+    });
+    return res.json({
+      success: true,
+      plans: plans.map((p) => ({
+        ...p,
+        monthlyRatePEN: Number(p.monthlyRatePEN) || 0,
+        trimestralMonthlyRatePEN: Number(p.trimestralMonthlyRatePEN) || 0,
+        trimestralTotalPricePEN: Number(p.trimestralTotalPricePEN) || 0,
+        trimestralOriginalPricePEN: Number(p.trimestralOriginalPricePEN) || 0,
+        anualMonthlyRatePEN: Number(p.anualMonthlyRatePEN) || 0,
+        anualTotalPricePEN: Number(p.anualTotalPricePEN) || 0,
+        anualOriginalPricePEN: Number(p.anualOriginalPricePEN) || 0,
+      })),
+    });
+  } catch (err: any) {
+    console.error('Error in GET /api/plans:', err);
+    return res.status(500).json({ success: false, plans: [], error: err?.message || 'Error al obtener planes' });
+  }
+});
 
 // API: Carga directa y fresca de la tienda desde PostgreSQL (1 sola consulta SQL)
 app.get('/api/store/:slug', async (req, res) => {
@@ -1858,14 +1909,34 @@ app.post('/api/auth/register', async (req, res) => {
       return res.status(400).json({ success: false, error: 'La contraseña debe tener al menos 8 caracteres.' });
     }
 
-    // 1. Verificar si el username/enlace ya existe en PostgreSQL
-    const existingStore = await prisma.store.findFirst({
-      where: {
-        username: cleanUsername,
-        deletedAt: null,
-      },
-      select: { id: true, username: true },
-    });
+    // 1. Verificar disponibilidad de username, email y existencia previa en paralelo
+    const [existingStore, existingStoreForEmail, existingPublicUser, existingAuthUser] = await Promise.all([
+      prisma.store.findFirst({
+        where: {
+          username: cleanUsername,
+          deletedAt: null,
+        },
+        select: { id: true, username: true },
+      }),
+      prisma.store.findFirst({
+        where: {
+          email: { equals: cleanEmail, mode: 'insensitive' },
+          deletedAt: null,
+        },
+        select: { id: true, username: true },
+      }),
+      prisma.user.findFirst({
+        where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+        select: { id: true, email: true },
+      }),
+      prisma
+        .$queryRawUnsafe<any[]>(
+          `SELECT id, email FROM auth.users WHERE LOWER(email) = $1 LIMIT 1;`,
+          cleanEmail
+        )
+        .catch(() => []),
+    ]);
+
     if (existingStore) {
       return res.status(400).json({
         success: false,
@@ -1873,31 +1944,12 @@ app.post('/api/auth/register', async (req, res) => {
       });
     }
 
-    // 2. Verificar si el correo ya tiene una tienda registrada
-    const existingStoreForEmail = await prisma.store.findFirst({
-      where: {
-        email: { equals: cleanEmail, mode: 'insensitive' },
-        deletedAt: null,
-      },
-      select: { id: true, username: true },
-    });
     if (existingStoreForEmail) {
       return res.status(400).json({
         success: false,
         error: 'Este correo electrónico ya tiene una tienda registrada. Por favor inicia sesión con tu contraseña.',
       });
     }
-
-    // 3. Verificar si el usuario ya existe en auth.users o public.users
-    const existingPublicUser = await prisma.user.findFirst({
-      where: { email: { equals: cleanEmail, mode: 'insensitive' } },
-      select: { id: true, email: true },
-    });
-
-    const existingAuthUser = await prisma.$queryRawUnsafe<any[]>(
-      `SELECT id, email FROM auth.users WHERE LOWER(email) = $1 LIMIT 1;`,
-      cleanEmail
-    ).catch(() => []);
 
     const userAlreadyExists = Boolean(existingPublicUser || (existingAuthUser && existingAuthUser.length > 0));
 
@@ -1963,38 +2015,40 @@ app.post('/api/auth/register', async (req, res) => {
       }
 
       userId = authData.user.id;
+      authSession = authData.session ?? null;
 
-      // Auto-confirmar en auth.users
-      await prisma.$executeRawUnsafe(
-        `UPDATE auth.users 
-         SET email_confirmed_at = NOW(), last_sign_in_at = NOW() 
-         WHERE id = $1::uuid;`,
-        userId
-      ).catch((e: any) => console.warn('Could not auto-confirm user in auth.users:', e?.message));
+      // Solo auto-confirmar y hacer signInWithPassword si signUp no devolvió sesión
+      if (!authSession) {
+        await prisma.$executeRawUnsafe(
+          `UPDATE auth.users 
+           SET email_confirmed_at = NOW(), last_sign_in_at = NOW() 
+           WHERE id = $1::uuid;`,
+          userId
+        ).catch((e: any) => console.warn('Could not auto-confirm user in auth.users:', e?.message));
 
-      // Iniciar sesión en el servidor para fijar cookies
-      const { data: signInData } = await supabaseClient.auth.signInWithPassword({
-        email: cleanEmail,
-        password: cleanPassword,
-      }).catch(() => ({ data: null }));
+        const { data: signInData } = await supabaseClient.auth.signInWithPassword({
+          email: cleanEmail,
+          password: cleanPassword,
+        }).catch(() => ({ data: null }));
 
-      if (signInData?.session) {
-        authSession = signInData.session;
+        if (signInData?.session) {
+          authSession = signInData.session;
+        }
       }
     }
 
     // 7. Crear tienda, suscripción gratuita de 15 días, transacción de bono de bienvenida y categoría
     const bonusAmount = 15.00;
     const newStore = await prisma.$transaction(async (txPrisma) => {
-      // Asegurar que el usuario existe en public.users
-      await txPrisma.user.upsert({
-        where: { id: userId },
-        update: { email: cleanEmail, isActive: true },
-        create: { id: userId, email: cleanEmail, role: 'user', isActive: true },
-      });
-
-      // Permitir actualización de balance
-      await txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`);
+      // Asegurar usuario y habilitar actualización de balance en paralelo
+      await Promise.all([
+        txPrisma.user.upsert({
+          where: { id: userId },
+          update: { email: cleanEmail, isActive: true },
+          create: { id: userId, email: cleanEmail, role: 'user', isActive: true },
+        }),
+        txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`),
+      ]);
 
       // Crear tienda
       const store = await txPrisma.store.create({
@@ -2018,55 +2072,55 @@ app.post('/api/auth/register', async (req, res) => {
         },
       });
 
-      // Crear suscripción inicial (15 días de prueba)
-      const expiryDate = new Date();
-      expiryDate.setDate(expiryDate.getDate() + 15);
-
-      await txPrisma.subscription.create({
-        data: {
-          id: `sub_${store.id}`,
-          storeId: store.id,
-          planName: 'PRUEBA_GRATUITA',
-          billingCycle: 'trimestral',
-          planExpiryDate: expiryDate.toISOString(),
-          planIsActive: true,
-          productLimit: 25,
-          planConfigId: 'plan_inicial',
-        },
+      // Leer plan gratuito directamente desde la tabla plans en BD
+      const freePlan = await txPrisma.planConfig.findFirst({
+        where: { planKey: 'gratuito' },
+        select: { id: true, productLimit: true },
       });
 
-      // Crear transacción del bono de bienvenida
-      await txPrisma.balanceTransaction.create({
-        data: {
-          id: `tx_bono_${store.id.substring(0, 8)}`,
-          storeId: store.id,
-          type: 'recarga_manual_admin',
-          title: 'Bono promocional de bienvenida',
-          amount: bonusAmount,
-          bonusAmount: null,
-          status: 'completado',
-          approvedAt: new Date().toISOString(),
-          adminNotes: 'Acreditación automática por registro de tienda en plataforma.',
-        },
-      });
-
-      // Crear categoría inicial si fue seleccionada
-      if (cleanCategory) {
-        await txPrisma.category.create({
+      const postCreateOps: Promise<any>[] = [
+        txPrisma.subscription.create({
           data: {
-            id: `cat_${Date.now()}`,
+            id: `sub_${store.id}`,
             storeId: store.id,
-            name: cleanCategory,
-            sortOrder: 0,
+            planName: 'PLAN_GRATUITO',
+            billingCycle: 'mensual',
+            planExpiryDate: null,
+            planIsActive: true,
+            isCancelled: false,
+            productLimit: freePlan ? freePlan.productLimit : 25,
+            planConfigId: freePlan?.id ?? 'plan_gratuito',
           },
-        });
+        }),
+        txPrisma.balanceTransaction.create({
+          data: {
+            id: `tx_bono_${store.id.substring(0, 8)}`,
+            storeId: store.id,
+            type: 'recarga_manual_admin',
+            title: 'Bono promocional de bienvenida',
+            amount: bonusAmount,
+            bonusAmount: null,
+            status: 'completado',
+            approvedAt: new Date().toISOString(),
+            adminNotes: 'Acreditación automática por registro de tienda en plataforma.',
+          },
+        }),
+      ];
+
+      if (cleanCategory) {
+        postCreateOps.push(
+          txPrisma.category.create({
+            data: {
+              id: `cat_${Date.now()}`,
+              storeId: store.id,
+              name: cleanCategory,
+              sortOrder: 0,
+            },
+          })
+        );
       }
 
-      // Sincronizar límites
-      await txPrisma.$executeRawUnsafe(
-        `SELECT public.sync_store_product_limits($1::text)`,
-        store.id
-      ).catch(() => {});
+      await Promise.all(postCreateOps);
 
       return store;
     });
@@ -2205,19 +2259,22 @@ app.post('/api/auth/login', async (req, res) => {
               select: { id: true, username: true, businessName: true },
             });
 
-            const expiryDate = new Date();
-            expiryDate.setDate(expiryDate.getDate() + 15);
+            const freePlan = await txPrisma.planConfig.findFirst({
+              where: { planKey: 'gratuito' },
+              select: { id: true, productLimit: true },
+            });
 
             await txPrisma.subscription.create({
               data: {
                 id: `sub_${s.id}`,
                 storeId: s.id,
-                planName: 'PRUEBA_GRATUITA',
-                billingCycle: 'trimestral',
-                planExpiryDate: expiryDate.toISOString(),
+                planName: 'PLAN_GRATUITO',
+                billingCycle: 'mensual',
+                planExpiryDate: null,
                 planIsActive: true,
-                productLimit: 25,
-                planConfigId: 'plan_inicial',
+                isCancelled: false,
+                productLimit: freePlan ? freePlan.productLimit : 25,
+                planConfigId: freePlan?.id ?? 'plan_gratuito',
               },
             });
 

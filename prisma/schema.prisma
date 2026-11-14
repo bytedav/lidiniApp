@@ -89,7 +89,7 @@ model Store {
 model Subscription {
   id             String       @id @default(dbgenerated("(gen_random_uuid())::text"))
   storeId        String       @unique
-  planName       PlanName     @default(PRUEBA_GRATUITA)
+  planName       PlanName     @default(PLAN_GRATUITO)
   billingCycle   BillingCycle @default(trimestral)
   planExpiryDate String?
   planIsActive   Boolean      @default(true)
@@ -567,6 +567,7 @@ enum OrderStatus {
 }
 
 enum PlanName {
+  PLAN_GRATUITO
   PRUEBA_GRATUITA
   PLAN_INICIAL
   PLAN_COMERCIAL

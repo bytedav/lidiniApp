@@ -337,8 +337,9 @@ export interface PlanPricingDetail {
 
 export interface PlanDefinition {
   id: 'inicial' | 'comercial' | 'premium';
-  name: 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM';
+  name: 'PLAN GRATUITO' | 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM';
   maxProducts: string;
+  productLimit?: number | null;
   badgeBg: string;
   badgeText: string;
   features?: string[];
@@ -361,6 +362,7 @@ export const PLANS_CONFIG: Record<'inicial' | 'comercial' | 'premium', PlanDefin
     id: 'inicial',
     name: 'PLAN INICIAL',
     maxProducts: 'Hasta 50 productos.',
+    productLimit: 50,
     badgeBg: 'bg-[#86efac]',
     badgeText: 'text-slate-800',
     features: DEFAULT_SAAS_FEATURES,
@@ -398,6 +400,7 @@ export const PLANS_CONFIG: Record<'inicial' | 'comercial' | 'premium', PlanDefin
     id: 'comercial',
     name: 'PLAN COMERCIAL',
     maxProducts: 'Hasta 100 productos.',
+    productLimit: 100,
     badgeBg: 'bg-[#ff7b72]',
     badgeText: 'text-white',
     features: DEFAULT_SAAS_FEATURES,
@@ -435,6 +438,7 @@ export const PLANS_CONFIG: Record<'inicial' | 'comercial' | 'premium', PlanDefin
     id: 'premium',
     name: 'PLAN PREMIUM',
     maxProducts: 'Sin límite.',
+    productLimit: null,
     badgeBg: 'bg-[#a855f7]',
     badgeText: 'text-white',
     features: DEFAULT_SAAS_FEATURES,
