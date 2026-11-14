@@ -667,23 +667,26 @@ export default function App() {
     }
   };
 
-  const handleNavigateToCatalog = () => {
+  const handleNavigateToCatalog = async () => {
     if (settings.username) {
       window.history.pushState(null, '', PANEL_PATH);
       setScreen('dashboard');
       return;
     }
-    const slug = getActiveSession()?.slug;
-    if (slug) {
-      loadDataForSlug(slug).then((ok) => {
-        if (ok) {
-          window.history.pushState(null, '', PANEL_PATH);
-          setScreen('dashboard');
-        }
-      });
-    } else {
-      window.alert('Tu cuenta de administrador no tiene un negocio asociado.');
+    let slug = getActiveSession()?.slug;
+    if (!slug) {
+      const verified = await getVerifiedSession({ includeStore: true }).catch(() => null);
+      slug = verified?.slug || undefined;
     }
+    if (slug) {
+      const ok = await loadDataForSlug(slug);
+      if (ok) {
+        window.history.pushState(null, '', PANEL_PATH);
+        setScreen('dashboard');
+        return;
+      }
+    }
+    setAuthNotice({ type: 'info', text: 'Tu cuenta de administrador no tiene un negocio asociado.' });
   };
 
   const handleAddTransaction = (tx: BalanceTransaction, opts?: { localOnly?: boolean }) => {

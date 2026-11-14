@@ -143,6 +143,20 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userRoleFilter]);
 
+  const userSearchDidMountRef = React.useRef(false);
+  useEffect(() => {
+    if (!userSearchDidMountRef.current) {
+      userSearchDidMountRef.current = true;
+      return;
+    }
+    if (subTab !== 'equipo') return;
+    const timer = window.setTimeout(() => {
+      void loadUsers(userRoleFilter, userSearch, true);
+    }, 250);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userSearch]);
+
   useLiveSync({
     enabled: true,
     channelName: 'admin-config-live',

@@ -343,11 +343,31 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   }, [anyModalOpen]);
 
   // Hooks para cambios de filtros (solo cuando la pestaña correspondiente está activa)
+  const storesFilterDidMountRef = React.useRef(false);
   useEffect(() => {
-    if (isAdmin && activeTab === 'tiendas') {
-      loadStores();
+    if (!storesFilterDidMountRef.current) {
+      storesFilterDidMountRef.current = true;
+      return;
     }
-  }, [storesSearch, storesFilter]);
+    if (isAdmin && activeTab === 'tiendas') {
+      loadStores(stores.length > 0);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storesFilter]);
+
+  const storesSearchDidMountRef = React.useRef(false);
+  useEffect(() => {
+    if (!storesSearchDidMountRef.current) {
+      storesSearchDidMountRef.current = true;
+      return;
+    }
+    if (!isAdmin || activeTab !== 'tiendas') return;
+    const timer = window.setTimeout(() => {
+      void loadStores(true);
+    }, 250);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storesSearch]);
 
   useEffect(() => {
     if (isAdmin && activeTab === 'recargas') {

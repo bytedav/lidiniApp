@@ -30,6 +30,7 @@ import {
   isClientDisabledStore,
   isAdminSuspendedStore,
 } from '../../services/adminService';
+import { useLiveSync } from '../../hooks/useLiveSync';
 
 interface AdminTiendasProps {
   stores: AdminStoreItem[];
@@ -132,6 +133,26 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
       active = false;
     };
   }, [selectedStore?.id, selectedStore?.balance, selectedStore?.planName, selectedStore?.planExpiryDate]);
+
+  useLiveSync({
+    enabled: Boolean(selectedStore?.id),
+    channelName: `admin-store-drawer-${selectedStore?.id || 'none'}`,
+    tables: selectedStore?.id
+      ? [
+          { table: 'balance_transactions', filter: `storeId=eq.${selectedStore.id}` },
+          { table: 'subscriptions', filter: `storeId=eq.${selectedStore.id}` },
+        ]
+      : [],
+    onSync: async () => {
+      if (!selectedStore?.id) return;
+      const res = await fetchStoreFinancialHistory(selectedStore.id);
+      setStoreHistory(res.transactions || []);
+    },
+    syncOnMount: false,
+    pollMs: 8000,
+    safetyPollMs: 30000,
+    debounceMs: 400,
+  });
 
   const displayedStores =
     statusFilter === 'por_vencer' ? stores.filter((s) => isStoreExpiringOrExpired(s)) : stores;

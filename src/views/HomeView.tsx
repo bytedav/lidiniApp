@@ -2155,6 +2155,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             type="button"
             onClick={() => {
               setShowNewsModal(true);
+              loadNewsData(true, true);
               const now = new Date().toISOString();
               setLastSeenNewsTime(now);
               if (settings?.username) {
@@ -2323,6 +2324,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     </div>
                     <button
                       onClick={() => {
+                        void fetchPlansConfig(true);
                         setCheckoutPlan(null);
                         setPaymentSuccess(false);
                         setShowPlanModal(true);

@@ -2058,6 +2058,7 @@ app.get('/api/orders/track/:orderId', async (req, res) => {
 app.post('/api/orders', async (req, res) => {
   try {
     const {
+      id: providedOrderId,
       storeSlug,
       storeId: providedStoreId,
       amount,
@@ -2105,9 +2106,14 @@ app.post('/api/orders', async (req, res) => {
     }
 
     const calculatedAmount = Number(amount) || items.reduce((sum: number, it: any) => sum + (Number(it.price) * (Number(it.quantity) || 1)), 0);
+    const cleanOrderId =
+      typeof providedOrderId === 'string' && /^[A-Za-z0-9_-]{3,80}$/.test(providedOrderId.trim())
+        ? providedOrderId.trim()
+        : undefined;
 
     const createdOrder = await prisma.order.create({
       data: {
+        ...(cleanOrderId ? { id: cleanOrderId } : {}),
         storeId: targetStoreId,
         amount: calculatedAmount,
         currency: currency || 'PEN',
@@ -3359,6 +3365,153 @@ app.post('/api/feedbacks', async (req, res) => {
   } catch (err: any) {
     console.error('Error in POST /api/feedbacks:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al enviar comentario' });
+  }
+});
+
+app.post('/api/coupons/delete', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado' });
+    }
+
+    const { storeSlug, couponIdOrCode } = req.body || {};
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+    const cleanTarget = String(couponIdOrCode || '').trim();
+    if (!cleanSlug || !cleanTarget) {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+    }
+
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+      return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+    }
+
+    await prisma.coupon.deleteMany({
+      where: {
+        storeId: store.id,
+        OR: [{ id: cleanTarget }, { code: cleanTarget.toUpperCase() }],
+      },
+    });
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error('Error in POST /api/coupons/delete:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar cupón' });
+  }
+});
+
+app.post('/api/order-fields/delete', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado' });
+    }
+
+    const { storeSlug, fieldId } = req.body || {};
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+    const cleanFieldId = String(fieldId || '').trim();
+    if (!cleanSlug || !cleanFieldId) {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+    }
+
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+      return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+    }
+
+    await prisma.orderField.deleteMany({
+      where: {
+        storeId: store.id,
+        id: cleanFieldId,
+        systemKey: null,
+      },
+    });
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error('Error in POST /api/order-fields/delete:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar campo adicional' });
+  }
+});
+
+app.post('/api/store/sync-limits', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado' });
+    }
+
+    const { storeSlug } = req.body || {};
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+    if (!cleanSlug) {
+      return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+    }
+
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+
+    let syncResult: any = null;
+    if (process.env.DATABASE_URL) {
+      const rows = await prisma.$queryRawUnsafe<Array<{ result: any }>>(
+        `SELECT public.sync_store_product_limits($1::text) AS result`,
+        store.id
+      );
+      syncResult = rows?.[0]?.result ?? null;
+    }
+    return res.json({ success: true, result: syncResult });
+  } catch (err: any) {
+    console.error('Error in POST /api/store/sync-limits:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al sincronizar límites' });
+  }
+});
+
+app.post('/api/auth/complete-store', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No hay sesión de usuario activa.' });
+    }
+
+    const existingStore = await prisma.store.findFirst({
+      where: { userId: auth.user.id },
+      select: { username: true },
+    });
+    if (existingStore?.username) {
+      return res.json({ success: true, slug: existingStore.username, created: false });
+    }
+
+    const pendingStore = (auth.user.user_metadata as any)?.pending_store;
+    if (pendingStore?.username && pendingStore?.businessName && process.env.DATABASE_URL) {
+      const cleanUsername = String(pendingStore.username).toLowerCase().trim();
+      const rows = await prisma.$queryRawUnsafe<Array<{ result: any }>>(
+        `SELECT public.register_store($1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::uuid) AS result`,
+        cleanUsername,
+        String(pendingStore.businessName),
+        String(pendingStore.category || 'General'),
+        String(pendingStore.country || 'Perú'),
+        String(pendingStore.whatsapp || ''),
+        String(pendingStore.phone || pendingStore.whatsapp || ''),
+        auth.user.id
+      );
+      const rpcRes = rows?.[0]?.result;
+      if (rpcRes?.success) {
+        invalidateStoreLookupCache(cleanUsername);
+        return res.json({ success: true, slug: cleanUsername, created: true });
+      }
+      return res.status(400).json({
+        success: false,
+        error: rpcRes?.error || 'No se pudo crear la tienda. Inténtalo de nuevo.',
+      });
+    }
+
+    return res.status(404).json({ success: false, error: 'Tienda no encontrada para este usuario.' });
+  } catch (err: any) {
+    console.error('Error in POST /api/auth/complete-store:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al completar el registro.' });
   }
 });
 

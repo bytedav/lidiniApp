@@ -627,6 +627,23 @@ export async function addManualBalanceToStore(
   _adminUserId?: string
 ): Promise<{ success: boolean; newBalance?: number; error?: string }> {
   try {
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/stores/balance', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ storeId, mode: 'credit', amount, bonusAmount, reason }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        return { success: true, newBalance: Number(json.newBalance) };
+      }
+      if (res.status < 500 && json?.error) {
+        return { success: false, error: json.error };
+      }
+    } catch {}
+
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
     const { data, error } = await supabase.rpc('admin_add_balance', {
       p_store_id: storeId,

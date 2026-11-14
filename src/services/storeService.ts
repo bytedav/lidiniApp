@@ -2269,12 +2269,54 @@ export async function updateStorePaymentMethodInSupabase(
   fields: any
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    const cleanSlug = (storeSlug || '').toLowerCase().trim();
+    const isAct = fields.isActive ?? true;
+    const optionLabel =
+      fields.adjustmentOption === 'Descuento' || fields.adjustmentOption === 'descuento'
+        ? 'Descuento'
+        : fields.adjustmentOption === 'Recargo' || fields.adjustmentOption === 'recargo'
+        ? 'Recargo'
+        : 'Ninguna opción';
+    const unitLabel = fields.adjustmentUnit === 'porcentaje' || fields.adjustmentUnit === '%' ? '%' : 'S/';
+
+    try {
+      const srvRes = await fetchWithAuthRetry('/api/store/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          storeSlug: cleanSlug,
+          settings: {
+            paymentMethods: {
+              [methodKey]: {
+                ...fields,
+                isActive: isAct,
+                holderName: fields.holderName || fields.accountHolder || undefined,
+                accountHolder: fields.accountHolder || fields.holderName || undefined,
+                fieldConfig: fields.fieldConfig || {
+                  option: optionLabel,
+                  unit: unitLabel,
+                  amount: fields.adjustmentAmount != null ? String(fields.adjustmentAmount) : '',
+                  clientNote: fields.clientNote || '',
+                },
+              },
+            },
+          },
+        }),
+      });
+      const srvData = await srvRes.json().catch(() => null);
+      if (srvRes.ok && srvData?.success) {
+        return { success: true };
+      }
+      if (srvRes.status >= 400 && srvRes.status < 500 && srvRes.status !== 401 && srvRes.status !== 404 && srvData?.error) {
+        return { success: false, error: srvData.error };
+      }
+    } catch {}
+
     const store = await resolveStoreRecord(storeSlug);
     if (!store?.id) {
       return { success: false, error: 'Tienda no encontrada' };
     }
 
-    const isAct = fields.isActive ?? true;
     const adjOpt = isAct ? (fields.adjustmentOption === 'Descuento' ? 'descuento' : fields.adjustmentOption === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
     const adjAmt = isAct && adjOpt !== 'ninguna_opcion' && fields.adjustmentAmount != null && fields.adjustmentAmount !== '' ? Number(fields.adjustmentAmount) : null;
 
@@ -2657,6 +2699,18 @@ export async function cancelAndDowngradeToFreePlan(storeSlug: string): Promise<{
 export async function syncStoreProductLimits(storeSlug: string): Promise<any> {
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
+    try {
+      const res = await fetchWithAuthRetry('/api/store/sync-limits', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storeSlug: cleanSlug }),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (json?.success) return json.result ?? null;
+      }
+    } catch {}
+
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return null;
     const { data } = await supabase.rpc('sync_store_product_limits', { p_store_id: store.id });
@@ -2849,6 +2903,18 @@ export async function syncCatalogOrderToSupabase(
 export async function deleteCouponFromSupabase(couponIdOrCode: string, storeSlug: string): Promise<void> {
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
+    try {
+      const res = await fetchWithAuthRetry('/api/coupons/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storeSlug: cleanSlug, couponIdOrCode }),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (json?.success) return;
+      }
+    } catch {}
+
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
     await supabase.from('coupons').delete().eq('storeId', store.id).or(`id.eq.${couponIdOrCode.replace(/[^A-Za-z0-9_-]/g, '')},code.eq.${couponIdOrCode.replace(/[^A-Za-z0-9_-]/g, '')}`);
@@ -2860,6 +2926,18 @@ export async function deleteCouponFromSupabase(couponIdOrCode: string, storeSlug
 export async function deleteOrderFieldFromSupabase(fieldId: string, storeSlug: string): Promise<void> {
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
+    try {
+      const res = await fetchWithAuthRetry('/api/order-fields/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storeSlug: cleanSlug, fieldId }),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (json?.success) return;
+      }
+    } catch {}
+
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
     // Solo campos personalizados: los campos base (systemKey) nunca se eliminan.
@@ -2926,6 +3004,35 @@ export async function deleteOrderFromSupabase(orderId: string, _storeSlug?: stri
 export async function createOrderInSupabase(order: Order, storeSlug: string): Promise<boolean> {
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: order.id,
+          storeSlug: cleanSlug,
+          amount: order.amount,
+          currency: order.currency || 'PEN',
+          customerName: order.customerName || null,
+          customerPhone: order.customerPhone || null,
+          paymentMethod: order.paymentMethod || null,
+          deliveryMethod: order.deliveryMethod || null,
+          shippingAddress: order.shippingAddress || null,
+          notes: order.notes || null,
+          additionalFieldValues: order.additionalFieldValues || null,
+          items: order.items || [],
+        }),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (json?.success) return true;
+      }
+      if (res.status >= 400 && res.status < 500) {
+        return false;
+      }
+    } catch {}
+
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return false;
 
@@ -3553,6 +3660,23 @@ export async function completePendingStoreRegistration(): Promise<{
   error?: string;
 }> {
   try {
+    try {
+      const res = await fetchWithAuthRetry('/api/auth/complete-store', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json?.slug) {
+        if (json.created) {
+          try { await supabase.auth.updateUser({ data: { pending_store: null } }); } catch { /* no crítico */ }
+        }
+        return { success: true, slug: json.slug, created: Boolean(json.created) };
+      }
+      if (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 404 && json?.error) {
+        return { success: false, error: json.error };
+      }
+    } catch {}
+
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       return { success: false, error: 'No hay sesión de usuario activa.' };
