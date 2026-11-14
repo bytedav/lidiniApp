@@ -2211,9 +2211,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="lg:col-span-5 space-y-6">
             {/* Card: Tu plan */}
             {(() => {
+              const rawSubPlanName = String(subscription?.planName || '').toUpperCase();
+              const isFreePlan = !rawSubPlanName || rawSubPlanName === 'PLAN_GRATUITO';
               const isStorePlanDeactivated =
-                Boolean(settings.isDisabled) ||
-                (Boolean(subscription) && subscription.planIsActive === false);
+                !isFreePlan &&
+                (subscription?.planIsActive === false ||
+                  (Boolean(settings.isDisabled) && !/pausada temporalmente/i.test(settings.disabledReason || '')));
               const formattedMaxProducts =
                 isStorePlanDeactivated && /^\d+$/.test(String(planMaxProducts).trim())
                   ? `${String(planMaxProducts).trim()}.`

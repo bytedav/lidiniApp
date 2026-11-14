@@ -786,9 +786,13 @@ export default function App() {
     return 25;
   })();
 
+  const rawSubPlanName = String(subscription?.planName || '').toUpperCase();
+  const isFreePlan = !rawSubPlanName || rawSubPlanName === 'PLAN_GRATUITO';
+
   const isStorePlanDeactivated =
-    Boolean(settings.isDisabled) ||
-    (Boolean(subscription) && subscription.planIsActive === false);
+    !isFreePlan &&
+    (subscription?.planIsActive === false ||
+      (Boolean(settings.isDisabled) && !/pausada temporalmente/i.test(settings.disabledReason || '')));
 
   const hasExceededProductLimit =
     products.some((p) => Boolean(p.isArchived)) ||
