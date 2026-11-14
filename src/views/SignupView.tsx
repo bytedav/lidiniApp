@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   IoEyeOffOutline,
   IoEyeOutline,
@@ -61,6 +61,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [emailConfirmationSent, setEmailConfirmationSent] = useState(false);
+  const submittingRef = useRef(false);
 
   // Auto-generate username slug from business name if user hasn't explicitly edited username
   const handleBusinessNameChange = (val: string) => {
@@ -101,6 +102,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || isLoading) return;
     setErrorMessage(null);
 
     const fullWhatsapp = `${selectedCountry.code} ${whatsappPhone.trim()}`;
@@ -135,30 +137,43 @@ export const SignupView: React.FC<SignupViewProps> = ({
       return;
     }
 
+    submittingRef.current = true;
     setIsLoading(true);
 
-    const payload: RegisterData = {
-      businessName: businessName.trim(),
-      username: username.trim(),
-      category: category.trim(),
-      whatsappNumber: fullWhatsapp,
-      personalPhone: fullPersonal,
-      country: country.trim() || 'Perú',
-      email: email.trim().toLowerCase(),
-      password: password.trim(),
-    };
+    let navigatedToWelcome = false;
+    try {
+      const payload: RegisterData = {
+        businessName: businessName.trim(),
+        username: username.trim(),
+        category: category.trim(),
+        whatsappNumber: fullWhatsapp,
+        personalPhone: fullPersonal,
+        country: country.trim() || 'Perú',
+        email: email.trim().toLowerCase(),
+        password: password.trim(),
+      };
 
-    const res = await registerUserAndStore(payload);
-    setIsLoading(false);
+      const res = await registerUserAndStore(payload);
 
-    if (res.success) {
-      if (res.store) {
-        onSuccess(res.store);
-      } else if (res.requiresEmailConfirmation) {
-        setEmailConfirmationSent(true);
+      if (res.success) {
+        if (res.store) {
+          navigatedToWelcome = true;
+          onSuccess(res.store);
+          return;
+        } else if (res.requiresEmailConfirmation) {
+          setEmailConfirmationSent(true);
+          return;
+        }
       }
-    } else {
       setErrorMessage(res.error || 'Ocurrió un error al crear la cuenta. Por favor intenta de nuevo.');
+    } catch (err: any) {
+      console.error('Error inesperado en registro:', err);
+      setErrorMessage(err?.message || 'Ocurrió un error al crear la cuenta. Por favor intenta de nuevo.');
+    } finally {
+      if (!navigatedToWelcome) {
+        submittingRef.current = false;
+        setIsLoading(false);
+      }
     }
   };
 

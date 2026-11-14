@@ -2772,60 +2772,202 @@ export async function registerUserAndStore(
   }
 
   // 1. Intento primario vía API segura del servidor (/api/auth/register)
-  try {
-    const res = await fetch('/api/auth/register', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      credentials: 'include',
-      body: JSON.stringify({
-        businessName: cleanBusinessName,
-        username: cleanUsername,
-        category: cleanCategory,
-        whatsappNumber: cleanWhatsapp,
-        personalPhone: cleanPhone,
-        country: cleanCountry,
-        email: cleanEmail,
-        password: cleanPassword,
-      }),
-    });
+  let primaryTransportFailed = false;
+  const registerBody = JSON.stringify({
+    businessName: cleanBusinessName,
+    username: cleanUsername,
+    category: cleanCategory,
+    whatsappNumber: cleanWhatsapp,
+    personalPhone: cleanPhone,
+    country: cleanCountry,
+    email: cleanEmail,
+    password: cleanPassword,
+  });
 
-    const result = await res.json().catch(() => ({}));
+  const buildStoreFromPayload = (rawStore: any, effectiveSlug: string): StoreSettings => ({
+    ...initialSettings,
+    id: rawStore?.id,
+    businessName: rawStore?.businessName || cleanBusinessName,
+    username: effectiveSlug || cleanUsername,
+    description: rawStore?.description || '',
+    category: rawStore?.category || cleanCategory,
+    whatsappNumber: rawStore?.whatsappNumber || cleanWhatsapp,
+    personalPhone: rawStore?.personalPhone || cleanPhone,
+    country: rawStore?.country || cleanCountry,
+    email: rawStore?.email || cleanEmail,
+    balance: Number(rawStore?.balance) || 15.0,
+    primaryColor: rawStore?.primaryColor || '#1e5144',
+    highlightMessage: rawStore?.highlightMessage || '¡Bienvenido a nuestra tienda online!',
+  });
 
-    if (res.ok && result.success && result.store) {
-      if (result.session) {
-        void Promise.race([
-          supabase.auth.setSession(result.session).catch(() => {}),
-          new Promise((resolve) => setTimeout(resolve, 150)),
-        ]);
-      }
-      setActiveSession({
-        userId: result.store.id || '',
-        email: cleanEmail,
-        slug: result.slug || cleanUsername,
-        isAdmin: false,
-        role: 'user',
-        timestamp: Date.now(),
+  const fetchWithTimeout = async (url: string, init: RequestInit, timeoutMs: number): Promise<Response> => {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      return await fetch(url, {
+        ...init,
+        ...(controller ? { signal: controller.signal } : {}),
       });
-      return {
-        success: true,
-        store: result.store,
-      };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetchWithTimeout(
+        '/api/auth/register',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          credentials: 'include',
+          body: registerBody,
+        },
+        25000
+      );
+
+      const result = await res.json().catch(() => null);
+
+      if (res.ok && result?.success && result?.store) {
+        try {
+          if (result.session?.access_token && result.session?.refresh_token) {
+            await withTimeout(
+              Promise.resolve().then(() => supabase.auth.setSession(result.session)),
+              1000,
+              null
+            );
+          } else {
+            await withTimeout(
+              Promise.resolve().then(() =>
+                supabase.auth.signInWithPassword({ email: cleanEmail, password: cleanPassword })
+              ),
+              1500,
+              null
+            );
+          }
+        } catch {}
+
+        setActiveSession({
+          userId: result.store.id || '',
+          email: cleanEmail,
+          slug: result.slug || cleanUsername,
+          isAdmin: false,
+          role: 'user',
+          timestamp: Date.now(),
+        });
+        return {
+          success: true,
+          store: buildStoreFromPayload(result.store, result.slug || result.store.username || cleanUsername),
+        };
+      }
+
+      if (result?.error) {
+        return {
+          success: false,
+          error: translateAuthError(result.error),
+        };
+      }
+
+      primaryTransportFailed = true;
+    } catch (err: any) {
+      primaryTransportFailed = true;
+      console.warn(`API /api/auth/register intento ${attempt + 1} interrumpido:`, err);
     }
 
-    if (result.error) {
-      return {
-        success: false,
-        error: translateAuthError(result.error),
-      };
+    if (attempt === 0 && primaryTransportFailed) {
+      await new Promise((r) => setTimeout(r, 900));
     }
-  } catch (err: any) {
-    console.warn('API /api/auth/register no disponible, usando fallback:', err);
   }
 
-  // 2. Fallback de cliente con Supabase directo
+  // Si /api/auth/register sufrió un corte de red o respuesta no JSON después de haberse ejecutado en el servidor,
+  // verificamos con /api/auth/login si el usuario y su tienda ya quedaron creados para pasarlo a /welcome.
+  if (primaryTransportFailed) {
+    try {
+      const loginRes = await fetchWithTimeout(
+        '/api/auth/login',
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: cleanEmail, password: cleanPassword }),
+        },
+        12000
+      );
+      const loginData = await loginRes.json().catch(() => null);
+
+      if (loginRes.ok && loginData?.success) {
+        try {
+          if (loginData.session?.access_token && loginData.session?.refresh_token) {
+            await withTimeout(
+              Promise.resolve().then(() =>
+                supabase.auth.setSession({
+                  access_token: loginData.session.access_token,
+                  refresh_token: loginData.session.refresh_token,
+                })
+              ),
+              1000,
+              null
+            );
+          }
+        } catch {}
+
+        const effectiveSlug = loginData.slug || loginData.store?.username || '';
+        const srcStore = loginData.fullStore || loginData.store;
+        if (effectiveSlug === cleanUsername && srcStore) {
+          if (loginData.fullStore) {
+            primeStoreDataCache(effectiveSlug, loginData.fullStore);
+          }
+          setActiveSession({
+            userId: loginData.user?.id || srcStore.id || '',
+            email: cleanEmail,
+            slug: effectiveSlug,
+            isAdmin: Boolean(loginData.isAdmin),
+            role: loginData.user?.role || 'user',
+            timestamp: Date.now(),
+          });
+          return { success: true, store: buildStoreFromPayload(srcStore, effectiveSlug) };
+        }
+
+        if (loginData.store) {
+          return {
+            success: false,
+            error: 'Este correo electrónico ya tiene una tienda registrada. Por favor inicia sesión con tu contraseña.',
+          };
+        }
+
+        // La cuenta quedó creada sin tienda: completarla mediante RPC autenticada
+        if (loginData.noStore) {
+          const { data: rpcRes, error: rpcErr } = await supabase.rpc('register_store', {
+            p_username: cleanUsername,
+            p_business_name: cleanBusinessName,
+            p_category: cleanCategory,
+            p_country: cleanCountry,
+            p_whatsapp: cleanWhatsapp,
+            p_phone: cleanPhone,
+          });
+          if (!rpcErr && rpcRes?.success) {
+            setActiveSession({
+              userId: loginData.user?.id || '',
+              email: cleanEmail,
+              slug: cleanUsername,
+              isAdmin: false,
+              role: 'user',
+              timestamp: Date.now(),
+            });
+            return {
+              success: true,
+              store: buildStoreFromPayload({ id: loginData.user?.id, balance: rpcRes.initialBalance }, cleanUsername),
+            };
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // 2. Fallback de cliente con Supabase directo (solo si el endpoint /api/auth/register no respondió)
   try {
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email: cleanEmail,
@@ -2852,8 +2994,43 @@ export async function registerUserAndStore(
       };
     }
 
-    // Detección clave de usuario ya registrado (evita pantalla engañosa de revisar correo)
+    // Si ya existía en Auth (ej. creado en intento primario previo sin respuesta), intentar autenticar y recuperar tienda recién creada
     if (!authData.user.identities || authData.user.identities.length === 0) {
+      try {
+        const { data: fallbackSignIn } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password: cleanPassword,
+        });
+        if (fallbackSignIn?.session?.access_token) {
+          const meRes = await fetchWithTimeout(
+            '/api/auth/me?includeStore=1',
+            {
+              credentials: 'include',
+              headers: {
+                'Accept': 'application/json',
+                'Authorization': `Bearer ${fallbackSignIn.session.access_token}`,
+              },
+            },
+            8000
+          );
+          const meData = await meRes.json().catch(() => null);
+          const srcStore = meData?.fullStore || meData?.store;
+          const meSlug = srcStore?.username || '';
+          if (meSlug === cleanUsername && srcStore) {
+            if (meData?.fullStore) primeStoreDataCache(meSlug, meData.fullStore);
+            setActiveSession({
+              userId: fallbackSignIn.user?.id || srcStore.id || '',
+              email: cleanEmail,
+              slug: meSlug,
+              isAdmin: Boolean(meData?.isAdmin),
+              role: meData?.user?.role || 'user',
+              timestamp: Date.now(),
+            });
+            return { success: true, store: buildStoreFromPayload(srcStore, meSlug) };
+          }
+        }
+      } catch {}
+
       return {
         success: false,
         error: 'Este correo electrónico ya se encuentra registrado. Por favor inicia sesión con tu contraseña.',
@@ -2877,8 +3054,18 @@ export async function registerUserAndStore(
         };
       }
 
+      setActiveSession({
+        userId: authData.user.id || '',
+        email: cleanEmail,
+        slug: cleanUsername,
+        isAdmin: false,
+        role: 'user',
+        timestamp: Date.now(),
+      });
+
       const initialStore: StoreSettings = {
         ...initialSettings,
+        id: authData.user.id,
         username: cleanUsername,
         businessName: cleanBusinessName,
         category: cleanCategory,

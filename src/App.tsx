@@ -129,6 +129,7 @@ export default function App() {
   }, [authNotice]);
 
   const recoveryRef = useRef(false);
+  const welcomeStoreRef = useRef<StoreSettings | null>(null);
   const settingsRef = useRef<StoreSettings>(settings);
   settingsRef.current = settings;
 
@@ -166,6 +167,18 @@ export default function App() {
     const route = getRouteScreen();
     const verified = await getVerifiedSession({ includeStore: true });
     if (recoveryRef.current) return; // flujo "nueva contraseña": no redirigir
+    const liveRoute = getRouteScreen();
+    // Si durante la verificación el usuario navegó a /signup o completó el registro y pasó a /welcome, no pisar su estado
+    if (liveRoute === 'welcome' && (welcomeStoreRef.current?.username || settingsRef.current.username)) {
+      setScreen('welcome');
+      setCanonicalUrl('/welcome');
+      return;
+    }
+    if (route !== 'signup' && liveRoute === 'signup' && !verified) {
+      setScreen('signup');
+      setCanonicalUrl('/signup');
+      return;
+    }
 
     setIsUserAdmin(Boolean(verified?.isAdmin));
 
@@ -178,8 +191,13 @@ export default function App() {
       if (verified.slug) {
         const ok = await loadDataForSlug(verified.slug);
         if (ok) {
-          setScreen('dashboard');
-          setCanonicalUrl(PANEL_PATH);
+          if (getRouteScreen() === 'welcome') {
+            setScreen('welcome');
+            setCanonicalUrl('/welcome');
+          } else {
+            setScreen('dashboard');
+            setCanonicalUrl(PANEL_PATH);
+          }
           return;
         }
       } else if (verified.isAdmin) {
@@ -190,11 +208,16 @@ export default function App() {
     }
 
     // Sin sesión (o sesión sin negocio asociado): solo rutas públicas
+    if (getRouteScreen() === 'welcome' && (welcomeStoreRef.current?.username || settingsRef.current.username)) {
+      setScreen('welcome');
+      setCanonicalUrl('/welcome');
+      return;
+    }
     resetStoreState();
-    if (route === 'signup') {
+    if (liveRoute === 'signup') {
       setScreen('signup');
       setCanonicalUrl('/signup');
-    } else if (route === 'welcome' && settingsRef.current.username) {
+    } else if (liveRoute === 'welcome' && (welcomeStoreRef.current?.username || settingsRef.current.username)) {
       setScreen('welcome');
       setCanonicalUrl('/welcome');
     } else if (route === 'admin') {
@@ -566,13 +589,19 @@ export default function App() {
   };
 
   const handleSignupSuccess = (newStore: StoreSettings) => {
+    welcomeStoreRef.current = newStore;
+    setIsUserAdmin(false);
     setSettings(newStore);
+    if (typeof newStore.balance === 'number') {
+      setBalance(newStore.balance);
+    }
     window.history.pushState(null, '', '/welcome');
     setScreen('welcome');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleWelcomeFinish = async (updatedStore: StoreSettings) => {
+    welcomeStoreRef.current = null;
     setSettings(updatedStore);
     const ok = await loadDataForSlug(updatedStore.username);
     if (ok) {
@@ -594,6 +623,7 @@ export default function App() {
     } catch (e) {
       console.warn('Error cerrando sesión:', e);
     } finally {
+      welcomeStoreRef.current = null;
       setIsUserAdmin(false);
       setIsPasswordRecoveryMode(false);
       recoveryRef.current = false;

@@ -110,7 +110,11 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use(cookieParser());
 
 // Helper para crear cliente SSR de Supabase con cookies
-function createExpressSupabaseClient(req: express.Request, res: express.Response) {
+function createExpressSupabaseClient(
+  req: express.Request,
+  res: express.Response,
+  options?: { ignoreRequestCookies?: boolean; skipCodeVerifierCookies?: boolean }
+) {
   const supabaseUrl = process.env.VITE_SUPABASE_URL || '';
   const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || '';
 
@@ -142,6 +146,7 @@ function createExpressSupabaseClient(req: express.Request, res: express.Response
       },
       cookies: {
         getAll() {
+          if (options?.ignoreRequestCookies) return [];
           return Object.keys(req.cookies || {}).map((name) => ({
             name,
             value: req.cookies[name],
@@ -150,9 +155,12 @@ function createExpressSupabaseClient(req: express.Request, res: express.Response
         setAll(cookiesToSet) {
           // Si la respuesta ya se envió (p. ej. por timeout) no se pueden fijar más cookies
           if (res.headersSent) return;
-          cookiesToSet.forEach(({ name, value, options }) => {
+          cookiesToSet.forEach(({ name, value, options: cookieOpts }) => {
+            if (options?.skipCodeVerifierCookies && name.includes('code-verifier')) {
+              return;
+            }
             res.cookie(name, value, {
-              ...options,
+              ...cookieOpts,
               sameSite: isHttps ? 'none' : 'lax',
               secure: isHttps,
             });
@@ -2272,21 +2280,56 @@ app.post('/api/auth/register', async (req, res) => {
       return res.status(400).json({ success: false, error: 'La contraseña debe tener al menos 8 caracteres.' });
     }
 
-    // 1. Verificar disponibilidad de username, email y existencia previa en paralelo
-    const [existingStore, existingStoreForEmail, existingPublicUser, existingAuthUser] = await Promise.all([
+    // 1. Verificar disponibilidad de username, email, existencia previa y configuración base en paralelo
+    const [
+      existingStore,
+      existingStoreForEmail,
+      existingPublicUser,
+      existingAuthUser,
+      saasCfg,
+      freePlan,
+    ] = await Promise.all([
       prisma.store.findFirst({
         where: {
           username: cleanUsername,
           deletedAt: null,
         },
-        select: { id: true, username: true },
+        select: {
+          id: true,
+          username: true,
+          email: true,
+          businessName: true,
+          description: true,
+          category: true,
+          whatsappNumber: true,
+          personalPhone: true,
+          country: true,
+          balance: true,
+          primaryColor: true,
+          highlightMessage: true,
+          createdAt: true,
+        },
       }),
       prisma.store.findFirst({
         where: {
           email: { equals: cleanEmail, mode: 'insensitive' },
           deletedAt: null,
         },
-        select: { id: true, username: true },
+        select: {
+          id: true,
+          username: true,
+          businessName: true,
+          description: true,
+          category: true,
+          whatsappNumber: true,
+          personalPhone: true,
+          country: true,
+          email: true,
+          balance: true,
+          primaryColor: true,
+          highlightMessage: true,
+          createdAt: true,
+        },
       }),
       prisma.user.findFirst({
         where: { email: { equals: cleanEmail, mode: 'insensitive' } },
@@ -2294,11 +2337,121 @@ app.post('/api/auth/register', async (req, res) => {
       }),
       prisma
         .$queryRawUnsafe<any[]>(
-          `SELECT id, email FROM auth.users WHERE LOWER(email) = $1 LIMIT 1;`,
+          `SELECT id, email, email_confirmed_at FROM auth.users WHERE LOWER(email) = $1 LIMIT 1;`,
           cleanEmail
         )
         .catch(() => []),
+      prisma.saasSetting.findUnique({ where: { id: 'default' } }).catch(() => null),
+      prisma.planConfig.findFirst({ where: { planKey: 'gratuito' }, select: { id: true } }).catch(() => null),
     ]);
+
+    const regStartedAt = Date.now();
+    const supabaseClient = createExpressSupabaseClient(req, res, {
+      ignoreRequestCookies: true,
+      skipCodeVerifierCookies: true,
+    });
+
+    const formatStoreResponse = (s: any) => ({
+      id: s.id,
+      businessName: s.businessName,
+      username: s.username,
+      description: s.description || '',
+      category: s.category || '',
+      whatsappNumber: s.whatsappNumber || '',
+      personalPhone: s.personalPhone || '',
+      country: s.country || 'Perú',
+      email: s.email || cleanEmail,
+      balance: Number(s.balance) || 0,
+      primaryColor: s.primaryColor || '#1e5144',
+      highlightMessage: s.highlightMessage || '¡Bienvenido a nuestra tienda online!',
+    });
+
+    const recoverExistingUserSessionAndStore = async () => {
+      let signInData: any = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { data, error } = await supabaseClient.auth
+          .signInWithPassword({ email: cleanEmail, password: cleanPassword })
+          .catch(() => ({ data: null, error: null }));
+        if (data?.user && data?.session) {
+          signInData = data;
+          break;
+        }
+        const msg = (error?.message || '').toLowerCase();
+        if (attempt < 2 && (msg.includes('email not confirmed') || msg.includes('email_not_confirmed') || msg.includes('invalid login'))) {
+          await new Promise((r) => setTimeout(r, 900));
+          continue;
+        }
+        break;
+      }
+
+      if (!signInData?.user || !signInData?.session) return null;
+
+      let matchedStore: any = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        matchedStore = await prisma.store.findFirst({
+          where: {
+            OR: [{ userId: signInData.user.id }, { email: { equals: cleanEmail, mode: 'insensitive' } }],
+            deletedAt: null,
+          },
+          select: {
+            id: true,
+            username: true,
+            businessName: true,
+            description: true,
+            category: true,
+            whatsappNumber: true,
+            personalPhone: true,
+            country: true,
+            email: true,
+            balance: true,
+            primaryColor: true,
+            highlightMessage: true,
+          },
+        });
+        if (matchedStore) break;
+        if (attempt < 2) await new Promise((r) => setTimeout(r, 850));
+      }
+
+      return { signInData, matchedStore };
+    };
+
+    // Recuperación idempotente: si el mismo registro recién creado (últimos 5 min, mismo email y username)
+    // se reintenta por caída de red o doble clic, autenticar con su contraseña y completar el flujo a /welcome.
+    const recentlyCreatedMatchingStore =
+      existingStoreForEmail &&
+      existingStoreForEmail.username === cleanUsername &&
+      existingStoreForEmail.createdAt &&
+      Date.now() - new Date(existingStoreForEmail.createdAt).getTime() < 5 * 60 * 1000
+        ? existingStoreForEmail
+        : null;
+
+    if (recentlyCreatedMatchingStore) {
+      let { data: retrySignIn, error: retrySignInErr } = await supabaseClient.auth.signInWithPassword({
+        email: cleanEmail,
+        password: cleanPassword,
+      });
+      if (retrySignInErr && (retrySignInErr.message || '').toLowerCase().includes('email not confirmed')) {
+        await prisma.$executeRawUnsafe(
+          `UPDATE auth.users SET email_confirmed_at = COALESCE(email_confirmed_at, NOW()) WHERE LOWER(email) = $1;`,
+          cleanEmail
+        ).catch(() => {});
+        const retried = await supabaseClient.auth.signInWithPassword({
+          email: cleanEmail,
+          password: cleanPassword,
+        });
+        retrySignIn = retried.data;
+        retrySignInErr = retried.error;
+      }
+      if (!retrySignInErr && retrySignIn?.session) {
+        console.log('[auth/register] Idempotent recovery -> /welcome:', cleanEmail, recentlyCreatedMatchingStore.username, `${Date.now() - regStartedAt}ms`);
+        return res.json({
+          success: true,
+          store: formatStoreResponse(recentlyCreatedMatchingStore),
+          slug: recentlyCreatedMatchingStore.username,
+          session: retrySignIn.session,
+        });
+      }
+    }
 
     if (existingStore) {
       return res.status(400).json({
@@ -2316,7 +2469,6 @@ app.post('/api/auth/register', async (req, res) => {
 
     const userAlreadyExists = Boolean(existingPublicUser || (existingAuthUser && existingAuthUser.length > 0));
 
-    const supabaseClient = createExpressSupabaseClient(req, res);
     let userId: string;
     let authSession: any = null;
 
@@ -2328,6 +2480,13 @@ app.post('/api/auth/register', async (req, res) => {
       });
 
       if (signInErr || !signInData?.user) {
+        const errLower = (signInErr?.message || '').toLowerCase();
+        if (errLower.includes('email not confirmed') || errLower.includes('email_not_confirmed')) {
+          return res.status(400).json({
+            success: false,
+            error: 'Este correo ya tiene una cuenta pendiente de confirmación. Revisa tu bandeja o intenta iniciar sesión.',
+          });
+        }
         return res.status(400).json({
           success: false,
           error: 'Este correo ya tiene una cuenta creada. Ingresa tu contraseña correcta para crear y activar tu tienda.',
@@ -2356,54 +2515,95 @@ app.post('/api/auth/register', async (req, res) => {
       });
 
       if (authError) {
-        return res.status(400).json({
-          success: false,
-          error: authError.message || 'Error al crear la cuenta en el servicio de autenticación.',
-        });
-      }
-
-      if (!authData?.user) {
+        const errLower = (authError.message || '').toLowerCase();
+        if (
+          errLower.includes('database error saving new user') ||
+          errLower.includes('already') ||
+          errLower.includes('duplicate')
+        ) {
+          await new Promise((r) => setTimeout(r, 800));
+          const recovered = await recoverExistingUserSessionAndStore();
+          if (recovered?.matchedStore) {
+            console.log('[auth/register] Recovered authError race -> /welcome:', cleanEmail, recovered.matchedStore.username);
+            return res.json({
+              success: true,
+              store: formatStoreResponse(recovered.matchedStore),
+              slug: recovered.matchedStore.username,
+              session: recovered.signInData.session,
+            });
+          }
+          if (recovered?.signInData?.user) {
+            userId = recovered.signInData.user.id;
+            authSession = recovered.signInData.session;
+          } else {
+            return res.status(400).json({
+              success: false,
+              error: authError.message || 'Error al crear la cuenta en el servicio de autenticación.',
+            });
+          }
+        } else {
+          return res.status(400).json({
+            success: false,
+            error: authError.message || 'Error al crear la cuenta en el servicio de autenticación.',
+          });
+        }
+      } else if (!authData?.user) {
         return res.status(400).json({
           success: false,
           error: 'No se pudo crear la cuenta de usuario.',
         });
-      }
+      } else if (!authData.user.identities || authData.user.identities.length === 0) {
+        // Si Supabase devuelve identities vacío, el usuario ya existía (o se creó milisegundos antes en otra petición simultánea)
+        const recovered = await recoverExistingUserSessionAndStore();
+        if (recovered?.matchedStore) {
+          console.log('[auth/register] Recovered concurrent signup -> /welcome:', cleanEmail, recovered.matchedStore.username);
+          return res.json({
+            success: true,
+            store: formatStoreResponse(recovered.matchedStore),
+            slug: recovered.matchedStore.username,
+            session: recovered.signInData.session,
+          });
+        }
+        if (recovered?.signInData?.user && recovered?.signInData?.session) {
+          userId = recovered.signInData.user.id;
+          authSession = recovered.signInData.session;
+        } else {
+          console.warn('[auth/register] Email already registered (identities empty):', cleanEmail);
+          return res.status(400).json({
+            success: false,
+            error: 'Este correo electrónico ya se encuentra registrado. Por favor inicia sesión con tu contraseña.',
+          });
+        }
+      } else {
+        userId = authData.user.id;
+        authSession = authData.session ?? null;
 
-      // Si Supabase devuelve identities vacío, el usuario ya existía
-      if (!authData.user.identities || authData.user.identities.length === 0) {
-        return res.status(400).json({
-          success: false,
-          error: 'Este correo electrónico ya se encuentra registrado. Por favor inicia sesión con tu contraseña.',
-        });
-      }
+        // Solo auto-confirmar y hacer signInWithPassword si signUp no devolvió sesión
+        if (!authSession) {
+          await prisma.$executeRawUnsafe(
+            `UPDATE auth.users 
+             SET email_confirmed_at = NOW(), last_sign_in_at = NOW() 
+             WHERE id = $1::uuid;`,
+            userId
+          ).catch((e: any) => console.warn('Could not auto-confirm user in auth.users:', e?.message));
 
-      userId = authData.user.id;
-      authSession = authData.session ?? null;
+          const { data: signInData } = await supabaseClient.auth.signInWithPassword({
+            email: cleanEmail,
+            password: cleanPassword,
+          }).catch(() => ({ data: null }));
 
-      // Solo auto-confirmar y hacer signInWithPassword si signUp no devolvió sesión
-      if (!authSession) {
-        await prisma.$executeRawUnsafe(
-          `UPDATE auth.users 
-           SET email_confirmed_at = NOW(), last_sign_in_at = NOW() 
-           WHERE id = $1::uuid;`,
-          userId
-        ).catch((e: any) => console.warn('Could not auto-confirm user in auth.users:', e?.message));
-
-        const { data: signInData } = await supabaseClient.auth.signInWithPassword({
-          email: cleanEmail,
-          password: cleanPassword,
-        }).catch(() => ({ data: null }));
-
-        if (signInData?.session) {
-          authSession = signInData.session;
+          if (signInData?.session) {
+            authSession = signInData.session;
+          }
         }
       }
     }
 
     // 7. Crear tienda, suscripción gratuita, transacción de bono de bienvenida (desde saas_settings) y categoría
-    const saasCfg = await prisma.saasSetting.findUnique({ where: { id: 'default' } }).catch(() => null);
     const bonusAmount = saasCfg ? Math.max(0, Number(saasCfg.welcomeBonusPEN) || 0) : 15.00;
-    const newStore = await prisma.$transaction(async (txPrisma) => {
+    let newStore: any;
+    try {
+      newStore = await prisma.$transaction(async (txPrisma) => {
       // Asegurar usuario y habilitar actualización de balance en paralelo
       await Promise.all([
         txPrisma.user.upsert({
@@ -2434,12 +2634,6 @@ app.post('/api/auth/register', async (req, res) => {
           primaryColor: '#1e5144',
           balance: bonusAmount,
         },
-      });
-
-      // Leer plan gratuito directamente desde la tabla plans en BD
-      const freePlan = await txPrisma.planConfig.findFirst({
-        where: { planKey: 'gratuito' },
-        select: { id: true },
       });
 
       const postCreateOps: Promise<any>[] = [
@@ -2502,26 +2696,29 @@ app.post('/api/auth/register', async (req, res) => {
       await Promise.all(postCreateOps);
 
       return store;
-    });
+      });
+    } catch (txErr: any) {
+      if (txErr?.code === 'P2002') {
+        const concurrentStore = await prisma.store.findFirst({
+          where: { userId, deletedAt: null },
+        });
+        if (concurrentStore) {
+          console.log('[auth/register] Recovered P2002 store creation race -> /welcome:', cleanEmail, concurrentStore.username);
+          return res.json({
+            success: true,
+            store: formatStoreResponse(concurrentStore),
+            slug: concurrentStore.username,
+            session: authSession,
+          });
+        }
+      }
+      throw txErr;
+    }
 
-    const initialStoreSettings = {
-      id: newStore.id,
-      businessName: newStore.businessName,
-      username: newStore.username,
-      description: newStore.description || '',
-      category: newStore.category || '',
-      whatsappNumber: newStore.whatsappNumber || '',
-      personalPhone: newStore.personalPhone || '',
-      country: newStore.country || 'Perú',
-      email: newStore.email || '',
-      balance: Number(newStore.balance) || bonusAmount,
-      primaryColor: newStore.primaryColor || '#1e5144',
-      highlightMessage: newStore.highlightMessage || '¡Bienvenido a nuestra tienda online!',
-    };
-
+    console.log('[auth/register] Success -> /welcome:', cleanEmail, newStore.username, `${Date.now() - regStartedAt}ms`);
     return res.json({
       success: true,
-      store: initialStoreSettings,
+      store: formatStoreResponse(newStore),
       slug: newStore.username,
       session: authSession,
     });
@@ -2540,7 +2737,10 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     const cleanEmail = String(email).trim().toLowerCase();
-    const supabaseClient = createExpressSupabaseClient(req, res);
+    const supabaseClient = createExpressSupabaseClient(req, res, {
+      ignoreRequestCookies: true,
+      skipCodeVerifierCookies: true,
+    });
 
     const { data: authData, error: authError } = await supabaseClient.auth.signInWithPassword({
       email: cleanEmail,
