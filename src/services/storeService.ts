@@ -598,7 +598,6 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     logoUrl: storeRow.logoUrl || '',
     bannerUrl: storeRow.bannerUrl || '',
     mobileBannerUrl: storeRow.mobileBannerUrl || '',
-    deliveryCost: storeRow.deliveryCost != null ? Number(storeRow.deliveryCost) : 0,
     balance: storeRow.balance != null ? Number(storeRow.balance) : 15.00,
     minOrder: {
       general: storeRow.minOrderGeneral != null ? Number(storeRow.minOrderGeneral) : 0,
@@ -734,7 +733,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     id: p.id,
     name: p.name,
     price: Number(p.price),
-    category: p.categoryName || '',
+    category: p.category?.name || p.categoryName || '',
     description: p.description || '',
     imageUrl: (p.images && p.images[0]) || '',
     images: p.images || [],
@@ -820,7 +819,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
   let subscription: any = storeRow.subscription ? { ...storeRow.subscription } : null;
   if (subscription) {
     const rawName = String(subscription.planName || '').toUpperCase();
-    if (rawName === 'PRUEBA_GRATUITA' || rawName === 'PLAN_GRATUITO' || !subscription.planName) {
+    if (rawName === 'PLAN_GRATUITO' || !subscription.planName) {
       subscription.planName = 'PLAN_GRATUITO';
       subscription.planExpiryDate = null;
       subscription.isCancelled = false;
@@ -995,7 +994,6 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
     logoUrl: storeRow.logoUrl || '',
     bannerUrl: storeRow.bannerUrl || '',
     mobileBannerUrl: storeRow.mobileBannerUrl || '',
-    deliveryCost: storeRow.deliveryCost != null ? Number(storeRow.deliveryCost) : 0,
     balance: storeRow.balance != null ? Number(storeRow.balance) : 15.00,
     minOrder: {
       general: storeRow.minOrderGeneral != null ? Number(storeRow.minOrderGeneral) : 0,
@@ -1022,17 +1020,17 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
 
       const { data: prodsData } = await supabase
         .from('products')
-        .select('*, product_variants(*, product_variant_options(*))')
+        .select('*, category:categories(name), product_variants(*, product_variant_options(*))')
         .eq('storeId', storeId)
         .order('sortOrder', { ascending: true })
         .order('createdAt', { ascending: true });
 
       if (prodsData && prodsData.length > 0) {
-        resolvedProducts = prodsData.map((p) => ({
+        resolvedProducts = prodsData.map((p: any) => ({
           id: p.id,
           name: p.name,
           price: Number(p.price),
-          category: p.categoryName || '',
+          category: p.category?.name || '',
           description: p.description || '',
           imageUrl: (p.images && p.images[0]) || '',
           images: p.images || [],
@@ -1240,7 +1238,6 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
         const rawPlanName = (resolvedSubscription.planName || '').toUpperCase();
         const isFree =
           rawPlanName === 'PLAN_GRATUITO' ||
-          rawPlanName === 'PRUEBA_GRATUITA' ||
           !resolvedSubscription.planName ||
           resolvedSubscription.isCancelled ||
           !resolvedSubscription.planIsActive;
@@ -1250,7 +1247,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
           resolvedSubscription.planExpiryDate = null;
           resolvedSubscription.planIsActive = true;
           resolvedSubscription.isCancelled = false;
-          const freeLimit = freePlanCfg ? freePlanCfg.productLimit : (resolvedSubscription.productLimit ?? 25);
+          const freeLimit = freePlanCfg ? freePlanCfg.productLimit : 25;
           resolvedSubscription.productLimit = freeLimit;
           resolvedSubscription.planMaxProducts = freeLimit !== null && freeLimit !== undefined ? String(freeLimit) : 'Sin límite.';
           resolvedSubscription.planConfigName = freePlanCfg?.name || 'PLAN GRATUITO';
@@ -1292,7 +1289,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
           const isPureBonus = (t.title && /bienvenida/i.test(t.title)) || (t.id && /^tx[-_]bono/i.test(t.id)) || (t.bonusAmount && Number(t.bonusAmount) === Number(t.amount));
           const amountNum = Number(t.amount || 0);
           const bonusNum = (!isPureBonus && t.bonusAmount) ? Number(t.bonusAmount) : undefined;
-          const totalCredit = t.totalCredit ? Number(t.totalCredit) : (isPureBonus ? (amountNum || Number(t.bonusAmount) || 15.00) : (amountNum + (bonusNum || 0)));
+          const totalCredit = isPureBonus ? (amountNum || Number(t.bonusAmount) || 15.00) : (amountNum + (bonusNum || 0));
 
           return {
             id: t.id,
@@ -1301,7 +1298,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
             amount: amountNum,
             bonusAmount: bonusNum,
             totalCredit,
-            date: t.date,
+            date: t.createdAt ? new Date(t.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE'),
             status: t.status,
             receiptUrl: t.receiptUrl || undefined,
             receiptName: t.receiptName || undefined,
@@ -1499,7 +1496,6 @@ export async function syncStoreSettingsToSupabase(
       const clean = (updatedSettings.mobileBannerUrl || '').trim();
       payload.mobileBannerUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
     }
-    if (updatedSettings.deliveryCost !== undefined) payload.deliveryCost = updatedSettings.deliveryCost != null ? Number(updatedSettings.deliveryCost) : 0;
     if (updatedSettings.minOrder !== undefined) {
       if (updatedSettings.minOrder.general !== undefined) {
         payload.minOrderGeneral = updatedSettings.minOrder.general != null ? Number(updatedSettings.minOrder.general) : 0;
@@ -1990,11 +1986,10 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
       const newCatId = 'cat_' + Date.now();
       const { data: createdCat } = await supabase
         .from('categories')
-        .insert({ 
-          id: newCatId, 
-          storeId: store.id, 
+        .insert({
+          id: newCatId,
+          storeId: store.id,
           name: categoryName,
-          updatedAt: new Date().toISOString()
         })
         .select('id')
         .single();
@@ -2012,7 +2007,6 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
       categoryId: categoryId,
       name: product.name,
       price: product.price,
-      categoryName: categoryName,
       description: product.description || '',
       images: product.images || [],
       productType: product.productType || 'Disponible:',
@@ -2227,16 +2221,13 @@ async function cleanupEmptyCategoriesInSupabase(storeId: string): Promise<void> 
   if (!storeId) return;
   try {
     const [{ data: cats }, { data: prods }] = await Promise.all([
-      supabase.from('categories').select('id, name').eq('storeId', storeId),
-      supabase.from('products').select('categoryId, categoryName').eq('storeId', storeId),
+      supabase.from('categories').select('id').eq('storeId', storeId),
+      supabase.from('products').select('categoryId').eq('storeId', storeId),
     ]);
     if (!cats || cats.length === 0) return;
     const usedIds = new Set((prods || []).map((p: any) => p.categoryId).filter(Boolean));
-    const usedNames = new Set(
-      (prods || []).map((p: any) => String(p.categoryName || 'General').trim().toLowerCase())
-    );
     const emptyIds = cats
-      .filter((c: any) => !usedIds.has(c.id) && !usedNames.has(String(c.name || '').trim().toLowerCase()))
+      .filter((c: any) => !usedIds.has(c.id))
       .map((c: any) => c.id);
     if (emptyIds.length > 0) {
       await supabase.from('categories').delete().in('id', emptyIds);
@@ -2256,7 +2247,6 @@ export async function syncCategoryRenameToSupabase(oldName: string, newName: str
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
     await supabase.from('categories').update({ name: cleanNew }).eq('storeId', store.id).eq('name', cleanOld);
-    await supabase.from('products').update({ categoryName: cleanNew }).eq('storeId', store.id).eq('categoryName', cleanOld);
   } catch (err) {
     console.warn('Error renombrando categoría en Supabase:', err);
   }
@@ -2376,7 +2366,6 @@ export async function syncCatalogOrderToSupabase(
             .from('products')
             .update({
               categoryId: matched?.id || null,
-              categoryName: matched?.name || p.category,
               sortOrder: p.sortOrder,
               updatedAt: new Date().toISOString(),
             })

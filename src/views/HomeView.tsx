@@ -194,7 +194,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // Subscription Plan & Payment State - dynamically derived from database subscription & plans
   const isSubFree = (sub: any) => {
     const raw = String(sub?.planName || '').toUpperCase();
-    return !sub || !sub.planName || sub.isCancelled || sub.planIsActive === false || raw === 'PLAN_GRATUITO' || raw === 'PRUEBA_GRATUITA';
+    return !sub || !sub.planName || sub.isCancelled || sub.planIsActive === false || raw === 'PLAN_GRATUITO';
   };
 
   const [freePlanLimit, setFreePlanLimit] = useState<number | null>(() => {
@@ -291,7 +291,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   useEffect(() => {
     if (subscription) {
       const raw = String(subscription.planName || '').toUpperCase();
-      if (subscription.isCancelled || subscription.planIsActive === false || raw === 'PLAN_GRATUITO' || raw === 'PRUEBA_GRATUITA' || !subscription.planName) {
+      if (subscription.isCancelled || subscription.planIsActive === false || raw === 'PLAN_GRATUITO' || !subscription.planName) {
         setCurrentPlan('PLAN GRATUITO');
         const lim = subscription.productLimit !== undefined ? subscription.productLimit : freePlanLimit;
         setPlanMaxProducts(lim === null ? 'Sin límite.' : String(lim ?? 25));
@@ -380,21 +380,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
           const monthlyRate = p.monthlyRatePEN !== undefined && p.monthlyRatePEN !== null
             ? Number(p.monthlyRatePEN)
             : newConfig[key].pricing.mensual.monthlyRatePEN;
-          const trimMonthly = p.trimestralMonthlyRatePEN !== undefined && p.trimestralMonthlyRatePEN !== null
-            ? Number(p.trimestralMonthlyRatePEN)
-            : newConfig[key].pricing.trimestral.monthlyRatePEN;
           const trimTotal = p.trimestralTotalPricePEN !== undefined && p.trimestralTotalPricePEN !== null
             ? Number(p.trimestralTotalPricePEN)
             : newConfig[key].pricing.trimestral.totalPricePEN;
+          const trimMonthly = trimTotal > 0 ? Number((trimTotal / 3).toFixed(2)) : newConfig[key].pricing.trimestral.monthlyRatePEN;
           const trimOrig = p.trimestralOriginalPricePEN !== undefined && p.trimestralOriginalPricePEN !== null
             ? Number(p.trimestralOriginalPricePEN)
             : newConfig[key].pricing.trimestral.originalPricePEN;
-          const anualMonthly = p.anualMonthlyRatePEN !== undefined && p.anualMonthlyRatePEN !== null
-            ? Number(p.anualMonthlyRatePEN)
-            : newConfig[key].pricing.anual.monthlyRatePEN;
           const anualTotal = p.anualTotalPricePEN !== undefined && p.anualTotalPricePEN !== null
             ? Number(p.anualTotalPricePEN)
             : newConfig[key].pricing.anual.totalPricePEN;
+          const anualMonthly = anualTotal > 0 ? Number((anualTotal / 12).toFixed(2)) : newConfig[key].pricing.anual.monthlyRatePEN;
           const anualOrig = p.anualOriginalPricePEN !== undefined && p.anualOriginalPricePEN !== null
             ? Number(p.anualOriginalPricePEN)
             : newConfig[key].pricing.anual.originalPricePEN;

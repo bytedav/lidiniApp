@@ -3,10 +3,8 @@ import {
   IoShieldCheckmarkOutline,
   IoRefreshOutline,
   IoCodeWorkingOutline,
-  IoTimeOutline,
-  IoGlobeOutline,
-  IoPersonOutline,
-  IoCloseOutline
+  IoCloseOutline,
+  IoChevronForwardOutline,
 } from 'react-icons/io5';
 import { AdminAuditLogItem } from '../../services/adminService';
 
@@ -48,30 +46,28 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
         <button
           onClick={onRefresh}
           title="Refrescar auditoría"
-          className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition"
+          className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition shrink-0"
         >
           <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
         </button>
       </div>
 
-      {/* Tabla de Registros */}
+      {/* Tabla resumida: solo datos importantes */}
       <div className="bg-white rounded-xl border border-slate-100 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs md:text-sm border-collapse">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                <th className="py-3 px-4">Fecha y Hora (PE)</th>
-                <th className="py-3 px-4">Acción</th>
-                <th className="py-3 px-4">Entidad Afectada</th>
-                <th className="py-3 px-4">Objetivo / Nombre</th>
-                <th className="py-3 px-4 text-center">IP Origen</th>
-                <th className="py-3 px-4 text-right">Detalle JSON</th>
+                <th className="py-3 px-4 whitespace-nowrap">Fecha (PE)</th>
+                <th className="py-3 px-4 whitespace-nowrap">Acción</th>
+                <th className="py-3 px-4">Objetivo</th>
+                <th className="py-3 px-4 text-right whitespace-nowrap">Detalle</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                  <td colSpan={4} className="py-12 text-center text-slate-400">
                     <div className="flex items-center justify-center gap-2">
                       <IoRefreshOutline className="w-5 h-5 animate-spin text-[#164e43]" />
                       <span>Cargando registros de auditoría...</span>
@@ -80,35 +76,34 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 </tr>
               ) : logs.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                  <td colSpan={4} className="py-12 text-center text-slate-400">
                     <IoShieldCheckmarkOutline className="w-10 h-10 mx-auto mb-2 text-slate-300" />
                     <span>Aún no hay registros de auditoría almacenados.</span>
                   </td>
                 </tr>
               ) : (
                 logs.map((log) => (
-                  <tr key={log.id} className="hover:bg-slate-50/60 transition-colors">
-                    {/* Fecha y Hora */}
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <div className="font-medium text-slate-900">
-                        {log.createdAt
-                          ? new Date(log.createdAt).toLocaleString('es-PE', {
-                              timeZone: 'America/Lima',
-                              day: '2-digit',
-                              month: '2-digit',
-                              year: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                              second: '2-digit',
-                            })
-                          : 'Fecha desconocida'}
-                      </div>
+                  <tr
+                    key={log.id}
+                    onClick={() => setSelectedLog(log)}
+                    className="cursor-pointer hover:bg-slate-50/80 transition-colors"
+                  >
+                    <td className="py-3.5 px-4 whitespace-nowrap font-medium text-slate-900">
+                      {log.createdAt
+                        ? new Date(log.createdAt).toLocaleString('es-PE', {
+                            timeZone: 'America/Lima',
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '-'}
                     </td>
 
-                    {/* Acción */}
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span
-                        className={`inline-block px-2 py-0.5 rounded text-[10px] font-extrabold tracking-wider ${getActionBadgeClass(
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider whitespace-nowrap ${getActionBadgeClass(
                           log.action
                         )}`}
                       >
@@ -116,36 +111,27 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                       </span>
                     </td>
 
-                    {/* Entidad */}
-                    <td className="py-3.5 px-4 font-mono text-slate-600">
-                      {log.targetEntity}
-                    </td>
-
-                    {/* Objetivo / Nombre */}
-                    <td className="py-3.5 px-4">
-                      <div className="font-semibold text-slate-900">
+                    <td className="py-3.5 px-4 max-w-[260px]">
+                      <div className="font-semibold text-slate-900 truncate">
                         {log.targetName || log.targetId || '-'}
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-500 truncate">
+                        {log.targetEntity}
                       </div>
                     </td>
 
-                    {/* IP Origen */}
-                    <td className="py-3.5 px-4 text-center font-mono text-[11px] text-slate-500">
-                      {log.ip || '-'}
-                    </td>
-
-                    {/* Botón Ver Detalle */}
-                    <td className="py-3.5 px-4 text-right">
-                      {log.details ? (
-                        <button
-                          onClick={() => setSelectedLog(log)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 rounded-lg transition"
-                        >
-                          <IoCodeWorkingOutline className="w-3.5 h-3.5" />
-                          <span>Ver</span>
-                        </button>
-                      ) : (
-                        <span className="text-slate-400 text-xs">-</span>
-                      )}
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedLog(log);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 rounded-lg transition whitespace-nowrap"
+                      >
+                        <span>Ver</span>
+                        <IoChevronForwardOutline className="w-3.5 h-3.5" />
+                      </button>
                     </td>
                   </tr>
                 ))
@@ -155,59 +141,107 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
         </div>
       </div>
 
-      {/* Modal Visor JSON de Auditoría */}
+      {/* Ventana lateral (Drawer) de Detalle de Auditoría */}
       {selectedLog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-xl overflow-hidden animate-scale-up">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-2">
-                <IoCodeWorkingOutline className="w-5 h-5 text-[#164e43]" />
-                <h4 className="font-bold text-slate-800 text-sm">
-                  Detalles del Registro: {selectedLog.action}
-                </h4>
+        <div
+          onClick={() => setSelectedLog(null)}
+          className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col justify-between overflow-y-auto overflow-x-hidden"
+          >
+            {/* Header sticky */}
+            <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center justify-between gap-3 sticky top-0 bg-white z-20">
+              <div className="flex items-center gap-2 min-w-0">
+                <IoCodeWorkingOutline className="w-5 h-5 text-[#164e43] shrink-0" />
+                <h2 className="text-lg font-bold text-slate-900 truncate">
+                  Detalle de Auditoría
+                </h2>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedLog(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition"
+                className="text-slate-400 hover:text-slate-700 cursor-pointer p-1.5 rounded-lg hover:bg-slate-100 transition shrink-0"
+                title="Cerrar ventana"
               >
-                <IoCloseOutline className="w-5 h-5" />
+                <IoCloseOutline className="w-6 h-6" />
               </button>
             </div>
 
-            <div className="p-4 space-y-3">
-              <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-lg border border-slate-100">
+            {/* Body */}
+            <div className="p-5 sm:p-6 space-y-5 flex-1 text-xs">
+              <div>
+                <span
+                  className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-extrabold tracking-wider ${getActionBadgeClass(
+                    selectedLog.action
+                  )}`}
+                >
+                  {selectedLog.action}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200/70">
                 <div>
-                  <span className="text-slate-400 block">Entidad:</span>
+                  <span className="text-[11px] text-slate-400 block">Entidad</span>
                   <span className="font-bold text-slate-800">{selectedLog.targetEntity}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block">Objetivo:</span>
-                  <span className="font-bold text-slate-800">{selectedLog.targetName || selectedLog.targetId}</span>
+                  <span className="text-[11px] text-slate-400 block">Objetivo</span>
+                  <span className="font-bold text-slate-800 break-all">
+                    {selectedLog.targetName || selectedLog.targetId || '-'}
+                  </span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block">IP:</span>
+                  <span className="text-[11px] text-slate-400 block">ID Objetivo</span>
+                  <span className="font-mono text-slate-700 break-all">{selectedLog.targetId || '-'}</span>
+                </div>
+                <div>
+                  <span className="text-[11px] text-slate-400 block">IP Origen</span>
                   <span className="font-mono text-slate-800">{selectedLog.ip || 'No registrada'}</span>
                 </div>
-                <div>
-                  <span className="text-slate-400 block">Fecha:</span>
-                  <span className="text-slate-800">{new Date(selectedLog.createdAt).toLocaleString('es-PE')}</span>
+                <div className="sm:col-span-2">
+                  <span className="text-[11px] text-slate-400 block">Fecha y Hora (PE)</span>
+                  <span className="text-slate-800 font-medium">
+                    {selectedLog.createdAt
+                      ? new Date(selectedLog.createdAt).toLocaleString('es-PE', {
+                          timeZone: 'America/Lima',
+                        })
+                      : '-'}
+                  </span>
                 </div>
+                {selectedLog.userAgent && (
+                  <div className="sm:col-span-2">
+                    <span className="text-[11px] text-slate-400 block">Dispositivo / User-Agent</span>
+                    <span className="font-mono text-[11px] text-slate-600 break-all">
+                      {selectedLog.userAgent}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div>
-                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2">
                   Payload JSON
                 </span>
-                <pre className="p-3 bg-slate-900 text-emerald-400 text-xs rounded-lg overflow-x-auto max-h-64 font-mono leading-relaxed">
-                  {JSON.stringify(selectedLog.details, null, 2)}
-                </pre>
+                {selectedLog.details ? (
+                  <pre className="p-4 bg-slate-900 text-emerald-400 text-xs rounded-xl overflow-x-auto max-h-96 font-mono leading-relaxed">
+                    {JSON.stringify(selectedLog.details, null, 2)}
+                  </pre>
+                ) : (
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-slate-400 italic">
+                    Sin payload adicional registrado.
+                  </div>
+                )}
               </div>
             </div>
 
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+            {/* Footer */}
+            <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex justify-end">
               <button
+                type="button"
                 onClick={() => setSelectedLog(null)}
-                className="px-4 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition shadow-2xs"
+                className="w-full py-2.5 px-4 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition cursor-pointer"
               >
                 Cerrar
               </button>

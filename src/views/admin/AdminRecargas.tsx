@@ -4,10 +4,13 @@ import {
   IoCheckmarkCircleOutline,
   IoCloseCircleOutline,
   IoEyeOutline,
-  IoImageOutline,
   IoTimeOutline,
   IoRefreshOutline,
-  IoAlertCircleOutline
+  IoCloseOutline,
+  IoChevronForwardOutline,
+  IoCalendarOutline,
+  IoCardOutline,
+  IoOpenOutline,
 } from 'react-icons/io5';
 
 interface AdminRecargasProps {
@@ -20,6 +23,17 @@ interface AdminRecargasProps {
   onReview: (tx: any, isApprove: boolean) => void;
 }
 
+const getMethodLabel = (type: string) => {
+  if (type === 'recarga_yape') return 'Yape / Plin';
+  if (type === 'recarga_transferencia') return 'Transferencia BCP';
+  if (type === 'recarga_manual_admin') return 'Recarga Admin';
+  if (type === 'ajuste_admin') return 'Ajuste Admin';
+  if (type === 'pago_plan') return 'Pago de Plan';
+  return type;
+};
+
+const getTotalCredit = (tx: any) => Number(tx.amount || 0) + Number(tx.bonusAmount || 0);
+
 export const AdminRecargas: React.FC<AdminRecargasProps> = ({
   recharges,
   isLoading,
@@ -29,11 +43,13 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
   onViewReceipt,
   onReview,
 }) => {
+  const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
+  const selectedTx = selectedTxId ? recharges.find((r) => r.id === selectedTxId) || null : null;
+
   return (
     <div className="space-y-6">
       {/* Barra superior de filtros y actualización */}
       <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-4">
-        {/* Filtros de Estado */}
         <div className="flex bg-slate-100 p-1 rounded-lg text-xs font-semibold w-full sm:w-auto overflow-x-auto">
           <button
             onClick={() => setStatusFilter('pendientes')}
@@ -80,30 +96,29 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
         <button
           onClick={onRefresh}
           title="Refrescar comprobantes"
-          className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition self-end sm:self-auto"
+          className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition self-end sm:self-auto shrink-0"
         >
           <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
         </button>
       </div>
 
-      {/* Tabla de Comprobantes */}
+      {/* Tabla resumida: solo datos importantes */}
       <div className="bg-white rounded-xl border border-slate-100 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs md:text-sm border-collapse">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                <th className="py-3 px-4">Comercio / Solicitante</th>
-                <th className="py-3 px-4">Método & Operación</th>
-                <th className="py-3 px-4 text-right">Monto Recarga</th>
-                <th className="py-3 px-4 text-center">Comprobante</th>
-                <th className="py-3 px-4 text-center">Estado</th>
-                <th className="py-3 px-4 text-right">Acción</th>
+                <th className="py-3 px-4">Comercio</th>
+                <th className="py-3 px-4 whitespace-nowrap">Método</th>
+                <th className="py-3 px-4 text-right whitespace-nowrap">Total</th>
+                <th className="py-3 px-4 text-center whitespace-nowrap">Estado</th>
+                <th className="py-3 px-4 text-right whitespace-nowrap">Detalle</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                  <td colSpan={5} className="py-12 text-center text-slate-400">
                     <div className="flex items-center justify-center gap-2">
                       <IoRefreshOutline className="w-5 h-5 animate-spin text-[#164e43]" />
                       <span>Cargando comprobantes de recarga...</span>
@@ -112,109 +127,66 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                 </tr>
               ) : recharges.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                  <td colSpan={5} className="py-12 text-center text-slate-400">
                     <IoReceiptOutline className="w-10 h-10 mx-auto mb-2 text-slate-300" />
                     <span>No hay recargas registradas bajo este filtro.</span>
                   </td>
                 </tr>
               ) : (
                 recharges.map((tx) => (
-                  <tr key={tx.id} className="hover:bg-slate-50/60 transition-colors">
-                    {/* Comercio */}
-                    <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900">{tx.storeName}</div>
-                      <div className="text-[11px] text-slate-500">/{tx.storeUsername}</div>
-                      <div className="text-[10px] text-slate-400 mt-0.5">
-                        {tx.createdAt ? new Date(tx.createdAt).toLocaleString('es-PE') : tx.date}
+                  <tr
+                    key={tx.id}
+                    onClick={() => setSelectedTxId(tx.id)}
+                    className="cursor-pointer hover:bg-slate-50/80 transition-colors"
+                  >
+                    <td className="py-3.5 px-4 max-w-[240px]">
+                      <div className="font-bold text-slate-900 truncate">{tx.storeName}</div>
+                      <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                        /{tx.storeUsername}
                       </div>
                     </td>
 
-                    {/* Método & Operación */}
-                    <td className="py-3.5 px-4">
-                      <div className="font-semibold text-slate-800">
-                        {tx.type === 'recarga_yape'
-                          ? 'Yape'
-                          : tx.type === 'recarga_transferencia'
-                          ? 'Transferencia BCP'
-                          : tx.type}
-                      </div>
-                      <div className="text-[11px] font-mono text-slate-500 mt-0.5">
-                        Op: {tx.operationCode || 'Sin código'}
-                      </div>
+                    <td className="py-3.5 px-4 whitespace-nowrap font-medium text-slate-800">
+                      {getMethodLabel(tx.type)}
                     </td>
 
-                    {/* Monto & Bono */}
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="font-bold font-mono text-slate-900 text-sm">
-                        S/ {Number(tx.amount || 0).toFixed(2)}
-                      </div>
-                      {Number(tx.bonusAmount || 0) > 0 && (
-                        <div className="text-[10px] text-emerald-600 font-bold">
-                          + Bono: S/ {Number(tx.bonusAmount).toFixed(2)}
-                        </div>
-                      )}
-                      <div className="text-[10px] text-slate-400 font-mono">
-                        Total: S/ {Number(tx.totalCredit || tx.amount || 0).toFixed(2)}
-                      </div>
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <span className="font-bold font-mono text-slate-900 text-sm whitespace-nowrap">
+                        S/ {getTotalCredit(tx).toFixed(2)}
+                      </span>
                     </td>
 
-                    {/* Comprobante / Voucher */}
-                    <td className="py-3.5 px-4 text-center">
-                      {tx.receiptUrl ? (
-                        <button
-                          onClick={() => onViewReceipt(tx.receiptUrl, tx.storeName)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/60 rounded-lg transition"
-                        >
-                          <IoEyeOutline className="w-3.5 h-3.5" />
-                          <span>Ver</span>
-                        </button>
-                      ) : (
-                        <span className="text-slate-400 text-xs italic">Sin adjunto</span>
-                      )}
-                    </td>
-
-                    {/* Estado */}
-                    <td className="py-3.5 px-4 text-center">
+                    <td className="py-3.5 px-4 text-center whitespace-nowrap">
                       {tx.status === 'pendiente_verificacion' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
-                          <IoTimeOutline className="w-3.5 h-3.5" />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
+                          <IoTimeOutline className="w-3.5 h-3.5 shrink-0" />
                           Por Auditar
                         </span>
                       ) : tx.status === 'completado' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
-                          <IoCheckmarkCircleOutline className="w-3.5 h-3.5" />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
+                          <IoCheckmarkCircleOutline className="w-3.5 h-3.5 shrink-0" />
                           Acreditado
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">
-                          <IoCloseCircleOutline className="w-3.5 h-3.5" />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
+                          <IoCloseCircleOutline className="w-3.5 h-3.5 shrink-0" />
                           Rechazado
                         </span>
                       )}
                     </td>
 
-                    {/* Acciones */}
-                    <td className="py-3.5 px-4 text-right">
-                      {tx.status === 'pendiente_verificacion' ? (
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => onReview(tx, true)}
-                            title="Aprobar y acreditar saldo"
-                            className="px-2.5 py-1 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition shadow-2xs"
-                          >
-                            Aprobar
-                          </button>
-                          <button
-                            onClick={() => onReview(tx, false)}
-                            title="Rechazar comprobante"
-                            className="px-2.5 py-1 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition"
-                          >
-                            Rechazar
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-slate-400">Auditado</span>
-                      )}
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedTxId(tx.id);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 rounded-lg transition whitespace-nowrap"
+                      >
+                        <span>Ver</span>
+                        <IoChevronForwardOutline className="w-3.5 h-3.5" />
+                      </button>
                     </td>
                   </tr>
                 ))
@@ -223,6 +195,219 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Ventana lateral (Drawer) de Detalle de Recarga */}
+      {selectedTx && (
+        <div
+          onClick={() => setSelectedTxId(null)}
+          className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col justify-between overflow-y-auto overflow-x-hidden"
+          >
+            {/* Header sticky */}
+            <div className="p-5 sm:p-6 border-b border-slate-200 flex items-start justify-between gap-3 sticky top-0 bg-white z-20">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+                    Detalle de Recarga
+                  </h2>
+                  {selectedTx.status === 'pendiente_verificacion' ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
+                      <IoTimeOutline className="w-3.5 h-3.5" />
+                      Por Auditar
+                    </span>
+                  ) : selectedTx.status === 'completado' ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
+                      <IoCheckmarkCircleOutline className="w-3.5 h-3.5" />
+                      Acreditado
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
+                      <IoCloseCircleOutline className="w-3.5 h-3.5" />
+                      Rechazado
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  {selectedTx.storeName}{' '}
+                  <span className="font-mono text-[#164e43]">/{selectedTx.storeUsername}</span>
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedTxId(null)}
+                className="text-slate-400 hover:text-slate-700 cursor-pointer p-1.5 rounded-lg hover:bg-slate-100 transition shrink-0"
+                title="Cerrar ventana"
+              >
+                <IoCloseOutline className="w-6 h-6" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-5 sm:p-6 space-y-5 flex-1 text-xs">
+              {/* Desglose de montos */}
+              <div className="bg-slate-50 rounded-xl border border-slate-200/80 p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Monto principal:</span>
+                  <span className="font-bold font-mono text-slate-900">
+                    S/ {Number(selectedTx.amount || 0).toFixed(2)}
+                  </span>
+                </div>
+                {Number(selectedTx.bonusAmount || 0) > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Bono promocional:</span>
+                    <span className="font-bold font-mono text-emerald-700">
+                      + S/ {Number(selectedTx.bonusAmount).toFixed(2)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between pt-2 border-t border-slate-200/80">
+                  <span className="font-bold text-slate-700">Total a acreditar:</span>
+                  <span className="text-lg font-black font-mono text-[#164e43]">
+                    S/ {getTotalCredit(selectedTx).toFixed(2)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Datos de la operación */}
+              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
+                <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Información de Operación
+                </h4>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500 flex items-center gap-1.5">
+                    <IoCardOutline className="w-4 h-4 text-slate-400" />
+                    Método:
+                  </span>
+                  <span className="font-semibold text-slate-900">{getMethodLabel(selectedTx.type)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">Código de operación:</span>
+                  <span className="font-mono font-bold text-slate-900">
+                    {selectedTx.operationCode || 'Sin código'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500 flex items-center gap-1.5">
+                    <IoCalendarOutline className="w-4 h-4 text-slate-400" />
+                    Fecha solicitud:
+                  </span>
+                  <span className="text-slate-800">
+                    {selectedTx.createdAt
+                      ? new Date(selectedTx.createdAt).toLocaleString('es-PE', { timeZone: 'America/Lima' })
+                      : '-'}
+                  </span>
+                </div>
+                {selectedTx.approvedAt && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500">Revisado el:</span>
+                    <span className="text-slate-800">
+                      {!isNaN(new Date(selectedTx.approvedAt).getTime())
+                        ? new Date(selectedTx.approvedAt).toLocaleString('es-PE', { timeZone: 'America/Lima' })
+                        : selectedTx.approvedAt}
+                    </span>
+                  </div>
+                )}
+                {selectedTx.storeEmail && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500">Correo comercio:</span>
+                    <span className="text-slate-800 break-all">{selectedTx.storeEmail}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Notas del administrador */}
+              {selectedTx.adminNotes && (
+                <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-1">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Notas del Administrador
+                  </span>
+                  <p className="text-slate-700 leading-relaxed">{selectedTx.adminNotes}</p>
+                </div>
+              )}
+
+              {/* Comprobante adjunto */}
+              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Comprobante de Pago
+                  </h4>
+                  {selectedTx.receiptUrl && (
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => onViewReceipt(selectedTx.receiptUrl, selectedTx.storeName)}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#164e43] hover:underline cursor-pointer"
+                      >
+                        <IoEyeOutline className="w-4 h-4" />
+                        Ampliar
+                      </button>
+                      <a
+                        href={selectedTx.receiptUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-slate-800"
+                      >
+                        Abrir <IoOpenOutline className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+                {selectedTx.receiptUrl ? (
+                  <div
+                    onClick={() => onViewReceipt(selectedTx.receiptUrl, selectedTx.storeName)}
+                    className="rounded-lg bg-slate-100 border border-slate-200 overflow-hidden cursor-pointer flex items-center justify-center max-h-72"
+                  >
+                    <img
+                      src={selectedTx.receiptUrl}
+                      alt="Comprobante de recarga"
+                      className="max-h-72 w-auto object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div className="py-8 text-center text-slate-400 italic bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                    Sin comprobante adjunto
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Footer sticky */}
+            <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0">
+              {selectedTx.status === 'pendiente_verificacion' ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onReview(selectedTx, false)}
+                    className="py-2.5 px-4 text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 rounded-lg transition cursor-pointer"
+                  >
+                    Rechazar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onReview(selectedTx, true)}
+                    className="py-2.5 px-4 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition shadow-2xs cursor-pointer"
+                  >
+                    Aprobar y Acreditar
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSelectedTxId(null)}
+                  className="w-full py-2.5 px-4 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition cursor-pointer"
+                >
+                  Cerrar
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -239,7 +239,7 @@ export async function fetchAllStoresForAdmin(
         disabledReason,
         adminNotes,
         createdAt,
-        subscriptions(planName, billingCycle, planExpiryDate, planIsActive, productLimit),
+        subscriptions(planName, billingCycle, planExpiryDate, planIsActive, isCancelled, planConfigId),
         products(count),
         orders(count)
       `)
@@ -274,7 +274,6 @@ export async function fetchAllStoresForAdmin(
       const rawPlanName = String(sub?.planName || 'PLAN_GRATUITO').toUpperCase();
       const isFree =
         rawPlanName === 'PLAN_GRATUITO' ||
-        rawPlanName === 'PRUEBA_GRATUITA' ||
         !sub?.planName ||
         sub?.isCancelled ||
         sub?.planIsActive === false;
@@ -283,7 +282,7 @@ export async function fetchAllStoresForAdmin(
       const hasPlanConfig = Object.prototype.hasOwnProperty.call(plansLimitMap, planKey);
       const resolvedLimit = hasPlanConfig
         ? plansLimitMap[planKey]
-        : (planKey === 'premium' ? null : (typeof sub?.productLimit === 'number' ? sub.productLimit : null));
+        : (planKey === 'premium' ? null : (planKey === 'comercial' ? 100 : (planKey === 'inicial' ? 50 : 25)));
 
       return {
         id: st.id,
@@ -562,27 +561,31 @@ export async function fetchSaaSPlans(): Promise<AdminPlanItem[]> {
       .order('sortOrder', { ascending: true });
 
     if (!error && data && data.length > 0) {
-      return data.map((p: any) => ({
-        id: p.id,
-        planKey: p.planKey,
-        name: p.name,
-        maxProducts: p.productLimit ? `Hasta ${p.productLimit} productos.` : 'Sin límite.',
-        productLimit: p.productLimit ?? null,
-        badgeBg: p.badgeBg || 'bg-[#86efac]',
-        badgeText: p.badgeText || 'text-slate-800',
-        monthlyRatePEN: Number(p.monthlyRatePEN) || 0,
-        trimestralMonthlyRatePEN: Number(p.trimestralMonthlyRatePEN) || 0,
-        trimestralTotalPricePEN: Number(p.trimestralTotalPricePEN) || 0,
-        trimestralOriginalPricePEN: Number(p.trimestralOriginalPricePEN) || 0,
-        trimestralDiscountPercent: Number(p.trimestralDiscountPercent) || 0,
-        anualMonthlyRatePEN: Number(p.anualMonthlyRatePEN) || 0,
-        anualTotalPricePEN: Number(p.anualTotalPricePEN) || 0,
-        anualOriginalPricePEN: Number(p.anualOriginalPricePEN) || 0,
-        anualDiscountPercent: Number(p.anualDiscountPercent) || 0,
-        features: p.features || [],
-        isActive: p.isActive ?? true,
-        sortOrder: p.sortOrder ?? 0,
-      }));
+      return data.map((p: any) => {
+        const trimTotal = Number(p.trimestralTotalPricePEN) || 0;
+        const anualTotal = Number(p.anualTotalPricePEN) || 0;
+        return {
+          id: p.id,
+          planKey: p.planKey,
+          name: p.name,
+          maxProducts: p.productLimit ? `Hasta ${p.productLimit} productos.` : 'Sin límite.',
+          productLimit: p.productLimit ?? null,
+          badgeBg: p.badgeBg || 'bg-[#86efac]',
+          badgeText: p.badgeText || 'text-slate-800',
+          monthlyRatePEN: Number(p.monthlyRatePEN) || 0,
+          trimestralMonthlyRatePEN: trimTotal > 0 ? Number((trimTotal / 3).toFixed(2)) : 0,
+          trimestralTotalPricePEN: trimTotal,
+          trimestralOriginalPricePEN: Number(p.trimestralOriginalPricePEN) || 0,
+          trimestralDiscountPercent: Number(p.trimestralDiscountPercent) || 0,
+          anualMonthlyRatePEN: anualTotal > 0 ? Number((anualTotal / 12).toFixed(2)) : 0,
+          anualTotalPricePEN: anualTotal,
+          anualOriginalPricePEN: Number(p.anualOriginalPricePEN) || 0,
+          anualDiscountPercent: Number(p.anualDiscountPercent) || 0,
+          features: p.features || [],
+          isActive: p.isActive ?? true,
+          sortOrder: p.sortOrder ?? 0,
+        };
+      });
     }
   } catch (err) {
     console.warn('Error fetching SaaS plans from database:', err);

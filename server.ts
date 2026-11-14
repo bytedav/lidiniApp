@@ -1,4 +1,5 @@
 import express from 'express';
+import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
@@ -524,7 +525,7 @@ const FULL_STORE_SUBQUERIES_SQL = `
         'categoryId', pr."categoryId",
         'name', pr.name,
         'price', pr.price,
-        'categoryName', pr."categoryName",
+        'categoryName', COALESCE(cat.name, 'General'),
         'description', pr.description,
         'images', pr.images,
         'productType', pr."productType",
@@ -564,7 +565,9 @@ const FULL_STORE_SUBQUERIES_SQL = `
         ), '[]'::json)
       ) ORDER BY pr."sortOrder" ASC, pr."createdAt" ASC
     )
-    FROM products pr WHERE pr."storeId" = s.id
+    FROM products pr
+    LEFT JOIN categories cat ON cat.id = pr."categoryId"
+    WHERE pr."storeId" = s.id
   ), '[]'::json) AS products,
   COALESCE((SELECT json_agg(row_to_json(c) ORDER BY c."sortOrder" ASC) FROM categories c WHERE c."storeId" = s.id), '[]'::json) AS categories,
   COALESCE((
@@ -585,12 +588,12 @@ const FULL_STORE_SUBQUERIES_SQL = `
     SELECT json_build_object(
       'id', sub.id,
       'storeId', sub."storeId",
-      'planName', CASE WHEN sub."planName"::text = 'PRUEBA_GRATUITA' THEN 'PLAN_GRATUITO' ELSE sub."planName"::text END,
+      'planName', sub."planName"::text,
       'billingCycle', sub."billingCycle"::text,
-      'planExpiryDate', CASE WHEN sub."planName"::text IN ('PLAN_GRATUITO', 'PRUEBA_GRATUITA') THEN NULL ELSE sub."planExpiryDate" END,
+      'planExpiryDate', CASE WHEN sub."planName"::text = 'PLAN_GRATUITO' THEN NULL ELSE sub."planExpiryDate" END,
       'planIsActive', sub."planIsActive",
       'isCancelled', sub."isCancelled",
-      'productLimit', CASE WHEN p.id IS NOT NULL THEN p."productLimit" ELSE sub."productLimit" END,
+      'productLimit', p."productLimit",
       'planConfigId', COALESCE(p.id, sub."planConfigId"),
       'planConfigName', p.name,
       'planKey', p."planKey"
@@ -598,10 +601,7 @@ const FULL_STORE_SUBQUERIES_SQL = `
     FROM subscriptions sub
     LEFT JOIN plans p ON (
       p.id = sub."planConfigId"
-      OR LOWER(p."planKey") = CASE
-        WHEN sub."planName"::text IN ('PLAN_GRATUITO', 'PRUEBA_GRATUITA') THEN 'gratuito'
-        ELSE LOWER(REPLACE(sub."planName"::text, 'PLAN_', ''))
-      END
+      OR LOWER(p."planKey") = LOWER(REPLACE(sub."planName"::text, 'PLAN_', ''))
     )
     WHERE sub."storeId" = s.id
     ORDER BY CASE WHEN p.id = sub."planConfigId" THEN 0 ELSE 1 END
@@ -681,7 +681,7 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
     return mapSqlRowToFullStore(rows?.[0]);
   } catch (err) {
     console.warn('SQL fullStore lookup failed, using Prisma fallback:', err);
-    return prisma.store.findFirst({
+    const fallbackStore = await prisma.store.findFirst({
       where: {
         OR: [
           { username: cleanSlug },
@@ -693,6 +693,7 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
         products: {
           orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
           include: {
+            category: { select: { name: true } },
             variants: {
               orderBy: { sortOrder: 'asc' },
               include: { options: { orderBy: { sortOrder: 'asc' } } },
@@ -709,6 +710,22 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
         orders: { orderBy: { createdAt: 'desc' }, take: 100, include: { items: true } },
       },
     });
+    if (!fallbackStore) return null;
+    return {
+      ...fallbackStore,
+      products: fallbackStore.products.map((pr: any) => ({
+        ...pr,
+        categoryName: pr.category?.name || 'General',
+      })),
+      subscription: fallbackStore.subscription
+        ? {
+            ...fallbackStore.subscription,
+            productLimit: fallbackStore.subscription.planConfig?.productLimit ?? null,
+            planConfigName: fallbackStore.subscription.planConfig?.name,
+            planKey: fallbackStore.subscription.planConfig?.planKey,
+          }
+        : null,
+    };
   }
 }
 
@@ -743,16 +760,20 @@ app.get('/api/plans', async (_req, res) => {
     });
     return res.json({
       success: true,
-      plans: plans.map((p) => ({
-        ...p,
-        monthlyRatePEN: Number(p.monthlyRatePEN) || 0,
-        trimestralMonthlyRatePEN: Number(p.trimestralMonthlyRatePEN) || 0,
-        trimestralTotalPricePEN: Number(p.trimestralTotalPricePEN) || 0,
-        trimestralOriginalPricePEN: Number(p.trimestralOriginalPricePEN) || 0,
-        anualMonthlyRatePEN: Number(p.anualMonthlyRatePEN) || 0,
-        anualTotalPricePEN: Number(p.anualTotalPricePEN) || 0,
-        anualOriginalPricePEN: Number(p.anualOriginalPricePEN) || 0,
-      })),
+      plans: plans.map((p) => {
+        const trimTotal = Number(p.trimestralTotalPricePEN) || 0;
+        const anualTotal = Number(p.anualTotalPricePEN) || 0;
+        return {
+          ...p,
+          monthlyRatePEN: Number(p.monthlyRatePEN) || 0,
+          trimestralMonthlyRatePEN: trimTotal > 0 ? Number((trimTotal / 3).toFixed(2)) : 0,
+          trimestralTotalPricePEN: trimTotal,
+          trimestralOriginalPricePEN: Number(p.trimestralOriginalPricePEN) || 0,
+          anualMonthlyRatePEN: anualTotal > 0 ? Number((anualTotal / 12).toFixed(2)) : 0,
+          anualTotalPricePEN: anualTotal,
+          anualOriginalPricePEN: Number(p.anualOriginalPricePEN) || 0,
+        };
+      }),
     });
   } catch (err: any) {
     console.error('Error in GET /api/plans:', err);
@@ -862,9 +883,6 @@ app.post('/api/store/settings', async (req, res) => {
     if (updatedSettings.mobileBannerUrl !== undefined) {
       const clean = (updatedSettings.mobileBannerUrl || '').trim();
       storeUpdateData.mobileBannerUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
-    }
-    if (updatedSettings.deliveryCost !== undefined) {
-      storeUpdateData.deliveryCost = updatedSettings.deliveryCost != null ? Number(updatedSettings.deliveryCost) : 0;
     }
     if (updatedSettings.minOrder !== undefined) {
       if (updatedSettings.minOrder.general !== undefined) {
@@ -1339,14 +1357,13 @@ async function cleanupEmptyCategoriesForStore(storeId: string) {
   if (!storeId) return;
   try {
     const [cats, prods] = await Promise.all([
-      prisma.category.findMany({ where: { storeId }, select: { id: true, name: true } }),
-      prisma.product.findMany({ where: { storeId }, select: { categoryId: true, categoryName: true } }),
+      prisma.category.findMany({ where: { storeId }, select: { id: true } }),
+      prisma.product.findMany({ where: { storeId }, select: { categoryId: true } }),
     ]);
     if (!cats || cats.length === 0) return;
     const usedIds = new Set(prods.map((p) => p.categoryId).filter(Boolean));
-    const usedNames = new Set(prods.map((p) => (p.categoryName || 'General').trim().toLowerCase()));
     const emptyCatIds = cats
-      .filter((c) => !usedIds.has(c.id) && !usedNames.has((c.name || '').trim().toLowerCase()))
+      .filter((c) => !usedIds.has(c.id))
       .map((c) => c.id);
     if (emptyCatIds.length > 0) {
       await prisma.category.deleteMany({
@@ -1543,7 +1560,6 @@ app.post('/api/products/sync', async (req, res) => {
           categoryId,
           name: product.name,
           price: product.price,
-          categoryName,
           description: product.description || '',
           images: finalImgs,
           productType: product.productType || 'Disponible:',
@@ -1566,7 +1582,6 @@ app.post('/api/products/sync', async (req, res) => {
           categoryId,
           name: product.name,
           price: product.price,
-          categoryName,
           description: product.description || '',
           images: finalImgs,
           productType: product.productType || 'Disponible:',
@@ -1691,13 +1706,13 @@ app.post('/api/products/sync', async (req, res) => {
            AND NOT EXISTS (
              SELECT 1 FROM "products" p
              WHERE p."storeId" = $1
-               AND (p."categoryId" = c.id OR LOWER(TRIM(p."categoryName")) = LOWER(TRIM(c.name)))
+               AND p."categoryId" = c.id
            )`,
         store.id
       ).catch(() => {}),
     ]);
 
-    return res.json({ success: true, product: saved });
+    return res.json({ success: true, product: { ...saved, categoryName } });
   } catch (err: any) {
     console.error('Error in /api/products/sync:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al sincronizar producto' });
@@ -1809,13 +1824,11 @@ app.post('/api/catalog/reorder', async (req, res) => {
 
     const prodIds: string[] = [];
     const prodCatIds: string[] = [];
-    const prodCatNames: string[] = [];
     const prodSortOrders: number[] = [];
     for (const p of prodList) {
       const matchedCat = catByLower.get(p.category.toLowerCase());
       prodIds.push(p.id);
       prodCatIds.push(matchedCat?.id || '');
-      prodCatNames.push(matchedCat?.name || p.category);
       prodSortOrders.push(p.sortOrder);
     }
 
@@ -1838,14 +1851,12 @@ app.post('/api/catalog/reorder', async (req, res) => {
         prisma.$executeRawUnsafe(
           `UPDATE "products" AS p
            SET "categoryId" = NULLIF(v.cat_id, ''),
-               "categoryName" = v.cat_name,
                "sortOrder" = v.sort_order,
                "updatedAt" = NOW()
-           FROM unnest($1::text[], $2::text[], $3::text[], $4::int4[]) AS v(id, cat_id, cat_name, sort_order)
-           WHERE p.id = v.id AND p."storeId" = $5`,
+           FROM unnest($1::text[], $2::text[], $3::int4[]) AS v(id, cat_id, sort_order)
+           WHERE p.id = v.id AND p."storeId" = $4`,
           prodIds,
           prodCatIds,
-          prodCatNames,
           prodSortOrders,
           store.id
         )
@@ -1863,7 +1874,7 @@ app.post('/api/catalog/reorder', async (req, res) => {
          AND NOT EXISTS (
            SELECT 1 FROM "products" p
            WHERE p."storeId" = $1
-             AND (p."categoryId" = c.id OR LOWER(TRIM(p."categoryName")) = LOWER(TRIM(c.name)))
+             AND p."categoryId" = c.id
          )`,
       store.id
     ).catch(() => {});
@@ -2075,7 +2086,7 @@ app.post('/api/auth/register', async (req, res) => {
       // Leer plan gratuito directamente desde la tabla plans en BD
       const freePlan = await txPrisma.planConfig.findFirst({
         where: { planKey: 'gratuito' },
-        select: { id: true, productLimit: true },
+        select: { id: true },
       });
 
       const postCreateOps: Promise<any>[] = [
@@ -2088,7 +2099,6 @@ app.post('/api/auth/register', async (req, res) => {
             planExpiryDate: null,
             planIsActive: true,
             isCancelled: false,
-            productLimit: freePlan ? freePlan.productLimit : 25,
             planConfigId: freePlan?.id ?? 'plan_gratuito',
           },
         }),
@@ -2261,7 +2271,7 @@ app.post('/api/auth/login', async (req, res) => {
 
             const freePlan = await txPrisma.planConfig.findFirst({
               where: { planKey: 'gratuito' },
-              select: { id: true, productLimit: true },
+              select: { id: true },
             });
 
             await txPrisma.subscription.create({
@@ -2273,7 +2283,6 @@ app.post('/api/auth/login', async (req, res) => {
                 planExpiryDate: null,
                 planIsActive: true,
                 isCancelled: false,
-                productLimit: freePlan ? freePlan.productLimit : 25,
                 planConfigId: freePlan?.id ?? 'plan_gratuito',
               },
             });
@@ -2842,10 +2851,15 @@ app.post('/api/admin/recharges/review', async (req, res) => {
 
 // Vite Middleware & SPA serving
 async function startServer() {
+  const httpServer = http.createServer(app);
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR === 'true' ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -2856,7 +2870,7 @@ async function startServer() {
     });
   }
 
-  app.listen(port, '0.0.0.0', () => {
+  httpServer.listen(port, '0.0.0.0', () => {
     console.log(`Lidini app and R2 storage API running on http://0.0.0.0:${port}`);
   });
 }

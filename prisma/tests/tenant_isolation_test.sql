@@ -21,8 +21,11 @@ BEGIN
     (s_a, u_a, 'tenant-a', 'Empresa A', 'General'),
     (s_b, u_b, 'tenant-b', 'Empresa B', 'General');
 
-  INSERT INTO public.products (id, "storeId", name, price, "categoryName") VALUES
-    ('prod-a', s_a, 'Producto A', 10, 'Cat'), ('prod-b', s_b, 'Producto B', 20, 'Cat');
+  INSERT INTO public.categories (id, "storeId", name) VALUES
+    ('cat-test-a', s_a, 'Cat'), ('cat-test-b', s_b, 'Cat');
+
+  INSERT INTO public.products (id, "storeId", "categoryId", name, price) VALUES
+    ('prod-a', s_a, 'cat-test-a', 'Producto A', 10), ('prod-b', s_b, 'cat-test-b', 'Producto B', 20);
 
   -- Sesión de la empresa A
   PERFORM set_config('request.jwt.claims', json_build_object('sub', u_a, 'role', 'authenticated')::text, true);

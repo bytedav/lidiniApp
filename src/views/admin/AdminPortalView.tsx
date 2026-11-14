@@ -463,14 +463,15 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       }
     }
 
-    const trimestralTotal = Number(editPlanData.trimestralTotalPricePEN ?? 0);
-    const anualTotal = Number(editPlanData.anualTotalPricePEN ?? 0);
+    const {
+      trimestralMonthlyRatePEN: _tm,
+      anualMonthlyRatePEN: _am,
+      ...restPlanData
+    } = editPlanData;
 
     const payload = {
-      ...editPlanData,
+      ...restPlanData,
       productLimit: computedLimit,
-      trimestralMonthlyRatePEN: trimestralTotal > 0 ? Number((trimestralTotal / 3).toFixed(2)) : 0,
-      anualMonthlyRatePEN: anualTotal > 0 ? Number((anualTotal / 12).toFixed(2)) : 0,
     };
 
     const res = await updateSaaSPlan(planForEdit.id, payload, adminUser?.id);
@@ -723,7 +724,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 1. Modal: Agregar Saldo Manual */}
       {storeForBalance && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
           <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <div className="flex items-center gap-2">
@@ -810,7 +811,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 2. Modal: Suspender / Activar Tienda */}
       {storeForToggle && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
           <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <h4 className="font-bold text-slate-800 text-sm">
@@ -875,7 +876,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 3. Modal: Eliminar Tienda */}
       {storeForDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
           <div className="bg-white rounded-xl shadow-xl border border-rose-200 w-full max-w-md overflow-hidden animate-scale-up">
             <div className="p-4 border-b border-rose-100 flex items-center justify-between bg-rose-50">
               <h4 className="font-bold text-rose-900 text-sm">
@@ -924,7 +925,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 4. Modal: Visualización de Voucher */}
       {viewingReceiptUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-2xs animate-fade-in">
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-2xs animate-fade-in">
           <div className="bg-white rounded-xl shadow-2xl border border-slate-100 max-w-lg w-full overflow-hidden animate-scale-up">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <h4 className="font-bold text-slate-800 text-sm">
@@ -968,7 +969,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 5. Modal: Aprobar / Rechazar Recarga */}
       {txForReview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
           <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <h4 className="font-bold text-slate-800 text-sm">
@@ -1092,7 +1093,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 6. Modal: Editar Plan */}
       {planForEdit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
           <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-lg overflow-hidden animate-scale-up">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <h4 className="font-bold text-slate-800 text-sm">
@@ -1268,7 +1269,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 7. Modal: Crear Novedad */}
       {isCreateNewsOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
           <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <div className="flex items-center gap-2">
@@ -1378,7 +1379,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 8. Modal: Confirmar Eliminación de Novedad */}
       {newsToDelete && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">

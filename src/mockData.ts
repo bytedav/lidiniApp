@@ -210,7 +210,6 @@ export const initialSettings: StoreSettings = {
   paymentMethods: initialPaymentMethods,
   coupons: [],
   minOrder: initialMinOrder,
-  deliveryCost: 0,
   balance: 0,
   transactions: [],
   links: [],

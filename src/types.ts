@@ -225,7 +225,6 @@ export interface StoreSettings {
   paymentMethods: PaymentMethodsConfig;
   coupons: Coupon[];
   minOrder: MinimumOrderConfig;
-  deliveryCost?: number;
   links?: CustomLink[];
   balance?: number;
   transactions?: BalanceTransaction[];
@@ -319,9 +318,7 @@ export type AdminAuditAction =
 export type AdminAuditTargetEntity =
   | 'Store'
   | 'Plan'
-  | 'PlanConfig'
   | 'News'
-  | 'NewsItem'
   | 'User'
   | 'BalanceTransaction';
 

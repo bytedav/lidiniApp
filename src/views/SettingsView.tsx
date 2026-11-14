@@ -245,7 +245,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setBannerUrl(settings.bannerUrl || '');
     setMobileBannerUrl(settings.mobileBannerUrl || '');
     setLogoUrl(settings.logoUrl || '');
-    setDeliveryCost(settings.deliveryCost ?? 10);
     setEmail(settings.email || 'asoranaperu@gmail.com');
     setIsAccountDisabled(settings.isDisabled ?? false);
     if (settings.orderFields && settings.orderFields.length > 0) {
@@ -365,7 +364,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [bannerUrl, setBannerUrl] = useState(settings.bannerUrl || '');
   const [mobileBannerUrl, setMobileBannerUrl] = useState(settings.mobileBannerUrl || '');
   const [logoUrl, setLogoUrl] = useState(settings.logoUrl || '');
-  const [deliveryCost, setDeliveryCost] = useState(settings.deliveryCost ?? 10);
 
   const bannerFileRef = useRef<HTMLInputElement>(null);
   const logoFileRef = useRef<HTMLInputElement>(null);
@@ -704,7 +702,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           bannerUrl,
           mobileBannerUrl,
           logoUrl,
-          deliveryCost: Number(deliveryCost),
           email,
           orderFields: sanitizedOrderFields,
           paymentMethods: updatedPaymentMethods,

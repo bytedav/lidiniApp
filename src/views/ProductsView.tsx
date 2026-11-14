@@ -158,7 +158,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const planDisplayName = (() => {
     if (subscription?.planConfigName) return subscription.planConfigName;
     const raw = (subscription?.planName || '').toUpperCase();
-    if (raw === 'PLAN_GRATUITO' || raw === 'PRUEBA_GRATUITA' || raw.includes('GRATUITO')) return 'Plan Gratuito';
+    if (raw === 'PLAN_GRATUITO' || raw.includes('GRATUITO')) return 'Plan Gratuito';
     if (raw.includes('INICIAL')) return 'Plan Inicial';
     if (raw.includes('COMERCIAL')) return 'Plan Comercial';
     if (raw.includes('PREMIUM')) return 'Plan Premium';
