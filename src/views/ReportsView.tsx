@@ -1,15 +1,9 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { ReportesSubTab, Product } from '../types';
-import { SubTabsNav } from '../components/SubTabsNav';
 import {
   IoChevronDownOutline,
   IoCheckmarkSharp,
-  IoCubeOutline,
-  IoCardOutline,
-  IoBicycleOutline,
-  IoCartOutline,
-  IoSearchOutline,
-  IoStatsChartOutline,
+  IoHelpCircleOutline,
 } from 'react-icons/io5';
 
 const ALL_REPORT_STATUSES = [
@@ -48,7 +42,6 @@ function parseOrderDate(order: any): Date | null {
   const isoAttempt = new Date(str);
   if (!isNaN(isoAttempt.getTime())) return isoAttempt;
 
-  // Soporte DD/MM/YYYY [HH:mm...]
   const match = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   if (match) {
     const [, dd, mm, yyyy] = match;
@@ -66,20 +59,13 @@ function formatMoney(amount: number): string {
   })}`;
 }
 
-function formatShortDayLabel(ymd: string): string {
-  const parts = ymd.split('-');
-  if (parts.length !== 3) return ymd;
-  return `${parts[2]}/${parts[1]}`;
-}
-
 export const ReportsView: React.FC<ReportsViewProps> = ({
   orders = [],
   products = [],
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<ReportesSubTab>('resumen');
   const [datePreset, setDatePreset] = useState<DatePreset>('7dias');
-  const [productQuery, setProductQuery] = useState('');
-  const [inspectedDay, setInspectedDay] = useState<string | null>(null);
+  const [activeTooltip, setActiveTooltip] = useState<string | null>(null);
 
   const todayStr = useMemo(() => toLocalYMD(new Date()), []);
   const sevenDaysAgoStr = useMemo(() => {
@@ -108,10 +94,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setShowStatusPopover(false);
+        setActiveTooltip(null);
       }
     };
 
-    if (showStatusPopover) {
+    if (showStatusPopover || activeTooltip) {
       document.addEventListener('mousedown', handleClickOutside);
       document.addEventListener('keydown', handleKeyDown);
     }
@@ -119,7 +106,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [showStatusPopover]);
+  }, [showStatusPopover, activeTooltip]);
 
   const toggleStatus = (status: string) => {
     setSelectedStatuses((prev) =>
@@ -185,7 +172,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     });
   }, [orders, selectedStatuses, datePreset, startDate, endDate, todayStr]);
 
-  // Previous equal-length period comparison for bounded date presets
+  // Previous equal-length period comparison for bounded date filters
   const comparisonWindow = useMemo((): { start: string; end: string } | null => {
     const parseYMD = (ymd: string): Date | null => {
       const m = ymd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -250,33 +237,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const revenue = prevValidOrders.reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
     const count = prevValidOrders.length;
     const avg = count > 0 ? revenue / count : 0;
-    const units = prevValidOrders.reduce(
-      (sum, o) =>
-        sum +
-        (o.items || []).reduce((itemSum: number, item: any) => itemSum + (Number(item.quantity) || 1), 0),
-      0
-    );
-    return { revenue, count, avg, units };
+    return { revenue, count, avg };
   }, [orders, selectedStatuses, comparisonWindow]);
 
-  const formatDelta = (curr: number, prev: number | undefined): { text: string; tone: 'up' | 'down' | 'neutral' } | null => {
-    if (!previousPeriodMetrics || prev === undefined) return null;
-    if (prev === 0 && curr === 0) return { text: 'Sin cambios vs período anterior', tone: 'neutral' };
-    if (prev === 0 && curr > 0) return { text: '↑ Nuevo vs período anterior', tone: 'up' };
+  const formatDelta = (curr: number, prev: number | undefined): { text: string; isUp: boolean } | null => {
+    if (!previousPeriodMetrics || prev === undefined || prev === 0) return null;
     const pct = ((curr - prev) / prev) * 100;
-    if (Math.abs(pct) < 0.05) return { text: '0% vs período anterior', tone: 'neutral' };
+    if (Math.abs(pct) < 0.05) return null;
     const arrow = pct > 0 ? '↑' : '↓';
+    const val = Math.abs(pct);
+    const formatted = Number.isInteger(val) ? `${val}%` : `${val.toFixed(2).replace(/\.?0+$/, '')}%`;
     return {
-      text: `${arrow} ${Math.abs(pct).toFixed(1)}% vs período anterior`,
-      tone: pct > 0 ? 'up' : 'down',
+      text: `${arrow} ${formatted}`,
+      isUp: pct > 0,
     };
   };
 
   const validSalesOrders = useMemo(() => {
     return filteredOrders.filter((o) => o.status !== 'Cancelado' && o.status !== 'Rechazado');
   }, [filteredOrders]);
-
-  const cancelledCount = filteredOrders.length - validSalesOrders.length;
 
   const totalRevenue = useMemo(() => {
     return validSalesOrders.reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
@@ -310,32 +289,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue || b.quantity - a.quantity);
   }, [validSalesOrders, products]);
 
-  const totalUnitsSold = useMemo(
-    () => productMetrics.reduce((acc, p) => acc + p.quantity, 0),
-    [productMetrics]
-  );
-
-  const visibleProductMetrics = useMemo(() => {
-    const q = productQuery.trim().toLowerCase();
-    if (!q) return productMetrics;
-    return productMetrics.filter(
-      (p) => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)
-    );
-  }, [productMetrics, productQuery]);
-
   // Category sales aggregation
   const categoryMetrics = useMemo(() => {
-    const map = new Map<
-      string,
-      { category: string; quantity: number; revenue: number; productCount: number }
-    >();
+    const map = new Map<string, { category: string; quantity: number; revenue: number }>();
 
     productMetrics.forEach((pm) => {
       const cat = pm.category || 'General';
-      const existing = map.get(cat) || { category: cat, quantity: 0, revenue: 0, productCount: 0 };
+      const existing = map.get(cat) || { category: cat, quantity: 0, revenue: 0 };
       existing.quantity += pm.quantity;
       existing.revenue += pm.revenue;
-      existing.productCount += 1;
       map.set(cat, existing);
     });
 
@@ -376,98 +338,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue || b.count - a.count);
   }, [validSalesOrders]);
 
-  // Status distribution for Resumen
-  const statusMetrics = useMemo(() => {
-    const map = new Map<string, { status: string; count: number; revenue: number }>();
-    filteredOrders.forEach((order) => {
-      const s = normalizeStatus(order.status);
-      const curr = map.get(s) || { status: s, count: 0, revenue: 0 };
-      curr.count += 1;
-      curr.revenue += Number(order.amount) || 0;
-      map.set(s, curr);
-    });
-    return Array.from(map.values()).sort((a, b) => b.count - a.count || b.revenue - a.revenue);
-  }, [filteredOrders]);
-
-  // Complete timeline trend data for Resumen (fills bounded calendar days cleanly)
-  const dailyTrend = useMemo(() => {
-    const byDay = new Map<string, { day: string; revenue: number; orders: number }>();
-    validSalesOrders.forEach((order) => {
-      const dt = parseOrderDate(order);
-      if (!dt) return;
-      const ymd = toLocalYMD(dt);
-      const curr = byDay.get(ymd) || { day: ymd, revenue: 0, orders: 0 };
-      curr.revenue += Number(order.amount) || 0;
-      curr.orders += 1;
-      byDay.set(ymd, curr);
-    });
-
-    const buildRangeDays = (startYmd: string, endYmd: string, maxDays: number) => {
-      const parseYMD = (ymd: string) => {
-        const [y, m, d] = ymd.split('-').map(Number);
-        return new Date(y, m - 1, d);
-      };
-      const s = parseYMD(startYmd);
-      const e = parseYMD(endYmd);
-      if (isNaN(s.getTime()) || isNaN(e.getTime()) || s > e) return [];
-      const totalDays = Math.round((e.getTime() - s.getTime()) / 86400000) + 1;
-      const offset = totalDays > maxDays ? totalDays - maxDays : 0;
-      const cursor = new Date(s);
-      cursor.setDate(cursor.getDate() + offset);
-      const result: Array<{ day: string; revenue: number; orders: number }> = [];
-      while (cursor <= e) {
-        const ymd = toLocalYMD(cursor);
-        result.push(byDay.get(ymd) || { day: ymd, revenue: 0, orders: 0 });
-        cursor.setDate(cursor.getDate() + 1);
-      }
-      return result;
-    };
-
-    if (datePreset === 'hoy') {
-      return [byDay.get(todayStr) || { day: todayStr, revenue: 0, orders: 0 }];
-    }
-    if (datePreset === 'ayer') {
-      const y = new Date();
-      y.setDate(y.getDate() - 1);
-      const ymd = toLocalYMD(y);
-      return [byDay.get(ymd) || { day: ymd, revenue: 0, orders: 0 }];
-    }
-    if (datePreset === '7dias') {
-      const d7 = new Date();
-      d7.setDate(d7.getDate() - 6);
-      return buildRangeDays(toLocalYMD(d7), todayStr, 7);
-    }
-    if (datePreset === '30dias') {
-      const d14 = new Date();
-      d14.setDate(d14.getDate() - 13);
-      return buildRangeDays(toLocalYMD(d14), todayStr, 14);
-    }
-    if (datePreset === 'custom' && startDate && endDate) {
-      const filled = buildRangeDays(startDate, endDate, 14);
-      if (filled.length > 0) return filled;
-    }
-
-    return Array.from(byDay.values())
-      .sort((a, b) => a.day.localeCompare(b.day))
-      .slice(-14);
-  }, [validSalesOrders, datePreset, startDate, endDate, todayStr]);
-
-  const maxDailyRevenue = useMemo(
-    () => Math.max(...dailyTrend.map((d) => d.revenue), 1),
-    [dailyTrend]
-  );
-
-  const handleResetFilters = () => {
-    setDatePreset('todos');
-    setStartDate(thirtyDaysAgoStr);
-    setEndDate(todayStr);
-    setSelectedStatuses([...ALL_REPORT_STATUSES]);
-    setProductQuery('');
-  };
-
-  const hasActiveFilter =
-    datePreset !== 'todos' || selectedStatuses.length !== ALL_REPORT_STATUSES.length;
-
   const applyPreset = (preset: Exclude<DatePreset, 'custom'>) => {
     setDatePreset(preset);
     if (preset === 'hoy') {
@@ -487,6 +357,29 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       setEndDate(todayStr);
     }
   };
+
+  const renderRankIcon = (idx: number) => {
+    if (idx === 0) return <span aria-hidden="true" className="text-lg leading-none shrink-0">🥇</span>;
+    if (idx === 1) return <span aria-hidden="true" className="text-lg leading-none shrink-0">🥈</span>;
+    if (idx === 2) return <span aria-hidden="true" className="text-lg leading-none shrink-0">🥉</span>;
+    return (
+      <span className="w-5 h-5 rounded-full bg-white text-slate-600 text-xs font-bold tabular-nums flex items-center justify-center shrink-0">
+        {idx + 1}
+      </span>
+    );
+  };
+
+  const revDelta = formatDelta(totalRevenue, previousPeriodMetrics?.revenue);
+  const countDelta = formatDelta(salesCount, previousPeriodMetrics?.count);
+  const avgDelta = formatDelta(avgTicket, previousPeriodMetrics?.avg);
+
+  const subTabs: Array<{ id: ReportesSubTab; label: string }> = [
+    { id: 'resumen', label: 'Resumen' },
+    { id: 'productos', label: 'Productos' },
+    { id: 'categorias', label: 'Categorías' },
+    { id: 'metodos-pago', label: 'Métodos de pago' },
+    { id: 'metodos-envio', label: 'Métodos de envío' },
+  ];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-10 space-y-5">
@@ -639,820 +532,369 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         </div>
       </div>
 
-      {/* Subtab Navigation Row */}
-      <SubTabsNav<ReportesSubTab>
-        activeTab={activeSubTab}
-        onChange={setActiveSubTab}
-        className="no-scrollbar"
-        labelClassName="text-[15px] sm:text-base whitespace-nowrap"
-        tabs={[
-          { id: 'resumen', label: 'Resumen' },
-          { id: 'productos', label: 'Productos' },
-          { id: 'categorias', label: 'Categorías' },
-          { id: 'metodos-pago', label: 'Métodos de pago' },
-          { id: 'metodos-envio', label: 'Métodos de envío' },
-        ]}
-      />
+      {/* Subtabs + Active Sage Card */}
+      <div>
+        <div className="-mx-4 px-4 sm:mx-0 sm:px-0 pb-1.5 md:pb-0 flex items-center overflow-x-auto">
+          <nav className="flex items-center min-w-max">
+            {subTabs.map((tab) => {
+              const isActive = activeSubTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveSubTab(tab.id)}
+                  className={`no-text-btn px-4 sm:px-5 py-2.5 text-[14px]! sm:text-[15px]! font-bold transition-colors relative cursor-pointer whitespace-nowrap shrink-0 ${
+                    isActive
+                      ? 'text-[#1b4d3e]'
+                      : 'text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {isActive && (
+                    <span className="absolute bottom-0 left-2 right-2 h-[2px] bg-[#1b4d3e] rounded-full" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
 
-      {/* SUBTAB 1: RESUMEN */}
-      {activeSubTab === 'resumen' && (() => {
-        const revDelta = formatDelta(totalRevenue, previousPeriodMetrics?.revenue);
-        const countDelta = formatDelta(salesCount, previousPeriodMetrics?.count);
-        const avgDelta = formatDelta(avgTicket, previousPeriodMetrics?.avg);
-        const unitsDelta = formatDelta(totalUnitsSold, previousPeriodMetrics?.units);
+        {/* SUBTAB 1: RESUMEN */}
+        {activeSubTab === 'resumen' && (
+          <div className="bg-[#edf5f0] rounded-xl p-4 sm:p-6">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mb-4">
+              Resumen del período
+            </h2>
 
-        const deltaColor = (tone: 'up' | 'down' | 'neutral') =>
-          tone === 'up'
-            ? 'text-[#1b4d3e] font-semibold'
-            : tone === 'down'
-              ? 'text-rose-600 font-semibold'
-              : 'text-slate-500';
-
-        return (
-          <div className="space-y-5">
-            {/* 4-column flat KPI strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-              <div className="bg-white border border-slate-200 rounded-xl p-5">
-                <div className="text-sm font-medium text-slate-500">Total ingresado</div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Total ingresado */}
+              <div className="bg-white rounded-xl p-5 shadow-xs relative">
+                <div className="flex items-center gap-1.5 text-sm font-medium text-slate-600">
+                  <span>Total ingresado</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveTooltip((prev) => (prev === 'revenue' ? null : 'revenue'))
+                    }
+                    className="no-text-btn text-slate-400 hover:text-slate-600 cursor-pointer"
+                    aria-label="Información sobre total ingresado"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                  </button>
+                </div>
+                {activeTooltip === 'revenue' && (
+                  <p className="mt-1.5 text-xs text-slate-500 leading-snug">
+                    Suma total de los pedidos válidos dentro del rango seleccionado.
+                  </p>
+                )}
                 <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
                   {formatMoney(totalRevenue)}
                 </div>
-                <div
-                  className={`mt-1.5 text-xs tabular-nums ${
-                    revDelta ? deltaColor(revDelta.tone) : 'text-slate-500'
-                  }`}
-                >
-                  {revDelta
-                    ? revDelta.text
-                    : `En ${salesCount} ${salesCount === 1 ? 'orden válida' : 'órdenes válidas'}`}
+                {revDelta && (
+                  <div
+                    className={`mt-2 text-xs font-semibold tabular-nums ${
+                      revDelta.isUp ? 'text-[#1b4d3e]' : 'text-rose-500'
+                    }`}
+                  >
+                    {revDelta.text}
+                  </div>
+                )}
+              </div>
+
+              {/* Visitas */}
+              <div className="bg-white rounded-xl p-5 shadow-xs relative">
+                <div className="flex items-center gap-1.5 text-sm font-medium text-slate-600">
+                  <span>Visitas</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveTooltip((prev) => (prev === 'visits' ? null : 'visits'))
+                    }
+                    className="no-text-btn text-slate-400 hover:text-slate-600 cursor-pointer"
+                    aria-label="Información sobre visitas"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                  </button>
+                </div>
+                {activeTooltip === 'visits' && (
+                  <p className="mt-1.5 text-xs text-slate-500 leading-snug">
+                    Visitas registradas al catálogo público en el período seleccionado.
+                  </p>
+                )}
+                <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
+                  0
                 </div>
               </div>
 
-              <div className="bg-white border border-slate-200 rounded-xl p-5">
-                <div className="text-sm font-medium text-slate-500">Cantidad de ventas</div>
+              {/* Cantidad de ventas */}
+              <div className="bg-white rounded-xl p-5 shadow-xs relative">
+                <div className="flex items-center gap-1.5 text-sm font-medium text-slate-600">
+                  <span>Cantidad de ventas</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveTooltip((prev) => (prev === 'sales' ? null : 'sales'))
+                    }
+                    className="no-text-btn text-slate-400 hover:text-slate-600 cursor-pointer"
+                    aria-label="Información sobre cantidad de ventas"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                  </button>
+                </div>
+                {activeTooltip === 'sales' && (
+                  <p className="mt-1.5 text-xs text-slate-500 leading-snug">
+                    Total de pedidos válidos recibidos sin contar cancelados ni rechazados.
+                  </p>
+                )}
                 <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
                   {salesCount}
                 </div>
-                <div
-                  className={`mt-1.5 text-xs tabular-nums ${
-                    countDelta ? deltaColor(countDelta.tone) : 'text-slate-500'
-                  }`}
-                >
-                  {countDelta
-                    ? countDelta.text
-                    : `${cancelledCount} ${
-                        cancelledCount === 1 ? 'cancelado o rechazado' : 'cancelados o rechazados'
-                      }`}
-                </div>
+                {countDelta && (
+                  <div
+                    className={`mt-2 text-xs font-semibold tabular-nums ${
+                      countDelta.isUp ? 'text-[#1b4d3e]' : 'text-rose-500'
+                    }`}
+                  >
+                    {countDelta.text}
+                  </div>
+                )}
               </div>
 
-              <div className="bg-white border border-slate-200 rounded-xl p-5">
-                <div className="text-sm font-medium text-slate-500">Ticket promedio</div>
+              {/* Ticket promedio */}
+              <div className="bg-white rounded-xl p-5 shadow-xs relative">
+                <div className="flex items-center gap-1.5 text-sm font-medium text-slate-600">
+                  <span>Ticket promedio</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveTooltip((prev) => (prev === 'ticket' ? null : 'ticket'))
+                    }
+                    className="no-text-btn text-slate-400 hover:text-slate-600 cursor-pointer"
+                    aria-label="Información sobre ticket promedio"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                  </button>
+                </div>
+                {activeTooltip === 'ticket' && (
+                  <p className="mt-1.5 text-xs text-slate-500 leading-snug">
+                    Valor promedio por cada pedido válido dentro del rango elegido.
+                  </p>
+                )}
                 <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
                   {formatMoney(avgTicket)}
                 </div>
-                <div
-                  className={`mt-1.5 text-xs tabular-nums ${
-                    avgDelta ? deltaColor(avgDelta.tone) : 'text-slate-500'
-                  }`}
-                >
-                  {avgDelta ? avgDelta.text : 'Promedio por pedido válido'}
-                </div>
-              </div>
-
-              <div className="bg-white border border-slate-200 rounded-xl p-5">
-                <div className="text-sm font-medium text-slate-500">Artículos vendidos</div>
-                <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
-                  {totalUnitsSold}
-                </div>
-                <div
-                  className={`mt-1.5 text-xs tabular-nums ${
-                    unitsDelta ? deltaColor(unitsDelta.tone) : 'text-slate-500'
-                  }`}
-                >
-                  {unitsDelta
-                    ? unitsDelta.text
-                    : `En ${productMetrics.length} ${
-                        productMetrics.length === 1 ? 'producto' : 'productos'
-                      }`}
-                </div>
-              </div>
-            </div>
-
-            {filteredOrders.length === 0 ? (
-              <div className="bg-white border border-slate-200 rounded-xl py-14 px-6 text-center space-y-3">
-                <IoStatsChartOutline className="w-11 h-11 mx-auto text-slate-300" />
-                <div className="space-y-1">
-                  <p className="text-base font-bold text-slate-900">
-                    No hay ventas registradas en este filtro
-                  </p>
-                  <p className="text-sm text-slate-500 max-w-md mx-auto">
-                    Los pedidos que coincidan con el rango de fechas y estados aparecerán aquí con su evolución, productos y medios de pago.
-                  </p>
-                </div>
-                {hasActiveFilter && (
-                  <button
-                    type="button"
-                    onClick={handleResetFilters}
-                    className="no-text-btn inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1b4d3e] hover:bg-[#164034] text-white text-sm font-semibold transition-colors cursor-pointer"
+                {avgDelta && (
+                  <div
+                    className={`mt-2 text-xs font-semibold tabular-nums ${
+                      avgDelta.isUp ? 'text-[#1b4d3e]' : 'text-rose-500'
+                    }`}
                   >
-                    Ver todo el histórico
-                  </button>
+                    {avgDelta.text}
+                  </div>
                 )}
               </div>
-            ) : (
-              <>
-                {/* Middle Row: Daily Revenue Timeline + Order Status Breakdown */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                  <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                      <div>
-                        <h2 className="text-base font-bold text-slate-900">
-                          Evolución de ingresos
-                        </h2>
-                        <p className="text-sm text-slate-500">
-                          {dailyTrend.length === 1
-                            ? 'Detalle del día seleccionado'
-                            : `Serie de ${dailyTrend.length} días dentro del período`}
-                        </p>
-                      </div>
-                      <div className="text-sm font-semibold text-[#1b4d3e] tabular-nums">
-                        {(() => {
-                          const selectedTrend =
-                            dailyTrend.find((d) => d.day === inspectedDay) || null;
-                          if (selectedTrend) {
-                            return (
-                              <span>
-                                {formatShortDayLabel(selectedTrend.day)} ·{' '}
-                                {formatMoney(selectedTrend.revenue)} ({selectedTrend.orders}{' '}
-                                {selectedTrend.orders === 1 ? 'pedido' : 'pedidos'})
-                              </span>
-                            );
-                          }
-                          return <span>Pico diario: {formatMoney(maxDailyRevenue)}</span>;
-                        })()}
-                      </div>
-                    </div>
 
-                    <div className="relative pt-2">
-                      <div className="pointer-events-none absolute inset-x-0 top-2 bottom-8 flex flex-col justify-between">
-                        <div className="border-t border-dashed border-slate-100" />
-                        <div className="border-t border-dashed border-slate-100" />
-                        <div className="border-t border-slate-200" />
-                      </div>
-
-                      <div className="relative z-10 flex items-end gap-1.5 sm:gap-2.5 h-44 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]">
-                        {dailyTrend.map((d) => {
-                          const hasSales = d.revenue > 0;
-                          const heightPct = hasSales
-                            ? Math.max(10, Math.round((d.revenue / maxDailyRevenue) * 100))
-                            : 3;
-                          const isInspected = inspectedDay === d.day;
-                          return (
-                            <button
-                              key={d.day}
-                              type="button"
-                              onMouseEnter={() => setInspectedDay(d.day)}
-                              onMouseLeave={() => setInspectedDay(null)}
-                              onClick={() =>
-                                setInspectedDay((prev) => (prev === d.day ? null : d.day))
-                              }
-                              className="no-text-btn flex-1 min-w-[34px] max-w-[84px] h-full flex flex-col justify-end items-center gap-2 group cursor-pointer focus:outline-none"
-                              aria-label={`${formatShortDayLabel(d.day)}: ${formatMoney(d.revenue)}`}
-                            >
-                              <div className="w-full flex-1 flex items-end justify-center">
-                                <div
-                                  className={`w-full max-w-[32px] rounded-t-md transition-colors ${
-                                    !hasSales
-                                      ? isInspected
-                                        ? 'bg-slate-300'
-                                        : 'bg-slate-200'
-                                      : isInspected
-                                        ? 'bg-[#1b4d3e]'
-                                        : 'bg-[#1b4d3e]/80 group-hover:bg-[#1b4d3e]'
-                                  }`}
-                                  style={{ height: `${heightPct}%` }}
-                                />
-                              </div>
-                              <span
-                                className={`text-xs tabular-nums transition-colors ${
-                                  isInspected ? 'text-[#1b4d3e] font-bold' : 'text-slate-500'
-                                }`}
-                              >
-                                {formatShortDayLabel(d.day)}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Order Status Distribution */}
-                  <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 flex flex-col">
-                    <div className="pb-3 border-b border-slate-100 flex items-baseline justify-between gap-2">
-                      <h2 className="text-base font-bold text-slate-900">Estado de pedidos</h2>
-                      <span className="text-xs text-slate-500 tabular-nums">
-                        {filteredOrders.length}{' '}
-                        {filteredOrders.length === 1 ? 'pedido' : 'pedidos'}
-                      </span>
-                    </div>
-
-                    <div className="pt-3.5 space-y-3 flex-1">
-                      {statusMetrics.map((sm) => {
-                        const pct =
-                          filteredOrders.length > 0
-                            ? (sm.count / filteredOrders.length) * 100
-                            : 0;
-                        const isCancelled =
-                          sm.status === 'Cancelado' || sm.status === 'Rechazado';
-                        return (
-                          <div key={sm.status} className="space-y-1">
-                            <div className="flex items-baseline justify-between gap-2 text-sm">
-                              <span className="font-semibold text-slate-800 truncate">
-                                {sm.status}
-                              </span>
-                              <span className="tabular-nums text-slate-700 shrink-0">
-                                {sm.count} · {pct.toFixed(0)}%
-                              </span>
-                            </div>
-                            <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                              <div
-                                className={`h-1.5 rounded-full transition-all ${
-                                  isCancelled ? 'bg-rose-500' : 'bg-[#1b4d3e]'
-                                }`}
-                                style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+              {/* Ventas/visitas */}
+              <div className="bg-white rounded-xl p-5 shadow-xs relative">
+                <div className="flex items-center gap-1.5 text-sm font-medium text-slate-600">
+                  <span>Ventas/visitas</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveTooltip((prev) => (prev === 'conversion' ? null : 'conversion'))
+                    }
+                    className="no-text-btn text-slate-400 hover:text-slate-600 cursor-pointer"
+                    aria-label="Información sobre ventas por visita"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                  </button>
                 </div>
-
-              {/* 2-Column Breakdown */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                {/* Top Products */}
-                <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col">
-                  <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                    <h2 className="text-base font-bold text-slate-900">
-                      Productos más vendidos
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => setActiveSubTab('productos')}
-                      className="no-text-btn text-sm font-semibold text-[#1b4d3e] hover:underline cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      Ver todos →
-                    </button>
-                  </div>
-
-                  {productMetrics.length === 0 ? (
-                    <p className="py-8 text-sm text-slate-500 text-center">
-                      Sin desglose de productos en estos pedidos.
-                    </p>
-                  ) : (
-                    <div className="divide-y divide-slate-100">
-                      {productMetrics.slice(0, 5).map((p, idx) => (
-                        <div
-                          key={p.name}
-                          className="py-3 flex items-start justify-between gap-3"
-                        >
-                          <div className="flex items-start gap-3 min-w-0">
-                            <span
-                              className={`w-6 h-6 rounded-md text-xs font-bold tabular-nums flex items-center justify-center shrink-0 mt-0.5 ${
-                                idx === 0
-                                  ? 'bg-[#eff7f3] text-[#1b4d3e]'
-                                  : 'bg-slate-100 text-slate-600'
-                              }`}
-                            >
-                              {idx + 1}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="text-sm font-semibold text-slate-900 line-clamp-2 leading-snug">
-                                {p.name}
-                              </div>
-                              <div className="text-xs text-slate-500 mt-0.5">
-                                {p.category}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <div className="text-sm font-bold text-slate-900 tabular-nums">
-                              {formatMoney(p.revenue)}
-                            </div>
-                            <div className="text-xs text-slate-500 tabular-nums">
-                              {p.quantity} {p.quantity === 1 ? 'vendido' : 'vendidos'}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                {activeTooltip === 'conversion' && (
+                  <p className="mt-1.5 text-xs text-slate-500 leading-snug">
+                    Porcentaje de conversión entre visitas y ventas concretadas.
+                  </p>
+                )}
+                <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
+                  0%
                 </div>
-
-                {/* Payment & Delivery Summary */}
-                <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col space-y-5">
-                  <div>
-                    <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                      <h2 className="text-base font-bold text-slate-900">
-                        Métodos de pago
-                      </h2>
-                      <button
-                        type="button"
-                        onClick={() => setActiveSubTab('metodos-pago')}
-                        className="no-text-btn text-sm font-semibold text-[#1b4d3e] hover:underline cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        Ver detalle →
-                      </button>
-                    </div>
-                    <div className="pt-3 space-y-3">
-                      {paymentMethodMetrics.slice(0, 4).map((pm) => {
-                        const pct = totalRevenue > 0 ? (pm.revenue / totalRevenue) * 100 : 0;
-                        return (
-                          <div key={pm.method} className="space-y-1.5">
-                            <div className="flex items-baseline justify-between gap-2 text-sm">
-                              <span className="font-semibold text-slate-800 truncate">
-                                {pm.method}
-                              </span>
-                              <span className="tabular-nums text-slate-700 shrink-0">
-                                {pm.count} {pm.count === 1 ? 'pedido' : 'pedidos'} · {pct.toFixed(0)}%
-                              </span>
-                            </div>
-                            <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                              <div
-                                className="bg-[#1b4d3e] h-2 rounded-full transition-all"
-                                style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
-                              />
-                            </div>
-                            <div className="text-xs text-slate-500 tabular-nums">
-                              {formatMoney(pm.revenue)}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {deliveryMethodMetrics.length > 0 && (
-                    <div className="pt-4 border-t border-slate-100">
-                      <div className="flex items-center justify-between gap-3 mb-3">
-                        <h3 className="text-sm font-bold text-slate-900">
-                          Métodos de envío
-                        </h3>
-                        <button
-                          type="button"
-                          onClick={() => setActiveSubTab('metodos-envio')}
-                          className="no-text-btn text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer whitespace-nowrap shrink-0"
-                        >
-                          Ver detalle →
-                        </button>
-                      </div>
-                      <div className="space-y-2.5">
-                        {deliveryMethodMetrics.slice(0, 3).map((dm) => {
-                          const pct = totalRevenue > 0 ? (dm.revenue / totalRevenue) * 100 : 0;
-                          return (
-                            <div key={dm.method} className="flex items-center justify-between gap-3 text-sm">
-                              <span className="font-medium text-slate-700 truncate">
-                                {dm.method}
-                              </span>
-                              <span className="tabular-nums text-slate-900 font-semibold shrink-0">
-                                {dm.count} · {pct.toFixed(0)}% · {formatMoney(dm.revenue)}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-        );
-      })()}
-
-      {/* SUBTAB 2: PRODUCTOS */}
-      {activeSubTab === 'productos' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                Productos más vendidos
-              </h2>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-slate-500 tabular-nums">
-                <span>
-                  {productMetrics.length} {productMetrics.length === 1 ? 'producto' : 'productos'}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {totalUnitsSold} {totalUnitsSold === 1 ? 'unidad vendida' : 'unidades vendidas'}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>{formatMoney(totalRevenue)}</span>
               </div>
             </div>
+          </div>
+        )}
 
-            {productMetrics.length > 0 && (
-              <div className="relative w-full sm:w-64">
-                <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={productQuery}
-                  onChange={(e) => setProductQuery(e.target.value)}
-                  placeholder="Buscar producto o categoría..."
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 focus:border-[#1b4d3e] focus:bg-white rounded-lg text-sm! text-slate-800 outline-none transition-colors"
-                />
+        {/* SUBTAB 2: PRODUCTOS */}
+        {activeSubTab === 'productos' && (
+          <div className="bg-[#edf5f0] rounded-xl p-4 sm:p-6">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mb-4">
+              Productos más vendidos
+            </h2>
+
+            {productMetrics.length === 0 ? (
+              <p className="text-sm text-slate-600 py-4">
+                No se registraron ventas de productos en este período.
+              </p>
+            ) : (
+              <div className="space-y-3.5">
+                {productMetrics.map((p, idx) => (
+                  <div
+                    key={p.name}
+                    className="flex items-start justify-between gap-4"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {renderRankIcon(idx)}
+                      <div className="min-w-0">
+                        <div className="text-sm sm:text-base font-bold text-slate-900 leading-snug break-words">
+                          {p.name}
+                        </div>
+                        <div className="text-xs sm:text-sm text-slate-500">
+                          {p.category}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <div className="text-sm sm:text-base font-bold text-slate-900 tabular-nums">
+                        {p.quantity} {p.quantity === 1 ? 'vendido' : 'vendidos'}
+                      </div>
+                      <div className="text-xs sm:text-sm text-slate-500 tabular-nums">
+                        {formatMoney(p.revenue)}
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
+        )}
 
-          {productMetrics.length === 0 ? (
-            <div className="py-14 px-6 text-center text-slate-500 space-y-2">
-              <IoCubeOutline className="w-11 h-11 mx-auto text-slate-300" />
-              <p className="text-base font-semibold text-slate-800">
-                No se registraron ventas de productos en este período.
-              </p>
-              <p className="text-sm text-slate-500 max-w-md mx-auto">
-                Amplía el rango de fechas o selecciona más estados de pedido para ver el ranking.
-              </p>
-            </div>
-          ) : visibleProductMetrics.length === 0 ? (
-            <div className="py-12 px-6 text-center text-slate-500 space-y-2">
-              <p className="text-sm font-semibold text-slate-700">
-                No hay productos que coincidan con “{productQuery}”.
-              </p>
-              <button
-                type="button"
-                onClick={() => setProductQuery('')}
-                className="no-text-btn text-sm font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
-              >
-                Limpiar búsqueda
-              </button>
-            </div>
-          ) : (
-            <>
-              {/* Desktop Table */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50/80 border-b border-slate-200 text-xs font-semibold text-slate-500">
-                      <th className="py-3 px-4 text-center w-14">#</th>
-                      <th className="py-3 px-4">Producto</th>
-                      <th className="py-3 px-4">Categoría</th>
-                      <th className="py-3 px-4 text-right">Vendidos</th>
-                      <th className="py-3 px-4 text-right">Ingresos</th>
-                      <th className="py-3 px-4 text-right w-44">Participación</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
-                    {visibleProductMetrics.map((p, idx) => {
-                      const pct = totalRevenue > 0 ? (p.revenue / totalRevenue) * 100 : 0;
-                      return (
-                        <tr key={p.name} className="hover:bg-slate-50/70 transition-colors">
-                          <td className="py-3.5 px-4 text-center tabular-nums font-bold text-slate-500">
-                            {idx + 1}
-                          </td>
-                          <td className="py-3.5 px-4 font-semibold text-slate-900">
-                            {p.name}
-                          </td>
-                          <td className="py-3.5 px-4 text-slate-500">
-                            {p.category}
-                          </td>
-                          <td className="py-3.5 px-4 text-right tabular-nums font-semibold text-slate-800">
-                            {p.quantity}
-                          </td>
-                          <td className="py-3.5 px-4 text-right tabular-nums font-bold text-slate-900">
-                            {formatMoney(p.revenue)}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <div className="flex items-center justify-end gap-2.5">
-                              <div className="w-20 bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                                <div
-                                  className="bg-[#1b4d3e] h-1.5 rounded-full"
-                                  style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
-                                />
-                              </div>
-                              <span className="tabular-nums font-semibold text-slate-800 w-12 text-right">
-                                {pct.toFixed(1)}%
-                              </span>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Mobile Stacked List */}
-              <div className="md:hidden divide-y divide-slate-100">
-                {visibleProductMetrics.map((p, idx) => {
-                  const pct = totalRevenue > 0 ? (p.revenue / totalRevenue) * 100 : 0;
-                  return (
-                    <div key={p.name} className="p-4 space-y-2.5">
-                      <div className="flex items-start gap-3">
-                        <span
-                          className={`w-7 h-7 rounded-lg tabular-nums text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 ${
-                            idx === 0
-                              ? 'bg-[#eff7f3] text-[#1b4d3e]'
-                              : 'bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          {idx + 1}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-sm font-semibold text-slate-900 leading-snug break-words">
-                            {p.name}
-                          </div>
-                          <div className="text-xs text-slate-500 mt-0.5">
-                            {p.category}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-3 pl-10 text-sm">
-                        <span className="text-slate-600 font-medium tabular-nums">
-                          {p.quantity} {p.quantity === 1 ? 'vendido' : 'vendidos'} · {pct.toFixed(1)}%
-                        </span>
-                        <span className="tabular-nums font-bold text-slate-900">
-                          {formatMoney(p.revenue)}
-                        </span>
-                      </div>
-
-                      <div className="pl-10">
-                        <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                          <div
-                            className="bg-[#1b4d3e] h-1.5 rounded-full"
-                            style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* SUBTAB 3: CATEGORÍAS */}
-      {activeSubTab === 'categorias' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-slate-200">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900">
+        {/* SUBTAB 3: CATEGORÍAS */}
+        {activeSubTab === 'categorias' && (
+          <div className="bg-[#edf5f0] rounded-xl p-4 sm:p-6">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mb-4">
               Categorías más vendidas
             </h2>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-slate-500 tabular-nums">
-              <span>
-                {categoryMetrics.length} {categoryMetrics.length === 1 ? 'categoría activa' : 'categorías activas'}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {totalUnitsSold} {totalUnitsSold === 1 ? 'unidad vendida' : 'unidades vendidas'}
-              </span>
-            </div>
-          </div>
 
-          {categoryMetrics.length === 0 ? (
-            <div className="py-14 px-6 text-center text-slate-500 space-y-2">
-              <IoCartOutline className="w-11 h-11 mx-auto text-slate-300" />
-              <p className="text-base font-semibold text-slate-800">
+            {categoryMetrics.length === 0 ? (
+              <p className="text-sm text-slate-600 py-4">
                 No se registraron ventas por categoría en este período.
               </p>
-            </div>
-          ) : (
-            <>
-              {/* Desktop Table */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50/80 border-b border-slate-200 text-xs font-semibold text-slate-500">
-                      <th className="py-3 px-4 text-center w-14">#</th>
-                      <th className="py-3 px-4">Categoría</th>
-                      <th className="py-3 px-4 text-right">Productos</th>
-                      <th className="py-3 px-4 text-right">Vendidos</th>
-                      <th className="py-3 px-4 text-right">Ingresos</th>
-                      <th className="py-3 px-4 text-right w-48">Participación</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
-                    {categoryMetrics.map((c, idx) => {
-                      const pct = totalRevenue > 0 ? (c.revenue / totalRevenue) * 100 : 0;
-                      return (
-                        <tr key={c.category} className="hover:bg-slate-50/70 transition-colors">
-                          <td className="py-3.5 px-4 text-center tabular-nums font-bold text-slate-500">
-                            {idx + 1}
-                          </td>
-                          <td className="py-3.5 px-4 font-semibold text-slate-900">
-                            {c.category}
-                          </td>
-                          <td className="py-3.5 px-4 text-right tabular-nums text-slate-600">
-                            {c.productCount}
-                          </td>
-                          <td className="py-3.5 px-4 text-right tabular-nums font-semibold text-slate-800">
-                            {c.quantity}
-                          </td>
-                          <td className="py-3.5 px-4 text-right tabular-nums font-bold text-slate-900">
-                            {formatMoney(c.revenue)}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <div className="flex items-center justify-end gap-2.5">
-                              <div className="w-24 bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                                <div
-                                  className="bg-[#1b4d3e] h-1.5 rounded-full"
-                                  style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
-                                />
-                              </div>
-                              <span className="tabular-nums font-semibold text-slate-800 w-12 text-right">
-                                {pct.toFixed(1)}%
-                              </span>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+            ) : (
+              <div className="space-y-3.5">
+                {categoryMetrics.map((c, idx) => (
+                  <div
+                    key={c.category}
+                    className="flex items-center justify-between gap-4"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {renderRankIcon(idx)}
+                      <span className="text-sm sm:text-base font-bold text-slate-900 break-words">
+                        {c.category}
+                      </span>
+                    </div>
 
-              {/* Mobile Stacked List */}
-              <div className="md:hidden divide-y divide-slate-100">
-                {categoryMetrics.map((c, idx) => {
-                  const pct = totalRevenue > 0 ? (c.revenue / totalRevenue) * 100 : 0;
-                  return (
-                    <div key={c.category} className="p-4 space-y-2.5">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span
-                            className={`w-7 h-7 rounded-lg tabular-nums text-xs font-bold flex items-center justify-center shrink-0 ${
-                              idx === 0
-                                ? 'bg-[#eff7f3] text-[#1b4d3e]'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {idx + 1}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="text-sm font-semibold text-slate-900 truncate">
-                              {c.category}
-                            </div>
-                            <div className="text-xs text-slate-500 tabular-nums">
-                              {c.productCount} {c.productCount === 1 ? 'producto' : 'productos'} · {c.quantity}{' '}
-                              {c.quantity === 1 ? 'vendido' : 'vendidos'}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <div className="text-sm tabular-nums font-bold text-slate-900">
-                            {formatMoney(c.revenue)}
-                          </div>
-                          <div className="text-xs tabular-nums text-slate-500">
-                            {pct.toFixed(1)}%
-                          </div>
-                        </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-sm sm:text-base font-bold text-slate-900 tabular-nums">
+                        {c.quantity} {c.quantity === 1 ? 'vendido' : 'vendidos'}
                       </div>
-                      <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                      <div className="text-xs sm:text-sm text-slate-500 tabular-nums">
+                        {formatMoney(c.revenue)}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* SUBTAB 4: MÉTODOS DE PAGO */}
+        {activeSubTab === 'metodos-pago' && (
+          <div className="bg-[#edf5f0] rounded-xl p-4 sm:p-6">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mb-4">
+              Métodos de pago
+            </h2>
+
+            {paymentMethodMetrics.length === 0 ? (
+              <p className="text-sm text-slate-600 py-4">
+                No se registraron pedidos en este período.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {paymentMethodMetrics.map((pm) => {
+                  const pct = totalRevenue > 0 ? (pm.revenue / totalRevenue) * 100 : 0;
+                  return (
+                    <div key={pm.method} className="space-y-1.5">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="text-sm sm:text-base font-bold text-slate-900 break-words">
+                          {pm.method}
+                        </span>
+                        <span className="text-sm sm:text-base font-bold text-slate-900 tabular-nums shrink-0">
+                          {pm.count} {pm.count === 1 ? 'pedido' : 'pedidos'} · {pct.toFixed(0)}%
+                        </span>
+                      </div>
+
+                      <div className="w-full bg-emerald-950/10 rounded-full h-2.5 overflow-hidden">
                         <div
-                          className="bg-[#1b4d3e] h-1.5 rounded-full"
+                          className="bg-[#1b4d3e] h-2.5 rounded-full transition-all"
                           style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
                         />
                       </div>
+
+                      <div className="text-xs sm:text-sm text-slate-500 tabular-nums">
+                        {formatMoney(pm.revenue)}
+                      </div>
                     </div>
                   );
                 })}
               </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* SUBTAB 4: MÉTODOS DE PAGO */}
-      {activeSubTab === 'metodos-pago' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-slate-200">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900">
-              Métodos de pago
-            </h2>
-            <p className="text-sm text-slate-500 mt-0.5">
-              Distribución de pedidos e ingresos según forma de pago elegida por tus clientes.
-            </p>
+            )}
           </div>
+        )}
 
-          {paymentMethodMetrics.length === 0 ? (
-            <div className="py-14 px-6 text-center text-slate-500 space-y-2">
-              <IoCardOutline className="w-11 h-11 mx-auto text-slate-300" />
-              <p className="text-base font-semibold text-slate-800">
-                No se registraron pedidos en este período.
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {paymentMethodMetrics.map((pm) => {
-                const pct = totalRevenue > 0 ? (pm.revenue / totalRevenue) * 100 : 0;
-                const methodAvg = pm.count > 0 ? pm.revenue / pm.count : 0;
-                return (
-                  <div key={pm.method} className="p-4 sm:p-5 space-y-2.5">
-                    <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
-                      <span className="text-base font-bold text-slate-900 break-words">
-                        {pm.method}
-                      </span>
-                      <div className="flex items-baseline gap-2 text-sm text-slate-600 tabular-nums">
-                        <span>
-                          {pm.count} {pm.count === 1 ? 'pedido' : 'pedidos'}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-semibold text-slate-900">{pct.toFixed(1)}%</span>
-                      </div>
-                    </div>
-
-                    <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                      <div
-                        className="bg-[#1b4d3e] h-2.5 rounded-full transition-all"
-                        style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                      <span className="tabular-nums font-bold text-slate-900">
-                        {formatMoney(pm.revenue)}
-                      </span>
-                      <span className="text-xs text-slate-500 tabular-nums">
-                        Ticket promedio: {formatMoney(methodAvg)}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* SUBTAB 5: MÉTODOS DE ENVÍO */}
-      {activeSubTab === 'metodos-envio' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-slate-200">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900">
+        {/* SUBTAB 5: MÉTODOS DE ENVÍO */}
+        {activeSubTab === 'metodos-envio' && (
+          <div className="bg-[#edf5f0] rounded-xl p-4 sm:p-6">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mb-4">
               Métodos de envío
             </h2>
-            <p className="text-sm text-slate-500 mt-0.5">
-              Volumen de pedidos e ingresos entre retiro en local y envío a domicilio.
-            </p>
-          </div>
 
-          {deliveryMethodMetrics.length === 0 ? (
-            <div className="py-14 px-6 text-center text-slate-500 space-y-2">
-              <IoBicycleOutline className="w-11 h-11 mx-auto text-slate-300" />
-              <p className="text-base font-semibold text-slate-800">
+            {deliveryMethodMetrics.length === 0 ? (
+              <p className="text-sm text-slate-600 py-4">
                 No se registraron pedidos en este período.
               </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {deliveryMethodMetrics.map((dm) => {
-                const pct = totalRevenue > 0 ? (dm.revenue / totalRevenue) * 100 : 0;
-                const methodAvg = dm.count > 0 ? dm.revenue / dm.count : 0;
-                return (
-                  <div key={dm.method} className="p-4 sm:p-5 space-y-2.5">
-                    <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
-                      <span className="text-base font-bold text-slate-900 break-words">
-                        {dm.method}
-                      </span>
-                      <div className="flex items-baseline gap-2 text-sm text-slate-600 tabular-nums">
-                        <span>
-                          {dm.count} {dm.count === 1 ? 'pedido' : 'pedidos'}
+            ) : (
+              <div className="space-y-4">
+                {deliveryMethodMetrics.map((dm) => {
+                  const pct = totalRevenue > 0 ? (dm.revenue / totalRevenue) * 100 : 0;
+                  return (
+                    <div key={dm.method} className="space-y-1.5">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="text-sm sm:text-base font-bold text-slate-900 break-words">
+                          {dm.method}
                         </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-semibold text-slate-900">{pct.toFixed(1)}%</span>
+                        <span className="text-sm sm:text-base font-bold text-slate-900 tabular-nums shrink-0">
+                          {dm.count} {dm.count === 1 ? 'pedido' : 'pedidos'} · {pct.toFixed(0)}%
+                        </span>
+                      </div>
+
+                      <div className="w-full bg-emerald-950/10 rounded-full h-2.5 overflow-hidden">
+                        <div
+                          className="bg-[#1b4d3e] h-2.5 rounded-full transition-all"
+                          style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                        />
+                      </div>
+
+                      <div className="text-xs sm:text-sm text-slate-500 tabular-nums">
+                        {formatMoney(dm.revenue)}
                       </div>
                     </div>
-
-                    <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                      <div
-                        className="bg-[#1b4d3e] h-2.5 rounded-full transition-all"
-                        style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                      <span className="tabular-nums font-bold text-slate-900">
-                        {formatMoney(dm.revenue)}
-                      </span>
-                      <span className="text-xs text-slate-500 tabular-nums">
-                        Ticket promedio: {formatMoney(methodAvg)}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };
