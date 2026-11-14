@@ -452,16 +452,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
     safetyPollMs: 60000,
   });
 
-  useEffect(() => {
-    if (autoOpenPlanModal) {
-      fetchPlansConfig();
-      setShowPlanModal(true);
-      if (onClearAutoOpenPlanModal) {
-        onClearAutoOpenPlanModal();
-      }
-    }
-  }, [autoOpenPlanModal]);
-
   // Checkout & Payment State (Yape / Transferencia / Saldo con precio en Soles)
   const [checkoutPlan, setCheckoutPlan] = useState<{
     id: 'inicial' | 'comercial' | 'premium';
@@ -489,6 +479,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
   const [paymentTxnId, setPaymentTxnId] = useState('');
+
+  useEffect(() => {
+    if (autoOpenPlanModal) {
+      fetchPlansConfig();
+      setCheckoutPlan(null);
+      setPaymentSuccess(false);
+      setShowPlanModal(true);
+      if (onClearAutoOpenPlanModal) {
+        onClearAutoOpenPlanModal();
+      }
+    }
+  }, [autoOpenPlanModal]);
 
   const handleStartCheckout = (planId: 'inicial' | 'comercial' | 'premium') => {
     const plan = plansConfig[planId];
@@ -2208,61 +2210,88 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* Right Column (Plan, Feedback, News, Support) */}
           <div className="lg:col-span-5 space-y-6">
             {/* Card: Tu plan */}
-            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-xs">
-              <div className="flex items-center justify-between gap-2.5 sm:gap-3 mb-2.5 flex-wrap">
-                <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                  <span className="plan-row-label text-xs font-bold text-slate-700 whitespace-nowrap">Tu plan:</span>
-                  <span className={`plan-row-badge px-2 py-0.5 sm:px-2.5 sm:py-1 text-[11px] font-extrabold rounded whitespace-nowrap ${
-                    currentPlan === 'PLAN INICIAL'
-                      ? 'bg-[#86efac] text-slate-800 sm:text-xs sm:py-1.5 rounded-md tracking-wider uppercase text-center shadow-xs'
-                      : currentPlan === 'PLAN COMERCIAL'
-                      ? 'bg-[#ff7b72] text-white sm:text-xs sm:py-1.5 rounded-md tracking-wider uppercase text-center shadow-xs'
-                      : currentPlan === 'PLAN PREMIUM'
-                      ? 'bg-[#a855f7] text-white sm:text-xs sm:py-1.5 rounded-md tracking-wider uppercase text-center shadow-xs'
-                      : 'bg-emerald-100 text-emerald-800'
-                  }`}>
-                    {currentPlan}
-                  </span>
-                </div>
-                <button
-                  onClick={() => {
-                    setCheckoutPlan(null);
-                    setPaymentSuccess(false);
-                    setShowPlanModal(true);
-                  }}
-                  className="plan-row-btn shrink-0 px-2.5 py-1 sm:px-3.5 sm:py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded transition-colors cursor-pointer"
-                >
-                  Mejorar
-                </button>
-              </div>
+            {(() => {
+              const isStorePlanDeactivated =
+                Boolean(settings.isDisabled) ||
+                (Boolean(subscription) && subscription.planIsActive === false);
+              const formattedMaxProducts =
+                isStorePlanDeactivated && /^\d+$/.test(String(planMaxProducts).trim())
+                  ? `${String(planMaxProducts).trim()}.`
+                  : planMaxProducts;
 
-              <div className="text-xs text-slate-700 mb-3">
-                Cantidad máxima de productos: <strong className="font-bold">{planMaxProducts}</strong>
-              </div>
-
-              <div className="pt-2 border-t border-slate-100">
-                {currentPlan === 'PLAN GRATUITO' || subscription?.isCancelled ? (
-                  <>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
-                      Plan gratuito permanente. Los productos que superen este límite quedarán archivados.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <button 
-                      type="button"
-                      onClick={() => setShowCancelPlanModal(true)}
-                      className="px-2.5 py-1 text-[11px] text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 font-medium rounded transition-colors cursor-pointer mb-2"
+              return (
+                <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-xs">
+                  <div className="flex items-center justify-between gap-2.5 sm:gap-3 mb-2.5 flex-wrap">
+                    <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                      <span className="plan-row-label text-xs font-bold text-slate-700 whitespace-nowrap">Tu plan:</span>
+                      <span className={`plan-row-badge px-2 py-0.5 sm:px-2.5 sm:py-1 text-[11px] font-extrabold rounded whitespace-nowrap ${
+                        isStorePlanDeactivated
+                          ? 'bg-[#e55663] text-white sm:text-xs sm:py-1 rounded tracking-wide uppercase text-center shadow-2xs'
+                          : currentPlan === 'PLAN INICIAL'
+                          ? 'bg-[#86efac] text-slate-800 sm:text-xs sm:py-1.5 rounded-md tracking-wider uppercase text-center shadow-xs'
+                          : currentPlan === 'PLAN COMERCIAL'
+                          ? 'bg-[#ff7b72] text-white sm:text-xs sm:py-1.5 rounded-md tracking-wider uppercase text-center shadow-xs'
+                          : currentPlan === 'PLAN PREMIUM'
+                          ? 'bg-[#a855f7] text-white sm:text-xs sm:py-1.5 rounded-md tracking-wider uppercase text-center shadow-xs'
+                          : 'bg-emerald-100 text-emerald-800'
+                      }`}>
+                        {isStorePlanDeactivated ? 'NO PAGADO' : currentPlan}
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setCheckoutPlan(null);
+                        setPaymentSuccess(false);
+                        setShowPlanModal(true);
+                      }}
+                      className="plan-row-btn shrink-0 px-2.5 py-1 sm:px-3.5 sm:py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded transition-colors cursor-pointer"
                     >
-                      Dar de baja
+                      Mejorar
                     </button>
-                    <p className="text-[11px] text-emerald-700 font-medium">
-                      Plan activo con renovación automática. Próximo cobro: {planExpiryDate}
-                    </p>
-                  </>
-                )}
-              </div>
-            </div>
+                  </div>
+
+                  <div className="text-xs text-slate-700 mb-3">
+                    Cantidad máxima de productos: <strong className="font-bold">{formattedMaxProducts}</strong>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100">
+                    {isStorePlanDeactivated ? (
+                      <div className="space-y-2.5">
+                        <p className="text-[13px]! font-bold text-slate-900 leading-snug">
+                          Este plan desactivó tu tienda. Por favor, actualiza a un plan pagado para activar tu tienda.
+                        </p>
+                        <button
+                          type="button"
+                          disabled
+                          className="no-text-btn px-2.5 py-1 text-[12px]! text-slate-400 bg-slate-50 border border-slate-200 font-medium rounded cursor-not-allowed"
+                        >
+                          Dar de baja
+                        </button>
+                      </div>
+                    ) : currentPlan === 'PLAN GRATUITO' || subscription?.isCancelled ? (
+                      <>
+                        <p className="text-[11px] text-slate-500 leading-relaxed">
+                          Plan gratuito permanente. Los productos que superen este límite quedarán archivados.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <button 
+                          type="button"
+                          onClick={() => setShowCancelPlanModal(true)}
+                          className="px-2.5 py-1 text-[11px] text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 font-medium rounded transition-colors cursor-pointer mb-2"
+                        >
+                          Dar de baja
+                        </button>
+                        <p className="text-[11px] text-emerald-700 font-medium">
+                          Plan activo con renovación automática. Próximo cobro: {planExpiryDate}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Card: Feedback */}
             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
