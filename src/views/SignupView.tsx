@@ -196,87 +196,91 @@ export const SignupView: React.FC<SignupViewProps> = ({
   }
 
   return (
-    <main className="min-h-screen flex-1 bg-[#48bb78] pt-8 pb-0 px-4 sm:px-8 lg:px-12 lg:pt-12 flex">
-      <div className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-        {/* Columna izquierda: Marca + Propuesta de valor + Ilustración */}
-        <section className="lg:col-span-6 flex flex-col justify-between lg:pt-6 text-left">
+    <main className="min-h-screen flex-1 bg-white lg:bg-[#48bb78] p-0 lg:px-12 lg:pt-10 lg:pb-12 flex">
+      <div className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-12 items-start">
+        {/* Columna izquierda / Encabezado móvil */}
+        <section className="bg-[#48bb78] px-6 py-7 sm:px-10 sm:py-9 lg:bg-transparent lg:p-0 lg:col-span-6 flex flex-col justify-start lg:pt-4 text-left">
           <div>
-          <div className="inline-flex items-center gap-3">
-            <svg
-              width={36}
-              height={36}
-              viewBox="0 0 32 32"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden="true"
-              className="w-8 h-8 sm:w-9 sm:h-9"
-            >
-              <path
-                d="M5 14V11C5 9.89543 5.89543 9 7 9H25C26.1046 9 27 9.89543 27 11V14C27 15.6569 25.6569 17 24 17C22.3431 17 21 15.6569 21 14C21 15.6569 19.6569 17 18 17C16.3431 17 15 15.6569 15 14C15 15.6569 13.6569 17 12 17C10.3431 17 9 15.6569 9 14C9 15.6569 7.65685 17 6 17C4.34315 17 5 15.6569 5 14Z"
-                fill="#FFFFFF"
-              />
-              <path
-                d="M7 17V24C7 25.1046 7.89543 26 9 26H23C24.1046 26 25 25.1046 25 24V17"
-                stroke="#FFFFFF"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-              <path d="M13 26V20H19V26" fill="#FFFFFF" />
-            </svg>
-            <span className="!text-2xl sm:!text-[30px] font-black tracking-wide text-white">LIDINI</span>
+            <div className="inline-flex items-center gap-2.5 lg:gap-3">
+              <svg
+                width={36}
+                height={36}
+                viewBox="0 0 32 32"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+                className="w-7 h-7 sm:w-8 sm:h-8 lg:w-9 lg:h-9"
+              >
+                <path
+                  d="M5 14V11C5 9.89543 5.89543 9 7 9H25C26.1046 9 27 9.89543 27 11V14C27 15.6569 25.6569 17 24 17C22.3431 17 21 15.6569 21 14C21 15.6569 19.6569 17 18 17C16.3431 17 15 15.6569 15 14C15 15.6569 13.6569 17 12 17C10.3431 17 9 15.6569 9 14C9 15.6569 7.65685 17 6 17C4.34315 17 5 15.6569 5 14Z"
+                  fill="#FFFFFF"
+                />
+                <path
+                  d="M7 17V24C7 25.1046 7.89543 26 9 26H23C24.1046 26 25 25.1046 25 24V17"
+                  stroke="#FFFFFF"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+                <path d="M13 26V20H19V26" fill="#FFFFFF" />
+              </svg>
+              <span className="!text-[22px] sm:!text-[26px] lg:!text-[30px] font-black tracking-wide text-white">LIDINI</span>
+            </div>
+
+            <h1 className="mt-4 lg:mt-8 !text-[25px] sm:!text-[34px] lg:!text-[62px] xl:!text-[68px] font-extrabold text-white !leading-[1.12] lg:!leading-[1.08] tracking-tight">
+              Abre hoy tu{' '}
+              <br className="hidden lg:inline" />
+              tienda online
+            </h1>
+
+            <p className="mt-2.5 lg:mt-5 !text-[15.5px] sm:!text-[17px] lg:!text-[23px] text-[#0f2e1d] !leading-snug lg:!leading-relaxed max-w-xl">
+              Publica tus productos y{' '}
+              <strong className="font-bold text-[#0a2315]">potencia tus ventas</strong> recibiendo
+              pedidos ilimitados por WhatsApp.
+            </p>
+
+            <ul className="hidden lg:block mt-7 space-y-3.5 !text-[19px] text-white">
+              <li className="flex items-center gap-3.5">
+                <IoCheckmarkCircleOutline className="w-6 h-6 text-[#114228] shrink-0" />
+                <span className="text-white">
+                  <strong className="font-bold text-white">Ahorra tiempo</strong> en la gestión de
+                  tu negocio
+                </span>
+              </li>
+              <li className="flex items-center gap-3.5">
+                <IoCheckmarkCircleOutline className="w-6 h-6 text-[#114228] shrink-0" />
+                <span className="text-white">
+                  Administra tu tienda{' '}
+                  <strong className="font-bold text-white">desde cualquier dispositivo</strong>
+                </span>
+              </li>
+              <li className="flex items-center gap-3.5">
+                <IoCheckmarkCircleOutline className="w-6 h-6 text-[#114228] shrink-0" />
+                <span className="text-white">
+                  <strong className="font-bold text-white">Alcanza más clientes</strong>{' '}
+                  vendiendo por internet
+                </span>
+              </li>
+            </ul>
           </div>
 
-          <h1 className="mt-7 lg:mt-10 !text-[40px] sm:!text-[50px] lg:!text-[62px] xl:!text-[68px] font-extrabold text-white !leading-[1.08] tracking-tight">
-            Abre hoy tu
-            <br />
-            tienda online
-          </h1>
-
-          <p className="mt-5 lg:mt-7 !text-lg sm:!text-xl lg:!text-[23px] text-[#0f2e1d] !leading-relaxed max-w-xl">
-            Publica tus productos y{' '}
-            <strong className="font-bold text-[#0a2315]">potencia tus ventas</strong> recibiendo
-            pedidos ilimitados por WhatsApp.
-          </p>
-
-          <ul className="mt-7 lg:mt-9 space-y-4 !text-base sm:!text-lg lg:!text-[19px] text-white">
-            <li className="flex items-center gap-3.5">
-              <IoCheckmarkCircleOutline className="w-6 h-6 text-[#114228] shrink-0" />
-              <span className="text-white">
-                <strong className="font-bold text-white">Ahorra tiempo</strong> en la gestión de
-                tu negocio
-              </span>
-            </li>
-            <li className="flex items-center gap-3.5">
-              <IoCheckmarkCircleOutline className="w-6 h-6 text-[#114228] shrink-0" />
-              <span className="text-white">
-                Administra tu tienda{' '}
-                <strong className="font-bold text-white">desde cualquier dispositivo</strong>
-              </span>
-            </li>
-            <li className="flex items-center gap-3.5">
-              <IoCheckmarkCircleOutline className="w-6 h-6 text-[#114228] shrink-0" />
-              <span className="text-white">
-                <strong className="font-bold text-white">Alcanza más clientes</strong>{' '}
-                vendiendo por internet
-              </span>
-            </li>
-          </ul>
-          </div>
-
-          <div className="mt-8 lg:mt-10 w-full max-w-[540px]">
+          <div className="hidden lg:block relative mt-5 w-full max-w-[540px]">
             <img
               src="/assets/aistudio/image_febd175a.png"
               alt="Vista previa de tu tienda online y pedidos por WhatsApp"
-              className="w-full h-auto block rounded-2xl lg:rounded-none select-none"
+              className="w-full h-auto block select-none"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#48bb78] to-transparent"
             />
           </div>
         </section>
 
-        {/* Columna derecha: Tarjeta del formulario */}
-        <section className="lg:col-span-6 flex justify-center lg:justify-end items-start pb-8 lg:pb-12">
-          <div className="w-full max-w-[540px] bg-white rounded-2xl shadow-[0_14px_45px_rgba(0,0,0,0.10)] p-6 sm:p-8 lg:p-9 relative">
+        {/* Columna derecha / Formulario blanco en móvil */}
+        <section className="lg:col-span-6 flex justify-center lg:justify-end items-start bg-white lg:bg-transparent pb-10 lg:pb-12">
+          <div className="w-full lg:max-w-[540px] bg-white lg:rounded-2xl lg:shadow-[0_14px_45px_rgba(0,0,0,0.10)] px-6 py-7 sm:px-10 sm:py-8 lg:p-9 relative">
             <div className="mb-6">
-              <h2 className="text-2xl sm:text-[28px] font-bold text-slate-900 tracking-tight">
+              <h2 className="!text-[26px] sm:!text-[28px] font-bold text-slate-900 tracking-tight">
                 Crea tu cuenta gratis
               </h2>
             </div>
