@@ -17,9 +17,7 @@ import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import {
   LoadedImageInfo,
   loadImageFromFile,
-  matchesTargetAspect,
-  prepareDirectUploadFile,
-  renderCroppedImageFile,
+  optimizeImagePreservingAspect,
 } from '../utils/imageProcessor';
 
 interface AddProductDrawerProps {
@@ -230,10 +228,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       return;
     }
 
-    const targetWidth = 600;
-    const targetHeight = 600;
-    const fileNameBase = 'producto';
-
     if (file.type === 'image/svg+xml') {
       await uploadProductImageFile(file);
       return;
@@ -243,20 +237,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     setIsUploadingImage(true);
     try {
       loaded = await loadImageFromFile(file);
-      const readyFile = matchesTargetAspect(loaded.width, loaded.height, targetWidth, targetHeight)
-        ? await prepareDirectUploadFile(file, loaded, targetWidth, targetHeight, fileNameBase)
-        : await renderCroppedImageFile({
-            img: loaded.img,
-            targetWidth,
-            targetHeight,
-            mode: 'cover',
-            zoom: 1,
-            offset: { x: 0, y: 0 },
-            frameWidth: targetWidth,
-            frameHeight: targetHeight,
-            bgColor: 'transparent',
-            fileNameBase,
-          });
+      const readyFile = await optimizeImagePreservingAspect(file, loaded, 1200, 'producto');
       URL.revokeObjectURL(loaded.objectUrl);
       loaded = null;
       await uploadProductImageFile(readyFile);
@@ -432,11 +413,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               <label className="block font-bold text-slate-800 mb-2">Imagen</label>
               <div className="flex items-center gap-3 flex-wrap">
                 {images.map((imgUrl, idx) => (
-                  <div key={idx} className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-200 group bg-slate-100">
+                  <div key={idx} className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-200 group bg-white">
                     <img 
                       src={imgUrl} 
                       alt={`Product ${idx + 1}`} 
-                      className="w-full h-full object-cover" 
+                      className="w-full h-full object-contain" 
                       onError={(e) => {
                         (e.target as HTMLImageElement).src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" fill="%2394a3b8" viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>';
                       }}

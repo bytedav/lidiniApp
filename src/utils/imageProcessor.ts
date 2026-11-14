@@ -109,6 +109,45 @@ export async function prepareDirectUploadFile(
   return canvasToFile(canvas, fileNameBase, 'image/webp');
 }
 
+/**
+ * Optimiza la imagen manteniendo exactamente su proporción original (sin recortar).
+ * Si supera `maxDimension` en ancho o alto, escala proporcionalmente y exporta en WebP ligero.
+ */
+export async function optimizeImagePreservingAspect(
+  file: File,
+  loaded: LoadedImageInfo,
+  maxDimension = 1200,
+  fileNameBase = 'producto'
+): Promise<File> {
+  if (file.type === 'image/svg+xml') {
+    return file;
+  }
+
+  const maxSide = Math.max(loaded.width, loaded.height);
+  const needsResize = maxSide > maxDimension;
+
+  // Si ya está dentro del límite de tamaño y es WebP o liviana, se sube tal cual
+  if (!needsResize && (file.type === 'image/webp' || file.size <= 300 * 1024)) {
+    return file;
+  }
+
+  const scale = needsResize ? maxDimension / maxSide : 1;
+  const outWidth = Math.max(1, Math.round(loaded.width * scale));
+  const outHeight = Math.max(1, Math.round(loaded.height * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = outWidth;
+  canvas.height = outHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return file;
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(loaded.img, 0, 0, outWidth, outHeight);
+
+  return canvasToFile(canvas, fileNameBase, 'image/webp');
+}
+
 export async function renderCroppedImageFile(params: {
   img: HTMLImageElement;
   targetWidth: number;
