@@ -96,6 +96,11 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
   const [isSavingNotes, setIsSavingNotes] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState(20);
+
+  useEffect(() => {
+    setVisibleLimit(20);
+  }, [searchQuery, statusFilter]);
 
   useEffect(() => {
     if (initialSelectedStoreId) {
@@ -128,6 +133,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
 
   const displayedStores =
     statusFilter === 'por_vencer' ? stores.filter((s) => isStoreExpiringOrExpired(s)) : stores;
+  const visibleStores = displayedStores.slice(0, visibleLimit);
 
   const handleExportCsv = () => {
     downloadCsv(
@@ -178,58 +184,58 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Barra superior de filtros, búsqueda y exportación */}
-      <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex flex-col lg:flex-row items-center justify-between gap-4">
-        <div className="relative w-full lg:w-96">
-          <IoSearchOutline className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+    <div className="space-y-5">
+      {/* Barra superior estilo ReportsView */}
+      <div className="bg-[#f8fafc] border border-slate-200/80 rounded-xl p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-2xs">
+        <div className="relative w-full lg:w-80">
+          <IoSearchOutline className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
           <input
             type="text"
             placeholder="Buscar por nombre, slug, email o teléfono..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 text-xs md:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 focus:border-[#164e43] text-slate-800 transition"
+            className="w-full pl-9 pr-3 py-2 text-xs md:text-sm bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-slate-800 outline-none transition"
           />
         </div>
 
         <div className="flex items-center gap-2 w-full lg:w-auto justify-between lg:justify-end flex-wrap">
-          <div className="flex bg-slate-100 p-1 rounded-lg text-xs font-semibold overflow-x-auto">
+          <div className="inline-flex rounded-md shadow-2xs bg-white overflow-x-auto max-w-full">
             <button
               onClick={() => setStatusFilter('todas')}
-              className={`px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors whitespace-nowrap cursor-pointer ${
                 statusFilter === 'todas'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
               }`}
             >
               Todas
             </button>
             <button
               onClick={() => setStatusFilter('activas')}
-              className={`px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap cursor-pointer ${
                 statusFilter === 'activas'
-                  ? 'bg-white text-emerald-800 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
               }`}
             >
               Activas
             </button>
             <button
               onClick={() => setStatusFilter('inactivas')}
-              className={`px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap cursor-pointer ${
                 statusFilter === 'inactivas'
-                  ? 'bg-white text-rose-800 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
               }`}
             >
               Suspendidas
             </button>
             <button
               onClick={() => setStatusFilter('por_vencer')}
-              className={`px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border-t border-b border-r transition-colors whitespace-nowrap cursor-pointer ${
                 statusFilter === 'por_vencer'
-                  ? 'bg-white text-amber-800 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
               }`}
             >
               Por vencer
@@ -241,7 +247,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               type="button"
               onClick={handleExportCsv}
               disabled={displayedStores.length === 0}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1b4d3e] bg-white hover:bg-emerald-50 border border-slate-300 rounded-md transition disabled:opacity-50 cursor-pointer whitespace-nowrap"
               title="Exportar directorio a CSV"
             >
               <IoDownloadOutline className="w-4 h-4" />
@@ -251,7 +257,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
             <button
               onClick={onRefresh}
               title="Refrescar lista"
-              className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition shrink-0 cursor-pointer"
+              className="p-2 text-slate-600 hover:text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition shrink-0 cursor-pointer"
             >
               <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
@@ -260,7 +266,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
       </div>
 
       {/* Tabla resumida */}
-      <div className="bg-white rounded-xl border border-slate-100 shadow-2xs overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs md:text-sm border-collapse">
             <thead>
@@ -277,7 +283,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-slate-400">
                     <div className="flex items-center justify-center gap-2">
-                      <IoRefreshOutline className="w-5 h-5 animate-spin text-[#164e43]" />
+                      <IoRefreshOutline className="w-5 h-5 animate-spin text-[#1b4d3e]" />
                       <span>Cargando directorio de comercios...</span>
                     </div>
                   </td>
@@ -290,7 +296,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   </td>
                 </tr>
               ) : (
-                displayedStores.map((store) => (
+                visibleStores.map((store) => (
                   <tr
                     key={store.id}
                     onClick={() => setSelectedStoreId(store.id)}
@@ -361,6 +367,20 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
             </tbody>
           </table>
         </div>
+        {displayedStores.length > visibleLimit && (
+          <div className="p-3 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between text-xs">
+            <span className="text-slate-500">
+              Mostrando {visibleStores.length} de {displayedStores.length} empresas
+            </span>
+            <button
+              type="button"
+              onClick={() => setVisibleLimit((v) => v + 20)}
+              className="px-3.5 py-1.5 font-bold text-[#1b4d3e] bg-white border border-slate-300 hover:bg-emerald-50 rounded-md transition cursor-pointer"
+            >
+              Mostrar más ({displayedStores.length - visibleLimit} restantes)
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Ventana lateral (Drawer) de Detalle de Comercio */}

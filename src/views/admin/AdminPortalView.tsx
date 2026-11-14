@@ -254,8 +254,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     if (!isAdmin) return;
     if (activeTab === 'resumen') {
       loadMetrics();
-      loadStores();
-      loadRecharges();
+      loadFeedbacks(true);
     } else if (activeTab === 'tiendas') {
       loadStores();
     } else if (activeTab === 'recargas') {
@@ -289,8 +288,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     if (!isAdmin || document.visibilityState !== 'visible' || anyModalOpen) return;
     if (activeTab === 'resumen') {
       loadMetrics();
-      loadStores(true);
-      loadRecharges(true);
+      loadFeedbacks(true);
     } else if (activeTab === 'tiendas') {
       loadStores(true);
     } else if (activeTab === 'recargas') {
@@ -822,96 +820,119 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
           MODALES DE INTERACCIÓN ADMINISTRATIVA
           ========================================================================= */}
 
-      {/* 1. Modal: Ajustar / Acreditar Saldo Manual (+/-) */}
+      {/* 1. Modal: Ajustar / Acreditar Saldo Manual (+/-) estilo Admin Clientes */}
       {storeForBalance && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-2">
-                <IoWalletOutline className="w-5 h-5 text-[#164e43]" />
-                <h4 className="font-bold text-slate-800 text-sm">
-                  Ajustar Saldo — {storeForBalance.businessName}
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
+            <div className="px-5 pt-5 pb-3 flex items-center justify-between">
+              <div>
+                <h4 className="font-bold text-slate-900 text-base">
+                  Ajustar saldo
                 </h4>
+                <p className="text-xs text-slate-500 mt-0.5">{storeForBalance.businessName}</p>
               </div>
               <button
                 onClick={() => setStoreForBalance(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
               >
                 <IoCloseOutline className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-4 space-y-4">
-              <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-lg text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={() => setBalanceMode('credit')}
-                  className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-md transition cursor-pointer ${
-                    balanceMode === 'credit'
-                      ? 'bg-white text-emerald-800 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <IoAddOutline className="w-4 h-4" />
-                  <span>Acreditar (+)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBalanceMode('debit');
-                    setBalanceBonus(0);
-                  }}
-                  className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-md transition cursor-pointer ${
-                    balanceMode === 'debit'
-                      ? 'bg-white text-rose-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <IoRemoveOutline className="w-4 h-4" />
-                  <span>Descontar (-)</span>
-                </button>
+            <div className="px-5 pb-5 space-y-4">
+              <div>
+                <label className="text-xs font-bold text-slate-800 block mb-2">
+                  ¿Qué vas a hacer? <span className="text-emerald-600">*</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setBalanceMode('credit')}
+                    className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+                      balanceMode === 'credit'
+                        ? 'border-[#10b981] bg-[#ecfdf5] text-slate-900'
+                        : 'border-slate-200 bg-[#f8fafc] text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span
+                      className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                        balanceMode === 'credit' ? 'border-[#1b4d3e]' : 'border-slate-300'
+                      }`}
+                    >
+                      {balanceMode === 'credit' && (
+                        <span className="w-2 h-2 rounded-full bg-[#1b4d3e]" />
+                      )}
+                    </span>
+                    <span>Acreditar (+)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBalanceMode('debit');
+                      setBalanceBonus(0);
+                    }}
+                    className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+                      balanceMode === 'debit'
+                        ? 'border-rose-400 bg-rose-50/70 text-slate-900'
+                        : 'border-slate-200 bg-[#f8fafc] text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span
+                      className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                        balanceMode === 'debit' ? 'border-rose-700' : 'border-slate-300'
+                      }`}
+                    >
+                      {balanceMode === 'debit' && (
+                        <span className="w-2 h-2 rounded-full bg-rose-700" />
+                      )}
+                    </span>
+                    <span>Descontar (-)</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs bg-slate-50 border border-slate-200/70 rounded-lg px-3 py-2">
+              <div className="flex items-center justify-between text-xs bg-[#f8fafc] border border-slate-200/80 rounded-lg px-3.5 py-2">
                 <span className="text-slate-500">Saldo actual:</span>
                 <span className="font-bold font-mono text-slate-900">
                   S/ {Number(storeForBalance.balance || 0).toFixed(2)}
                 </span>
               </div>
 
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  {balanceMode === 'credit' ? 'Monto Principal (S/):' : 'Monto a Descontar (S/):'}
-                </label>
-                <input
-                  type="number"
-                  min="0.01"
-                  step="0.10"
-                  value={balanceAmount}
-                  onChange={(e) => setBalanceAmount(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 focus:border-[#164e43] text-slate-800 font-mono"
-                />
-              </div>
-
-              {balanceMode === 'credit' && (
+              <div className={balanceMode === 'credit' ? 'grid grid-cols-2 gap-3' : ''}>
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">
-                    Monto de Bono o Regalo (Opcional S/):
+                  <label className="text-xs font-bold text-slate-800 block mb-1.5">
+                    {balanceMode === 'credit' ? 'Monto (S/) *' : 'Monto a descontar (S/) *'}
                   </label>
                   <input
                     type="number"
-                    min="0"
+                    min="0.01"
                     step="0.10"
-                    value={balanceBonus}
-                    onChange={(e) => setBalanceBonus(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 focus:border-[#164e43] text-slate-800 font-mono"
+                    value={balanceAmount}
+                    onChange={(e) => setBalanceAmount(Number(e.target.value))}
+                    className="w-full px-3 py-2.5 text-sm bg-[#edf2f7] rounded-lg border border-transparent focus:border-slate-300 focus:bg-white text-slate-800 font-mono outline-none"
                   />
                 </div>
-              )}
+
+                {balanceMode === 'credit' && (
+                  <div>
+                    <label className="text-xs font-bold text-slate-800 block mb-1.5">
+                      Bono opcional (S/)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.10"
+                      value={balanceBonus}
+                      onChange={(e) => setBalanceBonus(Number(e.target.value))}
+                      className="w-full px-3 py-2.5 text-sm bg-[#edf2f7] rounded-lg border border-transparent focus:border-slate-300 focus:bg-white text-slate-800 font-mono outline-none"
+                    />
+                  </div>
+                )}
+              </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Motivo o Justificación:
+                <label className="text-xs font-bold text-slate-800 block mb-1.5">
+                  Motivo <span className="text-emerald-600">*</span>
                 </label>
                 <textarea
                   rows={2}
@@ -922,7 +943,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   }
                   value={balanceReason}
                   onChange={(e) => setBalanceReason(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 focus:border-[#164e43] text-slate-800"
+                  className="w-full px-3 py-2 text-xs bg-[#edf2f7] rounded-lg border border-transparent focus:border-slate-300 focus:bg-white text-slate-800 outline-none"
                 />
               </div>
 
@@ -935,10 +956,10 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 const resulting = current + delta;
                 return (
                   <div
-                    className={`flex items-center justify-between text-xs rounded-lg px-3 py-2 border ${
+                    className={`flex items-center justify-between text-xs rounded-lg px-3.5 py-2 border ${
                       resulting < 0
                         ? 'bg-rose-50 border-rose-200 text-rose-800'
-                        : 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                        : 'bg-[#ecfdf5] border-emerald-200 text-emerald-900'
                     }`}
                   >
                     <span className="font-semibold">Saldo resultante:</span>
@@ -946,15 +967,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   </div>
                 );
               })()}
-            </div>
 
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
-              <button
-                onClick={() => setStoreForBalance(null)}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition"
-              >
-                Cancelar
-              </button>
               <button
                 disabled={
                   isSubmittingBalance ||
@@ -963,17 +976,17 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   (balanceMode === 'debit' && balanceAmount > Number(storeForBalance.balance || 0))
                 }
                 onClick={handleConfirmAddBalance}
-                className={`px-4 py-2 text-xs font-bold text-white rounded-lg transition shadow-2xs disabled:opacity-50 ${
+                className={`w-full py-2.5 px-4 text-xs font-bold text-white rounded-lg transition shadow-2xs disabled:opacity-50 cursor-pointer ${
                   balanceMode === 'credit'
-                    ? 'bg-[#164e43] hover:bg-[#123e35]'
+                    ? 'bg-[#1b4d3e] hover:bg-[#164034]'
                     : 'bg-rose-700 hover:bg-rose-800'
                 }`}
               >
                 {isSubmittingBalance
                   ? 'Procesando...'
                   : balanceMode === 'credit'
-                  ? 'Confirmar Acreditación'
-                  : 'Confirmar Descuento'}
+                  ? 'Guardar acreditación'
+                  : 'Confirmar descuento'}
               </button>
             </div>
           </div>
@@ -1623,33 +1636,33 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         </div>
       )}
 
-      {/* 9. Modal: Gestionar Plan / Suscripción Manual */}
+      {/* 9. Modal: Gestionar Plan / Suscripción Manual estilo Admin Clientes */}
       {storeForSubscription && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-2">
-                <IoLayersOutline className="w-5 h-5 text-[#164e43]" />
-                <h4 className="font-bold text-slate-800 text-sm">
-                  Gestionar Plan — {storeForSubscription.businessName}
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
+            <div className="px-5 pt-5 pb-3 flex items-center justify-between">
+              <div>
+                <h4 className="font-bold text-slate-900 text-base">
+                  Gestionar plan
                 </h4>
+                <p className="text-xs text-slate-500 mt-0.5">{storeForSubscription.businessName}</p>
               </div>
               <button
                 onClick={() => setStoreForSubscription(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
               >
                 <IoCloseOutline className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-4 space-y-4 text-xs">
+            <div className="px-5 pb-5 space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Plan:</label>
+                  <label className="text-xs font-bold text-slate-800 block mb-1.5">Plan</label>
                   <select
                     value={subPlanName}
                     onChange={(e) => setSubPlanName(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
+                    className="w-full px-3 py-2.5 text-xs bg-[#edf2f7] rounded-lg font-bold text-slate-800 outline-none border border-transparent focus:border-slate-300 focus:bg-white"
                   >
                     <option value="PLAN_GRATUITO">Plan Gratuito</option>
                     <option value="PLAN_INICIAL">Plan Inicial</option>
@@ -1659,12 +1672,12 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Ciclo:</label>
+                  <label className="text-xs font-bold text-slate-800 block mb-1.5">Ciclo</label>
                   <select
                     disabled={subPlanName === 'PLAN_GRATUITO'}
                     value={subBillingCycle}
                     onChange={(e) => setSubBillingCycle(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 disabled:opacity-50"
+                    className="w-full px-3 py-2.5 text-xs bg-[#edf2f7] rounded-lg font-semibold text-slate-800 outline-none border border-transparent focus:border-slate-300 focus:bg-white disabled:opacity-50"
                   >
                     <option value="mensual">Mensual</option>
                     <option value="trimestral">Trimestral</option>
@@ -1674,20 +1687,20 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               </div>
 
               {subPlanName !== 'PLAN_GRATUITO' && (
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                       <IoCalendarOutline className="w-4 h-4 text-slate-400" />
-                      <span>Fecha de Vencimiento:</span>
+                      <span>Fecha de vencimiento</span>
                     </label>
                     <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={subIsActive}
                         onChange={(e) => setSubIsActive(e.target.checked)}
-                        className="rounded border-slate-300 text-[#164e43] focus:ring-[#164e43]"
+                        className="w-4 h-4 rounded border-slate-300 text-[#1b4d3e] focus:ring-[#1b4d3e]"
                       />
-                      <span>Suscripción Activa</span>
+                      <span>Activa</span>
                     </label>
                   </div>
 
@@ -1695,7 +1708,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     type="date"
                     value={subExpiryDate}
                     onChange={(e) => setSubExpiryDate(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
+                    className="w-full px-3 py-2.5 text-xs bg-[#edf2f7] rounded-lg font-mono text-slate-800 outline-none border border-transparent focus:border-slate-300 focus:bg-white"
                   />
 
                   <div className="flex flex-wrap gap-1.5">
@@ -1709,7 +1722,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                         key={opt.days}
                         type="button"
                         onClick={() => addDaysToSubExpiry(opt.days)}
-                        className="px-2.5 py-1 text-[11px] font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition cursor-pointer"
+                        className="px-2.5 py-1 text-[11px] font-bold text-[#1b4d3e] bg-[#ecfdf5] hover:bg-emerald-100 border border-[#10b981]/50 rounded-md transition cursor-pointer"
                       >
                         {opt.label}
                       </button>
@@ -1719,32 +1732,24 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               )}
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Motivo (Opcional):
+                <label className="text-xs font-bold text-slate-800 block mb-1.5">
+                  Motivo (opcional)
                 </label>
                 <input
                   type="text"
                   placeholder="Ej: Extensión comercial por pago directo o cortesía"
                   value={subReason}
                   onChange={(e) => setSubReason(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
+                  className="w-full px-3 py-2.5 text-xs bg-[#edf2f7] rounded-lg text-slate-800 outline-none border border-transparent focus:border-slate-300 focus:bg-white"
                 />
               </div>
-            </div>
 
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
-              <button
-                onClick={() => setStoreForSubscription(null)}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition"
-              >
-                Cancelar
-              </button>
               <button
                 disabled={isSubmittingSub}
                 onClick={handleConfirmSubscription}
-                className="px-4 py-2 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition shadow-2xs disabled:opacity-50"
+                className="w-full py-2.5 px-4 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-lg transition shadow-2xs disabled:opacity-50 cursor-pointer"
               >
-                {isSubmittingSub ? 'Guardando...' : 'Guardar Plan'}
+                {isSubmittingSub ? 'Guardando...' : 'Guardar plan'}
               </button>
             </div>
           </div>

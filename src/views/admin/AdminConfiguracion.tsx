@@ -1,21 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import {
-  IoSettingsOutline,
-  IoWalletOutline,
-  IoPricetagsOutline,
-  IoPeopleOutline,
-  IoSaveOutline,
   IoAddOutline,
   IoTrashOutline,
   IoRefreshOutline,
-  IoCheckmarkCircleOutline,
-  IoCloseCircleOutline,
   IoShieldCheckmarkOutline,
   IoCreateOutline,
   IoSearchOutline,
   IoStarOutline,
   IoStar,
+  IoChevronDownOutline,
+  IoChevronUpOutline,
 } from 'react-icons/io5';
+import { SubTabsNav } from '../../components/SubTabsNav';
 import {
   SaasConfig,
   SaasRechargeTier,
@@ -35,6 +31,8 @@ interface AdminConfiguracionProps {
   currentUserId?: string;
   onToast: (message: string, type?: 'success' | 'error') => void;
 }
+
+type ConfigSubTab = 'cobros' | 'rubros' | 'equipo';
 
 const DEFAULT_CONFIG: SaasConfig = {
   id: 'default',
@@ -64,23 +62,26 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
   currentUserId,
   onToast,
 }) => {
-  const [subTab, setSubTab] = useState<'cobros' | 'rubros' | 'equipo'>('cobros');
+  const [subTab, setSubTab] = useState<ConfigSubTab>('cobros');
 
   // --- Sub-tab 1: Cuentas de Cobro & Bonos ---
   const [config, setConfig] = useState<SaasConfig>(DEFAULT_CONFIG);
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [savingConfig, setSavingConfig] = useState(false);
+  const [openSection, setOpenSection] = useState<'yape' | 'transfer' | 'bonos' | 'paquetes'>('yape');
 
-  // --- Sub-tab 2: Rubros ---
+  // --- Sub-tab 2: Rubros (carga bajo demanda al abrir sub-tab) ---
   const [rubros, setRubros] = useState<AdminBusinessCategory[]>([]);
+  const [rubrosLoaded, setRubrosLoaded] = useState(false);
   const [loadingRubros, setLoadingRubros] = useState(false);
   const [rubroName, setRubroName] = useState('');
   const [rubroSortOrder, setRubroSortOrder] = useState<number>(0);
   const [editingRubro, setEditingRubro] = useState<AdminBusinessCategory | null>(null);
   const [savingRubro, setSavingRubro] = useState(false);
   const [deletingRubroId, setDeletingRubroId] = useState<string | null>(null);
+  const [showRubroForm, setShowRubroForm] = useState(false);
 
-  // --- Sub-tab 3: Equipo y Roles ---
+  // --- Sub-tab 3: Equipo y Roles (carga bajo demanda al abrir sub-tab) ---
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [userRoleFilter, setUserRoleFilter] = useState<'admins' | 'users' | 'all'>('admins');
@@ -100,6 +101,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     setLoadingRubros(true);
     const list = await fetchAdminRubros();
     setRubros(list);
+    setRubrosLoaded(true);
     setLoadingRubros(false);
   };
 
@@ -115,7 +117,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
   }, []);
 
   useEffect(() => {
-    if (subTab === 'rubros' && rubros.length === 0) {
+    if (subTab === 'rubros' && !rubrosLoaded) {
       loadRubros();
     } else if (subTab === 'equipo') {
       loadUsers(userRoleFilter, userSearch);
@@ -130,14 +132,14 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userRoleFilter]);
 
-  const handleSaveConfig = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveConfig = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setSavingConfig(true);
     const res = await updateSaasConfig(config);
     setSavingConfig(false);
     if (res.success && res.config) {
       setConfig(res.config);
-      onToast('Configuración del SaaS actualizada correctamente');
+      onToast('Configuración guardada correctamente');
     } else {
       onToast(res.error || 'Error al guardar configuración', 'error');
     }
@@ -184,6 +186,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
       setRubroName('');
       setRubroSortOrder(0);
       setEditingRubro(null);
+      setShowRubroForm(false);
       loadRubros();
     } else {
       onToast(res.error || 'Error al guardar rubro', 'error');
@@ -233,559 +236,565 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Barra de Sub-pestañas */}
-      <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <IoSettingsOutline className="w-5 h-5 text-[#164e43]" />
-          <h3 className="font-bold text-slate-900 text-sm md:text-base">
-            Configuración Global del SaaS
-          </h3>
-        </div>
-
-        <div className="flex bg-slate-100 p-1 rounded-lg text-xs font-semibold overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => setSubTab('cobros')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
-              subTab === 'cobros'
-                ? 'bg-white text-[#164e43] shadow-2xs font-bold'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <IoWalletOutline className="w-3.5 h-3.5" />
-            <span>Cobros y Bonos</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('rubros')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
-              subTab === 'rubros'
-                ? 'bg-white text-[#164e43] shadow-2xs font-bold'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <IoPricetagsOutline className="w-3.5 h-3.5" />
-            <span>Rubros ({rubros.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('equipo')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
-              subTab === 'equipo'
-                ? 'bg-white text-[#164e43] shadow-2xs font-bold'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <IoPeopleOutline className="w-3.5 h-3.5" />
-            <span>Equipo y Roles</span>
-          </button>
-        </div>
-      </div>
+    <div className="space-y-6 animate-fade-in">
+      {/* SubTabs estilo SettingsView de Admin Clientes */}
+      <SubTabsNav<ConfigSubTab>
+        tabs={[
+          { id: 'cobros', label: 'Cobros y Bonos' },
+          { id: 'rubros', label: 'Rubros' },
+          { id: 'equipo', label: 'Equipo y Roles' },
+        ]}
+        activeTab={subTab}
+        onChange={setSubTab}
+        labelClassName="text-sm sm:text-base"
+      />
 
       {/* ===================================================================== */}
-      {/* SUB-TAB 1: CUENTAS DE COBRO, BONO DE BIENVENIDA Y PAQUETES DE RECARGA */}
+      {/* SUB-TAB 1: COBROS Y BONOS (Diseño Medios de Pago + Información)       */}
       {/* ===================================================================== */}
       {subTab === 'cobros' && (
         <form onSubmit={handleSaveConfig} className="space-y-6">
+          {/* Header limpio sin caja exterior, igual a SettingsView */}
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                Cuentas de Cobro y Bonos
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                Configura las cuentas receptoras, bono de bienvenida y paquetes visibles para los comercios.
+              </p>
+            </div>
+            <button
+              type="submit"
+              disabled={savingConfig || loadingConfig}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer disabled:opacity-75 shrink-0"
+            >
+              {savingConfig ? 'Guardando...' : 'Guardar'}
+            </button>
+          </div>
+
           {loadingConfig ? (
-            <div className="bg-white rounded-xl border border-slate-100 p-12 text-center text-slate-400 text-xs">
-              <IoRefreshOutline className="w-6 h-6 animate-spin mx-auto mb-2 text-[#164e43]" />
-              Cargando configuración financiera...
+            <div className="py-12 text-center text-xs text-slate-400">
+              <IoRefreshOutline className="w-6 h-6 animate-spin mx-auto mb-2 text-[#1b4d3e]" />
+              Cargando configuración...
             </div>
           ) : (
-            <>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Yape / Plin */}
-                <div className="bg-white rounded-xl border border-slate-100 p-5 shadow-2xs space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                    <div>
-                      <h4 className="font-bold text-slate-900 text-sm">Cuenta Yape / Plin</h4>
-                      <p className="text-[11px] text-slate-500">
-                        Se muestra en la ventana de recargas del cliente
-                      </p>
-                    </div>
-                    <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start text-xs text-slate-800">
+              {/* Columna izquierda: Cuentas de Cobro (estilo Medios de Pago) */}
+              <div className="lg:col-span-6 space-y-4">
+                {/* Tarjeta 1: Yape / Plin */}
+                <div
+                  className={`rounded-lg bg-white shadow-2xs transition-colors border ${
+                    config.yapeEnabled ? 'border-emerald-300' : 'border-slate-200'
+                  }`}
+                >
+                  <div className="p-4 flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setOpenSection(openSection === 'yape' ? 'bonos' : 'yape')}
+                      className="flex items-center gap-2 text-left cursor-pointer flex-1"
+                    >
+                      <h3 className="font-bold text-sm text-slate-900">Yape / Plin</h3>
+                      {openSection === 'yape' ? (
+                        <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
+                      ) : (
+                        <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
+                      )}
+                    </button>
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
                       <input
                         type="checkbox"
                         checked={config.yapeEnabled}
                         onChange={(e) => setConfig({ ...config, yapeEnabled: e.target.checked })}
-                        className="rounded border-slate-300 text-[#164e43] focus:ring-[#164e43]"
+                        className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                       />
-                      <span>Habilitado</span>
+                      <span className="text-xs font-medium text-slate-800">Activar</span>
                     </label>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-1">
-                        Titular de la cuenta:
-                      </label>
-                      <input
-                        type="text"
-                        value={config.yapeHolderName}
-                        onChange={(e) => setConfig({ ...config, yapeHolderName: e.target.value })}
-                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
-                      />
+                  {openSection === 'yape' && (
+                    <div className="px-4 pb-4 pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-bold mb-1.5 text-slate-700">Titular:</label>
+                        <input
+                          type="text"
+                          value={config.yapeHolderName}
+                          onChange={(e) => setConfig({ ...config, yapeHolderName: e.target.value })}
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs sm:text-sm outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold mb-1.5 text-slate-700">Número celular:</label>
+                        <input
+                          type="text"
+                          value={config.yapePhone}
+                          onChange={(e) => setConfig({ ...config, yapePhone: e.target.value })}
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs sm:text-sm font-mono outline-none"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-1">
-                        Número Yape / Plin:
-                      </label>
-                      <input
-                        type="text"
-                        value={config.yapePhone}
-                        onChange={(e) => setConfig({ ...config, yapePhone: e.target.value })}
-                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-1">
-                        Bono de Bienvenida (S/):
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.50"
-                        value={config.welcomeBonusPEN}
-                        onChange={(e) =>
-                          setConfig({ ...config, welcomeBonusPEN: Number(e.target.value) || 0 })
-                        }
-                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
-                      />
-                      <span className="text-[10px] text-slate-400">
-                        Otorgado automáticamente a nuevas empresas
-                      </span>
-                    </div>
-                    <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-1">
-                        WhatsApp Soporte SaaS:
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="51934159235"
-                        value={config.supportWhatsapp}
-                        onChange={(e) => setConfig({ ...config, supportWhatsapp: e.target.value })}
-                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
-                      />
-                    </div>
-                  </div>
+                  )}
                 </div>
 
-                {/* Transferencia Bancaria */}
-                <div className="bg-white rounded-xl border border-slate-100 p-5 shadow-2xs space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                    <div>
-                      <h4 className="font-bold text-slate-900 text-sm">Transferencia Bancaria</h4>
-                      <p className="text-[11px] text-slate-500">
-                        Cuenta bancaria corporativa para recargas
-                      </p>
-                    </div>
-                    <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                {/* Tarjeta 2: Transferencia Bancaria */}
+                <div
+                  className={`rounded-lg bg-white shadow-2xs transition-colors border ${
+                    config.transferEnabled ? 'border-emerald-300' : 'border-slate-200'
+                  }`}
+                >
+                  <div className="p-4 flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenSection(openSection === 'transfer' ? 'yape' : 'transfer')
+                      }
+                      className="flex items-center gap-2 text-left cursor-pointer flex-1"
+                    >
+                      <h3 className="font-bold text-sm text-slate-900">Transferencia Bancaria</h3>
+                      {openSection === 'transfer' ? (
+                        <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
+                      ) : (
+                        <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
+                      )}
+                    </button>
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
                       <input
                         type="checkbox"
                         checked={config.transferEnabled}
                         onChange={(e) =>
                           setConfig({ ...config, transferEnabled: e.target.checked })
                         }
-                        className="rounded border-slate-300 text-[#164e43] focus:ring-[#164e43]"
+                        className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                       />
-                      <span>Habilitado</span>
+                      <span className="text-xs font-medium text-slate-800">Activar</span>
                     </label>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-1">Banco:</label>
-                      <input
-                        type="text"
-                        value={config.bankName}
-                        onChange={(e) => setConfig({ ...config, bankName: e.target.value })}
-                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-1">Moneda:</label>
-                      <input
-                        type="text"
-                        value={config.bankCurrencyLabel}
-                        onChange={(e) =>
-                          setConfig({ ...config, bankCurrencyLabel: e.target.value })
-                        }
-                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="text-xs font-bold text-slate-700 block mb-1">
-                        Razón Social / Titular:
-                      </label>
-                      <input
-                        type="text"
-                        value={config.bankAccountTitle}
-                        onChange={(e) => setConfig({ ...config, bankAccountTitle: e.target.value })}
-                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-1">
-                        Número de Cuenta:
-                      </label>
-                      <input
-                        type="text"
-                        value={config.bankAccountNumber}
-                        onChange={(e) =>
-                          setConfig({ ...config, bankAccountNumber: e.target.value })
-                        }
-                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-1">CCI:</label>
-                      <input
-                        type="text"
-                        value={config.bankCci}
-                        onChange={(e) => setConfig({ ...config, bankCci: e.target.value })}
-                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Paquetes de Recarga y Reglas de Bonos */}
-              <div className="bg-white rounded-xl border border-slate-100 p-5 shadow-2xs space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                  <div>
-                    <h4 className="font-bold text-slate-900 text-sm">
-                      Paquetes de Recarga y Bonos Promocionales
-                    </h4>
-                    <p className="text-[11px] text-slate-500">
-                      Configura los montos rápidos y bonificaciones que ven los comercios al recargar
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAddTier}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition cursor-pointer"
-                  >
-                    <IoAddOutline className="w-4 h-4" />
-                    <span>Agregar Paquete</span>
-                  </button>
-                </div>
-
-                <div className="space-y-2.5">
-                  {config.rechargeTiers.map((tier, idx) => (
-                    <div
-                      key={idx}
-                      className="grid grid-cols-12 gap-2 items-center bg-slate-50/80 border border-slate-200/70 rounded-lg p-2.5 text-xs"
-                    >
-                      <div className="col-span-6 sm:col-span-3">
-                        <label className="text-[10px] font-bold text-slate-500 block mb-0.5">
-                          Monto (S/)
-                        </label>
+                  {openSection === 'transfer' && (
+                    <div className="px-4 pb-4 pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-bold mb-1.5 text-slate-700">Banco:</label>
                         <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={tier.amount}
-                          onChange={(e) =>
-                            handleTierChange(idx, { amount: Number(e.target.value) || 0 })
-                          }
-                          className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded font-mono font-bold text-slate-800"
+                          type="text"
+                          value={config.bankName}
+                          onChange={(e) => setConfig({ ...config, bankName: e.target.value })}
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs sm:text-sm outline-none"
                         />
                       </div>
-                      <div className="col-span-6 sm:col-span-3">
-                        <label className="text-[10px] font-bold text-slate-500 block mb-0.5">
-                          Bono (S/)
+                      <div>
+                        <label className="block font-bold mb-1.5 text-slate-700">Moneda:</label>
+                        <input
+                          type="text"
+                          value={config.bankCurrencyLabel}
+                          onChange={(e) =>
+                            setConfig({ ...config, bankCurrencyLabel: e.target.value })
+                          }
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs sm:text-sm outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block font-bold mb-1.5 text-slate-700">
+                          Titular / Razón Social:
+                        </label>
+                        <input
+                          type="text"
+                          value={config.bankAccountTitle}
+                          onChange={(e) =>
+                            setConfig({ ...config, bankAccountTitle: e.target.value })
+                          }
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs sm:text-sm outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold mb-1.5 text-slate-700">N° Cuenta:</label>
+                        <input
+                          type="text"
+                          value={config.bankAccountNumber}
+                          onChange={(e) =>
+                            setConfig({ ...config, bankAccountNumber: e.target.value })
+                          }
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs font-mono outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold mb-1.5 text-slate-700">CCI:</label>
+                        <input
+                          type="text"
+                          value={config.bankCci}
+                          onChange={(e) => setConfig({ ...config, bankCci: e.target.value })}
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs font-mono outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Tarjeta 3: Bono de Bienvenida y Soporte */}
+                <div className="border border-emerald-300 rounded-lg bg-white shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => setOpenSection(openSection === 'bonos' ? 'yape' : 'bonos')}
+                    className="w-full p-4 flex items-center justify-between text-left cursor-pointer"
+                  >
+                    <h3 className="font-bold text-sm text-slate-900">
+                      Bono de Bienvenida y Soporte
+                    </h3>
+                    {openSection === 'bonos' ? (
+                      <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
+                    ) : (
+                      <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
+                    )}
+                  </button>
+
+                  {openSection === 'bonos' && (
+                    <div className="px-4 pb-4 pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-bold mb-1.5 text-slate-700">
+                          Bono al registrar tienda (S/):
                         </label>
                         <input
                           type="number"
                           min="0"
-                          step="0.5"
-                          value={tier.bonus}
+                          step="0.50"
+                          value={config.welcomeBonusPEN}
                           onChange={(e) =>
-                            handleTierChange(idx, { bonus: Number(e.target.value) || 0 })
+                            setConfig({ ...config, welcomeBonusPEN: Number(e.target.value) || 0 })
                           }
-                          className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded font-mono font-bold text-emerald-700"
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs sm:text-sm font-mono outline-none"
                         />
                       </div>
-                      <div className="col-span-8 sm:col-span-4">
-                        <label className="text-[10px] font-bold text-slate-500 block mb-0.5">
-                          Etiqueta
+                      <div>
+                        <label className="block font-bold mb-1.5 text-slate-700">
+                          WhatsApp Soporte SaaS:
                         </label>
                         <input
                           type="text"
-                          value={tier.label}
-                          onChange={(e) => handleTierChange(idx, { label: e.target.value })}
-                          className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded text-slate-800"
+                          placeholder="51934159235"
+                          value={config.supportWhatsapp}
+                          onChange={(e) => setConfig({ ...config, supportWhatsapp: e.target.value })}
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs sm:text-sm font-mono outline-none"
                         />
                       </div>
-                      <div className="col-span-4 sm:col-span-2 flex items-center justify-end gap-1.5 pt-4 sm:pt-0">
-                        <button
-                          type="button"
-                          onClick={() => handleTierChange(idx, { isPopular: !tier.isPopular })}
-                          title={tier.isPopular ? 'Destacado como Popular' : 'Marcar como Popular'}
-                          className={`p-1.5 rounded-lg border transition cursor-pointer ${
-                            tier.isPopular
-                              ? 'bg-amber-100 text-amber-700 border-amber-300'
-                              : 'bg-white text-slate-400 border-slate-200 hover:text-amber-600'
-                          }`}
-                        >
-                          {tier.isPopular ? (
-                            <IoStar className="w-4 h-4" />
-                          ) : (
-                            <IoStarOutline className="w-4 h-4" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveTier(idx)}
-                          disabled={config.rechargeTiers.length <= 1}
-                          title="Eliminar paquete"
-                          className="p-1.5 rounded-lg bg-white text-rose-500 border border-slate-200 hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
-                        >
-                          <IoTrashOutline className="w-4 h-4" />
-                        </button>
-                      </div>
                     </div>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 block mb-1">
-                      Bono monto libre S/ 50 - S/ 99 (S/ fijos):
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.50"
-                      value={config.customTier50Bonus}
-                      onChange={(e) =>
-                        setConfig({ ...config, customTier50Bonus: Number(e.target.value) || 0 })
-                      }
-                      className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 block mb-1">
-                      Bono monto libre desde S/ 100 (%):
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="1"
-                      value={config.customTier100Pct}
-                      onChange={(e) =>
-                        setConfig({ ...config, customTier100Pct: Number(e.target.value) || 0 })
-                      }
-                      className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
-                    />
-                  </div>
+                  )}
                 </div>
               </div>
 
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={savingConfig}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-xl shadow-2xs transition cursor-pointer disabled:opacity-60"
-                >
-                  <IoSaveOutline className="w-4 h-4" />
-                  <span>{savingConfig ? 'Guardando...' : 'Guardar Configuración'}</span>
-                </button>
+              {/* Columna derecha: Paquetes de Recarga */}
+              <div className="lg:col-span-6">
+                <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="font-bold text-sm text-slate-900">Paquetes de Recarga</h3>
+                      <p className="text-[11px] text-slate-500">
+                        Montos rápidos y bonos visibles al recargar saldo
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddTier}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#1b4d3e] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition cursor-pointer"
+                    >
+                      <IoAddOutline className="w-4 h-4" />
+                      <span>Agregar</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {config.rechargeTiers.map((tier, idx) => (
+                      <div
+                        key={idx}
+                        className="grid grid-cols-12 gap-2 items-center bg-[#f8fafc] border border-slate-200/80 rounded-md p-2"
+                      >
+                        <div className="col-span-3">
+                          <label className="text-[10px] font-bold text-slate-500 block">S/</label>
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={tier.amount}
+                            onChange={(e) =>
+                              handleTierChange(idx, { amount: Number(e.target.value) || 0 })
+                            }
+                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded font-mono font-bold text-slate-800 text-xs"
+                          />
+                        </div>
+                        <div className="col-span-3">
+                          <label className="text-[10px] font-bold text-slate-500 block">
+                            Bono (S/)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.5"
+                            value={tier.bonus}
+                            onChange={(e) =>
+                              handleTierChange(idx, { bonus: Number(e.target.value) || 0 })
+                            }
+                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded font-mono font-bold text-emerald-700 text-xs"
+                          />
+                        </div>
+                        <div className="col-span-4">
+                          <label className="text-[10px] font-bold text-slate-500 block">
+                            Etiqueta
+                          </label>
+                          <input
+                            type="text"
+                            value={tier.label}
+                            onChange={(e) => handleTierChange(idx, { label: e.target.value })}
+                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-slate-800 text-xs"
+                          />
+                        </div>
+                        <div className="col-span-2 flex items-center justify-end gap-1 pt-3">
+                          <button
+                            type="button"
+                            onClick={() => handleTierChange(idx, { isPopular: !tier.isPopular })}
+                            title="Destacar como Popular"
+                            className={`p-1.5 rounded border transition cursor-pointer ${
+                              tier.isPopular
+                                ? 'bg-amber-100 text-amber-700 border-amber-300'
+                                : 'bg-white text-slate-400 border-slate-200 hover:text-amber-600'
+                            }`}
+                          >
+                            {tier.isPopular ? (
+                              <IoStar className="w-3.5 h-3.5" />
+                            ) : (
+                              <IoStarOutline className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveTier(idx)}
+                            disabled={config.rechargeTiers.length <= 1}
+                            title="Eliminar paquete"
+                            className="p-1.5 rounded bg-white text-rose-500 border border-slate-200 hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
+                          >
+                            <IoTrashOutline className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                    <div>
+                      <label className="block font-bold mb-1 text-slate-700">
+                        Bono libre S/50-99 (S/):
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.50"
+                        value={config.customTier50Bonus}
+                        onChange={(e) =>
+                          setConfig({ ...config, customTier50Bonus: Number(e.target.value) || 0 })
+                        }
+                        className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs font-mono outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold mb-1 text-slate-700">
+                        Bono libre ≥S/100 (%):
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="1"
+                        value={config.customTier100Pct}
+                        onChange={(e) =>
+                          setConfig({ ...config, customTier100Pct: Number(e.target.value) || 0 })
+                        }
+                        className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs font-mono outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
-            </>
+            </div>
           )}
         </form>
       )}
 
       {/* ===================================================================== */}
-      {/* SUB-TAB 2: RUBROS (business_categories)                               */}
+      {/* SUB-TAB 2: RUBROS (Diseño Campos adicionales / Productos)             */}
       {/* ===================================================================== */}
       {subTab === 'rubros' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Formulario Agregar / Editar Rubro */}
-          <form
-            onSubmit={handleSaveRubro}
-            className="bg-white rounded-xl border border-slate-100 p-5 shadow-2xs space-y-4 h-fit"
-          >
-            <h4 className="font-bold text-slate-900 text-sm">
-              {editingRubro ? 'Editar Rubro' : 'Nuevo Rubro de Negocio'}
-            </h4>
-
+        <div className="space-y-6">
+          <div className="flex items-center justify-between gap-3">
             <div>
-              <label className="text-xs font-bold text-slate-700 block mb-1">
-                Nombre del Rubro:
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="Ej: Restaurante / Comida rápida"
-                value={rubroName}
-                onChange={(e) => setRubroName(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
-              />
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                Rubros de Negocio
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                Categorías disponibles para los comercios al registrarse o configurar su tienda.
+              </p>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingRubro(null);
+                setRubroName('');
+                setRubroSortOrder(rubros.length + 1);
+                setShowRubroForm((v) => !v);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer shrink-0"
+            >
+              <IoAddOutline className="w-4 h-4" />
+              <span>Agregar rubro</span>
+            </button>
+          </div>
 
-            <div>
-              <label className="text-xs font-bold text-slate-700 block mb-1">
-                Orden de aparición:
-              </label>
-              <input
-                type="number"
-                value={rubroSortOrder}
-                onChange={(e) => setRubroSortOrder(Number(e.target.value) || 0)}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
-              />
-            </div>
-
-            <div className="flex items-center gap-2 pt-1">
-              {editingRubro && (
+          {showRubroForm && (
+            <form
+              onSubmit={handleSaveRubro}
+              className="bg-white rounded-lg border border-emerald-300 p-4 shadow-2xs flex flex-col sm:flex-row items-end gap-3 text-xs"
+            >
+              <div className="flex-1 w-full">
+                <label className="block font-bold mb-1 text-slate-700">
+                  {editingRubro ? 'Editar nombre del rubro:' : 'Nombre del nuevo rubro:'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ej: Restaurante / Comida rápida"
+                  value={rubroName}
+                  onChange={(e) => setRubroName(e.target.value)}
+                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs sm:text-sm outline-none focus:bg-white focus:border focus:border-slate-300"
+                />
+              </div>
+              <div className="w-full sm:w-28">
+                <label className="block font-bold mb-1 text-slate-700">Orden:</label>
+                <input
+                  type="number"
+                  value={rubroSortOrder}
+                  onChange={(e) => setRubroSortOrder(Number(e.target.value) || 0)}
+                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md font-mono text-xs sm:text-sm outline-none"
+                />
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
+                    setShowRubroForm(false);
                     setEditingRubro(null);
-                    setRubroName('');
-                    setRubroSortOrder(0);
                   }}
-                  className="flex-1 py-2 px-3 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer"
+                  className="px-3 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 hover:bg-slate-50 rounded-md cursor-pointer"
                 >
                   Cancelar
                 </button>
-              )}
-              <button
-                type="submit"
-                disabled={savingRubro || !rubroName.trim()}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-4 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition cursor-pointer disabled:opacity-50"
-              >
-                <IoSaveOutline className="w-4 h-4" />
-                <span>{savingRubro ? 'Guardando...' : editingRubro ? 'Actualizar' : 'Crear Rubro'}</span>
-              </button>
-            </div>
-          </form>
+                <button
+                  type="submit"
+                  disabled={savingRubro || !rubroName.trim()}
+                  className="px-4 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition cursor-pointer disabled:opacity-50"
+                >
+                  {savingRubro ? 'Guardando...' : editingRubro ? 'Actualizar' : 'Guardar'}
+                </button>
+              </div>
+            </form>
+          )}
 
-          {/* Listado de Rubros */}
-          <div className="lg:col-span-2 bg-white rounded-xl border border-slate-100 shadow-2xs overflow-hidden">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-700">
-                Categorías disponibles en el registro de tiendas
-              </span>
-              <button
-                type="button"
-                onClick={loadRubros}
-                className="p-1.5 text-slate-500 hover:text-slate-900 bg-slate-100 rounded-lg transition cursor-pointer"
-                title="Refrescar rubros"
-              >
-                <IoRefreshOutline className={`w-4 h-4 ${loadingRubros ? 'animate-spin' : ''}`} />
-              </button>
-            </div>
-
-            <div className="divide-y divide-slate-100">
-              {loadingRubros ? (
-                <div className="py-10 text-center text-xs text-slate-400">Cargando rubros...</div>
-              ) : rubros.length === 0 ? (
-                <div className="py-10 text-center text-xs text-slate-400">
-                  No hay rubros registrados aún.
-                </div>
-              ) : (
-                rubros.map((r) => (
-                  <div
-                    key={r.id}
-                    className="p-3.5 px-4 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition text-xs"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-mono font-bold text-[11px] flex items-center justify-center shrink-0">
-                        {r.sortOrder}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="font-bold text-slate-900 truncate">{r.name}</div>
-                        <div className="text-[10px] font-mono text-slate-400 truncate">{r.id}</div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleRubroActive(r)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                          r.isActive
-                            ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                            : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
-                        }`}
-                      >
-                        {r.isActive ? (
-                          <>
-                            <IoCheckmarkCircleOutline className="w-3.5 h-3.5" />
-                            <span>Activo</span>
-                          </>
-                        ) : (
-                          <>
-                            <IoCloseCircleOutline className="w-3.5 h-3.5" />
-                            <span>Oculto</span>
-                          </>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingRubro(r);
-                          setRubroName(r.name);
-                          setRubroSortOrder(r.sortOrder);
-                        }}
-                        title="Editar rubro"
-                        className="p-1.5 text-slate-500 hover:text-[#164e43] bg-slate-100 hover:bg-emerald-50 rounded-lg transition cursor-pointer"
-                      >
-                        <IoCreateOutline className="w-4 h-4" />
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={deletingRubroId === r.id}
-                        onClick={() => handleDeleteRubro(r)}
-                        title="Eliminar rubro"
-                        className="p-1.5 text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition cursor-pointer disabled:opacity-50"
-                      >
-                        <IoTrashOutline className="w-4 h-4" />
-                      </button>
+          {/* Lista estilo Campos adicionales */}
+          <div className="space-y-2.5">
+            {loadingRubros ? (
+              <div className="py-10 text-center text-xs text-slate-400">Cargando rubros...</div>
+            ) : rubros.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-400 bg-white rounded-lg border border-slate-200">
+                No hay rubros registrados.
+              </div>
+            ) : (
+              rubros.map((r) => (
+                <div
+                  key={r.id}
+                  className={`bg-white rounded-lg p-3.5 px-4 flex items-center justify-between gap-3 border shadow-2xs transition ${
+                    r.isActive ? 'border-emerald-300' : 'border-slate-200 opacity-75'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-7 h-7 rounded-md bg-[#edf2f7] text-slate-700 font-mono font-bold text-xs flex items-center justify-center shrink-0">
+                      {r.sortOrder}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm text-slate-900 truncate">{r.name}</div>
+                      <div className="text-[11px] font-mono text-slate-400 truncate">{r.id}</div>
                     </div>
                   </div>
-                ))
-              )}
-            </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    <label className="flex items-center gap-2 cursor-pointer select-none text-xs">
+                      <input
+                        type="checkbox"
+                        checked={r.isActive}
+                        onChange={() => handleToggleRubroActive(r)}
+                        className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
+                      />
+                      <span className="font-medium text-slate-700 hidden sm:inline">Activar</span>
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingRubro(r);
+                        setRubroName(r.name);
+                        setRubroSortOrder(r.sortOrder);
+                        setShowRubroForm(true);
+                      }}
+                      title="Editar rubro"
+                      className="p-1.5 text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50 rounded-md transition cursor-pointer"
+                    >
+                      <IoCreateOutline className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={deletingRubroId === r.id}
+                      onClick={() => handleDeleteRubro(r)}
+                      title="Eliminar rubro"
+                      className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-md transition cursor-pointer disabled:opacity-50"
+                    >
+                      <IoTrashOutline className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
 
       {/* ===================================================================== */}
-      {/* SUB-TAB 3: EQUIPO ADMINISTRATIVO Y ROLES DE USUARIOS                  */}
+      {/* SUB-TAB 3: EQUIPO Y ROLES (Estilo ReportesView)                       */}
       {/* ===================================================================== */}
       {subTab === 'equipo' && (
-        <div className="space-y-4">
+        <div className="space-y-5">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+              Equipo y Roles de Acceso
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 mt-1">
+              Administra quién tiene permisos de operador o SuperAdmin dentro de la plataforma.
+            </p>
+          </div>
+
           {!isSuperAdmin && (
-            <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-center gap-2">
+            <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-center gap-2">
               <IoShieldCheckmarkOutline className="w-4 h-4 text-amber-700 shrink-0" />
               <span>
-                Solo los usuarios con rol <b>SUPERADMIN</b> pueden promover, degradar o suspender
-                cuentas administrativas.
+                Solo los usuarios con rol <b>SUPERADMIN</b> pueden modificar roles administrativos.
               </span>
             </div>
           )}
 
-          <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex flex-col md:flex-row items-center justify-between gap-3">
-            <div className="flex bg-slate-100 p-1 rounded-lg text-xs font-semibold w-full md:w-auto">
+          {/* Barra de filtro estilo ReportsView */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="inline-flex rounded-md shadow-2xs bg-white w-fit">
               <button
                 type="button"
                 onClick={() => setUserRoleFilter('admins')}
-                className={`px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
+                className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors cursor-pointer ${
                   userRoleFilter === 'admins'
-                    ? 'bg-white text-[#164e43] shadow-2xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                 }`}
               >
                 Administradores
@@ -793,10 +802,10 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               <button
                 type="button"
                 onClick={() => setUserRoleFilter('users')}
-                className={`px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
+                className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors cursor-pointer ${
                   userRoleFilter === 'users'
-                    ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                 }`}
               >
                 Comercios
@@ -804,10 +813,10 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               <button
                 type="button"
                 onClick={() => setUserRoleFilter('all')}
-                className={`px-3 py-1.5 rounded-md transition whitespace-nowrap cursor-pointer ${
+                className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border-t border-b border-r transition-colors cursor-pointer ${
                   userRoleFilter === 'all'
-                    ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                 }`}
               >
                 Todos
@@ -828,19 +837,19 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                   placeholder="Buscar por correo o tienda..."
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30"
+                  className="w-full pl-9 pr-3 py-2 text-xs bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white outline-none"
                 />
               </div>
               <button
                 type="submit"
-                className="px-3 py-2 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition cursor-pointer"
+                className="px-4 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition cursor-pointer"
               >
                 Buscar
               </button>
             </form>
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-100 shadow-2xs overflow-hidden">
+          <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs md:text-sm border-collapse">
                 <thead>
@@ -879,7 +888,6 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                                 </span>
                               )}
                             </div>
-                            <div className="text-[10px] font-mono text-slate-400">{u.id}</div>
                           </td>
 
                           <td className="py-3 px-4 text-xs">
@@ -904,7 +912,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                                   role: e.target.value as 'user' | 'admin' | 'superadmin',
                                 })
                               }
-                              className="px-2.5 py-1.5 text-xs font-bold bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 disabled:opacity-60"
+                              className="px-2.5 py-1.5 text-xs font-bold bg-[#edf2f7] border border-transparent focus:border-slate-300 rounded-md text-slate-800 outline-none disabled:opacity-60"
                             >
                               <option value="user">Usuario (Comercio)</option>
                               <option value="admin">Admin (Operador)</option>
@@ -917,7 +925,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                               type="button"
                               disabled={disabledControls}
                               onClick={() => handleRoleChange(u, { isActive: !u.isActive })}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition disabled:opacity-50 ${
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition disabled:opacity-50 cursor-pointer ${
                                 u.isActive
                                   ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
                                   : 'bg-rose-100 text-rose-800 hover:bg-rose-200'

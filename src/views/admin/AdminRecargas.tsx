@@ -48,6 +48,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
   const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
+  const [visibleLimit, setVisibleLimit] = useState<number>(20);
 
   const filteredRecharges = recharges.filter((tx) => {
     if (!dateFrom && !dateTo) return true;
@@ -63,6 +64,8 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
     }
     return true;
   });
+
+  const visibleRecharges = filteredRecharges.slice(0, visibleLimit);
 
   const selectedTx = selectedTxId
     ? filteredRecharges.find((r) => r.id === selectedTxId) ||
@@ -110,46 +113,58 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Barra superior de filtros, fechas y exportación */}
-      <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex bg-slate-100 p-1 rounded-lg text-xs font-semibold w-full lg:w-auto overflow-x-auto">
+    <div className="space-y-5">
+      {/* Barra superior estilo ReportsView */}
+      <div className="bg-[#f8fafc] border border-slate-200/80 rounded-xl p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-2xs">
+        <div className="inline-flex rounded-md shadow-2xs bg-white overflow-x-auto max-w-full w-fit">
           <button
-            onClick={() => setStatusFilter('pendientes')}
-            className={`px-3 py-1.5 rounded-md transition whitespace-nowrap ${
+            onClick={() => {
+              setStatusFilter('pendientes');
+              setVisibleLimit(20);
+            }}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors whitespace-nowrap cursor-pointer ${
               statusFilter === 'pendientes'
-                ? 'bg-white text-amber-800 shadow-2xs font-bold'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
             }`}
           >
-            Pendientes de Verificación
+            Pendientes
           </button>
           <button
-            onClick={() => setStatusFilter('completados')}
-            className={`px-3 py-1.5 rounded-md transition whitespace-nowrap ${
+            onClick={() => {
+              setStatusFilter('completados');
+              setVisibleLimit(20);
+            }}
+            className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap cursor-pointer ${
               statusFilter === 'completados'
-                ? 'bg-white text-emerald-800 shadow-2xs font-bold'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
             }`}
           >
             Completados
           </button>
           <button
-            onClick={() => setStatusFilter('rechazados')}
-            className={`px-3 py-1.5 rounded-md transition whitespace-nowrap ${
+            onClick={() => {
+              setStatusFilter('rechazados');
+              setVisibleLimit(20);
+            }}
+            className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap cursor-pointer ${
               statusFilter === 'rechazados'
-                ? 'bg-white text-rose-800 shadow-2xs font-bold'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
             }`}
           >
             Rechazados
           </button>
           <button
-            onClick={() => setStatusFilter('todas')}
-            className={`px-3 py-1.5 rounded-md transition whitespace-nowrap ${
+            onClick={() => {
+              setStatusFilter('todas');
+              setVisibleLimit(20);
+            }}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border-t border-b border-r transition-colors whitespace-nowrap cursor-pointer ${
               statusFilter === 'todas'
-                ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
             }`}
           >
             Todas
@@ -157,19 +172,25 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 justify-end">
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs">
+          <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-md px-2.5 py-1 text-xs">
             <span className="text-[11px] font-semibold text-slate-500">Desde</span>
             <input
               type="date"
               value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setVisibleLimit(20);
+              }}
               className="bg-transparent text-slate-700 text-xs focus:outline-none"
             />
             <span className="text-[11px] font-semibold text-slate-500 ml-1">Hasta</span>
             <input
               type="date"
               value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setVisibleLimit(20);
+              }}
               className="bg-transparent text-slate-700 text-xs focus:outline-none"
             />
             {(dateFrom || dateTo) && (
@@ -192,7 +213,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             onClick={handleExportCsv}
             disabled={filteredRecharges.length === 0}
             title="Exportar lista filtrada a CSV (Excel)"
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition disabled:opacity-50 cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1b4d3e] bg-white hover:bg-emerald-50 border border-slate-300 rounded-md transition disabled:opacity-50 cursor-pointer shrink-0"
           >
             <IoDownloadOutline className="w-4 h-4" />
             <span>CSV ({filteredRecharges.length})</span>
@@ -201,7 +222,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
           <button
             onClick={onRefresh}
             title="Refrescar comprobantes"
-            className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition shrink-0"
+            className="p-2 text-slate-600 hover:text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition shrink-0 cursor-pointer"
           >
             <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
           </button>
@@ -209,7 +230,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
       </div>
 
       {/* Tabla resumida: solo datos importantes */}
-      <div className="bg-white rounded-xl border border-slate-100 shadow-2xs overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs md:text-sm border-collapse">
             <thead>
@@ -226,7 +247,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-slate-400">
                     <div className="flex items-center justify-center gap-2">
-                      <IoRefreshOutline className="w-5 h-5 animate-spin text-[#164e43]" />
+                      <IoRefreshOutline className="w-5 h-5 animate-spin text-[#1b4d3e]" />
                       <span>Cargando comprobantes de recarga...</span>
                     </div>
                   </td>
@@ -239,7 +260,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredRecharges.map((tx) => (
+                visibleRecharges.map((tx) => (
                   <tr
                     key={tx.id}
                     onClick={() => setSelectedTxId(tx.id)}
@@ -300,6 +321,20 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             </tbody>
           </table>
         </div>
+        {filteredRecharges.length > visibleLimit && (
+          <div className="p-3 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between text-xs">
+            <span className="text-slate-500">
+              Mostrando {visibleRecharges.length} de {filteredRecharges.length} recargas
+            </span>
+            <button
+              type="button"
+              onClick={() => setVisibleLimit((v) => v + 20)}
+              className="px-3.5 py-1.5 font-bold text-[#1b4d3e] bg-white border border-slate-300 hover:bg-emerald-50 rounded-md transition cursor-pointer"
+            >
+              Mostrar más ({filteredRecharges.length - visibleLimit} restantes)
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Ventana lateral (Drawer) de Detalle de Recarga */}
