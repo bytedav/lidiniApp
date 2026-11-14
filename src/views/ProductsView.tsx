@@ -3,6 +3,7 @@ import { Product } from '../types';
 import { AddProductDrawer } from './AddProductDrawer';
 import { getActiveSession } from '../services/storeService';
 import { useUnsavedGuard } from '../hooks/useUnsavedChanges';
+import { generateProductsPlanillaXlsx, parseProductsPlanillaXlsx } from '../utils/planillaExcel';
 import { 
   IoAddOutline, 
   IoSearchOutline, 
@@ -192,6 +193,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [pendingPlanillaProducts, setPendingPlanillaProducts] = useState<Product[] | null>(null);
   const [planillaSummary, setPlanillaSummary] = useState<{ matched: number; changed: number; unmatched: number } | null>(null);
   const [planillaError, setPlanillaError] = useState<string | null>(null);
+  const [isDownloadingPlanilla, setIsDownloadingPlanilla] = useState(false);
   const [isSavingPlanilla, setIsSavingPlanilla] = useState(false);
   const [importCatalogError, setImportCatalogError] = useState<string | null>(null);
   const [isImportingCatalog, setIsImportingCatalog] = useState(false);
@@ -1049,29 +1051,35 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  // 1. Descargar planilla para edición masiva de productos existentes en Excel
-  const handleDownloadProductsPlanilla = () => {
+  // 1. Descargar planilla Excel (.xlsx) con diseño, colores, bordes y listas desplegables
+  const handleDownloadProductsPlanilla = async () => {
     setPlanillaError(null);
     if (products.length === 0) {
       setPlanillaError('Aún no tienes productos en tu catálogo para descargar y editar en planilla. Usa "Carga inicial" para importar productos nuevos.');
       return;
     }
-    const headers = ['ID', 'Nombre', 'Categoria', 'Precio', 'Precio anterior', 'Stock', 'Gestionar stock', 'Disponibilidad'];
-    const rows = products.map((p) => [
-      p.id,
-      p.name || '',
-      p.category || 'General',
-      p.price ?? 0,
-      p.productType === 'Promocional:' && p.previousPrice != null ? p.previousPrice : '',
-      p.manageStock ? (p.stockQuantity ?? 0) : '',
-      p.manageStock ? 'Sí' : 'No',
-      p.isAvailable !== false ? 'Disponible' : 'No disponible',
-    ]);
-    triggerCsvDownload(`planilla_edicion_productos_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+    if (isDownloadingPlanilla) return;
+    setIsDownloadingPlanilla(true);
+    try {
+      const blob = await generateProductsPlanillaXlsx(products, effectiveSlug);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `planilla_edicion_productos_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Error al generar planilla Excel:', err);
+      setPlanillaError('No se pudo generar el archivo Excel. Inténtalo nuevamente.');
+    } finally {
+      setIsDownloadingPlanilla(false);
+    }
   };
 
-  // 2. Cargar planilla editada y detectar cambios contra productos existentes
-  const handlePlanillaFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // 2. Cargar planilla editada (.xlsx o .csv) y detectar cambios contra productos existentes
+  const handlePlanillaFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.currentTarget;
     const file = input.files?.[0];
     input.value = '';
@@ -1082,144 +1090,153 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setPendingPlanillaProducts(null);
     setSelectedPlanillaFileName(file.name);
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const text = event.target?.result as string;
+    try {
+      const lowerName = file.name.toLowerCase();
+      const isExcel =
+        lowerName.endsWith('.xlsx') ||
+        lowerName.endsWith('.xlsm') ||
+        file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+      let parsed: string[][] = [];
+      if (isExcel) {
+        const buffer = await file.arrayBuffer();
+        parsed = await parseProductsPlanillaXlsx(buffer);
+      } else {
+        const text = await file.text();
         if (!text) {
           setPlanillaError('El archivo seleccionado está vacío.');
           return;
         }
-        const parsed = parseCSVRows(text);
-        if (parsed.length < 2) {
-          setPlanillaError('El archivo no contiene filas de productos para actualizar.');
-          return;
-        }
-
-        const headers = parsed[0].map((h) => h.toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
-        const idIdx = headers.findIndex((h) => h === 'id');
-        const nameIdx = headers.findIndex((h) => h === 'nombre' || h === 'name' || h === 'titulo' || h.includes('nombre'));
-        const catIdx = headers.findIndex((h) => h.includes('cat'));
-        const priceIdx = headers.findIndex((h) => h === 'precio' || h === 'price');
-        const prevPriceIdx = headers.findIndex((h) => h.includes('anterior') || h.includes('prev'));
-        const stockIdx = headers.findIndex((h) => h.includes('stock') && !h.includes('gestionar'));
-        const manageStockIdx = headers.findIndex((h) => h.includes('gestionar'));
-        const availIdx = headers.findIndex((h) => h.includes('disponib') || h.includes('status') || h === 'estado');
-
-        if (idIdx === -1 && nameIdx === -1) {
-          setPlanillaError('No se encontró la columna "ID" ni "Nombre" en el CSV. Descarga la planilla actual e inténtalo de nuevo.');
-          return;
-        }
-
-        const updatedProducts = [...products];
-        let matchedCount = 0;
-        let changedCount = 0;
-        let unmatchedCount = 0;
-
-        for (let i = 1; i < parsed.length; i++) {
-          const row = parsed[i];
-          const rowId = idIdx !== -1 ? (row[idIdx] || '').trim() : '';
-          const rowName = nameIdx !== -1 ? (row[nameIdx] || '').trim() : '';
-
-          let pIdx = -1;
-          if (rowId) {
-            pIdx = updatedProducts.findIndex((p) => p.id === rowId);
-          }
-          if (pIdx === -1 && !rowId && rowName) {
-            pIdx = updatedProducts.findIndex((p) => p.name.toLowerCase() === rowName.toLowerCase());
-          }
-
-          if (pIdx === -1) {
-            if (rowId || rowName) unmatchedCount++;
-            continue;
-          }
-
-          matchedCount++;
-          const current = updatedProducts[pIdx];
-          const updated: Product = { ...current };
-
-          if (nameIdx !== -1 && rowName) {
-            updated.name = rowName;
-          }
-          if (catIdx !== -1 && row[catIdx]?.trim()) {
-            updated.category = row[catIdx].trim();
-          }
-          if (priceIdx !== -1 && row[priceIdx] !== undefined && row[priceIdx].trim() !== '') {
-            const num = parseCsvNumber(row[priceIdx]);
-            if (num !== null && num >= 0) updated.price = num;
-          }
-          if (prevPriceIdx !== -1) {
-            const rawPrev = (row[prevPriceIdx] || '').trim();
-            if (!rawPrev) {
-              updated.previousPrice = undefined;
-              if (updated.productType === 'Promocional:') {
-                updated.productType = 'Disponible:';
-              }
-            } else {
-              const num = parseCsvNumber(rawPrev);
-              if (num !== null && num > 0) {
-                updated.previousPrice = num;
-                if (updated.productType !== 'A consultar:') {
-                  updated.productType = 'Promocional:';
-                }
-              }
-            }
-          }
-          if (manageStockIdx !== -1 && row[manageStockIdx] !== undefined && row[manageStockIdx].trim() !== '') {
-            const val = row[manageStockIdx].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-            updated.manageStock = val === 'si' || val === 'true' || val === '1' || val === 'yes' || val.includes('con stock');
-          }
-          if (stockIdx !== -1) {
-            const rawStk = (row[stockIdx] || '').trim();
-            if (rawStk !== '') {
-              const parsedStk = parseCsvNumber(rawStk);
-              if (parsedStk !== null && parsedStk >= 0) {
-                updated.stockQuantity = Math.trunc(parsedStk);
-              }
-            }
-          }
-          if (updated.manageStock) {
-            const qty = updated.stockQuantity ?? 0;
-            updated.stockQuantity = qty;
-            updated.hasStock = qty > 0;
-          } else {
-            updated.hasStock = false;
-            updated.stockQuantity = undefined;
-          }
-          if (availIdx !== -1 && row[availIdx] !== undefined && row[availIdx].trim() !== '') {
-            const val = row[availIdx].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-            updated.isAvailable = !val.includes('no') && !val.includes('sin') && !val.includes('oculto') && val !== 'false' && val !== '0';
-          }
-
-          const hasChanged =
-            updated.name !== current.name ||
-            (updated.category || 'General') !== (current.category || 'General') ||
-            Number(updated.price) !== Number(current.price) ||
-            (updated.previousPrice ?? null) !== (current.previousPrice ?? null) ||
-            updated.productType !== current.productType ||
-            Boolean(updated.manageStock) !== Boolean(current.manageStock) ||
-            (updated.stockQuantity ?? null) !== (current.stockQuantity ?? null) ||
-            Boolean(updated.hasStock) !== Boolean(current.hasStock) ||
-            Boolean(updated.isAvailable) !== Boolean(current.isAvailable);
-
-          if (hasChanged) {
-            changedCount++;
-          }
-          updatedProducts[pIdx] = updated;
-        }
-
-        setPlanillaSummary({ matched: matchedCount, changed: changedCount, unmatched: unmatchedCount });
-        if (matchedCount === 0) {
-          setPlanillaError('Ninguna fila coincidió con tus productos actuales. Asegúrate de usar la planilla descargada desde este panel y no modificar la columna ID.');
-          return;
-        }
-        setPendingPlanillaProducts(updatedProducts);
-      } catch (err) {
-        console.error('Error al procesar planilla:', err);
-        setPlanillaError('Error al leer el archivo CSV. Verifica el formato e inténtalo de nuevo.');
+        parsed = parseCSVRows(text);
       }
-    };
-    reader.readAsText(file, 'UTF-8');
+
+      if (parsed.length < 2) {
+        setPlanillaError('El archivo no contiene filas de productos para actualizar.');
+        return;
+      }
+
+      const headers = parsed[0].map((h) => h.toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+      const idIdx = headers.findIndex((h) => h === 'id');
+      const nameIdx = headers.findIndex((h) => h === 'nombre' || h === 'name' || h === 'titulo' || h.includes('nombre'));
+      const catIdx = headers.findIndex((h) => h.includes('cat'));
+      const priceIdx = headers.findIndex((h) => h === 'precio' || h === 'price');
+      const prevPriceIdx = headers.findIndex((h) => h.includes('anterior') || h.includes('prev'));
+      const stockIdx = headers.findIndex((h) => h.includes('stock') && !h.includes('gestionar'));
+      const manageStockIdx = headers.findIndex((h) => h.includes('gestionar'));
+      const availIdx = headers.findIndex((h) => h.includes('disponib') || h.includes('status') || h === 'estado');
+
+      if (idIdx === -1 && nameIdx === -1) {
+        setPlanillaError('No se encontró la columna "ID" ni "Nombre" en el archivo. Descarga la planilla actual e inténtalo de nuevo.');
+        return;
+      }
+
+      const updatedProducts = [...products];
+      let matchedCount = 0;
+      let changedCount = 0;
+      let unmatchedCount = 0;
+
+      for (let i = 1; i < parsed.length; i++) {
+        const row = parsed[i];
+        const rowId = idIdx !== -1 ? (row[idIdx] || '').trim() : '';
+        const rowName = nameIdx !== -1 ? (row[nameIdx] || '').trim() : '';
+
+        let pIdx = -1;
+        if (rowId) {
+          pIdx = updatedProducts.findIndex((p) => p.id === rowId);
+        }
+        if (pIdx === -1 && !rowId && rowName) {
+          pIdx = updatedProducts.findIndex((p) => p.name.toLowerCase() === rowName.toLowerCase());
+        }
+
+        if (pIdx === -1) {
+          if (rowId || rowName) unmatchedCount++;
+          continue;
+        }
+
+        matchedCount++;
+        const current = updatedProducts[pIdx];
+        const updated: Product = { ...current };
+
+        if (nameIdx !== -1 && rowName) {
+          updated.name = rowName;
+        }
+        if (catIdx !== -1 && row[catIdx]?.trim()) {
+          updated.category = row[catIdx].trim();
+        }
+        if (priceIdx !== -1 && row[priceIdx] !== undefined && row[priceIdx].trim() !== '') {
+          const num = parseCsvNumber(row[priceIdx]);
+          if (num !== null && num >= 0) updated.price = num;
+        }
+        if (prevPriceIdx !== -1) {
+          const rawPrev = (row[prevPriceIdx] || '').trim();
+          if (!rawPrev) {
+            updated.previousPrice = undefined;
+            if (updated.productType === 'Promocional:') {
+              updated.productType = 'Disponible:';
+            }
+          } else {
+            const num = parseCsvNumber(rawPrev);
+            if (num !== null && num > 0) {
+              updated.previousPrice = num;
+              if (updated.productType !== 'A consultar:') {
+                updated.productType = 'Promocional:';
+              }
+            }
+          }
+        }
+        if (manageStockIdx !== -1 && row[manageStockIdx] !== undefined && row[manageStockIdx].trim() !== '') {
+          const val = row[manageStockIdx].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          updated.manageStock = val === 'si' || val === 'true' || val === '1' || val === 'yes' || val.includes('con stock');
+        }
+        if (stockIdx !== -1) {
+          const rawStk = (row[stockIdx] || '').trim();
+          if (rawStk !== '') {
+            const parsedStk = parseCsvNumber(rawStk);
+            if (parsedStk !== null && parsedStk >= 0) {
+              updated.stockQuantity = Math.trunc(parsedStk);
+            }
+          }
+        }
+        if (updated.manageStock) {
+          const qty = updated.stockQuantity ?? 0;
+          updated.stockQuantity = qty;
+          updated.hasStock = qty > 0;
+        } else {
+          updated.hasStock = false;
+          updated.stockQuantity = undefined;
+        }
+        if (availIdx !== -1 && row[availIdx] !== undefined && row[availIdx].trim() !== '') {
+          const val = row[availIdx].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          updated.isAvailable = !val.includes('no') && !val.includes('sin') && !val.includes('oculto') && val !== 'false' && val !== '0';
+        }
+
+        const hasChanged =
+          updated.name !== current.name ||
+          (updated.category || 'General') !== (current.category || 'General') ||
+          Number(updated.price) !== Number(current.price) ||
+          (updated.previousPrice ?? null) !== (current.previousPrice ?? null) ||
+          updated.productType !== current.productType ||
+          Boolean(updated.manageStock) !== Boolean(current.manageStock) ||
+          (updated.stockQuantity ?? null) !== (current.stockQuantity ?? null) ||
+          Boolean(updated.hasStock) !== Boolean(current.hasStock) ||
+          Boolean(updated.isAvailable) !== Boolean(current.isAvailable);
+
+        if (hasChanged) {
+          changedCount++;
+        }
+        updatedProducts[pIdx] = updated;
+      }
+
+      setPlanillaSummary({ matched: matchedCount, changed: changedCount, unmatched: unmatchedCount });
+      if (matchedCount === 0) {
+        setPlanillaError('Ninguna fila coincidió con tus productos actuales. Asegúrate de usar la planilla descargada desde este panel y no modificar la columna ID.');
+        return;
+      }
+      setPendingPlanillaProducts(updatedProducts);
+    } catch (err) {
+      console.error('Error al procesar planilla:', err);
+      setPlanillaError('Error al leer el archivo Excel/CSV. Verifica que sea un archivo .xlsx o .csv válido e inténtalo de nuevo.');
+    }
   };
 
   const handleConfirmPlanillaChanges = async () => {
@@ -2836,7 +2853,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           ======================================================== */}
       {showPlanillaModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 relative space-y-5 animate-scale-in">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 shadow-2xl border border-slate-100 relative space-y-3.5 animate-scale-in">
             <button
               type="button"
               onClick={() => {
@@ -2847,51 +2864,60 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 setPlanillaSummary(null);
                 setPlanillaError(null);
               }}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
+              className="absolute top-3.5 right-3.5 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
             >
               <IoCloseOutline className="w-5 h-5" />
             </button>
 
-            <h3 className="text-lg font-bold text-slate-900">
+            <h3 className="text-lg font-bold text-slate-900 pr-6">
               Actualización masiva por planilla
             </h3>
 
-            <div className="space-y-2 text-xs text-slate-700 leading-relaxed">
-              <span className="font-bold text-slate-900 block mb-1">Instrucciones:</span>
+            <div className="space-y-1.5 text-xs text-slate-700 leading-snug">
+              <span className="font-bold text-slate-900 block">Instrucciones:</span>
               <div className="flex items-start gap-2">
                 <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Descargue la plantilla Excel/CSV con sus productos actuales cada vez que vaya a editar.</span>
+                <span>Descargue la plantilla Excel (.xlsx) con sus productos actuales cada vez que vaya a editar.</span>
               </div>
               <div className="flex items-start gap-2">
                 <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Edite las columnas: Nombre, Categoría, Precio, Precio anterior, Stock, Gestionar stock y Disponibilidad (no cambie el ID).</span>
+                <span>Edite: Nombre, Categoría, Precio, Precio anterior, Stock, Gestionar stock y Disponibilidad (no cambie el ID).</span>
               </div>
               <div className="flex items-start gap-2">
                 <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Para Gestionar stock use &quot;Sí&quot; o &quot;No&quot;. Para Disponibilidad use &quot;Disponible&quot; o &quot;No disponible&quot;. Deje Precio anterior vacío para quitar oferta.</span>
+                <span>Use las listas desplegables (&quot;Sí&quot;/&quot;No&quot; y &quot;Disponible&quot;/&quot;No disponible&quot;). Deje Precio anterior vacío para quitar oferta.</span>
               </div>
               <div className="flex items-start gap-2">
                 <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Guarde el archivo CSV y súbalo nuevamente a continuación para aplicar los cambios.</span>
+                <span>Guarde el archivo (.xlsx) y súbalo nuevamente para aplicar los cambios.</span>
               </div>
             </div>
 
             <button
               type="button"
               onClick={handleDownloadProductsPlanilla}
-              disabled={products.length === 0}
-              className="px-4 py-2.5 bg-[#2563eb] hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
+              disabled={products.length === 0 || isDownloadingPlanilla}
+              className="px-4 py-2 bg-[#2563eb] hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
             >
-              <IoDownloadOutline className="w-4 h-4" />
-              <span>Descargar plantilla con productos ({products.length})</span>
+              {isDownloadingPlanilla ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span>Generando Excel...</span>
+                </>
+              ) : (
+                <>
+                  <IoDownloadOutline className="w-4 h-4" />
+                  <span>Descargar plantilla Excel ({products.length})</span>
+                </>
+              )}
             </button>
 
-            <div className="border-t border-slate-200/80 pt-4 space-y-2.5">
+            <div className="border-t border-slate-200/80 pt-3 space-y-2">
               <div className="flex items-center gap-3 flex-wrap">
                 <input
                   type="file"
                   ref={planillaFileInputRef}
-                  accept=".csv,text/csv"
+                  accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
                   className="hidden"
                   onChange={handlePlanillaFileSelect}
                 />
@@ -2902,7 +2928,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs rounded-xl cursor-pointer flex items-center gap-2 disabled:opacity-60"
                 >
                   <IoCloudUploadOutline className="w-4 h-4" />
-                  <span>Seleccionar archivo CSV</span>
+                  <span>Seleccionar archivo Excel / CSV</span>
                 </button>
                 {selectedPlanillaFileName && (
                   <span className="text-xs font-semibold text-emerald-700 truncate max-w-[230px]">
@@ -2910,15 +2936,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </span>
                 )}
               </div>
-
-              {planillaSummary && !planillaError && (
-                <div className="text-xs bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-3 py-2 font-medium">
-                  {planillaSummary.changed > 0
-                    ? `Se detectaron ${planillaSummary.changed} producto(s) con cambios listos para guardar (de ${planillaSummary.matched} encontrados).`
-                    : `Archivo leído (${planillaSummary.matched} productos coinciden), sin diferencias respecto al catálogo actual.`}
-                  {planillaSummary.unmatched > 0 && ` (${planillaSummary.unmatched} fila(s) no coincidieron con ningún ID.)`}
-                </div>
-              )}
 
               {planillaError && (
                 <div className="text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3 py-2 font-medium flex items-start gap-2">
@@ -2928,7 +2945,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex items-center justify-end gap-3 pt-1">
               <button
                 type="button"
                 disabled={isSavingPlanilla}
@@ -2946,7 +2963,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <button
                 type="button"
                 onClick={handleConfirmPlanillaChanges}
-                disabled={!pendingPlanillaProducts || !planillaSummary || planillaSummary.changed === 0 || isSavingPlanilla}
+                disabled={!pendingPlanillaProducts || isSavingPlanilla}
                 className="px-5 py-2 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2"
               >
                 {isSavingPlanilla ? (
