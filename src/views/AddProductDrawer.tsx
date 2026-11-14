@@ -320,7 +320,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     );
 
     const parsedPrice = parseFloat(price);
-    const parsedPrevPrice = previousPrice ? parseFloat(previousPrice) : undefined;
+    const parsedPrevPrice = previousPrice.trim() !== '' ? parseFloat(previousPrice) : undefined;
 
     const newProduct: Product = {
       id: !isCreatingNew && initialProduct?.id ? initialProduct.id : `prod-${now}-${rand}`,
@@ -553,8 +553,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               )}
             </div>
 
-            {/* 5. Precio & Precio anterior si es promocional */}
-            <div className="space-y-3">
+            {/* 5. Precio & Precio original si es promocional */}
+            <div className={isAvailable === 'Promocional:' ? 'grid grid-cols-2 gap-3' : ''}>
               <div>
                 <label className="block font-bold text-slate-800 mb-1.5">
                   Precio <span className="text-emerald-600 font-bold">*</span>
@@ -571,18 +571,18 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       setIsDirty(true);
                     }}
                     className="w-full bg-transparent text-sm text-slate-900 outline-none"
-                    placeholder="5000"
+                    placeholder="0"
                     required
                   />
                 </div>
                 <p className="mt-1 text-[11px] text-slate-500">Precio base</p>
               </div>
 
-              {/* Precio anterior para tipo Promocional */}
+              {/* Precio original para tipo Promocional */}
               {isAvailable === 'Promocional:' && (
                 <div className="animate-fade-in">
                   <label className="block font-bold text-slate-800 mb-1.5">
-                    Precio anterior <span className="text-emerald-600 font-bold">*</span>
+                    Precio original <span className="text-emerald-600 font-bold">*</span>
                   </label>
                   <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
                     <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
@@ -596,11 +596,12 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                         setIsDirty(true);
                       }}
                       className="w-full bg-transparent text-sm text-slate-900 outline-none"
-                      placeholder="6500"
+                      placeholder="0"
+                      required
                     />
                   </div>
                   <p className="mt-1 text-[11px] text-slate-500">
-                    Precio anterior tachado que verán tus clientes
+                    Valor sin promoción
                   </p>
                 </div>
               )}

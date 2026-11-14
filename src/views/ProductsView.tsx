@@ -181,6 +181,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     productType: string;
     manageStock: boolean;
     stockQuantity: number;
+    price: string;
+    previousPrice: string;
   }>>({});
   const [showImportCatalogModal, setShowImportCatalogModal] = useState(false);
   const catalogFileInputRef = useRef<HTMLInputElement>(null);
@@ -821,12 +823,20 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   // Stock Mass Update Handlers (image_f042a759.png)
   const handleOpenStockModal = () => {
     setIsEditMenuOpen(false);
-    const initialItems: Record<string, { productType: string; manageStock: boolean; stockQuantity: number }> = {};
+    const initialItems: Record<string, {
+      productType: string;
+      manageStock: boolean;
+      stockQuantity: number;
+      price: string;
+      previousPrice: string;
+    }> = {};
     products.forEach((p) => {
       initialItems[p.id] = {
         productType: p.productType || (p.isAvailable ? 'Disponible:' : 'Sin stock:'),
         manageStock: p.manageStock ?? (p.stockQuantity !== undefined && p.stockQuantity > 0),
         stockQuantity: p.stockQuantity ?? 0,
+        price: p.price !== undefined && p.price !== null ? String(p.price) : '',
+        previousPrice: p.previousPrice !== undefined && p.previousPrice !== null ? String(p.previousPrice) : '',
       };
     });
     setStockEditItems(initialItems);
@@ -836,12 +846,24 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   const handleUpdateStockItem = (
     id: string,
-    partial: Partial<{ productType: string; manageStock: boolean; stockQuantity: number }>
+    partial: Partial<{
+      productType: string;
+      manageStock: boolean;
+      stockQuantity: number;
+      price: string;
+      previousPrice: string;
+    }>
   ) => {
     setStockEditItems((prev) => ({
       ...prev,
       [id]: {
-        ...(prev[id] || { productType: 'Disponible:', manageStock: false, stockQuantity: 0 }),
+        ...(prev[id] || {
+          productType: 'Disponible:',
+          manageStock: false,
+          stockQuantity: 0,
+          price: '',
+          previousPrice: '',
+        }),
         ...partial,
       },
     }));
@@ -852,7 +874,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     const updated = products.map((prod) => {
       const edited = stockEditItems[prod.id];
       if (!edited) return prod;
-      const isAvailable = edited.productType === 'Disponible:';
+      const isPromo = edited.productType === 'Promocional:';
+      const isAvailable = edited.productType === 'Disponible:' || isPromo;
+      const parsedPrice =
+        edited.price.trim() !== '' && Number.isFinite(Number(edited.price))
+          ? Number(edited.price)
+          : prod.price;
+      const parsedPrevPrice =
+        edited.previousPrice.trim() !== '' && Number.isFinite(Number(edited.previousPrice))
+          ? Number(edited.previousPrice)
+          : undefined;
       return {
         ...prod,
         productType: edited.productType,
@@ -860,6 +891,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         stockQuantity: edited.stockQuantity,
         isAvailable,
         hasStock: !edited.manageStock || edited.stockQuantity > 0,
+        price: isPromo ? parsedPrice : prod.price,
+        previousPrice: isPromo ? (parsedPrevPrice ?? 0) : undefined,
       };
     });
     setIsSavingMassStock(true);
@@ -2340,6 +2373,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     productType: prod.productType || (prod.isAvailable ? 'Disponible:' : 'Sin stock:'),
                     manageStock: prod.manageStock ?? false,
                     stockQuantity: prod.stockQuantity ?? 0,
+                    price: prod.price !== undefined && prod.price !== null ? String(prod.price) : '',
+                    previousPrice: prod.previousPrice !== undefined && prod.previousPrice !== null ? String(prod.previousPrice) : '',
                   };
 
                   return (
@@ -2375,6 +2410,53 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-600 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                         </div>
                       </div>
+
+                      {/* Campos de promoción cuando el tipo es Promocional: */}
+                      {item.productType === 'Promocional:' && (
+                        <div className="grid grid-cols-2 gap-3 pt-0.5 animate-fade-in">
+                          <div>
+                            <label className="block font-bold text-slate-800 text-[12px]! mb-1">
+                              Precio <span className="text-emerald-600 font-bold">*</span>
+                            </label>
+                            <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
+                              <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
+                              <input
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={item.price}
+                                onChange={(e) =>
+                                  handleUpdateStockItem(prod.id, { price: e.target.value })
+                                }
+                                placeholder="0"
+                                className="w-full bg-transparent text-sm text-slate-900 outline-none"
+                              />
+                            </div>
+                            <p className="mt-1 text-[11px]! text-slate-500">Precio base</p>
+                          </div>
+
+                          <div>
+                            <label className="block font-bold text-slate-800 text-[12px]! mb-1">
+                              Precio original <span className="text-emerald-600 font-bold">*</span>
+                            </label>
+                            <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
+                              <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
+                              <input
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={item.previousPrice}
+                                onChange={(e) =>
+                                  handleUpdateStockItem(prod.id, { previousPrice: e.target.value })
+                                }
+                                placeholder="0"
+                                className="w-full bg-transparent text-sm text-slate-900 outline-none"
+                              />
+                            </div>
+                            <p className="mt-1 text-[11px]! text-slate-500">Valor sin promoción</p>
+                          </div>
+                        </div>
+                      )}
 
                       {/* Gestionar stock toggle */}
                       <div className="flex items-center justify-start gap-3 pt-0.5">

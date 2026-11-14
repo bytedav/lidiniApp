@@ -850,7 +850,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     hasStock: p.hasStock ?? true,
     stockQuantity: p.stockQuantity ?? undefined,
     manageStock: p.manageStock ?? false,
-    previousPrice: p.previousPrice ? Number(p.previousPrice) : undefined,
+    previousPrice: p.previousPrice !== null && p.previousPrice !== undefined ? Number(p.previousPrice) : undefined,
     isFeatured: p.isFeatured ?? false,
     badges: p.badges || [],
     isArchived: p.isArchived ?? false,
@@ -1149,7 +1149,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
           hasStock: p.hasStock ?? true,
           stockQuantity: p.stockQuantity ?? undefined,
           manageStock: p.manageStock ?? false,
-          previousPrice: p.previousPrice ? Number(p.previousPrice) : undefined,
+          previousPrice: p.previousPrice !== null && p.previousPrice !== undefined ? Number(p.previousPrice) : undefined,
           isFeatured: p.isFeatured ?? false,
           badges: p.badges || [],
           isArchived: p.isArchived ?? false,
@@ -2197,7 +2197,13 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
     hasStock: hasStk,
     stockQuantity: tracksStock ? (product.stockQuantity ?? null) : null,
     manageStock: tracksStock ? (product.manageStock ?? false) : false,
-    previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
+    previousPrice:
+      isPromo &&
+      product.previousPrice !== undefined &&
+      product.previousPrice !== null &&
+      Number.isFinite(Number(product.previousPrice))
+        ? Number(product.previousPrice)
+        : null,
     isFeatured: Boolean(product.isFeatured),
     badges: product.badges || [],
     isArchived: product.isArchived ?? false,

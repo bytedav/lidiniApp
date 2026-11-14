@@ -2387,7 +2387,9 @@ app.post('/api/products/sync', async (req, res) => {
             hasStk,
             tracksStock ? (product.stockQuantity ?? null) : null,
             tracksStock ? (product.manageStock ?? false) : false,
-            isPromo && product.previousPrice ? Number(product.previousPrice) : null,
+            isPromo && product.previousPrice !== undefined && product.previousPrice !== null && Number.isFinite(Number(product.previousPrice))
+              ? Number(product.previousPrice)
+              : null,
             Boolean(product.isFeatured),
             product.badges || [],
             product.isArchived ?? false,
@@ -2703,7 +2705,11 @@ app.post('/api/products/bulk-sync', async (req, res) => {
           hasStks.push(hasStk);
           stkQtys.push(tracksStock ? (p.stockQuantity ?? null) : null);
           mgrStks.push(tracksStock ? (p.manageStock ?? false) : false);
-          prevPrices.push(isPromo && p.previousPrice ? Number(p.previousPrice) : null);
+          prevPrices.push(
+            isPromo && p.previousPrice !== undefined && p.previousPrice !== null && Number.isFinite(Number(p.previousPrice))
+              ? Number(p.previousPrice)
+              : null
+          );
           featFlags.push(Boolean(p.isFeatured));
           badgesJson.push(JSON.stringify(Array.isArray(p.badges) ? p.badges : []));
           archFlags.push(p.isArchived ?? false);
