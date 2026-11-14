@@ -1,17 +1,17 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { ReportesSubTab, Product } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
-import { 
-  IoHelpCircleOutline, 
-  IoChevronDownOutline, 
+import {
+  IoChevronDownOutline,
   IoCheckmarkSharp,
-  IoTrendingUpOutline,
-  IoReceiptOutline,
-  IoCartOutline,
   IoCubeOutline,
   IoCardOutline,
   IoBicycleOutline,
-  IoCalendarOutline
+  IoCartOutline,
+  IoDownloadOutline,
+  IoSearchOutline,
+  IoStatsChartOutline,
+  IoRefreshOutline,
 } from 'react-icons/io5';
 
 const ALL_REPORT_STATUSES = [
@@ -25,16 +25,7 @@ const ALL_REPORT_STATUSES = [
   'Rechazado',
 ];
 
-const REPORT_STATUS_PASTEL_BG: Record<string, string> = {
-  Histórico: 'bg-[#edf1f6] hover:bg-[#e1e7ef]',
-  Pendiente: 'bg-[#fef5e4] hover:bg-[#fde9c9]',
-  Confirmado: 'bg-[#e6f6ec] hover:bg-[#d2eedd]',
-  Cobrados: 'bg-[#eaf5fd] hover:bg-[#d7ecfb]',
-  Enviado: 'bg-[#f3edf7] hover:bg-[#e8ddf1]',
-  Entregado: 'bg-[#e5f6f4] hover:bg-[#d0ede9]',
-  Cancelado: 'bg-[#fff0e5] hover:bg-[#ffe1cc]',
-  Rechazado: 'bg-[#fdebed] hover:bg-[#fad6da]',
-};
+type DatePreset = 'todos' | 'hoy' | 'ayer' | '7dias' | '30dias' | 'custom';
 
 interface ReportsViewProps {
   orders?: any[];
@@ -42,20 +33,69 @@ interface ReportsViewProps {
   categories?: string[];
 }
 
-export const ReportsView: React.FC<ReportsViewProps> = ({ 
+function toLocalYMD(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function parseOrderDate(order: any): Date | null {
+  const raw = order?.createdAt || order?.dateStr;
+  if (!raw) return null;
+  if (raw instanceof Date) return isNaN(raw.getTime()) ? null : raw;
+  const str = String(raw).trim();
+  if (!str) return null;
+
+  const isoAttempt = new Date(str);
+  if (!isNaN(isoAttempt.getTime())) return isoAttempt;
+
+  // Soporte DD/MM/YYYY [HH:mm...]
+  const match = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (match) {
+    const [, dd, mm, yyyy] = match;
+    const parsed = new Date(Number(yyyy), Number(mm) - 1, Number(dd));
+    return isNaN(parsed.getTime()) ? null : parsed;
+  }
+  return null;
+}
+
+function formatMoney(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return `S/ ${safe.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function formatShortDayLabel(ymd: string): string {
+  const parts = ymd.split('-');
+  if (parts.length !== 3) return ymd;
+  return `${parts[2]}/${parts[1]}`;
+}
+
+function escapeCsvCell(val: string | number): string {
+  const s = String(val ?? '');
+  if (/[",\n]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+export const ReportsView: React.FC<ReportsViewProps> = ({
   orders = [],
   products = [],
-  categories = []
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<ReportesSubTab>('resumen');
-  const [datePreset, setDatePreset] = useState<'todos' | 'hoy' | 'ayer' | '7dias' | '30dias'>('todos');
-  
-  // Format today / 30 days ago as YYYY-MM-DD
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const [datePreset, setDatePreset] = useState<DatePreset>('todos');
+  const [productQuery, setProductQuery] = useState('');
+  const [inspectedDay, setInspectedDay] = useState<string | null>(null);
+
+  const todayStr = useMemo(() => toLocalYMD(new Date()), []);
   const thirtyDaysAgoStr = useMemo(() => {
     const d = new Date();
     d.setDate(d.getDate() - 30);
-    return d.toISOString().split('T')[0];
+    return toLocalYMD(d);
   }, []);
 
   const [startDate, setStartDate] = useState(thirtyDaysAgoStr);
@@ -64,7 +104,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const statusPopoverRef = useRef<HTMLDivElement>(null);
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([...ALL_REPORT_STATUSES]);
 
-  // Close popover when clicking outside or pressing Escape
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (statusPopoverRef.current && !statusPopoverRef.current.contains(event.target as Node)) {
@@ -101,38 +140,29 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }
   };
 
-  // Helper to normalize status comparison
   const normalizeStatus = (statusStr: string): string => {
     if (!statusStr) return 'Pendiente';
     if (statusStr === 'Cobrado') return 'Cobrados';
     return statusStr;
   };
 
-  // Filter orders by date range and selected status
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
-      // 1. Status filter
       const normStatus = normalizeStatus(order.status);
-      const isStatusMatch = selectedStatuses.includes(normStatus) || selectedStatuses.includes(order.status);
+      const isStatusMatch =
+        selectedStatuses.includes(normStatus) || selectedStatuses.includes(order.status);
       if (!isStatusMatch) return false;
 
-      // 2. Date filter
       if (datePreset === 'todos') {
         return true;
       }
 
-      let orderDate: Date | null = null;
-      if (order.createdAt) {
-        orderDate = new Date(order.createdAt);
-      } else if (order.dateStr) {
-        orderDate = new Date(order.dateStr);
+      const orderDate = parseOrderDate(order);
+      if (!orderDate) {
+        return false;
       }
 
-      if (!orderDate || isNaN(orderDate.getTime())) {
-        return true; // Si no tiene fecha parseable, incluir por defecto
-      }
-
-      const orderDayStr = orderDate.toISOString().split('T')[0];
+      const orderDayStr = toLocalYMD(orderDate);
 
       if (datePreset === 'hoy') {
         return orderDayStr === todayStr;
@@ -140,21 +170,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       if (datePreset === 'ayer') {
         const y = new Date();
         y.setDate(y.getDate() - 1);
-        const yesterdayStr = y.toISOString().split('T')[0];
-        return orderDayStr === yesterdayStr;
+        return orderDayStr === toLocalYMD(y);
       }
       if (datePreset === '7dias') {
         const d7 = new Date();
-        d7.setDate(d7.getDate() - 7);
-        return orderDate >= d7;
+        d7.setDate(d7.getDate() - 6);
+        return orderDayStr >= toLocalYMD(d7) && orderDayStr <= todayStr;
       }
       if (datePreset === '30dias') {
         const d30 = new Date();
-        d30.setDate(d30.getDate() - 30);
-        return orderDate >= d30;
+        d30.setDate(d30.getDate() - 29);
+        return orderDayStr >= toLocalYMD(d30) && orderDayStr <= todayStr;
       }
 
-      // Rango personalizado
       if (startDate && orderDayStr < startDate) return false;
       if (endDate && orderDayStr > endDate) return false;
 
@@ -162,17 +190,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     });
   }, [orders, selectedStatuses, datePreset, startDate, endDate, todayStr]);
 
-  // Dynamic Metrics computed from filtered orders
   const validSalesOrders = useMemo(() => {
     return filteredOrders.filter((o) => o.status !== 'Cancelado' && o.status !== 'Rechazado');
   }, [filteredOrders]);
+
+  const cancelledCount = filteredOrders.length - validSalesOrders.length;
 
   const totalRevenue = useMemo(() => {
     return validSalesOrders.reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
   }, [validSalesOrders]);
 
   const salesCount = validSalesOrders.length;
-  const avgTicket = salesCount > 0 ? (totalRevenue / salesCount).toFixed(2) : '0.00';
+  const avgTicket = salesCount > 0 ? totalRevenue / salesCount : 0;
 
   // Product sales aggregation
   const productMetrics = useMemo(() => {
@@ -184,7 +213,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         const qty = Number(item.quantity) || 1;
         const rev = (Number(item.price) || 0) * qty;
 
-        // Try to match product category
         const matchedProd = products.find((p) => p.name.toLowerCase() === pName.toLowerCase());
         const cat = matchedProd?.category || 'General';
 
@@ -195,23 +223,39 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       });
     });
 
-    return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue);
+    return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue || b.quantity - a.quantity);
   }, [validSalesOrders, products]);
+
+  const totalUnitsSold = useMemo(
+    () => productMetrics.reduce((acc, p) => acc + p.quantity, 0),
+    [productMetrics]
+  );
+
+  const visibleProductMetrics = useMemo(() => {
+    const q = productQuery.trim().toLowerCase();
+    if (!q) return productMetrics;
+    return productMetrics.filter(
+      (p) => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)
+    );
+  }, [productMetrics, productQuery]);
 
   // Category sales aggregation
   const categoryMetrics = useMemo(() => {
-    const map = new Map<string, { category: string; quantity: number; revenue: number; orderCount: number }>();
+    const map = new Map<
+      string,
+      { category: string; quantity: number; revenue: number; productCount: number }
+    >();
 
     productMetrics.forEach((pm) => {
       const cat = pm.category || 'General';
-      const existing = map.get(cat) || { category: cat, quantity: 0, revenue: 0, orderCount: 0 };
+      const existing = map.get(cat) || { category: cat, quantity: 0, revenue: 0, productCount: 0 };
       existing.quantity += pm.quantity;
       existing.revenue += pm.revenue;
-      existing.orderCount += 1;
+      existing.productCount += 1;
       map.set(cat, existing);
     });
 
-    return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue);
+    return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue || b.quantity - a.quantity);
   }, [productMetrics]);
 
   // Payment methods aggregation
@@ -219,14 +263,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const map = new Map<string, { method: string; count: number; revenue: number }>();
 
     validSalesOrders.forEach((order) => {
-      const method = order.paymentMethod || order.additionalFieldValues?.['Forma de pago'] || 'No especificado';
+      const method =
+        order.paymentMethod || order.additionalFieldValues?.['Forma de pago'] || 'No especificado';
       const existing = map.get(method) || { method, count: 0, revenue: 0 };
       existing.count += 1;
       existing.revenue += Number(order.amount) || 0;
       map.set(method, existing);
     });
 
-    return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue);
+    return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue || b.count - a.count);
   }, [validSalesOrders]);
 
   // Delivery methods aggregation
@@ -234,199 +279,344 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const map = new Map<string, { method: string; count: number; revenue: number }>();
 
     validSalesOrders.forEach((order) => {
-      const method = order.deliveryMethod || order.additionalFieldValues?.['Método de entrega'] || 'No especificado';
+      const method =
+        order.deliveryMethod ||
+        order.additionalFieldValues?.['Método de entrega'] ||
+        'No especificado';
       const existing = map.get(method) || { method, count: 0, revenue: 0 };
       existing.count += 1;
       existing.revenue += Number(order.amount) || 0;
       map.set(method, existing);
     });
 
-    return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue);
+    return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue || b.count - a.count);
   }, [validSalesOrders]);
 
+  // Daily trend data for Resumen
+  const dailyTrend = useMemo(() => {
+    const byDay = new Map<string, { day: string; revenue: number; orders: number }>();
+    validSalesOrders.forEach((order) => {
+      const dt = parseOrderDate(order);
+      if (!dt) return;
+      const ymd = toLocalYMD(dt);
+      const curr = byDay.get(ymd) || { day: ymd, revenue: 0, orders: 0 };
+      curr.revenue += Number(order.amount) || 0;
+      curr.orders += 1;
+      byDay.set(ymd, curr);
+    });
+    return Array.from(byDay.values())
+      .sort((a, b) => a.day.localeCompare(b.day))
+      .slice(-14);
+  }, [validSalesOrders]);
+
+  const maxDailyRevenue = useMemo(
+    () => Math.max(...dailyTrend.map((d) => d.revenue), 1),
+    [dailyTrend]
+  );
+
+  const presetLabelMap: Record<DatePreset, string> = {
+    todos: 'Histórico completo',
+    hoy: 'Hoy',
+    ayer: 'Ayer',
+    '7dias': 'Últimos 7 días',
+    '30dias': 'Últimos 30 días',
+    custom: `${startDate || '...'} a ${endDate || '...'}`,
+  };
+
+  const handleResetFilters = () => {
+    setDatePreset('todos');
+    setStartDate(thirtyDaysAgoStr);
+    setEndDate(todayStr);
+    setSelectedStatuses([...ALL_REPORT_STATUSES]);
+    setProductQuery('');
+  };
+
+  const hasActiveFilter =
+    datePreset !== 'todos' || selectedStatuses.length !== ALL_REPORT_STATUSES.length;
+
+  const handleExportCsv = () => {
+    if (filteredOrders.length === 0) return;
+
+    let headers: string[] = [];
+    let rows: Array<Array<string | number>> = [];
+    let suffix = activeSubTab;
+
+    if (activeSubTab === 'productos') {
+      headers = ['Posicion', 'Producto', 'Categoria', 'Unidades Vendidas', 'Ingresos (PEN)', '% del Total'];
+      rows = productMetrics.map((p, idx) => [
+        idx + 1,
+        p.name,
+        p.category,
+        p.quantity,
+        p.revenue.toFixed(2),
+        totalRevenue > 0 ? `${((p.revenue / totalRevenue) * 100).toFixed(1)}%` : '0%',
+      ]);
+    } else if (activeSubTab === 'categorias') {
+      headers = ['Posicion', 'Categoria', 'Productos con Venta', 'Unidades Vendidas', 'Ingresos (PEN)', 'Participacion'];
+      rows = categoryMetrics.map((c, idx) => [
+        idx + 1,
+        c.category,
+        c.productCount,
+        c.quantity,
+        c.revenue.toFixed(2),
+        totalRevenue > 0 ? `${((c.revenue / totalRevenue) * 100).toFixed(1)}%` : '0%',
+      ]);
+    } else if (activeSubTab === 'metodos-pago') {
+      headers = ['Metodo de Pago', 'Pedidos', 'Ingresos (PEN)', 'Ticket Promedio (PEN)', '% del Total'];
+      rows = paymentMethodMetrics.map((pm) => [
+        pm.method,
+        pm.count,
+        pm.revenue.toFixed(2),
+        (pm.count > 0 ? pm.revenue / pm.count : 0).toFixed(2),
+        totalRevenue > 0 ? `${((pm.revenue / totalRevenue) * 100).toFixed(1)}%` : '0%',
+      ]);
+    } else if (activeSubTab === 'metodos-envio') {
+      headers = ['Metodo de Envio', 'Pedidos', 'Ingresos (PEN)', 'Ticket Promedio (PEN)', '% del Total'];
+      rows = deliveryMethodMetrics.map((dm) => [
+        dm.method,
+        dm.count,
+        dm.revenue.toFixed(2),
+        (dm.count > 0 ? dm.revenue / dm.count : 0).toFixed(2),
+        totalRevenue > 0 ? `${((dm.revenue / totalRevenue) * 100).toFixed(1)}%` : '0%',
+      ]);
+    } else {
+      headers = ['ID Pedido', 'Fecha', 'Cliente', 'Estado', 'Metodo de Pago', 'Metodo de Envio', 'Total (PEN)'];
+      rows = filteredOrders.map((o) => {
+        const dt = parseOrderDate(o);
+        return [
+          o.id || '',
+          dt ? toLocalYMD(dt) : o.dateStr || '',
+          o.customerName || o.additionalFieldValues?.['Nombre completo'] || '',
+          normalizeStatus(o.status),
+          o.paymentMethod || o.additionalFieldValues?.['Forma de pago'] || 'No especificado',
+          o.deliveryMethod || o.additionalFieldValues?.['Método de entrega'] || 'No especificado',
+          (Number(o.amount) || 0).toFixed(2),
+        ];
+      });
+    }
+
+    const csvContent =
+      '\uFEFF' +
+      [headers, ...rows]
+        .map((line) => line.map(escapeCsvCell).join(','))
+        .join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `lidini-reporte-${suffix}-${todayStr}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const applyPreset = (preset: Exclude<DatePreset, 'custom'>) => {
+    setDatePreset(preset);
+    if (preset === 'hoy') {
+      setStartDate(todayStr);
+      setEndDate(todayStr);
+    } else if (preset === 'ayer') {
+      const y = new Date();
+      y.setDate(y.getDate() - 1);
+      const ymd = toLocalYMD(y);
+      setStartDate(ymd);
+      setEndDate(ymd);
+    } else if (preset === '7dias') {
+      const d7 = new Date();
+      d7.setDate(d7.getDate() - 6);
+      setStartDate(toLocalYMD(d7));
+      setEndDate(todayStr);
+    } else if (preset === '30dias') {
+      setStartDate(thirtyDaysAgoStr);
+      setEndDate(todayStr);
+    }
+  };
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Reportes y Estadísticas
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-10 space-y-5">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+            Reportes
           </h1>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-500">
+            <span className="tabular-nums font-medium text-slate-700">
+              {validSalesOrders.length} {validSalesOrders.length === 1 ? 'venta válida' : 'ventas válidas'}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">
+              {filteredOrders.length} {filteredOrders.length === 1 ? 'pedido total' : 'pedidos totales'}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{presetLabelMap[datePreset]}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="no-text-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <IoRefreshOutline className="w-4 h-4" />
+              <span>Limpiar filtros</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filteredOrders.length === 0}
+            className="no-text-btn inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed text-sm font-semibold text-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <IoDownloadOutline className="w-4 h-4 text-[#1b4d3e]" />
+            <span>Exportar CSV</span>
+          </button>
         </div>
       </div>
 
-      {/* Top Filter Container - relative and z-30 without overflow-hidden */}
-      <div className="bg-[#f8fafc] border border-slate-200/80 rounded-xl p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 relative z-30 shadow-2xs">
-        {/* Preset buttons & dates */}
-        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 w-full md:w-auto">
-          <div className="inline-flex rounded-md shadow-2xs max-w-full overflow-x-auto shrink-0 bg-white">
-            <button
-              onClick={() => {
-                setDatePreset('todos');
-              }}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors cursor-pointer shrink-0 ${
-                datePreset === 'todos'
-                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              Histórico
-            </button>
-            <button
-              onClick={() => {
-                setDatePreset('hoy');
-                setStartDate(todayStr);
-                setEndDate(todayStr);
-              }}
-              className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors cursor-pointer shrink-0 ${
-                datePreset === 'hoy'
-                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              Hoy
-            </button>
-            <button
-              onClick={() => {
-                setDatePreset('ayer');
-                const y = new Date();
-                y.setDate(y.getDate() - 1);
-                const yesterdayStr = y.toISOString().split('T')[0];
-                setStartDate(yesterdayStr);
-                setEndDate(yesterdayStr);
-              }}
-              className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors cursor-pointer shrink-0 ${
-                datePreset === 'ayer'
-                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              Ayer
-            </button>
-            <button
-              onClick={() => {
-                setDatePreset('7dias');
-                const d7 = new Date();
-                d7.setDate(d7.getDate() - 7);
-                setStartDate(d7.toISOString().split('T')[0]);
-                setEndDate(todayStr);
-              }}
-              className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors cursor-pointer shrink-0 ${
-                datePreset === '7dias'
-                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              Últimos 7 días
-            </button>
-            <button
-              onClick={() => {
-                setDatePreset('30dias');
-                setStartDate(thirtyDaysAgoStr);
-                setEndDate(todayStr);
-              }}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border transition-colors cursor-pointer shrink-0 ${
-                datePreset === '30dias'
-                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              Últimos 30 días
-            </button>
-          </div>
-
-          {/* Date range pickers */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs font-medium text-slate-700 w-full sm:w-auto">
-            <div className="flex items-center gap-1.5 flex-1 min-w-[130px]">
-              <span className="text-slate-500 shrink-0">Desde</span>
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => {
-                  setStartDate(e.target.value);
-                  setDatePreset('30dias'); // Set custom
-                }}
-                className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 outline-none min-w-0"
-              />
-            </div>
-            <div className="flex items-center gap-1.5 flex-1 min-w-[130px]">
-              <span className="text-slate-500 shrink-0">Hasta</span>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => {
-                  setEndDate(e.target.value);
-                  setDatePreset('30dias'); // Set custom
-                }}
-                className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 outline-none min-w-0"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Order status interactive multi-select trigger and popover */}
-        <div className="relative w-full md:w-auto" ref={statusPopoverRef}>
-          <button
-            type="button"
-            onClick={() => setShowStatusPopover(!showStatusPopover)}
-            className="w-full md:w-auto flex items-center justify-between gap-2 bg-white border border-slate-300 rounded px-3 py-1.5 text-xs text-slate-800 outline-none cursor-pointer font-semibold shadow-2xs hover:border-slate-400"
-          >
-            <span className="text-slate-500 font-normal">Estado:</span>
-            <span className="truncate">
-              {selectedStatuses.length === ALL_REPORT_STATUSES.length
-                ? 'Todos los estados'
-                : `${selectedStatuses.length} seleccionados`}
-            </span>
-            <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform ${showStatusPopover ? 'rotate-180' : ''}`} />
-          </button>
-
-          {/* Multi-Select Popover */}
-          {showStatusPopover && (
-            <div className="absolute left-0 md:left-auto md:right-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border-2 border-emerald-500 z-50 p-4 animate-scale-in">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-                <span className="text-xs font-bold text-slate-900">
-                  Filtrar por estado del pedido
-                </span>
+      {/* Unified Filter Bar */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-3 relative z-30">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {/* Segmented Date Presets */}
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none] max-w-full">
+            {(
+              [
+                { id: 'todos', label: 'Histórico' },
+                { id: 'hoy', label: 'Hoy' },
+                { id: 'ayer', label: 'Ayer' },
+                { id: '7dias', label: 'Últimos 7 días' },
+                { id: '30dias', label: 'Últimos 30 días' },
+              ] as const
+            ).map((preset) => {
+              const isActive = datePreset === preset.id;
+              return (
                 <button
+                  key={preset.id}
                   type="button"
-                  onClick={handleSelectAllStatuses}
-                  className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 cursor-pointer"
+                  onClick={() => applyPreset(preset.id)}
+                  className={`no-text-btn px-3 py-1.5 rounded-md text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[38px] ${
+                    isActive
+                      ? 'bg-[#1b4d3e] text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                  }`}
                 >
-                  {selectedStatuses.length === ALL_REPORT_STATUSES.length ? 'Desmarcar todos' : 'Seleccionar todos'}
+                  {preset.label}
                 </button>
-              </div>
+              );
+            })}
+          </div>
 
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                {ALL_REPORT_STATUSES.map((status) => {
-                  const isChecked = selectedStatuses.includes(status);
-                  return (
-                    <div
-                      key={status}
-                      onClick={() => toggleStatus(status)}
-                      className={`flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-colors ${REPORT_STATUS_PASTEL_BG[status] || 'bg-[#eff7f2] hover:bg-[#e4f2ea]'}`}
-                    >
-                      <div
-                        className={`w-4 h-4 rounded flex items-center justify-center shrink-0 transition-colors ${
-                          isChecked
-                            ? 'bg-[#1b4d3e] text-white'
-                            : 'border border-slate-300 bg-white'
-                        }`}
-                      >
-                        {isChecked && <IoCheckmarkSharp className="w-3 h-3 stroke-[3]" />}
-                      </div>
-                      <span className="font-semibold text-slate-800 text-[11px]">
-                        {status}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-medium">
-                <span>{selectedStatuses.length} de {ALL_REPORT_STATUSES.length} estados</span>
-                <span>{filteredOrders.length} pedidos encontrados</span>
-              </div>
+          {/* Custom Date Range + Order Status Filter */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full lg:w-auto">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
+              <label className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 min-w-0">
+                <span className="text-xs font-semibold text-slate-500 shrink-0">Desde</span>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => {
+                    setStartDate(e.target.value);
+                    setDatePreset('custom');
+                  }}
+                  className="bg-transparent text-slate-800 outline-none w-full min-w-0 text-sm! font-medium"
+                />
+              </label>
+              <label className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 min-w-0">
+                <span className="text-xs font-semibold text-slate-500 shrink-0">Hasta</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => {
+                    setEndDate(e.target.value);
+                    setDatePreset('custom');
+                  }}
+                  className="bg-transparent text-slate-800 outline-none w-full min-w-0 text-sm! font-medium"
+                />
+              </label>
             </div>
-          )}
+
+            {/* Order status interactive multi-select */}
+            <div className="relative w-full sm:w-auto shrink-0" ref={statusPopoverRef}>
+              <button
+                type="button"
+                onClick={() => setShowStatusPopover((v) => !v)}
+                className="no-text-btn w-full sm:w-auto min-h-[42px] flex items-center justify-between gap-2 bg-white border border-slate-300 hover:border-slate-400 rounded-lg px-3.5 py-2 text-sm text-slate-800 cursor-pointer font-semibold transition-colors whitespace-nowrap"
+              >
+                <span className="text-slate-500 font-normal">Estado:</span>
+                <span className="truncate">
+                  {selectedStatuses.length === ALL_REPORT_STATUSES.length
+                    ? 'Todos los estados'
+                    : `${selectedStatuses.length} seleccionados`}
+                </span>
+                <IoChevronDownOutline
+                  className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
+                    showStatusPopover ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {showStatusPopover && (
+                <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-xl shadow-xl border border-slate-200 z-50 p-4 animate-scale-in">
+                  <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
+                    <span className="text-sm font-bold text-slate-900">
+                      Estado del pedido
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleSelectAllStatuses}
+                      className="no-text-btn text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
+                    >
+                      {selectedStatuses.length === ALL_REPORT_STATUSES.length
+                        ? 'Desmarcar todos'
+                        : 'Seleccionar todos'}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {ALL_REPORT_STATUSES.map((status) => {
+                      const isChecked = selectedStatuses.includes(status);
+                      return (
+                        <button
+                          key={status}
+                          type="button"
+                          onClick={() => toggleStatus(status)}
+                          className={`no-text-btn flex items-center gap-2 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer border ${
+                            isChecked
+                              ? 'bg-[#eff7f3] border-[#c8e3d5] text-slate-900'
+                              : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span
+                            className={`w-4 h-4 rounded flex items-center justify-center shrink-0 transition-colors ${
+                              isChecked
+                                ? 'bg-[#1b4d3e] text-white'
+                                : 'border border-slate-300 bg-white'
+                            }`}
+                          >
+                            {isChecked && <IoCheckmarkSharp className="w-3 h-3" />}
+                          </span>
+                          <span className="min-w-0 text-sm font-medium truncate">
+                            {status}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium tabular-nums">
+                    <span>
+                      {selectedStatuses.length} de {ALL_REPORT_STATUSES.length} estados
+                    </span>
+                    <span>{filteredOrders.length} pedidos</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -434,372 +624,712 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       <SubTabsNav<ReportesSubTab>
         activeTab={activeSubTab}
         onChange={setActiveSubTab}
+        className="no-scrollbar"
+        labelClassName="text-[15px] sm:text-base whitespace-nowrap"
         tabs={[
           { id: 'resumen', label: 'Resumen' },
-          { id: 'productos', label: 'Productos más vendidos' },
+          { id: 'productos', label: 'Productos' },
           { id: 'categorias', label: 'Categorías' },
           { id: 'metodos-pago', label: 'Métodos de pago' },
-          { id: 'metodos-envio', label: 'Métodos de entrega' },
+          { id: 'metodos-envio', label: 'Métodos de envío' },
         ]}
       />
 
       {/* SUBTAB 1: RESUMEN */}
       {activeSubTab === 'resumen' && (
-        <div className="space-y-6">
-          <div className="bg-[#eff7f3] border border-[#d8eae0] rounded-xl p-4 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900">
-                Resumen del período seleccionado
-              </h2>
-              <span className="text-xs text-slate-600 font-medium">
-                {validSalesOrders.length} ventas válidas ({filteredOrders.length} pedidos en total)
-              </span>
+        <div className="space-y-5">
+          {/* 4-column flat KPI strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-5">
+              <div className="text-sm font-medium text-slate-500">Total ingresado</div>
+              <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
+                {formatMoney(totalRevenue)}
+              </div>
+              <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
+                En {salesCount} {salesCount === 1 ? 'orden válida' : 'órdenes válidas'}
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {/* Total ingresado */}
-              <div className="bg-white rounded-lg p-4 border border-slate-200/80 shadow-2xs">
-                <div className="flex items-center gap-1 text-xs text-slate-600 mb-2">
-                  <span>Total ingresado</span>
-                  <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" title="Suma total de órdenes válidas (excluye cancelados y rechazados)" />
-                </div>
-                <div className="text-2xl font-black text-slate-900 font-mono">
-                  S/ {totalRevenue.toFixed(2)}
-                </div>
+            <div className="bg-white border border-slate-200 rounded-xl p-5">
+              <div className="text-sm font-medium text-slate-500">Cantidad de ventas</div>
+              <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
+                {salesCount}
               </div>
-
-              {/* Cantidad de ventas */}
-              <div className="bg-white rounded-lg p-4 border border-slate-200/80 shadow-2xs">
-                <div className="flex items-center gap-1 text-xs text-slate-600 mb-2">
-                  <span>Cantidad de ventas</span>
-                  <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
-                </div>
-                <div className="text-2xl font-black text-slate-900 font-mono">
-                  {salesCount}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-1">
-                  {filteredOrders.length - salesCount} cancelados/rechazados
-                </div>
+              <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
+                {cancelledCount} {cancelledCount === 1 ? 'cancelado o rechazado' : 'cancelados o rechazados'}
               </div>
+            </div>
 
-              {/* Ticket promedio */}
-              <div className="bg-white rounded-lg p-4 border border-slate-200/80 shadow-2xs">
-                <div className="flex items-center gap-1 text-xs text-slate-600 mb-2">
-                  <span>Ticket promedio</span>
-                  <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
-                </div>
-                <div className="text-2xl font-black text-slate-900 font-mono">
-                  S/ {avgTicket}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-1">Promedio por orden cobrada</div>
+            <div className="bg-white border border-slate-200 rounded-xl p-5">
+              <div className="text-sm font-medium text-slate-500">Ticket promedio</div>
+              <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
+                {formatMoney(avgTicket)}
               </div>
+              <div className="mt-1.5 text-xs text-slate-500">
+                Promedio por pedido válido
+              </div>
+            </div>
 
-              {/* Unidades vendidas */}
-              <div className="bg-white rounded-lg p-4 border border-slate-200/80 shadow-2xs">
-                <div className="flex items-center gap-1 text-xs text-slate-600 mb-2">
-                  <span>Artículos despachados</span>
-                  <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
-                </div>
-                <div className="text-2xl font-black text-slate-900 font-mono">
-                  {productMetrics.reduce((acc, p) => acc + p.quantity, 0)}
-                </div>
-                <div className="text-[11px] text-slate-400 mt-1">
-                  En {productMetrics.length} productos diferentes
-                </div>
+            <div className="bg-white border border-slate-200 rounded-xl p-5">
+              <div className="text-sm font-medium text-slate-500">Artículos vendidos</div>
+              <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight">
+                {totalUnitsSold}
+              </div>
+              <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
+                En {productMetrics.length} {productMetrics.length === 1 ? 'producto' : 'productos'}
               </div>
             </div>
           </div>
 
-          {/* Quick breakdown preview in Resumen */}
-          {productMetrics.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Top Products */}
-              <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs">
-                <h3 className="font-bold text-sm text-slate-900 mb-3 flex items-center justify-between">
-                  <span>Top productos más vendidos</span>
-                  <button onClick={() => setActiveSubTab('productos')} className="text-xs text-emerald-800 hover:underline">
-                    Ver todos →
-                  </button>
-                </h3>
-                <div className="space-y-2.5 text-xs">
-                  {productMetrics.slice(0, 5).map((p, idx) => (
-                    <div key={p.name} className="flex items-center justify-between py-1 border-b border-slate-100 last:border-0">
-                      <div className="flex items-center gap-2">
-                        <span className="w-5 h-5 rounded-full bg-slate-100 font-bold text-slate-700 flex items-center justify-center text-[11px]">
-                          {idx + 1}
-                        </span>
-                        <span className="font-semibold text-slate-800 truncate max-w-[200px]">{p.name}</span>
+          {validSalesOrders.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl py-14 px-6 text-center space-y-3">
+              <IoStatsChartOutline className="w-11 h-11 mx-auto text-slate-300" />
+              <div className="space-y-1">
+                <p className="text-base font-bold text-slate-900">
+                  No hay ventas registradas en este filtro
+                </p>
+                <p className="text-sm text-slate-500 max-w-md mx-auto">
+                  Los pedidos válidos que coincidan con el rango de fechas y estados aparecerán aquí con su detalle de productos y medios de pago.
+                </p>
+              </div>
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="no-text-btn inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1b4d3e] hover:bg-[#164034] text-white text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  Ver todo el histórico
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              {/* Daily Revenue Trend */}
+              {dailyTrend.length > 0 && (() => {
+                const selectedTrend =
+                  dailyTrend.find((d) => d.day === inspectedDay) || null;
+                return (
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                      <div>
+                        <h2 className="text-base font-bold text-slate-900">
+                          Evolución diaria de ingresos
+                        </h2>
+                        <p className="text-sm text-slate-500">
+                          Últimos {dailyTrend.length}{' '}
+                          {dailyTrend.length === 1 ? 'día con ventas' : 'días con ventas'} dentro del período
+                        </p>
                       </div>
-                      <div className="text-right">
-                        <span className="text-[11px] text-slate-400 block">{p.quantity} unid.</span>
+                      <div className="text-sm font-semibold text-[#1b4d3e] tabular-nums">
+                        {selectedTrend ? (
+                          <span>
+                            {formatShortDayLabel(selectedTrend.day)} · {formatMoney(selectedTrend.revenue)} ({selectedTrend.orders}{' '}
+                            {selectedTrend.orders === 1 ? 'pedido' : 'pedidos'})
+                          </span>
+                        ) : (
+                          <span>Pico diario: {formatMoney(maxDailyRevenue)}</span>
+                        )}
                       </div>
                     </div>
-                  ))}
-                </div>
-              </div>
 
-              {/* Top Payment Methods */}
-              <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs">
-                <h3 className="font-bold text-sm text-slate-900 mb-3 flex items-center justify-between">
-                  <span>Métodos de pago utilizados</span>
-                  <button onClick={() => setActiveSubTab('metodos-pago')} className="text-xs text-emerald-800 hover:underline">
-                    Ver detalle →
-                  </button>
-                </h3>
-                <div className="space-y-2.5 text-xs">
-                  {paymentMethodMetrics.map((pm) => {
-                    const pct = totalRevenue > 0 ? ((pm.revenue / totalRevenue) * 100).toFixed(1) : '0';
-                    return (
-                      <div key={pm.method} className="space-y-1">
-                        <div className="flex items-center justify-between font-semibold text-slate-800">
-                          <span>{pm.method}</span>
-                          <span className="font-mono">({pct}%)</span>
+                    <div className="flex items-end gap-2 sm:gap-3 h-40 pt-3 border-b border-slate-100 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]">
+                      {dailyTrend.map((d) => {
+                        const heightPct = Math.max(10, Math.round((d.revenue / maxDailyRevenue) * 100));
+                        const isInspected = inspectedDay === d.day;
+                        return (
+                          <button
+                            key={d.day}
+                            type="button"
+                            onMouseEnter={() => setInspectedDay(d.day)}
+                            onMouseLeave={() => setInspectedDay(null)}
+                            onClick={() =>
+                              setInspectedDay((prev) => (prev === d.day ? null : d.day))
+                            }
+                            className="no-text-btn flex-1 min-w-[40px] max-w-[84px] h-full flex flex-col justify-end items-center gap-1.5 group cursor-pointer focus:outline-none"
+                            aria-label={`${formatShortDayLabel(d.day)}: ${formatMoney(d.revenue)}`}
+                          >
+                            <div className="w-full flex-1 flex items-end justify-center">
+                              <div
+                                className={`w-full max-w-[34px] rounded-t-md transition-colors ${
+                                  isInspected
+                                    ? 'bg-[#1b4d3e]'
+                                    : 'bg-[#1b4d3e]/80 group-hover:bg-[#1b4d3e]'
+                                }`}
+                                style={{ height: `${heightPct}%` }}
+                              />
+                            </div>
+                            <span
+                              className={`text-xs tabular-nums pb-1.5 transition-colors ${
+                                isInspected ? 'text-[#1b4d3e] font-bold' : 'text-slate-500'
+                              }`}
+                            >
+                              {formatShortDayLabel(d.day)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* 2-Column Breakdown */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {/* Top Products */}
+                <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col">
+                  <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                    <h2 className="text-base font-bold text-slate-900">
+                      Productos más vendidos
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSubTab('productos')}
+                      className="no-text-btn text-sm font-semibold text-[#1b4d3e] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Ver todos →
+                    </button>
+                  </div>
+
+                  {productMetrics.length === 0 ? (
+                    <p className="py-8 text-sm text-slate-500 text-center">
+                      Sin desglose de productos en estos pedidos.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-slate-100">
+                      {productMetrics.slice(0, 5).map((p, idx) => (
+                        <div
+                          key={p.name}
+                          className="py-3 flex items-start justify-between gap-3"
+                        >
+                          <div className="flex items-start gap-3 min-w-0">
+                            <span
+                              className={`w-6 h-6 rounded-md text-xs font-bold tabular-nums flex items-center justify-center shrink-0 mt-0.5 ${
+                                idx === 0
+                                  ? 'bg-[#eff7f3] text-[#1b4d3e]'
+                                  : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold text-slate-900 line-clamp-2 leading-snug">
+                                {p.name}
+                              </div>
+                              <div className="text-xs text-slate-500 mt-0.5">
+                                {p.category}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-sm font-bold text-slate-900 tabular-nums">
+                              {formatMoney(p.revenue)}
+                            </div>
+                            <div className="text-xs text-slate-500 tabular-nums">
+                              {p.quantity} {p.quantity === 1 ? 'vendido' : 'vendidos'}
+                            </div>
+                          </div>
                         </div>
-                        <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                          <div className="bg-[#1b4d3e] h-2 rounded-full" style={{ width: `${pct}%` }} />
-                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Payment & Delivery Summary */}
+                <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col space-y-5">
+                  <div>
+                    <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                      <h2 className="text-base font-bold text-slate-900">
+                        Métodos de pago
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setActiveSubTab('metodos-pago')}
+                        className="no-text-btn text-sm font-semibold text-[#1b4d3e] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        Ver detalle →
+                      </button>
+                    </div>
+                    <div className="pt-3 space-y-3">
+                      {paymentMethodMetrics.slice(0, 4).map((pm) => {
+                        const pct = totalRevenue > 0 ? (pm.revenue / totalRevenue) * 100 : 0;
+                        return (
+                          <div key={pm.method} className="space-y-1.5">
+                            <div className="flex items-baseline justify-between gap-2 text-sm">
+                              <span className="font-semibold text-slate-800 truncate">
+                                {pm.method}
+                              </span>
+                              <span className="tabular-nums text-slate-700 shrink-0">
+                                {pm.count} {pm.count === 1 ? 'pedido' : 'pedidos'} · {pct.toFixed(0)}%
+                              </span>
+                            </div>
+                            <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                              <div
+                                className="bg-[#1b4d3e] h-2 rounded-full transition-all"
+                                style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                              />
+                            </div>
+                            <div className="text-xs text-slate-500 tabular-nums">
+                              {formatMoney(pm.revenue)}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {deliveryMethodMetrics.length > 0 && (
+                    <div className="pt-4 border-t border-slate-100">
+                      <div className="flex items-center justify-between gap-3 mb-3">
+                        <h3 className="text-sm font-bold text-slate-900">
+                          Métodos de envío
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setActiveSubTab('metodos-envio')}
+                          className="no-text-btn text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          Ver detalle →
+                        </button>
                       </div>
-                    );
-                  })}
+                      <div className="space-y-2.5">
+                        {deliveryMethodMetrics.slice(0, 3).map((dm) => {
+                          const pct = totalRevenue > 0 ? (dm.revenue / totalRevenue) * 100 : 0;
+                          return (
+                            <div key={dm.method} className="flex items-center justify-between gap-3 text-sm">
+                              <span className="font-medium text-slate-700 truncate">
+                                {dm.method}
+                              </span>
+                              <span className="tabular-nums text-slate-900 font-semibold shrink-0">
+                                {dm.count} · {pct.toFixed(0)}% · {formatMoney(dm.revenue)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
-            </div>
+            </>
           )}
         </div>
       )}
 
-      {/* SUBTAB 2: PRODUCTOS MÁS VENDIDOS */}
+      {/* SUBTAB 2: PRODUCTOS */}
       {activeSubTab === 'productos' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-          <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                Ranking de productos más vendidos
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                Productos más vendidos
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Calculado a partir de {validSalesOrders.length} pedidos válidos en este período.
-              </p>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-slate-500 tabular-nums">
+                <span>
+                  {productMetrics.length} {productMetrics.length === 1 ? 'producto' : 'productos'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {totalUnitsSold} {totalUnitsSold === 1 ? 'unidad vendida' : 'unidades vendidas'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{formatMoney(totalRevenue)}</span>
+              </div>
             </div>
-            <span className="text-xs font-semibold px-2.5 py-1 bg-emerald-50 text-emerald-800 rounded-full border border-emerald-200">
-              {productMetrics.length} productos con ventas
-            </span>
+
+            {productMetrics.length > 0 && (
+              <div className="relative w-full sm:w-64">
+                <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={productQuery}
+                  onChange={(e) => setProductQuery(e.target.value)}
+                  placeholder="Buscar producto o categoría..."
+                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 focus:border-[#1b4d3e] focus:bg-white rounded-lg text-sm! text-slate-800 outline-none transition-colors"
+                />
+              </div>
+            )}
           </div>
 
           {productMetrics.length === 0 ? (
-            <div className="py-16 text-center text-slate-500 space-y-2">
-              <IoCubeOutline className="w-12 h-12 mx-auto text-slate-300" />
-              <p className="text-sm font-semibold text-slate-700">No se registraron ventas de productos en este período.</p>
-              <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                Prueba ampliando el rango de fechas en la parte superior o cambiando los filtros de estado del pedido.
+            <div className="py-14 px-6 text-center text-slate-500 space-y-2">
+              <IoCubeOutline className="w-11 h-11 mx-auto text-slate-300" />
+              <p className="text-base font-semibold text-slate-800">
+                No se registraron ventas de productos en este período.
+              </p>
+              <p className="text-sm text-slate-500 max-w-md mx-auto">
+                Amplía el rango de fechas o selecciona más estados de pedido para ver el ranking.
               </p>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    <th className="py-3 px-4 text-center w-12">#</th>
-                    <th className="py-3 px-4">Producto</th>
-                    <th className="py-3 px-4">Categoría</th>
-                    <th className="py-3 px-4 text-center">Unidades Vendidas</th>
-                    <th className="py-3 px-4 text-right">Ingresos (S/)</th>
-                    <th className="py-3 px-4 text-right">% del Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {productMetrics.map((p, idx) => {
-                    const pct = totalRevenue > 0 ? ((p.revenue / totalRevenue) * 100).toFixed(1) : '0';
-                    return (
-                      <tr key={p.name} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="py-3.5 px-4 text-center font-bold text-slate-400">
-                          {idx + 1}
-                        </td>
-                        <td className="py-3.5 px-4 font-bold text-slate-900">
-                          {p.name}
-                        </td>
-                        <td className="py-3.5 px-4 text-slate-500">
-                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[11px] font-medium">
-                            {p.category}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-center font-bold text-slate-800">
-                          {p.quantity}
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-black text-slate-900 font-mono">
-                          S/ {p.revenue.toFixed(2)}
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-semibold text-emerald-800">
-                          {pct}%
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+          ) : visibleProductMetrics.length === 0 ? (
+            <div className="py-12 px-6 text-center text-slate-500 space-y-2">
+              <p className="text-sm font-semibold text-slate-700">
+                No hay productos que coincidan con “{productQuery}”.
+              </p>
+              <button
+                type="button"
+                onClick={() => setProductQuery('')}
+                className="no-text-btn text-sm font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
+              >
+                Limpiar búsqueda
+              </button>
             </div>
+          ) : (
+            <>
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50/80 border-b border-slate-200 text-xs font-semibold text-slate-500">
+                      <th className="py-3 px-4 text-center w-14">#</th>
+                      <th className="py-3 px-4">Producto</th>
+                      <th className="py-3 px-4">Categoría</th>
+                      <th className="py-3 px-4 text-right">Vendidos</th>
+                      <th className="py-3 px-4 text-right">Ingresos</th>
+                      <th className="py-3 px-4 text-right w-44">Participación</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
+                    {visibleProductMetrics.map((p, idx) => {
+                      const pct = totalRevenue > 0 ? (p.revenue / totalRevenue) * 100 : 0;
+                      return (
+                        <tr key={p.name} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="py-3.5 px-4 text-center tabular-nums font-bold text-slate-500">
+                            {idx + 1}
+                          </td>
+                          <td className="py-3.5 px-4 font-semibold text-slate-900">
+                            {p.name}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-500">
+                            {p.category}
+                          </td>
+                          <td className="py-3.5 px-4 text-right tabular-nums font-semibold text-slate-800">
+                            {p.quantity}
+                          </td>
+                          <td className="py-3.5 px-4 text-right tabular-nums font-bold text-slate-900">
+                            {formatMoney(p.revenue)}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center justify-end gap-2.5">
+                              <div className="w-20 bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                                <div
+                                  className="bg-[#1b4d3e] h-1.5 rounded-full"
+                                  style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                                />
+                              </div>
+                              <span className="tabular-nums font-semibold text-slate-800 w-12 text-right">
+                                {pct.toFixed(1)}%
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Stacked List */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {visibleProductMetrics.map((p, idx) => {
+                  const pct = totalRevenue > 0 ? (p.revenue / totalRevenue) * 100 : 0;
+                  return (
+                    <div key={p.name} className="p-4 space-y-2.5">
+                      <div className="flex items-start gap-3">
+                        <span
+                          className={`w-7 h-7 rounded-lg tabular-nums text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 ${
+                            idx === 0
+                              ? 'bg-[#eff7f3] text-[#1b4d3e]'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-semibold text-slate-900 leading-snug break-words">
+                            {p.name}
+                          </div>
+                          <div className="text-xs text-slate-500 mt-0.5">
+                            {p.category}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 pl-10 text-sm">
+                        <span className="text-slate-600 font-medium tabular-nums">
+                          {p.quantity} {p.quantity === 1 ? 'vendido' : 'vendidos'} · {pct.toFixed(1)}%
+                        </span>
+                        <span className="tabular-nums font-bold text-slate-900">
+                          {formatMoney(p.revenue)}
+                        </span>
+                      </div>
+
+                      <div className="pl-10">
+                        <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className="bg-[#1b4d3e] h-1.5 rounded-full"
+                            style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       )}
 
       {/* SUBTAB 3: CATEGORÍAS */}
       {activeSubTab === 'categorias' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-          <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                Rendimiento de ventas por categoría
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Ventas agregadas por clasificación de producto.
-              </p>
+        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-slate-200">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900">
+              Categorías más vendidas
+            </h2>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-slate-500 tabular-nums">
+              <span>
+                {categoryMetrics.length} {categoryMetrics.length === 1 ? 'categoría activa' : 'categorías activas'}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {totalUnitsSold} {totalUnitsSold === 1 ? 'unidad vendida' : 'unidades vendidas'}
+              </span>
             </div>
-            <span className="text-xs font-semibold px-2.5 py-1 bg-emerald-50 text-emerald-800 rounded-full border border-emerald-200">
-              {categoryMetrics.length} categorías activas
-            </span>
           </div>
 
           {categoryMetrics.length === 0 ? (
-            <div className="py-16 text-center text-slate-500 space-y-2">
-              <IoCartOutline className="w-12 h-12 mx-auto text-slate-300" />
-              <p className="text-sm font-semibold text-slate-700">No se registraron ventas en ninguna categoría para este período.</p>
+            <div className="py-14 px-6 text-center text-slate-500 space-y-2">
+              <IoCartOutline className="w-11 h-11 mx-auto text-slate-300" />
+              <p className="text-base font-semibold text-slate-800">
+                No se registraron ventas por categoría en este período.
+              </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    <th className="py-3 px-4">Categoría</th>
-                    <th className="py-3 px-4 text-center">Productos con Venta</th>
-                    <th className="py-3 px-4 text-center">Unidades Totales</th>
-                    <th className="py-3 px-4 text-right">Total Ingresos (S/)</th>
-                    <th className="py-3 px-4 text-right">Participación</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {categoryMetrics.map((c) => {
-                    const pct = totalRevenue > 0 ? ((c.revenue / totalRevenue) * 100).toFixed(1) : '0';
-                    return (
-                      <tr key={c.category} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="py-3.5 px-4 font-bold text-slate-900">
-                          {c.category}
-                        </td>
-                        <td className="py-3.5 px-4 text-center text-slate-600">
-                          {c.orderCount}
-                        </td>
-                        <td className="py-3.5 px-4 text-center font-bold text-slate-800">
-                          {c.quantity}
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-black text-slate-900 font-mono">
-                          S/ {c.revenue.toFixed(2)}
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-semibold text-emerald-800">
-                          {pct}%
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <>
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50/80 border-b border-slate-200 text-xs font-semibold text-slate-500">
+                      <th className="py-3 px-4 text-center w-14">#</th>
+                      <th className="py-3 px-4">Categoría</th>
+                      <th className="py-3 px-4 text-right">Productos</th>
+                      <th className="py-3 px-4 text-right">Vendidos</th>
+                      <th className="py-3 px-4 text-right">Ingresos</th>
+                      <th className="py-3 px-4 text-right w-48">Participación</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
+                    {categoryMetrics.map((c, idx) => {
+                      const pct = totalRevenue > 0 ? (c.revenue / totalRevenue) * 100 : 0;
+                      return (
+                        <tr key={c.category} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="py-3.5 px-4 text-center tabular-nums font-bold text-slate-500">
+                            {idx + 1}
+                          </td>
+                          <td className="py-3.5 px-4 font-semibold text-slate-900">
+                            {c.category}
+                          </td>
+                          <td className="py-3.5 px-4 text-right tabular-nums text-slate-600">
+                            {c.productCount}
+                          </td>
+                          <td className="py-3.5 px-4 text-right tabular-nums font-semibold text-slate-800">
+                            {c.quantity}
+                          </td>
+                          <td className="py-3.5 px-4 text-right tabular-nums font-bold text-slate-900">
+                            {formatMoney(c.revenue)}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center justify-end gap-2.5">
+                              <div className="w-24 bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                                <div
+                                  className="bg-[#1b4d3e] h-1.5 rounded-full"
+                                  style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                                />
+                              </div>
+                              <span className="tabular-nums font-semibold text-slate-800 w-12 text-right">
+                                {pct.toFixed(1)}%
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Stacked List */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {categoryMetrics.map((c, idx) => {
+                  const pct = totalRevenue > 0 ? (c.revenue / totalRevenue) * 100 : 0;
+                  return (
+                    <div key={c.category} className="p-4 space-y-2.5">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`w-7 h-7 rounded-lg tabular-nums text-xs font-bold flex items-center justify-center shrink-0 ${
+                              idx === 0
+                                ? 'bg-[#eff7f3] text-[#1b4d3e]'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-slate-900 truncate">
+                              {c.category}
+                            </div>
+                            <div className="text-xs text-slate-500 tabular-nums">
+                              {c.productCount} {c.productCount === 1 ? 'producto' : 'productos'} · {c.quantity}{' '}
+                              {c.quantity === 1 ? 'vendido' : 'vendidos'}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="text-sm tabular-nums font-bold text-slate-900">
+                            {formatMoney(c.revenue)}
+                          </div>
+                          <div className="text-xs tabular-nums text-slate-500">
+                            {pct.toFixed(1)}%
+                          </div>
+                        </div>
+                      </div>
+                      <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                        <div
+                          className="bg-[#1b4d3e] h-1.5 rounded-full"
+                          style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       )}
 
       {/* SUBTAB 4: MÉTODOS DE PAGO */}
       {activeSubTab === 'metodos-pago' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-          <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                Desglose de pedidos por método de pago
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Comportamiento de pagos elegidos por tus clientes (Efectivo, Yape/Plin, Transferencia o A coordinar).
-              </p>
-            </div>
+        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-slate-200">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900">
+              Métodos de pago
+            </h2>
+            <p className="text-sm text-slate-500 mt-0.5">
+              Distribución de pedidos e ingresos según forma de pago elegida por tus clientes.
+            </p>
           </div>
 
           {paymentMethodMetrics.length === 0 ? (
-            <div className="py-16 text-center text-slate-500 space-y-2">
-              <IoCardOutline className="w-12 h-12 mx-auto text-slate-300" />
-              <p className="text-sm font-semibold text-slate-700">No se registraron pedidos en este período.</p>
+            <div className="py-14 px-6 text-center text-slate-500 space-y-2">
+              <IoCardOutline className="w-11 h-11 mx-auto text-slate-300" />
+              <p className="text-base font-semibold text-slate-800">
+                No se registraron pedidos en este período.
+              </p>
             </div>
           ) : (
-            <div className="p-5 space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {paymentMethodMetrics.map((pm) => {
-                  const pct = totalRevenue > 0 ? ((pm.revenue / totalRevenue) * 100).toFixed(1) : '0';
-                  return (
-                    <div key={pm.method} className="bg-slate-50 border border-slate-200/80 rounded-xl p-4 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900 text-sm">{pm.method}</span>
-                        <span className="text-xs font-semibold px-2 py-0.5 bg-white border border-slate-200 rounded-full">
+            <div className="divide-y divide-slate-100">
+              {paymentMethodMetrics.map((pm) => {
+                const pct = totalRevenue > 0 ? (pm.revenue / totalRevenue) * 100 : 0;
+                const methodAvg = pm.count > 0 ? pm.revenue / pm.count : 0;
+                return (
+                  <div key={pm.method} className="p-4 sm:p-5 space-y-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+                      <span className="text-base font-bold text-slate-900 break-words">
+                        {pm.method}
+                      </span>
+                      <div className="flex items-baseline gap-2 text-sm text-slate-600 tabular-nums">
+                        <span>
                           {pm.count} {pm.count === 1 ? 'pedido' : 'pedidos'}
                         </span>
-                      </div>
-                      <div className="text-2xl font-black text-slate-900 font-mono">
-                        S/ {pm.revenue.toFixed(2)}
-                      </div>
-                      <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden mt-2">
-                        <div className="bg-[#1b4d3e] h-2 rounded-full" style={{ width: `${pct}%` }} />
-                      </div>
-                      <div className="text-[11px] text-slate-500 text-right">
-                        Representa el {pct}% de los ingresos
+                        <span aria-hidden="true">·</span>
+                        <span className="font-semibold text-slate-900">{pct.toFixed(1)}%</span>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+
+                    <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                      <div
+                        className="bg-[#1b4d3e] h-2.5 rounded-full transition-all"
+                        style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <span className="tabular-nums font-bold text-slate-900">
+                        {formatMoney(pm.revenue)}
+                      </span>
+                      <span className="text-xs text-slate-500 tabular-nums">
+                        Ticket promedio: {formatMoney(methodAvg)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
       )}
 
-      {/* SUBTAB 5: MÉTODOS DE ENTREGA */}
+      {/* SUBTAB 5: MÉTODOS DE ENVÍO */}
       {activeSubTab === 'metodos-envio' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-          <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                Desglose por método de entrega
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Volumen de pedidos por Retiro en local vs Envío a domicilio.
-              </p>
-            </div>
+        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-slate-200">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900">
+              Métodos de envío
+            </h2>
+            <p className="text-sm text-slate-500 mt-0.5">
+              Volumen de pedidos e ingresos entre retiro en local y envío a domicilio.
+            </p>
           </div>
 
           {deliveryMethodMetrics.length === 0 ? (
-            <div className="py-16 text-center text-slate-500 space-y-2">
-              <IoBicycleOutline className="w-12 h-12 mx-auto text-slate-300" />
-              <p className="text-sm font-semibold text-slate-700">No se registraron pedidos en este período.</p>
+            <div className="py-14 px-6 text-center text-slate-500 space-y-2">
+              <IoBicycleOutline className="w-11 h-11 mx-auto text-slate-300" />
+              <p className="text-base font-semibold text-slate-800">
+                No se registraron pedidos en este período.
+              </p>
             </div>
           ) : (
-            <div className="p-5 space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {deliveryMethodMetrics.map((dm) => {
-                  const pct = totalRevenue > 0 ? ((dm.revenue / totalRevenue) * 100).toFixed(1) : '0';
-                  return (
-                    <div key={dm.method} className="bg-slate-50 border border-slate-200/80 rounded-xl p-4 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900 text-sm">{dm.method}</span>
-                        <span className="text-xs font-semibold px-2 py-0.5 bg-white border border-slate-200 rounded-full">
+            <div className="divide-y divide-slate-100">
+              {deliveryMethodMetrics.map((dm) => {
+                const pct = totalRevenue > 0 ? (dm.revenue / totalRevenue) * 100 : 0;
+                const methodAvg = dm.count > 0 ? dm.revenue / dm.count : 0;
+                return (
+                  <div key={dm.method} className="p-4 sm:p-5 space-y-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+                      <span className="text-base font-bold text-slate-900 break-words">
+                        {dm.method}
+                      </span>
+                      <div className="flex items-baseline gap-2 text-sm text-slate-600 tabular-nums">
+                        <span>
                           {dm.count} {dm.count === 1 ? 'pedido' : 'pedidos'}
                         </span>
-                      </div>
-                      <div className="text-2xl font-black text-slate-900 font-mono">
-                        S/ {dm.revenue.toFixed(2)}
-                      </div>
-                      <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden mt-2">
-                        <div className="bg-[#1b4d3e] h-2 rounded-full" style={{ width: `${pct}%` }} />
-                      </div>
-                      <div className="text-[11px] text-slate-500 text-right">
-                        Representa el {pct}% de los ingresos
+                        <span aria-hidden="true">·</span>
+                        <span className="font-semibold text-slate-900">{pct.toFixed(1)}%</span>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+
+                    <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                      <div
+                        className="bg-[#1b4d3e] h-2.5 rounded-full transition-all"
+                        style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <span className="tabular-nums font-bold text-slate-900">
+                        {formatMoney(dm.revenue)}
+                      </span>
+                      <span className="text-xs text-slate-500 tabular-nums">
+                        Ticket promedio: {formatMoney(methodAvg)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
