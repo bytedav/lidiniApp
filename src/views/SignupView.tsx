@@ -196,10 +196,11 @@ export const SignupView: React.FC<SignupViewProps> = ({
   }
 
   return (
-    <main className="min-h-screen flex-1 bg-[#38b86a] py-8 px-4 sm:px-8 lg:px-12 lg:py-12 flex items-center">
-      <div className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-        {/* Columna izquierda: Marca + Propuesta de valor */}
-        <section className="lg:col-span-6 lg:sticky lg:top-12 lg:pt-6 text-left">
+    <main className="min-h-screen flex-1 bg-[#48bb78] pt-8 pb-0 px-4 sm:px-8 lg:px-12 lg:pt-12 flex">
+      <div className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+        {/* Columna izquierda: Marca + Propuesta de valor + Ilustración */}
+        <section className="lg:col-span-6 flex flex-col justify-between lg:pt-6 text-left">
+          <div>
           <div className="inline-flex items-center gap-3">
             <svg
               width={36}
@@ -260,10 +261,19 @@ export const SignupView: React.FC<SignupViewProps> = ({
               </span>
             </li>
           </ul>
+          </div>
+
+          <div className="mt-8 lg:mt-10 w-full max-w-[540px]">
+            <img
+              src="/assets/aistudio/image_febd175a.png"
+              alt="Vista previa de tu tienda online y pedidos por WhatsApp"
+              className="w-full h-auto block rounded-2xl lg:rounded-none select-none"
+            />
+          </div>
         </section>
 
         {/* Columna derecha: Tarjeta del formulario */}
-        <section className="lg:col-span-6 flex justify-center lg:justify-end">
+        <section className="lg:col-span-6 flex justify-center lg:justify-end items-start pb-8 lg:pb-12">
           <div className="w-full max-w-[540px] bg-white rounded-2xl shadow-[0_14px_45px_rgba(0,0,0,0.10)] p-6 sm:p-8 lg:p-9 relative">
             <div className="mb-6">
               <h2 className="text-2xl sm:text-[28px] font-bold text-slate-900 tracking-tight">
