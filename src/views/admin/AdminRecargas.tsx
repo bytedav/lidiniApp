@@ -115,9 +115,9 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
   return (
     <div className="space-y-5">
       {/* Barra superior estilo ReportsView */}
-      <div className="bg-[#f8fafc] border border-slate-200/80 rounded-xl p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-2xs">
-        <div className="w-full lg:w-auto overflow-x-auto max-w-full pb-1 lg:pb-0">
-          <div className="inline-flex w-max rounded-md shadow-2xs bg-white">
+      <div className="bg-[#f8fafc] border border-slate-200/80 rounded-xl p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 shadow-2xs">
+        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 w-full md:w-auto">
+          <div className="inline-flex rounded-md shadow-2xs max-w-full overflow-x-auto shrink-0 bg-white">
             <button
               onClick={() => {
                 setStatusFilter('pendientes');
@@ -171,12 +171,10 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
               Todas
             </button>
           </div>
-        </div>
 
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:justify-end w-full lg:w-auto">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 bg-white border border-slate-300 rounded-md px-2.5 py-1.5 sm:py-1 text-xs w-full sm:w-auto min-w-0">
-            <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
-              <span className="text-[11px] font-semibold text-slate-500 shrink-0">Desde</span>
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs font-medium text-slate-700 w-full sm:w-auto">
+            <div className="flex items-center gap-1.5 flex-1 min-w-[130px]">
+              <span className="text-slate-500 shrink-0">Desde</span>
               <input
                 type="date"
                 value={dateFrom}
@@ -184,11 +182,11 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                   setDateFrom(e.target.value);
                   setVisibleLimit(20);
                 }}
-                className="bg-transparent text-slate-700 text-xs focus:outline-none min-w-0 max-w-full"
+                className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 outline-none min-w-0"
               />
             </div>
-            <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-              <span className="text-[11px] font-semibold text-slate-500 shrink-0">Hasta</span>
+            <div className="flex items-center gap-1.5 flex-1 min-w-[130px]">
+              <span className="text-slate-500 shrink-0">Hasta</span>
               <input
                 type="date"
                 value={dateTo}
@@ -196,7 +194,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                   setDateTo(e.target.value);
                   setVisibleLimit(20);
                 }}
-                className="bg-transparent text-slate-700 text-xs focus:outline-none min-w-0 max-w-full"
+                className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 outline-none min-w-0"
               />
             </div>
             {(dateFrom || dateTo) && (
@@ -207,33 +205,33 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                   setDateTo('');
                 }}
                 title="Limpiar fechas"
-                className="text-slate-400 hover:text-slate-700 self-end sm:self-auto shrink-0 cursor-pointer"
+                className="p-1 text-slate-400 hover:text-slate-700 shrink-0 cursor-pointer"
               >
                 <IoCloseOutline className="w-4 h-4" />
               </button>
             )}
           </div>
+        </div>
 
-          <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              disabled={filteredRecharges.length === 0}
-              title="Exportar lista filtrada a CSV (Excel)"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1b4d3e] bg-white hover:bg-emerald-50 border border-slate-300 rounded-md transition disabled:opacity-50 cursor-pointer shrink-0"
-            >
-              <IoDownloadOutline className="w-4 h-4" />
-              <span>CSV ({filteredRecharges.length})</span>
-            </button>
+        <div className="flex items-center justify-end gap-2 w-full md:w-auto shrink-0">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filteredRecharges.length === 0}
+            title="Exportar lista filtrada a CSV (Excel)"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1b4d3e] bg-white hover:bg-emerald-50 border border-slate-300 rounded-md transition disabled:opacity-50 cursor-pointer shrink-0"
+          >
+            <IoDownloadOutline className="w-4 h-4" />
+            <span>CSV ({filteredRecharges.length})</span>
+          </button>
 
-            <button
-              onClick={onRefresh}
-              title="Refrescar comprobantes"
-              className="p-2 text-slate-600 hover:text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition shrink-0 cursor-pointer"
-            >
-              <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-            </button>
-          </div>
+          <button
+            onClick={onRefresh}
+            title="Refrescar comprobantes"
+            className="p-2 text-slate-600 hover:text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition shrink-0 cursor-pointer"
+          >
+            <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+          </button>
         </div>
       </div>
 
