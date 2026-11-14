@@ -2853,99 +2853,114 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           ======================================================== */}
       {showPlanillaModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 shadow-2xl border border-slate-100 relative space-y-3.5 animate-scale-in">
-            <button
-              type="button"
-              onClick={() => {
-                if (isSavingPlanilla) return;
-                setShowPlanillaModal(false);
-                setSelectedPlanillaFileName(null);
-                setPendingPlanillaProducts(null);
-                setPlanillaSummary(null);
-                setPlanillaError(null);
-              }}
-              className="absolute top-3.5 right-3.5 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
-            >
-              <IoCloseOutline className="w-5 h-5" />
-            </button>
-
-            <h3 className="text-lg font-bold text-slate-900 pr-6">
-              Actualización masiva por planilla
-            </h3>
-
-            <div className="space-y-1.5 text-xs text-slate-700 leading-snug">
-              <span className="font-bold text-slate-900 block">Instrucciones:</span>
-              <div className="flex items-start gap-2">
-                <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Descargue la plantilla Excel (.xlsx) con sus productos actuales cada vez que vaya a editar.</span>
-              </div>
-              <div className="flex items-start gap-2">
-                <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Edite: Nombre, Categoría, Precio, Precio anterior, Stock, Gestionar stock y Disponibilidad (no cambie el ID).</span>
-              </div>
-              <div className="flex items-start gap-2">
-                <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Use las listas desplegables (&quot;Sí&quot;/&quot;No&quot; y &quot;Disponible&quot;/&quot;No disponible&quot;). Deje Precio anterior vacío para quitar oferta.</span>
-              </div>
-              <div className="flex items-start gap-2">
-                <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Guarde el archivo (.xlsx) y súbalo nuevamente para aplicar los cambios.</span>
-              </div>
+          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-lg font-bold text-slate-900">
+                Actualización masiva por planilla
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  if (isSavingPlanilla) return;
+                  setShowPlanillaModal(false);
+                  setSelectedPlanillaFileName(null);
+                  setPendingPlanillaProducts(null);
+                  setPlanillaSummary(null);
+                  setPlanillaError(null);
+                }}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 -mr-1"
+                title="Cerrar"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleDownloadProductsPlanilla}
-              disabled={products.length === 0 || isDownloadingPlanilla}
-              className="px-4 py-2 bg-[#2563eb] hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
-            >
-              {isDownloadingPlanilla ? (
-                <>
-                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Generando Excel...</span>
-                </>
-              ) : (
-                <>
-                  <IoDownloadOutline className="w-4 h-4" />
-                  <span>Descargar plantilla Excel ({products.length})</span>
-                </>
-              )}
-            </button>
-
-            <div className="border-t border-slate-200/80 pt-3 space-y-2">
-              <div className="flex items-center gap-3 flex-wrap">
-                <input
-                  type="file"
-                  ref={planillaFileInputRef}
-                  accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-                  className="hidden"
-                  onChange={handlePlanillaFileSelect}
-                />
-                <button
-                  type="button"
-                  disabled={isSavingPlanilla}
-                  onClick={() => planillaFileInputRef.current?.click()}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs rounded-xl cursor-pointer flex items-center gap-2 disabled:opacity-60"
-                >
-                  <IoCloudUploadOutline className="w-4 h-4" />
-                  <span>Seleccionar archivo Excel / CSV</span>
-                </button>
-                {selectedPlanillaFileName && (
-                  <span className="text-xs font-semibold text-emerald-700 truncate max-w-[230px]">
-                    ✓ {selectedPlanillaFileName}
-                  </span>
-                )}
-              </div>
-
-              {planillaError && (
-                <div className="text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3 py-2 font-medium flex items-start gap-2">
-                  <IoAlertCircleOutline className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{planillaError}</span>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+              {/* Columna izquierda: Instrucciones */}
+              <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-4 space-y-2 text-xs text-slate-700 leading-relaxed">
+                <span className="font-bold text-slate-900 block">Instrucciones:</span>
+                <div className="flex items-start gap-2">
+                  <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>Descargue la plantilla Excel (.xlsx) con sus productos actuales cada vez que vaya a editar.</span>
                 </div>
-              )}
+                <div className="flex items-start gap-2">
+                  <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>Edite: Nombre, Categoría, Precio, Precio anterior, Stock, Gestionar stock y Disponibilidad (no cambie el ID).</span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>Use las listas desplegables (&quot;Sí&quot;/&quot;No&quot; y &quot;Disponible&quot;/&quot;No disponible&quot;). Deje Precio anterior vacío para quitar oferta.</span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>Guarde el archivo (.xlsx) y súbalo en el panel derecho para aplicar los cambios.</span>
+                </div>
+              </div>
+
+              {/* Columna derecha: Descargar y Subir planilla */}
+              <div className="border border-slate-200/80 rounded-xl p-4 flex flex-col justify-between gap-4 bg-white">
+                <div className="space-y-2">
+                  <span className="text-xs font-bold text-slate-900 block">
+                    1. Descargar planilla actual
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleDownloadProductsPlanilla}
+                    disabled={products.length === 0 || isDownloadingPlanilla}
+                    className="w-full px-4 py-2.5 bg-[#2563eb] hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center justify-center gap-2 transition-colors"
+                  >
+                    {isDownloadingPlanilla ? (
+                      <>
+                        <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        <span>Generando Excel...</span>
+                      </>
+                    ) : (
+                      <>
+                        <IoDownloadOutline className="w-4 h-4" />
+                        <span>Descargar plantilla Excel ({products.length})</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="border-t border-slate-200/80 pt-3.5 space-y-2.5">
+                  <span className="text-xs font-bold text-slate-900 block">
+                    2. Subir archivo editado
+                  </span>
+                  <input
+                    type="file"
+                    ref={planillaFileInputRef}
+                    accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+                    className="hidden"
+                    onChange={handlePlanillaFileSelect}
+                  />
+                  <button
+                    type="button"
+                    disabled={isSavingPlanilla}
+                    onClick={() => planillaFileInputRef.current?.click()}
+                    className="w-full px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs rounded-xl cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 transition-colors"
+                  >
+                    <IoCloudUploadOutline className="w-4 h-4" />
+                    <span>Seleccionar archivo Excel / CSV</span>
+                  </button>
+
+                  {selectedPlanillaFileName && (
+                    <div className="text-xs font-semibold text-emerald-700 truncate">
+                      ✓ {selectedPlanillaFileName}
+                    </div>
+                  )}
+
+                  {planillaError && (
+                    <div className="text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3 py-2 font-medium flex items-start gap-2">
+                      <IoAlertCircleOutline className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{planillaError}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-1">
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
               <button
                 type="button"
                 disabled={isSavingPlanilla}
