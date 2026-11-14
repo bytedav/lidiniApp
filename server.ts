@@ -596,6 +596,16 @@ const FULL_STORE_SUBQUERIES_SQL = `
         'mode', ds.mode,
         'ranges', COALESCE((SELECT json_agg(row_to_json(tr)) FROM time_ranges tr WHERE tr."scheduleId" = ds.id), '[]'::json)
       )
+      ORDER BY CASE ds.day
+        WHEN 'Lunes' THEN 1
+        WHEN 'Martes' THEN 2
+        WHEN 'Miercoles' THEN 3
+        WHEN 'Jueves' THEN 4
+        WHEN 'Viernes' THEN 5
+        WHEN 'Sabado' THEN 6
+        WHEN 'Domingo' THEN 7
+        ELSE 8
+      END
     )
     FROM day_schedules ds WHERE ds."storeId" = s.id
   ), '[]'::json) AS schedules,
@@ -669,13 +679,33 @@ const FULL_STORE_SUBQUERIES_SQL = `
   ), '[]'::json) AS orders
 `;
 
+const ALL_DB_DAYS = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado', 'Domingo'] as const;
+
+function normalizeServerSchedules(rawSchedules: any[]) {
+  const map = new Map<string, any>();
+  for (const s of rawSchedules || []) {
+    if (!s || !s.day) continue;
+    const key = s.day === 'Miércoles' ? 'Miercoles' : s.day === 'Sábado' ? 'Sabado' : String(s.day);
+    if (!map.has(key)) map.set(key, s);
+  }
+  return ALL_DB_DAYS.map((day) => {
+    const existing = map.get(day);
+    if (existing) return existing;
+    return {
+      day,
+      mode: 'abierto_24h',
+      ranges: [],
+    };
+  });
+}
+
 function mapSqlRowToFullStore(r: any) {
   if (!r || !r.store) return null;
   return {
     ...r.store,
     products: r.products || [],
     categories: r.categories || [],
-    schedules: r.schedules || [],
+    schedules: normalizeServerSchedules(r.schedules || []),
     paymentMethods: r.paymentMethods || [],
     orderFields: r.orderFields || [],
     coupons: r.coupons || [],
@@ -731,6 +761,7 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
     if (!fallbackStore) return null;
     return {
       ...fallbackStore,
+      schedules: normalizeServerSchedules(fallbackStore.schedules || []),
       products: fallbackStore.products.map((pr: any) => ({
         ...pr,
         categoryName: pr.category?.name || 'General',
@@ -1142,18 +1173,27 @@ app.post('/api/store/settings', async (req, res) => {
       }
     }
 
-    // Horarios de atención
+    // Horarios de atención (siempre asegura los 7 días de Lunes a Domingo; faltantes quedan en abierto_24h)
     if (updatedSettings.businessHoursSchedule && Array.isArray(updatedSettings.businessHoursSchedule)) {
+      const incomingByDay = new Map<string, any>();
       for (const s of updatedSettings.businessHoursSchedule) {
-        const dayKey = (s.day === 'Miércoles' ? 'Miercoles' : s.day === 'Sábado' ? 'Sabado' : s.day) as any;
-        const modeDb = (s.mode === 'abierto-24h' ? 'abierto_24h' : s.mode === 'cerrado' ? 'cerrado' : 'con_horarios') as any;
+        if (!s || !s.day) continue;
+        const dayKey = s.day === 'Miércoles' ? 'Miercoles' : s.day === 'Sábado' ? 'Sabado' : String(s.day);
+        if (!incomingByDay.has(dayKey)) incomingByDay.set(dayKey, s);
+      }
+
+      for (const dayKey of ALL_DB_DAYS) {
+        const s = incomingByDay.get(dayKey);
+        const modeDb = (
+          !s ? 'abierto_24h' : s.mode === 'cerrado' ? 'cerrado' : s.mode === 'con-horarios' || s.mode === 'con_horarios' ? 'con_horarios' : 'abierto_24h'
+        ) as any;
         const sched = await prisma.daySchedule.upsert({
-          where: { storeId_day: { storeId: store.id, day: dayKey } },
+          where: { storeId_day: { storeId: store.id, day: dayKey as any } },
           update: { mode: modeDb },
-          create: { storeId: store.id, day: dayKey, mode: modeDb },
+          create: { storeId: store.id, day: dayKey as any, mode: modeDb },
         });
         await prisma.timeRange.deleteMany({ where: { scheduleId: sched.id } });
-        if (modeDb === 'con_horarios' && Array.isArray(s.ranges) && s.ranges.length > 0) {
+        if (modeDb === 'con_horarios' && Array.isArray(s?.ranges) && s.ranges.length > 0) {
           await prisma.timeRange.createMany({
             data: s.ranges.map((r: any, idx: number) => ({
               id: r.id || `tr_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
@@ -2230,6 +2270,17 @@ app.post('/api/auth/register', async (req, res) => {
         }),
       ];
 
+      postCreateOps.push(
+        txPrisma.daySchedule.createMany({
+          data: ALL_DB_DAYS.map((day) => ({
+            storeId: store.id,
+            day,
+            mode: 'abierto_24h',
+          })),
+          skipDuplicates: true,
+        })
+      );
+
       if (cleanCategory) {
         postCreateOps.push(
           txPrisma.category.create({
@@ -2412,6 +2463,15 @@ app.post('/api/auth/login', async (req, res) => {
                 approvedAt: new Date().toISOString(),
                 adminNotes: 'Acreditación automática por registro de tienda en plataforma.',
               },
+            });
+
+            await txPrisma.daySchedule.createMany({
+              data: ALL_DB_DAYS.map((day) => ({
+                storeId: s.id,
+                day,
+                mode: 'abierto_24h',
+              })),
+              skipDuplicates: true,
             });
 
             if (pCategory) {

@@ -52,6 +52,20 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     return () => window.removeEventListener('resize', measure);
   }, [isOpen, spec?.targetWidth, spec?.targetHeight]);
 
+  const handleWheelZoomRef = useRef<(deltaY: number) => void>(() => {});
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const el = frameRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      handleWheelZoomRef.current(e.deltaY);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [isOpen, image?.objectUrl]);
+
   if (!isOpen || !image || !spec) return null;
 
   const imgW = image.width;
@@ -128,23 +142,10 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     }
   };
 
-  const handleWheelZoomRef = useRef<(deltaY: number) => void>(() => {});
   handleWheelZoomRef.current = (deltaY: number) => {
     const delta = deltaY < 0 ? 0.1 : -0.1;
     handleZoomChange(zoom + delta);
   };
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const el = frameRef.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      handleWheelZoomRef.current(e.deltaY);
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, [isOpen, image?.objectUrl]);
 
   const handleConfirm = async () => {
     if (isApplying) return;

@@ -49,6 +49,67 @@ export const initialSchedule: DaySchedule[] = [
   },
 ];
 
+const normalizeDayKey = (value?: string | null): string =>
+  (value || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+export const normalizeBusinessHoursSchedule = (rawSchedules?: any[] | null): DaySchedule[] => {
+  const byDay = new Map<string, any>();
+  if (Array.isArray(rawSchedules)) {
+    for (const s of rawSchedules) {
+      if (!s || !s.day) continue;
+      const key = normalizeDayKey(String(s.day));
+      if (key && !byDay.has(key)) {
+        byDay.set(key, s);
+      }
+    }
+  }
+
+  return initialSchedule.map((def) => {
+    const match = byDay.get(normalizeDayKey(def.day));
+    if (!match) {
+      return {
+        day: def.day,
+        mode: 'abierto-24h',
+        ranges: def.ranges.map((r) => ({ ...r })),
+      };
+    }
+
+    const rawMode = String(match.mode || '').trim().toLowerCase();
+    const mode =
+      rawMode === 'con_horarios' || rawMode === 'con-horarios'
+        ? 'con-horarios'
+        : rawMode === 'cerrado'
+          ? 'cerrado'
+          : 'abierto-24h';
+
+    const rawRanges = Array.isArray(match.ranges)
+      ? match.ranges
+      : Array.isArray(match.timeRanges)
+        ? match.timeRanges
+        : Array.isArray(match.time_ranges)
+          ? match.time_ranges
+          : [];
+
+    const mappedRanges = rawRanges
+      .filter((r: any) => r && (r.open || r.close))
+      .map((r: any, idx: number) => ({
+        id: String(r.id || `r-${normalizeDayKey(def.day)}-${idx + 1}`),
+        open: String(r.open || '09:00'),
+        close: String(r.close || '18:00'),
+      }));
+
+    return {
+      day: def.day,
+      mode,
+      ranges: mappedRanges.length > 0 ? mappedRanges : def.ranges.map((r) => ({ ...r })),
+    };
+  });
+};
+
 export const DEFAULT_DELIVERY_OPTIONS = ['Retiro en el comercio', 'Envío a domicilio'];
 
 /** Textos fijos que se muestran bajo el título de cada campo base. */

@@ -15,7 +15,7 @@ import {
 import { SubTabsNav } from '../components/SubTabsNav';
 import { OrderFieldsEditor, sanitizeOrderFields } from './OrderFieldsEditor';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
-import { colorPalette, DEFAULT_BUSINESS_CATEGORIES, ensureDefaultOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, initialSchedule } from '../mockData';
+import { colorPalette, DEFAULT_BUSINESS_CATEGORIES, ensureDefaultOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, normalizeBusinessHoursSchedule } from '../mockData';
 import { 
   deleteCouponFromSupabase, 
   deleteOrderFieldFromSupabase, 
@@ -228,8 +228,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [businessHoursTimezone, setBusinessHoursTimezone] = useState(
     settings.businessHoursTimezone || 'America/Lima'
   );
-  const [businessHoursSchedule, setBusinessHoursSchedule] = useState<DaySchedule[]>(
-    settings.businessHoursSchedule || initialSchedule
+  const [businessHoursSchedule, setBusinessHoursSchedule] = useState<DaySchedule[]>(() =>
+    normalizeBusinessHoursSchedule(settings.businessHoursSchedule)
   );
 
   const lastStoreIdentityRef = useRef<string>(settings.id || settings.username || '');
@@ -259,9 +259,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setCountry(settings.country || 'Perú');
     setHasBusinessHours(settings.hasBusinessHours ?? false);
     setBusinessHoursTimezone(settings.businessHoursTimezone || 'America/Lima');
-    if (settings.businessHoursSchedule && settings.businessHoursSchedule.length > 0) {
-      setBusinessHoursSchedule(settings.businessHoursSchedule);
-    }
+    setBusinessHoursSchedule(normalizeBusinessHoursSchedule(settings.businessHoursSchedule));
     setFacebookPage(settings.facebookPage || '');
     setInstagramUser(settings.instagramUser || '');
     setTwitterUser(settings.twitterUser || '');
@@ -321,7 +319,14 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
 
   const handleDayModeChange = (dayName: string, mode: DayScheduleMode) => {
     setBusinessHoursSchedule((prev) =>
-      prev.map((d) => (d.day === dayName ? { ...d, mode } : d))
+      prev.map((d) => {
+        if (d.day !== dayName) return d;
+        const ranges =
+          mode === 'con-horarios' && (!d.ranges || d.ranges.length === 0)
+            ? [{ id: `r-${Date.now()}`, open: '09:00', close: '18:00' }]
+            : d.ranges;
+        return { ...d, mode, ranges };
+      })
     );
   };
 

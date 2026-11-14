@@ -24,6 +24,7 @@ import {
   initialCoupons, 
   initialMinOrder, 
   initialSchedule,
+  normalizeBusinessHoursSchedule,
   DEFAULT_BUSINESS_CATEGORIES,
 } from '../mockData';
 
@@ -633,29 +634,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     links: [],
   };
 
-  if (storeRow.schedules && Array.isArray(storeRow.schedules) && storeRow.schedules.length > 0) {
-    baseSettings.businessHoursSchedule = storeRow.schedules.map((s: any) => {
-      let dayName: DayOfWeek = s.day;
-      if (s.day === 'Miercoles') dayName = 'Miércoles';
-      if (s.day === 'Sabado') dayName = 'Sábado';
-
-      let mode: DayScheduleMode = 'abierto-24h';
-      if (s.mode === 'con_horarios') mode = 'con-horarios';
-      if (s.mode === 'cerrado') mode = 'cerrado';
-
-      return {
-        day: dayName,
-        mode,
-        ranges: (s.ranges || s.timeRanges || []).map((r: any) => ({
-          id: r.id,
-          open: r.open,
-          close: r.close,
-        })),
-      };
-    });
-  } else {
-    baseSettings.businessHoursSchedule = JSON.parse(JSON.stringify(initialSchedule));
-  }
+  baseSettings.businessHoursSchedule = normalizeBusinessHoursSchedule(storeRow.schedules);
 
   if (storeRow.paymentMethods && Array.isArray(storeRow.paymentMethods) && storeRow.paymentMethods.length > 0) {
     const pmConfig: PaymentMethodsConfig = { ...baseSettings.paymentMethods };
@@ -1105,27 +1084,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
         .select('*, time_ranges(*)')
         .eq('storeId', storeId);
 
-      if (schedData && schedData.length > 0) {
-        resolvedSettings.businessHoursSchedule = schedData.map((s: any) => {
-          let dayName: DayOfWeek = s.day;
-          if (s.day === 'Miercoles') dayName = 'Miércoles';
-          if (s.day === 'Sabado') dayName = 'Sábado';
-
-          let mode: DayScheduleMode = 'abierto-24h';
-          if (s.mode === 'con_horarios') mode = 'con-horarios';
-          if (s.mode === 'cerrado') mode = 'cerrado';
-
-          return {
-            day: dayName,
-            mode,
-            ranges: (s.time_ranges || []).map((r: any) => ({
-              id: r.id,
-              open: r.open,
-              close: r.close,
-            })),
-          };
-        });
-      }
+      resolvedSettings.businessHoursSchedule = normalizeBusinessHoursSchedule(schedData);
 
       const { data: pmData } = await supabase
         .from('store_payment_methods')
@@ -1377,9 +1336,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
   if (!resolvedSettings.orderFields || resolvedSettings.orderFields.length === 0) {
     resolvedSettings.orderFields = JSON.parse(JSON.stringify(initialOrderFields));
   }
-  if (!resolvedSettings.businessHoursSchedule || resolvedSettings.businessHoursSchedule.length === 0) {
-    resolvedSettings.businessHoursSchedule = JSON.parse(JSON.stringify(initialSchedule));
-  }
+  resolvedSettings.businessHoursSchedule = normalizeBusinessHoursSchedule(resolvedSettings.businessHoursSchedule);
   if (!resolvedSettings.paymentMethods) {
     resolvedSettings.paymentMethods = JSON.parse(JSON.stringify(initialPaymentMethods));
   }

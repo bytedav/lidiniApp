@@ -14,13 +14,12 @@ import {
 } from 'react-icons/io5';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
-import { ImageCropModal } from '../components/ImageCropModal';
 import {
-  ImageCropSpec,
   LoadedImageInfo,
   loadImageFromFile,
   matchesTargetAspect,
   prepareDirectUploadFile,
+  renderCroppedImageFile,
 } from '../utils/imageProcessor';
 
 interface AddProductDrawerProps {
@@ -72,10 +71,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   // Multi-image state
   const [images, setImages] = useState<string[]>([]);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
-  const [cropState, setCropState] = useState<{
-    image: LoadedImageInfo;
-    spec: ImageCropSpec;
-  } | null>(null);
   
   // Variants state & collapse management (default collapsed when editing existing variants)
   const [variants, setVariants] = useState<ProductVariant[]>([]);
@@ -235,34 +230,39 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       return;
     }
 
-    const spec: ImageCropSpec = {
-      title: 'Ajustar imagen de producto',
-      targetWidth: 600,
-      targetHeight: 600,
-      shape: 'rect',
-      allowContain: true,
-      fileNameBase: 'producto',
-    };
+    const targetWidth = 600;
+    const targetHeight = 600;
+    const fileNameBase = 'producto';
+
+    if (file.type === 'image/svg+xml') {
+      await uploadProductImageFile(file);
+      return;
+    }
 
     let loaded: LoadedImageInfo | null = null;
+    setIsUploadingImage(true);
     try {
       loaded = await loadImageFromFile(file);
-      if (matchesTargetAspect(loaded.width, loaded.height, spec.targetWidth, spec.targetHeight)) {
-        const readyFile = await prepareDirectUploadFile(
-          file,
-          loaded,
-          spec.targetWidth,
-          spec.targetHeight,
-          spec.fileNameBase
-        );
-        URL.revokeObjectURL(loaded.objectUrl);
-        loaded = null;
-        await uploadProductImageFile(readyFile);
-      } else {
-        setCropState({ image: loaded, spec });
-      }
+      const readyFile = matchesTargetAspect(loaded.width, loaded.height, targetWidth, targetHeight)
+        ? await prepareDirectUploadFile(file, loaded, targetWidth, targetHeight, fileNameBase)
+        : await renderCroppedImageFile({
+            img: loaded.img,
+            targetWidth,
+            targetHeight,
+            mode: 'cover',
+            zoom: 1,
+            offset: { x: 0, y: 0 },
+            frameWidth: targetWidth,
+            frameHeight: targetHeight,
+            bgColor: 'transparent',
+            fileNameBase,
+          });
+      URL.revokeObjectURL(loaded.objectUrl);
+      loaded = null;
+      await uploadProductImageFile(readyFile);
     } catch (err: any) {
       if (loaded) URL.revokeObjectURL(loaded.objectUrl);
+      setIsUploadingImage(false);
       alert(err?.message || 'No se pudo procesar la imagen.');
     }
   };
@@ -1173,25 +1173,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         </div>
       </div>
 
-      <ImageCropModal
-        isOpen={Boolean(cropState)}
-        image={cropState?.image || null}
-        spec={cropState?.spec || null}
-        onCancel={() => {
-          if (cropState?.image?.objectUrl) URL.revokeObjectURL(cropState.image.objectUrl);
-          setCropState(null);
-        }}
-        onConfirm={async (croppedFile) => {
-          if (!cropState) return;
-          const { image } = cropState;
-          try {
-            await uploadProductImageFile(croppedFile);
-          } finally {
-            URL.revokeObjectURL(image.objectUrl);
-            setCropState(null);
-          }
-        }}
-      />
     </>
   );
 };
