@@ -534,7 +534,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
       {/* Subtabs + Active Sage Card */}
       <div>
-        <div className="-mx-4 px-4 sm:mx-0 sm:px-0 pb-1.5 md:pb-0 flex items-center overflow-x-auto">
+        <div className="-mx-2 px-2 sm:mx-0 sm:px-0 pb-1.5 md:pb-0 flex items-center overflow-x-auto">
           <nav className="flex items-center min-w-max">
             {subTabs.map((tab) => {
               const isActive = activeSubTab === tab.id;
