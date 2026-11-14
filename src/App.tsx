@@ -636,22 +636,29 @@ export default function App() {
   };
 
   const handleAddProduct = async (newProd: Product) => {
-    const prevProducts = products;
-    const prevCategories = categories;
+    const cleanCat = (newProd.category || 'General').trim() || 'General';
+    const nextSortOrder =
+      typeof newProd.sortOrder === 'number' && Number.isFinite(newProd.sortOrder)
+        ? newProd.sortOrder
+        : products.reduce((max, p) => Math.max(max, p.sortOrder ?? -1), -1) + 1;
     const finalProd: Product = {
       ...newProd,
-      category: (newProd.category || 'General').trim() || 'General',
+      category: cleanCat,
+      sortOrder: nextSortOrder,
     };
-    setProducts((prev) => [finalProd, ...prev]);
-    if (finalProd.category && !categories.includes(finalProd.category)) {
-      setCategories((prev) => [...prev, finalProd.category]);
+    const isNewCategory = !categories.some((c) => c.trim().toLowerCase() === cleanCat.toLowerCase());
+    setProducts((prev) => [...prev, finalProd]);
+    if (isNewCategory) {
+      setCategories((prev) => [...prev, cleanCat]);
     }
     const targetSlug = settings.username || getActiveSession()?.slug || '';
     try {
       return await trackWrite(() => syncProductToSupabase(finalProd, targetSlug));
     } catch (err) {
-      setProducts(prevProducts);
-      setCategories(prevCategories);
+      setProducts((prev) => prev.filter((p) => p.id !== finalProd.id));
+      if (isNewCategory) {
+        setCategories((prev) => prev.filter((c) => c.trim().toLowerCase() !== cleanCat.toLowerCase()));
+      }
       throw err;
     }
   };

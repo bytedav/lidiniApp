@@ -769,6 +769,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     depth: p.depth || undefined,
     height: p.height || undefined,
     width: p.width || undefined,
+    sortOrder: typeof p.sortOrder === 'number' ? p.sortOrder : undefined,
   }));
 
   const categories: string[] = (storeRow.categories || []).map((c: any) => c.name);
@@ -1066,6 +1067,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
           depth: p.depth || undefined,
           height: p.height || undefined,
           width: p.width || undefined,
+          sortOrder: typeof p.sortOrder === 'number' ? p.sortOrder : undefined,
         }));
       }
 
@@ -1954,7 +1956,6 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
     const res = await fetch('/api/products/sync', {
       method: 'POST',
       credentials: 'include',
-      keepalive: true,
       headers: {
         'Content-Type': 'application/json',
         ...(authHeader ? { 'Authorization': authHeader } : {}),
@@ -1965,7 +1966,10 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
     if (res.ok && json?.success) {
       return; // Sincronización atómica exitosa y rápida en PostgreSQL
     }
-    if ((res.status === 400 || res.status === 403) && json?.error) {
+    if (res.status >= 400 && res.status < 500 && json?.error) {
+      throw new Error(json.error);
+    }
+    if (res.status === 500 && json?.error) {
       throw new Error(json.error);
     }
   } catch (apiErr: any) {

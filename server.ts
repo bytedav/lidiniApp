@@ -1690,51 +1690,65 @@ app.post('/api/products/sync', async (req, res) => {
       : [];
 
     const [saved, existingVariants, foreignVariants, foreignOptions] = await Promise.all([
-      prisma.product.upsert({
-        where: { id: product.id },
-        update: {
-          categoryId,
-          name: product.name,
-          price: product.price,
-          description: product.description || '',
-          images: finalImgs,
-          productType: product.productType || 'Disponible:',
-          isAvailable: product.isAvailable ?? true,
-          hasStock: hasStk,
-          stockQuantity: tracksStock ? (product.stockQuantity ?? null) : null,
-          manageStock: tracksStock ? (product.manageStock ?? false) : false,
-          previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
-          isFeatured: Boolean(product.isFeatured),
-          badges: product.badges || [],
-          isArchived: product.isArchived ?? false,
-          weight: product.weight || null,
-          depth: product.depth || null,
-          height: product.height || null,
-          width: product.width || null,
-        },
-        create: {
-          id: product.id,
-          storeId: store.id,
-          categoryId,
-          name: product.name,
-          price: product.price,
-          description: product.description || '',
-          images: finalImgs,
-          productType: product.productType || 'Disponible:',
-          isAvailable: product.isAvailable ?? true,
-          hasStock: hasStk,
-          stockQuantity: tracksStock ? (product.stockQuantity ?? null) : null,
-          manageStock: tracksStock ? (product.manageStock ?? false) : false,
-          previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
-          isFeatured: Boolean(product.isFeatured),
-          badges: product.badges || [],
-          isArchived: product.isArchived ?? false,
-          weight: product.weight || null,
-          depth: product.depth || null,
-          height: product.height || null,
-          width: product.width || null,
-        },
-      }),
+      (async () => {
+        let createSortOrder =
+          typeof product.sortOrder === 'number' && Number.isFinite(product.sortOrder)
+            ? Math.trunc(product.sortOrder)
+            : null;
+        if (createSortOrder === null && !existingProdOwner) {
+          const agg = await prisma.product.aggregate({
+            where: { storeId: store.id },
+            _max: { sortOrder: true },
+          });
+          createSortOrder = (agg._max.sortOrder ?? -1) + 1;
+        }
+        return prisma.product.upsert({
+          where: { id: product.id },
+          update: {
+            categoryId,
+            name: product.name,
+            price: product.price,
+            description: product.description || '',
+            images: finalImgs,
+            productType: product.productType || 'Disponible:',
+            isAvailable: product.isAvailable ?? true,
+            hasStock: hasStk,
+            stockQuantity: tracksStock ? (product.stockQuantity ?? null) : null,
+            manageStock: tracksStock ? (product.manageStock ?? false) : false,
+            previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
+            isFeatured: Boolean(product.isFeatured),
+            badges: product.badges || [],
+            isArchived: product.isArchived ?? false,
+            weight: product.weight || null,
+            depth: product.depth || null,
+            height: product.height || null,
+            width: product.width || null,
+          },
+          create: {
+            id: product.id,
+            storeId: store.id,
+            categoryId,
+            name: product.name,
+            price: product.price,
+            description: product.description || '',
+            images: finalImgs,
+            productType: product.productType || 'Disponible:',
+            isAvailable: product.isAvailable ?? true,
+            hasStock: hasStk,
+            stockQuantity: tracksStock ? (product.stockQuantity ?? null) : null,
+            manageStock: tracksStock ? (product.manageStock ?? false) : false,
+            previousPrice: isPromo && product.previousPrice ? product.previousPrice : null,
+            isFeatured: Boolean(product.isFeatured),
+            badges: product.badges || [],
+            isArchived: product.isArchived ?? false,
+            weight: product.weight || null,
+            depth: product.depth || null,
+            height: product.height || null,
+            width: product.width || null,
+            sortOrder: createSortOrder ?? 0,
+          },
+        });
+      })(),
       hasVariantsInput
         ? prisma.productVariant.findMany({
             where: { productId: product.id },
@@ -1767,24 +1781,34 @@ app.post('/api/products/sync', async (req, res) => {
       const foreignVarIdSet = new Set(foreignVariants.map((fv) => fv.id));
       const foreignOptIdSet = new Set(foreignOptions.map((fo) => fo.id));
 
+      const seenVarTitles = new Set<string>();
       const resolvedVariants: Array<{
         v: any;
+        safeTitle: string;
         vIdx: number;
         resolvedVId: string;
         existingOptions: Array<{ id: string; name: string }>;
       }> = product.variants.map((v: any, vIdx: number) => {
+        const baseTitle = String(v?.title || '').trim() || `Variante ${vIdx + 1}`;
+        let safeTitle = baseTitle;
+        let suffix = 2;
+        while (seenVarTitles.has(safeTitle.toLowerCase())) {
+          safeTitle = `${baseTitle} (${suffix++})`;
+        }
+        seenVarTitles.add(safeTitle.toLowerCase());
+
         const rawVId = v.id && !foreignVarIdSet.has(v.id) ? v.id : `var_${nowTs}_${rand}_${vIdx}`;
-        const existingVar = variantById.get(rawVId) || variantByTitle.get(v.title);
+        const existingVar = variantById.get(rawVId) || variantByTitle.get(safeTitle);
         const resolvedVId = existingVar?.id || rawVId;
-        return { v, vIdx, resolvedVId, existingOptions: existingVar?.options || [] };
+        return { v, safeTitle, vIdx, resolvedVId, existingOptions: existingVar?.options || [] };
       });
 
       await Promise.all(
-        resolvedVariants.map(({ v, vIdx, resolvedVId }) =>
+        resolvedVariants.map(({ v, safeTitle, vIdx, resolvedVId }) =>
           prisma.productVariant.upsert({
             where: { id: resolvedVId },
             update: {
-              title: v.title,
+              title: safeTitle,
               isRequired: v.isRequired ?? false,
               selectionType: v.selectionType || 'una',
               minSelections: v.minSelections ?? null,
@@ -1794,7 +1818,7 @@ app.post('/api/products/sync', async (req, res) => {
             create: {
               id: resolvedVId,
               productId: product.id,
-              title: v.title,
+              title: safeTitle,
               isRequired: v.isRequired ?? false,
               selectionType: v.selectionType || 'una',
               minSelections: v.minSelections ?? null,
@@ -1810,16 +1834,25 @@ app.post('/api/products/sync', async (req, res) => {
         if (!Array.isArray(v.options) || v.options.length === 0) continue;
         const optById = new Map(existingOptions.map((eo) => [eo.id, eo.id]));
         const optByName = new Map(existingOptions.map((eo) => [eo.name, eo.id]));
+        const seenOptNames = new Set<string>();
         for (let oIdx = 0; oIdx < v.options.length; oIdx++) {
           const opt = v.options[oIdx];
+          const baseOptName = String(opt?.name || '').trim() || `Opción ${oIdx + 1}`;
+          let safeOptName = baseOptName;
+          let optSuffix = 2;
+          while (seenOptNames.has(safeOptName.toLowerCase())) {
+            safeOptName = `${baseOptName} (${optSuffix++})`;
+          }
+          seenOptNames.add(safeOptName.toLowerCase());
+
           const rawOptId = opt.id && !foreignOptIdSet.has(opt.id) ? opt.id : `opt_${nowTs}_${rand}_${vIdx}_${oIdx}`;
-          const resolvedOptId = optById.get(rawOptId) || optByName.get(opt.name) || rawOptId;
+          const resolvedOptId = optById.get(rawOptId) || optByName.get(safeOptName) || rawOptId;
           const optHasStk = opt.hasStock ?? false;
           optionUpserts.push(
             prisma.productVariantOption.upsert({
               where: { id: resolvedOptId },
               update: {
-                name: opt.name,
+                name: safeOptName,
                 price: opt.price || 0,
                 hasStock: optHasStk,
                 stockQuantity: optHasStk ? (opt.stockQuantity ?? null) : null,
@@ -1829,7 +1862,7 @@ app.post('/api/products/sync', async (req, res) => {
               create: {
                 id: resolvedOptId,
                 variantId: resolvedVId,
-                name: opt.name,
+                name: safeOptName,
                 price: opt.price || 0,
                 hasStock: optHasStk,
                 stockQuantity: optHasStk ? (opt.stockQuantity ?? null) : null,

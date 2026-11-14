@@ -76,6 +76,7 @@ export interface Product {
   depth?: string;
   height?: string;
   width?: string;
+  sortOrder?: number;
 }
 
 export interface OrderFieldOption {

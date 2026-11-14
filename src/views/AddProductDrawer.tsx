@@ -80,19 +80,16 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
   const { requestLeave } = useUnsavedChanges();
   const formRef = useRef<HTMLFormElement>(null);
-  const submittedRef = useRef(false);
 
   // Modal único de "Cambios sin guardar" (compartido con el resto de la app).
   useUnsavedGuard({
     isDirty,
     // "Aceptar" en el modal = guardar el producto (con la misma validación del formulario).
-    save: () => {
+    save: async () => {
       const form = formRef.current;
       if (!form) return false;
       if (!form.reportValidity()) return false;
-      submittedRef.current = false;
-      form.requestSubmit();
-      return submittedRef.current;
+      return await performSave();
     },
     discard: () => setIsDirty(false),
   });
@@ -311,22 +308,26 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     }));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isSaving) return;
+  const performSave = async (): Promise<boolean> => {
+    if (isSaving) return false;
     setSaveError(null);
     if (isCreatingNew && isLimitReached) {
       setSaveError(`Has alcanzado el límite de ${effectiveLimit || ''} productos de tu plan. No puedes agregar más productos sin ampliar tu plan.`);
-      return;
+      return false;
     }
+
+    const now = Date.now();
+    const rand = Math.random().toString(36).slice(2, 6);
     const cleanedVariants = variants
-      .map((v) => ({
+      .map((v, vIdx) => ({
         ...v,
+        id: isDuplicating ? `v-${now}-${rand}-${vIdx}` : v.id,
         title: v.title.trim(),
         options: v.options
           .filter((o) => o.name.trim().length > 0 || o.price > 0)
-          .map((o) => ({
+          .map((o, oIdx) => ({
             ...o,
+            id: isDuplicating ? `opt-${now}-${rand}-${vIdx}-${oIdx}` : o.id,
             name: o.name.trim(),
             stockQuantity: o.hasStock && o.stockQuantity !== undefined && o.stockQuantity !== null ? Number(o.stockQuantity) : undefined,
           })),
@@ -337,11 +338,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       (img) => typeof img === 'string' && img.trim() && !img.startsWith('blob:') && !img.startsWith('data:')
     );
 
+    const parsedPrice = parseFloat(price);
+    const parsedPrevPrice = previousPrice ? parseFloat(previousPrice) : undefined;
+
     const newProduct: Product = {
-      id: !isCreatingNew && initialProduct?.id ? initialProduct.id : `prod-${Date.now()}`,
+      id: !isCreatingNew && initialProduct?.id ? initialProduct.id : `prod-${now}-${rand}`,
       name: name.trim() || 'Nuevo Producto',
-      price: parseFloat(price) || 0,
-      previousPrice: isAvailable === 'Promocional:' && previousPrice ? parseFloat(previousPrice) : undefined,
+      price: Number.isFinite(parsedPrice) ? parsedPrice : 0,
+      previousPrice:
+        isAvailable === 'Promocional:' && parsedPrevPrice !== undefined && Number.isFinite(parsedPrevPrice)
+          ? parsedPrevPrice
+          : undefined,
       category: category.trim() || 'General',
       description,
       imageUrl: cleanImgs[0] || '',
@@ -360,18 +367,24 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       height,
       width,
     };
-    submittedRef.current = true;
+
     setIsSaving(true);
     try {
       await Promise.resolve(onAddProduct(newProduct));
       setIsDirty(false);
       onClose();
+      return true;
     } catch (err: any) {
-      submittedRef.current = false;
       setSaveError(err?.message || 'No se pudo guardar el producto. Verifica tu sesión o conexión e intenta nuevamente.');
+      return false;
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await performSave();
   };
 
   return (
@@ -569,6 +582,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
                   <input
                     type="number"
+                    step="any"
+                    min="0"
                     value={price}
                     onChange={(e) => {
                       setPrice(e.target.value);
@@ -592,6 +607,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
                     <input
                       type="number"
+                      step="any"
+                      min="0"
                       value={previousPrice}
                       onChange={(e) => {
                         setPreviousPrice(e.target.value);
@@ -1016,6 +1033,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                   <span className="text-slate-400 mr-1 text-xs font-medium">S/</span>
                                   <input
                                     type="number"
+                                    step="any"
                                     value={opt.price === 0 ? '' : opt.price}
                                     placeholder="0"
                                     onChange={(e) => {

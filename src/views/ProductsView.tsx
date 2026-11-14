@@ -2885,8 +2885,33 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               const updated = products.map((p) => (p.id === savedProduct.id ? savedProduct : p));
               await onUpdateProducts(updated);
             }
+            if (hasOrderChanges && draftProducts) {
+              setDraftProducts((prev) => (prev ? prev.map((p) => (p.id === savedProduct.id ? savedProduct : p)) : prev));
+            }
           } else {
             await onAddProduct(savedProduct);
+            if (hasOrderChanges && draftProducts) {
+              setDraftProducts((prev) => (prev ? [...prev, savedProduct] : prev));
+              const savedCat = (savedProduct.category || 'General').trim() || 'General';
+              if (draftCategories && !draftCategories.some((c) => c.trim().toLowerCase() === savedCat.toLowerCase())) {
+                setDraftCategories((prev) => (prev ? [...prev, savedCat] : prev));
+              }
+            }
+          }
+          const savedCategory = (savedProduct.category || 'General').trim() || 'General';
+          setExpandedCategories((prev) => ({ ...prev, [savedCategory]: true }));
+          if (
+            selectedCategoryFilter !== 'Categorías' &&
+            selectedCategoryFilter.trim().toLowerCase() !== savedCategory.toLowerCase()
+          ) {
+            setSelectedCategoryFilter('Categorías');
+          }
+          if (
+            searchTerm &&
+            !savedProduct.name.toLowerCase().includes(searchTerm.toLowerCase()) &&
+            !(savedProduct.description && savedProduct.description.toLowerCase().includes(searchTerm.toLowerCase()))
+          ) {
+            setSearchTerm('');
           }
           setEditingProduct(null);
           setDuplicatingProduct(null);
