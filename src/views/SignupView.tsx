@@ -1,5 +1,11 @@
 import React, { useState } from 'react';
-import { IoEyeOffOutline, IoEyeOutline, IoChevronDownOutline, IoCheckmarkCircle, IoMailOutline } from 'react-icons/io5';
+import {
+  IoEyeOffOutline,
+  IoEyeOutline,
+  IoChevronDownOutline,
+  IoCheckmarkCircleOutline,
+  IoMailOutline,
+} from 'react-icons/io5';
 import { loadBusinessCategories, registerUserAndStore, RegisterData } from '../services/storeService';
 import { DEFAULT_BUSINESS_CATEGORIES } from '../mockData';
 import { StoreSettings } from '../types';
@@ -190,17 +196,80 @@ export const SignupView: React.FC<SignupViewProps> = ({
   }
 
   return (
-    <main className="min-h-screen flex-1 bg-[#34a853]/15 py-10 px-4 sm:px-6 flex flex-col justify-center items-center">
-      <div className="w-full max-w-[540px] bg-white rounded-2xl shadow-[0_10px_35px_rgba(0,0,0,0.07)] border border-slate-100 p-6 sm:p-9 relative">
-        {/* Header Title matching image_9384bbff.png */}
-        <div className="mb-6">
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-            Crea tu cuenta gratis
+    <main className="min-h-screen flex-1 bg-[#38b86a] py-8 px-4 sm:px-8 lg:px-12 lg:py-12 flex items-center">
+      <div className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+        {/* Columna izquierda: Marca + Propuesta de valor */}
+        <section className="lg:col-span-6 lg:sticky lg:top-12 lg:pt-6 text-left">
+          <div className="inline-flex items-center gap-3">
+            <svg
+              width={36}
+              height={36}
+              viewBox="0 0 32 32"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+              className="w-8 h-8 sm:w-9 sm:h-9"
+            >
+              <path
+                d="M5 14V11C5 9.89543 5.89543 9 7 9H25C26.1046 9 27 9.89543 27 11V14C27 15.6569 25.6569 17 24 17C22.3431 17 21 15.6569 21 14C21 15.6569 19.6569 17 18 17C16.3431 17 15 15.6569 15 14C15 15.6569 13.6569 17 12 17C10.3431 17 9 15.6569 9 14C9 15.6569 7.65685 17 6 17C4.34315 17 5 15.6569 5 14Z"
+                fill="#FFFFFF"
+              />
+              <path
+                d="M7 17V24C7 25.1046 7.89543 26 9 26H23C24.1046 26 25 25.1046 25 24V17"
+                stroke="#FFFFFF"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+              />
+              <path d="M13 26V20H19V26" fill="#FFFFFF" />
+            </svg>
+            <span className="!text-2xl sm:!text-[30px] font-black tracking-wide text-white">LIDINI</span>
+          </div>
+
+          <h1 className="mt-7 lg:mt-10 !text-[40px] sm:!text-[50px] lg:!text-[62px] xl:!text-[68px] font-extrabold text-white !leading-[1.08] tracking-tight">
+            Abre hoy tu
+            <br />
+            tienda online
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Comienza a vender por WhatsApp con tu catálogo online en minutos.
+
+          <p className="mt-5 lg:mt-7 !text-lg sm:!text-xl lg:!text-[23px] text-[#0f2e1d] !leading-relaxed max-w-xl">
+            Publica tus productos y{' '}
+            <strong className="font-bold text-[#0a2315]">potencia tus ventas</strong> recibiendo
+            pedidos ilimitados por WhatsApp.
           </p>
-        </div>
+
+          <ul className="mt-7 lg:mt-9 space-y-4 !text-base sm:!text-lg lg:!text-[19px] text-[#0f2e1d]">
+            <li className="flex items-center gap-3.5">
+              <IoCheckmarkCircleOutline className="w-6 h-6 text-[#114228] shrink-0" />
+              <span>
+                <strong className="font-bold text-[#0a2315]">Ahorra tiempo</strong> en la gestión de
+                tu negocio
+              </span>
+            </li>
+            <li className="flex items-center gap-3.5">
+              <IoCheckmarkCircleOutline className="w-6 h-6 text-[#114228] shrink-0" />
+              <span>
+                Administra tu tienda{' '}
+                <strong className="font-bold text-[#0a2315]">desde cualquier dispositivo</strong>
+              </span>
+            </li>
+            <li className="flex items-center gap-3.5">
+              <IoCheckmarkCircleOutline className="w-6 h-6 text-[#114228] shrink-0" />
+              <span>
+                <strong className="font-bold text-[#0a2315]">Alcanza más clientes</strong>{' '}
+                vendiendo por internet
+              </span>
+            </li>
+          </ul>
+        </section>
+
+        {/* Columna derecha: Tarjeta del formulario */}
+        <section className="lg:col-span-6 flex justify-center lg:justify-end">
+          <div className="w-full max-w-[540px] bg-white rounded-2xl shadow-[0_14px_45px_rgba(0,0,0,0.10)] p-6 sm:p-8 lg:p-9 relative">
+            <div className="mb-6">
+              <h2 className="text-2xl sm:text-[28px] font-bold text-slate-900 tracking-tight">
+                Crea tu cuenta gratis
+              </h2>
+            </div>
 
         {errorMessage && (
           <div className="mb-5 p-3.5 bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm rounded-xl font-medium">
@@ -461,6 +530,8 @@ export const SignupView: React.FC<SignupViewProps> = ({
             </button>
           </div>
         </form>
+          </div>
+        </section>
       </div>
     </main>
   );
