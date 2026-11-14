@@ -293,6 +293,24 @@ export async function fetchAllStoresForAdmin(
   statusFilter: string = 'todas'
 ): Promise<AdminStoreItem[]> {
   try {
+    try {
+      const headers = await getAdminAuthHeaders();
+      const params = new URLSearchParams({ filter: statusFilter || 'todas' });
+      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      const res = await fetch(`/api/admin/stores?${params.toString()}`, {
+        credentials: 'include',
+        headers,
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.success && Array.isArray(json.stores)) {
+          return json.stores;
+        }
+      }
+    } catch (apiErr) {
+      console.warn('Error llamando /api/admin/stores, usando fallback Supabase:', apiErr);
+    }
+
     let query = supabase
       .from('stores')
       .select(`
@@ -402,7 +420,7 @@ export async function fetchAllStoresForAdmin(
   }
 }
 
-// Desactivar / Activar Tienda vía RPC en el servidor
+// Desactivar / Activar Tienda vía API rápida en el servidor (fallback RPC)
 export async function toggleStoreStatus(
   storeId: string,
   newDisabledState: boolean,
@@ -410,6 +428,23 @@ export async function toggleStoreStatus(
   _adminUserId?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/stores/toggle', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ storeId, isDisabled: newDisabledState, reason: reason || '' }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        return { success: true };
+      }
+      if (res.status >= 400 && res.status < 500 && res.status !== 404 && json?.error) {
+        return { success: false, error: json.error };
+      }
+    } catch {}
+
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
     const { data, error } = await supabase.rpc('admin_toggle_store', {
       p_store_id: storeId,
@@ -694,6 +729,23 @@ export async function fetchAllRechargeTransactions(
   statusFilter: string = 'todas'
 ): Promise<any[]> {
   try {
+    try {
+      const headers = await getAdminAuthHeaders();
+      const params = new URLSearchParams({ filter: statusFilter || 'todas' });
+      const res = await fetch(`/api/admin/recharges?${params.toString()}`, {
+        credentials: 'include',
+        headers,
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.success && Array.isArray(json.recharges)) {
+          return json.recharges;
+        }
+      }
+    } catch (apiErr) {
+      console.warn('Error llamando /api/admin/recharges, usando fallback Supabase:', apiErr);
+    }
+
     let query = supabase
       .from('balance_transactions')
       .select(`
@@ -783,6 +835,20 @@ export async function reviewRechargeTransaction(
 
 export async function fetchSaaSPlans(): Promise<AdminPlanItem[]> {
   try {
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/plans', {
+        credentials: 'include',
+        headers,
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.success && Array.isArray(json.plans)) {
+          return json.plans;
+        }
+      }
+    } catch {}
+
     const { data, error } = await supabase
       .from('plans')
       .select('*')
@@ -828,6 +894,23 @@ export async function updateSaaSPlan(
   _adminUserId?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/plans/update', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ planId, planData: updated }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        return { success: true };
+      }
+      if (res.status >= 400 && res.status < 500 && res.status !== 404 && json?.error) {
+        return { success: false, error: json.error };
+      }
+    } catch {}
+
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
     const { data, error } = await supabase.rpc('admin_update_plan', {
       p_plan_id: planId,
@@ -846,21 +929,61 @@ export async function updateSaaSPlan(
 }
 
 // ----------------------------------------------------------------------------
-// ENVIAR / ADMINISTRAR NOVEDADES (news) VÍA RPC EN EL SERVIDOR
+// ENVIAR / ADMINISTRAR NOVEDADES (news) VÍA API RÁPIDA EN EL SERVIDOR
 // ----------------------------------------------------------------------------
 
+let adminNewsBundleInFlight: Promise<{ news: AdminNewsItem[]; badges: string[] } | null> | null = null;
+let cachedAdminNewsBadges: { badges: string[]; expiresAt: number } | null = null;
+
+async function fetchAdminNewsBundle(): Promise<{ news: AdminNewsItem[]; badges: string[] } | null> {
+  if (adminNewsBundleInFlight) return adminNewsBundleInFlight;
+
+  const run = (async () => {
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/news', {
+        credentials: 'include',
+        headers,
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.success && Array.isArray(json.news)) {
+          const badges = Array.isArray(json.badges) && json.badges.length > 0 ? json.badges : DEFAULT_NEWS_BADGES;
+          cachedAdminNewsBadges = { badges, expiresAt: Date.now() + 10_000 };
+          return { news: json.news as AdminNewsItem[], badges };
+        }
+      }
+    } catch {}
+    return null;
+  })();
+
+  adminNewsBundleInFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (adminNewsBundleInFlight === run) adminNewsBundleInFlight = null;
+  }
+}
+
 export async function fetchNewsBadgesFromDB(): Promise<string[]> {
+  if (cachedAdminNewsBadges && cachedAdminNewsBadges.expiresAt > Date.now()) {
+    return cachedAdminNewsBadges.badges;
+  }
+
+  const bundle = await fetchAdminNewsBundle();
+  if (bundle?.badges?.length) {
+    return bundle.badges;
+  }
+
   try {
     const { data, error } = await supabase.rpc('get_news_badges');
     if (!error && Array.isArray(data) && data.length > 0) {
       return data;
     }
-    // Fallback: consult distinct badges in news table
     const { data: newsData } = await supabase.from('news').select('badge');
     if (newsData && newsData.length > 0) {
       const distinctBadges = Array.from(new Set(newsData.map((n: any) => n.badge).filter(Boolean)));
-      const combined = Array.from(new Set([...DEFAULT_NEWS_BADGES, ...distinctBadges]));
-      return combined;
+      return Array.from(new Set([...DEFAULT_NEWS_BADGES, ...distinctBadges]));
     }
     return DEFAULT_NEWS_BADGES;
   } catch (err) {
@@ -870,6 +993,11 @@ export async function fetchNewsBadgesFromDB(): Promise<string[]> {
 }
 
 export async function fetchAdminNews(): Promise<AdminNewsItem[]> {
+  const bundle = await fetchAdminNewsBundle();
+  if (bundle) {
+    return bundle.news;
+  }
+
   try {
     const { data, error } = await supabase
       .from('news')
@@ -910,6 +1038,31 @@ export async function createAdminNews(
   _adminUserId?: string
 ): Promise<{ success: boolean; news?: AdminNewsItem; error?: string }> {
   try {
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/news', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({
+          badge: newsData.badge || 'NUEVO',
+          title: newsData.title.trim(),
+          description: newsData.description.trim(),
+          targetAudience: newsData.targetAudience || 'todos',
+          isPublished: true,
+          storeId: newsData.storeId || null,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json.news) {
+        cachedAdminNewsBadges = null;
+        return { success: true, news: json.news };
+      }
+      if (res.status >= 400 && res.status < 500 && res.status !== 404 && json?.error) {
+        return { success: false, error: json.error };
+      }
+    } catch {}
+
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
     const { data, error } = await supabase.rpc('admin_save_news', {
       p_news_id: null,
@@ -951,6 +1104,32 @@ export async function updateAdminNews(
   _adminUserId?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/news', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({
+          id,
+          badge: updated.badge || 'NUEVO',
+          title: updated.title?.trim() || '',
+          description: updated.description?.trim() || '',
+          targetAudience: updated.targetAudience || 'todos',
+          isPublished: updated.isPublished ?? true,
+          storeId: updated.storeId ?? null,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        cachedAdminNewsBadges = null;
+        return { success: true };
+      }
+      if (res.status >= 400 && res.status < 500 && res.status !== 404 && json?.error) {
+        return { success: false, error: json.error };
+      }
+    } catch {}
+
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
     const { data, error } = await supabase.rpc('admin_save_news', {
       p_news_id: id,
@@ -1018,6 +1197,20 @@ export async function deleteAdminNews(
 
 export async function fetchAdminFeedbacks(): Promise<AdminFeedbackItem[]> {
   try {
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/feedbacks', {
+        credentials: 'include',
+        headers,
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.success && Array.isArray(json.feedbacks)) {
+          return json.feedbacks;
+        }
+      }
+    } catch {}
+
     const { data, error } = await supabase
       .from('feedbacks')
       .select('*, stores(businessName, username)')
@@ -1138,6 +1331,20 @@ export async function checkIsAdmin(): Promise<{
 
 export async function fetchAdminAuditLogs(limit: number = 100): Promise<AdminAuditLogItem[]> {
   try {
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch(`/api/admin/audit-logs?limit=${encodeURIComponent(String(limit))}`, {
+        credentials: 'include',
+        headers,
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.success && Array.isArray(json.logs)) {
+          return json.logs;
+        }
+      }
+    } catch {}
+
     const { data, error } = await supabase
       .from('admin_audit_logs')
       .select('*')

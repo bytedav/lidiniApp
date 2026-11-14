@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { supabase } from '../utils/supabase';
+import { getClientAuthHeader } from '../services/storeService';
 
 export interface LiveTable {
   table: string;
@@ -96,10 +97,11 @@ export function useLiveSync({
     window.addEventListener('online', run);
 
     const open = async () => {
-      // Asegura que Realtime use el token de la sesión actual (RLS filtra por usuario).
+      // Asegura que Realtime use el token de la sesión actual sin competir por el lock interno de Supabase.
       try {
-        const { data } = await supabase.auth.getSession();
-        if (data?.session?.access_token) supabase.realtime.setAuth(data.session.access_token);
+        const authHdr = await getClientAuthHeader();
+        const token = authHdr.replace(/^Bearer\s+/i, '').trim();
+        if (token) supabase.realtime.setAuth(token);
       } catch {
         /* sin sesión: el polling cubre */
       }

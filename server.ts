@@ -175,6 +175,85 @@ function getCachedDbUser(userId: string): { id: string; email: string; role: str
   return { id: hit.id, email: hit.email, role: hit.role, isActive: hit.isActive };
 }
 
+// Cache corto en memoria para metadatos de tienda, planes, rubros, config SaaS y novedades globales
+type CachedStoreSummary = {
+  id: string;
+  username: string;
+  userId: string;
+  isDisabled: boolean;
+  disabledReason: string | null;
+  expiresAt: number;
+};
+const STORE_LOOKUP_TTL_MS = 30_000;
+const storeLookupCache = new Map<string, CachedStoreSummary>();
+
+function primeStoreLookupCache(s: { id: string; username?: string | null; userId: string; isDisabled?: boolean | null; disabledReason?: string | null } | null | undefined, extraKey?: string) {
+  if (!s?.id) return;
+  const entry: CachedStoreSummary = {
+    id: s.id,
+    username: s.username || '',
+    userId: s.userId,
+    isDisabled: Boolean(s.isDisabled),
+    disabledReason: s.disabledReason || null,
+    expiresAt: Date.now() + STORE_LOOKUP_TTL_MS,
+  };
+  storeLookupCache.set(s.id.toLowerCase(), entry);
+  if (s.username) storeLookupCache.set(s.username.toLowerCase(), entry);
+  if (extraKey) storeLookupCache.set(extraKey.toLowerCase(), entry);
+}
+
+function invalidateStoreLookupCache(keyOrId?: string) {
+  if (!keyOrId) {
+    storeLookupCache.clear();
+    return;
+  }
+  const low = keyOrId.toLowerCase().trim();
+  const hit = storeLookupCache.get(low);
+  storeLookupCache.delete(low);
+  if (hit) {
+    storeLookupCache.delete(hit.id.toLowerCase());
+    if (hit.username) storeLookupCache.delete(hit.username.toLowerCase());
+  }
+}
+
+async function getCachedStoreSummary(slugOrId: string): Promise<{ id: string; username: string; userId: string; isDisabled: boolean; disabledReason: string | null } | null> {
+  const cleanSlug = (slugOrId || '').toLowerCase().trim();
+  if (!cleanSlug) return null;
+  const hit = storeLookupCache.get(cleanSlug);
+  if (hit && hit.expiresAt > Date.now()) {
+    return hit;
+  }
+  const store = await prisma.store.findFirst({
+    where: {
+      deletedAt: null,
+      OR: [{ username: cleanSlug }, { id: cleanSlug }],
+    },
+    select: {
+      id: true,
+      username: true,
+      userId: true,
+      isDisabled: true,
+      disabledReason: true,
+    },
+  });
+  if (!store) return null;
+  primeStoreLookupCache(store, cleanSlug);
+  return {
+    id: store.id,
+    username: store.username,
+    userId: store.userId,
+    isDisabled: Boolean(store.isDisabled),
+    disabledReason: store.disabledReason || null,
+  };
+}
+
+let plansCache: { data: any[]; expiresAt: number } | null = null;
+let saasConfigCache: { data: any; expiresAt: number } | null = null;
+let rubrosCache: { data: any[]; expiresAt: number } | null = null;
+let newsGlobalCache: { data: any[]; expiresAt: number } | null = null;
+const PUBLIC_CACHE_TTL_MS = 60_000;
+const NEWS_GLOBAL_CACHE_TTL_MS = 20_000;
+
 function extractAccessTokenFromCookies(cookies: Record<string, string> | undefined): string {
   if (!cookies) return '';
   try {
@@ -723,8 +802,9 @@ app.post('/api/r2/delete', async (req, res) => {
       return res.status(403).json({ success: false, error: 'Acceso denegado: no puedes eliminar recursos de otra tienda' });
     }
 
-    const deleted = await deleteFromStorage(target);
-    return res.json({ success: true, deleted });
+    // Eliminación en R2 en segundo plano tras validar propiedad para no bloquear al usuario
+    void deleteFromStorage(target).catch(() => {});
+    return res.json({ success: true, deleted: true });
   } catch (err: any) {
     console.error('Error al eliminar de R2:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar la imagen' });
@@ -1009,43 +1089,53 @@ async function fetchFullStoreByOwner(userId: string, cleanEmail: string, extraUs
   }
 }
 
-// API: Lista global de planes vigentes desde PostgreSQL
-app.get('/api/plans', async (_req, res) => {
+// API: Lista global de planes vigentes desde PostgreSQL (con cache en memoria de 60s)
+app.get('/api/plans', async (req, res) => {
   try {
+    const forceFresh = req.query.fresh === '1';
+    if (!forceFresh && plansCache && plansCache.expiresAt > Date.now()) {
+      return res.json({ success: true, plans: plansCache.data });
+    }
+
     const plans = await prisma.planConfig.findMany({
       where: { isActive: true },
       orderBy: { sortOrder: 'asc' },
     });
-    return res.json({
-      success: true,
-      plans: plans.map((p) => {
-        const trimTotal = Number(p.trimestralTotalPricePEN) || 0;
-        const anualTotal = Number(p.anualTotalPricePEN) || 0;
-        return {
-          ...p,
-          monthlyRatePEN: Number(p.monthlyRatePEN) || 0,
-          trimestralMonthlyRatePEN: trimTotal > 0 ? Number((trimTotal / 3).toFixed(2)) : 0,
-          trimestralTotalPricePEN: trimTotal,
-          trimestralOriginalPricePEN: Number(p.trimestralOriginalPricePEN) || 0,
-          anualMonthlyRatePEN: anualTotal > 0 ? Number((anualTotal / 12).toFixed(2)) : 0,
-          anualTotalPricePEN: anualTotal,
-          anualOriginalPricePEN: Number(p.anualOriginalPricePEN) || 0,
-        };
-      }),
+    const formatted = plans.map((p) => {
+      const trimTotal = Number(p.trimestralTotalPricePEN) || 0;
+      const anualTotal = Number(p.anualTotalPricePEN) || 0;
+      return {
+        ...p,
+        monthlyRatePEN: Number(p.monthlyRatePEN) || 0,
+        trimestralMonthlyRatePEN: trimTotal > 0 ? Number((trimTotal / 3).toFixed(2)) : 0,
+        trimestralTotalPricePEN: trimTotal,
+        trimestralOriginalPricePEN: Number(p.trimestralOriginalPricePEN) || 0,
+        anualMonthlyRatePEN: anualTotal > 0 ? Number((anualTotal / 12).toFixed(2)) : 0,
+        anualTotalPricePEN: anualTotal,
+        anualOriginalPricePEN: Number(p.anualOriginalPricePEN) || 0,
+      };
     });
+    plansCache = { data: formatted, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
+    return res.json({ success: true, plans: formatted });
   } catch (err: any) {
     console.error('Error in GET /api/plans:', err);
     return res.status(500).json({ success: false, plans: [], error: err?.message || 'Error al obtener planes' });
   }
 });
 
-// API: Catálogo de rubros comerciales vigentes desde PostgreSQL
-app.get('/api/rubros', async (_req, res) => {
+// API: Catálogo de rubros comerciales vigentes desde PostgreSQL (con cache en memoria de 60s)
+app.get('/api/rubros', async (req, res) => {
   try {
+    const forceFresh = req.query.fresh === '1';
+    if (!forceFresh && rubrosCache && rubrosCache.expiresAt > Date.now()) {
+      return res.json({ success: true, rubros: rubrosCache.data });
+    }
+
     const rubros = await prisma.businessCategory.findMany({
       where: { isActive: true },
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     });
+    rubrosCache = { data: rubros, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
     return res.json({ success: true, rubros });
   } catch (err: any) {
     console.error('Error in GET /api/rubros:', err);
@@ -1154,21 +1244,7 @@ app.post('/api/store/settings', async (req, res) => {
 
     const cleanSlug = String(storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
     const [store, auth] = await Promise.all([
-      prisma.store.findFirst({
-        where: {
-          OR: [
-            { username: cleanSlug },
-            { id: cleanSlug },
-          ],
-        },
-        select: {
-          id: true,
-          username: true,
-          userId: true,
-          isDisabled: true,
-          disabledReason: true,
-        },
-      }),
+      getCachedStoreSummary(cleanSlug),
       getVerifiedAuth(req, res),
     ]);
 
@@ -1613,6 +1689,12 @@ app.post('/api/store/settings', async (req, res) => {
       await Promise.all(tasks);
     }
 
+    if (storeUpdateData.username !== undefined || storeUpdateData.isDisabled !== undefined || storeUpdateData.disabledReason !== undefined) {
+      invalidateStoreLookupCache(cleanSlug);
+      invalidateStoreLookupCache(store.id);
+      if (targetUsername) invalidateStoreLookupCache(targetUsername);
+    }
+
     return res.json({
       success: true,
       newUsername: targetUsername,
@@ -1626,7 +1708,7 @@ app.post('/api/store/settings', async (req, res) => {
   }
 });
 
-// AJAX API: Cambio rápido de estado de pedido con verificación
+// AJAX API: Cambio rápido de estado de pedido en 1 sola consulta SQL CTE con verificación
 app.post('/api/orders/status', async (req, res) => {
   try {
     const { orderId, status } = req.body;
@@ -1637,6 +1719,51 @@ app.post('/api/orders/status', async (req, res) => {
     const auth = await getVerifiedAuth(req, res);
     if (!auth.authenticated || !auth.user) {
       return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+
+    const cleanStatus = status === 'Histórico' ? 'Historico' : status;
+
+    if (process.env.DATABASE_URL) {
+      const rows = await prisma.$queryRawUnsafe<any[]>(
+        `WITH target AS (
+           SELECT o.id, s."userId", s."isDisabled", s."disabledReason"
+           FROM "orders" o
+           JOIN "stores" s ON s.id = o."storeId"
+           WHERE o.id = $1
+         ),
+         upd AS (
+           UPDATE "orders" o
+           SET "status" = $2::"OrderStatus", "updatedAt" = NOW()
+           FROM target t
+           WHERE o.id = t.id
+             AND ($3::boolean OR t."userId" = $4)
+             AND ($3::boolean OR NOT (t."isDisabled" = true AND LOWER(COALESCE(t."disabledReason", '')) <> $5))
+           RETURNING o.id, o.status::text AS status
+         )
+         SELECT
+           (SELECT COUNT(*)::int FROM target) AS found,
+           (SELECT "userId" FROM target LIMIT 1) AS "userId",
+           (SELECT "isDisabled" FROM target LIMIT 1) AS "isDisabled",
+           (SELECT "disabledReason" FROM target LIMIT 1) AS "disabledReason",
+           (SELECT id FROM upd LIMIT 1) AS "updatedId",
+           (SELECT status FROM upd LIMIT 1) AS "updatedStatus"`,
+        orderId,
+        cleanStatus,
+        auth.isAdmin,
+        auth.user.id,
+        SELF_PAUSE_REASON.toLowerCase()
+      );
+      const r = rows?.[0];
+      if (!r || !r.found) {
+        return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
+      }
+      if (!auth.isAdmin && r.userId !== auth.user.id) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended({ isDisabled: r.isDisabled, disabledReason: r.disabledReason })) {
+        return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+      }
+      return res.json({ success: true, order: { id: r.updatedId || orderId, status: r.updatedStatus || cleanStatus } });
     }
 
     const order = await prisma.order.findUnique({
@@ -1654,7 +1781,6 @@ app.post('/api/orders/status', async (req, res) => {
       return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
     }
 
-    const cleanStatus = status === 'Histórico' ? 'Historico' : status;
     const updated = await prisma.order.update({
       where: { id: orderId },
       data: { status: cleanStatus as any },
@@ -1667,7 +1793,7 @@ app.post('/api/orders/status', async (req, res) => {
   }
 });
 
-// AJAX API: Eliminación rápida de pedido con cascada
+// AJAX API: Eliminación rápida de pedido en 1 sola consulta SQL CTE con cascada
 app.post('/api/orders/delete', async (req, res) => {
   try {
     const { orderId } = req.body;
@@ -1678,6 +1804,46 @@ app.post('/api/orders/delete', async (req, res) => {
     const auth = await getVerifiedAuth(req, res);
     if (!auth.authenticated || !auth.user) {
       return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+
+    if (process.env.DATABASE_URL) {
+      const rows = await prisma.$queryRawUnsafe<any[]>(
+        `WITH target AS (
+           SELECT o.id, s."userId", s."isDisabled", s."disabledReason"
+           FROM "orders" o
+           JOIN "stores" s ON s.id = o."storeId"
+           WHERE o.id = $1
+         ),
+         del AS (
+           DELETE FROM "orders" o
+           USING target t
+           WHERE o.id = t.id
+             AND ($2::boolean OR t."userId" = $3)
+             AND ($2::boolean OR NOT (t."isDisabled" = true AND LOWER(COALESCE(t."disabledReason", '')) <> $4))
+           RETURNING o.id
+         )
+         SELECT
+           (SELECT COUNT(*)::int FROM target) AS found,
+           (SELECT "userId" FROM target LIMIT 1) AS "userId",
+           (SELECT "isDisabled" FROM target LIMIT 1) AS "isDisabled",
+           (SELECT "disabledReason" FROM target LIMIT 1) AS "disabledReason",
+           (SELECT id FROM del LIMIT 1) AS "deletedId"`,
+        orderId,
+        auth.isAdmin,
+        auth.user.id,
+        SELF_PAUSE_REASON.toLowerCase()
+      );
+      const r = rows?.[0];
+      if (!r || !r.found) {
+        return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
+      }
+      if (!auth.isAdmin && r.userId !== auth.user.id) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended({ isDisabled: r.isDisabled, disabledReason: r.disabledReason })) {
+        return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+      }
+      return res.json({ success: true, deleted: true });
     }
 
     const order = await prisma.order.findUnique({
@@ -1915,12 +2081,7 @@ app.post('/api/products/delete', async (req, res) => {
         where: { id: productId },
         select: { storeId: true, store: { select: { userId: true, isDisabled: true, disabledReason: true } } },
       }),
-      cleanSlug
-        ? prisma.store.findFirst({
-            where: { OR: [{ username: cleanSlug }, { id: cleanSlug }] },
-            select: { id: true, userId: true, isDisabled: true, disabledReason: true },
-          })
-        : Promise.resolve(null),
+      cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
     ]);
 
     if (!auth.isAdmin && prod?.store) {
@@ -1953,7 +2114,7 @@ app.post('/api/products/delete', async (req, res) => {
 
     deletedProductIds.add(productId);
 
-    // 1. Desvincular de order_items antes de borrar producto (ON DELETE CASCADE en BD elimina variantes y opciones automáticamente)
+    // 1. Desvincular de order_items antes de borrar producto (ON DELETE CASCADE en BD elimina variantes y opciones)
     await prisma.orderItem.updateMany({
       where: { productId },
       data: { productId: null },
@@ -1966,25 +2127,23 @@ app.post('/api/products/delete', async (req, res) => {
       return null;
     });
 
-    // 2. Sincronizar límites de producto y limpiar categorías vacías en paralelo en 1 sola consulta SQL cada uno
+    // 2. Sincronizar límites de producto y limpiar categorías vacías en 1 sola consulta SQL CTE
     const resolvedStoreId = prod?.storeId || targetStore?.id || '';
-    if (resolvedStoreId) {
-      await Promise.all([
-        prisma.$executeRawUnsafe(
-          `SELECT public.sync_store_product_limits($1::text)`,
-          resolvedStoreId
-        ).catch(() => {}),
-        prisma.$executeRawUnsafe(
-          `DELETE FROM "categories" c
-           WHERE c."storeId" = $1
-             AND NOT EXISTS (
-               SELECT 1 FROM "products" p
-               WHERE p."storeId" = $1
-                 AND p."categoryId" = c.id
-             )`,
-          resolvedStoreId
-        ).catch(() => {}),
-      ]);
+    if (resolvedStoreId && process.env.DATABASE_URL) {
+      await prisma.$executeRawUnsafe(
+        `WITH lim AS (
+           SELECT public.sync_store_product_limits($1::text) AS ok
+         )
+         DELETE FROM "categories" c
+         USING lim
+         WHERE c."storeId" = $1
+           AND NOT EXISTS (
+             SELECT 1 FROM "products" p
+             WHERE p."storeId" = $1
+               AND p."categoryId" = c.id
+           )`,
+        resolvedStoreId
+      ).catch(() => {});
     }
 
     return res.json({ success: true, deleted: true, productId });
@@ -2401,12 +2560,7 @@ app.post('/api/products/bulk-sync', async (req, res) => {
     const cleanSlug = (storeSlug || '').toLowerCase().trim();
     const [auth, store] = await Promise.all([
       getVerifiedAuth(req, res),
-      cleanSlug
-        ? prisma.store.findFirst({
-            where: { OR: [{ username: cleanSlug }, { id: cleanSlug }] },
-            select: { id: true, userId: true, isDisabled: true, disabledReason: true },
-          })
-        : Promise.resolve(null),
+      cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
     ]);
 
     if (!auth.authenticated || !auth.user) {
@@ -2608,19 +2762,20 @@ app.post('/api/products/bulk-sync', async (req, res) => {
         await Promise.all(dbOps);
       }
 
-      await Promise.all([
-        prisma.$executeRawUnsafe(`SELECT public.sync_store_product_limits($1::text)`, store.id).catch(() => {}),
-        prisma.$executeRawUnsafe(
-          `DELETE FROM "categories" c
-           WHERE c."storeId" = $1
-             AND NOT EXISTS (
-               SELECT 1 FROM "products" p
-               WHERE p."storeId" = $1
-                 AND p."categoryId" = c.id
-             )`,
-          store.id
-        ).catch(() => {}),
-      ]);
+      await prisma.$executeRawUnsafe(
+        `WITH lim AS (
+           SELECT public.sync_store_product_limits($1::text) AS ok
+         )
+         DELETE FROM "categories" c
+         USING lim
+         WHERE c."storeId" = $1
+           AND NOT EXISTS (
+             SELECT 1 FROM "products" p
+             WHERE p."storeId" = $1
+               AND p."categoryId" = c.id
+           )`,
+        store.id
+      ).catch(() => {});
     }
 
     return res.json({ success: true, count: filtered.length });
@@ -2632,7 +2787,7 @@ app.post('/api/products/bulk-sync', async (req, res) => {
   }
 });
 
-// Database API: Persiste orden de categorías y orden/categoría de productos (drag & drop)
+// Database API: Persiste orden de categorías y orden/categoría de productos en 1 sola consulta SQL CTE
 app.post('/api/catalog/reorder', async (req, res) => {
   try {
     const { storeSlug, categories: orderedCategories, products: orderedProducts } = req.body || {};
@@ -2642,15 +2797,7 @@ app.post('/api/catalog/reorder', async (req, res) => {
 
     const cleanSlug = String(storeSlug).toLowerCase().trim();
     const [store, auth] = await Promise.all([
-      prisma.store.findFirst({
-        where: {
-          OR: [
-            { username: cleanSlug },
-            { id: cleanSlug },
-          ],
-        },
-        select: { id: true, userId: true, isDisabled: true, disabledReason: true },
-      }),
+      getCachedStoreSummary(cleanSlug),
       getVerifiedAuth(req, res),
     ]);
 
@@ -2700,106 +2847,276 @@ app.post('/api/catalog/reorder', async (req, res) => {
       }
     }
 
-    const existingCats = await prisma.category.findMany({
-      where: { storeId: store.id },
-      select: { id: true, name: true, sortOrder: true },
-    });
+    if (process.env.DATABASE_URL) {
+      const nowTs = Date.now();
+      const catSeedIds = finalCatNames.map((_, idx) => `cat_${nowTs}_${idx}_${Math.random().toString(36).slice(2, 5)}`);
+      const catOrders = finalCatNames.map((_, idx) => idx);
+      const keepCatLowerList = finalCatNames.map((c) => c.toLowerCase());
 
-    const catByLower = new Map<string, { id: string; name: string; sortOrder: number }>();
-    for (const ec of existingCats) {
-      catByLower.set(ec.name.trim().toLowerCase(), { id: ec.id, name: ec.name, sortOrder: ec.sortOrder });
-    }
+      const prodIds = prodList.map((p) => p.id);
+      const prodCatLowers = prodList.map((p) => p.category.toLowerCase());
+      const prodSortOrders = prodList.map((p) => p.sortOrder);
 
-    const missingCats: Array<{ id: string; storeId: string; name: string; sortOrder: number }> = [];
-    const nowTs = Date.now();
-    for (let i = 0; i < finalCatNames.length; i++) {
-      const catName = finalCatNames[i];
-      const low = catName.toLowerCase();
-      if (!catByLower.has(low)) {
-        const newId = `cat_${nowTs}_${i}`;
-        missingCats.push({ id: newId, storeId: store.id, name: catName, sortOrder: i });
-        catByLower.set(low, { id: newId, name: catName, sortOrder: i });
-      }
-    }
-
-    if (missingCats.length > 0) {
-      await prisma.category.createMany({
-        data: missingCats,
-        skipDuplicates: true,
-      });
-    }
-
-    const catUpdateIds: string[] = [];
-    const catUpdateOrders: number[] = [];
-    for (let i = 0; i < finalCatNames.length; i++) {
-      const existing = catByLower.get(finalCatNames[i].toLowerCase());
-      if (existing && existing.sortOrder !== i) {
-        catUpdateIds.push(existing.id);
-        catUpdateOrders.push(i);
-      }
-    }
-
-    const prodIds: string[] = [];
-    const prodCatIds: string[] = [];
-    const prodSortOrders: number[] = [];
-    for (const p of prodList) {
-      const matchedCat = catByLower.get(p.category.toLowerCase());
-      prodIds.push(p.id);
-      prodCatIds.push(matchedCat?.id || '');
-      prodSortOrders.push(p.sortOrder);
-    }
-
-    const bulkOps: Promise<any>[] = [];
-    if (catUpdateIds.length > 0) {
-      bulkOps.push(
-        prisma.$executeRawUnsafe(
-          `UPDATE "categories" AS c
-           SET "sortOrder" = v.sort_order
-           FROM unnest($1::text[], $2::int4[]) AS v(id, sort_order)
-           WHERE c.id = v.id AND c."storeId" = $3`,
-          catUpdateIds,
-          catUpdateOrders,
-          store.id
-        )
-      );
-    }
-    if (prodIds.length > 0) {
-      bulkOps.push(
-        prisma.$executeRawUnsafe(
-          `UPDATE "products" AS p
-           SET "categoryId" = NULLIF(v.cat_id, ''),
-               "sortOrder" = v.sort_order,
+      await prisma.$executeRawUnsafe(
+        `WITH up_cats AS (
+           INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
+           SELECT v.id, $1, v.name, v.sort_ord
+           FROM unnest($2::text[], $3::text[], $4::int4[]) AS v(id, name, sort_ord)
+           ON CONFLICT ("storeId", "name") DO UPDATE SET "sortOrder" = EXCLUDED."sortOrder"
+           RETURNING "id", LOWER(TRIM("name")) AS low_name
+         ),
+         all_cats AS (
+           SELECT id, low_name FROM up_cats
+           UNION
+           SELECT id, LOWER(TRIM(name)) AS low_name FROM "categories" WHERE "storeId" = $1
+         ),
+         upd_prods AS (
+           UPDATE "products" AS p
+           SET "categoryId" = c.id,
+               "sortOrder" = vp.sort_ord,
                "updatedAt" = NOW()
-           FROM unnest($1::text[], $2::text[], $3::int4[]) AS v(id, cat_id, sort_order)
-           WHERE p.id = v.id AND p."storeId" = $4`,
-          prodIds,
-          prodCatIds,
-          prodSortOrders,
-          store.id
-        )
+           FROM unnest($5::text[], $6::text[], $7::int4[]) AS vp(id, cat_low, sort_ord)
+           LEFT JOIN all_cats c ON c.low_name = vp.cat_low
+           WHERE p.id = vp.id AND p."storeId" = $1
+         )
+         DELETE FROM "categories" c
+         WHERE c."storeId" = $1
+           AND ($8::text[] IS NULL OR cardinality($8::text[]) = 0 OR LOWER(TRIM(c.name)) <> ALL($8::text[]))
+           AND NOT EXISTS (
+             SELECT 1 FROM "products" p
+             WHERE p."storeId" = $1
+               AND p."categoryId" = c.id
+               AND (cardinality($5::text[]) = 0 OR p.id <> ALL($5::text[]))
+           )`,
+        store.id,
+        catSeedIds,
+        finalCatNames,
+        catOrders,
+        prodIds,
+        prodCatLowers,
+        prodSortOrders,
+        keepCatLowerList
       );
-    }
 
-    if (bulkOps.length > 0) {
-      await Promise.all(bulkOps);
+      return res.json({ success: true });
     }
-
-    // Limpiar categorías huérfanas en una sola consulta SQL
-    await prisma.$executeRawUnsafe(
-      `DELETE FROM "categories" c
-       WHERE c."storeId" = $1
-         AND NOT EXISTS (
-           SELECT 1 FROM "products" p
-           WHERE p."storeId" = $1
-             AND p."categoryId" = c.id
-         )`,
-      store.id
-    ).catch(() => {});
 
     return res.json({ success: true });
   } catch (err: any) {
     console.error('Error in /api/catalog/reorder:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al guardar el orden del catálogo' });
+  }
+});
+
+// ============================================================================
+// Fast Merchant Endpoints: Categorías, Saldo/Movimientos, Planes y Feedback
+// ============================================================================
+
+app.post('/api/categories', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) return res.status(401).json({ success: false, error: 'No autenticado' });
+
+    const { storeSlug, name } = req.body || {};
+    const cleanName = String(name || '').trim();
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+    if (!cleanName || !cleanSlug) {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+    }
+
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!auth.isAdmin && store.userId !== auth.user.id) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    if (!auth.isAdmin && isStoreAdminSuspended(store)) return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+
+    const newId = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    if (process.env.DATABASE_URL) {
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
+         VALUES ($1, $2, $3, 0)
+         ON CONFLICT ("storeId", "name") DO NOTHING`,
+        newId,
+        store.id,
+        cleanName
+      );
+    }
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error('Error in POST /api/categories:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al crear categoría' });
+  }
+});
+
+app.post('/api/categories/rename', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) return res.status(401).json({ success: false, error: 'No autenticado' });
+
+    const { storeSlug, oldName, newName } = req.body || {};
+    const cleanOld = String(oldName || '').trim();
+    const cleanNew = String(newName || '').trim();
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+    if (!cleanOld || !cleanNew || !cleanSlug) {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+    }
+
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!auth.isAdmin && store.userId !== auth.user.id) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    if (!auth.isAdmin && isStoreAdminSuspended(store)) return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+
+    await prisma.category.updateMany({
+      where: { storeId: store.id, name: cleanOld },
+      data: { name: cleanNew },
+    });
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error('Error in POST /api/categories/rename:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al renombrar categoría' });
+  }
+});
+
+app.post('/api/balance/transactions', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) return res.status(401).json({ success: false, error: 'No autenticado' });
+
+    const { storeSlug, transaction } = req.body || {};
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+    if (!cleanSlug || !transaction || !transaction.id || !transaction.type) {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+    }
+
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!auth.isAdmin && store.userId !== auth.user.id) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    if (!auth.isAdmin && isStoreAdminSuspended(store)) return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+
+    const allowedMerchantTypes = ['recarga_yape', 'recarga_transferencia', 'pago_plan'];
+    if (!auth.isAdmin && !allowedMerchantTypes.includes(String(transaction.type))) {
+      return res.status(403).json({ success: false, error: 'Tipo de transacción no permitido' });
+    }
+
+    const created = await prisma.balanceTransaction.create({
+      data: {
+        id: String(transaction.id),
+        storeId: store.id,
+        type: transaction.type,
+        title: String(transaction.title || 'Movimiento'),
+        amount: Number(transaction.amount) || 0,
+        bonusAmount: transaction.bonusAmount != null ? Number(transaction.bonusAmount) : null,
+        status: auth.isAdmin && transaction.status ? transaction.status : 'pendiente_verificacion',
+        receiptUrl: transaction.receiptUrl || null,
+        receiptName: transaction.receiptName || null,
+        operationCode: transaction.operationCode || null,
+        planName: transaction.planName || null,
+        approvedAt: auth.isAdmin && transaction.approvedAt ? transaction.approvedAt : null,
+      },
+    });
+    return res.json({ success: true, transaction: created });
+  } catch (err: any) {
+    console.error('Error in POST /api/balance/transactions:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al registrar transacción' });
+  }
+});
+
+app.post('/api/plans/pay-balance', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) return res.status(401).json({ success: false, error: 'No autenticado' });
+
+    const { storeSlug, amountPEN, planName, billingCycle, expiryDateIso, txId } = req.body || {};
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+    if (!cleanSlug || !planName || !billingCycle) {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+    }
+
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!auth.isAdmin && store.userId !== auth.user.id) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    if (!auth.isAdmin && isStoreAdminSuspended(store)) return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+
+    const targetDate = new Date();
+    const monthsToAdd = billingCycle === 'anual' ? 12 : billingCycle === 'trimestral' ? 3 : 1;
+    targetDate.setMonth(targetDate.getMonth() + monthsToAdd);
+    const resolvedExpiry = expiryDateIso || targetDate.toISOString();
+    const resolvedTxId = txId || `TX-${Date.now()}`;
+
+    const rows = await prisma.$queryRawUnsafe<Array<{ result: any }>>(
+      `SELECT public.pay_plan_with_balance($1::text, $2::numeric, $3::text, $4::text, $5::text, $6::text, $7::text) AS result`,
+      store.username || cleanSlug,
+      Number(amountPEN) || 0,
+      resolvedTxId,
+      `Pago ${planName} (Saldo)`,
+      planName,
+      billingCycle,
+      resolvedExpiry
+    );
+    const rpcRes = rows?.[0]?.result;
+    if (!rpcRes?.success) {
+      return res.status(400).json({ success: false, error: rpcRes?.error || 'Saldo insuficiente o error al procesar pago.' });
+    }
+    return res.json({
+      success: true,
+      newBalance: Number(rpcRes.newBalance),
+      txId: rpcRes.txId || resolvedTxId,
+      expiryDate: rpcRes.expiryDate || resolvedExpiry,
+    });
+  } catch (err: any) {
+    console.error('Error in POST /api/plans/pay-balance:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al procesar pago del plan' });
+  }
+});
+
+app.post('/api/plans/cancel', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) return res.status(401).json({ success: false, error: 'No autenticado' });
+
+    const { storeSlug } = req.body || {};
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+    if (!cleanSlug) return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!auth.isAdmin && store.userId !== auth.user.id) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+
+    const rows = await prisma.$queryRawUnsafe<Array<{ result: any }>>(
+      `SELECT public.cancel_and_downgrade_to_free_plan($1::text) AS result`,
+      store.id
+    );
+    return res.json({ success: true, subscription: rows?.[0]?.result || null });
+  } catch (err: any) {
+    console.error('Error in POST /api/plans/cancel:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al cancelar plan' });
+  }
+});
+
+app.post('/api/feedbacks', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado' });
+    }
+
+    const { storeSlug, message } = req.body || {};
+    const cleanMessage = String(message || '').trim();
+    if (!cleanMessage) return res.status(400).json({ success: false, error: 'Falta el mensaje' });
+
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+    const store = cleanSlug ? await getCachedStoreSummary(cleanSlug) : null;
+
+    await prisma.feedback.create({
+      data: {
+        storeId: store?.id || null,
+        userId: auth.user.id,
+        message: cleanMessage,
+      },
+    });
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error('Error in POST /api/feedbacks:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al enviar comentario' });
   }
 });
 
@@ -3672,6 +3989,7 @@ app.post('/api/admin/news/delete', async (req, res) => {
       await prisma.newsItem.delete({
         where: { id: newsId },
       });
+      newsGlobalCache = null;
 
       void prisma.adminAuditLog.create({
         data: {
@@ -3932,7 +4250,9 @@ app.post('/api/admin/stores/delete', async (req, res) => {
         { timeout: 30000 }
       );
 
-      // 3. Una vez confirmada la transacción en BD, limpiar cache usuario + eliminar imágenes en segundo plano
+      // 3. Una vez confirmada la transacción en BD, limpiar caches + eliminar imágenes en segundo plano
+      invalidateStoreLookupCache(store.id);
+      invalidateStoreLookupCache(store.username);
       if (targetUserId && userDeleted) {
         invalidateUserCache(targetUserId);
       }
@@ -3984,6 +4304,8 @@ app.post('/api/admin/stores/delete', async (req, res) => {
           disabledReason: 'Eliminada por el administrador',
         },
       });
+      invalidateStoreLookupCache(store.id);
+      invalidateStoreLookupCache(store.username);
 
       return res.json({ success: true, softDeleted: true, storeId: store.id });
     }
@@ -3993,7 +4315,7 @@ app.post('/api/admin/stores/delete', async (req, res) => {
   }
 });
 
-// Public / Store API: Fetch News con soporte para filtro de tienda específica
+// Public / Store API: Fetch News con soporte para filtro de tienda específica y cache global
 app.get('/api/news', async (req, res) => {
   try {
     const { storeId, username } = req.query;
@@ -4002,12 +4324,12 @@ app.get('/api/news', async (req, res) => {
     if (typeof storeId === 'string' && storeId.trim()) {
       targetStoreId = storeId.trim();
     } else if (typeof username === 'string' && username.trim()) {
-      const cleanUser = username.trim().toLowerCase();
-      const store = await prisma.store.findUnique({
-        where: { username: cleanUser },
-        select: { id: true },
-      });
+      const store = await getCachedStoreSummary(username.trim().toLowerCase());
       if (store) targetStoreId = store.id;
+    }
+
+    if (!targetStoreId && newsGlobalCache && newsGlobalCache.expiresAt > Date.now()) {
+      return res.json({ success: true, news: newsGlobalCache.data });
     }
 
     const news = await prisma.newsItem.findMany({
@@ -4023,6 +4345,10 @@ app.get('/api/news', async (req, res) => {
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    if (!targetStoreId) {
+      newsGlobalCache = { data: news, expiresAt: Date.now() + NEWS_GLOBAL_CACHE_TTL_MS };
+    }
 
     return res.json({ success: true, news });
   } catch (err: any) {
@@ -4223,10 +4549,16 @@ function serializeSaasConfig(row: any) {
   };
 }
 
-app.get('/api/saas/config', async (_req, res) => {
+app.get('/api/saas/config', async (req, res) => {
   try {
+    const forceFresh = req.query.fresh === '1';
+    if (!forceFresh && saasConfigCache && saasConfigCache.expiresAt > Date.now()) {
+      return res.json({ success: true, config: saasConfigCache.data });
+    }
     const row = await prisma.saasSetting.findUnique({ where: { id: 'default' } });
-    return res.json({ success: true, config: serializeSaasConfig(row) });
+    const serialized = serializeSaasConfig(row);
+    saasConfigCache = { data: serialized, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
+    return res.json({ success: true, config: serialized });
   } catch (err: any) {
     console.warn('Error in GET /api/saas/config:', err?.message);
     return res.json({ success: true, config: DEFAULT_SAAS_CONFIG });
@@ -4275,6 +4607,9 @@ app.put('/api/admin/saas-config', async (req, res) => {
       create: { id: 'default', ...data },
     });
 
+    const serialized = serializeSaasConfig(saved);
+    saasConfigCache = { data: serialized, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
+
     void prisma.adminAuditLog
       .create({
         data: {
@@ -4290,7 +4625,7 @@ app.put('/api/admin/saas-config', async (req, res) => {
       })
       .catch((e: any) => console.warn('Could not record audit log:', e?.message));
 
-    return res.json({ success: true, config: serializeSaasConfig(saved) });
+    return res.json({ success: true, config: serialized });
   } catch (err: any) {
     console.error('Error in PUT /api/admin/saas-config:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al guardar configuración SaaS' });
@@ -4869,6 +5204,7 @@ app.post('/api/admin/rubros', async (req, res) => {
         isActive: isActive !== false,
       },
     });
+    rubrosCache = null;
 
     void prisma.adminAuditLog
       .create({
@@ -4906,6 +5242,7 @@ app.delete('/api/admin/rubros/:id', async (req, res) => {
     }
 
     await prisma.businessCategory.delete({ where: { id } });
+    rubrosCache = null;
 
     void prisma.adminAuditLog
       .create({
@@ -4925,6 +5262,480 @@ app.delete('/api/admin/rubros/:id', async (req, res) => {
     return res.json({ success: true });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar rubro' });
+  }
+});
+
+// ============================================================================
+// Admin API Fast Endpoints: Tiendas, Recargas, Planes, Novedades, Feedbacks y Auditoría
+// ============================================================================
+
+app.get('/api/admin/stores', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const search = String(req.query.q || '').trim().toLowerCase();
+    const statusFilter = String(req.query.filter || 'todas').trim();
+
+    const [stores, plans] = await Promise.all([
+      prisma.store.findMany({
+        where: {
+          deletedAt: null,
+          ...(statusFilter === 'activas' ? { isDisabled: false } : {}),
+          ...(statusFilter === 'inactivas' || statusFilter === 'deshabilitadas' ? { isDisabled: true } : {}),
+        },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          userId: true,
+          username: true,
+          businessName: true,
+          category: true,
+          country: true,
+          whatsappNumber: true,
+          email: true,
+          balance: true,
+          isDisabled: true,
+          disabledReason: true,
+          adminNotes: true,
+          createdAt: true,
+          subscription: {
+            select: {
+              planName: true,
+              billingCycle: true,
+              planExpiryDate: true,
+              planIsActive: true,
+              isCancelled: true,
+            },
+          },
+          _count: {
+            select: { products: true, orders: true },
+          },
+        },
+      }),
+      prisma.planConfig.findMany({ select: { planKey: true, productLimit: true } }),
+    ]);
+
+    const plansLimitMap: Record<string, number | null> = {};
+    for (const p of plans) {
+      if (p.planKey) plansLimitMap[String(p.planKey).toLowerCase()] = p.productLimit ?? null;
+    }
+
+    let items = stores.map((st) => {
+      const sub = st.subscription;
+      const rawPlanName = String(sub?.planName || 'PLAN_GRATUITO').toUpperCase();
+      const isFree =
+        rawPlanName === 'PLAN_GRATUITO' ||
+        !sub?.planName ||
+        sub?.isCancelled ||
+        sub?.planIsActive === false;
+      const planKey = isFree ? 'gratuito' : rawPlanName.replace('PLAN_', '').toLowerCase();
+      const hasPlanConfig = Object.prototype.hasOwnProperty.call(plansLimitMap, planKey);
+      const resolvedLimit = hasPlanConfig
+        ? plansLimitMap[planKey]
+        : (planKey === 'premium' ? null : (planKey === 'comercial' ? 100 : (planKey === 'inicial' ? 50 : 25)));
+
+      return {
+        id: st.id,
+        userId: st.userId,
+        username: st.username,
+        businessName: st.businessName || st.username,
+        category: st.category || 'General',
+        country: st.country || 'Perú',
+        whatsappNumber: st.whatsappNumber || '',
+        email: st.email || '',
+        balance: Number(st.balance) || 0,
+        isDisabled: Boolean(st.isDisabled),
+        disabledReason: st.disabledReason || '',
+        adminNotes: st.adminNotes || '',
+        planName: isFree ? 'PLAN_GRATUITO' : rawPlanName,
+        billingCycle: sub?.billingCycle || 'mensual',
+        planExpiryDate: isFree ? '' : (sub?.planExpiryDate || ''),
+        planIsActive: sub?.planIsActive ?? true,
+        productLimit: resolvedLimit,
+        productCount: st._count?.products ?? 0,
+        orderCount: st._count?.orders ?? 0,
+        createdAt: st.createdAt ? new Date(st.createdAt).toLocaleDateString('es-PE') : '',
+      };
+    });
+
+    if (statusFilter === 'inactivas') {
+      items = items.filter((st) => isStoreAdminSuspended(st));
+    } else if (statusFilter === 'deshabilitadas') {
+      items = items.filter((st) => st.isDisabled && !isStoreAdminSuspended(st));
+    }
+
+    if (search) {
+      items = items.filter(
+        (st) =>
+          st.username.toLowerCase().includes(search) ||
+          st.businessName.toLowerCase().includes(search) ||
+          st.email.toLowerCase().includes(search) ||
+          st.whatsappNumber.includes(search)
+      );
+    }
+
+    return res.json({ success: true, stores: items });
+  } catch (err: any) {
+    console.error('Error in GET /api/admin/stores:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al cargar tiendas' });
+  }
+});
+
+app.post('/api/admin/stores/toggle', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const { storeId, isDisabled, reason } = req.body || {};
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: 'Falta storeId' });
+    }
+
+    const nextDisabled = Boolean(isDisabled);
+    const cleanReason = typeof reason === 'string' ? reason.trim() : '';
+    const updated = await prisma.store.update({
+      where: { id: storeId },
+      data: {
+        isDisabled: nextDisabled,
+        disabledReason: nextDisabled ? (cleanReason || 'Desactivado por el administrador') : null,
+      },
+      select: { id: true, username: true, isDisabled: true, disabledReason: true },
+    });
+
+    invalidateStoreLookupCache(updated.id);
+    invalidateStoreLookupCache(updated.username);
+
+    void prisma.adminAuditLog
+      .create({
+        data: {
+          adminUserId: adminCheck.user?.id,
+          action: nextDisabled ? 'DESACTIVAR_EMPRESA' : 'ACTIVAR_EMPRESA',
+          targetEntity: 'Store',
+          targetId: updated.id,
+          targetName: updated.username,
+          details: { isDisabled: nextDisabled, reason: updated.disabledReason },
+          ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+          userAgent: (req.headers['user-agent'] as string) || undefined,
+        },
+      })
+      .catch((e: any) => console.warn('Could not record audit log:', e?.message));
+
+    return res.json({ success: true, store: updated });
+  } catch (err: any) {
+    console.error('Error in POST /api/admin/stores/toggle:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al cambiar estado' });
+  }
+});
+
+app.get('/api/admin/recharges', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const filter = String(req.query.filter || 'todas').trim();
+    const where: any = {};
+    if (filter === 'pendientes') where.status = 'pendiente_verificacion';
+    else if (filter === 'completados') where.status = 'completado';
+    else if (filter === 'rechazados') where.status = 'rechazado';
+
+    const txs = await prisma.balanceTransaction.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 250,
+      include: {
+        store: { select: { username: true, businessName: true, email: true } },
+      },
+    });
+
+    return res.json({
+      success: true,
+      recharges: txs.map((t) => ({
+        ...t,
+        amount: Number(t.amount) || 0,
+        bonusAmount: t.bonusAmount != null ? Number(t.bonusAmount) : 0,
+        storeName: t.store?.businessName || t.store?.username || 'Empresa',
+        storeUsername: t.store?.username || '',
+        storeEmail: t.store?.email || '',
+      })),
+    });
+  } catch (err: any) {
+    console.error('Error in GET /api/admin/recharges:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al cargar recargas' });
+  }
+});
+
+app.get('/api/admin/plans', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const plans = await prisma.planConfig.findMany({
+      orderBy: { sortOrder: 'asc' },
+    });
+
+    return res.json({
+      success: true,
+      plans: plans.map((p) => {
+        const trimTotal = Number(p.trimestralTotalPricePEN) || 0;
+        const anualTotal = Number(p.anualTotalPricePEN) || 0;
+        return {
+          id: p.id,
+          planKey: p.planKey,
+          name: p.name,
+          maxProducts: p.productLimit ? `Hasta ${p.productLimit} productos.` : 'Sin límite.',
+          productLimit: p.productLimit ?? null,
+          badgeBg: p.badgeBg || 'bg-[#86efac]',
+          badgeText: p.badgeText || 'text-slate-800',
+          monthlyRatePEN: Number(p.monthlyRatePEN) || 0,
+          trimestralMonthlyRatePEN: trimTotal > 0 ? Number((trimTotal / 3).toFixed(2)) : 0,
+          trimestralTotalPricePEN: trimTotal,
+          trimestralOriginalPricePEN: Number(p.trimestralOriginalPricePEN) || 0,
+          trimestralDiscountPercent: Number(p.trimestralDiscountPercent) || 0,
+          anualMonthlyRatePEN: anualTotal > 0 ? Number((anualTotal / 12).toFixed(2)) : 0,
+          anualTotalPricePEN: anualTotal,
+          anualOriginalPricePEN: Number(p.anualOriginalPricePEN) || 0,
+          anualDiscountPercent: Number(p.anualDiscountPercent) || 0,
+          features: p.features || [],
+          isActive: p.isActive ?? true,
+          sortOrder: p.sortOrder ?? 0,
+        };
+      }),
+    });
+  } catch (err: any) {
+    console.error('Error in GET /api/admin/plans:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al cargar planes' });
+  }
+});
+
+app.post('/api/admin/plans/update', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const { planId, planData } = req.body || {};
+    if (!planId || !planData) {
+      return res.status(400).json({ success: false, error: 'Falta planId o planData' });
+    }
+
+    const updatePayload: any = {};
+    if (planData.name !== undefined) updatePayload.name = String(planData.name).trim();
+    if ('productLimit' in planData) {
+      updatePayload.productLimit = planData.productLimit === null || planData.productLimit === '' ? null : Math.max(1, Number(planData.productLimit));
+    }
+    if (planData.monthlyRatePEN !== undefined) updatePayload.monthlyRatePEN = Number(planData.monthlyRatePEN) || 0;
+    if (planData.trimestralTotalPricePEN !== undefined) updatePayload.trimestralTotalPricePEN = Number(planData.trimestralTotalPricePEN) || 0;
+    if (planData.trimestralOriginalPricePEN !== undefined) updatePayload.trimestralOriginalPricePEN = Number(planData.trimestralOriginalPricePEN) || 0;
+    if (planData.trimestralDiscountPercent !== undefined) updatePayload.trimestralDiscountPercent = Number(planData.trimestralDiscountPercent) || 0;
+    if (planData.anualTotalPricePEN !== undefined) updatePayload.anualTotalPricePEN = Number(planData.anualTotalPricePEN) || 0;
+    if (planData.anualOriginalPricePEN !== undefined) updatePayload.anualOriginalPricePEN = Number(planData.anualOriginalPricePEN) || 0;
+    if (planData.anualDiscountPercent !== undefined) updatePayload.anualDiscountPercent = Number(planData.anualDiscountPercent) || 0;
+    if (Array.isArray(planData.features)) updatePayload.features = planData.features;
+    if (planData.isActive !== undefined) updatePayload.isActive = Boolean(planData.isActive);
+
+    const updated = await prisma.planConfig.update({
+      where: { id: String(planId) },
+      data: updatePayload,
+    });
+
+    plansCache = null;
+
+    void prisma.adminAuditLog
+      .create({
+        data: {
+          adminUserId: adminCheck.user?.id,
+          action: 'EDITAR_PLAN',
+          targetEntity: 'Plan',
+          targetId: updated.id,
+          targetName: updated.name,
+          details: updatePayload,
+          ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+          userAgent: (req.headers['user-agent'] as string) || undefined,
+        },
+      })
+      .catch((e: any) => console.warn('Could not record audit log:', e?.message));
+
+    return res.json({ success: true, plan: updated });
+  } catch (err: any) {
+    console.error('Error in POST /api/admin/plans/update:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar plan' });
+  }
+});
+
+app.get('/api/admin/news', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const newsRows = await prisma.newsItem.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        store: { select: { username: true, businessName: true } },
+      },
+    });
+
+    const defaultBadges = ['NUEVO', 'MEJORA', 'ACTUALIZACION', 'AVISO', 'IMPORTANTE', 'MANTENIMIENTO', 'PROMO'];
+    const distinctBadges = Array.from(new Set([...defaultBadges, ...newsRows.map((n) => String(n.badge)).filter(Boolean)]));
+
+    return res.json({
+      success: true,
+      badges: distinctBadges,
+      news: newsRows.map((n) => ({
+        id: n.id,
+        badge: n.badge || 'NUEVO',
+        dateStr: n.createdAt ? new Date(n.createdAt).toLocaleDateString('es-PE') : '',
+        title: n.title,
+        description: n.description,
+        targetAudience: n.targetAudience || 'todos',
+        isPublished: n.isPublished ?? true,
+        authorId: n.authorId,
+        storeId: n.storeId || null,
+        storeName: n.store?.businessName || (n.store?.username ? `/${n.store.username}` : undefined),
+        storeUsername: n.store?.username,
+        createdAt: n.createdAt,
+        updatedAt: n.updatedAt,
+      })),
+    });
+  } catch (err: any) {
+    console.error('Error in GET /api/admin/news:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al cargar novedades' });
+  }
+});
+
+app.post('/api/admin/news', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const { id, badge, title, description, targetAudience, isPublished, storeId } = req.body || {};
+    const cleanTitle = String(title || '').trim();
+    const cleanDesc = String(description || '').trim();
+    if (!cleanTitle || !cleanDesc) {
+      return res.status(400).json({ success: false, error: 'El título y la descripción son obligatorios' });
+    }
+
+    const payload: any = {
+      badge: (String(badge || 'NUEVO').toUpperCase()) as any,
+      title: cleanTitle,
+      description: cleanDesc,
+      targetAudience: String(targetAudience || 'todos'),
+      isPublished: isPublished !== false,
+      storeId: storeId || null,
+      authorId: adminCheck.user?.id || null,
+    };
+
+    const saved = id
+      ? await prisma.newsItem.update({ where: { id: String(id) }, data: payload })
+      : await prisma.newsItem.create({ data: payload });
+
+    newsGlobalCache = null;
+
+    void prisma.adminAuditLog
+      .create({
+        data: {
+          adminUserId: adminCheck.user?.id,
+          action: id ? 'EDITAR_NOVEDAD' : 'CREAR_NOVEDAD',
+          targetEntity: 'News',
+          targetId: saved.id,
+          targetName: saved.title,
+          details: { badge: saved.badge, targetAudience: saved.targetAudience },
+          ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+          userAgent: (req.headers['user-agent'] as string) || undefined,
+        },
+      })
+      .catch((e: any) => console.warn('Could not record audit log:', e?.message));
+
+    return res.json({
+      success: true,
+      news: {
+        id: saved.id,
+        badge: saved.badge,
+        dateStr: saved.createdAt ? new Date(saved.createdAt).toLocaleDateString('es-PE') : new Date().toLocaleDateString('es-PE'),
+        title: saved.title,
+        description: saved.description,
+        targetAudience: saved.targetAudience,
+        isPublished: saved.isPublished,
+        storeId: saved.storeId || null,
+        createdAt: saved.createdAt,
+      },
+    });
+  } catch (err: any) {
+    console.error('Error in POST /api/admin/news:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al guardar novedad' });
+  }
+});
+
+app.get('/api/admin/feedbacks', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const rows = await prisma.feedback.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 150,
+      include: {
+        store: { select: { businessName: true, username: true } },
+      },
+    });
+
+    return res.json({
+      success: true,
+      feedbacks: rows.map((f) => ({
+        id: f.id,
+        storeId: f.storeId,
+        userId: f.userId,
+        message: f.message,
+        createdAt: f.createdAt
+          ? new Date(f.createdAt).toLocaleDateString('es-PE', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : '',
+        storeName: f.store?.businessName || f.store?.username || 'Tienda',
+      })),
+    });
+  } catch (err: any) {
+    console.error('Error in GET /api/admin/feedbacks:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al cargar feedbacks' });
+  }
+});
+
+app.get('/api/admin/audit-logs', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const limit = Math.min(200, Math.max(10, Number(req.query.limit) || 100));
+    const logs = await prisma.adminAuditLog.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+    });
+
+    return res.json({ success: true, logs });
+  } catch (err: any) {
+    console.error('Error in GET /api/admin/audit-logs:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al cargar auditoría' });
   }
 });
 

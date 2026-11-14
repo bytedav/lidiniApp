@@ -32,7 +32,8 @@ import {
   purgeLegacyLocalStorageCache,
   getVerifiedSession,
   hasBrowserAuthHints,
-  completePendingStoreRegistration
+  completePendingStoreRegistration,
+  primeStoreDataCache
 } from './services/storeService';
 import { deleteImageFromR2 } from './services/r2Service';
 import { supabase } from './utils/supabase';
@@ -602,6 +603,9 @@ export default function App() {
 
   const handleSignupSuccess = (newStore: StoreSettings) => {
     welcomeStoreRef.current = newStore;
+    if (newStore.username) {
+      primeStoreDataCache(newStore.username, newStore);
+    }
     setIsUserAdmin(false);
     setSettings(newStore);
     if (typeof newStore.balance === 'number') {
@@ -667,9 +671,10 @@ export default function App() {
     }
   };
 
-  const handleAddTransaction = (tx: BalanceTransaction) => {
+  const handleAddTransaction = (tx: BalanceTransaction, opts?: { localOnly?: boolean }) => {
     setTransactions((prev) => [tx, ...prev]);
     lastLocalTxAtRef.current = Date.now();
+    if (opts?.localOnly) return;
     addBalanceTransactionToSupabase(tx, settings.username).finally(() => {
       lastLocalTxAtRef.current = 0;
       syncBalance();
@@ -1086,11 +1091,11 @@ export default function App() {
                   setOrders((prev) => prev.filter((o) => o.id !== orderId));
                   trackWrite(() => deleteOrderFromSupabase(orderId, settings.username));
                 }}
-                onUpdateSubscription={async (newSub) => {
+                onUpdateSubscription={(newSub) => {
                   setSubscription(newSub);
                   if (settings.username) {
-                    const refreshed = await loadStoreData(settings.username);
-                    if (refreshed) {
+                    void loadStoreData(settings.username).then((refreshed) => {
+                      if (!refreshed) return;
                       setProducts(refreshed.products || []);
                       setSubscription(refreshed.subscription || newSub);
                       if (typeof refreshed.balance === 'number') {
@@ -1099,7 +1104,7 @@ export default function App() {
                       if (refreshed.transactions) {
                         setTransactions(refreshed.transactions);
                       }
-                    }
+                    }).catch(() => {});
                   }
                 }}
               />

@@ -15,10 +15,9 @@ import {
   fetchNewsFromSupabase
 } from '../services/storeService';
 import { downloadOrderPdf, downloadComandaTicket, downloadComandaA4, formatOrderDate } from '../utils/orderPdfGenerator';
-import { supabase } from '../utils/supabase';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
-import { NEWS_BADGE_CONFIG } from '../services/saasPublicService';
+import { NEWS_BADGE_CONFIG, fetchPublicPlans } from '../services/saasPublicService';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { 
   IoNotificationsOutline, 
@@ -97,7 +96,7 @@ interface HomeViewProps {
   onNavigateToTab: (tab: any, subtab?: string) => void;
   userBalance?: number;
   pendingRechargesCount?: number;
-  onAddTransaction?: (tx: BalanceTransaction) => void;
+  onAddTransaction?: (tx: BalanceTransaction, opts?: { localOnly?: boolean }) => void;
   onDeductBalance?: (amount: number) => void;
   onOpenBalanceModal?: () => void;
   orders?: Order[];
@@ -271,7 +270,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       };
 
       if (onUpdateSubscription) {
-        await onUpdateSubscription(downgradedSub);
+        onUpdateSubscription(downgradedSub);
       }
 
       setIsCancellingPlan(false);
@@ -345,27 +344,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return [capacityText, ...standardFeatures];
   };
 
-  // Cargar configuración vigente de planes desde PostgreSQL (incluye Plan Gratuito y límites reales)
-  const fetchPlansConfig = async (): Promise<void> => {
-    let rows: any[] = [];
-    try {
-      const { data } = await supabase
-        .from('plans')
-        .select('*')
-        .eq('isActive', true)
-        .order('sortOrder', { ascending: true });
-      if (data && data.length > 0) rows = data;
-    } catch {}
-
-    if (rows.length === 0) {
-      try {
-        const res = await fetch('/api/plans', { credentials: 'include' });
-        if (res.ok) {
-          const json = await res.json().catch(() => null);
-          if (Array.isArray(json?.plans)) rows = json.plans;
-        }
-      } catch {}
-    }
+  // Cargar configuración vigente de planes desde caché/API optimizado (incluye Plan Gratuito y límites reales)
+  const fetchPlansConfig = async (forceFresh: boolean = false): Promise<void> => {
+    const rows = await fetchPublicPlans(forceFresh);
 
     if (rows.length > 0) {
       const newConfig = { ...PLANS_CONFIG };
@@ -448,7 +429,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     enabled: Boolean(settings?.id || settings?.username),
     channelName: `plans-live-${settings?.id || settings?.username || 'global'}`,
     tables: [{ table: 'plans' }],
-    onSync: fetchPlansConfig,
+    onSync: () => fetchPlansConfig(true),
     syncOnMount: false,
     pollMs: showPlanModal ? 10000 : 25000,
     safetyPollMs: 60000,
@@ -625,7 +606,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             amount: -totalPEN,
             status: 'completado',
             planName: checkoutPlan.name
-          });
+          }, { localOnly: true });
         }
       }).catch((err) => {
         setIsProcessingPayment(false);
@@ -640,29 +621,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
       return;
     }
 
-    setIsProcessingPayment(true);
-    setTimeout(() => {
-      setIsProcessingPayment(false);
-      setPaymentSuccess(true);
-      const prefix = paymentMethod === 'yape' ? 'YAP-' : 'TRF-';
-      const randomCode = prefix + (operationCode.trim() || Math.floor(100000 + Math.random() * 900000));
-      setPaymentTxnId(randomCode);
+    const prefix = paymentMethod === 'yape' ? 'YAP-' : 'TRF-';
+    const randomCode = prefix + (operationCode.trim() || Math.floor(100000 + Math.random() * 900000));
+    setIsProcessingPayment(false);
+    setPaymentSuccess(true);
+    setPaymentTxnId(randomCode);
 
-      if (onAddTransaction) {
-        onAddTransaction({
-          id: 'TX-' + Date.now(),
-          date: 'Hoy, ' + new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
-          type: 'pago_plan',
-          title: `Pago ${checkoutPlan.name} (${paymentMethod === 'yape' ? 'Yape / Plin' : 'Transferencia'})`,
-          amount: -totalPEN,
-          status: 'pendiente_verificacion',
-          operationCode: operationCode.trim() || undefined,
-          receiptUrl: receiptPreview || undefined,
-          receiptName: receiptFile?.name || 'comprobante.jpg',
-          planName: checkoutPlan.name
-        });
-      }
-    }, 1000);
+    if (onAddTransaction) {
+      onAddTransaction({
+        id: 'TX-' + Date.now(),
+        date: 'Hoy, ' + new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
+        type: 'pago_plan',
+        title: `Pago ${checkoutPlan.name} (${paymentMethod === 'yape' ? 'Yape / Plin' : 'Transferencia'})`,
+        amount: -totalPEN,
+        status: 'pendiente_verificacion',
+        operationCode: operationCode.trim() || undefined,
+        receiptUrl: receiptPreview || undefined,
+        receiptName: receiptFile?.name || 'comprobante.jpg',
+        planName: checkoutPlan.name
+      });
+    }
   };
 
   const handleFinishUpgrade = () => {
@@ -759,14 +737,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const handleSendFeedback = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!feedbackText.trim()) return;
+    const text = feedbackText.trim();
+    if (!text) return;
     setFeedbackSent(true);
-    await submitFeedbackToSupabase(settings.username, feedbackText);
+    await submitFeedbackToSupabase(settings.username, text);
     setTimeout(() => {
       setFeedbackSent(false);
       setShowFeedbackModal(false);
       setFeedbackText('');
-    }, 1500);
+    }, 450);
   };
 
   const openOrderModal = (order: Order) => {

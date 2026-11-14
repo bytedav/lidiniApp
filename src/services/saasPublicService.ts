@@ -91,15 +91,76 @@ export interface SaasConfig {
   updatedAt?: string;
 }
 
-export async function fetchSaasConfig(): Promise<SaasConfig | null> {
-  try {
-    const res = await fetch('/api/saas/config', { credentials: 'include' });
-    if (res.ok) {
-      const json = await res.json();
-      if (json?.success && json.config) return json.config;
-    }
-  } catch (err) {
-    console.warn('Error fetching /api/saas/config:', err);
+let saasConfigClientCache: { data: SaasConfig; expiresAt: number } | null = null;
+let saasConfigInFlight: Promise<SaasConfig | null> | null = null;
+
+export async function fetchSaasConfig(forceFresh: boolean = false): Promise<SaasConfig | null> {
+  if (!forceFresh && saasConfigClientCache && saasConfigClientCache.expiresAt > Date.now()) {
+    return saasConfigClientCache.data;
   }
-  return null;
+  if (!forceFresh && saasConfigInFlight) {
+    return saasConfigInFlight;
+  }
+
+  const run = (async () => {
+    try {
+      const res = await fetch(forceFresh ? '/api/saas/config?fresh=1' : '/api/saas/config', {
+        credentials: 'include',
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.success && json.config) {
+          saasConfigClientCache = { data: json.config, expiresAt: Date.now() + 30_000 };
+          return json.config;
+        }
+      }
+    } catch (err) {
+      console.warn('Error fetching /api/saas/config:', err);
+    }
+    return saasConfigClientCache?.data || null;
+  })();
+
+  if (!forceFresh) saasConfigInFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (saasConfigInFlight === run) saasConfigInFlight = null;
+  }
+}
+
+let publicPlansClientCache: { data: any[]; expiresAt: number } | null = null;
+let publicPlansInFlight: Promise<any[]> | null = null;
+
+export async function fetchPublicPlans(forceFresh: boolean = false): Promise<any[]> {
+  if (!forceFresh && publicPlansClientCache && publicPlansClientCache.expiresAt > Date.now()) {
+    return publicPlansClientCache.data;
+  }
+  if (!forceFresh && publicPlansInFlight) {
+    return publicPlansInFlight;
+  }
+
+  const run = (async () => {
+    try {
+      const res = await fetch(forceFresh ? '/api/plans?fresh=1' : '/api/plans', {
+        credentials: 'include',
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (Array.isArray(json?.plans)) {
+          publicPlansClientCache = { data: json.plans, expiresAt: Date.now() + 60_000 };
+          return json.plans;
+        }
+      }
+    } catch (err) {
+      console.warn('Error fetching /api/plans:', err);
+    }
+    return publicPlansClientCache?.data || [];
+  })();
+
+  if (!forceFresh) publicPlansInFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (publicPlansInFlight === run) publicPlansInFlight = null;
+  }
 }

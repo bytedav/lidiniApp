@@ -285,6 +285,7 @@ let clearingPromise: Promise<void> | null = null;
 // Cache de un solo uso (TTL corto) para reutilizar la tienda completa devuelta por /api/auth/login o /api/auth/me
 const prefetchedStoreCache = new Map<string, { rawStore: any; expiresAt: number }>();
 const resolvedStoreCache = new Map<string, { record: { id: string; userId?: string; username: string; balance?: number }; expiresAt: number }>();
+const resolveStoreInFlight = new Map<string, Promise<{ id: string; userId?: string; username: string; balance?: number } | null>>();
 
 export function primeStoreDataCache(slug: string, rawStore: any): void {
   const clean = (slug || '').toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
@@ -306,6 +307,7 @@ export function primeStoreDataCache(slug: string, rawStore: any): void {
 export function clearPrefetchedStoreCache(): void {
   prefetchedStoreCache.clear();
   resolvedStoreCache.clear();
+  resolveStoreInFlight.clear();
 }
 
 // Comprueba de forma síncrona si el navegador tiene alguna cookie o token de sesión Supabase
@@ -1852,49 +1854,63 @@ export async function resolveStoreRecord(slugOrUsername?: string): Promise<{ id:
     if (cached && cached.expiresAt > Date.now()) {
       return cached.record;
     }
-
-    const { data: direct } = await supabase
-      .from('stores')
-      .select('id, userId, username, balance')
-      .eq('username', clean)
-      .maybeSingle();
-    if (direct?.id) return cacheStoreRecord(direct);
-
-    const { data: byName } = await supabase
-      .from('stores')
-      .select('id, userId, username, balance')
-      .ilike('businessName', clean)
-      .maybeSingle();
-    if (byName?.id) return cacheStoreRecord(byName);
-
-    const { data: alt } = await supabase
-      .from('stores')
-      .select('id, userId, username, balance')
-      .or(`id.eq.${sanitizeSlug(clean)},id.eq.store_${sanitizeSlug(clean)}`)
-      .maybeSingle();
-    if (alt?.id) return cacheStoreRecord(alt);
-
-    const { data: pubStore } = await supabase
-      .from('public_stores')
-      .select('id, username')
-      .or(`username.eq.${clean},id.eq.${sanitizeSlug(clean)},id.eq.store_${sanitizeSlug(clean)}`)
-      .maybeSingle();
-    if (pubStore?.id) return cacheStoreRecord({ id: pubStore.id, username: pubStore.username });
+    const existingPromise = resolveStoreInFlight.get(clean);
+    if (existingPromise) {
+      return existingPromise;
+    }
   }
 
-  try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data: byUser } = await supabase
+  const run = (async () => {
+    if (clean) {
+      const sanitized = sanitizeSlug(clean);
+      const { data: direct } = await supabase
         .from('stores')
         .select('id, userId, username, balance')
-        .eq('userId', user.id)
+        .or(`username.eq.${clean},id.eq.${sanitized},id.eq.store_${sanitized}`)
+        .limit(1)
         .maybeSingle();
-      if (byUser?.id) return cacheStoreRecord(byUser);
-    }
-  } catch {}
+      if (direct?.id) return cacheStoreRecord(direct);
 
-  return null;
+      const { data: byName } = await supabase
+        .from('stores')
+        .select('id, userId, username, balance')
+        .ilike('businessName', clean)
+        .limit(1)
+        .maybeSingle();
+      if (byName?.id) return cacheStoreRecord(byName);
+
+      const { data: pubStore } = await supabase
+        .from('public_stores')
+        .select('id, username')
+        .or(`username.eq.${clean},id.eq.${sanitized},id.eq.store_${sanitized}`)
+        .limit(1)
+        .maybeSingle();
+      if (pubStore?.id) return cacheStoreRecord({ id: pubStore.id, username: pubStore.username });
+    }
+
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: byUser } = await supabase
+          .from('stores')
+          .select('id, userId, username, balance')
+          .eq('userId', user.id)
+          .maybeSingle();
+        if (byUser?.id) return cacheStoreRecord(byUser);
+      }
+    } catch {}
+
+    return null;
+  })();
+
+  if (clean) resolveStoreInFlight.set(clean, run);
+  try {
+    return await run;
+  } finally {
+    if (clean && resolveStoreInFlight.get(clean) === run) {
+      resolveStoreInFlight.delete(clean);
+    }
+  }
 }
 
 // ----------------------------------------------------------------------------
@@ -2365,6 +2381,26 @@ export async function deleteProductFromSupabase(
 export async function cancelAndDowngradeToFreePlan(storeSlug: string): Promise<{ success: boolean; error?: string; subscription?: any }> {
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
+    try {
+      const authHeader = await getClientAuthHeader();
+      const res = await fetch('/api/plans/cancel', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authHeader ? { Authorization: authHeader } : {}),
+        },
+        body: JSON.stringify({ storeSlug: cleanSlug }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        return { success: true, subscription: json.subscription };
+      }
+      if (res.status >= 400 && res.status < 500 && json?.error) {
+        return { success: false, error: json.error };
+      }
+    } catch {}
+
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return { success: false, error: 'Tienda no encontrada.' };
 
@@ -2401,6 +2437,23 @@ export async function addCategoryToSupabase(categoryName: string, storeSlug: str
   if (!cleanCat) return;
 
   try {
+    try {
+      const authHeader = await getClientAuthHeader();
+      const res = await fetch('/api/categories', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authHeader ? { Authorization: authHeader } : {}),
+        },
+        body: JSON.stringify({ storeSlug: cleanSlug, name: cleanCat }),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (json?.success) return;
+      }
+    } catch {}
+
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
     await supabase.from('categories').upsert({
@@ -2440,6 +2493,23 @@ export async function syncCategoryRenameToSupabase(oldName: string, newName: str
   if (!cleanOld || !cleanNew || cleanOld === cleanNew) return;
 
   try {
+    try {
+      const authHeader = await getClientAuthHeader();
+      const res = await fetch('/api/categories/rename', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authHeader ? { Authorization: authHeader } : {}),
+        },
+        body: JSON.stringify({ storeSlug: cleanSlug, oldName: cleanOld, newName: cleanNew }),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (json?.success) return;
+      }
+    } catch {}
+
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
     await supabase.from('categories').update({ name: cleanNew }).eq('storeId', store.id).eq('name', cleanOld);
@@ -2689,6 +2759,26 @@ export async function createOrderInSupabase(order: Order, storeSlug: string): Pr
 export async function addBalanceTransactionToSupabase(tx: BalanceTransaction, storeSlug: string): Promise<void> {
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
+    try {
+      const authHeader = await getClientAuthHeader();
+      const res = await fetch('/api/balance/transactions', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authHeader ? { Authorization: authHeader } : {}),
+        },
+        body: JSON.stringify({ storeSlug: cleanSlug, transaction: tx }),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (json?.success) return;
+      }
+      if (res.status >= 400 && res.status < 500) {
+        return;
+      }
+    } catch {}
+
     const store = await resolveStoreRecord(cleanSlug);
     if (!store?.id) return;
 
@@ -2737,6 +2827,38 @@ export async function atomicPayPlanWithBalance(
   }
 
   try {
+    try {
+      const authHeader = await getClientAuthHeader();
+      const res = await fetch('/api/plans/pay-balance', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authHeader ? { Authorization: authHeader } : {}),
+        },
+        body: JSON.stringify({
+          storeSlug: cleanSlug,
+          amountPEN,
+          planName,
+          billingCycle,
+          expiryDateIso: calculatedExpiryIso,
+          txId,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        return {
+          success: true,
+          newBalance: Number(json.newBalance),
+          txId: json.txId || txId,
+          expiryDate: json.expiryDate || calculatedExpiryIso,
+        };
+      }
+      if (res.status >= 400 && res.status < 500 && json?.error) {
+        return { success: false, error: json.error };
+      }
+    } catch {}
+
     const { data: rpcRes, error: rpcErr } = await supabase.rpc('pay_plan_with_balance', {
       p_username: cleanSlug,
       p_amount: amountPEN,
@@ -2777,7 +2899,26 @@ export async function atomicPayPlanWithBalance(
 
 export async function submitFeedbackToSupabase(storeSlug: string, message: string): Promise<boolean> {
   const cleanSlug = (storeSlug || '').toLowerCase().trim();
+  const cleanMsg = message.trim();
+  if (!cleanMsg) return false;
   try {
+    try {
+      const authHeader = await getClientAuthHeader();
+      const res = await fetch('/api/feedbacks', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authHeader ? { Authorization: authHeader } : {}),
+        },
+        body: JSON.stringify({ storeSlug: cleanSlug, message: cleanMsg }),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (json?.success) return true;
+      }
+    } catch {}
+
     const store = await resolveStoreRecord(cleanSlug);
     let resolvedUserId: string | null = store?.userId || null;
 
@@ -2789,7 +2930,7 @@ export async function submitFeedbackToSupabase(storeSlug: string, message: strin
     const { error } = await supabase.from('feedbacks').insert({
       storeId: store?.id || null,
       userId: resolvedUserId,
-      message: message.trim(),
+      message: cleanMsg,
     });
 
     if (error) {
@@ -3262,27 +3403,52 @@ export async function getCurrentUserStoreSlug(): Promise<string | null> {
   return store?.username || null;
 }
 
-export async function loadBusinessCategories(): Promise<string[]> {
-  try {
-    const { data, error } = await supabase
-      .from('business_categories')
-      .select('name')
-      .eq('isActive', true)
-      .order('sortOrder', { ascending: true });
-    if (!error && Array.isArray(data) && data.length > 0) {
-      return data.map((r: any) => String(r.name)).filter(Boolean);
-    }
-  } catch {}
+let rubrosClientCache: { data: string[]; expiresAt: number } | null = null;
+let rubrosInFlight: Promise<string[]> | null = null;
 
-  try {
-    const res = await fetch('/api/rubros');
-    if (res.ok) {
-      const json = await res.json();
-      if (json?.success && Array.isArray(json.rubros) && json.rubros.length > 0) {
-        return json.rubros.map((r: any) => String(r.name)).filter(Boolean);
+export async function loadBusinessCategories(forceFresh: boolean = false): Promise<string[]> {
+  if (!forceFresh && rubrosClientCache && rubrosClientCache.expiresAt > Date.now()) {
+    return rubrosClientCache.data;
+  }
+  if (!forceFresh && rubrosInFlight) {
+    return rubrosInFlight;
+  }
+
+  const run = (async () => {
+    try {
+      const res = await fetch(forceFresh ? '/api/rubros?fresh=1' : '/api/rubros', {
+        credentials: 'include',
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.success && Array.isArray(json.rubros) && json.rubros.length > 0) {
+          const list = json.rubros.map((r: any) => String(r.name)).filter(Boolean);
+          rubrosClientCache = { data: list, expiresAt: Date.now() + 60_000 };
+          return list;
+        }
       }
-    }
-  } catch {}
+    } catch {}
 
-  return DEFAULT_BUSINESS_CATEGORIES;
+    try {
+      const { data, error } = await supabase
+        .from('business_categories')
+        .select('name')
+        .eq('isActive', true)
+        .order('sortOrder', { ascending: true });
+      if (!error && Array.isArray(data) && data.length > 0) {
+        const list = data.map((r: any) => String(r.name)).filter(Boolean);
+        rubrosClientCache = { data: list, expiresAt: Date.now() + 60_000 };
+        return list;
+      }
+    } catch {}
+
+    return rubrosClientCache?.data || DEFAULT_BUSINESS_CATEGORIES;
+  })();
+
+  if (!forceFresh) rubrosInFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (rubrosInFlight === run) rubrosInFlight = null;
+  }
 }

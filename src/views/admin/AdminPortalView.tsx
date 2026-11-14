@@ -327,10 +327,17 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     debounceMs: 600,
   });
 
-  // Al cerrar un modal se recupera lo que pasó mientras estaba abierto.
+  // Al cerrar un modal se recupera lo que pasó mientras estaba abierto (salvo cuando el propio handler ya actualizó el estado).
   const wasModalOpenRef = React.useRef(false);
+  const skipNextModalRefreshRef = React.useRef(false);
   useEffect(() => {
-    if (wasModalOpenRef.current && !anyModalOpen) refreshActiveTab();
+    if (wasModalOpenRef.current && !anyModalOpen) {
+      if (skipNextModalRefreshRef.current) {
+        skipNextModalRefreshRef.current = false;
+      } else {
+        refreshActiveTab();
+      }
+    }
     wasModalOpenRef.current = anyModalOpen;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anyModalOpen]);
@@ -353,9 +360,10 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     if (!storeForBalance) return;
     setIsSubmittingBalance(true);
 
+    const targetStore = storeForBalance;
     const effectiveBonus = balanceMode === 'credit' ? balanceBonus : 0;
     const res = await adjustStoreBalance(
-      storeForBalance.id,
+      targetStore.id,
       balanceMode,
       balanceAmount,
       effectiveBonus,
@@ -364,15 +372,26 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
     setIsSubmittingBalance(false);
     if (res.success) {
+      const nextBalance =
+        typeof res.newBalance === 'number' && !isNaN(res.newBalance)
+          ? res.newBalance
+          : Number(
+              (
+                Number(targetStore.balance || 0) +
+                (balanceMode === 'credit' ? balanceAmount + effectiveBonus : -balanceAmount)
+              ).toFixed(2)
+            );
+      setStores((prev) =>
+        prev.map((st) => (st.id === targetStore.id ? { ...st, balance: nextBalance } : st))
+      );
       showToast(
         balanceMode === 'credit'
-          ? `Se acreditaron S/ ${(balanceAmount + effectiveBonus).toFixed(2)} a ${storeForBalance.businessName}`
-          : `Se descontaron S/ ${balanceAmount.toFixed(2)} de ${storeForBalance.businessName}`
+          ? `Se acreditaron S/ ${(balanceAmount + effectiveBonus).toFixed(2)} a ${targetStore.businessName}`
+          : `Se descontaron S/ ${balanceAmount.toFixed(2)} de ${targetStore.businessName}`
       );
+      skipNextModalRefreshRef.current = true;
       setStoreForBalance(null);
-      loadStores();
-      loadMetrics();
-      loadAuditLogs();
+      void loadMetrics();
     } else {
       showToast(res.error || 'Error al ajustar saldo', 'error');
     }
@@ -382,9 +401,11 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   const handleSaveAdminNotes = async (store: AdminStoreItem, notes: string): Promise<boolean> => {
     const res = await updateStoreAdminNotes(store.id, notes);
     if (res.success) {
+      const savedNotes = res.adminNotes ?? notes.trim();
+      setStores((prev) =>
+        prev.map((st) => (st.id === store.id ? { ...st, adminNotes: savedNotes } : st))
+      );
       showToast(`Notas internas guardadas para ${store.businessName}`);
-      loadStores(true);
-      loadAuditLogs(true);
       return true;
     }
     showToast(res.error || 'Error al guardar notas', 'error');
@@ -411,7 +432,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   const handleConfirmSubscription = async () => {
     if (!storeForSubscription) return;
     setIsSubmittingSub(true);
-    const res = await updateStoreSubscription(storeForSubscription.id, {
+    const targetStore = storeForSubscription;
+    const payload = {
       planName: subPlanName,
       billingCycle: subBillingCycle,
       planExpiryDate:
@@ -422,14 +444,29 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
           : null,
       planIsActive: subPlanName === 'PLAN_GRATUITO' ? true : subIsActive,
       reason: subReason,
-    });
+    };
+    const res = await updateStoreSubscription(targetStore.id, payload);
     setIsSubmittingSub(false);
     if (res.success) {
-      showToast(`Suscripción actualizada para ${storeForSubscription.businessName}`);
+      const updatedPlanName = res.subscription?.planName || payload.planName;
+      const isFree = updatedPlanName === 'PLAN_GRATUITO';
+      setStores((prev) =>
+        prev.map((st) =>
+          st.id === targetStore.id
+            ? {
+                ...st,
+                planName: updatedPlanName,
+                billingCycle: res.subscription?.billingCycle || payload.billingCycle,
+                planExpiryDate: isFree ? '' : (res.subscription?.planExpiryDate || payload.planExpiryDate || ''),
+                planIsActive: res.subscription?.planIsActive ?? payload.planIsActive,
+              }
+            : st
+        )
+      );
+      showToast(`Suscripción actualizada para ${targetStore.businessName}`);
+      skipNextModalRefreshRef.current = true;
       setStoreForSubscription(null);
-      loadStores();
-      loadMetrics();
-      loadAuditLogs();
+      void loadMetrics();
     } else {
       showToast(res.error || 'Error al actualizar suscripción', 'error');
     }
@@ -440,7 +477,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     if (!storeForToggle) return;
     setIsSubmittingToggle(true);
 
-    const isCurrentlySuspended = isAdminSuspendedStore(storeForToggle);
+    const targetStore = storeForToggle;
+    const isCurrentlySuspended = isAdminSuspendedStore(targetStore);
     const newDisabled = !isCurrentlySuspended;
     const cleanedReason = toggleReason.trim();
     const safeReason =
@@ -448,7 +486,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         ? 'Desactivado por el administrador'
         : cleanedReason;
     const res = await toggleStoreStatus(
-      storeForToggle.id,
+      targetStore.id,
       newDisabled,
       safeReason,
       adminUser?.id
@@ -456,16 +494,23 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
     setIsSubmittingToggle(false);
     if (res.success) {
+      const finalReason = newDisabled ? (safeReason || 'Desactivado por el administrador') : '';
+      setStores((prev) =>
+        prev.map((st) =>
+          st.id === targetStore.id
+            ? { ...st, isDisabled: newDisabled, disabledReason: finalReason }
+            : st
+        )
+      );
       showToast(
         newDisabled
-          ? `Tienda ${storeForToggle.businessName} suspendida correctamente`
-          : `Tienda ${storeForToggle.businessName} reactivada correctamente`
+          ? `Tienda ${targetStore.businessName} suspendida correctamente`
+          : `Tienda ${targetStore.businessName} reactivada correctamente`
       );
+      skipNextModalRefreshRef.current = true;
       setStoreForToggle(null);
       setToggleReason('');
-      loadStores();
-      loadMetrics();
-      loadAuditLogs();
+      void loadMetrics();
     } else {
       showToast(res.error || 'Error al cambiar estado', 'error');
     }
@@ -476,22 +521,22 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     if (!storeForDelete) return;
     setIsSubmittingDelete(true);
 
+    const targetStore = storeForDelete;
     const res = await deleteStoreByAdmin(
-      storeForDelete.id,
-      storeForDelete.username,
+      targetStore.id,
+      targetStore.username,
       adminUser?.id
     );
 
     setIsSubmittingDelete(false);
     if (res.success) {
-      showToast(`Tienda ${storeForDelete.businessName} eliminada del sistema`);
+      setStores((prev) => prev.filter((st) => st.id !== targetStore.id));
+      setRecharges((prev) => prev.filter((r) => r.storeId !== targetStore.id));
+      setFeedbacks((prev) => prev.filter((f) => f.storeId !== targetStore.id));
+      showToast(`Tienda ${targetStore.businessName} eliminada del sistema`);
+      skipNextModalRefreshRef.current = true;
       setStoreForDelete(null);
-      loadStores();
-      loadMetrics();
-      loadAuditLogs();
-      loadRecharges(true);
-      loadNews(true);
-      loadFeedbacks(true);
+      void loadMetrics();
     } else {
       showToast(res.error || 'Error al eliminar tienda', 'error');
     }
@@ -502,9 +547,11 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     if (!txForReview) return;
     setIsSubmittingReview(true);
 
+    const targetTx = txForReview;
+    const nextStatus = reviewIsApprove ? 'completado' : 'rechazado';
     const res = await reviewRechargeTransaction(
-      txForReview.id,
-      reviewIsApprove ? 'completado' : 'rechazado',
+      targetTx.id,
+      nextStatus,
       reviewNotes,
       adminUser?.id,
       reviewBadge
@@ -512,18 +559,26 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
     setIsSubmittingReview(false);
     if (res.success) {
+      setRecharges((prev) => {
+        if (rechargesFilter === 'pendientes') {
+          return prev.filter((r) => r.id !== targetTx.id);
+        }
+        return prev.map((r) =>
+          r.id === targetTx.id
+            ? { ...r, status: nextStatus, adminNotes: reviewNotes.trim() || r.adminNotes }
+            : r
+        );
+      });
       showToast(
         reviewIsApprove
           ? 'Recarga aprobada y saldo acreditado con éxito.'
           : 'Comprobante rechazado y aviso enviado a Novedades de la empresa.'
       );
+      skipNextModalRefreshRef.current = true;
       setTxForReview(null);
       setReviewNotes('');
       setReviewBadge('AVISO');
-      loadRecharges();
-      loadNews();
-      loadMetrics();
-      loadAuditLogs();
+      void loadMetrics();
     } else {
       showToast(res.error || 'Error al procesar comprobante', 'error');
     }
@@ -534,8 +589,9 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     if (!planForEdit) return;
     setIsSubmittingPlan(true);
 
+    const targetPlan = planForEdit;
     let computedLimit: number | null =
-      editPlanData.productLimit === undefined ? (planForEdit.productLimit ?? null) : editPlanData.productLimit;
+      editPlanData.productLimit === undefined ? (targetPlan.productLimit ?? null) : editPlanData.productLimit;
 
     if (editPlanData.productLimit === undefined && editPlanData.maxProducts) {
       const lower = editPlanData.maxProducts.toLowerCase();
@@ -560,15 +616,28 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       productLimit: computedLimit,
     };
 
-    const res = await updateSaaSPlan(planForEdit.id, payload, adminUser?.id);
+    const res = await updateSaaSPlan(targetPlan.id, payload, adminUser?.id);
     setIsSubmittingPlan(false);
 
     if (res.success) {
-      showToast(`Plan ${planForEdit.name} actualizado correctamente`);
+      const trimTotal = Number(payload.trimestralTotalPricePEN ?? targetPlan.trimestralTotalPricePEN) || 0;
+      const anualTotal = Number(payload.anualTotalPricePEN ?? targetPlan.anualTotalPricePEN) || 0;
+      setPlans((prev) =>
+        prev.map((p) =>
+          p.id === targetPlan.id
+            ? {
+                ...p,
+                ...payload,
+                maxProducts: computedLimit ? `Hasta ${computedLimit} productos.` : 'Sin límite.',
+                trimestralMonthlyRatePEN: trimTotal > 0 ? Number((trimTotal / 3).toFixed(2)) : 0,
+                anualMonthlyRatePEN: anualTotal > 0 ? Number((anualTotal / 12).toFixed(2)) : 0,
+              }
+            : p
+        )
+      );
+      showToast(`Plan ${targetPlan.name} actualizado correctamente`);
+      skipNextModalRefreshRef.current = true;
       setPlanForEdit(null);
-      loadPlans();
-      loadStores();
-      loadAuditLogs();
     } else {
       showToast(res.error || 'Error al actualizar plan', 'error');
     }
@@ -594,13 +663,15 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
     setIsSubmittingNews(false);
     if (res.success) {
+      if (res.news) {
+        setNewsList((prev) => [res.news!, ...prev]);
+      }
       showToast('Novedad publicada para los usuarios');
+      skipNextModalRefreshRef.current = true;
       setIsCreateNewsOpen(false);
       setNewNewsTitle('');
       setNewNewsDesc('');
-      loadNews();
-      loadMetrics();
-      loadAuditLogs();
+      void loadMetrics();
     } else {
       showToast(res.error || 'Error al crear novedad', 'error');
     }
@@ -609,15 +680,16 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   // Manejador de confirmación de eliminación de novedad
   const handleConfirmDeleteNews = async () => {
     if (!newsToDelete) return;
+    const targetNews = newsToDelete;
     try {
       setIsDeletingNews(true);
-      const res = await deleteAdminNews(newsToDelete.id, adminUser?.id);
+      const res = await deleteAdminNews(targetNews.id, adminUser?.id);
       if (res.success) {
+        setNewsList((prev) => prev.filter((n) => n.id !== targetNews.id));
         showToast('Comunicado eliminado con éxito');
+        skipNextModalRefreshRef.current = true;
         setNewsToDelete(null);
-        loadNews();
-        loadMetrics();
-        loadAuditLogs();
+        void loadMetrics();
       } else {
         showToast(res.error || 'Error al eliminar comunicado', 'error');
       }

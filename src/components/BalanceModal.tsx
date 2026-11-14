@@ -239,43 +239,37 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
     setIsSubmitting(true);
 
-    setTimeout(() => {
-      const now = new Date();
-      const dateFormatted = now.toLocaleDateString('es-PE', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      }) + `, ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}`;
+    const now = new Date();
+    const dateFormatted = now.toLocaleDateString('es-PE', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }) + `, ${now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}`;
 
-      const newTx: BalanceTransaction = {
-        id: `tx-${Date.now()}`,
-        type: rechargeMethod === 'yape' ? 'recarga_yape' : 'recarga_transferencia',
-        title: rechargeMethod === 'yape' ? 'Recarga por Yape / Plin' : 'Recarga por Transferencia Bancaria',
-        amount: baseAmount,
-        bonusAmount: bonusAmount > 0 ? bonusAmount : undefined,
-        totalCredit: totalCredit,
-        date: dateFormatted,
-        status: 'pendiente_verificacion', // Queda en estado pendiente de evaluación
-        operationCode: operationCode.trim(),
-        receiptName: receiptFile ? receiptFile.name : (rechargeMethod === 'yape' ? 'voucher_yape.jpg' : 'comprobante_bcp.pdf'),
-        receiptUrl: receiptPreview || undefined,
-      };
+    const newTx: BalanceTransaction = {
+      id: `tx-${Date.now()}`,
+      type: rechargeMethod === 'yape' ? 'recarga_yape' : 'recarga_transferencia',
+      title: rechargeMethod === 'yape' ? 'Recarga por Yape / Plin' : 'Recarga por Transferencia Bancaria',
+      amount: baseAmount,
+      bonusAmount: bonusAmount > 0 ? bonusAmount : undefined,
+      totalCredit: totalCredit,
+      date: dateFormatted,
+      status: 'pendiente_verificacion', // Queda en estado pendiente de evaluación
+      operationCode: operationCode.trim(),
+      receiptName: receiptFile ? receiptFile.name : (rechargeMethod === 'yape' ? 'voucher_yape.jpg' : 'comprobante_bcp.pdf'),
+      receiptUrl: receiptPreview || undefined,
+    };
 
-      onAddTransaction(newTx);
+    onAddTransaction(newTx);
 
-      setIsSubmitting(false);
-      setSuccessMessage(
-        `¡Solicitud de recarga registrada! Tu pago está pendiente de evaluación (N° Op: ${operationCode.trim()}). Nuestro equipo lo validará a la brevedad y tu saldo de S/ ${totalCredit.toFixed(2)} se acreditará automáticamente.`
-      );
-      setOperationCode('');
-      setReceiptFile(null);
-      setReceiptPreview(null);
-
-      // Transition to overview where the pending status is clearly displayed
-      setTimeout(() => {
-        setActiveTab('resumen');
-      }, 1000);
-    }, 600);
+    setIsSubmitting(false);
+    setSuccessMessage(
+      `¡Solicitud de recarga registrada! Tu pago está pendiente de evaluación (N° Op: ${operationCode.trim()}). Nuestro equipo lo validará a la brevedad y tu saldo de S/ ${totalCredit.toFixed(2)} se acreditará automáticamente.`
+    );
+    setOperationCode('');
+    setReceiptFile(null);
+    setReceiptPreview(null);
+    setActiveTab('resumen');
   };
 
   return (
