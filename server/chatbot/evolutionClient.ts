@@ -277,8 +277,10 @@ export async function createOrFetchEvolutionInstance(
   const createPayload: Record<string, any> = {
     name: instanceName,
     token: desiredToken,
-    webhook: webhookUrl,
-    webhookEvents: [...EVOLUTION_GO_SUBSCRIBE_EVENTS],
+    advancedSettings: {
+      ignoreGroups: true,
+      ignoreStatus: true,
+    },
   };
 
   const created = await evoGlobalFetch<any>('/instance/create', {
