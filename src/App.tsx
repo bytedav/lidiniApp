@@ -54,6 +54,7 @@ import { LoginView } from './views/LoginView';
 import { SignupView } from './views/SignupView';
 import { WelcomeView } from './views/WelcomeView';
 import { AuthResultView, AuthResultKind } from './views/AuthResultView';
+import { OrderTrackingView } from './views/OrderTrackingView';
 import { fetchSaasConfig } from './services/saasPublicService';
 
 const AdminPortalView = React.lazy(() =>
@@ -108,6 +109,11 @@ export default function App() {
   const [booting, setBooting] = useState<boolean>(!canRenderPublicImmediately);
   const [screen, setScreen] = useState<AppScreen>(initialScreen === 'signup' ? 'signup' : 'login');
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [trackOrderId, setTrackOrderId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const t = new URLSearchParams(window.location.search).get('track');
+    return t && t.trim() ? t.trim() : null;
+  });
 
   const [activeTab, setActiveTab] = useState<MainTab>('inicio');
   const { requestLeave } = useUnsavedChanges();
@@ -930,6 +936,18 @@ export default function App() {
     });
   };
 
+  if (trackOrderId) {
+    return (
+      <OrderTrackingView
+        orderId={trackOrderId}
+        onGoToApp={() => {
+          setTrackOrderId(null);
+          window.history.replaceState(null, '', '/');
+        }}
+      />
+    );
+  }
+
   if (booting) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#eff5f2]">
@@ -1164,7 +1182,9 @@ export default function App() {
               />
             )}
             {activeTab === 'promocionar' && <PromoteView settings={settings} />}
-            {activeTab === 'chatbot' && <ChatbotView settings={settings} />}
+            {activeTab === 'chatbot' && (
+              <ChatbotView settings={settings} onOrderCreated={() => void syncCatalog()} />
+            )}
           </main>
         </>
       )}

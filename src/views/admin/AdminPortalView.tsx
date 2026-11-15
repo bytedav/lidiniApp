@@ -16,6 +16,7 @@ import {
   IoRemoveOutline,
   IoSettingsOutline,
   IoCalendarOutline,
+  IoLogoWhatsapp,
 } from 'react-icons/io5';
 import { Header } from '../../components/Header';
 import { useLiveSync } from '../../hooks/useLiveSync';
@@ -58,6 +59,7 @@ import { AdminNovedades } from './AdminNovedades';
 import { AdminFeedbacks } from './AdminFeedbacks';
 import { AdminAuditoria } from './AdminAuditoria';
 import { AdminConfiguracion } from './AdminConfiguracion';
+import { AdminChatbot } from './AdminChatbot';
 
 interface AdminPortalViewProps {
   onNavigateToCatalog: () => void;
@@ -765,6 +767,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     { id: 'resumen', label: 'Resumen', icon: <IoShieldCheckmarkOutline className="w-4 h-4" /> },
     { id: 'tiendas', label: 'Empresas', icon: <IoStorefrontOutline className="w-4 h-4" /> },
     { id: 'recargas', label: 'Recargas', icon: <IoReceiptOutline className="w-4 h-4" />, badge: metrics.pendingRecharges },
+    { id: 'chatbot', label: 'Chatbot WA', icon: <IoLogoWhatsapp className="w-4 h-4" /> },
     { id: 'planes', label: 'Tarifas y Planes', icon: <IoLayersOutline className="w-4 h-4" /> },
     { id: 'novedades', label: 'Novedades', icon: <IoMegaphoneOutline className="w-4 h-4" /> },
     { id: 'feedbacks', label: 'Feedbacks', icon: <IoChatbubbleEllipsesOutline className="w-4 h-4" /> },
@@ -916,6 +919,16 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             adminRole={adminRole}
             currentUserId={adminUser?.id}
             onToast={showToast}
+          />
+        )}
+
+        {activeTab === 'chatbot' && (
+          <AdminChatbot
+            onToast={showToast}
+            onViewReceipt={(url, title) => {
+              setViewingReceiptUrl(url);
+              setViewingReceiptTitle(title);
+            }}
           />
         )}
       </main>

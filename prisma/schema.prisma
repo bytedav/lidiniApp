@@ -79,6 +79,9 @@ model Store {
   user                    User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   subscription            Subscription?
   news                    NewsItem[]
+  chatbotConfig           ChatbotConfig?
+  chatbotConversations    ChatbotConversation[]
+  chatbotPaymentRequests  ChatbotPaymentRequest[]
 
   @@index([userId])
   @@index([deletedAt])
@@ -316,11 +319,13 @@ model Order {
   additionalFieldValues Json?
   /// true = el pedido ya descontó stock (lo gestiona el trigger orders_after_status_stock)
   stockCommitted        Boolean     @default(false)
+  chatbotConversationId String?
   createdAt             DateTime    @default(now())
   items                 OrderItem[]
   store                 Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, status])
+  @@index([chatbotConversationId])
   @@map("orders")
 }
 
@@ -616,4 +621,125 @@ enum BillingCycle {
   mensual
   trimestral
   anual
+}
+
+/// TENANT: Configuración del Chatbot WhatsApp (Evolution API) y prueba/suscripción por tienda.
+model ChatbotConfig {
+  id                    String                  @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId               String                  @unique
+  isEnabled             Boolean                 @default(false)
+  trialUsed             Boolean                 @default(false)
+  trialStartedAt        DateTime?
+  serviceExpiresAt      DateTime?
+  planStatus            ChatbotPlanStatus       @default(inactive)
+  evolutionInstanceName String?                 @unique
+  connectionStatus      ChatbotConnectionStatus @default(disconnected)
+  hasConnectedBefore    Boolean                 @default(false)
+  connectedPhone        String?
+  lastQrCode            String?
+  lastQrAt              DateTime?
+  lastHealthCheckAt     DateTime?
+  disconnectNotifiedAt  DateTime?
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @default(now()) @updatedAt
+  store                 Store                   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@map("chatbot_configs")
+}
+
+/// TENANT: Comprobantes de pago enviados por la tienda para activar/renovar el Chatbot.
+model ChatbotPaymentRequest {
+  id               String                   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId          String
+  amount           Decimal                  @db.Decimal(10, 2)
+  days             Int                      @default(30)
+  receiptUrl       String?
+  receiptName      String?
+  operationCode    String?
+  notes            String?
+  status           BalanceTransactionStatus @default(pendiente_verificacion)
+  adminNotes       String?
+  reviewedByUserId String?
+  reviewedAt       DateTime?
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @default(now()) @updatedAt
+  store            Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, status])
+  @@map("chatbot_payment_requests")
+}
+
+/// TENANT: Hilo de conversación de WhatsApp por cliente.
+model ChatbotConversation {
+  id                    String                  @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId               String
+  customerPhone         String
+  customerName          String?
+  mode                  ChatbotConversationMode @default(IA)
+  completed             Boolean                 @default(false)
+  unreadCount           Int                     @default(0)
+  cartData              Json                    @default("{\"items\":[],\"checkout\":{},\"step\":\"menu\"}")
+  cartUpdatedAt         DateTime?
+  rateLimitWindowStart  DateTime?
+  rateLimitCount        Int                     @default(0)
+  rateLimitBlockedUntil DateTime?
+  lastMessageAt         DateTime                @default(now())
+  lastMessagePreview    String                  @default("")
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @default(now()) @updatedAt
+  store                 Store                   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  messages              ChatbotMessage[]
+
+  @@unique([storeId, customerPhone])
+  @@index([storeId, lastMessageAt])
+  @@map("chatbot_conversations")
+}
+
+/// TENANT: Mensajes individuales dentro de una conversación del Chatbot.
+model ChatbotMessage {
+  id                String                @id @default(dbgenerated("(gen_random_uuid())::text"))
+  conversationId    String
+  sender            ChatbotMessageSender
+  text              String
+  externalMessageId String?
+  deliveryStatus    ChatbotDeliveryStatus @default(sent)
+  createdAt         DateTime              @default(now())
+  conversation      ChatbotConversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([externalMessageId])
+  @@map("chatbot_messages")
+}
+
+enum ChatbotPlanStatus {
+  inactive
+  trial
+  active
+  expired
+  pending_payment
+}
+
+enum ChatbotConnectionStatus {
+  disconnected
+  connecting
+  qr
+  connected
+}
+
+enum ChatbotConversationMode {
+  IA
+  PERSONAL
+}
+
+enum ChatbotMessageSender {
+  client
+  bot
+  store
+}
+
+enum ChatbotDeliveryStatus {
+  sent
+  delivered
+  read
+  failed
 }

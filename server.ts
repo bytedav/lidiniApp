@@ -8,6 +8,7 @@ import cookieParser from 'cookie-parser';
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { PrismaClient } from '@prisma/client';
 import { createServerClient } from '@supabase/ssr';
+import { createChatbotModule } from './server/chatbot/chatbotRouter';
 
 const resolveOrderFieldSystemKey = (f: { name?: string; id?: string; systemKey?: string | null }): string | null => {
   if (f.systemKey && ['nombre', 'pago', 'entrega', 'direccion', 'aclaraciones'].includes(f.systemKey)) {
@@ -476,7 +477,8 @@ app.use('/api', async (req, res, next) => {
     p === '/plans' ||
     p === '/rubros' ||
     p.startsWith('/store/') ||
-    p.startsWith('/orders/track')
+    p.startsWith('/orders/track') ||
+    p.startsWith('/chatbot/webhook')
   ) {
     return next();
   }
@@ -1856,6 +1858,7 @@ app.post('/api/orders/status', async (req, res) => {
       if (!r.updatedId) {
         return res.status(500).json({ success: false, error: 'No se pudo actualizar el estado del pedido' });
       }
+      void chatbotModule.notifyOrderStatusChangeToWhatsapp(r.updatedId, r.updatedStatus || cleanStatus);
       return res.json({ success: true, order: { id: r.updatedId, status: r.updatedStatus || cleanStatus } });
     }
 
@@ -1879,6 +1882,7 @@ app.post('/api/orders/status', async (req, res) => {
       data: { status: cleanStatus as any },
     });
 
+    void chatbotModule.notifyOrderStatusChangeToWhatsapp(updated.id, cleanStatus);
     return res.json({ success: true, order: updated });
   } catch (err: any) {
     console.error('Error updating order status:', err);
@@ -6267,9 +6271,22 @@ app.post('/api/admin/users/role', async (req, res) => {
 });
 
 
+// Chatbot WhatsApp (Evolution API + Gemini AI) module
+const chatbotModule = createChatbotModule({
+  prisma,
+  getVerifiedAuth,
+  getVerifiedAdminUser,
+  isStoreOwnerOrAdmin,
+  fetchFullStoreBySlug,
+  fetchFullStoreByOwner,
+});
+app.use('/api/chatbot', chatbotModule.router);
+app.use('/api/admin/chatbot', chatbotModule.adminRouter);
+
 // Vite Middleware & SPA serving
 async function startServer() {
   void getCachedJwks().catch(() => {});
+  chatbotModule.startChatbotHealthMonitor();
   const httpServer = http.createServer(app);
 
   if (process.env.NODE_ENV !== 'production') {

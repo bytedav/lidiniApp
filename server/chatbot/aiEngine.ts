@@ -1,0 +1,1363 @@
+import { GoogleGenAI, Type } from '@google/genai';
+import {
+  ChatbotStoreContext,
+  ChatbotStoreProduct,
+  ChatbotStoreVariant,
+  ChatbotStoreOrderField,
+  formatMoney,
+} from './storeContext';
+
+export interface CartSelectedOption {
+  variantId: string;
+  variantTitle: string;
+  optionId: string;
+  optionName: string;
+  price: number;
+}
+
+export interface CartItemState {
+  productId: string;
+  productName: string;
+  basePrice: number;
+  quantity: number;
+  selectedOptions: CartSelectedOption[];
+}
+
+export interface PendingProductConfig {
+  productId: string;
+  quantity: number;
+  selectedOptions: CartSelectedOption[];
+  askedVariantIds: string[];
+}
+
+export interface ConversationCartState {
+  step: 'menu' | 'browsing' | 'configuring_product' | 'checkout_field' | 'confirming_order';
+  items: CartItemState[];
+  pendingProduct?: PendingProductConfig | null;
+  couponCode?: string | null;
+  checkout: {
+    customerName?: string;
+    paymentMethod?: string;
+    deliveryMethod?: string;
+    shippingAddress?: string;
+    notes?: string;
+    additionalFields?: Record<string, string>;
+    currentFieldId?: string | null;
+  };
+}
+
+export interface AiTurnResult {
+  replyText: string;
+  nextState: ConversationCartState;
+  escalateToPersonal?: boolean;
+  createOrderPayload?: {
+    amount: number;
+    currency: string;
+    customerName: string | null;
+    customerPhone: string;
+    paymentMethod: string | null;
+    deliveryMethod: string | null;
+    shippingAddress: string | null;
+    notes: string | null;
+    additionalFieldValues: Record<string, string> | null;
+    items: Array<{
+      productId: string;
+      name: string;
+      price: number;
+      quantity: number;
+      variantOptionIds: string[];
+    }>;
+    hasMercadoPago: boolean;
+  } | null;
+}
+
+let cachedAiClient: GoogleGenAI | null = null;
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) return null;
+  if (!cachedAiClient) {
+    cachedAiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return cachedAiClient;
+}
+
+export function createEmptyCartState(): ConversationCartState {
+  return {
+    step: 'menu',
+    items: [],
+    pendingProduct: null,
+    couponCode: null,
+    checkout: {
+      additionalFields: {},
+      currentFieldId: null,
+    },
+  };
+}
+
+export function normalizeCartState(raw: any): ConversationCartState {
+  if (!raw || typeof raw !== 'object') return createEmptyCartState();
+  return {
+    step: raw.step || 'menu',
+    items: Array.isArray(raw.items) ? raw.items : [],
+    pendingProduct: raw.pendingProduct || null,
+    couponCode: raw.couponCode || null,
+    checkout: {
+      customerName: raw.checkout?.customerName || undefined,
+      paymentMethod: raw.checkout?.paymentMethod || undefined,
+      deliveryMethod: raw.checkout?.deliveryMethod || undefined,
+      shippingAddress: raw.checkout?.shippingAddress || undefined,
+      notes: raw.checkout?.notes || undefined,
+      additionalFields:
+        raw.checkout?.additionalFields && typeof raw.checkout.additionalFields === 'object'
+          ? raw.checkout.additionalFields
+          : {},
+      currentFieldId: raw.checkout?.currentFieldId || null,
+    },
+  };
+}
+
+function normStr(s: string): string {
+  return String(s || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+export function buildGreetingMessage(ctx: ChatbotStoreContext): string {
+  const openBadge = ctx.openStatus.isOpen ? '🟢 abierta ahora' : '🔴 cerrada ahora';
+  if (ctx.language === 'pt') {
+    const ptBadge = ctx.openStatus.isOpen ? '🟢 aberta agora' : '🔴 fechada agora';
+    return [
+      `Olá! Sou o assistente de *${ctx.businessName}* (${ptBadge}).`,
+      `Digite o número do que você precisa:`,
+      `1️⃣ Informações da loja`,
+      `2️⃣ Falar com uma pessoa`,
+      `3️⃣ Ver produtos`,
+      `4️⃣ Fazer um pedido 🛒`,
+      `Você também pode fazer seu pedido por aqui: me diga o que deseja 🛍️`,
+    ].join('\n');
+  }
+  if (ctx.language === 'en') {
+    const enBadge = ctx.openStatus.isOpen ? '🟢 open now' : '🔴 closed now';
+    return [
+      `Hi! I'm the assistant for *${ctx.businessName}* (${enBadge}).`,
+      `Reply with the number of what you need:`,
+      `1️⃣ Store information`,
+      `2️⃣ Talk to a person`,
+      `3️⃣ View products`,
+      `4️⃣ Place an order 🛒`,
+      `You can also place your order right here: tell me what you'd like 🛍️`,
+    ].join('\n');
+  }
+  return [
+    `¡Hola! Soy el asistente de *${ctx.businessName}* (${openBadge}).`,
+    `Escribí el número de lo que necesites:`,
+    `1️⃣ Información de la tienda`,
+    `2️⃣ Hablar con una persona`,
+    `3️⃣ Ver productos`,
+    `4️⃣ Hacer un pedido 🛒`,
+    `También podés hacer tu pedido por acá: decime qué querés 🛍️`,
+  ].join('\n');
+}
+
+export function buildStoreInfoMessage(ctx: ChatbotStoreContext): string {
+  const lines: string[] = [];
+  lines.push(`ℹ️ *Información de ${ctx.businessName}*`);
+  lines.push(ctx.openStatus.isOpen ? 'Ahora estamos abiertos 🟢' : 'Ahora estamos cerrados 🔴');
+  lines.push('');
+
+  if (ctx.openStatus.summaryLines.length > 0) {
+    lines.push('🕒 *Horarios:*');
+    lines.push(...ctx.openStatus.summaryLines);
+    lines.push('');
+  }
+
+  if (ctx.address) {
+    lines.push(`📍 Dirección: ${ctx.address}`);
+  }
+  const phone = ctx.whatsappNumber || ctx.personalPhone;
+  if (phone) {
+    lines.push(`📞 Teléfono: ${phone}`);
+  }
+  if (ctx.instagramUser) {
+    const ig = ctx.instagramUser.startsWith('http')
+      ? ctx.instagramUser
+      : `https://instagram.com/${ctx.instagramUser.replace(/^@/, '')}`;
+    lines.push(`📷 Instagram: ${ig}`);
+  }
+  if (ctx.facebookPage) {
+    const fb = ctx.facebookPage.startsWith('http')
+      ? ctx.facebookPage
+      : `https://facebook.com/${ctx.facebookPage.replace(/^@/, '')}`;
+    lines.push(`📘 Facebook: ${fb}`);
+  }
+  if (ctx.tiktokUser) {
+    lines.push(`🎵 TikTok: @${ctx.tiktokUser.replace(/^@/, '')}`);
+  }
+
+  if (ctx.paymentMethods.length > 0) {
+    lines.push('');
+    lines.push(`💳 Medios de pago: ${ctx.paymentMethods.map((p) => p.label).join(', ')}`);
+  }
+
+  if (ctx.minOrderGeneral > 0) {
+    lines.push(
+      `🧾 Pedido mínimo: ${formatMoney(ctx.minOrderGeneral, ctx.currencySymbol, ctx.hideDecimals)}`
+    );
+  }
+
+  lines.push('');
+  lines.push(`🌐 Tienda online: ${ctx.storeUrl}`);
+  return lines.join('\n');
+}
+
+export function buildCatalogMessage(ctx: ChatbotStoreContext): string {
+  if (ctx.products.length === 0) {
+    return `Por el momento no hay productos disponibles en el catálogo. Podés revisar nuestra tienda online: ${ctx.storeUrl}`;
+  }
+  const lines: string[] = ['Esto es lo que tenemos 😊', ''];
+  const grouped = new Map<string, ChatbotStoreProduct[]>();
+  for (const p of ctx.products) {
+    const cat = p.category || 'General';
+    if (!grouped.has(cat)) grouped.set(cat, []);
+    grouped.get(cat)!.push(p);
+  }
+  for (const [cat, prods] of grouped.entries()) {
+    lines.push(`*${cat}*`);
+    for (const p of prods) {
+      lines.push(`• ${p.name} — ${formatMoney(p.price, ctx.currencySymbol, ctx.hideDecimals)}`);
+    }
+    lines.push('');
+  }
+  lines.push('¿Qué te gustaría pedir? 🛍️');
+  return lines.join('\n');
+}
+
+function getMissingVariantsForProduct(
+  product: ChatbotStoreProduct,
+  selectedOptions: CartSelectedOption[],
+  askedVariantIds: string[]
+): {
+  requiredMissing: ChatbotStoreVariant[];
+  optionalUnasked: ChatbotStoreVariant[];
+} {
+  const requiredMissing: ChatbotStoreVariant[] = [];
+  const optionalUnasked: ChatbotStoreVariant[] = [];
+
+  for (const v of product.variants) {
+    if (v.options.length === 0) continue;
+    const count = selectedOptions.filter((o) => o.variantId === v.id).length;
+    const minNeeded = v.isRequired ? Math.max(1, v.minSelections || 1) : 0;
+    if (count < minNeeded) {
+      requiredMissing.push(v);
+    } else if (!v.isRequired && !askedVariantIds.includes(v.id)) {
+      optionalUnasked.push(v);
+    }
+  }
+
+  return { requiredMissing, optionalUnasked };
+}
+
+function formatVariantPrompt(
+  product: ChatbotStoreProduct,
+  variantsToAsk: ChatbotStoreVariant[],
+  ctx: ChatbotStoreContext
+): string {
+  const lines: string[] = [`Para agregar *${product.name}* elegí:`, ''];
+  const requiredVars = variantsToAsk.filter((v) => v.isRequired);
+  const optionalVars = variantsToAsk.filter((v) => !v.isRequired);
+
+  for (const v of requiredVars) {
+    const maxLabel =
+      v.selectionType === 'una'
+        ? 'elegí 1'
+        : v.maxSelections
+          ? `elegí hasta ${v.maxSelections}`
+          : 'elegí las que quieras';
+    lines.push(`*${v.title}* (${maxLabel}):`);
+    v.options.forEach((opt, idx) => {
+      const extra =
+        opt.price > 0
+          ? ` (+${formatMoney(opt.price, ctx.currencySymbol, ctx.hideDecimals)})`
+          : '';
+      lines.push(`${idx + 1}) ${opt.name}${extra}`);
+    });
+    lines.push('');
+  }
+
+  for (const v of optionalVars) {
+    const maxLabel = v.maxSelections ? `opcional, hasta ${v.maxSelections}` : 'opcional';
+    lines.push(`*${v.title}* (${maxLabel}):`);
+    for (const opt of v.options) {
+      const extra =
+        opt.price > 0
+          ? ` (+${formatMoney(opt.price, ctx.currencySymbol, ctx.hideDecimals)})`
+          : '';
+      lines.push(`• ${opt.name}${extra}`);
+    }
+    lines.push('');
+  }
+
+  if (requiredVars.length > 0) {
+    lines.push('Respondé con el número o el nombre.');
+  }
+  if (optionalVars.length > 0) {
+    lines.push(
+      requiredVars.length > 0
+        ? 'Los extras opcionales, escribime su nombre (o decime "sin extras").'
+        : 'Escribime los extras por su nombre, o decime "no" / "listo".'
+    );
+  }
+  return lines.join('\n').trim();
+}
+
+function computeCartTotals(
+  state: ConversationCartState,
+  ctx: ChatbotStoreContext
+): {
+  subtotal: number;
+  discount: number;
+  shippingCost: number;
+  shippingLabel: string;
+  paymentAdjustment: number;
+  total: number;
+  isDelivery: boolean;
+  isPickup: boolean;
+} {
+  let subtotal = 0;
+  for (const item of state.items) {
+    const optsSum = item.selectedOptions.reduce((s, o) => s + (Number(o.price) || 0), 0);
+    subtotal += (Number(item.basePrice) + optsSum) * (Number(item.quantity) || 1);
+  }
+
+  let discount = 0;
+  if (state.couponCode) {
+    const coupon = ctx.coupons.find(
+      (c) => c.code.toUpperCase() === state.couponCode?.toUpperCase() && c.isActive
+    );
+    if (coupon && subtotal >= coupon.minPurchase) {
+      const notExpired =
+        !coupon.expirationDate || new Date(coupon.expirationDate).getTime() >= Date.now();
+      if (notExpired) {
+        discount =
+          coupon.type === 'percentage'
+            ? (subtotal * coupon.value) / 100
+            : Math.min(subtotal, coupon.value);
+      }
+    }
+  }
+
+  const entregaField = ctx.orderFields.find((f) => f.systemKey === 'entrega');
+  const chosenDelivery = normStr(state.checkout.deliveryMethod || '');
+  const isDelivery = chosenDelivery.includes('envio') || chosenDelivery.includes('domicilio');
+  const isPickup = chosenDelivery.includes('retiro');
+
+  let shippingCost = 0;
+  let shippingLabel = '';
+  if (isDelivery && entregaField) {
+    if (entregaField.shippingService === 'costo-fijo' && entregaField.fixedShippingCost > 0) {
+      shippingCost = entregaField.fixedShippingCost;
+      shippingLabel = formatMoney(shippingCost, ctx.currencySymbol, ctx.hideDecimals);
+    } else if (entregaField.shippingService === 'sin-cargo') {
+      shippingCost = 0;
+      shippingLabel = 'Sin cargo';
+    } else {
+      shippingCost = 0;
+      shippingLabel = 'A coordinar';
+    }
+  }
+
+  let paymentAdjustment = 0;
+  if (state.checkout.paymentMethod) {
+    const pm = ctx.paymentMethods.find(
+      (p) => normStr(p.label) === normStr(state.checkout.paymentMethod || '')
+    );
+    if (pm && pm.adjustmentAmount > 0 && pm.adjustmentOption !== 'ninguna_opcion') {
+      const baseForAdj = Math.max(0, subtotal - discount);
+      const val =
+        pm.adjustmentUnit === 'porcentaje'
+          ? (baseForAdj * pm.adjustmentAmount) / 100
+          : pm.adjustmentAmount;
+      paymentAdjustment = pm.adjustmentOption === 'descuento' ? -val : val;
+    }
+  }
+
+  const total = Math.max(0, +(subtotal - discount + shippingCost + paymentAdjustment).toFixed(2));
+  return {
+    subtotal,
+    discount,
+    shippingCost,
+    shippingLabel,
+    paymentAdjustment,
+    total,
+    isDelivery,
+    isPickup,
+  };
+}
+
+function formatCartItemsSummary(state: ConversationCartState, ctx: ChatbotStoreContext): string {
+  return state.items
+    .map((item) => {
+      const optsSum = item.selectedOptions.reduce((s, o) => s + o.price, 0);
+      const lineTotal = (item.basePrice + optsSum) * item.quantity;
+      const optsText =
+        item.selectedOptions.length > 0
+          ? ` (${item.selectedOptions.map((o) => o.optionName).join(', ')})`
+          : '';
+      return `• ${item.quantity}× ${item.productName}${optsText} — ${formatMoney(
+        lineTotal,
+        ctx.currencySymbol,
+        ctx.hideDecimals
+      )}`;
+    })
+    .join('\n');
+}
+
+function getOrderedCheckoutFields(
+  state: ConversationCartState,
+  ctx: ChatbotStoreContext
+): ChatbotStoreOrderField[] {
+  const deliveryNorm = normStr(state.checkout.deliveryMethod || '');
+  const isPickup = deliveryNorm.includes('retiro');
+
+  return ctx.orderFields.filter((f) => {
+    if (!f.isActive || f.type === 'note') return false;
+    // Only ask shipping address if delivery is NOT pickup
+    if (f.systemKey === 'direccion' && isPickup) return false;
+    // Skip optional fields that aren't core unless required, or ask active ones in order
+    return f.isRequired || ['nombre', 'pago', 'entrega', 'direccion'].includes(f.systemKey || '');
+  });
+}
+
+function getFieldValue(state: ConversationCartState, field: ChatbotStoreOrderField): string | undefined {
+  if (field.systemKey === 'nombre') return state.checkout.customerName;
+  if (field.systemKey === 'pago') return state.checkout.paymentMethod;
+  if (field.systemKey === 'entrega') return state.checkout.deliveryMethod;
+  if (field.systemKey === 'direccion') return state.checkout.shippingAddress;
+  if (field.systemKey === 'aclaraciones') return state.checkout.notes;
+  return state.checkout.additionalFields?.[field.name];
+}
+
+function setFieldValue(
+  state: ConversationCartState,
+  field: ChatbotStoreOrderField,
+  value: string
+): void {
+  if (field.systemKey === 'nombre') state.checkout.customerName = value;
+  else if (field.systemKey === 'pago') state.checkout.paymentMethod = value;
+  else if (field.systemKey === 'entrega') state.checkout.deliveryMethod = value;
+  else if (field.systemKey === 'direccion') state.checkout.shippingAddress = value;
+  else if (field.systemKey === 'aclaraciones') state.checkout.notes = value;
+  else {
+    state.checkout.additionalFields = state.checkout.additionalFields || {};
+    state.checkout.additionalFields[field.name] = value;
+  }
+}
+
+function getFieldOptions(field: ChatbotStoreOrderField, ctx: ChatbotStoreContext): string[] {
+  if (field.systemKey === 'pago') {
+    return ctx.paymentMethods.map((pm) => pm.label);
+  }
+  if (field.systemKey === 'entrega') {
+    return field.options.length > 0
+      ? field.options
+      : ['Retiro en el comercio', 'Envío a domicilio'];
+  }
+  return field.options || [];
+}
+
+function formatCheckoutFieldQuestion(field: ChatbotStoreOrderField, ctx: ChatbotStoreContext): string {
+  const opts = getFieldOptions(field, ctx);
+  if (opts.length > 0) {
+    const lines = [`Ahora decime: *${field.name}*`];
+    opts.forEach((o, i) => lines.push(`${i + 1}) ${o}`));
+    return lines.join('\n');
+  }
+  return `Ahora decime: *${field.name}*${field.isRequired ? '' : ' (o escribí "ninguna" para omitir)'}`;
+}
+
+function buildOrderSummaryMessage(state: ConversationCartState, ctx: ChatbotStoreContext): string {
+  const totals = computeCartTotals(state, ctx);
+  const lines: string[] = ['📋 *Resumen de tu pedido:*', formatCartItemsSummary(state, ctx)];
+
+  if (totals.discount > 0 && state.couponCode) {
+    lines.push(
+      `🎟️ Cupón ${state.couponCode}: -${formatMoney(totals.discount, ctx.currencySymbol, ctx.hideDecimals)}`
+    );
+  }
+  if (state.checkout.customerName) lines.push(`Nombre: ${state.checkout.customerName}`);
+  if (state.checkout.paymentMethod) lines.push(`Forma de pago: ${state.checkout.paymentMethod}`);
+  if (state.checkout.deliveryMethod) lines.push(`Método de entrega: ${state.checkout.deliveryMethod}`);
+  if (state.checkout.shippingAddress && !totals.isPickup) {
+    lines.push(`Dirección de envío: ${state.checkout.shippingAddress}`);
+  }
+  if (totals.isDelivery && totals.shippingLabel) {
+    lines.push(`Envío: ${totals.shippingLabel}`);
+  }
+  if (totals.paymentAdjustment !== 0) {
+    const sign = totals.paymentAdjustment > 0 ? '+' : '-';
+    lines.push(
+      `Ajuste medio de pago: ${sign}${formatMoney(
+        Math.abs(totals.paymentAdjustment),
+        ctx.currencySymbol,
+        ctx.hideDecimals
+      )}`
+    );
+  }
+  if (state.checkout.notes) lines.push(`Aclaraciones: ${state.checkout.notes}`);
+  if (state.checkout.additionalFields) {
+    for (const [k, v] of Object.entries(state.checkout.additionalFields)) {
+      if (v) lines.push(`${k}: ${v}`);
+    }
+  }
+
+  lines.push(`💰 *Total: ${formatMoney(totals.total, ctx.currencySymbol, ctx.hideDecimals)}*`);
+  lines.push('');
+  lines.push('¿Confirmás el pedido? Respondé *sí* para confirmarlo, o decime qué querés cambiar.');
+  return lines.join('\n');
+}
+
+function checkMinimumOrderError(state: ConversationCartState, ctx: ChatbotStoreContext): string | null {
+  const totals = computeCartTotals(state, ctx);
+  const requiredMin = totals.isDelivery
+    ? ctx.minOrderDelivery ?? ctx.minOrderGeneral
+    : totals.isPickup
+      ? ctx.minOrderPickup ?? ctx.minOrderGeneral
+      : ctx.minOrderGeneral;
+  if (requiredMin > 0 && totals.subtotal < requiredMin) {
+    return `El pedido mínimo es de ${formatMoney(requiredMin, ctx.currencySymbol, ctx.hideDecimals)} y tu carrito actual suma ${formatMoney(totals.subtotal, ctx.currencySymbol, ctx.hideDecimals)}. Agregá algo más para poder confirmarlo.`;
+  }
+  return null;
+}
+
+interface ParsedUserIntent {
+  intent:
+    | 'greeting'
+    | 'store_info'
+    | 'talk_to_human'
+    | 'view_catalog'
+    | 'start_order'
+    | 'add_items'
+    | 'remove_item'
+    | 'select_options'
+    | 'ask_product_detail'
+    | 'apply_coupon'
+    | 'checkout_start'
+    | 'answer_checkout_field'
+    | 'confirm_order'
+    | 'ask_during_summary'
+    | 'modify_order_existing'
+    | 'off_topic'
+    | 'unknown';
+  matchedProducts?: Array<{ productId: string; quantity: number; optionNames?: string[] }>;
+  removeProductName?: string;
+  selectedOptionTexts?: string[];
+  couponCode?: string;
+  fieldAnswer?: string;
+  explicitConfirm?: boolean;
+  answerToCustomerQuestion?: string;
+  isAngryOrComplaint?: boolean;
+}
+
+async function classifyWithGemini(
+  message: string,
+  state: ConversationCartState,
+  ctx: ChatbotStoreContext,
+  recentHistory: Array<{ sender: string; text: string }>
+): Promise<ParsedUserIntent | null> {
+  const ai = getGeminiClient();
+  if (!ai) return null;
+
+  const catalogCompact = ctx.products.map((p) => ({
+    id: p.id,
+    name: p.name,
+    price: p.price,
+    category: p.category,
+    description: p.description || '',
+    variants: p.variants.map((v) => ({
+      title: v.title,
+      isRequired: v.isRequired,
+      maxSelections: v.maxSelections,
+      options: v.options.map((o) => ({ name: o.name, price: o.price })),
+    })),
+  }));
+
+  const currentField = state.checkout.currentFieldId
+    ? ctx.orderFields.find((f) => f.id === state.checkout.currentFieldId)
+    : null;
+
+  const pendingProd = state.pendingProduct
+    ? ctx.products.find((p) => p.id === state.pendingProduct?.productId)
+    : null;
+
+  const prompt = `
+Eres el intérprete NLU del chatbot de WhatsApp de la tienda "${ctx.businessName}".
+Tu ÚNICA tarea es interpretar la intención del cliente y extraer entidades del catálogo real. NUNCA inventes productos, precios ni confirmes un pedido si el cliente hace una pregunta.
+
+Estado actual de la conversación:
+- step: ${state.step}
+- carrito items: ${JSON.stringify(state.items.map((i) => ({ productName: i.productName, quantity: i.quantity })))}
+- producto pendiente de opciones: ${pendingProd ? JSON.stringify({ id: pendingProd.id, name: pendingProd.name, variants: pendingProd.variants }) : 'ninguno'}
+- campo de checkout actual siendo preguntado: ${currentField ? JSON.stringify({ name: currentField.name, systemKey: currentField.systemKey, options: getFieldOptions(currentField, ctx) }) : 'ninguno'}
+
+Catálogo real de la tienda:
+${JSON.stringify(catalogCompact)}
+
+Historial reciente:
+${recentHistory.slice(-6).map((m) => `${m.sender}: ${m.text}`).join('\n')}
+
+Mensaje nuevo del cliente:
+"${message}"
+
+Reglas estrictas de clasificación:
+1. Si el cliente escribe "1" en menú -> store_info. Si escribe "2" en menú o pide hablar con una persona/humano/asesor o está enojado o tiene un reclamo -> talk_to_human (isAngryOrComplaint=true si aplica).
+2. Si escribe "3" en menú o pide ver menú/carta/productos/precios -> view_catalog.
+3. Si escribe "4" en menú -> start_order.
+4. Si pregunta qué trae un producto, ingredientes, alérgenos o precio específico -> ask_product_detail (y responde en answerToCustomerQuestion usando SOLO la descripción cargada; si no tiene descripción di que no tienes el detalle cargado y ofrece la tienda online ${ctx.storeUrl}; nunca garantices ausencia de alérgenos).
+5. Si step="configuring_product", extrae las opciones elegidas en selectedOptionTexts (o si dice "no"/"sin extras" déjalo vacío).
+6. Si step="checkout_field", extrae el valor del campo en fieldAnswer.
+7. Si step="confirming_order":
+   - SOLO pon intent="confirm_order" y explicitConfirm=true si el cliente confirma explícitamente ("sí", "si", "confirmo", "dale", "ok confirmo", "yes", "sim").
+   - Si el cliente hace una pregunta ("¿pero tiene papas?", "¿cuánto demora?", "¿puedo pagar con tarjeta?") pon intent="ask_during_summary" y explicitConfirm=false, y responde su duda en answerToCustomerQuestion sin inventar datos.
+8. Si pide cancelar/modificar/ver estado de un pedido YA creado anteriormente -> modify_order_existing.
+9. Si pregunta temas ajenos a la tienda (tareas, programación, recetas, política, consejos) -> off_topic.
+10. Si pide productos para agregar al pedido -> add_items con matchedProducts (usando los productId exactos del catálogo).
+`;
+
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            intent: {
+              type: Type.STRING,
+              description:
+                'greeting | store_info | talk_to_human | view_catalog | start_order | add_items | remove_item | select_options | ask_product_detail | apply_coupon | checkout_start | answer_checkout_field | confirm_order | ask_during_summary | modify_order_existing | off_topic | unknown',
+            },
+            matchedProducts: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  productId: { type: Type.STRING },
+                  quantity: { type: Type.INTEGER },
+                  optionNames: { type: Type.ARRAY, items: { type: Type.STRING } },
+                },
+              },
+            },
+            removeProductName: { type: Type.STRING },
+            selectedOptionTexts: { type: Type.ARRAY, items: { type: Type.STRING } },
+            couponCode: { type: Type.STRING },
+            fieldAnswer: { type: Type.STRING },
+            explicitConfirm: { type: Type.BOOLEAN },
+            answerToCustomerQuestion: { type: Type.STRING },
+            isAngryOrComplaint: { type: Type.BOOLEAN },
+          },
+        },
+      },
+    });
+    const raw = (response.text || '').trim();
+    if (!raw) return null;
+    return JSON.parse(raw) as ParsedUserIntent;
+  } catch (err) {
+    console.warn('[Chatbot Gemini] Fallback determinístico por error/cuota:', (err as any)?.message || err);
+    return null;
+  }
+}
+
+function deterministicFallbackParse(
+  message: string,
+  state: ConversationCartState,
+  ctx: ChatbotStoreContext
+): ParsedUserIntent {
+  const text = message.trim();
+  const n = normStr(text);
+
+  if (/^(hola|buenas|buen dia|buenos dias|buenas tardes|buenas noches|hi|hello|ola|oi)[!.\s]*$/i.test(n)) {
+    return { intent: 'greeting' };
+  }
+
+  if (
+    n.includes('hablar con') ||
+    n.includes('persona') ||
+    n.includes('humano') ||
+    n.includes('asesor') ||
+    n.includes('reclamo') ||
+    n.includes('queja')
+  ) {
+    return { intent: 'talk_to_human', isAngryOrComplaint: n.includes('reclamo') || n.includes('queja') };
+  }
+
+  if (state.step === 'confirming_order') {
+    if (text.includes('?') || text.includes('¿')) {
+      return { intent: 'ask_during_summary' };
+    }
+    if (/^(si|sí|confirmo|si confirmo|sí confirmo|dale|ok|yes|sim|confirmar)[!.\s]*$/i.test(n)) {
+      return { intent: 'confirm_order', explicitConfirm: true };
+    }
+  }
+
+  if (state.step === 'checkout_field') {
+    return { intent: 'answer_checkout_field', fieldAnswer: text };
+  }
+
+  if (state.step === 'configuring_product') {
+    return {
+      intent: 'select_options',
+      selectedOptionTexts: text
+        .split(/,| y | e |\n/i)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    };
+  }
+
+  if (n === '1' || n.includes('informacion') || n.includes('horario') || n.includes('direccion')) {
+    return { intent: 'store_info' };
+  }
+  if (n === '2') {
+    return { intent: 'talk_to_human' };
+  }
+  if (n === '3' || n.includes('ver productos') || n === 'menu' || n === 'catalogo' || n === 'carta') {
+    return { intent: 'view_catalog' };
+  }
+  if (n === '4' || n === 'hacer un pedido' || n === 'pedir') {
+    return { intent: 'start_order' };
+  }
+
+  if (
+    state.items.length > 0 &&
+    (n.includes('finalizar') || n.includes('terminar') || n.includes('cerrar pedido') || n.includes('confirmar'))
+  ) {
+    return { intent: 'checkout_start' };
+  }
+
+  if (n.startsWith('quitar ') || n.startsWith('sacar ') || n.startsWith('eliminar ')) {
+    return { intent: 'remove_item', removeProductName: text.replace(/^(quitar|sacar|eliminar)\s+/i, '') };
+  }
+
+  if (n.includes('cupon')) {
+    const m = text.match(/[A-Z0-9_-]{3,20}/g);
+    if (m && m.length > 0) return { intent: 'apply_coupon', couponCode: m[m.length - 1] };
+  }
+
+  // Fuzzy product + inline option match
+  const matched: Array<{ productId: string; quantity: number; optionNames?: string[] }> = [];
+  for (const prod of ctx.products) {
+    const pn = normStr(prod.name);
+    if (pn && n.includes(pn)) {
+      const qtyMatch = n.match(new RegExp(`(\\d+)\\s*x?\\s*${pn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+      const optionNames: string[] = [];
+      for (const v of prod.variants) {
+        for (const opt of v.options) {
+          const on = normStr(opt.name);
+          if (on && n.includes(on)) {
+            optionNames.push(opt.name);
+          }
+        }
+      }
+      matched.push({
+        productId: prod.id,
+        quantity: qtyMatch ? Math.max(1, parseInt(qtyMatch[1], 10)) : 1,
+        ...(optionNames.length > 0 ? { optionNames } : {}),
+      });
+    }
+  }
+  if (matched.length > 0) {
+    return { intent: 'add_items', matchedProducts: matched };
+  }
+
+  return { intent: state.items.length === 0 && state.step === 'menu' ? 'greeting' : 'unknown' };
+}
+
+function matchOptionsFromTexts(
+  product: ChatbotStoreProduct,
+  texts: string[],
+  askedVariants: ChatbotStoreVariant[]
+): {
+  matched: CartSelectedOption[];
+  limitErrorVariant: ChatbotStoreVariant | null;
+} {
+  const matched: CartSelectedOption[] = [];
+  const countsByVariant = new Map<string, number>();
+
+  for (const rawToken of texts) {
+    const token = normStr(rawToken);
+    if (!token || ['no', 'ninguno', 'ninguna', 'sin extras', 'nada', 'listo'].includes(token)) {
+      continue;
+    }
+
+    // Numeric selection applies to the first required variant in askedVariants (or single variant)
+    const num = Number(token);
+    if (Number.isInteger(num) && num >= 1 && askedVariants.length > 0) {
+      const targetVar = askedVariants.find((v) => v.isRequired) || askedVariants[0];
+      const opt = targetVar.options[num - 1];
+      if (opt) {
+        const cur = countsByVariant.get(targetVar.id) || 0;
+        countsByVariant.set(targetVar.id, cur + 1);
+        if (!matched.some((m) => m.optionId === opt.id)) {
+          matched.push({
+            variantId: targetVar.id,
+            variantTitle: targetVar.title,
+            optionId: opt.id,
+            optionName: opt.name,
+            price: opt.price,
+          });
+        }
+        continue;
+      }
+    }
+
+    // Name match across all variants of the product
+    for (const v of product.variants) {
+      for (const opt of v.options) {
+        const optNorm = normStr(opt.name);
+        if (optNorm && (token === optNorm || token.includes(optNorm) || optNorm.includes(token))) {
+          const cur = countsByVariant.get(v.id) || 0;
+          countsByVariant.set(v.id, cur + 1);
+          if (!matched.some((m) => m.optionId === opt.id)) {
+            matched.push({
+              variantId: v.id,
+              variantTitle: v.title,
+              optionId: opt.id,
+              optionName: opt.name,
+              price: opt.price,
+            });
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  for (const v of product.variants) {
+    const count = matched.filter((m) => m.variantId === v.id).length;
+    if (v.maxSelections !== null && count > v.maxSelections) {
+      return { matched: [], limitErrorVariant: v };
+    }
+  }
+
+  return { matched, limitErrorVariant: null };
+}
+
+function advanceCheckoutOrSummarize(
+  state: ConversationCartState,
+  ctx: ChatbotStoreContext
+): AiTurnResult {
+  const fields = getOrderedCheckoutFields(state, ctx);
+  for (const field of fields) {
+    const val = getFieldValue(state, field);
+    if (!val) {
+      state.step = 'checkout_field';
+      state.checkout.currentFieldId = field.id;
+      return {
+        replyText: formatCheckoutFieldQuestion(field, ctx),
+        nextState: state,
+      };
+    }
+  }
+
+  // All fields collected -> show summary and wait for explicit "sí"
+  state.step = 'confirming_order';
+  state.checkout.currentFieldId = null;
+  return {
+    replyText: buildOrderSummaryMessage(state, ctx),
+    nextState: state,
+  };
+}
+
+export async function runChatbotAiTurn(params: {
+  message: string;
+  customerPhone: string;
+  rawState: any;
+  ctx: ChatbotStoreContext;
+  recentHistory: Array<{ sender: string; text: string }>;
+  isFirstMessageEver?: boolean;
+}): Promise<AiTurnResult> {
+  const { message, customerPhone, ctx, recentHistory, isFirstMessageEver } = params;
+  const state = normalizeCartState(params.rawState);
+  const text = message.trim();
+
+  // Quick numeric menu shortcuts when at menu/browsing
+  const n = normStr(text);
+  let parsed: ParsedUserIntent | null = null;
+
+  if (state.step === 'menu' && ['1', '2', '3', '4'].includes(n)) {
+    parsed = deterministicFallbackParse(text, state, ctx);
+  } else if (isFirstMessageEver && /^(hola|buenas|hi|hello|ola|oi)[!.\s]*$/i.test(n)) {
+    parsed = { intent: 'greeting' };
+  } else {
+    parsed = await classifyWithGemini(text, state, ctx, recentHistory);
+    if (!parsed) {
+      parsed = deterministicFallbackParse(text, state, ctx);
+    }
+  }
+
+  // Explicit override: never treat "?" during summary as confirmation
+  if (state.step === 'confirming_order' && (text.includes('?') || text.includes('¿'))) {
+    if (parsed.intent === 'confirm_order') {
+      parsed.intent = 'ask_during_summary';
+      parsed.explicitConfirm = false;
+    }
+  }
+
+  // 1. Greeting
+  if (parsed.intent === 'greeting') {
+    state.step = state.items.length > 0 ? 'browsing' : 'menu';
+    return {
+      replyText: buildGreetingMessage(ctx),
+      nextState: state,
+    };
+  }
+
+  // 2. Talk to human / complaint / angry
+  if (parsed.intent === 'talk_to_human' || parsed.isAngryOrComplaint) {
+    return {
+      replyText: `Listo ✅ Le aviso al equipo de ${ctx.businessName}: te responden por acá en cuanto puedan.`,
+      nextState: state,
+      escalateToPersonal: true,
+    };
+  }
+
+  // 3. Store info
+  if (parsed.intent === 'store_info') {
+    return {
+      replyText: buildStoreInfoMessage(ctx),
+      nextState: state,
+    };
+  }
+
+  // 4. View catalog
+  if (parsed.intent === 'view_catalog') {
+    state.step = 'browsing';
+    return {
+      replyText: buildCatalogMessage(ctx),
+      nextState: state,
+    };
+  }
+
+  // 5. Start order
+  if (parsed.intent === 'start_order') {
+    state.step = 'browsing';
+    if (ctx.products.length === 0) {
+      return {
+        replyText: `Por el momento no hay productos disponibles para pedir. Podés revisar ${ctx.storeUrl}`,
+        nextState: state,
+      };
+    }
+    return {
+      replyText: `¡Genial! Decime qué productos de *${ctx.businessName}* te gustaría agregar a tu pedido (o escribí *3* para ver todo el catálogo).`,
+      nextState: state,
+    };
+  }
+
+  // 6. Off-topic
+  if (parsed.intent === 'off_topic') {
+    return {
+      replyText: `Solo puedo ayudarte con consultas sobre *${ctx.businessName}* (menú, precios, horarios o armar un pedido). ¿Qué te gustaría pedir hoy?`,
+      nextState: state,
+    };
+  }
+
+  // 7. Existing order modification/status query
+  if (parsed.intent === 'modify_order_existing') {
+    return {
+      replyText: `No puedo consultar, modificar ni cancelar pedidos que ya fueron confirmados. Si necesitás hacer un cambio en un pedido ya enviado, respondé *2* para hablar con el equipo de ${ctx.businessName}.`,
+      nextState: state,
+    };
+  }
+
+  // 8. Product detail / allergen question
+  if (parsed.intent === 'ask_product_detail') {
+    if (parsed.answerToCustomerQuestion) {
+      return {
+        replyText: parsed.answerToCustomerQuestion,
+        nextState: state,
+      };
+    }
+    return {
+      replyText: `No tengo ese detalle cargado para el producto. Podés verlo en nuestra tienda online: ${ctx.storeUrl}`,
+      nextState: state,
+    };
+  }
+
+  // 9. Configuring product options
+  if (state.step === 'configuring_product' && state.pendingProduct) {
+    const prod = ctx.products.find((p) => p.id === state.pendingProduct?.productId);
+    if (!prod) {
+      state.pendingProduct = null;
+      state.step = 'browsing';
+      return {
+        replyText: 'Ese producto ya no está disponible. ¿Qué otro producto te gustaría pedir?',
+        nextState: state,
+      };
+    }
+
+    const { requiredMissing, optionalUnasked } = getMissingVariantsForProduct(
+      prod,
+      state.pendingProduct.selectedOptions,
+      state.pendingProduct.askedVariantIds
+    );
+    const askedVariants = [...requiredMissing, ...optionalUnasked];
+    const tokens =
+      parsed.selectedOptionTexts && parsed.selectedOptionTexts.length > 0
+        ? parsed.selectedOptionTexts
+        : text
+            .split(/,| y | e |\n/i)
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+    const { matched, limitErrorVariant } = matchOptionsFromTexts(prod, tokens, askedVariants);
+    if (limitErrorVariant) {
+      return {
+        replyText: `En *${limitErrorVariant.title}* podés elegir hasta ${limitErrorVariant.maxSelections}. Elegí dentro de ese límite, por favor.`,
+        nextState: state,
+      };
+    }
+
+    for (const m of matched) {
+      if (!state.pendingProduct.selectedOptions.some((o) => o.optionId === m.optionId)) {
+        state.pendingProduct.selectedOptions.push(m);
+      }
+    }
+    for (const v of optionalUnasked) {
+      if (!state.pendingProduct.askedVariantIds.includes(v.id)) {
+        state.pendingProduct.askedVariantIds.push(v.id);
+      }
+    }
+
+    const after = getMissingVariantsForProduct(
+      prod,
+      state.pendingProduct.selectedOptions,
+      state.pendingProduct.askedVariantIds
+    );
+
+    if (after.requiredMissing.length > 0) {
+      return {
+        replyText: formatVariantPrompt(prod, [...after.requiredMissing, ...after.optionalUnasked], ctx),
+        nextState: state,
+      };
+    }
+
+    // Add configured item to cart
+    state.items.push({
+      productId: prod.id,
+      productName: prod.name,
+      basePrice: prod.price,
+      quantity: state.pendingProduct.quantity,
+      selectedOptions: state.pendingProduct.selectedOptions,
+    });
+    state.pendingProduct = null;
+    state.step = 'browsing';
+
+    const totals = computeCartTotals(state, ctx);
+    return {
+      replyText: [
+        '¡Anotado! 👌',
+        '',
+        '🛒 *Tu pedido:*',
+        formatCartItemsSummary(state, ctx),
+        `*Total: ${formatMoney(totals.total, ctx.currencySymbol, ctx.hideDecimals)}*`,
+        'Podés seguir agregando, quitar algo o pedirme finalizar el pedido.',
+      ].join('\n'),
+      nextState: state,
+    };
+  }
+
+  // 10. Adding items
+  if (parsed.intent === 'add_items' && parsed.matchedProducts && parsed.matchedProducts.length > 0) {
+    const addedNames: string[] = [];
+    for (const mp of parsed.matchedProducts) {
+      const prod = ctx.products.find((p) => p.id === mp.productId);
+      if (!prod) continue;
+      const qty = Math.max(1, mp.quantity || 1);
+
+      const preMatched =
+        mp.optionNames && mp.optionNames.length > 0
+          ? matchOptionsFromTexts(prod, mp.optionNames, prod.variants)
+          : { matched: [], limitErrorVariant: null };
+
+      if (preMatched.limitErrorVariant) {
+        state.step = 'configuring_product';
+        state.pendingProduct = {
+          productId: prod.id,
+          quantity: qty,
+          selectedOptions: [],
+          askedVariantIds: [],
+        };
+        return {
+          replyText: `En *${preMatched.limitErrorVariant.title}* podés elegir hasta ${preMatched.limitErrorVariant.maxSelections}.\n\n${formatVariantPrompt(prod, prod.variants, ctx)}`,
+          nextState: state,
+        };
+      }
+
+      const missing = getMissingVariantsForProduct(prod, preMatched.matched, []);
+      const toAsk = [...missing.requiredMissing, ...missing.optionalUnasked];
+      if (toAsk.length > 0) {
+        state.step = 'configuring_product';
+        state.pendingProduct = {
+          productId: prod.id,
+          quantity: qty,
+          selectedOptions: preMatched.matched,
+          askedVariantIds: missing.optionalUnasked.map((v) => v.id),
+        };
+        return {
+          replyText: formatVariantPrompt(prod, toAsk, ctx),
+          nextState: state,
+        };
+      }
+
+      state.items.push({
+        productId: prod.id,
+        productName: prod.name,
+        basePrice: prod.price,
+        quantity: qty,
+        selectedOptions: preMatched.matched,
+      });
+      addedNames.push(prod.name);
+    }
+
+    if (addedNames.length > 0) {
+      state.step = 'browsing';
+      const totals = computeCartTotals(state, ctx);
+      return {
+        replyText: [
+          '¡Anotado! 👌',
+          '',
+          '🛒 *Tu pedido:*',
+          formatCartItemsSummary(state, ctx),
+          `*Total: ${formatMoney(totals.total, ctx.currencySymbol, ctx.hideDecimals)}*`,
+          'Podés seguir agregando, quitar algo o pedirme finalizar el pedido.',
+        ].join('\n'),
+        nextState: state,
+      };
+    }
+  }
+
+  // 11. Remove item
+  if (parsed.intent === 'remove_item') {
+    const targetName = normStr(parsed.removeProductName || text);
+    const idx = state.items.findIndex((it) => normStr(it.productName).includes(targetName) || targetName.includes(normStr(it.productName)));
+    if (idx === -1) {
+      return {
+        replyText: 'No encontré ese producto en tu pedido. ¿Me decís cuál querés quitar?',
+        nextState: state,
+      };
+    }
+    const removed = state.items.splice(idx, 1)[0];
+    if (state.items.length === 0) {
+      state.step = 'browsing';
+      return {
+        replyText: `Quité *${removed.productName}* de tu pedido. Tu carrito quedó vacío. ¿Querés agregar algo más?`,
+        nextState: state,
+      };
+    }
+    const totals = computeCartTotals(state, ctx);
+    return {
+      replyText: [
+        `Quité *${removed.productName}* de tu pedido.`,
+        '',
+        '🛒 *Tu pedido:*',
+        formatCartItemsSummary(state, ctx),
+        `*Total: ${formatMoney(totals.total, ctx.currencySymbol, ctx.hideDecimals)}*`,
+      ].join('\n'),
+      nextState: state,
+    };
+  }
+
+  // 12. Apply coupon
+  if (parsed.intent === 'apply_coupon' && parsed.couponCode) {
+    const code = parsed.couponCode.trim().toUpperCase();
+    const coupon = ctx.coupons.find((c) => c.code === code && c.isActive);
+    if (!coupon) {
+      return {
+        replyText: `El cupón *${code}* no es válido o no está activo.`,
+        nextState: state,
+      };
+    }
+    if (coupon.expirationDate && new Date(coupon.expirationDate).getTime() < Date.now()) {
+      return {
+        replyText: `El cupón *${code}* ya venció.`,
+        nextState: state,
+      };
+    }
+    const totals = computeCartTotals(state, ctx);
+    if (coupon.minPurchase > 0 && totals.subtotal < coupon.minPurchase) {
+      return {
+        replyText: `El cupón *${code}* requiere una compra mínima de ${formatMoney(coupon.minPurchase, ctx.currencySymbol, ctx.hideDecimals)}.`,
+        nextState: state,
+      };
+    }
+    state.couponCode = code;
+    const updatedTotals = computeCartTotals(state, ctx);
+    return {
+      replyText: `¡Cupón *${code}* aplicado! Descuento: ${formatMoney(updatedTotals.discount, ctx.currencySymbol, ctx.hideDecimals)}. Nuevo total: *${formatMoney(updatedTotals.total, ctx.currencySymbol, ctx.hideDecimals)}*.`,
+      nextState: state,
+    };
+  }
+
+  // 13. Start checkout
+  if (parsed.intent === 'checkout_start') {
+    if (state.items.length === 0) {
+      return {
+        replyText: 'Todavía no agregaste productos a tu pedido. Decime qué te gustaría pedir o escribí *3* para ver el catálogo.',
+        nextState: state,
+      };
+    }
+    if (!ctx.openStatus.isOpen) {
+      const nextOpen = ctx.openStatus.nextOpeningText
+        ? ` Abrimos ${ctx.openStatus.nextOpeningText}.`
+        : '';
+      return {
+        replyText: `En este momento *${ctx.businessName}* está cerrada 🔴 y no podemos confirmar pedidos.${nextOpen} Tu carrito queda guardado para cuando estemos abiertos.`,
+        nextState: state,
+      };
+    }
+    const minErr = checkMinimumOrderError(state, ctx);
+    if (minErr) {
+      return { replyText: minErr, nextState: state };
+    }
+    return advanceCheckoutOrSummarize(state, ctx);
+  }
+
+  // 14. Answer checkout field
+  if (state.step === 'checkout_field' && state.checkout.currentFieldId) {
+    const field = ctx.orderFields.find((f) => f.id === state.checkout.currentFieldId);
+    if (!field) {
+      return advanceCheckoutOrSummarize(state, ctx);
+    }
+
+    const rawAnswer = (parsed.fieldAnswer || text).trim();
+    const opts = getFieldOptions(field, ctx);
+    let resolvedValue = rawAnswer;
+
+    if (opts.length > 0) {
+      const idxNum = Number(rawAnswer);
+      if (Number.isInteger(idxNum) && idxNum >= 1 && idxNum <= opts.length) {
+        resolvedValue = opts[idxNum - 1];
+      } else {
+        const foundOpt = opts.find(
+          (o) => normStr(o) === normStr(rawAnswer) || normStr(o).includes(normStr(rawAnswer))
+        );
+        if (!foundOpt) {
+          return {
+            replyText: `Elegí una opción válida para *${field.name}*:\n${opts.map((o, i) => `${i + 1}) ${o}`).join('\n')}`,
+            nextState: state,
+          };
+        }
+        resolvedValue = foundOpt;
+      }
+    } else if (!field.isRequired && ['ninguna', 'no', 'omitir', '-'].includes(normStr(rawAnswer))) {
+      resolvedValue = '-';
+    }
+
+    setFieldValue(state, field, resolvedValue);
+    state.checkout.currentFieldId = null;
+
+    // Re-check minimum order if delivery method was just selected
+    if (field.systemKey === 'entrega') {
+      const minErr = checkMinimumOrderError(state, ctx);
+      if (minErr) {
+        return { replyText: minErr, nextState: state };
+      }
+    }
+
+    return advanceCheckoutOrSummarize(state, ctx);
+  }
+
+  // 15. Summary step: ask_during_summary vs explicit confirm_order
+  if (state.step === 'confirming_order') {
+    if (parsed.intent === 'ask_during_summary') {
+      const answer =
+        parsed.answerToCustomerQuestion ||
+        'Revisá el detalle en el resumen de tu pedido.';
+      return {
+        replyText: `${answer}\n\n${buildOrderSummaryMessage(state, ctx)}`,
+        nextState: state,
+      };
+    }
+
+    if (parsed.intent === 'confirm_order' && parsed.explicitConfirm) {
+      if (!ctx.openStatus.isOpen) {
+        const nextOpen = ctx.openStatus.nextOpeningText
+          ? ` Abrimos ${ctx.openStatus.nextOpeningText}.`
+          : '';
+        return {
+          replyText: `En este momento *${ctx.businessName}* está cerrada 🔴 y no se puede confirmar.${nextOpen} Tu pedido queda guardado hasta entonces.`,
+          nextState: state,
+        };
+      }
+      const minErr = checkMinimumOrderError(state, ctx);
+      if (minErr) {
+        return { replyText: minErr, nextState: state };
+      }
+
+      const totals = computeCartTotals(state, ctx);
+      const pmChosen = ctx.paymentMethods.find(
+        (p) => normStr(p.label) === normStr(state.checkout.paymentMethod || '')
+      );
+      const hasMercadoPago =
+        Boolean(pmChosen) &&
+        (pmChosen!.methodKey.toLowerCase().includes('mercado') ||
+          normStr(pmChosen!.label).includes('mercado pago'));
+
+      return {
+        replyText: '',
+        nextState: createEmptyCartState(),
+        createOrderPayload: {
+          amount: totals.total,
+          currency: ctx.currencyCode,
+          customerName: state.checkout.customerName || null,
+          customerPhone,
+          paymentMethod: state.checkout.paymentMethod || null,
+          deliveryMethod: state.checkout.deliveryMethod || null,
+          shippingAddress:
+            totals.isPickup ? null : state.checkout.shippingAddress || null,
+          notes: state.checkout.notes || null,
+          additionalFieldValues:
+            state.checkout.additionalFields &&
+            Object.keys(state.checkout.additionalFields).length > 0
+              ? state.checkout.additionalFields
+              : null,
+          items: state.items.map((it) => ({
+            productId: it.productId,
+            name:
+              it.selectedOptions.length > 0
+                ? `${it.productName} (${it.selectedOptions.map((o) => o.optionName).join(', ')})`
+                : it.productName,
+            price:
+              it.basePrice + it.selectedOptions.reduce((s, o) => s + o.price, 0),
+            quantity: it.quantity,
+            variantOptionIds: it.selectedOptions.map((o) => o.optionId),
+          })),
+          hasMercadoPago,
+        },
+      };
+    }
+
+    return {
+      replyText: buildOrderSummaryMessage(state, ctx),
+      nextState: state,
+    };
+  }
+
+  // Fallback helpful response
+  return {
+    replyText:
+      state.items.length > 0
+        ? `No estoy seguro de haberte entendido. Podés seguir agregando productos, pedir ver el catálogo (*3*), finalizar tu pedido o escribir *2* para hablar con una persona.`
+        : buildGreetingMessage(ctx),
+    nextState: state,
+  };
+}

@@ -1,0 +1,338 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  IoCheckmarkCircleOutline,
+  IoCloseCircleOutline,
+  IoLogoWhatsapp,
+  IoReceiptOutline,
+  IoRefreshOutline,
+  IoTimeOutline,
+  IoStorefrontOutline,
+} from 'react-icons/io5';
+
+interface TrackedOrderItem {
+  id: string;
+  name: string;
+  price: number;
+  quantity: number;
+}
+
+interface TrackedOrderData {
+  id: string;
+  status: string;
+  rawStatus: string;
+  step: number;
+  isTerminal: boolean;
+  isCancelled: boolean;
+  amount: number;
+  currency: string;
+  customerName: string | null;
+  customerPhone: string | null;
+  paymentMethod: string | null;
+  deliveryMethod: string | null;
+  shippingAddress: string | null;
+  notes: string | null;
+  createdAt: string;
+  items: TrackedOrderItem[];
+  store: {
+    id: string;
+    username: string;
+    businessName: string;
+    whatsappNumber: string | null;
+    primaryColor: string | null;
+    logoUrl: string | null;
+  } | null;
+}
+
+interface OrderTrackingViewProps {
+  orderId: string;
+  onGoToApp: () => void;
+}
+
+const STEPS = [
+  { step: 1, label: 'Pendiente' },
+  { step: 2, label: 'Confirmado' },
+  { step: 3, label: 'Cobrado' },
+  { step: 4, label: 'Enviado' },
+  { step: 5, label: 'Entregado' },
+];
+
+function formatMoney(amount: number, currency: string): string {
+  const c = (currency || 'PEN').toUpperCase();
+  const symbol = c === 'USD' ? '$' : c === 'EUR' ? '€' : c === 'MXN' ? 'MX$' : c === 'COP' ? 'COP ' : 'S/ ';
+  return `${symbol}${Number(amount || 0).toFixed(2)}`;
+}
+
+function formatDate(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleString('es-PE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, onGoToApp }) => {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [order, setOrder] = useState<TrackedOrderData | null>(null);
+
+  const loadOrder = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/orders/track/${encodeURIComponent(orderId)}`);
+      const data = await res.json();
+      if (!res.ok || !data?.success || !data?.order) {
+        setError(data?.error || 'No se encontró este pedido.');
+        setOrder(null);
+      } else {
+        setOrder(data.order);
+      }
+    } catch {
+      setError('No se pudo conectar para consultar el estado del pedido.');
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, [orderId]);
+
+  useEffect(() => {
+    void loadOrder(false);
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadOrder(true);
+      }
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, [loadOrder]);
+
+  const accent = order?.store?.primaryColor || '#1b4d3e';
+  const cleanWa = (order?.store?.whatsappNumber || '').replace(/\D/g, '');
+
+  return (
+    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex flex-col">
+      <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-14 flex items-center justify-between">
+        <div className="flex items-center gap-2.5 min-w-0">
+          {order?.store?.logoUrl ? (
+            <img
+              src={order.store.logoUrl}
+              alt={order.store.businessName}
+              className="w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0"
+            />
+          ) : (
+            <div
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0"
+              style={{ backgroundColor: accent }}
+            >
+              <IoStorefrontOutline className="w-4 h-4" />
+            </div>
+          )}
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-slate-900 truncate">
+              {order?.store?.businessName || 'Seguimiento de Pedido'}
+            </p>
+            <p className="text-[11px] text-slate-500">Estado en tiempo real</p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void loadOrder(false)}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer transition whitespace-nowrap"
+        >
+          <IoRefreshOutline className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          <span>Actualizar</span>
+        </button>
+      </header>
+
+      <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-6 sm:py-8 space-y-5">
+        {loading && !order ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-10 flex flex-col items-center justify-center gap-3">
+            <div className="w-9 h-9 rounded-full border-4 border-emerald-900/20 border-t-[#1b4d3e] animate-spin" />
+            <p className="text-xs font-medium text-slate-500">Consultando pedido #{orderId}...</p>
+          </div>
+        ) : error ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center">
+              <IoCloseCircleOutline className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-base font-bold text-slate-900">Pedido no encontrado</h1>
+              <p className="text-xs text-slate-500 mt-1">{error}</p>
+            </div>
+            <button
+              type="button"
+              onClick={onGoToApp}
+              className="px-4 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-lg cursor-pointer transition"
+            >
+              Ir al inicio
+            </button>
+          </div>
+        ) : order ? (
+          <>
+            {/* Status summary */}
+            <section className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+                    <IoReceiptOutline className="w-4 h-4" />
+                    <span>Código de pedido</span>
+                  </p>
+                  <h1 className="text-xl sm:text-2xl font-bold font-mono text-slate-900 mt-0.5">
+                    #{order.id}
+                  </h1>
+                  <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
+                    <IoTimeOutline className="w-3.5 h-3.5" />
+                    <span>{formatDate(order.createdAt)}</span>
+                  </p>
+                </div>
+
+                <span
+                  className={`px-3 py-1 rounded-lg text-xs font-bold border ${
+                    order.isCancelled
+                      ? 'bg-rose-50 text-rose-800 border-rose-200'
+                      : order.step >= 5
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-sky-50 text-sky-800 border-sky-200'
+                  }`}
+                >
+                  {order.status}
+                </span>
+              </div>
+
+              {order.isCancelled ? (
+                <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 text-xs text-rose-800 flex items-start gap-2.5">
+                  <IoCloseCircleOutline className="w-5 h-5 shrink-0 text-rose-600 mt-0.5" />
+                  <div>
+                    <p className="font-bold">Pedido {order.status.toLowerCase()}</p>
+                    <p className="mt-0.5 text-rose-700">
+                      Si tienes alguna consulta sobre este pedido, comunícate directamente con el negocio.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="pt-1">
+                  <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+                    {STEPS.map((st) => {
+                      const done = order.step >= st.step;
+                      const current = order.step === st.step;
+                      return (
+                        <div key={st.step} className="space-y-2">
+                          <div
+                            className={`h-2 rounded-full transition-colors ${
+                              done ? 'bg-[#1b4d3e]' : 'bg-slate-200'
+                            }`}
+                            style={done ? { backgroundColor: accent } : undefined}
+                          />
+                          <div className="flex items-center gap-1">
+                            {done && (
+                              <IoCheckmarkCircleOutline
+                                className="w-3.5 h-3.5 shrink-0 hidden sm:inline"
+                                style={{ color: accent }}
+                              />
+                            )}
+                            <span
+                              className={`text-[11px] sm:text-xs leading-tight truncate ${
+                                current
+                                  ? 'font-bold text-slate-900'
+                                  : done
+                                  ? 'font-semibold text-slate-700'
+                                  : 'text-slate-400'
+                              }`}
+                            >
+                              {st.label}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Items & Totals */}
+            <section className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4">
+              <h2 className="text-sm font-bold text-slate-900">Detalle del pedido</h2>
+              <div className="divide-y divide-slate-100">
+                {order.items.map((it) => (
+                  <div key={it.id} className="py-2.5 flex items-start justify-between gap-3 text-xs sm:text-sm">
+                    <div className="min-w-0">
+                      <span className="font-bold text-slate-900 tabular-nums">{it.quantity}×</span>{' '}
+                      <span className="text-slate-800 font-medium">{it.name}</span>
+                    </div>
+                    <span className="font-semibold text-slate-900 tabular-nums shrink-0">
+                      {formatMoney(it.price * it.quantity, order.currency)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 flex items-center justify-between">
+                <span className="text-sm font-bold text-slate-900">Total</span>
+                <span className="text-lg font-bold text-slate-900 tabular-nums">
+                  {formatMoney(order.amount, order.currency)}
+                </span>
+              </div>
+            </section>
+
+            {/* Customer & Delivery Details */}
+            <section className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-3 text-xs">
+              <h2 className="text-sm font-bold text-slate-900">Datos de entrega y pago</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-slate-600">
+                {order.customerName && (
+                  <div>
+                    <span className="text-slate-400 block">Cliente</span>
+                    <span className="font-semibold text-slate-900">{order.customerName}</span>
+                  </div>
+                )}
+                {order.deliveryMethod && (
+                  <div>
+                    <span className="text-slate-400 block">Entrega</span>
+                    <span className="font-semibold text-slate-900">{order.deliveryMethod}</span>
+                  </div>
+                )}
+                {order.paymentMethod && (
+                  <div>
+                    <span className="text-slate-400 block">Medio de pago</span>
+                    <span className="font-semibold text-slate-900">{order.paymentMethod}</span>
+                  </div>
+                )}
+                {order.shippingAddress && (
+                  <div className="sm:col-span-2">
+                    <span className="text-slate-400 block">Dirección</span>
+                    <span className="font-semibold text-slate-900">{order.shippingAddress}</span>
+                  </div>
+                )}
+                {order.notes && (
+                  <div className="sm:col-span-2">
+                    <span className="text-slate-400 block">Notas</span>
+                    <span className="font-semibold text-slate-900">{order.notes}</span>
+                  </div>
+                )}
+              </div>
+
+              {cleanWa && (
+                <div className="pt-3 border-t border-slate-100">
+                  <a
+                    href={`https://wa.me/${cleanWa}?text=${encodeURIComponent(
+                      `Hola ${order.store?.businessName || ''}, consulto por mi pedido #${order.id}.`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-lg transition-colors"
+                  >
+                    <IoLogoWhatsapp className="w-4 h-4" />
+                    <span>Escribir a la tienda por WhatsApp</span>
+                  </a>
+                </div>
+              )}
+            </section>
+          </>
+        ) : null}
+      </main>
+    </div>
+  );
+};
