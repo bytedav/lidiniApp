@@ -9,7 +9,12 @@ import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client
 import { PrismaClient } from '@prisma/client';
 import { createServerClient } from '@supabase/ssr';
 import { createChatbotModule } from './server/chatbot/chatbotRouter';
-import { deleteEvolutionInstance, getEvolutionConfig } from './server/chatbot/evolutionClient';
+import {
+  deleteEvolutionInstance,
+  getEvolutionConfig,
+  listAllEvolutionGoInstances,
+  normalizeEvolutionInstanceName,
+} from './server/chatbot/evolutionClient';
 
 const resolveOrderFieldSystemKey = (f: { name?: string; id?: string; systemKey?: string | null }): string | null => {
   if (f.systemKey && ['nombre', 'pago', 'entrega', 'direccion', 'aclaraciones'].includes(f.systemKey)) {
@@ -4729,17 +4734,60 @@ app.post('/api/admin/stores/delete', async (req, res) => {
         { timeout: 30000 }
       );
 
-      // 3. Una vez confirmada la transacción en BD, limpiar caches + Evolution Go + imágenes R2 en segundo plano
+      // 3. Una vez confirmada la transacción en BD, limpiar caches + instancias Evolution Go + imágenes R2
       invalidateStoreLookupCache(store.id);
       invalidateStoreLookupCache(store.username);
       if (targetUserId && userDeleted) {
         invalidateUserCache(targetUserId);
       }
-      if (evolutionInstanceName && getEvolutionConfig().isConfigured) {
-        void deleteEvolutionInstance(evolutionInstanceName).catch((err) => {
-          console.warn(`[API /api/admin/stores/delete] No se pudo eliminar instancia Evolution "${evolutionInstanceName}":`, err);
-        });
+
+      const deletedEvolutionInstances: string[] = [];
+      if (getEvolutionConfig().isConfigured) {
+        try {
+          const systemInstance = (process.env.EVOLUTION_SYSTEM_INSTANCE || '').trim();
+          const candidateNames = new Set(
+            [
+              evolutionInstanceName,
+              store.username ? normalizeEvolutionInstanceName(store.username) : null,
+              normalizeEvolutionInstanceName(store.id),
+            ].filter((v): v is string => Boolean(v && v.trim() && v !== systemInstance))
+          );
+
+          const evoList = await listAllEvolutionGoInstances().catch(() => ({ ok: false, instances: [] }));
+          const targetsToDelete = new Set<string>();
+          if (evoList.ok) {
+            const webhookNeedle = `/api/chatbot/webhook/${store.id}`;
+            for (const inst of evoList.instances) {
+              if (!inst.name || (systemInstance && inst.name === systemInstance)) continue;
+              if (
+                candidateNames.has(inst.name) ||
+                (inst.webhook && inst.webhook.includes(webhookNeedle))
+              ) {
+                targetsToDelete.add(inst.name);
+              }
+            }
+          } else if (evolutionInstanceName && evolutionInstanceName !== systemInstance) {
+            targetsToDelete.add(evolutionInstanceName);
+          }
+
+          if (targetsToDelete.size > 0) {
+            const results = await Promise.allSettled(
+              Array.from(targetsToDelete).map(async (instName) => {
+                const ok = await deleteEvolutionInstance(instName);
+                return { instName, ok };
+              })
+            );
+            for (const r of results) {
+              if (r.status === 'fulfilled' && r.value.ok) {
+                deletedEvolutionInstances.push(r.value.instName);
+              }
+            }
+          }
+        } catch (err) {
+          console.warn(`[API /api/admin/stores/delete] Error limpiando instancias Evolution para tienda ${store.id}:`, err);
+        }
       }
+
       if (urlsToDelete.length > 0) {
         void Promise.allSettled(urlsToDelete.map((u) => deleteFromStorage(u))).catch(() => {});
       }
@@ -4759,7 +4807,7 @@ app.post('/api/admin/stores/delete', async (req, res) => {
               businessName: store.businessName,
               userDeleted,
               userEmail: store.user?.email || store.email,
-              evolutionInstanceDeleted: Boolean(evolutionInstanceName),
+              evolutionInstancesDeleted: deletedEvolutionInstances,
               storageUrlsFound: urlsToDelete.length,
               deletedBy: adminCheck.user?.email,
             },
@@ -4770,7 +4818,7 @@ app.post('/api/admin/stores/delete', async (req, res) => {
         .catch((e: any) => console.warn('Could not record audit log:', e?.message));
 
       console.log(
-        `[API /api/admin/stores/delete] Tienda ${store.username} eliminada (userDeleted=${userDeleted}, storageFiles=${urlsToDelete.length}, evolutionInstance=${evolutionInstanceName || 'none'}).`
+        `[API /api/admin/stores/delete] Tienda ${store.username} eliminada (userDeleted=${userDeleted}, storageFiles=${urlsToDelete.length}, evolutionDeleted=${deletedEvolutionInstances.join(',') || 'none'}).`
       );
       return res.json({
         success: true,
@@ -4778,6 +4826,7 @@ app.post('/api/admin/stores/delete', async (req, res) => {
         storeId: store.id,
         userDeleted,
         storageDeletedCount: urlsToDelete.length,
+        evolutionInstancesDeleted: deletedEvolutionInstances.length,
       });
     } else {
       // Soft-delete
