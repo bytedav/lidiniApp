@@ -665,7 +665,7 @@ async function runTests() {
 
     const r9 = await sendWhMsg('Si', 9);
     assert.ok(r9.includes('¡Pedido confirmado!'), 'Debe confirmar el pedido');
-    assert.ok(r9.includes('https://lidini.com/?track='), 'Debe incluir link de seguimiento');
+    assert.ok(r9.includes('https://orders.lidini.com/?id='), 'Debe incluir link de seguimiento');
 
     assert.equal(createdOrdersInPrisma.length, 1, 'Debe haber creado exactamente 1 pedido en prisma.order.create');
     assert.equal(createdOrdersInPrisma[0].storeId, kaelosRawStore.id);

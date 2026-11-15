@@ -78,6 +78,43 @@ function getPublicBaseUrl(req?: express.Request): string {
   return 'https://lidini.com';
 }
 
+function buildOrderTrackingUrl(orderId: string, baseUrl?: string): string {
+  const explicitOrdersUrl = (
+    process.env.PUBLIC_ORDERS_URL ||
+    process.env.ORDERS_APP_URL ||
+    ''
+  )
+    .trim()
+    .replace(/\/+$/, '');
+
+  if (explicitOrdersUrl) {
+    return `${explicitOrdersUrl}/?id=${encodeURIComponent(orderId)}`;
+  }
+
+  const appRoot = (baseUrl || getPublicBaseUrl()).replace(/\/+$/, '');
+  try {
+    const u = new URL(/^https?:\/\//i.test(appRoot) ? appRoot : `https://${appRoot}`);
+    const host = u.hostname.toLowerCase();
+    const isLocalOrPreview =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host.endsWith('.run.app');
+    if (isLocalOrPreview) {
+      return `${u.origin}/?id=${encodeURIComponent(orderId)}`;
+    }
+    const ordersHost = host.startsWith('orders.')
+      ? host
+      : host.startsWith('www.') || host.startsWith('app.')
+        ? `orders.${host.replace(/^(?:www|app)\./, '')}`
+        : `orders.${host}`;
+    const portSuffix = u.port ? `:${u.port}` : '';
+    return `${u.protocol}//${ordersHost}${portSuffix}/?id=${encodeURIComponent(orderId)}`;
+  } catch {
+    return `${appRoot}/?id=${encodeURIComponent(orderId)}`;
+  }
+}
+
 function isUnreachableWebhookHost(host: string): boolean {
   const cleanHost = host.toLowerCase().split(':')[0];
   if (!cleanHost) return true;
@@ -920,8 +957,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           createdOrderId = orderCode;
         }
 
-        const appRoot = (baseUrl || getPublicBaseUrl()).replace(/\/+$/, '');
-        const trackingLine = `\n\nPuedes seguir el estado de tu pedido aquí:\n${appRoot}/?track=${encodeURIComponent(createdOrderId)}`;
+        const trackingUrl = buildOrderTrackingUrl(createdOrderId, baseUrl);
+        const trackingLine = `\n\nPuedes seguir el estado de tu pedido aquí:\n${trackingUrl}`;
 
         const confirmMsg = `✅ ¡Pedido confirmado! Tu número de orden es *${createdOrderId}*. ${ctx.businessName} ya lo recibió y se contactará por aquí para coordinar. ¡Gracias!${trackingLine}`;
 

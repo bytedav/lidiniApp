@@ -111,7 +111,8 @@ export default function App() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [trackOrderId, setTrackOrderId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
-    const t = new URLSearchParams(window.location.search).get('track');
+    const params = new URLSearchParams(window.location.search);
+    const t = params.get('id') || params.get('track');
     return t && t.trim() ? t.trim() : null;
   });
 
