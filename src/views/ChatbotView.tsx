@@ -58,6 +58,29 @@ function formatListDate(iso: string): string {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+function isLidJid(phoneOrJid: string): boolean {
+  const lower = String(phoneOrJid || '').toLowerCase();
+  return lower.endsWith('@lid') || lower.endsWith('@hosted.lid');
+}
+
+function stripJidSuffix(phoneOrJid: string): string {
+  return String(phoneOrJid || '').split('@')[0].split(':')[0].split('.')[0];
+}
+
+function formatCustomerDisplayTitle(conv: ChatbotConversationDTO): string {
+  if (conv.customerName) return conv.customerName;
+  if (conv.realPhone) return `+${conv.realPhone}`;
+  return stripJidSuffix(conv.customerPhone);
+}
+
+function formatCustomerSubtitle(conv: ChatbotConversationDTO): string {
+  if (conv.realPhone) return `+${conv.realPhone}`;
+  if (isLidJid(conv.customerPhone)) {
+    return `WhatsApp ID: ${stripJidSuffix(conv.customerPhone)}`;
+  }
+  return `+${stripJidSuffix(conv.customerPhone)}`;
+}
+
 function StatusTag({ mode, completed }: { mode: 'IA' | 'PERSONAL'; completed: boolean }) {
   if (completed) {
     return (
@@ -160,6 +183,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
             id: convId,
             storeId: storeId,
             customerPhone: patch?.customerPhone || '',
+            realPhone: patch?.realPhone ?? null,
             customerName: patch?.customerName ?? null,
             mode: patch?.mode || 'IA',
             completed: Boolean(patch?.completed),
@@ -733,7 +757,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                       >
                         <div className="flex items-center justify-between gap-2 mb-1">
                           <span className="text-sm font-semibold text-slate-900 tabular-nums truncate">
-                            {conv.customerName || conv.customerPhone.replace(/@lid$/i, '')}
+                            {formatCustomerDisplayTitle(conv)}
                           </span>
                           <span className="text-xs text-slate-400 tabular-nums shrink-0">
                             {formatListDate(conv.lastMessageAt)}
@@ -787,14 +811,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className="text-sm sm:text-[15px] font-bold text-slate-900 leading-tight tabular-nums truncate">
-                          {selectedConversation.customerName ||
-                            selectedConversation.customerPhone.replace(/@lid$/i, '')}
+                          {formatCustomerDisplayTitle(selectedConversation)}
                         </div>
                         <div className="flex items-center gap-1.5 sm:gap-2 mt-0.5 tabular-nums flex-wrap">
                           <span className="text-xs text-slate-400 truncate max-w-full">
-                            {selectedConversation.customerPhone.toLowerCase().endsWith('@lid')
-                              ? `WhatsApp ID: ${selectedConversation.customerPhone.replace(/@lid$/i, '')}`
-                              : `+${selectedConversation.customerPhone}`}
+                            {formatCustomerSubtitle(selectedConversation)}
                           </span>
                           <StatusTag
                             mode={selectedConversation.mode}

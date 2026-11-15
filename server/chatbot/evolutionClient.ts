@@ -18,23 +18,11 @@ const EVOLUTION_GO_SUBSCRIBE_EVENTS = [
 const instanceTokenCache = new Map<string, string>();
 
 export function getEvolutionConfig(): EvolutionConfig {
-  const baseUrl = (
-    process.env.EVOLUTION_GO_URL ||
-    process.env.EVOLUTION_API_URL ||
-    ''
-  )
+  const baseUrl = (process.env.EVOLUTION_GO_URL || '')
     .trim()
     .replace(/\/+$/, '');
-  const apiKey = (
-    process.env.EVOLUTION_GO_API_KEY ||
-    process.env.EVOLUTION_API_KEY ||
-    ''
-  ).trim();
-  const webhookSecret = (
-    process.env.EVOLUTION_GO_WEBHOOK_SECRET ||
-    process.env.EVOLUTION_WEBHOOK_SECRET ||
-    ''
-  ).trim();
+  const apiKey = (process.env.EVOLUTION_GO_API_KEY || '').trim();
+  const webhookSecret = (process.env.EVOLUTION_GO_WEBHOOK_SECRET || '').trim();
   return {
     baseUrl,
     apiKey,
@@ -54,18 +42,54 @@ export function normalizeEvolutionInstanceName(storeUsernameOrId: string): strin
 }
 
 export function normalizeWhatsappNumber(rawPhone: string): string {
-  const withoutJid = String(rawPhone || '').split('@')[0].split(':')[0];
+  const withoutJid = String(rawPhone || '').split('@')[0].split(':')[0].split('.')[0];
   return withoutJid.replace(/\D/g, '');
 }
 
 export function normalizeWhatsappTarget(rawPhoneOrJid: string): string {
   const raw = String(rawPhoneOrJid || '').trim();
   if (!raw) return '';
-  if (raw.toLowerCase().endsWith('@lid')) {
-    const digits = raw.split('@')[0].split(':')[0].replace(/\D/g, '');
-    return digits ? `${digits}@lid` : '';
+  const atIdx = raw.indexOf('@');
+  if (atIdx !== -1) {
+    const userRaw = raw.slice(0, atIdx).trim();
+    const serverRaw = raw.slice(atIdx + 1).split(':')[0].trim().toLowerCase();
+    if (!userRaw || !serverRaw) return '';
+    if (
+      serverRaw === 'lid' ||
+      serverRaw === 'hosted.lid' ||
+      serverRaw === 's.whatsapp.net' ||
+      serverRaw === 'c.us' ||
+      serverRaw === 'hosted'
+    ) {
+      const digits = userRaw.split(':')[0].split('.')[0].replace(/\D/g, '');
+      return digits ? `${digits}@${serverRaw}` : '';
+    }
+    const cleanUser = userRaw.split(':')[0].trim();
+    return cleanUser ? `${cleanUser}@${serverRaw}` : '';
   }
   return normalizeWhatsappNumber(raw);
+}
+
+export function isLidJid(target: string): boolean {
+  const lower = String(target || '').trim().toLowerCase();
+  return lower.endsWith('@lid') || lower.endsWith('@hosted.lid');
+}
+
+export function resolveFallbackRealPhoneJid(
+  fallbackRealPhone?: string | null,
+  currentTarget?: string
+): string | null {
+  const digits = normalizeWhatsappNumber(fallbackRealPhone || '');
+  if (!digits || digits.length < 7) return null;
+  const currentLower = String(currentTarget || '').trim().toLowerCase();
+  if (
+    currentLower === `${digits}@s.whatsapp.net` ||
+    currentLower === `${digits}@c.us` ||
+    currentLower === digits
+  ) {
+    return null;
+  }
+  return `${digits}@s.whatsapp.net`;
 }
 
 /**
@@ -119,10 +143,15 @@ async function rawEvoFetch<T = any>(
     }
 
     if (!resp.ok) {
+      // Official Evolution Go ErrorResponse: { success: false, error: { code, message }, meta }
+      const errObj = parsed?.error && typeof parsed.error === 'object' ? parsed.error : null;
       const msg =
-        parsed?.response?.message?.[0] ||
+        errObj?.message ||
+        (typeof parsed?.error === 'string' ? parsed.error : null) ||
+        errObj?.code ||
         parsed?.message ||
-        parsed?.error ||
+        parsed?.data?.message ||
+        (typeof parsed?.raw === 'string' && parsed.raw.trim() ? parsed.raw.trim() : null) ||
         `Evolution Go HTTP ${resp.status}`;
       return { ok: false, status: resp.status, data: parsed, error: String(msg) };
     }
@@ -162,33 +191,29 @@ function parseInstanceList(payload: any): EvolutionGoInstanceSummary[] {
     ? payload
     : Array.isArray(payload?.data)
       ? payload.data
-      : Array.isArray(payload?.instances)
-        ? payload.instances
-        : [];
+      : [];
 
   return rawArr
     .map((item: any) => {
-      const name = String(item?.name || item?.Name || item?.instanceName || '').trim();
+      const name = String(item?.name || '').trim();
       if (!name) return null;
-      const token = item?.token || item?.Token || item?.apikey || item?.hash;
+      const token = item?.token;
       if (token) {
         instanceTokenCache.set(name, String(token));
       }
-      const connectedRaw = item?.connected ?? item?.Connected;
-      const loggedInRaw = item?.loggedIn ?? item?.LoggedIn;
-      const stateRaw = String(item?.state || item?.status || '').toLowerCase();
-      const connected =
-        Boolean(connectedRaw) || stateRaw === 'open' || stateRaw === 'connected';
+      const connected = Boolean(item?.connected);
+      const jid = item?.jid ? String(item.jid).trim() || null : null;
+      // /instance/all does not return loggedIn separately; jid is only populated once logged in
       const loggedIn =
-        loggedInRaw !== undefined ? Boolean(loggedInRaw) : connected;
+        item?.loggedIn !== undefined ? Boolean(item.loggedIn) : Boolean(connected && jid);
       return {
-        id: item?.id || item?.Id || item?.ID ? String(item.id || item.Id || item.ID) : undefined,
+        id: item?.id ? String(item.id) : undefined,
         name,
         token: token ? String(token) : undefined,
         connected,
         loggedIn,
-        jid: item?.jid || item?.Jid || item?.owner || null,
-        webhook: item?.webhook || item?.webhookUrl || null,
+        jid,
+        webhook: item?.webhook || null,
         events: item?.events || null,
       };
     })
@@ -280,7 +305,6 @@ export async function createOrFetchEvolutionInstance(
   ok: boolean;
   qrBase64?: string | null;
   qrCode?: string | null;
-  pairingCode?: string | null;
   state?: 'open' | 'connecting' | 'close';
   phone?: string | null;
   error?: string;
@@ -307,13 +331,9 @@ export async function createOrFetchEvolutionInstance(
 
   // 2. Create new instance via POST /instance/create with Global API Key
   const desiredToken = deriveInstanceToken(instanceName);
-  const createPayload: Record<string, any> = {
+  const createPayload = {
     name: instanceName,
     token: desiredToken,
-    advancedSettings: {
-      ignoreGroups: true,
-      ignoreStatus: true,
-    },
   };
 
   const created = await evoGlobalFetch<any>('/instance/create', {
@@ -322,11 +342,7 @@ export async function createOrFetchEvolutionInstance(
   });
 
   if (created.ok) {
-    const returnedToken =
-      created.data?.data?.token ||
-      created.data?.data?.Token ||
-      created.data?.token ||
-      desiredToken;
+    const returnedToken = created.data?.data?.token || created.data?.token || desiredToken;
     if (returnedToken) {
       instanceTokenCache.set(instanceName, String(returnedToken));
     }
@@ -337,7 +353,6 @@ export async function createOrFetchEvolutionInstance(
         ok: true,
         qrBase64: inlineQr.base64,
         qrCode: inlineQr.code,
-        pairingCode: inlineQr.pairingCode,
         state: 'connecting',
       };
     }
@@ -356,7 +371,6 @@ export async function connectEvolutionInstance(
   ok: boolean;
   qrBase64?: string | null;
   qrCode?: string | null;
-  pairingCode?: string | null;
   state?: 'open' | 'connecting' | 'close';
   error?: string;
 }> {
@@ -385,7 +399,6 @@ export async function connectEvolutionInstance(
       ok: true,
       qrBase64: inlineQr.base64,
       qrCode: inlineQr.code,
-      pairingCode: inlineQr.pairingCode,
       state: 'connecting',
     };
   }
@@ -402,7 +415,6 @@ export async function connectEvolutionInstance(
         ok: true,
         qrBase64: qr.base64,
         qrCode: qr.code,
-        pairingCode: qr.pairingCode,
         state: 'connecting',
       };
     }
@@ -419,7 +431,6 @@ export async function connectEvolutionInstance(
     ok: true,
     qrBase64: null,
     qrCode: null,
-    pairingCode: null,
     state: statusRes.state || 'close',
   };
 }
@@ -441,11 +452,15 @@ export async function getEvolutionConnectionState(instanceName: string): Promise
     // Fallback to global /instance/all inspection
     const found = await findEvolutionGoInstance(instanceName).catch(() => null);
     if (found) {
-      const isOpen = Boolean(found.connected && found.loggedIn);
+      const state: 'open' | 'connecting' | 'close' = found.connected
+        ? found.loggedIn
+          ? 'open'
+          : 'connecting'
+        : 'close';
       return {
         ok: true,
         status: 200,
-        state: isOpen ? 'open' : 'close',
+        state,
         phone: found.jid ? normalizeWhatsappNumber(String(found.jid)) : null,
         webhook: found.webhook || null,
       };
@@ -458,29 +473,17 @@ export async function getEvolutionConnectionState(instanceName: string): Promise
     };
   }
 
+  // Official GET /instance/status response: { data: { Connected, LoggedIn, Name }, message: "success" }
   const payload = res.data?.data || res.data || {};
   const connected = payload?.Connected ?? payload?.connected;
   const loggedIn = payload?.LoggedIn ?? payload?.loggedIn;
-  const rawState = String(
-    payload?.state || payload?.status || res.data?.state || ''
-  ).toLowerCase();
 
   let state: 'open' | 'connecting' | 'close' = 'close';
-  if (connected === true && (loggedIn === undefined || loggedIn === true)) {
-    state = 'open';
-  } else if (rawState === 'open' || rawState === 'connected') {
-    state = 'open';
-  } else if (rawState === 'connecting' || rawState === 'qr') {
-    state = 'connecting';
+  if (connected === true) {
+    state = loggedIn === false ? 'connecting' : 'open';
   }
 
-  const jid =
-    payload?.Jid ||
-    payload?.jid ||
-    payload?.owner ||
-    res.data?.instance?.owner ||
-    null;
-
+  const jid = payload?.Jid || payload?.jid || null;
   let phone = jid ? normalizeWhatsappNumber(String(jid)) : null;
   let webhook: string | null = null;
   if (!phone && state === 'open') {
@@ -516,18 +519,6 @@ export async function setEvolutionWebhook(
     }),
   });
   return res.ok;
-}
-
-export async function logoutEvolutionInstance(instanceName: string): Promise<boolean> {
-  const res = await evoInstanceFetch<any>(instanceName, '/instance/disconnect', {
-    method: 'POST',
-  });
-  if (res.ok) return true;
-
-  const fallback = await evoInstanceFetch<any>(instanceName, '/instance/logout', {
-    method: 'DELETE',
-  });
-  return fallback.ok;
 }
 
 export async function deleteEvolutionInstance(instanceName: string): Promise<boolean> {
@@ -655,29 +646,19 @@ async function postEvolutionText(
   if (target.includes('@')) {
     payload.formatJid = false;
   }
-  const body = JSON.stringify(payload);
 
-  // Evolution Go standard text endpoint: POST /send/text
-  let res = await evoInstanceFetch<any>(instanceName, '/send/text', {
+  // Official Evolution Go text endpoint: POST /send/text
+  return evoInstanceFetch<any>(instanceName, '/send/text', {
     method: 'POST',
-    body,
+    body: JSON.stringify(payload),
   });
-
-  // Fallback for gateway variants exposing /message/sendText
-  if (!res.ok && res.status === 404) {
-    res = await evoInstanceFetch<any>(instanceName, '/message/sendText', {
-      method: 'POST',
-      body,
-    });
-  }
-
-  return res;
 }
 
 export async function sendEvolutionTextMessage(
   instanceName: string,
   phone: string,
-  text: string
+  text: string,
+  fallbackRealPhone?: string | null
 ): Promise<{ ok: boolean; externalMessageId?: string | null; resolvedTarget?: string; error?: string }> {
   const target = normalizeWhatsappTarget(phone);
   if (!target) {
@@ -687,19 +668,53 @@ export async function sendEvolutionTextMessage(
   let effectiveTarget = target;
   let res = await postEvolutionText(instanceName, effectiveTarget, text);
 
-  // If a stored bare numeric ID (13+ digits, e.g. 42812854800433) was actually a WhatsApp @lid,
-  // Evolution Go rejects <id>@s.whatsapp.net with "no LID found"; retry directly with <id>@lid.
-  if (!res.ok && !effectiveTarget.includes('@') && effectiveTarget.length >= 13 && isLidLookupError(res.error)) {
-    const lidTarget = `${effectiveTarget}@lid`;
-    const lidRes = await postEvolutionText(instanceName, lidTarget, text);
-    if (lidRes.ok) {
-      res = lidRes;
-      effectiveTarget = lidTarget;
-    }
-  }
-
   if (!res.ok) {
-    return { ok: false, error: res.error };
+    const origErrMsg = res.error || 'Error desconocido';
+    console.error(
+      `[Chatbot Evolution] Error enviando texto en ${instanceName} a ${target} (status=${res.status}): ${origErrMsg}`
+    );
+    const errors: string[] = [`${target} (status=${res.status}): ${origErrMsg}`];
+
+    // If a stored bare numeric ID (13+ digits, e.g. 42812854800433) was actually a WhatsApp @lid,
+    // Evolution Go rejects <id>@s.whatsapp.net with "no LID found"; retry directly with <id>@lid.
+    if (!effectiveTarget.includes('@') && effectiveTarget.length >= 13 && isLidLookupError(res.error)) {
+      const lidTarget = `${effectiveTarget}@lid`;
+      const lidRes = await postEvolutionText(instanceName, lidTarget, text);
+      if (lidRes.ok) {
+        res = lidRes;
+        effectiveTarget = lidTarget;
+      } else {
+        const lidErrMsg = lidRes.error || 'Error desconocido';
+        console.error(
+          `[Chatbot Evolution] Error en reintento @lid enviando texto en ${instanceName} a ${lidTarget} (status=${lidRes.status}): ${lidErrMsg}`
+        );
+        errors.push(`${lidTarget} (status=${lidRes.status}): ${lidErrMsg}`);
+      }
+    }
+
+    // Fallback to real @s.whatsapp.net phone if provided by webhook Alt/PN fields and @lid send failed
+    if (!res.ok && (isLidJid(target) || (!target.includes('@') && target.length >= 13))) {
+      const pnTarget = resolveFallbackRealPhoneJid(fallbackRealPhone, target);
+      if (pnTarget) {
+        const pnRes = await postEvolutionText(instanceName, pnTarget, text);
+        if (pnRes.ok) {
+          res = pnRes;
+          if (!target.includes('@')) {
+            effectiveTarget = pnTarget;
+          }
+        } else {
+          const pnErrMsg = pnRes.error || 'Error desconocido';
+          console.error(
+            `[Chatbot Evolution] Error en reintento teléfono real enviando texto en ${instanceName} a ${pnTarget} (status=${pnRes.status}): ${pnErrMsg}`
+          );
+          errors.push(`${pnTarget} (status=${pnRes.status}): ${pnErrMsg}`);
+        }
+      }
+    }
+
+    if (!res.ok) {
+      return { ok: false, error: errors.join(' | ') };
+    }
   }
 
   const externalMessageId =
@@ -827,45 +842,86 @@ export function enqueueInstanceSend<T>(
 
 /**
  * Envía señal de presencia ("composing" | "paused") en Evolution GO (POST /message/presence).
- * Best effort: nunca lanza error ni bloquea el flujo.
+ * Official schema: { number, state, isAudio }. Best effort: nunca lanza error ni bloquea el flujo.
  */
+async function postEvolutionPresence(
+  instanceName: string,
+  target: string,
+  state: 'composing' | 'paused',
+  isAudio: boolean
+) {
+  return evoInstanceFetch<any>(instanceName, '/message/presence', {
+    method: 'POST',
+    body: JSON.stringify({
+      number: target,
+      state,
+      isAudio,
+    }),
+  });
+}
+
 export async function sendEvolutionPresence(
   instanceName: string,
   phone: string,
   state: 'composing' | 'paused',
-  isAudio = false
+  isAudio = false,
+  fallbackRealPhone?: string | null
 ): Promise<boolean> {
   try {
-    const number = normalizeWhatsappTarget(phone);
-    if (!instanceName || !number || !getEvolutionConfig().isConfigured) {
+    const target = normalizeWhatsappTarget(phone);
+    if (!instanceName || !target || !getEvolutionConfig().isConfigured) {
       return false;
     }
 
-    const res = await evoInstanceFetch<any>(instanceName, '/message/presence', {
-      method: 'POST',
-      body: JSON.stringify({
-        number,
-        state,
-        isAudio,
-        delay: 0,
-      }),
-    });
+    const res = await postEvolutionPresence(instanceName, target, state, isAudio);
+    if (res.ok) return true;
 
-    if (!res.ok) {
-      console.warn(
-        `[Chatbot Evolution] No se pudo enviar presencia (${state}) en ${instanceName}:`,
-        res.error || res.status
+    console.error(
+      `[Chatbot Evolution] Error enviando presencia (${state}) en ${instanceName} a ${target} (status=${res.status}): ${res.error || 'Error desconocido'}`
+    );
+
+    if (!target.includes('@') && target.length >= 13) {
+      const lidTarget = `${target}@lid`;
+      const lidRes = await postEvolutionPresence(instanceName, lidTarget, state, isAudio);
+      if (lidRes.ok) return true;
+      console.error(
+        `[Chatbot Evolution] Error en reintento @lid enviando presencia (${state}) en ${instanceName} a ${lidTarget} (status=${lidRes.status}): ${lidRes.error || 'Error desconocido'}`
       );
-      return false;
     }
-    return true;
+
+    if (isLidJid(target) || (!target.includes('@') && target.length >= 13)) {
+      const pnTarget = resolveFallbackRealPhoneJid(fallbackRealPhone, target);
+      if (pnTarget) {
+        const pnRes = await postEvolutionPresence(instanceName, pnTarget, state, isAudio);
+        if (pnRes.ok) return true;
+        console.error(
+          `[Chatbot Evolution] Error en reintento teléfono real enviando presencia (${state}) en ${instanceName} a ${pnTarget} (status=${pnRes.status}): ${pnRes.error || 'Error desconocido'}`
+        );
+      }
+    }
+
+    return false;
   } catch (err: any) {
-    console.warn(
+    console.error(
       `[Chatbot Evolution] Error enviando presencia (${state}) en ${instanceName}:`,
       err?.message || err
     );
     return false;
   }
+}
+
+async function postEvolutionMarkRead(
+  instanceName: string,
+  target: string,
+  ids: string[]
+) {
+  return evoInstanceFetch<any>(instanceName, '/message/markread', {
+    method: 'POST',
+    body: JSON.stringify({
+      number: target,
+      id: ids,
+    }),
+  });
 }
 
 /**
@@ -876,36 +932,49 @@ export async function sendEvolutionPresence(
 export async function markEvolutionMessageRead(
   instanceName: string,
   chat: string,
-  messageId: string | string[]
+  messageId: string | string[],
+  fallbackRealPhone?: string | null
 ): Promise<boolean> {
   try {
-    const number = normalizeWhatsappTarget(chat) || String(chat || '').trim();
+    const target = normalizeWhatsappTarget(chat) || String(chat || '').trim();
     const ids = (Array.isArray(messageId) ? messageId : [messageId])
       .map((id) => String(id || '').trim())
       .filter(Boolean);
 
-    if (!instanceName || !number || ids.length === 0 || !getEvolutionConfig().isConfigured) {
+    if (!instanceName || !target || ids.length === 0 || !getEvolutionConfig().isConfigured) {
       return false;
     }
 
-    const res = await evoInstanceFetch<any>(instanceName, '/message/markread', {
-      method: 'POST',
-      body: JSON.stringify({
-        number,
-        id: ids,
-      }),
-    });
+    const res = await postEvolutionMarkRead(instanceName, target, ids);
+    if (res.ok) return true;
 
-    if (!res.ok) {
-      console.warn(
-        `[Chatbot Evolution] No se pudo marcar leído en ${instanceName}:`,
-        res.error || res.status
+    console.error(
+      `[Chatbot Evolution] Error marcando leído en ${instanceName} a ${target} (status=${res.status}): ${res.error || 'Error desconocido'}`
+    );
+
+    if (!target.includes('@') && target.length >= 13) {
+      const lidTarget = `${target}@lid`;
+      const lidRes = await postEvolutionMarkRead(instanceName, lidTarget, ids);
+      if (lidRes.ok) return true;
+      console.error(
+        `[Chatbot Evolution] Error en reintento @lid marcando leído en ${instanceName} a ${lidTarget} (status=${lidRes.status}): ${lidRes.error || 'Error desconocido'}`
       );
-      return false;
     }
-    return true;
+
+    if (isLidJid(target) || (!target.includes('@') && target.length >= 13)) {
+      const pnTarget = resolveFallbackRealPhoneJid(fallbackRealPhone, target);
+      if (pnTarget) {
+        const pnRes = await postEvolutionMarkRead(instanceName, pnTarget, ids);
+        if (pnRes.ok) return true;
+        console.error(
+          `[Chatbot Evolution] Error en reintento teléfono real marcando leído en ${instanceName} a ${pnTarget} (status=${pnRes.status}): ${pnRes.error || 'Error desconocido'}`
+        );
+      }
+    }
+
+    return false;
   } catch (err: any) {
-    console.warn(
+    console.error(
       `[Chatbot Evolution] Error marcando mensaje como leído en ${instanceName}:`,
       err?.message || err
     );
@@ -1028,12 +1097,13 @@ export async function sendHumanLikeReply(
   instanceName: string,
   phone: string,
   text: string,
-  incomingMessageId?: string | null
+  incomingMessageId?: string | null,
+  fallbackRealPhone?: string | null
 ): Promise<{ ok: boolean; externalMessageId?: string | null; resolvedTarget?: string; error?: string }> {
   return enqueueInstanceSend(instanceName, async () => {
     let activeTarget = phone;
     if (incomingMessageId) {
-      await markEvolutionMessageRead(instanceName, activeTarget, incomingMessageId);
+      await markEvolutionMessageRead(instanceName, activeTarget, incomingMessageId, fallbackRealPhone);
     }
 
     const readDelayMs = randomIntBetween(HUMAN_READ_DELAY_MIN_MS, HUMAN_READ_DELAY_MAX_MS);
@@ -1052,15 +1122,15 @@ export async function sendHumanLikeReply(
 
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i];
-      await sendEvolutionPresence(instanceName, activeTarget, 'composing', false);
+      await sendEvolutionPresence(instanceName, activeTarget, 'composing', false, fallbackRealPhone);
       await sleep(computeTypingDurationMs(part.length));
 
-      const sent = await sendEvolutionTextMessage(instanceName, activeTarget, part);
+      const sent = await sendEvolutionTextMessage(instanceName, activeTarget, part, fallbackRealPhone);
       if (sent.resolvedTarget) {
         activeTarget = sent.resolvedTarget;
         resolvedTarget = sent.resolvedTarget;
       }
-      await sendEvolutionPresence(instanceName, activeTarget, 'paused', false);
+      await sendEvolutionPresence(instanceName, activeTarget, 'paused', false, fallbackRealPhone);
 
       if (sent.ok) {
         anySent = true;
@@ -1099,16 +1169,23 @@ export async function sendHumanLikeReply(
 export async function sendQueuedEvolutionAlert(
   instanceName: string,
   phone: string,
-  text: string
+  text: string,
+  fallbackRealPhone?: string | null
 ): Promise<{ ok: boolean; externalMessageId?: string | null; resolvedTarget?: string; error?: string }> {
   return enqueueInstanceSend(instanceName, async () => {
     if (STATUS_ALERT_TYPING_MS > 0) {
-      await sendEvolutionPresence(instanceName, phone, 'composing', false);
+      await sendEvolutionPresence(instanceName, phone, 'composing', false, fallbackRealPhone);
       await sleep(STATUS_ALERT_TYPING_MS);
     }
-    const sent = await sendEvolutionTextMessage(instanceName, phone, text);
+    const sent = await sendEvolutionTextMessage(instanceName, phone, text, fallbackRealPhone);
     if (STATUS_ALERT_TYPING_MS > 0) {
-      await sendEvolutionPresence(instanceName, sent.resolvedTarget || phone, 'paused', false);
+      await sendEvolutionPresence(
+        instanceName,
+        sent.resolvedTarget || phone,
+        'paused',
+        false,
+        fallbackRealPhone
+      );
     }
     return sent;
   });
@@ -1117,39 +1194,35 @@ export async function sendQueuedEvolutionAlert(
 export function extractQrFromPayload(data: any): {
   base64: string | null;
   code: string | null;
-  pairingCode: string | null;
 } {
-  if (!data) return { base64: null, code: null, pairingCode: null };
+  if (!data) return { base64: null, code: null };
   const nested = data?.data || data;
 
+  // Official GET /instance/qr returns { data: { Qrcode, Code } }; QRCode webhook sends { code, qrcode }
   const rawBase64 =
     nested?.Qrcode ||
-    nested?.qrcode?.base64 ||
     (typeof nested?.qrcode === 'string' && nested.qrcode.startsWith('data:image')
       ? nested.qrcode
       : null) ||
+    (typeof data?.Qrcode === 'string' ? data.Qrcode : null) ||
+    (typeof data?.qrcode === 'string' && data.qrcode.startsWith('data:image')
+      ? data.qrcode
+      : null) ||
     nested?.base64 ||
-    nested?.qr?.base64 ||
-    data?.qrcode?.base64 ||
     data?.base64 ||
     null;
 
   const rawCode =
-    nested?.qrcode?.code ||
+    nested?.Code ||
+    nested?.code ||
     (typeof nested?.qrcode === 'string' && !nested.qrcode.startsWith('data:image')
       ? nested.qrcode
       : null) ||
-    nested?.code ||
-    nested?.qr?.code ||
-    data?.qrcode?.code ||
+    data?.Code ||
     data?.code ||
-    null;
-
-  const pairingCode =
-    nested?.qrcode?.pairingCode ||
-    nested?.pairingCode ||
-    nested?.PairingCode ||
-    data?.pairingCode ||
+    (typeof data?.qrcode === 'string' && !data.qrcode.startsWith('data:image')
+      ? data.qrcode
+      : null) ||
     null;
 
   let normalizedBase64: string | null = rawBase64 ? String(rawBase64) : null;
@@ -1160,6 +1233,5 @@ export function extractQrFromPayload(data: any): {
   return {
     base64: normalizedBase64,
     code: rawCode ? String(rawCode) : null,
-    pairingCode: pairingCode ? String(pairingCode) : null,
   };
 }

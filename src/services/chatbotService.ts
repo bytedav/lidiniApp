@@ -32,6 +32,7 @@ export interface ChatbotConversationDTO {
   id: string;
   storeId: string;
   customerPhone: string;
+  realPhone?: string | null;
   customerName: string | null;
   mode: ChatbotConversationMode;
   completed: boolean;
@@ -78,7 +79,6 @@ export async function connectChatbotWhatsapp(
   config?: ChatbotConfigDTO;
   qrBase64?: string | null;
   qrCode?: string | null;
-  pairingCode?: string | null;
   error?: string;
 }> {
   const res = await fetchWithAuthRetry('/api/chatbot/connect', {

@@ -28,6 +28,7 @@ export interface ChatbotConversationRecord {
   id: string;
   storeId: string;
   customerPhone: string;
+  realPhone: string | null;
   customerName: string | null;
   mode: 'IA' | 'PERSONAL';
   completed: boolean;
@@ -186,6 +187,7 @@ export async function listConversationsForStore(
     id: r.id,
     storeId: r.storeId,
     customerPhone: r.customerPhone,
+    realPhone: r.realPhone ?? null,
     customerName: r.customerName,
     mode: r.mode,
     completed: r.completed,
@@ -213,26 +215,31 @@ export async function getOrCreateConversation(
   prisma: PrismaClient,
   storeId: string,
   customerPhone: string,
-  customerName?: string | null
+  customerName?: string | null,
+  realPhone?: string | null
 ): Promise<{ conversation: ChatbotConversationRecord; isNew: boolean }> {
-  const bareLidDigits = customerPhone.endsWith('@lid')
-    ? customerPhone.replace(/@lid$/i, '')
+  const bareDigits = customerPhone.includes('@')
+    ? customerPhone.split('@')[0].split(':')[0].split('.')[0].replace(/\D/g, '')
     : null;
+  const cleanRealPhone = realPhone ? String(realPhone).replace(/\D/g, '') || null : null;
 
   if (!useDb()) {
     let existing = Array.from(memConversations.values()).find(
       (c) => c.storeId === storeId && c.customerPhone === customerPhone
     );
-    if (!existing && bareLidDigits) {
+    if (!existing && bareDigits) {
       existing = Array.from(memConversations.values()).find(
-        (c) => c.storeId === storeId && c.customerPhone === bareLidDigits
+        (c) => c.storeId === storeId && c.customerPhone === bareDigits
       );
       if (existing) {
         existing.customerPhone = customerPhone;
-        memConversations.set(existing.id, existing);
       }
     }
     if (existing) {
+      if (cleanRealPhone && existing.realPhone !== cleanRealPhone) {
+        existing.realPhone = cleanRealPhone;
+      }
+      memConversations.set(existing.id, existing);
       return {
         conversation: { ...existing, messages: [...(memMessages.get(existing.id) || [])] },
         isNew: false,
@@ -243,6 +250,7 @@ export async function getOrCreateConversation(
       id,
       storeId,
       customerPhone,
+      realPhone: cleanRealPhone,
       customerName: customerName || null,
       mode: 'IA',
       completed: false,
@@ -265,18 +273,32 @@ export async function getOrCreateConversation(
     where: { storeId_customerPhone: { storeId, customerPhone } },
     include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
   });
-  if (!row && bareLidDigits) {
+  if (!row && bareDigits) {
     const legacyRow = await prisma.chatbotConversation.findUnique({
-      where: { storeId_customerPhone: { storeId, customerPhone: bareLidDigits } },
+      where: { storeId_customerPhone: { storeId, customerPhone: bareDigits } },
       include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
     });
     if (legacyRow) {
-      row = await prisma.chatbotConversation.update({
-        where: { id: legacyRow.id },
-        data: { customerPhone },
-        include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
-      }).catch(() => legacyRow);
+      row = await prisma.chatbotConversation
+        .update({
+          where: { id: legacyRow.id },
+          data: {
+            customerPhone,
+            ...(cleanRealPhone && !legacyRow.realPhone ? { realPhone: cleanRealPhone } : {}),
+          },
+          include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
+        })
+        .catch(() => legacyRow);
     }
+  }
+  if (row && cleanRealPhone && row.realPhone !== cleanRealPhone) {
+    row = await prisma.chatbotConversation
+      .update({
+        where: { id: row.id },
+        data: { realPhone: cleanRealPhone },
+        include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
+      })
+      .catch(() => row);
   }
   let isNew = false;
   if (!row) {
@@ -285,6 +307,7 @@ export async function getOrCreateConversation(
       data: {
         storeId,
         customerPhone,
+        realPhone: cleanRealPhone,
         customerName: customerName || null,
         mode: 'IA',
         completed: false,
@@ -299,6 +322,7 @@ export async function getOrCreateConversation(
       id: row.id,
       storeId: row.storeId,
       customerPhone: row.customerPhone,
+      realPhone: row.realPhone ?? null,
       customerName: row.customerName,
       mode: row.mode,
       completed: row.completed,
@@ -330,6 +354,7 @@ export async function getConversationMetaById(
   id: string;
   storeId: string;
   customerPhone: string;
+  realPhone: string | null;
   customerName: string | null;
   mode: 'IA' | 'PERSONAL';
   completed: boolean;
@@ -342,6 +367,7 @@ export async function getConversationMetaById(
       id: c.id,
       storeId: c.storeId,
       customerPhone: c.customerPhone,
+      realPhone: c.realPhone ?? null,
       customerName: c.customerName,
       mode: c.mode,
       completed: c.completed,
@@ -354,6 +380,7 @@ export async function getConversationMetaById(
       id: true,
       storeId: true,
       customerPhone: true,
+      realPhone: true,
       customerName: true,
       mode: true,
       completed: true,
@@ -381,6 +408,7 @@ export async function getConversationById(
     id: r.id,
     storeId: r.storeId,
     customerPhone: r.customerPhone,
+    realPhone: r.realPhone ?? null,
     customerName: r.customerName,
     mode: r.mode,
     completed: r.completed,
@@ -409,6 +437,7 @@ export async function updateConversationFields(
   conversationId: string,
   patch: Partial<{
     customerPhone: string;
+    realPhone: string | null;
     customerName: string | null;
     mode: 'IA' | 'PERSONAL';
     completed: boolean;
@@ -428,6 +457,7 @@ export async function updateConversationFields(
     const updated: ChatbotConversationRecord = {
       ...cur,
       ...(patch.customerPhone !== undefined ? { customerPhone: patch.customerPhone } : {}),
+      ...(patch.realPhone !== undefined ? { realPhone: patch.realPhone } : {}),
       ...(patch.customerName !== undefined ? { customerName: patch.customerName } : {}),
       ...(patch.mode !== undefined ? { mode: patch.mode } : {}),
       ...(patch.completed !== undefined ? { completed: patch.completed } : {}),
@@ -458,6 +488,7 @@ export async function updateConversation(
   prisma: PrismaClient,
   conversationId: string,
   patch: Partial<{
+    realPhone: string | null;
     customerName: string | null;
     mode: 'IA' | 'PERSONAL';
     completed: boolean;

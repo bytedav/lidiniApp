@@ -16,6 +16,7 @@ export type ChatbotRealtimeEvent =
       };
       conversationPatch?: {
         customerPhone?: string;
+        realPhone?: string | null;
         customerName?: string | null;
         mode?: 'IA' | 'PERSONAL';
         completed?: boolean;
@@ -37,6 +38,8 @@ export type ChatbotRealtimeEvent =
       storeId: string;
       conversationId: string;
       patch: {
+        customerPhone?: string;
+        realPhone?: string | null;
         mode?: 'IA' | 'PERSONAL';
         completed?: boolean;
         unreadCount?: number;

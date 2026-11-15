@@ -3,6 +3,7 @@ import express from 'express';
 import { PrismaClient } from '@prisma/client';
 import {
   getEvolutionConfig,
+  isLidJid,
   normalizeEvolutionInstanceName,
   normalizeWhatsappNumber,
   normalizeWhatsappTarget,
@@ -155,6 +156,140 @@ async function sendDisconnectSingleAlert(
   }
 }
 
+export function extractWebhookCustomerIdentity(msgData: any): {
+  isGroupOrChannel: boolean;
+  customerPhone: string;
+  realPhone: string | null;
+} {
+  const info = msgData?.Info || msgData?.info || {};
+  const key = msgData?.key || {};
+
+  const rawPrimaryCandidates = [
+    key.remoteJid,
+    info.Chat,
+    info.chat,
+    info.RemoteJid,
+    msgData?.RemoteJid,
+    msgData?.remoteJid,
+    info.Sender,
+    info.sender,
+  ]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean);
+
+  const primaryChatJid = rawPrimaryCandidates[0] || '';
+  const lowerPrimary = primaryChatJid.toLowerCase();
+
+  const isGroupOrChannel = Boolean(
+    info.IsGroup ||
+      info.isGroup ||
+      lowerPrimary.endsWith('@g.us') ||
+      lowerPrimary.endsWith('@newsletter') ||
+      lowerPrimary === 'status@broadcast' ||
+      lowerPrimary.endsWith('@broadcast')
+  );
+
+  if (isGroupOrChannel || rawPrimaryCandidates.length === 0) {
+    return { isGroupOrChannel, customerPhone: '', realPhone: null };
+  }
+
+  const customerPhone =
+    rawPrimaryCandidates.map((cand) => normalizeWhatsappTarget(cand)).find(Boolean) || '';
+  if (!customerPhone) {
+    return { isGroupOrChannel: false, customerPhone: '', realPhone: null };
+  }
+
+  const altPhoneJidCandidates = [
+    key.remoteJidAlt,
+    key.senderPn,
+    key.participantPn,
+    info.SenderAlt,
+    info.senderAlt,
+    info.SenderPN,
+    info.senderPN,
+    info.SenderPn,
+    info.senderPn,
+    info.ChatPN,
+    info.chatPN,
+    info.RecipientAlt,
+    info.recipientAlt,
+    info.ParticipantAlt,
+    info.participantAlt,
+    msgData?.senderPn,
+    msgData?.participantPn,
+    key.remoteJid,
+    info.Chat,
+    info.chat,
+    info.Sender,
+    info.sender,
+    info.RemoteJid,
+    msgData?.RemoteJid,
+    msgData?.remoteJid,
+  ]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean);
+
+  let realPhone: string | null = null;
+  for (const cand of altPhoneJidCandidates) {
+    const normalized = normalizeWhatsappTarget(cand);
+    if (!normalized) continue;
+    const atIdx = normalized.indexOf('@');
+    if (atIdx !== -1) {
+      const server = normalized.slice(atIdx + 1).toLowerCase();
+      if (server === 's.whatsapp.net' || server === 'c.us' || server === 'hosted') {
+        const digits = normalizeWhatsappNumber(normalized);
+        if (digits.length >= 7 && digits.length <= 15) {
+          realPhone = digits;
+          break;
+        }
+      }
+    }
+  }
+
+  if (!realPhone) {
+    const pnOnlyFields = [
+      key.senderPn,
+      key.participantPn,
+      info.SenderPN,
+      info.senderPN,
+      info.SenderPn,
+      info.senderPn,
+      info.ChatPN,
+      info.chatPN,
+      msgData?.senderPn,
+      msgData?.participantPn,
+    ]
+      .map((v) => String(v || '').trim())
+      .filter(Boolean);
+
+    const customerDigits = normalizeWhatsappNumber(customerPhone);
+    const isCustomerLid = isLidJid(customerPhone);
+
+    for (const cand of pnOnlyFields) {
+      const digits = normalizeWhatsappNumber(cand);
+      if (
+        digits.length >= 7 &&
+        digits.length <= 15 &&
+        (!isCustomerLid || digits !== customerDigits)
+      ) {
+        realPhone = digits;
+        break;
+      }
+    }
+  }
+
+  if (
+    !realPhone &&
+    !customerPhone.includes('@') &&
+    customerPhone.length >= 7 &&
+    customerPhone.length < 13
+  ) {
+    realPhone = customerPhone;
+  }
+
+  return { isGroupOrChannel: false, customerPhone, realPhone };
+}
+
 export function createChatbotModule(deps: ChatbotRouterDeps) {
   // Inicializa la configuración de IA una sola vez al arrancar (emite un único warn si falta)
   getAiProvider();
@@ -201,6 +336,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
   interface PendingDebounceBucket {
     storeId: string;
     customerPhone: string;
+    realPhone?: string | null;
     baseUrl?: string;
     hasNewConversation: boolean;
     hasReopenedFromCompleted: boolean;
@@ -402,6 +538,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
   async function ingestIncomingCustomerMessage(params: {
     storeId: string;
     customerPhone: string;
+    realPhone?: string | null;
     customerName?: string | null;
     text: string;
     isUnsupportedMedia?: boolean;
@@ -418,6 +555,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     const {
       storeId,
       customerPhone,
+      realPhone,
       customerName,
       text,
       isUnsupportedMedia,
@@ -428,7 +566,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
     const [cfg, convResult] = await Promise.all([
       getOrCreateChatbotConfig(prisma, storeId),
-      getOrCreateConversation(prisma, storeId, customerPhone, customerName),
+      getOrCreateConversation(prisma, storeId, customerPhone, customerName, realPhone),
     ]);
     const conv = convResult.conversation;
     const isNew = convResult.isNew;
@@ -480,6 +618,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       message: savedIncoming,
       conversationPatch: {
         customerPhone: conv.customerPhone,
+        realPhone: conv.realPhone,
         customerName: conv.customerName,
         mode: conv.mode,
         completed: conv.completed,
@@ -547,6 +686,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     storeId: string;
     fullStore?: any;
     customerPhone: string;
+    realPhone?: string | null;
     items: DebouncedIncomingItem[];
     isNewConversation: boolean;
     reopenedFromCompleted: boolean;
@@ -562,6 +702,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       storeId,
       fullStore: providedFullStore,
       customerPhone,
+      realPhone,
       items,
       isNewConversation,
       reopenedFromCompleted,
@@ -571,9 +712,11 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
     const [cfg, convResult] = await Promise.all([
       getOrCreateChatbotConfig(prisma, storeId),
-      getOrCreateConversation(prisma, storeId, customerPhone),
+      getOrCreateConversation(prisma, storeId, customerPhone, undefined, realPhone),
     ]);
     const conv = convResult.conversation;
+    const replyTarget = conv.customerPhone;
+    const fallbackRealPhone = conv.realPhone ?? realPhone ?? null;
 
     // Revalidar en caso la tienda haya tomado el chat manualmente o desconectado durante el debounce
     const canAutoReply =
@@ -615,6 +758,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           conversationId: conv.id,
           message: savedBot,
           conversationPatch: {
+            customerPhone: replyTarget,
+            realPhone: fallbackRealPhone,
             mode: conv.mode,
             completed: conv.completed,
             lastMessageAt: savedBot.createdAt,
@@ -625,12 +770,24 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
       if (!isSimulated && cfg.evolutionInstanceName && cfg.connectionStatus === 'connected') {
         const instanceName = cfg.evolutionInstanceName;
-        void sendHumanLikeReply(instanceName, customerPhone, replyText, lastIncomingExternalId)
+        void sendHumanLikeReply(
+          instanceName,
+          replyTarget,
+          replyText,
+          lastIncomingExternalId,
+          fallbackRealPhone
+        )
           .then(async (sent) => {
             if (!savedBot) return;
             if (sent.ok) {
-              if (sent.resolvedTarget && sent.resolvedTarget !== customerPhone) {
-                void updateConversationFields(prisma, conv.id, { customerPhone: sent.resolvedTarget }).catch(() => {});
+              if (sent.resolvedTarget && sent.resolvedTarget !== replyTarget) {
+                await updateConversationFields(prisma, conv.id, { customerPhone: sent.resolvedTarget }).catch(() => {});
+                publishStoreEvent({
+                  type: 'conversation:updated',
+                  storeId,
+                  conversationId: conv.id,
+                  patch: { customerPhone: sent.resolvedTarget },
+                });
               }
               if (sent.externalMessageId) {
                 await updateMessageById(prisma, savedBot.id, {
@@ -694,10 +851,13 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
     const batchIds = new Set(items.map((it) => it.savedMessageId));
     const historyBeforeBatch = conv.messages.filter((m) => !batchIds.has(m.id));
+    const orderCustomerPhone =
+      fallbackRealPhone ||
+      (!isLidJid(replyTarget) ? normalizeWhatsappNumber(replyTarget) || replyTarget : replyTarget);
 
     const turn = await runChatbotAiTurn({
       message: combinedText,
-      customerPhone,
+      customerPhone: orderCustomerPhone,
       rawState: currentCartData,
       ctx,
       recentHistory: historyBeforeBatch.map((m) => ({ sender: m.sender, text: m.text })),
@@ -823,19 +983,29 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     key: string;
     storeId: string;
     customerPhone: string;
+    realPhone?: string | null;
     baseUrl?: string;
     item: DebouncedIncomingItem;
     isNewConversation: boolean;
     reopenedFromCompleted: boolean;
   }): void {
-    const { key, storeId, customerPhone, baseUrl, item, isNewConversation, reopenedFromCompleted } =
-      params;
+    const {
+      key,
+      storeId,
+      customerPhone,
+      realPhone,
+      baseUrl,
+      item,
+      isNewConversation,
+      reopenedFromCompleted,
+    } = params;
 
     let bucket = pendingDebounceByKey.get(key);
     if (!bucket) {
       bucket = {
         storeId,
         customerPhone,
+        realPhone,
         baseUrl,
         hasNewConversation: isNewConversation,
         hasReopenedFromCompleted: reopenedFromCompleted,
@@ -846,6 +1016,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     } else {
       bucket.hasNewConversation = bucket.hasNewConversation || isNewConversation;
       bucket.hasReopenedFromCompleted = bucket.hasReopenedFromCompleted || reopenedFromCompleted;
+      if (realPhone) bucket.realPhone = realPhone;
       if (baseUrl) bucket.baseUrl = baseUrl;
       if (bucket.timer) {
         clearTimeout(bucket.timer);
@@ -864,6 +1035,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         await executeBotTurnForBatch({
           storeId: current.storeId,
           customerPhone: current.customerPhone,
+          realPhone: current.realPhone,
           items: current.items,
           isNewConversation: current.hasNewConversation,
           reopenedFromCompleted: current.hasReopenedFromCompleted,
@@ -887,6 +1059,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     storeId: string;
     fullStore?: any;
     customerPhone: string;
+    realPhone?: string | null;
     customerName?: string | null;
     text: string;
     isUnsupportedMedia?: boolean;
@@ -917,6 +1090,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         storeId: params.storeId,
         fullStore: params.fullStore,
         customerPhone: params.customerPhone,
+        realPhone: params.realPhone ?? ingested.conversation.realPhone,
         items: [item],
         isNewConversation: Boolean(ingested.isNew),
         reopenedFromCompleted: Boolean(ingested.reopenedFromCompleted),
@@ -930,6 +1104,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       key,
       storeId: params.storeId,
       customerPhone: params.customerPhone,
+      realPhone: params.realPhone ?? ingested.conversation.realPhone,
       baseUrl: params.baseUrl,
       item,
       isNewConversation: Boolean(ingested.isNew),
@@ -1115,7 +1290,6 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         config: cfg,
         qrBase64: evoRes.qrBase64 || null,
         qrCode: evoRes.qrCode || null,
-        pairingCode: evoRes.pairingCode || null,
       });
     } catch (err: any) {
       console.error('[Chatbot /connect]', err);
@@ -1166,7 +1340,6 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           config: cfg,
           qrBase64: qrRes.qrBase64 || null,
           qrCode: qrRes.qrCode || null,
-          pairingCode: qrRes.pairingCode || null,
         });
       }
 
@@ -1375,11 +1548,17 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       if (savedMsg && cfg.evolutionInstanceName && cfg.connectionStatus === 'connected' && getEvolutionConfig().isConfigured) {
         const instanceName = cfg.evolutionInstanceName;
         const targetPhone = conv.customerPhone;
-        void sendQueuedEvolutionAlert(instanceName, targetPhone, text)
+        void sendQueuedEvolutionAlert(instanceName, targetPhone, text, conv.realPhone)
           .then(async (sent) => {
             if (sent.ok) {
               if (sent.resolvedTarget && sent.resolvedTarget !== targetPhone) {
-                void updateConversationFields(prisma, conv.id, { customerPhone: sent.resolvedTarget }).catch(() => {});
+                await updateConversationFields(prisma, conv.id, { customerPhone: sent.resolvedTarget }).catch(() => {});
+                publishStoreEvent({
+                  type: 'conversation:updated',
+                  storeId: store.id,
+                  conversationId: conv.id,
+                  patch: { customerPhone: sent.resolvedTarget },
+                });
               }
               if (sent.externalMessageId) {
                 await updateMessageById(prisma, savedMsg.id, {
@@ -1458,14 +1637,23 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       }
 
       const body = req.body || {};
-      const event = String(body.event || body.Event || body.type || '')
+      const event = String(body.event || body.Event || '')
         .trim()
         .toUpperCase()
         .replace(/[\.\-]/g, '_');
-      const instanceName = String(
-        body.instance || body.instanceName || body.data?.instanceName || ''
+      let instanceName = String(
+        body.instanceName || body.instance || body.data?.instanceName || ''
       ).trim();
+      const instanceId = String(body.instanceId || '').trim();
       let storeId = String(req.params.storeId || '').trim();
+
+      if (!storeId && !instanceName && instanceId && evoCfg.isConfigured) {
+        const evoList = await listAllEvolutionGoInstances().catch(() => null);
+        const match = evoList?.ok
+          ? evoList.instances.find((it) => it.id === instanceId)
+          : null;
+        if (match?.name) instanceName = match.name;
+      }
 
       if (!storeId && instanceName && process.env.DATABASE_URL) {
         const foundCfg = await prisma.chatbotConfig.findUnique({
@@ -1484,8 +1672,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.status(200).json({ received: true, ignored: 'store_not_found' });
       }
 
-      // 1. QRCODE / QR / QRCODE_UPDATED
-      if (event === 'QRCODE' || event === 'QR' || event === 'QRCODE_UPDATED') {
+      // 1. QRCode (official Evolution Go event; QRTimeout / QRSuccess are acknowledged cleanly)
+      if (event === 'QRCODE') {
         const qr = extractQrFromPayload(body.data || body);
         const qrPayload = qr.base64 || qr.code;
         if (qrPayload) {
@@ -1498,11 +1686,13 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         }
         return res.status(200).json({ received: true });
       }
+      if (event === 'QRTIMEOUT' || event === 'QR_TIMEOUT' || event === 'QRSUCCESS' || event === 'QR_SUCCESS') {
+        return res.status(200).json({ received: true });
+      }
 
-      // 2. CONNECTION / CONNECTED / DISCONNECTED / LOGGEDOUT / PAIRSUCCESS
+      // 2. Connection events (Connected, PairSuccess, LoggedOut, Disconnected)
       if (
         event === 'CONNECTION' ||
-        event === 'CONNECTION_UPDATE' ||
         event === 'CONNECTED' ||
         event === 'DISCONNECTED' ||
         event === 'LOGGEDOUT' ||
@@ -1533,7 +1723,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           stateRaw === 'disconnected';
 
         if (isNowConnected) {
-          const phoneRaw = dataObj?.phone || dataObj?.Jid || dataObj?.jid || null;
+          const phoneRaw =
+            dataObj?.jid || dataObj?.Jid || dataObj?.ID || dataObj?.phone || null;
           const detectedPhone = phoneRaw ? normalizeWhatsappNumber(String(phoneRaw)) : null;
           const nextCfg = await updateChatbotConfig(prisma, store.id, {
             ...(cfg.evolutionInstanceName || instanceName
@@ -1567,43 +1758,58 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.status(200).json({ received: true });
       }
 
-      // 3. READ_RECEIPT / RECEIPT / MESSAGES_UPDATE (delivered / read ticks)
-      if (
-        event === 'READ_RECEIPT' ||
-        event === 'RECEIPT' ||
-        event === 'READRECEIPT' ||
-        event === 'MESSAGES_UPDATE'
-      ) {
+      // 3. Receipt (official Evolution Go event with root `state`: "Read" | "ReadSelf" | "Delivered")
+      if (event === 'RECEIPT' || event === 'READ_RECEIPT') {
+        const rootState = String(body.state || '').trim();
         const updates = Array.isArray(body.data) ? body.data : [body.data || body];
         for (const u of updates) {
           if (!u) continue;
-          const statusRaw = String(
-            u?.Type || u?.type || u?.update?.status || u?.status || ''
-          ).toUpperCase();
-          const targetStatus: 'read' | 'delivered' | null =
-            statusRaw === 'READ' ||
-            statusRaw === 'READ_SELF' ||
-            statusRaw === 'PLAYED' ||
-            statusRaw === '4' ||
-            statusRaw === '5'
-              ? 'read'
-              : statusRaw === 'DELIVERY' ||
-                  statusRaw === 'DELIVERED' ||
-                  statusRaw === 'DELIVERY_ACK' ||
-                  statusRaw === 'SERVER_ACK' ||
-                  statusRaw === '3'
-                ? 'delivered'
-                : null;
+          const statusCandidates = [
+            rootState,
+            u?.state,
+            u?.Type,
+            u?.type,
+            u?.status,
+          ]
+            .map((v) =>
+              String(v || '')
+                .trim()
+                .toUpperCase()
+                .replace(/[\.\-]/g, '_')
+            )
+            .filter(Boolean);
+
+          let targetStatus: 'read' | 'delivered' | null = null;
+          for (const candidate of statusCandidates) {
+            if (
+              candidate === 'READ' ||
+              candidate === 'READSELF' ||
+              candidate === 'READ_SELF' ||
+              candidate === 'PLAYED'
+            ) {
+              targetStatus = 'read';
+              break;
+            }
+            if (
+              candidate === 'DELIVERED' ||
+              candidate === 'DELIVERY' ||
+              candidate === 'DELIVERY_ACK' ||
+              candidate === 'SERVER_ACK'
+            ) {
+              targetStatus = 'delivered';
+              break;
+            }
+          }
 
           if (!targetStatus) continue;
 
-          // Evolution Go sends MessageIDs array in ReadReceipt events
+          // Evolution Go sends MessageIDs array in Receipt events
           const idList: string[] = Array.isArray(u?.MessageIDs)
             ? u.MessageIDs.map(String)
             : Array.isArray(u?.messageIds)
               ? u.messageIds.map(String)
               : [];
-          const singleId = u?.key?.id || u?.keyId || u?.id || u?.Id || u?.ID;
+          const singleId = u?.ID || u?.Id || u?.id;
           if (singleId) idList.push(String(singleId));
 
           for (const extId of idList) {
@@ -1624,8 +1830,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.status(200).json({ received: true });
       }
 
-      // 4. MESSAGE / MESSAGES_UPSERT (supports standard Evolution & Go whatsmeow Info+Message structs)
-      if (event === 'MESSAGE' || event === 'MESSAGES_UPSERT') {
+      // 4. Message (official Evolution Go whatsmeow Info+Message event)
+      if (event === 'MESSAGE') {
         const msgData =
           body.data?.message || body.data?.Message || body.data?.Info || body.data?.info
             ? body.data
@@ -1644,70 +1850,11 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           return res.status(200).json({ received: true, ignored: 'from_me' });
         }
 
-        const primaryChatJid = String(
-          key.remoteJid ||
-            info.Chat ||
-            info.chat ||
-            info.RemoteJid ||
-            msgData.RemoteJid ||
-            msgData.remoteJid ||
-            ''
-        );
-        const jidCandidates = [
-          key.remoteJidAlt,
-          key.senderPn,
-          key.participantPn,
-          info.SenderAlt,
-          info.senderAlt,
-          info.SenderPN,
-          info.senderPN,
-          info.SenderPn,
-          info.senderPn,
-          info.ChatPN,
-          info.chatPN,
-          info.RecipientAlt,
-          info.recipientAlt,
-          info.ParticipantAlt,
-          info.participantAlt,
-          msgData.senderPn,
-          msgData.participantPn,
-          key.remoteJid,
-          info.Chat,
-          info.chat,
-          info.Sender,
-          info.sender,
-          info.RemoteJid,
-          msgData.RemoteJid,
-          msgData.remoteJid,
-        ]
-          .map((v) => String(v || '').trim())
-          .filter(Boolean);
-
-        const isGroupOrChannel = Boolean(
-          info.IsGroup ||
-            info.isGroup ||
-            primaryChatJid.endsWith('@g.us') ||
-            primaryChatJid.endsWith('@newsletter') ||
-            primaryChatJid === 'status@broadcast'
-        );
-        const preferredPhoneJid =
-          jidCandidates.find((j) => j.endsWith('@s.whatsapp.net') || j.endsWith('@c.us')) ||
-          jidCandidates.find(
-            (j) =>
-              !j.endsWith('@g.us') &&
-              !j.endsWith('@newsletter') &&
-              !j.endsWith('@lid') &&
-              j !== 'status@broadcast'
-          ) ||
-          primaryChatJid ||
-          jidCandidates[0] ||
-          '';
-
-        if (!preferredPhoneJid || isGroupOrChannel) {
+        const identity = extractWebhookCustomerIdentity(msgData);
+        if (identity.isGroupOrChannel) {
           return res.status(200).json({ received: true, ignored: 'group_or_status' });
         }
-
-        const customerPhone = normalizeWhatsappTarget(preferredPhoneJid);
+        const { customerPhone, realPhone } = identity;
         if (!customerPhone) {
           return res.status(200).json({ received: true, ignored: 'invalid_phone' });
         }
@@ -1785,6 +1932,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           await processIncomingCustomerMessage({
             storeId: store.id,
             customerPhone,
+            realPhone,
             customerName: pushName ? String(pushName) : null,
             text: String(text || '').trim(),
             isUnsupportedMedia,
@@ -1953,7 +2101,14 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         const cleanTarget = normalizeWhatsappTarget(order.customerPhone);
         const cleanDigits = normalizeWhatsappNumber(order.customerPhone);
         const candidates = Array.from(
-          new Set([cleanTarget, cleanDigits, cleanDigits ? `${cleanDigits}@lid` : ''].filter(Boolean))
+          new Set(
+            [
+              cleanTarget,
+              cleanDigits,
+              cleanDigits ? `${cleanDigits}@s.whatsapp.net` : '',
+              cleanDigits ? `${cleanDigits}@lid` : '',
+            ].filter(Boolean)
+          )
         );
         for (const candidate of candidates) {
           const found = await prisma.chatbotConversation.findUnique({
@@ -1964,6 +2119,15 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           if (found) {
             conv = await getConversationById(prisma, found.id);
             break;
+          }
+        }
+        if (!conv && cleanDigits) {
+          const foundByRealPhone = await prisma.chatbotConversation.findFirst({
+            where: { storeId: order.store.id, realPhone: cleanDigits },
+            orderBy: { lastMessageAt: 'desc' },
+          });
+          if (foundByRealPhone) {
+            conv = await getConversationById(prisma, foundByRealPhone.id);
           }
         }
       }
@@ -1977,9 +2141,13 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         const sent = await sendQueuedEvolutionAlert(
           cfg.evolutionInstanceName,
           conv.customerPhone,
-          messageText
+          messageText,
+          conv.realPhone
         );
         if (sent.ok) {
+          if (sent.resolvedTarget && sent.resolvedTarget !== conv.customerPhone) {
+            await updateConversationFields(prisma, conv.id, { customerPhone: sent.resolvedTarget }).catch(() => {});
+          }
           externalMessageId = sent.externalMessageId || null;
         } else {
           deliveryStatus = 'failed';

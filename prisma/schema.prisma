@@ -674,6 +674,7 @@ model ChatbotConversation {
   id                    String                  @id @default(dbgenerated("(gen_random_uuid())::text"))
   storeId               String
   customerPhone         String
+  realPhone             String?
   customerName          String?
   mode                  ChatbotConversationMode @default(IA)
   completed             Boolean                 @default(false)
@@ -692,6 +693,7 @@ model ChatbotConversation {
 
   @@unique([storeId, customerPhone])
   @@index([storeId, lastMessageAt])
+  @@index([storeId, realPhone])
   @@map("chatbot_conversations")
 }
 
