@@ -286,7 +286,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               <IoWalletOutline className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-slate-900 leading-tight">
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
                 Mi Saldo y Recargas
               </h3>
             </div>
@@ -362,7 +362,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                 <div className="absolute top-0 right-0 -mr-6 -mt-6 w-32 h-32 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
                 <div className="flex items-center justify-between text-xs text-emerald-200 font-medium">
                   <span>Saldo disponible en tu cuenta</span>
-                  <span className="bg-emerald-500/20 text-emerald-200 px-2 py-0.5 rounded-full text-[11px] font-semibold flex items-center gap-1 border border-emerald-400/20">
+                  <span className="bg-emerald-500/20 text-emerald-200 px-2 py-0.5 rounded-full text-xs font-semibold flex items-center gap-1 border border-emerald-400/20">
                     <IoShieldCheckmarkOutline className="w-3.5 h-3.5" />
                     Activo
                   </span>
@@ -378,7 +378,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                   <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                     Historial de Movimientos
                   </h4>
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-xs text-slate-400">
                     {transactions.length} registros
                   </span>
                 </div>
@@ -426,17 +426,17 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                               <div className="font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
                                 <span>{tx.title}</span>
                                 {isApproved && (
-                                  <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded font-semibold">
+                                  <span className="text-xs text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded font-semibold">
                                     Acreditado
                                   </span>
                                 )}
                                 {isPending && (
-                                  <span className="text-[10px] text-amber-800 bg-amber-100 border border-amber-200/80 px-1.5 py-0.2 rounded font-semibold">
+                                  <span className="text-xs text-amber-800 bg-amber-100 border border-amber-200/80 px-1.5 py-0.2 rounded font-semibold">
                                     En evaluación
                                   </span>
                                 )}
                                 {isRejected && (
-                                  <span className="text-[10px] text-rose-700 bg-rose-50 px-1.5 py-0.2 rounded font-semibold">
+                                  <span className="text-xs text-rose-700 bg-rose-50 px-1.5 py-0.2 rounded font-semibold">
                                     No procesado
                                   </span>
                                 )}
@@ -459,7 +459,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                                 : `- S/ ${Math.abs(tx.amount).toFixed(2)}`}
                             </div>
                             {tx.bonusAmount && tx.bonusAmount > 0 && !isRejected && (
-                              <div className="text-[10px] text-emerald-600 font-semibold">
+                              <div className="text-xs text-emerald-600 font-semibold">
                                 Bono +S/ {tx.bonusAmount.toFixed(2)}
                               </div>
                             )}
@@ -542,7 +542,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                     </div>
 
                     <div className="space-y-0.5 flex-1">
-                      <div className="text-[11px] text-purple-800">
+                      <div className="text-xs text-purple-800">
                         <strong className="text-purple-950">{yapeHolderName}</strong>
                       </div>
                       <div className="flex items-center gap-2">
@@ -569,11 +569,11 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                 <div className="p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl space-y-2 text-xs text-blue-950">
                   <div className="font-bold text-blue-900 flex items-center justify-between">
                     <span>{bankAccountTitle}</span>
-                    <span className="text-[10px] text-blue-700 bg-blue-100 px-1.5 py-0.5 rounded font-semibold">
+                    <span className="text-xs text-blue-700 bg-blue-100 px-1.5 py-0.5 rounded font-semibold">
                       {bankCurrencyLabel}
                     </span>
                   </div>
-                  <div className="space-y-1 text-[11px]">
+                  <div className="space-y-1 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="text-blue-800">Cta Cte:</span>
                       <div className="flex items-center gap-1 font-mono font-bold">
@@ -637,14 +637,14 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                         }`}
                       >
                         <div className="w-full text-center">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block truncate">
+                          <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block truncate">
                             {tier.label}
                           </span>
                           <div className="text-lg font-black text-slate-900 mt-0.5">
                             S/ {tier.amount}
                           </div>
                           {tier.bonus > 0 && (
-                            <span className="text-[10px] font-bold text-emerald-700 block mt-0.5">
+                            <span className="text-xs font-bold text-emerald-700 block mt-0.5">
                               +S/ {tier.bonus.toFixed(2)} bono
                             </span>
                           )}
@@ -678,7 +678,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                         placeholder="Ingresa el monto (Ej: 150)"
                         value={customAmount}
                         onChange={(e) => setCustomAmount(e.target.value)}
-                        className="w-full pl-8 pr-3 py-2 text-xs bg-white rounded-xl border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none font-bold text-slate-900"
+                        className="w-full pl-8 pr-3 py-2 bg-white rounded-xl border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none font-bold text-slate-900"
                         autoFocus
                       />
                     </div>
@@ -698,10 +698,10 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                     placeholder=""
                     value={operationCode}
                     onChange={(e) => setOperationCode(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-white rounded-xl border border-slate-300 focus:border-[#1b4d3e] focus:ring-2 focus:ring-[#1b4d3e]/20 outline-none font-mono font-bold text-slate-900"
+                    className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 focus:border-[#1b4d3e] focus:ring-2 focus:ring-[#1b4d3e]/20 outline-none font-mono font-bold text-slate-900"
                   />
                 </div>
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-xs text-slate-500">
                   Indica el número de operación que aparece en tu voucher de Yape o banca móvil.
                 </p>
               </div>
@@ -738,7 +738,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                         <div className="text-xs font-bold text-slate-800 truncate">
                           {receiptFile?.name || 'comprobante.png'}
                         </div>
-                        <div className="text-[10px] text-emerald-700 font-medium">
+                        <div className="text-xs text-emerald-700 font-medium">
                           Comprobante adjuntado correctamente
                         </div>
                       </div>

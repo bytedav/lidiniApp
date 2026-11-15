@@ -251,7 +251,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                 <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-[#1b4d3e] shadow-2xs">
                   <IoShareSocialOutline className="w-4 h-4" />
                 </div>
-                <h3 className="font-bold text-sm text-slate-900">
+                <h3 className="font-bold text-base text-slate-900">
                   Link de tu sitio
                 </h3>
               </div>
@@ -276,7 +276,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
 
             {/* Compartir en Whatsapp y Facebook */}
             <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 shadow-2xs">
-              <h3 className="font-bold text-sm text-slate-900">
+              <h3 className="font-bold text-base text-slate-900">
                 Compartir en Whatsapp y Facebook
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
@@ -333,11 +333,11 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                   LD
                 </div>
                 <div className="font-bold text-xs text-slate-800">Mi.tienda</div>
-                <div className="flex justify-center gap-3 text-[10px] text-slate-500">
+                <div className="flex justify-center gap-3 text-xs text-slate-500">
                   <span><b>29</b> Posts</span>
                   <span><b>1,334</b> Seguidores</span>
                 </div>
-                <div className="text-[10px] text-blue-600 truncate underline">
+                <div className="text-xs text-blue-600 truncate underline">
                   {storeUrl}
                 </div>
               </div>
@@ -352,7 +352,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
       {activeSubTab === 'disenos-impresos' && (
         <div className="space-y-6 text-xs text-slate-800">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">Diseños impresos</h2>
+            <h2 className="text-lg md:text-xl font-bold text-slate-900">Diseños impresos</h2>
             <p className="text-xs text-slate-600 mt-1">
               Imprime los diseños y colócalos donde prefieras, en tu comercio, para que tus clientes comiencen a pedir rápidamente.
             </p>
@@ -438,7 +438,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                       {printedFormat === 'menu' ? 'ACCEDÉ A NUESTRO MENÚ DIGITAL' : 'ACCEDÉ A NUESTRA TIENDA ONLINE'}
                     </div>
 
-                    <div className="bg-white py-1.5 px-3 rounded-md text-[11px] font-bold text-center text-slate-700 shadow-2xs truncate">
+                    <div className="bg-white py-1.5 px-3 rounded-md text-xs font-bold text-center text-slate-700 shadow-2xs truncate">
                       {storeUrl}
                     </div>
 
@@ -453,24 +453,24 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                           }}
                         />
                       </div>
-                      <div className="space-y-1 text-[9.5px] text-slate-700">
-                        <div className="font-extrabold text-[10.5px] text-emerald-950">
+                      <div className="space-y-1 text-xs text-slate-700">
+                        <div className="font-extrabold text-xs text-emerald-950">
                           ESCANEÁ Y PEDÍ
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">1</span>
+                          <span className="w-4 h-4 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-xs font-bold shrink-0">1</span>
                           <span>Abrí la cámara del celular</span>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">2</span>
+                          <span className="w-4 h-4 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-xs font-bold shrink-0">2</span>
                           <span>Escaneá el código QR</span>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">3</span>
+                          <span className="w-4 h-4 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-xs font-bold shrink-0">3</span>
                           <span>{printedFormat === 'menu' ? 'Accedé al menú' : 'Accedé al catálogo'}</span>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">4</span>
+                          <span className="w-4 h-4 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-xs font-bold shrink-0">4</span>
                           <span>Completá y enviá tu pedido</span>
                         </div>
                       </div>
@@ -483,7 +483,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                       {printedFormat === 'menu' ? 'ACCEDÉ A NUESTRO MENÚ DIGITAL' : 'ACCEDÉ A NUESTRA TIENDA ONLINE'}
                     </div>
 
-                    <div className="bg-white py-1.5 px-2.5 rounded-md text-[10px] font-bold text-center text-slate-700 shadow-2xs truncate">
+                    <div className="bg-white py-1.5 px-2.5 rounded-md text-xs font-bold text-center text-slate-700 shadow-2xs truncate">
                       {storeUrl}
                     </div>
 
@@ -499,24 +499,24 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                         />
                       </div>
 
-                      <div className="w-full space-y-1.5 text-[9.5px] text-slate-700">
-                        <div className="font-extrabold text-[10.5px] text-emerald-950 text-center">
+                      <div className="w-full space-y-1.5 text-xs text-slate-700">
+                        <div className="font-extrabold text-xs text-emerald-950 text-center">
                           ESCANEÁ Y PEDÍ
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">1</span>
+                          <span className="w-4 h-4 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-xs font-bold shrink-0">1</span>
                           <span>Abrí la cámara del celular</span>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">2</span>
+                          <span className="w-4 h-4 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-xs font-bold shrink-0">2</span>
                           <span>Escaneá el código QR</span>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">3</span>
+                          <span className="w-4 h-4 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-xs font-bold shrink-0">3</span>
                           <span>{printedFormat === 'menu' ? 'Accedé al menú' : 'Accedé al catálogo'}</span>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-[7px] font-bold shrink-0">4</span>
+                          <span className="w-4 h-4 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center text-xs font-bold shrink-0">4</span>
                           <span>Completá y enviá tu pedido</span>
                         </div>
                       </div>
@@ -562,7 +562,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                     ? (printedSlideIndex === 0 ? 'Menú horizontal' : 'Menú vertical')
                     : (printedSlideIndex === 0 ? 'Tienda Online horizontal' : 'Tienda Online vertical')}
                 </span>
-                <ul className="list-disc list-inside text-slate-600 text-[11px] space-y-1">
+                <ul className="list-disc list-inside text-slate-600 text-xs space-y-1">
                   <li>Diseño impreso: 1 por hoja</li>
                   <li>Tamaño A4 ({printedSlideIndex === 0 ? 'horizontal' : 'vertical'})</li>
                   <li>Papel de impresión recomendado: papel ilustración 250 grs</li>
@@ -573,7 +573,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
               <button
                 type="button"
                 onClick={handleDownloadPrintDesign}
-                className="no-text-btn flex items-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs! font-bold rounded-lg transition-colors cursor-pointer shadow-sm active:scale-95"
+                className="no-text-btn flex items-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-sm active:scale-95"
               >
                 <IoDownloadOutline className="w-4 h-4" />
                 <span>Descargar diseño</span>

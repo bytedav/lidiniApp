@@ -55,7 +55,7 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
           <IoCloseOutline className="w-4 h-4" />
         </button>
 
-        <h3 id="unsaved-changes-title" className="text-lg font-bold text-slate-900 pr-8">
+        <h3 id="unsaved-changes-title" className="text-base sm:text-lg font-bold text-slate-900 pr-8">
           Cambios sin guardar
         </h3>
         <p className="text-xs text-slate-700 leading-relaxed">

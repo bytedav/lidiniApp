@@ -62,7 +62,7 @@ export const MainTabsNav: React.FC<MainTabsNavProps> = ({
                   {tab.label}
                 </span>
                 {typeof tab.badge === 'number' && tab.badge > 0 && (
-                  <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full leading-none">
+                  <span className="px-1.5 py-0.5 text-xs font-bold bg-amber-500 text-white rounded-full leading-none">
                     {tab.badge}
                   </span>
                 )}

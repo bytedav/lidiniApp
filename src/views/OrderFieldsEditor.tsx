@@ -141,7 +141,7 @@ const NoteEditor: React.FC<{ value: string; max: number; onChange: (v: string) =
           onChange={(e) => onChange(e.target.value)}
           onBlur={() => value.trim() && setEditing(false)}
           onKeyDown={(e) => e.key === 'Enter' && value.trim() && setEditing(false)}
-          className="flex-1 min-w-0 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400"
+          className="flex-1 min-w-0 bg-transparent text-slate-800 outline-none placeholder:text-slate-400"
         />
         <span className="text-xs text-slate-500 font-mono shrink-0">{value.length}/{max}</span>
         <span className="w-px h-5 bg-slate-300" />
@@ -207,7 +207,7 @@ const NameEditor: React.FC<{ name: string; editable: boolean; isTaken: (n: strin
             onChange={(e) => { setDraft(e.target.value); setError(''); }}
             onBlur={commit}
             onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { setDraft(name); setError(''); setEditing(false); } }}
-            className="px-2 py-0.5 bg-slate-100 border border-slate-300 rounded text-base font-semibold outline-none focus:border-emerald-500"
+            className="px-2 py-0.5 bg-slate-100 border border-slate-300 rounded font-semibold outline-none focus:border-emerald-500"
           />
         ) : (
           <span className="font-semibold text-base text-slate-900 truncate">{name}</span>
@@ -282,7 +282,7 @@ const DeliveryBody: React.FC<{ field: OrderField; update: (patch: Partial<OrderF
                 e.stopPropagation();
                 setShowShippingConfig((v) => !v);
               }}
-              className="text-[11px] font-semibold text-slate-600 hover:text-[#1b4d3e] underline cursor-pointer"
+              className="text-xs font-semibold text-slate-600 hover:text-[#1b4d3e] underline cursor-pointer"
             >
               {showShippingConfig ? 'Ocultar costo' : 'Configurar envío'}
             </button>
@@ -311,7 +311,7 @@ const DeliveryBody: React.FC<{ field: OrderField; update: (patch: Partial<OrderF
                   const next = e.target.value as NonNullable<OrderField['shippingService']>;
                   update({ shippingService: next, fixedShippingCost: next === 'costo-fijo' ? field.fixedShippingCost : undefined });
                 }}
-                className="w-full appearance-none bg-white border border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-300 outline-none rounded-md pl-3 pr-9 py-2 text-sm text-slate-900 cursor-pointer"
+                className="w-full appearance-none bg-white border border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-300 outline-none rounded-md pl-3 pr-9 py-2 text-slate-900 cursor-pointer"
               >
                 {(Object.keys(SHIPPING_LABELS) as (keyof typeof SHIPPING_LABELS)[]).map((k) => (
                   <option key={k} value={k}>{SHIPPING_LABELS[k]}</option>
@@ -335,7 +335,7 @@ const DeliveryBody: React.FC<{ field: OrderField; update: (patch: Partial<OrderF
                     setCostText(v);
                     update({ fixedShippingCost: v === '' || v === '.' ? undefined : Number(v) });
                   }}
-                  className="flex-1 min-w-0 bg-transparent px-3 py-2.5 text-sm text-slate-900 outline-none"
+                  className="flex-1 min-w-0 bg-transparent px-3 py-2.5 text-slate-900 outline-none"
                 />
                 <span className="w-12 bg-[#1b4d3e] text-white text-base font-bold flex items-center justify-center">S/</span>
               </div>
@@ -368,7 +368,7 @@ const OptionsBody: React.FC<{ field: OrderField; update: (patch: Partial<OrderFi
             maxLength={MAX_OPTION_LABEL}
             aria-label={`Opción ${i + 1}`}
             onChange={(e) => set(options.map((o, j) => (j === i ? e.target.value : o)), notes)}
-            className="w-[40%] min-w-0 bg-transparent px-3 py-3 text-sm text-slate-900 outline-none"
+            className="w-[40%] min-w-0 bg-transparent px-3 py-3 text-slate-900 outline-none"
           />
           <span className="w-px h-6 bg-slate-300" />
           <input
@@ -377,7 +377,7 @@ const OptionsBody: React.FC<{ field: OrderField; update: (patch: Partial<OrderFi
             placeholder="Nota"
             aria-label={`Nota de la opción ${i + 1}`}
             onChange={(e) => set(options, notes.map((n, j) => (j === i ? e.target.value : n)))}
-            className="flex-1 min-w-0 bg-transparent px-3 py-3 text-sm text-slate-800 outline-none placeholder:text-slate-400"
+            className="flex-1 min-w-0 bg-transparent px-3 py-3 text-slate-800 outline-none placeholder:text-slate-400"
           />
           <span className="w-px h-6 bg-slate-300" />
           <button
@@ -520,7 +520,7 @@ const FieldCard: React.FC<CardProps> = ({ field, collapsed, onToggleCollapsed, u
                   value={format || ''}
                   aria-label="Formato del campo"
                   onChange={(e) => chooseFormat(e.target.value as Format)}
-                  className="w-full appearance-none bg-white border border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-300 outline-none rounded-md pl-3 pr-9 py-2.5 text-sm text-slate-900 cursor-pointer"
+                  className="w-full appearance-none bg-white border border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-300 outline-none rounded-md pl-3 pr-9 py-2.5 text-slate-900 cursor-pointer"
                 >
                   {FORMATS.map((f) => (
                     <option key={f.label} value={f.label}>{f.label}</option>
@@ -564,7 +564,7 @@ const FieldCard: React.FC<CardProps> = ({ field, collapsed, onToggleCollapsed, u
                   rows={3}
                   placeholder="Nota"
                   onChange={(e) => update({ clientNote: e.target.value })}
-                  className="w-full resize-none bg-[#e9ebee] rounded-md px-3 py-3 text-sm font-semibold text-slate-900 outline-none placeholder:text-slate-500"
+                  className="w-full resize-none bg-[#e9ebee] rounded-md px-3 py-3 font-semibold text-slate-900 outline-none placeholder:text-slate-500"
                 />
                 <p className="text-right text-xs text-slate-500 font-mono">{(field.clientNote || '').length}/{MAX_NOTE.note}</p>
               </div>

@@ -986,7 +986,7 @@ export default function App() {
                 !
               </div>
               <div className="space-y-2">
-                <h1 className="text-xl font-bold text-slate-900">
+                <h1 className="text-2xl md:text-[28px] font-bold text-slate-900">
                   Cuenta suspendida
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
@@ -1056,7 +1056,7 @@ export default function App() {
           {isStorePlanDeactivated ? (
             <div role="alert" className="w-full bg-[#e55663] text-white">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2 text-center">
-                <p className="text-[14px]! sm:text-[15px]! leading-snug font-normal text-white">
+                <p className="text-sm sm:text-base leading-snug font-normal text-white">
                   Tu cuenta ha sido desactivada debido a tu plan actual.{' '}
                   <strong className="font-bold">¡Ya está disponible el nuevo Plan Inicial!</strong>{' '}
                   Activalo en tu cuenta.
@@ -1064,7 +1064,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleOpenUpgradePlanFromBanner}
-                  className="no-text-btn px-4 py-2 bg-white hover:bg-rose-50 text-[#e55663] font-bold text-[14px]! rounded-md shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                  className="no-text-btn px-4 py-2 bg-white hover:bg-rose-50 text-[#e55663] font-bold text-sm rounded-md shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Mejorar Plan
                 </button>
@@ -1073,13 +1073,13 @@ export default function App() {
           ) : hasExceededProductLimit ? (
             <div role="alert" className="w-full bg-[#e55663] text-white">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 text-center">
-                <p className="text-[14px]! sm:text-[15px]! leading-snug text-white">
+                <p className="text-sm sm:text-base leading-snug text-white">
                   <strong className="font-bold">¡La cantidad de productos cargados excede el límite de tu plan!</strong>{' '}
                   Seguirás visualizándolos en el administrador, pero no en tu tienda.{' '}
                   <button
                     type="button"
                     onClick={handleOpenUpgradePlanFromBanner}
-                    className="no-text-btn inline underline font-semibold text-white hover:text-white/90 cursor-pointer text-[14px]! sm:text-[15px]! bg-transparent p-0 align-baseline"
+                    className="no-text-btn inline underline font-semibold text-white hover:text-white/90 cursor-pointer text-sm sm:text-base bg-transparent p-0 align-baseline"
                   >
                     Mejorar mi plan.
                   </button>

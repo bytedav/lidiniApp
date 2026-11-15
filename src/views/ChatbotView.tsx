@@ -347,7 +347,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
       {connectionStatus !== 'connected' && (
         <div className="flex flex-col items-center justify-center text-center pt-10 pb-14 px-4">
           <div
-            className={`inline-block text-[11px] font-bold uppercase tracking-wider px-3.5 py-1 rounded-full mb-4 ${
+            className={`inline-block text-xs font-bold uppercase tracking-wider px-3.5 py-1 rounded-full mb-4 ${
               connectionStatus === 'disconnected'
                 ? hasConnectedBefore
                   ? 'bg-[#fce8e8] text-[#9b2c2c]'
@@ -360,7 +360,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
               : 'WHATSAPP DESCONECTADO'}
           </div>
 
-          <h2 className="text-2xl sm:text-[28px] font-bold text-[#1a202c] tracking-tight mb-2.5">
+          <h2 className="text-2xl md:text-[28px] font-bold text-[#1a202c] tracking-tight mb-2.5">
             Vincula el WhatsApp de tu tienda
           </h2>
 
@@ -503,10 +503,10 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[13.5px] font-bold text-slate-900 tabular-nums truncate">
+                        <span className="text-sm font-bold text-slate-900 tabular-nums truncate">
                           {conv.phone}
                         </span>
-                        <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
+                        <span className="text-xs text-slate-400 tabular-nums shrink-0">
                           {conv.lastDateLabel}
                         </span>
                       </div>
@@ -517,7 +517,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                         </span>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span
-                            className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded ${
+                            className={`text-xs font-extrabold uppercase px-1.5 py-0.5 rounded ${
                               conv.completed
                                 ? 'bg-[#bbf7d0] text-[#15803d]'
                                 : conv.mode === 'IA'
@@ -528,7 +528,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                             {conv.completed ? 'COMPLETADO' : conv.mode}
                           </span>
                           {unreadCount > 0 && (
-                            <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#fee2e2] text-[#dc2626] text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
+                            <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#fee2e2] text-[#dc2626] text-xs font-bold inline-flex items-center justify-center tabular-nums">
                               {unreadCount}
                             </span>
                           )}
@@ -564,15 +564,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                         <IoArrowBackOutline className="w-4 h-4" />
                       </button>
                       <div className="min-w-0">
-                        <div className="text-[14px] sm:text-[15px] font-bold text-slate-900 leading-tight tabular-nums truncate">
+                        <div className="text-sm sm:text-base font-bold text-slate-900 leading-tight tabular-nums truncate">
                           {selectedConversation.phone}
                         </div>
                         <div className="flex items-center gap-1.5 sm:gap-2 mt-0.5 flex-wrap">
-                          <span className="text-[11px] sm:text-xs text-slate-500 tabular-nums truncate">
+                          <span className="text-xs text-slate-500 tabular-nums truncate">
                             +{selectedConversation.phone}
                           </span>
                           <span
-                            className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded shrink-0 ${
+                            className={`text-xs font-extrabold uppercase px-1.5 py-0.5 rounded shrink-0 ${
                               selectedConversation.completed
                                 ? 'bg-[#bbf7d0] text-[#15803d]'
                                 : selectedConversation.mode === 'IA'
@@ -595,7 +595,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                             selectedConversation.mode === 'IA'
                               ? 'bg-[#2563eb] hover:bg-[#1d4ed8]'
                               : 'bg-[#d96218] hover:bg-[#c25412]'
-                          } text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md cursor-pointer transition-colors whitespace-nowrap`}
+                          } text-white text-xs font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md cursor-pointer transition-colors whitespace-nowrap`}
                         >
                           {selectedConversation.mode === 'IA' ? 'Reabrir (IA)' : 'Reabrir (Personal)'}
                         </button>
@@ -605,7 +605,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                             <button
                               type="button"
                               onClick={() => handleToggleMode(selectedConversation.id)}
-                              className="bg-[#d96218] hover:bg-[#c25412] text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                              className="bg-[#d96218] hover:bg-[#c25412] text-white text-xs font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md cursor-pointer transition-colors whitespace-nowrap"
                             >
                               Atender yo
                             </button>
@@ -613,7 +613,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                             <button
                               type="button"
                               onClick={() => handleToggleMode(selectedConversation.id)}
-                              className="bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                              className="bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md cursor-pointer transition-colors whitespace-nowrap"
                             >
                               Devolver a la IA
                             </button>
@@ -622,7 +622,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                           <button
                             type="button"
                             onClick={() => handleCompleteConversation(selectedConversation.id)}
-                            className="border border-[#2e7d5b] text-[#1e5144] hover:bg-emerald-50 bg-white text-[11px] sm:text-xs font-semibold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                            className="border border-[#2e7d5b] text-[#1e5144] hover:bg-emerald-50 bg-white text-xs font-semibold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md cursor-pointer transition-colors whitespace-nowrap"
                           >
                             Completar
                           </button>
@@ -638,10 +638,10 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                         return (
                           <div key={msg.id} className="flex justify-start">
                             <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 max-w-[85%] sm:max-w-[78%] shadow-2xs">
-                              <p className="text-[13px] sm:text-[13.5px] text-slate-800 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
+                              <p className="text-sm text-slate-800 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
                                 {msg.text}
                               </p>
-                              <div className="text-[11px] text-slate-400 text-right mt-1 tabular-nums">
+                              <div className="text-xs text-slate-400 text-right mt-1 tabular-nums">
                                 {msg.timestamp}
                               </div>
                             </div>
@@ -653,14 +653,14 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                         return (
                           <div key={msg.id} className="flex justify-end">
                             <div className="bg-[#e9edf2] text-slate-800 rounded-xl px-3.5 py-2.5 max-w-[85%] sm:max-w-[78%]">
-                              <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1 mb-1">
+                              <div className="text-xs font-semibold text-slate-500 flex items-center gap-1 mb-1">
                                 <span aria-hidden="true">🤖</span>
                                 <span>Bot</span>
                               </div>
-                              <p className="text-[13px] sm:text-[13.5px] text-slate-800 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
+                              <p className="text-sm text-slate-800 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
                                 {msg.text}
                               </p>
-                              <div className="text-[11px] text-slate-400 text-right mt-1 flex items-center justify-end gap-1 tabular-nums">
+                              <div className="text-xs text-slate-400 text-right mt-1 flex items-center justify-end gap-1 tabular-nums">
                                 <span>{msg.timestamp}</span>
                                 {msg.delivered && <IoCheckmarkOutline className="w-3.5 h-3.5 text-slate-400" />}
                               </div>
@@ -673,13 +673,13 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                       return (
                         <div key={msg.id} className="flex justify-end">
                           <div className="bg-[#1e5144] text-white rounded-xl px-3.5 py-2.5 max-w-[85%] sm:max-w-[78%]">
-                            <div className="text-[11px] font-semibold text-emerald-100/90 mb-0.5">
+                            <div className="text-xs font-semibold text-emerald-100/90 mb-0.5">
                               Tienda
                             </div>
-                            <p className="text-[13px] sm:text-[13.5px] text-white whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
+                            <p className="text-sm text-white whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
                               {msg.text}
                             </p>
-                            <div className="text-[11px] text-emerald-100/80 text-right mt-1 flex items-center justify-end gap-1 tabular-nums">
+                            <div className="text-xs text-emerald-100/80 text-right mt-1 flex items-center justify-end gap-1 tabular-nums">
                               <span>{msg.timestamp}</span>
                               {msg.delivered && <IoCheckmarkOutline className="w-3.5 h-3.5 text-emerald-100/80" />}
                             </div>
@@ -692,7 +692,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
 
                   {/* Barra inferior: aviso si está completado o campo de respuesta */}
                   {selectedConversation.completed ? (
-                    <div className="px-3.5 sm:px-4 py-3.5 border-t border-slate-200 bg-white text-xs sm:text-[13px] text-slate-500 shrink-0">
+                    <div className="px-3.5 sm:px-4 py-3.5 border-t border-slate-200 bg-white text-xs sm:text-sm text-slate-500 shrink-0">
                       Este chat está completado. Reábrelo para volver a responder.
                     </div>
                   ) : (
@@ -705,7 +705,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                         value={replyDraft}
                         onChange={(e) => setReplyDraft(e.target.value)}
                         placeholder="Escribe una respuesta como la tienda..."
-                        className="flex-1 min-w-0 border border-slate-200 rounded-md px-3 sm:px-3.5 py-2 sm:py-2.5 text-xs sm:text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#1e5144] transition-colors"
+                        className="flex-1 min-w-0 border border-slate-200 rounded-md px-3 sm:px-3.5 py-2 sm:py-2.5 text-slate-800 placeholder-slate-400 outline-none focus:border-[#1e5144] transition-colors"
                       />
                       <button
                         type="submit"

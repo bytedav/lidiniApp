@@ -187,7 +187,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
           </div>
 
           <div className="text-center mb-6">
-            <h2 className="text-xl font-bold text-slate-900">Revisa tu correo electrónico</h2>
+            <h2 className="text-lg md:text-xl font-bold text-slate-900">Revisa tu correo electrónico</h2>
             <p className="text-sm text-slate-600 mt-1">
               Hemos enviado un enlace de confirmación a <strong className="text-slate-800">{email}</strong>.
               Por favor haz clic en el enlace para verificar tu cuenta.
@@ -238,22 +238,22 @@ export const SignupView: React.FC<SignupViewProps> = ({
                 />
                 <path d="M13 26V20H19V26" fill="#FFFFFF" />
               </svg>
-              <span className="!text-[22px] sm:!text-[26px] lg:!text-[30px] font-black tracking-wide text-white">LIDINI</span>
+              <span className="text-[22px] sm:text-[26px] lg:text-3xl font-black tracking-wide text-white">LIDINI</span>
             </div>
 
-            <h1 className="mt-4 lg:mt-8 !text-[25px] sm:!text-[34px] lg:!text-[62px] xl:!text-[68px] font-extrabold text-white !leading-[1.12] lg:!leading-[1.08] tracking-tight">
+            <h1 className="mt-4 lg:mt-8 text-[25px] sm:text-[34px] lg:text-[62px] xl:text-[68px] font-extrabold text-white leading-[1.12] lg:leading-[1.08] tracking-tight">
               Abre hoy tu{' '}
               <br className="hidden lg:inline" />
               tienda online
             </h1>
 
-            <p className="mt-2.5 lg:mt-5 !text-[15.5px] sm:!text-[17px] lg:!text-[23px] text-[#0f2e1d] !leading-snug lg:!leading-relaxed max-w-xl">
+            <p className="mt-2.5 lg:mt-5 text-base sm:text-lg lg:text-[23px] text-[#0f2e1d] leading-snug lg:leading-relaxed max-w-xl">
               Publica tus productos y{' '}
               <strong className="font-bold text-[#0a2315]">potencia tus ventas</strong> recibiendo
               pedidos ilimitados por WhatsApp.
             </p>
 
-            <ul className="hidden lg:block mt-7 space-y-3.5 !text-[19px] text-white">
+            <ul className="hidden lg:block mt-7 space-y-3.5 text-[19px] text-white">
               <li className="flex items-center gap-3.5">
                 <IoCheckmarkCircleOutline className="w-6 h-6 text-[#114228] shrink-0" />
                 <span className="text-white">
@@ -295,7 +295,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
         <section className="lg:col-span-6 flex justify-center lg:justify-end items-start lg:pb-0">
           <div className="w-full lg:max-w-[540px] bg-white rounded-2xl border-y sm:border border-emerald-950/10 shadow-[0_14px_40px_rgba(0,0,0,0.14)] px-5 py-6 sm:px-8 sm:py-8 lg:p-9 relative">
             <div className="mb-6">
-              <h2 className="!text-[25px] sm:!text-[28px] font-bold text-slate-900 tracking-tight">
+              <h2 className="text-2xl sm:text-[28px] font-bold text-slate-900 tracking-tight">
                 Crea tu cuenta gratis
               </h2>
             </div>
@@ -336,11 +336,11 @@ export const SignupView: React.FC<SignupViewProps> = ({
                 value={username}
                 onChange={(e) => handleUsernameChange(e.target.value)}
                 placeholder="mi-tienda"
-                className="w-full px-3.5 py-2.5 bg-white text-slate-900 outline-none transition-all placeholder:text-slate-400 text-xs sm:text-sm"
+                className="w-full px-3.5 py-2.5 bg-white text-slate-900 outline-none transition-all placeholder:text-slate-400"
                 required
               />
             </div>
-            <p className="text-[11px] text-slate-500 mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               Este será el enlace público donde tus clientes verán tu catálogo.
             </p>
           </div>
@@ -411,7 +411,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
               <label className="block font-semibold text-slate-800">
                 Telefono personal <span className="text-emerald-600 font-bold">*</span>
               </label>
-              <label className="flex items-center gap-1.5 text-[11px] text-[#1e5144] font-semibold cursor-pointer">
+              <label className="flex items-center gap-1.5 text-xs text-[#1e5144] font-semibold cursor-pointer">
                 <input
                   type="checkbox"
                   checked={isSamePhone}
@@ -454,7 +454,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
                 required={!isSamePhone}
               />
             </div>
-            <p className="text-[11px] text-slate-500 mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               Este telefono puede ser igual que el del comercio
             </p>
           </div>
@@ -532,7 +532,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
                 )}
               </button>
             </div>
-            <p className="text-[11px] text-slate-500 mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               Al menos 8 caracteres
             </p>
           </div>

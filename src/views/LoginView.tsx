@@ -163,7 +163,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </div>
 
           <div className="text-center mb-6">
-            <h2 className="text-xl font-bold text-slate-900">Nueva contraseña</h2>
+            <h2 className="text-lg md:text-xl font-bold text-slate-900">Nueva contraseña</h2>
             <p className="text-sm text-slate-600 mt-1">
               Ingresa tu nueva clave de acceso de al menos 8 caracteres.
             </p>
@@ -191,7 +191,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     type={showNewPassword ? 'text' : 'password'}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-transparent focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none pr-11 font-normal"
+                    className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-transparent focus:border-[#1e5144] focus:bg-white text-slate-900 outline-none pr-11 font-normal"
                     placeholder="Mínimo 8 caracteres"
                     required
                   />
@@ -213,7 +213,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   type={showNewPassword ? 'text' : 'password'}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-transparent focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none font-normal"
+                  className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-transparent focus:border-[#1e5144] focus:bg-white text-slate-900 outline-none font-normal"
                   placeholder="Repite tu contraseña"
                   required
                 />
@@ -249,7 +249,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       {showForgotModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-6 text-slate-800 space-y-4 border border-slate-100">
-            <h3 className="text-xl sm:text-2xl font-bold text-slate-900">
+            <h3 className="text-lg md:text-xl font-bold text-slate-900">
               Recuperar contraseña
             </h3>
             <p className="text-base text-slate-600 leading-relaxed">
@@ -259,7 +259,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-base bg-[#edf2fa] rounded-lg border border-slate-300 outline-none focus:border-[#1e5144]"
+              className="w-full px-3.5 py-2.5 bg-[#edf2fa] rounded-lg border border-slate-300 outline-none focus:border-[#1e5144]"
               placeholder="tu@email.com"
             />
             {forgotEmailSent && (
@@ -349,7 +349,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 if (errorMessage) setErrorMessage(null);
                 if (infoMessage) setInfoMessage(null);
               }}
-              className="w-full px-3.5 py-3 rounded-lg bg-white sm:bg-[#edf2fa] border border-[#3b5998]/40 focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none transition-all font-normal"
+              className="w-full px-3.5 py-3 rounded-lg bg-white sm:bg-[#edf2fa] border border-[#3b5998]/40 focus:border-[#1e5144] focus:bg-white text-slate-900 outline-none transition-all font-normal"
               placeholder="tu@email.com"
               required
             />
@@ -378,7 +378,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   if (errorMessage) setErrorMessage(null);
                   if (infoMessage) setInfoMessage(null);
                 }}
-                className="w-full px-3.5 py-3 rounded-lg bg-white sm:bg-[#edf2fa] border border-slate-200/80 sm:border-transparent focus:border-[#1e5144] focus:bg-white text-base text-slate-900 outline-none transition-all pr-11 font-normal"
+                className="w-full px-3.5 py-3 rounded-lg bg-white sm:bg-[#edf2fa] border border-slate-200/80 sm:border-transparent focus:border-[#1e5144] focus:bg-white text-slate-900 outline-none transition-all pr-11 font-normal"
                 required
               />
               <button

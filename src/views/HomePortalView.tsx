@@ -34,7 +34,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
             </div>
             <div>
               <span className="font-black text-xl tracking-wider text-slate-900">LIDINI</span>
-              <span className="hidden sm:inline-block ml-2 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+              <span className="hidden sm:inline-block ml-2 text-xs font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                 Catálogos & WhatsApp
               </span>
             </div>
@@ -180,7 +180,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
               <div className="font-bold text-xs sm:text-sm text-slate-900">
                 Explora la tienda demo activa: <span className="text-[#1b4d3e]">DEMON1</span>
               </div>
-              <div className="text-[11px] text-slate-500">
+              <div className="text-xs text-slate-500">
                 Acceso directo al panel completo con 4 productos y órdenes de prueba.
               </div>
             </div>

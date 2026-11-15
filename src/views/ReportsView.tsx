@@ -445,7 +445,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-10 space-y-5">
       {/* Page Header (CSS selector 1) */}
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+        <h1 className="text-2xl md:text-[28px] font-bold text-slate-900 tracking-tight">
           Reportes
         </h1>
       </div>
@@ -468,7 +468,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   key={preset.id}
                   type="button"
                   onClick={() => applyPreset(preset.id)}
-                  className={`no-text-btn px-3 sm:px-3.5 py-1.5 rounded-md border text-[13px]! sm:text-sm! font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`no-text-btn px-3 sm:px-3.5 py-1.5 rounded-md border text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
                       ? 'bg-[#1b4d3e] border-[#1b4d3e] text-white'
                       : 'bg-white border-[#1b4d3e] text-[#1b4d3e] hover:bg-[#eff7f3]'
@@ -482,7 +482,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
           {/* Custom Date Range (Desde / Hasta) */}
           <div className="grid grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] sm:flex sm:items-center gap-2 md:justify-self-end">
-            <span className="text-[13px] sm:text-sm font-bold text-slate-800 shrink-0">
+            <span className="text-sm font-bold text-slate-800 shrink-0">
               Desde
             </span>
             <input
@@ -493,9 +493,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 setDatePreset('custom');
               }}
               aria-label="Desde"
-              className="bg-white border border-slate-200 focus:border-[#1b4d3e] rounded-md px-2 sm:px-3 py-1.5 text-slate-800 outline-none w-full sm:w-auto min-w-0 text-[13px]! sm:text-sm! font-medium"
+              className="bg-white border border-slate-200 focus:border-[#1b4d3e] rounded-md px-2 sm:px-3 py-1.5 text-slate-800 outline-none w-full sm:w-auto min-w-0 font-medium"
             />
-            <span className="text-[13px] sm:text-sm font-bold text-slate-800 shrink-0 sm:ml-1">
+            <span className="text-sm font-bold text-slate-800 shrink-0 sm:ml-1">
               Hasta
             </span>
             <input
@@ -506,7 +506,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 setDatePreset('custom');
               }}
               aria-label="Hasta"
-              className="bg-white border border-slate-200 focus:border-[#1b4d3e] rounded-md px-2 sm:px-3 py-1.5 text-slate-800 outline-none w-full sm:w-auto min-w-0 text-[13px]! sm:text-sm! font-medium"
+              className="bg-white border border-slate-200 focus:border-[#1b4d3e] rounded-md px-2 sm:px-3 py-1.5 text-slate-800 outline-none w-full sm:w-auto min-w-0 font-medium"
             />
           </div>
 
@@ -515,7 +515,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <button
               type="button"
               onClick={() => setShowStatusPopover((v) => !v)}
-              className="no-text-btn w-full md:w-auto flex items-center justify-between gap-3 bg-white border border-slate-200 hover:border-slate-300 rounded-lg px-3.5 py-2 text-[13px]! sm:text-sm! text-slate-800 cursor-pointer transition-colors whitespace-nowrap"
+              className="no-text-btn w-full md:w-auto flex items-center justify-between gap-3 bg-white border border-slate-200 hover:border-slate-300 rounded-lg px-3.5 py-2 text-sm text-slate-800 cursor-pointer transition-colors whitespace-nowrap"
             >
               <span className="flex items-center gap-2 min-w-0">
                 <span className="text-slate-500 font-normal shrink-0">Estado del pedido</span>
@@ -603,7 +603,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveSubTab(tab.id)}
-                  className={`no-text-btn px-4 sm:px-5 py-2.5 text-[17px]! sm:text-lg! font-bold transition-colors relative cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`no-text-btn px-4 sm:px-5 py-2.5 text-base sm:text-lg font-bold transition-colors relative cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
                       ? 'text-[#1b4d3e]'
                       : 'text-slate-700 hover:text-slate-900'
@@ -622,7 +622,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         {/* SUBTAB 1: RESUMEN */}
         {activeSubTab === 'resumen' && (
           <div className="bg-[#edf5f0] rounded-xl p-4 sm:p-6">
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mb-4">
+            <h2 className="text-lg md:text-xl font-bold text-slate-900 mb-4">
               Resumen del período
             </h2>
 
@@ -803,7 +803,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         {/* SUBTAB 2: PRODUCTOS */}
         {activeSubTab === 'productos' && (
           <div className="bg-[#edf5f0] rounded-xl p-4 sm:p-6">
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mb-4">
+            <h2 className="text-lg md:text-xl font-bold text-slate-900 mb-4">
               Productos más vendidos
             </h2>
 
@@ -848,7 +848,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         {/* SUBTAB 3: CATEGORÍAS */}
         {activeSubTab === 'categorias' && (
           <div className="bg-[#edf5f0] rounded-xl p-4 sm:p-6">
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mb-4">
+            <h2 className="text-lg md:text-xl font-bold text-slate-900 mb-4">
               Categorías más vendidas
             </h2>
 
@@ -888,7 +888,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         {/* SUBTAB 4: MÉTODOS DE PAGO */}
         {activeSubTab === 'metodos-pago' && (
           <div className="bg-[#edf5f0] rounded-xl p-4 sm:p-6">
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mb-4">
+            <h2 className="text-lg md:text-xl font-bold text-slate-900 mb-4">
               Métodos de pago
             </h2>
 
@@ -932,7 +932,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         {/* SUBTAB 5: MÉTODOS DE ENVÍO */}
         {activeSubTab === 'metodos-envio' && (
           <div className="bg-[#edf5f0] rounded-xl p-4 sm:p-6">
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mb-4">
+            <h2 className="text-lg md:text-xl font-bold text-slate-900 mb-4">
               Métodos de envío
             </h2>
 

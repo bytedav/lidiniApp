@@ -244,7 +244,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 }`}
               />
               <span
-                className={`text-[10px] sm:text-xs font-medium text-center truncate ${
+                className={`text-xs font-medium text-center truncate ${
                   currentStep === item.step
                     ? 'text-[#1e5144] font-bold'
                     : currentStep > item.step
@@ -269,7 +269,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             {/* Header matching image_832c2bcb.png */}
             <div className="flex items-start justify-between border-b border-slate-100 pb-4">
               <div>
-                <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                <h2 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
                   Diseño
                 </h2>
               </div>
@@ -289,7 +289,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     <button
                       type="button"
                       onClick={handleRemoveBanner}
-                      className="absolute top-2 right-2 px-2.5 py-1 bg-black/60 text-white rounded text-[10px] hover:bg-black cursor-pointer font-medium"
+                      className="absolute top-2 right-2 px-2.5 py-1 bg-black/60 text-white rounded text-xs hover:bg-black cursor-pointer font-medium"
                     >
                       Quitar portada
                     </button>
@@ -305,7 +305,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                       <>
                         <span className="text-2xl font-light mb-0.5 text-slate-800">+</span>
                         <span className="text-xs sm:text-sm font-normal text-slate-800">Subir imagen</span>
-                        <span className="text-[11px] text-slate-500 mt-0.5 font-normal">1120 x 224</span>
+                        <span className="text-xs text-slate-500 mt-0.5 font-normal">1120 x 224</span>
                       </>
                     )}
                   </div>
@@ -319,7 +319,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                       <button
                         type="button"
                         onClick={handleRemoveLogo}
-                        className="absolute inset-0 bg-black/50 text-white text-[10px] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
+                        className="absolute inset-0 bg-black/50 text-white text-xs font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
                       >
                         Quitar
                       </button>
@@ -334,7 +334,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                       ) : (
                         <>
                           <span className="text-base font-light text-slate-800">+</span>
-                          <span className="text-[9px] text-slate-800 text-center leading-tight">
+                          <span className="text-xs text-slate-800 text-center leading-tight">
                             Subir logo<br />600 x 600
                           </span>
                         </>
@@ -419,7 +419,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
           <div className="space-y-6 animate-fade-in text-slate-800">
             {/* Header matching image_2f8388e3.png */}
             <div className="border-b border-slate-100 pb-4">
-              <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+              <h2 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
                 Estructura
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
@@ -478,7 +478,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   </div>
                 </div>
               </div>
-              <p className="mt-2 text-[11px] text-slate-500 leading-relaxed">
+              <p className="mt-2 text-xs text-slate-500 leading-relaxed">
                 La agrupación fluída muestra todas las categorías con sus productos, una debajo de otra. La colapsada sólo enseña la lista de categorías y es ideal si tienes más de 50 productos.
               </p>
             </div>
@@ -534,7 +534,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   </div>
                 </div>
               </div>
-              <p className="mt-2 text-[11px] text-slate-500 leading-relaxed">
+              <p className="mt-2 text-xs text-slate-500 leading-relaxed">
                 El diseño vertical está pensado para rubros donde la imagen es central; el horizontal para rubros con muchos productos o donde la descripción es importante.
               </p>
             </div>
@@ -588,7 +588,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             {/* Mi tienda tiene horario de atención matching image_c9f96e84.png */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="font-bold text-base sm:text-lg text-slate-900">
+                <h3 className="font-bold text-base text-slate-900">
                   Mi tienda tiene horario de atención
                 </h3>
                 <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-4">
@@ -606,7 +606,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             {/* Redes Sociales matching image_c9f96e84.png */}
             <div className="pt-4 border-t border-slate-100 space-y-4">
               <div>
-                <h3 className="font-bold text-base sm:text-lg text-slate-900">
+                <h3 className="font-bold text-base text-slate-900">
                   Redes Sociales
                 </h3>
               </div>
@@ -625,7 +625,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     value={facebookPage}
                     onChange={(e) => setFacebookPage(e.target.value)}
                     placeholder="mitienda"
-                    className="w-full px-3.5 py-2.5 bg-transparent text-slate-900 outline-none text-xs sm:text-sm placeholder:text-slate-400"
+                    className="w-full px-3.5 py-2.5 bg-transparent text-slate-900 outline-none placeholder:text-slate-400"
                   />
                 </div>
               </div>
@@ -644,7 +644,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     value={instagramUser}
                     onChange={(e) => setInstagramUser(e.target.value)}
                     placeholder="mitienda_oficial"
-                    className="w-full px-3.5 py-2.5 bg-transparent text-slate-900 outline-none text-xs sm:text-sm placeholder:text-slate-400"
+                    className="w-full px-3.5 py-2.5 bg-transparent text-slate-900 outline-none placeholder:text-slate-400"
                   />
                 </div>
               </div>
@@ -663,7 +663,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     value={twitterUser}
                     onChange={(e) => setTwitterUser(e.target.value)}
                     placeholder="mitienda"
-                    className="w-full px-3.5 py-2.5 bg-transparent text-slate-900 outline-none text-xs sm:text-sm placeholder:text-slate-400"
+                    className="w-full px-3.5 py-2.5 bg-transparent text-slate-900 outline-none placeholder:text-slate-400"
                   />
                 </div>
               </div>
@@ -682,7 +682,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     value={tiktokUser}
                     onChange={(e) => setTiktokUser(e.target.value)}
                     placeholder="@mitienda"
-                    className="w-full px-3.5 py-2.5 bg-transparent text-slate-900 outline-none text-xs sm:text-sm placeholder:text-slate-400"
+                    className="w-full px-3.5 py-2.5 bg-transparent text-slate-900 outline-none placeholder:text-slate-400"
                   />
                 </div>
               </div>
@@ -739,7 +739,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             </div>
 
             <div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+              <h2 className="text-xl md:text-2xl font-extrabold text-slate-900 tracking-tight">
                 ¡Tu tienda {currentStore.businessName} está lista!
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 mt-2 max-w-md mx-auto">
@@ -749,7 +749,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
             {/* Public Store Link Card */}
             <div className="bg-[#eff5f2] border border-emerald-200/80 rounded-xl p-4 sm:p-5 text-left space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
                 Tu enlace de tienda pública
               </span>
               <div className="flex items-center gap-2">

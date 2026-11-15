@@ -121,9 +121,9 @@ export const Header: React.FC<HeaderProps> = ({
               title={pendingCount > 0 ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación` : "Ver saldo y realizar recargas"}
             >
               <IoWalletOutline className="w-5 h-5 sm:w-4 sm:h-4 text-emerald-700 group-hover:scale-110 transition-transform shrink-0" />
-              <span className="hidden sm:inline font-black tracking-wider text-[11px] sm:text-xs text-emerald-800">SALDO</span>
+              <span className="hidden sm:inline font-black tracking-wider text-xs text-emerald-800">SALDO</span>
               {pendingCount > 0 && (
-                <span className="inline-flex items-center justify-center bg-amber-500 text-white text-[10px] font-black min-w-4.5 h-4.5 px-1 rounded-full animate-pulse shadow-xs">
+                <span className="inline-flex items-center justify-center bg-amber-500 text-white text-xs font-black min-w-4.5 h-4.5 px-1 rounded-full animate-pulse shadow-xs">
                   {pendingCount}
                 </span>
               )}
@@ -138,7 +138,7 @@ export const Header: React.FC<HeaderProps> = ({
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#164e43] hover:bg-[#164034] text-white font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-xs"
               title="Panel Administrativo Central (/admin)"
             >
-              <span className="font-bold text-[11px] sm:text-xs tracking-wider">ADMIN</span>
+              <span className="font-bold text-xs tracking-wider">ADMIN</span>
             </button>
           )}
 

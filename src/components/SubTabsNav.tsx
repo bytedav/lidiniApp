@@ -25,7 +25,7 @@ export function SubTabsNav<T extends string = string>({
   onChange,
   rightAction,
   className = '',
-  labelClassName = 'text-[17px] sm:text-lg',
+  labelClassName = 'text-base sm:text-lg',
 }: SubTabsNavProps<T>) {
   return (
     <div
