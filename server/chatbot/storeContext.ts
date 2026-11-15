@@ -326,8 +326,12 @@ export function buildStoreContextFromFullStore(
       if (p.isAvailable === false) return false;
       const pType = String(p.productType || 'Disponible:');
       if (pType === 'Oculto:' || pType === 'Sin stock:' || pType === 'A consultar:') return false;
-      if (p.hasStock === false) return false;
-      if (p.manageStock && typeof p.stockQuantity === 'number' && p.stockQuantity <= 0) return false;
+      if (
+        p.manageStock &&
+        (p.hasStock === false || (typeof p.stockQuantity === 'number' && p.stockQuantity <= 0))
+      ) {
+        return false;
+      }
       return true;
     })
     .map((p) => ({
@@ -368,7 +372,12 @@ export function buildStoreContextFromFullStore(
           minSelections: minSel,
           maxSelections: maxSel,
           options: (Array.isArray(v.options) ? v.options : [])
-            .filter((o: any) => o && o.visible !== false && o.hasStock !== false)
+            .filter(
+              (o: any) =>
+                o &&
+                o.visible !== false &&
+                !(o.hasStock === true && typeof o.stockQuantity === 'number' && o.stockQuantity <= 0)
+            )
             .map((o: any) => ({
               id: String(o.id),
               name: String(o.name || '').trim(),

@@ -939,6 +939,87 @@ async function classifyWithAi(
   }
 }
 
+function buildDeterministicPaymentAnswer(ctx: ChatbotStoreContext): string {
+  const parts = ctx.paymentMethods.map((pm) => {
+    const details: string[] = [];
+    if (pm.bankName) details.push(`Banco: ${pm.bankName}`);
+    if (pm.accountHolder) details.push(`Titular: ${pm.accountHolder}`);
+    if (pm.accountNumber) details.push(`Cuenta: ${pm.accountNumber}`);
+    if (pm.cciOrAlias) details.push(`CCI/Alias: ${pm.cciOrAlias}`);
+    if (pm.phone) details.push(`Tel: ${pm.phone}`);
+    if (pm.instructions) details.push(pm.instructions);
+    if (pm.clientNote) details.push(pm.clientNote);
+    return details.length > 0 ? `*${pm.label}* (${details.join(' · ')})` : `*${pm.label}*`;
+  });
+  return `Medios de pago disponibles en *${ctx.businessName}*: ${parts.join('; ')}.`;
+}
+
+function findReferencedProduct(nClean: string, ctx: ChatbotStoreContext): ChatbotStoreProduct | null {
+  let best: ChatbotStoreProduct | null = null;
+  let bestLen = 0;
+  for (const prod of ctx.products) {
+    const pn = normStr(prod.name)
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (pn && nClean.includes(pn) && pn.length > bestLen) {
+      best = prod;
+      bestLen = pn.length;
+    }
+  }
+  return best;
+}
+
+function buildDeterministicProductDetailAnswer(
+  nClean: string,
+  prod: ChatbotStoreProduct,
+  ctx: ChatbotStoreContext
+): string | undefined {
+  const priceStr = formatMoney(prod.price, ctx.currencySymbol, ctx.hideDecimals);
+  const asksAllergen =
+    nClean.includes('alergen') ||
+    nClean.includes('traza') ||
+    nClean.includes('gluten') ||
+    nClean.includes('tacc') ||
+    nClean.includes('lactosa') ||
+    nClean.includes('mani') ||
+    nClean.includes('celiac');
+  const asksPrice =
+    nClean.includes('cuanto sale') ||
+    nClean.includes('cuanto cuesta') ||
+    nClean.includes('cuanto vale') ||
+    nClean.includes('precio') ||
+    nClean.includes('valor');
+  const asksIngredients =
+    nClean.includes('que trae') ||
+    nClean.includes('que lleva') ||
+    nClean.includes('que tiene') ||
+    nClean.includes('con que viene') ||
+    nClean.includes('viene con') ||
+    nClean.includes('trae ') ||
+    nClean.includes('tiene ') ||
+    nClean.includes('ingredientes') ||
+    nClean.includes('detalle') ||
+    nClean.includes('descripcion');
+
+  if (asksAllergen) {
+    if (prod.description) {
+      return `No podemos garantizar ausencia de alérgenos ni trazas. Según lo cargado, *${prod.name}* (${priceStr}): ${prod.description}`;
+    }
+    return `No tengo el detalle de ingredientes ni podemos garantizar ausencia de alérgenos para *${prod.name}*. Puedes consultar nuestra tienda online: ${ctx.storeUrl}`;
+  }
+  if (asksIngredients) {
+    if (prod.description) {
+      return `*${prod.name}* (${priceStr}): ${prod.description}`;
+    }
+    return undefined;
+  }
+  if (asksPrice) {
+    return `*${prod.name}* cuesta ${priceStr}.${prod.description ? ` ${prod.description}` : ''}`;
+  }
+  return prod.description ? `*${prod.name}* (${priceStr}): ${prod.description}` : undefined;
+}
+
 function deterministicFallbackParse(
   message: string,
   state: ConversationCartState,
@@ -968,6 +1049,27 @@ function deterministicFallbackParse(
 
   if (state.step === 'confirming_order') {
     if (text.includes('?') || text.includes('¿')) {
+      const refProd = findReferencedProduct(nClean, ctx);
+      if (refProd) {
+        const answer = buildDeterministicProductDetailAnswer(nClean, refProd, ctx);
+        return {
+          intent: 'ask_during_summary',
+          ...(answer ? { answerToCustomerQuestion: answer } : {}),
+        };
+      }
+      if (
+        nClean.includes('pago') ||
+        nClean.includes('pagar') ||
+        nClean.includes('tarjeta') ||
+        nClean.includes('yape') ||
+        nClean.includes('efectivo') ||
+        nClean.includes('transferencia')
+      ) {
+        return {
+          intent: 'ask_during_summary',
+          answerToCustomerQuestion: buildDeterministicPaymentAnswer(ctx),
+        };
+      }
       return { intent: 'ask_during_summary' };
     }
     if (/^(si|confirmo|si confirmo|dale|ok|yes|sim|confirmar)$/i.test(nClean)) {
@@ -1054,6 +1156,60 @@ function deterministicFallbackParse(
     if (m && m.length > 0) return { intent: 'apply_coupon', couponCode: m[m.length - 1] };
   }
 
+  const isQuestionAboutProduct =
+    text.includes('?') ||
+    text.includes('¿') ||
+    nClean.includes('que trae') ||
+    nClean.includes('que lleva') ||
+    nClean.includes('que tiene') ||
+    nClean.includes('con que viene') ||
+    nClean.includes('viene con') ||
+    nClean.includes('ingredientes') ||
+    nClean.includes('alergen') ||
+    nClean.includes('traza') ||
+    nClean.includes('gluten') ||
+    nClean.includes('tacc') ||
+    nClean.includes('lactosa') ||
+    nClean.includes('cuanto sale') ||
+    nClean.includes('cuanto cuesta') ||
+    nClean.includes('cuanto vale') ||
+    nClean.startsWith('precio ');
+
+  if (isQuestionAboutProduct) {
+    const refProd = findReferencedProduct(nClean, ctx);
+    if (refProd) {
+      const answer = buildDeterministicProductDetailAnswer(nClean, refProd, ctx);
+      return {
+        intent: 'ask_product_detail',
+        ...(answer ? { answerToCustomerQuestion: answer } : {}),
+      };
+    }
+  }
+
+  if (
+    nClean.includes('medios de pago') ||
+    nClean.includes('formas de pago') ||
+    nClean.includes('como puedo pagar') ||
+    nClean.includes('aceptan tarjeta') ||
+    nClean.includes('aceptan yape') ||
+    nClean.includes('aceptan plin') ||
+    nClean.includes('aceptan efectivo') ||
+    nClean.includes('mercado pago')
+  ) {
+    return {
+      intent: 'ask_product_detail',
+      answerToCustomerQuestion: buildDeterministicPaymentAnswer(ctx),
+    };
+  }
+
+  if (
+    /\b(receta|programacion|python|javascript|codigo|politica|presidente|tarea escolar|matematica)\b/.test(
+      nClean
+    )
+  ) {
+    return { intent: 'off_topic' };
+  }
+
   // Fuzzy product + inline option match
   const matched: Array<{ productId: string; quantity: number; optionNames?: string[] }> = [];
   for (const prod of ctx.products) {
@@ -1086,13 +1242,33 @@ function deterministicFallbackParse(
 function matchOptionsFromTexts(
   product: ChatbotStoreProduct,
   texts: string[],
-  askedVariants: ChatbotStoreVariant[]
+  askedVariants: ChatbotStoreVariant[],
+  alreadySelected: CartSelectedOption[] = []
 ): {
   matched: CartSelectedOption[];
   limitErrorVariant: ChatbotStoreVariant | null;
 } {
   const matched: CartSelectedOption[] = [];
-  const countsByVariant = new Map<string, number>();
+  const askedIds = new Set(askedVariants.map((v) => v.id));
+  const orderedVariants = [
+    ...askedVariants,
+    ...product.variants.filter((v) => !askedIds.has(v.id)),
+  ];
+
+  const pushIfNew = (v: ChatbotStoreVariant, opt: ChatbotStoreProduct['variants'][number]['options'][number]) => {
+    if (
+      !matched.some((m) => m.optionId === opt.id) &&
+      !alreadySelected.some((m) => m.optionId === opt.id)
+    ) {
+      matched.push({
+        variantId: v.id,
+        variantTitle: v.title,
+        optionId: opt.id,
+        optionName: opt.name,
+        price: opt.price,
+      });
+    }
+  };
 
   for (const rawToken of texts) {
     const token = normStr(rawToken);
@@ -1100,52 +1276,53 @@ function matchOptionsFromTexts(
       continue;
     }
 
-    // Numeric selection applies to the first required variant in askedVariants (or single variant)
+    // Numeric selection applies to the first required variant in askedVariants (or first variant)
     const num = Number(token);
     if (Number.isInteger(num) && num >= 1 && askedVariants.length > 0) {
       const targetVar = askedVariants.find((v) => v.isRequired) || askedVariants[0];
       const opt = targetVar.options[num - 1];
       if (opt) {
-        const cur = countsByVariant.get(targetVar.id) || 0;
-        countsByVariant.set(targetVar.id, cur + 1);
-        if (!matched.some((m) => m.optionId === opt.id)) {
-          matched.push({
-            variantId: targetVar.id,
-            variantTitle: targetVar.title,
-            optionId: opt.id,
-            optionName: opt.name,
-            price: opt.price,
-          });
-        }
+        pushIfNew(targetVar, opt);
         continue;
       }
     }
 
-    // Name match across all variants of the product
-    for (const v of product.variants) {
+    // 1. Exact option name match across variants (prioritizing askedVariants)
+    let matchedExact = false;
+    for (const v of orderedVariants) {
       for (const opt of v.options) {
         const optNorm = normStr(opt.name);
-        if (optNorm && (token === optNorm || token.includes(optNorm) || optNorm.includes(token))) {
-          const cur = countsByVariant.get(v.id) || 0;
-          countsByVariant.set(v.id, cur + 1);
-          if (!matched.some((m) => m.optionId === opt.id)) {
-            matched.push({
-              variantId: v.id,
-              variantTitle: v.title,
-              optionId: opt.id,
-              optionName: opt.name,
-              price: opt.price,
-            });
-          }
+        if (optNorm && token === optNorm) {
+          pushIfNew(v, opt);
+          matchedExact = true;
           break;
         }
+      }
+      if (matchedExact) break;
+    }
+    if (matchedExact) continue;
+
+    // 2. Partial/substring match (only when token has >= 3 chars to avoid stray matches)
+    if (token.length >= 3) {
+      for (const v of orderedVariants) {
+        let foundInVar = false;
+        for (const opt of v.options) {
+          const optNorm = normStr(opt.name);
+          if (optNorm && (token.includes(optNorm) || optNorm.includes(token))) {
+            pushIfNew(v, opt);
+            foundInVar = true;
+            break;
+          }
+        }
+        if (foundInVar) break;
       }
     }
   }
 
   for (const v of product.variants) {
-    const count = matched.filter((m) => m.variantId === v.id).length;
-    if (v.maxSelections !== null && count > v.maxSelections) {
+    const existingCount = alreadySelected.filter((m) => m.variantId === v.id).length;
+    const newCount = matched.filter((m) => m.variantId === v.id).length;
+    if (v.maxSelections !== null && existingCount + newCount > v.maxSelections) {
       return { matched: [], limitErrorVariant: v };
     }
   }
@@ -1332,7 +1509,12 @@ export async function runChatbotAiTurn(params: {
             .map((s) => s.trim())
             .filter(Boolean);
 
-    const { matched, limitErrorVariant } = matchOptionsFromTexts(prod, tokens, askedVariants);
+    const { matched, limitErrorVariant } = matchOptionsFromTexts(
+      prod,
+      tokens,
+      askedVariants,
+      state.pendingProduct.selectedOptions
+    );
     if (limitErrorVariant) {
       return {
         replyText: `En *${limitErrorVariant.title}* puedes elegir hasta ${limitErrorVariant.maxSelections}. Elige dentro de ese límite, por favor.`,
@@ -1615,16 +1797,45 @@ export async function runChatbotAiTurn(params: {
     return advanceCheckoutOrSummarize(state, ctx);
   }
 
-  // 15. Summary step: ask_during_summary vs explicit confirm_order
+  // 15. Summary step: ask_during_summary vs field edits vs explicit confirm_order
   if (state.step === 'confirming_order') {
     if (parsed.intent === 'ask_during_summary') {
+      const refProd = findReferencedProduct(nClean, ctx);
+      const fallbackProdAnswer = refProd
+        ? buildDeterministicProductDetailAnswer(nClean, refProd, ctx)
+        : undefined;
       const answer =
         parsed.answerToCustomerQuestion ||
+        fallbackProdAnswer ||
         'Revisa el detalle en el resumen de tu pedido.';
       return {
         replyText: `${answer}\n\n${buildOrderSummaryMessage(state, ctx)}`,
         nextState: state,
       };
+    }
+
+    // Allow changing a checkout field directly from the order summary
+    if (
+      parsed.intent !== 'confirm_order' &&
+      (nClean.includes('cambiar') || nClean.includes('modificar') || nClean.includes('corregir'))
+    ) {
+      if (nClean.includes('pago') || nClean.includes('tarjeta') || nClean.includes('efectivo')) {
+        state.checkout.paymentMethod = undefined;
+        return advanceCheckoutOrSummarize(state, ctx);
+      }
+      if (nClean.includes('entrega') || nClean.includes('envio') || nClean.includes('retiro')) {
+        state.checkout.deliveryMethod = undefined;
+        state.checkout.shippingAddress = undefined;
+        return advanceCheckoutOrSummarize(state, ctx);
+      }
+      if (nClean.includes('direccion')) {
+        state.checkout.shippingAddress = undefined;
+        return advanceCheckoutOrSummarize(state, ctx);
+      }
+      if (nClean.includes('nombre')) {
+        state.checkout.customerName = undefined;
+        return advanceCheckoutOrSummarize(state, ctx);
+      }
     }
 
     if (parsed.intent === 'confirm_order' && parsed.explicitConfirm) {

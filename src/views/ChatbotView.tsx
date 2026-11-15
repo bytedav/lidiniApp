@@ -584,7 +584,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
             <div className="max-w-lg w-full mb-5 p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-left text-xs text-slate-600 space-y-1">
               <p className="font-semibold text-slate-800">Servidor Evolution Go pendiente de credenciales</p>
               <p>
-                Configura <span className="font-mono">EVOLUTION_GO_URL</span> y <span className="font-mono">EVOLUTION_GO_API_KEY</span> en las variables de entorno del servidor para generar códigos QR reales. Mientras tanto, podés probar todo el motor de IA y pedidos con el simulador integrado.
+                Configura <span className="font-mono">EVOLUTION_GO_URL</span> y <span className="font-mono">EVOLUTION_GO_API_KEY</span> en las variables de entorno del servidor para generar códigos QR reales. Mientras tanto, puedes probar todo el motor de IA y pedidos con el simulador integrado.
               </p>
             </div>
           )}
@@ -1029,7 +1029,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
                         type="text"
                         value={replyDraft}
                         onChange={(e) => setReplyDraft(e.target.value)}
-                        placeholder="Escribí una respuesta como la tienda..."
+                        placeholder="Escribe una respuesta como la tienda..."
                         className="flex-1 min-w-0 border border-slate-200 rounded-md px-3.5 py-2 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#1e5144] transition-colors"
                       />
                       <button
