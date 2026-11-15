@@ -58,6 +58,16 @@ export function normalizeWhatsappNumber(rawPhone: string): string {
   return withoutJid.replace(/\D/g, '');
 }
 
+export function normalizeWhatsappTarget(rawPhoneOrJid: string): string {
+  const raw = String(rawPhoneOrJid || '').trim();
+  if (!raw) return '';
+  if (raw.toLowerCase().endsWith('@lid')) {
+    const digits = raw.split('@')[0].split(':')[0].replace(/\D/g, '');
+    return digits ? `${digits}@lid` : '';
+  }
+  return normalizeWhatsappNumber(raw);
+}
+
 /**
  * Generates a deterministic per-instance token derived from the Evolution Go global key
  * so instance authentication remains stable across server restarts without extra secrets.
@@ -623,21 +633,29 @@ export async function deleteEvolutionInstance(instanceName: string): Promise<boo
   return false;
 }
 
-export async function sendEvolutionTextMessage(
-  instanceName: string,
-  phone: string,
-  text: string
-): Promise<{ ok: boolean; externalMessageId?: string | null; error?: string }> {
-  const number = normalizeWhatsappNumber(phone);
-  if (!number) {
-    return { ok: false, error: 'Número de teléfono inválido' };
-  }
+function isLidLookupError(errMsg?: string): boolean {
+  const msg = String(errMsg || '').toLowerCase();
+  return (
+    msg.includes('no lid found') ||
+    msg.includes('not on whatsapp') ||
+    (msg.includes('lid') && msg.includes('not found'))
+  );
+}
 
-  const body = JSON.stringify({
-    number,
+async function postEvolutionText(
+  instanceName: string,
+  target: string,
+  text: string
+): Promise<{ ok: boolean; status: number; data: any; error?: string }> {
+  const payload: Record<string, any> = {
+    number: target,
     text,
     delay: 0,
-  });
+  };
+  if (target.includes('@')) {
+    payload.formatJid = false;
+  }
+  const body = JSON.stringify(payload);
 
   // Evolution Go standard text endpoint: POST /send/text
   let res = await evoInstanceFetch<any>(instanceName, '/send/text', {
@@ -651,6 +669,33 @@ export async function sendEvolutionTextMessage(
       method: 'POST',
       body,
     });
+  }
+
+  return res;
+}
+
+export async function sendEvolutionTextMessage(
+  instanceName: string,
+  phone: string,
+  text: string
+): Promise<{ ok: boolean; externalMessageId?: string | null; resolvedTarget?: string; error?: string }> {
+  const target = normalizeWhatsappTarget(phone);
+  if (!target) {
+    return { ok: false, error: 'Número de teléfono inválido' };
+  }
+
+  let effectiveTarget = target;
+  let res = await postEvolutionText(instanceName, effectiveTarget, text);
+
+  // If a stored bare numeric ID (13+ digits, e.g. 42812854800433) was actually a WhatsApp @lid,
+  // Evolution Go rejects <id>@s.whatsapp.net with "no LID found"; retry directly with <id>@lid.
+  if (!res.ok && !effectiveTarget.includes('@') && effectiveTarget.length >= 13 && isLidLookupError(res.error)) {
+    const lidTarget = `${effectiveTarget}@lid`;
+    const lidRes = await postEvolutionText(instanceName, lidTarget, text);
+    if (lidRes.ok) {
+      res = lidRes;
+      effectiveTarget = lidTarget;
+    }
   }
 
   if (!res.ok) {
@@ -679,6 +724,7 @@ export async function sendEvolutionTextMessage(
   return {
     ok: true,
     externalMessageId: externalMessageId ? String(externalMessageId) : null,
+    ...(effectiveTarget !== target ? { resolvedTarget: effectiveTarget } : {}),
   };
 }
 
@@ -790,7 +836,7 @@ export async function sendEvolutionPresence(
   isAudio = false
 ): Promise<boolean> {
   try {
-    const number = normalizeWhatsappNumber(phone);
+    const number = normalizeWhatsappTarget(phone);
     if (!instanceName || !number || !getEvolutionConfig().isConfigured) {
       return false;
     }
@@ -833,7 +879,7 @@ export async function markEvolutionMessageRead(
   messageId: string | string[]
 ): Promise<boolean> {
   try {
-    const number = normalizeWhatsappNumber(chat) || String(chat || '').trim();
+    const number = normalizeWhatsappTarget(chat) || String(chat || '').trim();
     const ids = (Array.isArray(messageId) ? messageId : [messageId])
       .map((id) => String(id || '').trim())
       .filter(Boolean);
@@ -983,10 +1029,11 @@ export async function sendHumanLikeReply(
   phone: string,
   text: string,
   incomingMessageId?: string | null
-): Promise<{ ok: boolean; externalMessageId?: string | null; error?: string }> {
+): Promise<{ ok: boolean; externalMessageId?: string | null; resolvedTarget?: string; error?: string }> {
   return enqueueInstanceSend(instanceName, async () => {
+    let activeTarget = phone;
     if (incomingMessageId) {
-      await markEvolutionMessageRead(instanceName, phone, incomingMessageId);
+      await markEvolutionMessageRead(instanceName, activeTarget, incomingMessageId);
     }
 
     const readDelayMs = randomIntBetween(HUMAN_READ_DELAY_MIN_MS, HUMAN_READ_DELAY_MAX_MS);
@@ -999,16 +1046,21 @@ export async function sendHumanLikeReply(
 
     let firstExternalId: string | null = null;
     let lastExternalId: string | null = null;
+    let resolvedTarget: string | undefined;
     let lastError: string | undefined;
     let anySent = false;
 
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i];
-      await sendEvolutionPresence(instanceName, phone, 'composing', false);
+      await sendEvolutionPresence(instanceName, activeTarget, 'composing', false);
       await sleep(computeTypingDurationMs(part.length));
 
-      const sent = await sendEvolutionTextMessage(instanceName, phone, part);
-      await sendEvolutionPresence(instanceName, phone, 'paused', false);
+      const sent = await sendEvolutionTextMessage(instanceName, activeTarget, part);
+      if (sent.resolvedTarget) {
+        activeTarget = sent.resolvedTarget;
+        resolvedTarget = sent.resolvedTarget;
+      }
+      await sendEvolutionPresence(instanceName, activeTarget, 'paused', false);
 
       if (sent.ok) {
         anySent = true;
@@ -1034,6 +1086,7 @@ export async function sendHumanLikeReply(
     return {
       ok: true,
       externalMessageId: lastExternalId || firstExternalId,
+      ...(resolvedTarget ? { resolvedTarget } : {}),
       ...(lastError ? { error: lastError } : {}),
     };
   });
@@ -1047,7 +1100,7 @@ export async function sendQueuedEvolutionAlert(
   instanceName: string,
   phone: string,
   text: string
-): Promise<{ ok: boolean; externalMessageId?: string | null; error?: string }> {
+): Promise<{ ok: boolean; externalMessageId?: string | null; resolvedTarget?: string; error?: string }> {
   return enqueueInstanceSend(instanceName, async () => {
     if (STATUS_ALERT_TYPING_MS > 0) {
       await sendEvolutionPresence(instanceName, phone, 'composing', false);
@@ -1055,7 +1108,7 @@ export async function sendQueuedEvolutionAlert(
     }
     const sent = await sendEvolutionTextMessage(instanceName, phone, text);
     if (STATUS_ALERT_TYPING_MS > 0) {
-      await sendEvolutionPresence(instanceName, phone, 'paused', false);
+      await sendEvolutionPresence(instanceName, sent.resolvedTarget || phone, 'paused', false);
     }
     return sent;
   });

@@ -733,7 +733,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                       >
                         <div className="flex items-center justify-between gap-2 mb-1">
                           <span className="text-sm font-semibold text-slate-900 tabular-nums truncate">
-                            {conv.customerName || conv.customerPhone}
+                            {conv.customerName || conv.customerPhone.replace(/@lid$/i, '')}
                           </span>
                           <span className="text-xs text-slate-400 tabular-nums shrink-0">
                             {formatListDate(conv.lastMessageAt)}
@@ -787,11 +787,14 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className="text-sm sm:text-[15px] font-bold text-slate-900 leading-tight tabular-nums truncate">
-                          {selectedConversation.customerName || selectedConversation.customerPhone}
+                          {selectedConversation.customerName ||
+                            selectedConversation.customerPhone.replace(/@lid$/i, '')}
                         </div>
                         <div className="flex items-center gap-1.5 sm:gap-2 mt-0.5 tabular-nums flex-wrap">
                           <span className="text-xs text-slate-400 truncate max-w-full">
-                            +{selectedConversation.customerPhone}
+                            {selectedConversation.customerPhone.toLowerCase().endsWith('@lid')
+                              ? `WhatsApp ID: ${selectedConversation.customerPhone.replace(/@lid$/i, '')}`
+                              : `+${selectedConversation.customerPhone}`}
                           </span>
                           <StatusTag
                             mode={selectedConversation.mode}
@@ -995,7 +998,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-bold text-slate-900">Usa tu catálogo real</p>
                     <p className="text-[11px] text-slate-600 leading-snug mt-0.5">
-                      Responde con tus productos, precios y horarios.
+                      Responde con tus productos, opciones, horarios y campos del checkout. Recibe solo texto y guarda pedidos en curso por 24 h.
                     </p>
                   </div>
                 </div>
@@ -1009,7 +1012,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                         IA
                       </span>
                       <p className="text-[11px] text-slate-700 leading-snug">
-                        El bot atiende y toma pedidos solo.
+                        El bot atiende, arma el pedido y lo crea tras confirmar con "sí".
                       </p>
                     </div>
                     <div className="flex items-center gap-2 rounded-lg bg-amber-50/70 px-2.5 py-1.5">
@@ -1017,7 +1020,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                         PERSONAL
                       </span>
                       <p className="text-[11px] text-slate-700 leading-snug">
-                        Respondes tú (al escribir o tocar <strong>Atender yo</strong>).
+                        Respondes tú (al escribir, tocar <strong>Atender yo</strong> o si el bot deriva).
                       </p>
                     </div>
                     <div className="flex items-center gap-2 rounded-lg bg-emerald-50/70 px-2.5 py-1.5">
@@ -1025,7 +1028,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                         COMPLETADO
                       </span>
                       <p className="text-[11px] text-slate-700 leading-snug">
-                        Chat cerrado. Vuelve a IA si escribe otra vez.
+                        Chat cerrado. Vuelve a IA si el cliente escribe de nuevo.
                       </p>
                     </div>
                   </div>
@@ -1049,7 +1052,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-bold text-slate-900">Avisos automáticos</p>
                     <p className="text-[11px] text-slate-600 leading-snug mt-0.5">
-                      Notifica por WhatsApp al confirmar o enviar un pedido.
+                      Notifica por WhatsApp al confirmar, cobrar, enviar, entregar o cancelar un pedido.
                     </p>
                   </div>
                 </div>

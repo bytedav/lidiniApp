@@ -35,6 +35,7 @@ export interface ChatbotStoreOrderField {
   id: string;
   systemKey: string | null;
   name: string;
+  clientNote: string;
   isActive: boolean;
   isRequired: boolean;
   type: string;
@@ -103,7 +104,6 @@ export interface ChatbotStoreContext {
   orderFields: ChatbotStoreOrderField[];
   coupons: ChatbotStoreCoupon[];
   storeUrl: string;
-  canSendTrackingLink: boolean;
   openStatus: {
     isOpen: boolean;
     nextOpeningText: string | null;
@@ -111,28 +111,11 @@ export interface ChatbotStoreContext {
   };
 }
 
-const COUNTRY_META: Record<
-  string,
-  { lang: 'es' | 'en' | 'pt'; currency: string; symbol: string; tz: string }
-> = {
-  peru: { lang: 'es', currency: 'PEN', symbol: 'S/', tz: 'America/Lima' },
-  perú: { lang: 'es', currency: 'PEN', symbol: 'S/', tz: 'America/Lima' },
-  argentina: { lang: 'es', currency: 'ARS', symbol: '$', tz: 'America/Argentina/Buenos_Aires' },
-  chile: { lang: 'es', currency: 'CLP', symbol: '$', tz: 'America/Santiago' },
-  colombia: { lang: 'es', currency: 'COP', symbol: '$', tz: 'America/Bogota' },
-  mexico: { lang: 'es', currency: 'MXN', symbol: '$', tz: 'America/Mexico_City' },
-  méxico: { lang: 'es', currency: 'MXN', symbol: '$', tz: 'America/Mexico_City' },
-  españa: { lang: 'es', currency: 'EUR', symbol: '€', tz: 'Europe/Madrid' },
-  spain: { lang: 'es', currency: 'EUR', symbol: '€', tz: 'Europe/Madrid' },
-  uruguay: { lang: 'es', currency: 'UYU', symbol: '$', tz: 'America/Montevideo' },
-  ecuador: { lang: 'es', currency: 'USD', symbol: '$', tz: 'America/Guayaquil' },
-  brasil: { lang: 'pt', currency: 'BRL', symbol: 'R$', tz: 'America/Sao_Paulo' },
-  brazil: { lang: 'pt', currency: 'BRL', symbol: 'R$', tz: 'America/Sao_Paulo' },
-  portugal: { lang: 'pt', currency: 'EUR', symbol: '€', tz: 'Europe/Lisbon' },
-  'estados unidos': { lang: 'en', currency: 'USD', symbol: '$', tz: 'America/New_York' },
-  'united states': { lang: 'en', currency: 'USD', symbol: '$', tz: 'America/New_York' },
-  usa: { lang: 'en', currency: 'USD', symbol: '$', tz: 'America/New_York' },
-  'united kingdom': { lang: 'en', currency: 'GBP', symbol: '£', tz: 'Europe/London' },
+const DEFAULT_STORE_META = {
+  lang: 'es' as const,
+  currency: 'PEN',
+  symbol: 'S/',
+  tz: 'America/Lima',
 };
 
 const DAY_INDEX_TO_NAMES: Array<{ keys: string[]; label: string }> = [
@@ -298,15 +281,7 @@ export function buildStoreContextFromFullStore(
   fullStore: any,
   publicAppUrl?: string
 ): ChatbotStoreContext {
-  const countryKey = String(fullStore?.country || 'Perú')
-    .trim()
-    .toLowerCase();
-  const meta = COUNTRY_META[countryKey] || {
-    lang: 'es' as const,
-    currency: 'PEN',
-    symbol: 'S/',
-    tz: 'America/Lima',
-  };
+  const meta = DEFAULT_STORE_META;
 
   const baseAppUrl = (
     publicAppUrl ||
@@ -406,7 +381,6 @@ export function buildStoreContextFromFullStore(
     transfer: 'Transferencia bancaria',
     coordinate: 'Pago coordinado por WhatsApp',
     yapePlin: 'Yape / Plin',
-    mercadopago: 'Mercado Pago',
   };
 
   const paymentMethods: ChatbotStorePaymentMethod[] = rawPm
@@ -452,6 +426,7 @@ export function buildStoreContextFromFullStore(
       id: String(f.id),
       systemKey: f.systemKey ? String(f.systemKey) : null,
       name: String(f.name || ''),
+      clientNote: String(f.clientNote || '').trim(),
       isActive: f.isActive !== false,
       isRequired: Boolean(f.isRequired),
       type: String(f.type || 'text'),
@@ -478,8 +453,6 @@ export function buildStoreContextFromFullStore(
   const tz = String(fullStore?.businessHoursTimezone || meta.tz);
   const hasHours = Boolean(fullStore?.hasBusinessHours);
   const openStatus = computeStoreOpenStatus(hasHours, tz, schedules);
-
-  const canSendTrackingLink = true;
 
   return {
     storeId: String(fullStore.id),
@@ -516,7 +489,6 @@ export function buildStoreContextFromFullStore(
     orderFields,
     coupons,
     storeUrl,
-    canSendTrackingLink,
     openStatus,
   };
 }

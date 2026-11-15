@@ -30,10 +30,17 @@ export interface PendingProductConfig {
   askedVariantIds: string[];
 }
 
+export interface PendingQueueItem {
+  productId: string;
+  quantity: number;
+  optionNames?: string[];
+}
+
 export interface ConversationCartState {
   step: 'menu' | 'browsing' | 'configuring_product' | 'checkout_field' | 'confirming_order';
   items: CartItemState[];
   pendingProduct?: PendingProductConfig | null;
+  pendingQueue?: PendingQueueItem[];
   couponCode?: string | null;
   checkout: {
     customerName?: string;
@@ -42,6 +49,7 @@ export interface ConversationCartState {
     shippingAddress?: string;
     notes?: string;
     additionalFields?: Record<string, string>;
+    skippedFieldIds?: string[];
     currentFieldId?: string | null;
   };
 }
@@ -67,19 +75,19 @@ export interface AiTurnResult {
       quantity: number;
       variantOptionIds: string[];
     }>;
-    hasMercadoPago: boolean;
   } | null;
 }
-
 
 export function createEmptyCartState(): ConversationCartState {
   return {
     step: 'menu',
     items: [],
     pendingProduct: null,
+    pendingQueue: [],
     couponCode: null,
     checkout: {
       additionalFields: {},
+      skippedFieldIds: [],
       currentFieldId: null,
     },
   };
@@ -91,6 +99,7 @@ export function normalizeCartState(raw: any): ConversationCartState {
     step: raw.step || 'menu',
     items: Array.isArray(raw.items) ? raw.items : [],
     pendingProduct: raw.pendingProduct || null,
+    pendingQueue: Array.isArray(raw.pendingQueue) ? raw.pendingQueue : [],
     couponCode: raw.couponCode || null,
     checkout: {
       customerName: raw.checkout?.customerName || undefined,
@@ -102,6 +111,9 @@ export function normalizeCartState(raw: any): ConversationCartState {
         raw.checkout?.additionalFields && typeof raw.checkout.additionalFields === 'object'
           ? raw.checkout.additionalFields
           : {},
+      skippedFieldIds: Array.isArray(raw.checkout?.skippedFieldIds)
+        ? raw.checkout.skippedFieldIds.filter((x: unknown): x is string => typeof x === 'string')
+        : [],
       currentFieldId: raw.checkout?.currentFieldId || null,
     },
   };
@@ -117,30 +129,6 @@ function normStr(s: string): string {
 
 export function buildGreetingMessage(ctx: ChatbotStoreContext): string {
   const openBadge = ctx.openStatus.isOpen ? '🟢 Abierto ahora' : '🔴 Cerrado ahora';
-  if (ctx.language === 'pt') {
-    const ptBadge = ctx.openStatus.isOpen ? '🟢 aberto agora' : '🔴 fechado agora';
-    return [
-      `Olá! Sou o assistente de *${ctx.businessName}* (${ptBadge}).`,
-      `Digite o número do que você precisa:`,
-      `1️⃣ Informações da loja`,
-      `2️⃣ Falar com uma pessoa`,
-      `3️⃣ Ver produtos`,
-      `4️⃣ Fazer um pedido 🛒`,
-      `Você também pode fazer seu pedido por aqui: me diga o que deseja 🛍️`,
-    ].join('\n');
-  }
-  if (ctx.language === 'en') {
-    const enBadge = ctx.openStatus.isOpen ? '🟢 open now' : '🔴 closed now';
-    return [
-      `Hi! I'm the assistant for *${ctx.businessName}* (${enBadge}).`,
-      `Reply with the number of what you need:`,
-      `1️⃣ Store information`,
-      `2️⃣ Talk to a person`,
-      `3️⃣ View products`,
-      `4️⃣ Place an order 🛒`,
-      `You can also place your order right here: tell me what you'd like 🛍️`,
-    ].join('\n');
-  }
   return [
     `¡Hola! Soy el asistente de *${ctx.businessName}* (${openBadge}).`,
     `Escribe el número de lo que necesites:`,
@@ -184,7 +172,16 @@ export function buildStoreInfoMessage(ctx: ChatbotStoreContext): string {
     lines.push(`📘 Facebook: ${fb}`);
   }
   if (ctx.tiktokUser) {
-    lines.push(`🎵 TikTok: @${ctx.tiktokUser.replace(/^@/, '')}`);
+    const tt = ctx.tiktokUser.startsWith('http')
+      ? ctx.tiktokUser
+      : `@${ctx.tiktokUser.replace(/^@/, '')}`;
+    lines.push(`🎵 TikTok: ${tt}`);
+  }
+  if (ctx.twitterUser) {
+    const tw = ctx.twitterUser.startsWith('http')
+      ? ctx.twitterUser
+      : `@${ctx.twitterUser.replace(/^@/, '')}`;
+    lines.push(`🐦 X / Twitter: ${tw}`);
   }
 
   if (ctx.paymentMethods.length > 0) {
@@ -195,6 +192,16 @@ export function buildStoreInfoMessage(ctx: ChatbotStoreContext): string {
   if (ctx.minOrderGeneral > 0) {
     lines.push(
       `🧾 Pedido mínimo: ${formatMoney(ctx.minOrderGeneral, ctx.currencySymbol, ctx.hideDecimals)}`
+    );
+  }
+  if (ctx.minOrderPickup !== null && ctx.minOrderPickup > 0) {
+    lines.push(
+      `🏪 Pedido mínimo retiro: ${formatMoney(ctx.minOrderPickup, ctx.currencySymbol, ctx.hideDecimals)}`
+    );
+  }
+  if (ctx.minOrderDelivery !== null && ctx.minOrderDelivery > 0) {
+    lines.push(
+      `🛵 Pedido mínimo envío: ${formatMoney(ctx.minOrderDelivery, ctx.currencySymbol, ctx.hideDecimals)}`
     );
   }
 
@@ -452,10 +459,6 @@ function getOrderedCheckoutFields(
     // Only ask shipping address if delivery is NOT pickup
     if (effKey === 'direccion' && isPickup) continue;
 
-    const include =
-      f.isRequired || ['nombre', 'pago', 'entrega', 'direccion'].includes(effKey || '');
-    if (!include) continue;
-
     const normName = normStr(f.name);
     if (effKey && seenSystemKeys.has(effKey)) continue;
     if (normName && seenNames.has(normName)) continue;
@@ -478,6 +481,29 @@ function getFieldValue(state: ConversationCartState, field: ChatbotStoreOrderFie
   return state.checkout.additionalFields?.[field.name];
 }
 
+function isFieldCompleted(state: ConversationCartState, field: ChatbotStoreOrderField): boolean {
+  if (getFieldValue(state, field)) return true;
+  return (state.checkout.skippedFieldIds || []).includes(field.id);
+}
+
+function clearFieldValue(
+  state: ConversationCartState,
+  field: ChatbotStoreOrderField
+): void {
+  const effKey = inferFieldSystemKey(field);
+  if (effKey === 'nombre') state.checkout.customerName = undefined;
+  else if (effKey === 'pago') state.checkout.paymentMethod = undefined;
+  else if (effKey === 'entrega') state.checkout.deliveryMethod = undefined;
+  else if (effKey === 'direccion') state.checkout.shippingAddress = undefined;
+  else if (effKey === 'aclaraciones') state.checkout.notes = undefined;
+  else if (state.checkout.additionalFields) {
+    delete state.checkout.additionalFields[field.name];
+  }
+  state.checkout.skippedFieldIds = (state.checkout.skippedFieldIds || []).filter(
+    (id) => id !== field.id
+  );
+}
+
 function setFieldValue(
   state: ConversationCartState,
   field: ChatbotStoreOrderField,
@@ -492,6 +518,17 @@ function setFieldValue(
   else {
     state.checkout.additionalFields = state.checkout.additionalFields || {};
     state.checkout.additionalFields[field.name] = value;
+  }
+  state.checkout.skippedFieldIds = (state.checkout.skippedFieldIds || []).filter(
+    (id) => id !== field.id
+  );
+}
+
+function markFieldSkipped(state: ConversationCartState, field: ChatbotStoreOrderField): void {
+  clearFieldValue(state, field);
+  const current = state.checkout.skippedFieldIds || [];
+  if (!current.includes(field.id)) {
+    state.checkout.skippedFieldIds = [...current, field.id];
   }
 }
 
@@ -510,12 +547,15 @@ function getFieldOptions(field: ChatbotStoreOrderField, ctx: ChatbotStoreContext
 
 function formatCheckoutFieldQuestion(field: ChatbotStoreOrderField, ctx: ChatbotStoreContext): string {
   const opts = getFieldOptions(field, ctx);
-  if (opts.length > 0) {
-    const lines = [`Ahora dime: *${field.name}*`];
-    opts.forEach((o, i) => lines.push(`${i + 1}) ${o}`));
-    return lines.join('\n');
+  const optionalHint = field.isRequired ? '' : ' (opcional, escribe "ninguna" para omitir)';
+  const lines: string[] = [`Ahora dime: *${field.name}*${optionalHint}`];
+  if (field.clientNote) {
+    lines.push(`_${field.clientNote}_`);
   }
-  return `Ahora dime: *${field.name}*${field.isRequired ? '' : ' (o escribe "ninguna" para omitir)'}`;
+  if (opts.length > 0) {
+    opts.forEach((o, i) => lines.push(`${i + 1}) ${o}`));
+  }
+  return lines.join('\n');
 }
 
 function buildOrderSummaryMessage(state: ConversationCartState, ctx: ChatbotStoreContext): string {
@@ -873,9 +913,9 @@ async function classifyWithAi(
     `8. Si pide cancelar/modificar/ver estado de un pedido YA creado anteriormente -> modify_order_existing.`,
     `9. Si pregunta temas ajenos a la tienda (tareas, programación, recetas, política, consejos) -> off_topic.`,
     `10. Si pide productos para agregar al pedido -> add_items con matchedProducts (usando los productId exactos del catálogo).`,
-    `11. Pagos: el bot no procesa pagos automáticos ni genera links de pago por sí mismo. Si el cliente pregunta por medios o formas de pago (en confirming_order usa intent="ask_during_summary"; fuera de ahí usa intent="ask_product_detail" con answerToCustomerQuestion), responde SOLO según los medios activos en paymentMethods y sus datos reales cargados:`,
-    `   - Depende de los métodos activos: efectivo se paga según las instrucciones cargadas; Yape/Plin o transferencia usan únicamente los datos reales cargados (teléfono, titular, banco, cuenta, CCI/alias, instrucciones) esperando el comprobante para coordinar con el equipo por este chat; pago coordinado o Mercado Pago se coordina con el equipo de la tienda por este chat (solo el equipo humano envía link si Mercado Pago está activo).`,
-    `   - Nunca prometas un link de pago si Mercado Pago no está activo, nunca afirmes que un pago fue recibido o aprobado, y nunca inventes datos de cuenta, número, alias ni instrucciones.`,
+    `11. Pagos: el bot no procesa pagos automáticos ni genera links de pago. Si el cliente pregunta por medios o formas de pago (en confirming_order usa intent="ask_during_summary"; fuera de ahí usa intent="ask_product_detail" con answerToCustomerQuestion), responde SOLO según los medios activos en paymentMethods y sus datos reales cargados:`,
+    `   - Efectivo se paga según las instrucciones cargadas; Yape/Plin o transferencia usan únicamente los datos reales cargados (teléfono, titular, banco, cuenta, CCI/alias, instrucciones) esperando el comprobante para coordinar con el equipo por este chat; pago coordinado se coordina con el equipo de la tienda por este chat.`,
+    `   - Nunca afirmes que un pago fue recibido o aprobado, y nunca inventes datos de cuenta, número, alias, teléfono ni instrucciones.`,
     `12. Si el cliente solo agradece o se despide ("gracias", "muchas gracias", "ok gracias", "listo gracias") sin pedir productos ni hacer otra consulta -> thanks.`,
     ``,
     `Responde EXCLUSIVAMENTE con un único objeto JSON válido que cumpla este JSON Schema:`,
@@ -1194,7 +1234,11 @@ function deterministicFallbackParse(
     nClean.includes('aceptan yape') ||
     nClean.includes('aceptan plin') ||
     nClean.includes('aceptan efectivo') ||
-    nClean.includes('mercado pago')
+    nClean.includes('transferencia') ||
+    nClean.includes('yape') ||
+    nClean.includes('plin') ||
+    nClean.includes('cci') ||
+    nClean.includes('numero de cuenta')
   ) {
     return {
       intent: 'ask_product_detail',
@@ -1276,10 +1320,31 @@ function matchOptionsFromTexts(
       continue;
     }
 
-    // Numeric selection applies to the first required variant in askedVariants (or first variant)
+    // Numeric selection applies to the first required (or open) variant in askedVariants
+    // that still has capacity for more selections, advancing automatically when a variant fills up.
     const num = Number(token);
     if (Number.isInteger(num) && num >= 1 && askedVariants.length > 0) {
-      const targetVar = askedVariants.find((v) => v.isRequired) || askedVariants[0];
+      const countForVariant = (v: ChatbotStoreVariant) =>
+        alreadySelected.filter((m) => m.variantId === v.id).length +
+        matched.filter((m) => m.variantId === v.id).length;
+
+      const targetVar =
+        askedVariants.find((v) => {
+          const cur = countForVariant(v);
+          const minNeeded = v.isRequired ? Math.max(1, v.minSelections || 1) : 0;
+          return v.isRequired && cur < minNeeded;
+        }) ||
+        askedVariants.find((v) => {
+          const cur = countForVariant(v);
+          return v.isRequired && (v.maxSelections === null || cur < v.maxSelections);
+        }) ||
+        askedVariants.find((v) => {
+          const cur = countForVariant(v);
+          return v.maxSelections === null || cur < v.maxSelections;
+        }) ||
+        askedVariants.find((v) => v.isRequired) ||
+        askedVariants[0];
+
       const opt = targetVar.options[num - 1];
       if (opt) {
         pushIfNew(targetVar, opt);
@@ -1336,8 +1401,7 @@ function advanceCheckoutOrSummarize(
 ): AiTurnResult {
   const fields = getOrderedCheckoutFields(state, ctx);
   for (const field of fields) {
-    const val = getFieldValue(state, field);
-    if (!val) {
+    if (!isFieldCompleted(state, field)) {
       state.step = 'checkout_field';
       state.checkout.currentFieldId = field.id;
       return {
@@ -1352,6 +1416,94 @@ function advanceCheckoutOrSummarize(
   state.checkout.currentFieldId = null;
   return {
     replyText: buildOrderSummaryMessage(state, ctx),
+    nextState: state,
+  };
+}
+
+function processPendingProductsQueue(
+  state: ConversationCartState,
+  ctx: ChatbotStoreContext,
+  addedBefore: string[] = []
+): AiTurnResult {
+  const queue = [...(state.pendingQueue || [])];
+  const addedNames = [...addedBefore];
+
+  while (queue.length > 0) {
+    const mp = queue.shift()!;
+    const prod = ctx.products.find((p) => p.id === mp.productId);
+    if (!prod) continue;
+    const qty = Math.max(1, mp.quantity || 1);
+
+    const preMatched =
+      mp.optionNames && mp.optionNames.length > 0
+        ? matchOptionsFromTexts(prod, mp.optionNames, prod.variants)
+        : { matched: [], limitErrorVariant: null };
+
+    if (preMatched.limitErrorVariant) {
+      state.step = 'configuring_product';
+      state.pendingQueue = queue;
+      state.pendingProduct = {
+        productId: prod.id,
+        quantity: qty,
+        selectedOptions: [],
+        askedVariantIds: [],
+      };
+      const prefix = addedNames.length > 0 ? `✅ Agregué: ${addedNames.join(', ')}.\n\n` : '';
+      return {
+        replyText: `${prefix}En *${preMatched.limitErrorVariant.title}* puedes elegir hasta ${preMatched.limitErrorVariant.maxSelections}.\n\n${formatVariantPrompt(prod, prod.variants, ctx)}`,
+        nextState: state,
+      };
+    }
+
+    const missing = getMissingVariantsForProduct(prod, preMatched.matched, []);
+    const toAsk = [...missing.requiredMissing, ...missing.optionalUnasked];
+    if (toAsk.length > 0) {
+      state.step = 'configuring_product';
+      state.pendingQueue = queue;
+      state.pendingProduct = {
+        productId: prod.id,
+        quantity: qty,
+        selectedOptions: preMatched.matched,
+        askedVariantIds: missing.optionalUnasked.map((v) => v.id),
+      };
+      const prefix = addedNames.length > 0 ? `✅ Agregué: ${addedNames.join(', ')}.\n\n` : '';
+      return {
+        replyText: `${prefix}${formatVariantPrompt(prod, toAsk, ctx)}`,
+        nextState: state,
+      };
+    }
+
+    state.items.push({
+      productId: prod.id,
+      productName: prod.name,
+      basePrice: prod.price,
+      quantity: qty,
+      selectedOptions: preMatched.matched,
+    });
+    addedNames.push(prod.name);
+  }
+
+  state.pendingQueue = [];
+  state.pendingProduct = null;
+  state.step = 'browsing';
+
+  if (state.items.length === 0) {
+    return {
+      replyText: 'No encontré productos disponibles para agregar. Escribe *3* para ver el catálogo.',
+      nextState: state,
+    };
+  }
+
+  const totals = computeCartTotals(state, ctx);
+  return {
+    replyText: [
+      '¡Anotado! 👌',
+      '',
+      '🛒 *Tu pedido:*',
+      formatCartItemsSummary(state, ctx),
+      `*Total: ${formatMoney(totals.total, ctx.currencySymbol, ctx.hideDecimals)}*`,
+      'Puedes seguir agregando productos, quitar alguno o pedirme finalizar el pedido.',
+    ].join('\n'),
     nextState: state,
   };
 }
@@ -1400,9 +1552,11 @@ export async function runChatbotAiTurn(params: {
   } else if (
     state.step === 'confirming_order' &&
     !hasQuestionMark &&
-    /^(si|confirmo|si confirmo|dale|yes|sim|confirmar)$/i.test(nClean)
+    (/^(si|confirmo|si confirmo|dale|yes|sim|confirmar)$/i.test(nClean) ||
+      /^(no|no confirmo|cancelar|cancelar pedido|anular|anular pedido|no quiero)$/i.test(nClean) ||
+      /\b(cambiar|modificar|corregir|editar)\b/.test(nClean))
   ) {
-    parsed = { intent: 'confirm_order', explicitConfirm: true };
+    parsed = deterministicFallbackParse(text, state, ctx);
   } else if (
     state.step === 'checkout_field' &&
     !hasQuestionMark &&
@@ -1417,7 +1571,10 @@ export async function runChatbotAiTurn(params: {
   } else if (
     state.step === 'configuring_product' &&
     !hasQuestionMark &&
-    (/^\d+$/.test(nClean) || /^(no|ninguno|ninguna|sin extras|nada|listo)$/i.test(nClean))
+    (/^\d+(?:[\s,y]+\d+)*$/.test(nClean) ||
+      /^(no|ninguno|ninguna|sin extras|nada|listo|cancelar|cancelar producto|mejor no|no quiero|no lo quiero|dejarlo|volver)$/i.test(
+        nClean
+      ))
   ) {
     parsed = deterministicFallbackParse(text, state, ctx);
   } else {
@@ -1525,9 +1682,27 @@ export async function runChatbotAiTurn(params: {
 
   // 9. Configuring product options
   if (state.step === 'configuring_product' && state.pendingProduct) {
+    if (/^(cancelar|cancelar producto|mejor no|no quiero|no lo quiero|dejarlo|volver)$/i.test(nClean)) {
+      state.pendingProduct = null;
+      if ((state.pendingQueue || []).length > 0) {
+        return processPendingProductsQueue(state, ctx);
+      }
+      state.step = 'browsing';
+      return {
+        replyText:
+          state.items.length > 0
+            ? 'Listo, cancelé ese producto. ¿Quieres seguir agregando algo más o finalizar tu pedido?'
+            : 'Listo, cancelé ese producto. ¿Qué te gustaría pedir?',
+        nextState: state,
+      };
+    }
+
     const prod = ctx.products.find((p) => p.id === state.pendingProduct?.productId);
     if (!prod) {
       state.pendingProduct = null;
+      if ((state.pendingQueue || []).length > 0) {
+        return processPendingProductsQueue(state, ctx);
+      }
       state.step = 'browsing';
       return {
         replyText: 'Ese producto ya no está disponible. ¿Qué otro producto te gustaría pedir?',
@@ -1580,13 +1755,22 @@ export async function runChatbotAiTurn(params: {
     );
 
     if (after.requiredMissing.length > 0) {
+      const promptText = formatVariantPrompt(
+        prod,
+        [...after.requiredMissing, ...after.optionalUnasked],
+        ctx
+      );
+      const hint =
+        matched.length === 0
+          ? 'No reconocí esa opción. Elige una opción válida de la lista (o escribe "cancelar" para omitir el producto).\n\n'
+          : '';
       return {
-        replyText: formatVariantPrompt(prod, [...after.requiredMissing, ...after.optionalUnasked], ctx),
+        replyText: `${hint}${promptText}`,
         nextState: state,
       };
     }
 
-    // Add configured item to cart
+    // Add configured item to cart and process any remaining queued items
     state.items.push({
       productId: prod.id,
       productName: prod.name,
@@ -1595,90 +1779,14 @@ export async function runChatbotAiTurn(params: {
       selectedOptions: state.pendingProduct.selectedOptions,
     });
     state.pendingProduct = null;
-    state.step = 'browsing';
 
-    const totals = computeCartTotals(state, ctx);
-    return {
-      replyText: [
-        '¡Anotado! 👌',
-        '',
-        '🛒 *Tu pedido:*',
-        formatCartItemsSummary(state, ctx),
-        `*Total: ${formatMoney(totals.total, ctx.currencySymbol, ctx.hideDecimals)}*`,
-        'Puedes seguir agregando productos, quitar alguno o pedirme finalizar el pedido.',
-      ].join('\n'),
-      nextState: state,
-    };
+    return processPendingProductsQueue(state, ctx, [prod.name]);
   }
 
   // 10. Adding items
   if (parsed.intent === 'add_items' && parsed.matchedProducts && parsed.matchedProducts.length > 0) {
-    const addedNames: string[] = [];
-    for (const mp of parsed.matchedProducts) {
-      const prod = ctx.products.find((p) => p.id === mp.productId);
-      if (!prod) continue;
-      const qty = Math.max(1, mp.quantity || 1);
-
-      const preMatched =
-        mp.optionNames && mp.optionNames.length > 0
-          ? matchOptionsFromTexts(prod, mp.optionNames, prod.variants)
-          : { matched: [], limitErrorVariant: null };
-
-      if (preMatched.limitErrorVariant) {
-        state.step = 'configuring_product';
-        state.pendingProduct = {
-          productId: prod.id,
-          quantity: qty,
-          selectedOptions: [],
-          askedVariantIds: [],
-        };
-        return {
-          replyText: `En *${preMatched.limitErrorVariant.title}* puedes elegir hasta ${preMatched.limitErrorVariant.maxSelections}.\n\n${formatVariantPrompt(prod, prod.variants, ctx)}`,
-          nextState: state,
-        };
-      }
-
-      const missing = getMissingVariantsForProduct(prod, preMatched.matched, []);
-      const toAsk = [...missing.requiredMissing, ...missing.optionalUnasked];
-      if (toAsk.length > 0) {
-        state.step = 'configuring_product';
-        state.pendingProduct = {
-          productId: prod.id,
-          quantity: qty,
-          selectedOptions: preMatched.matched,
-          askedVariantIds: missing.optionalUnasked.map((v) => v.id),
-        };
-        return {
-          replyText: formatVariantPrompt(prod, toAsk, ctx),
-          nextState: state,
-        };
-      }
-
-      state.items.push({
-        productId: prod.id,
-        productName: prod.name,
-        basePrice: prod.price,
-        quantity: qty,
-        selectedOptions: preMatched.matched,
-      });
-      addedNames.push(prod.name);
-    }
-
-    if (addedNames.length > 0) {
-      state.step = 'browsing';
-      const totals = computeCartTotals(state, ctx);
-      return {
-        replyText: [
-          '¡Anotado! 👌',
-          '',
-          '🛒 *Tu pedido:*',
-          formatCartItemsSummary(state, ctx),
-          `*Total: ${formatMoney(totals.total, ctx.currencySymbol, ctx.hideDecimals)}*`,
-          'Puedes seguir agregando productos, quitar alguno o pedirme finalizar el pedido.',
-        ].join('\n'),
-        nextState: state,
-      };
-    }
+    state.pendingQueue = [...(state.pendingQueue || []), ...parsed.matchedProducts];
+    return processPendingProductsQueue(state, ctx);
   }
 
   // 11. Remove item
@@ -1769,12 +1877,39 @@ export async function runChatbotAiTurn(params: {
 
   // 14. Answer checkout field
   if (state.step === 'checkout_field' && state.checkout.currentFieldId) {
+    if (/^(cancelar pedido|anular pedido)$/i.test(nClean)) {
+      return {
+        replyText: 'Pedido cancelado. Si deseas empezar de nuevo, dime qué te gustaría pedir o escribe *3* para ver el catálogo.',
+        nextState: createEmptyCartState(),
+      };
+    }
+    if (/^(volver|cancelar|editar carrito|cambiar pedido)$/i.test(nClean)) {
+      state.step = 'browsing';
+      state.checkout.currentFieldId = null;
+      return {
+        replyText: 'Volvimos a tu carrito. Puedes agregar o quitar productos, o escribir "finalizar" cuando estés listo.',
+        nextState: state,
+      };
+    }
+
     const field = ctx.orderFields.find((f) => f.id === state.checkout.currentFieldId);
     if (!field) {
       return advanceCheckoutOrSummarize(state, ctx);
     }
 
     const rawAnswer = (parsed.fieldAnswer || text).trim();
+    const skipMatch =
+      !field.isRequired &&
+      ['ninguna', 'ninguno', 'no', 'omitir', 'sin aclaraciones', 'nada', '-'].includes(
+        normStr(rawAnswer)
+      );
+
+    if (skipMatch) {
+      markFieldSkipped(state, field);
+      state.checkout.currentFieldId = null;
+      return advanceCheckoutOrSummarize(state, ctx);
+    }
+
     const opts = getFieldOptions(field, ctx);
     const fieldSysKey = inferFieldSystemKey(field);
     let resolvedValue = rawAnswer;
@@ -1813,14 +1948,12 @@ export async function runChatbotAiTurn(params: {
         }
         if (!foundOpt) {
           return {
-            replyText: `Elige una opción válida para *${field.name}*:\n${opts.map((o, i) => `${i + 1}) ${o}`).join('\n')}`,
+            replyText: `Elige una opción válida para *${field.name}*${field.isRequired ? '' : ' (o escribe "ninguna" para omitir)'}:\n${opts.map((o, i) => `${i + 1}) ${o}`).join('\n')}`,
             nextState: state,
           };
         }
         resolvedValue = foundOpt;
       }
-    } else if (!field.isRequired && ['ninguna', 'no', 'omitir', '-'].includes(normStr(rawAnswer))) {
-      resolvedValue = '-';
     }
 
     setFieldValue(state, field, resolvedValue);
@@ -1854,12 +1987,33 @@ export async function runChatbotAiTurn(params: {
       };
     }
 
-    // Allow changing a checkout field directly from the order summary
+    if (/^(cancelar|cancelar pedido|anular|anular pedido|no quiero)$/i.test(nClean)) {
+      return {
+        replyText: 'Pedido cancelado. Tu carrito quedó vacío. Si deseas pedir más adelante, escríbeme por aquí.',
+        nextState: createEmptyCartState(),
+      };
+    }
+
+    if (/^(no|no confirmo)$/i.test(nClean)) {
+      return {
+        replyText: 'Entendido, no lo confirmé todavía. Dime qué dato o producto quieres cambiar, o escribe "cancelar pedido" si prefieres anularlo.',
+        nextState: state,
+      };
+    }
+
+    // Allow changing a checkout field or returning to cart directly from the order summary
     if (
       parsed.intent !== 'confirm_order' &&
-      (nClean.includes('cambiar') || nClean.includes('modificar') || nClean.includes('corregir'))
+      (nClean.includes('cambiar') || nClean.includes('modificar') || nClean.includes('corregir') || nClean.includes('editar'))
     ) {
-      if (nClean.includes('pago') || nClean.includes('tarjeta') || nClean.includes('efectivo')) {
+      if (nClean.includes('producto') || nClean.includes('pedido') || nClean.includes('carrito')) {
+        state.step = 'browsing';
+        return {
+          replyText: 'Volvimos a tu carrito. Puedes agregar o quitar productos, o escribir "finalizar" cuando estés listo.',
+          nextState: state,
+        };
+      }
+      if (nClean.includes('pago') || nClean.includes('tarjeta') || nClean.includes('efectivo') || nClean.includes('yape') || nClean.includes('plin')) {
         state.checkout.paymentMethod = undefined;
         return advanceCheckoutOrSummarize(state, ctx);
       }
@@ -1874,6 +2028,16 @@ export async function runChatbotAiTurn(params: {
       }
       if (nClean.includes('nombre')) {
         state.checkout.customerName = undefined;
+        return advanceCheckoutOrSummarize(state, ctx);
+      }
+      if (nClean.includes('aclaracion') || nClean.includes('nota') || nClean.includes('observacion')) {
+        state.checkout.notes = undefined;
+        const notasField = ctx.orderFields.find((f) => inferFieldSystemKey(f) === 'aclaraciones');
+        if (notasField) {
+          state.checkout.skippedFieldIds = (state.checkout.skippedFieldIds || []).filter(
+            (id) => id !== notasField.id
+          );
+        }
         return advanceCheckoutOrSummarize(state, ctx);
       }
     }
@@ -1894,13 +2058,6 @@ export async function runChatbotAiTurn(params: {
       }
 
       const totals = computeCartTotals(state, ctx);
-      const pmChosen = ctx.paymentMethods.find(
-        (p) => normStr(p.label) === normStr(state.checkout.paymentMethod || '')
-      );
-      const hasMercadoPago =
-        Boolean(pmChosen) &&
-        (pmChosen!.methodKey.toLowerCase().includes('mercado') ||
-          normStr(pmChosen!.label).includes('mercado pago'));
 
       return {
         replyText: '',
@@ -1931,7 +2088,6 @@ export async function runChatbotAiTurn(params: {
             quantity: it.quantity,
             variantOptionIds: it.selectedOptions.map((o) => o.optionId),
           })),
-          hasMercadoPago,
         },
       };
     }

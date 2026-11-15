@@ -923,13 +923,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         )}
 
         {activeTab === 'chatbot' && (
-          <AdminChatbot
-            onToast={showToast}
-            onViewReceipt={(url, title) => {
-              setViewingReceiptUrl(url);
-              setViewingReceiptTitle(title);
-            }}
-          />
+          <AdminChatbot onToast={showToast} />
         )}
       </main>
 

@@ -95,7 +95,9 @@ if (!process.env.DATABASE_URL) {
 }
 
 const app = express();
-const port = Number(process.env.PORT) || 3000;
+const portArgIdx = process.argv.indexOf('--port');
+const cliPort = portArgIdx !== -1 ? Number(process.argv[portArgIdx + 1]) : NaN;
+const port = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : Number(process.env.PORT)) || 3000;
 
 // CORS middleware para soporte completo en iframe y orígenes externos
 app.use((req, res, next) => {
@@ -6302,7 +6304,7 @@ async function startServer() {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: isHmrDisabled ? false : { server: httpServer },
+        hmr: isHmrDisabled ? false : true,
         ws: isHmrDisabled ? false : { server: httpServer },
       },
       appType: 'spa',

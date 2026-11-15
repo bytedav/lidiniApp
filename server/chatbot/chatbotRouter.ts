@@ -5,6 +5,7 @@ import {
   getEvolutionConfig,
   normalizeEvolutionInstanceName,
   normalizeWhatsappNumber,
+  normalizeWhatsappTarget,
   createOrFetchEvolutionInstance,
   connectEvolutionInstance,
   getEvolutionConnectionState,
@@ -29,15 +30,11 @@ import {
   ChatbotConfigRecord,
   ChatbotConversationRecord,
   appendChatMessage,
-  createChatbotPaymentRequest,
   getConversationById,
   getConversationMetaById,
   getOrCreateChatbotConfig,
   getOrCreateConversation,
-  isServiceActiveNow,
-  listAllChatbotPaymentRequestsForAdmin,
   listConversationsForStore,
-  reviewChatbotPaymentRequest,
   updateChatbotConfig,
   updateConversationFields,
   updateMessageById,
@@ -62,6 +59,7 @@ const MAX_MESSAGES_PER_MINUTE = 20;
 
 const STATUS_WA_TEMPLATES: Record<string, (storeName: string) => string> = {
   Confirmado: (t) => `${t} confirmó tu pedido. Te avisaremos por aquí cuando salga.`,
+  Cobrado: (t) => `${t} registró el cobro de tu pedido. ¡Gracias!`,
   Enviado: () => '¡Tu pedido está en camino!',
   Entregado: () => 'Tu pedido fue entregado. ¡Gracias por tu compra!',
   Rechazado: () => 'Tu pedido fue rechazado por la tienda. Escríbenos por aquí si quieres saber más.',
@@ -630,10 +628,15 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         void sendHumanLikeReply(instanceName, customerPhone, replyText, lastIncomingExternalId)
           .then(async (sent) => {
             if (!savedBot) return;
-            if (sent.ok && sent.externalMessageId) {
-              await updateMessageById(prisma, savedBot.id, {
-                externalMessageId: sent.externalMessageId,
-              });
+            if (sent.ok) {
+              if (sent.resolvedTarget && sent.resolvedTarget !== customerPhone) {
+                void updateConversationFields(prisma, conv.id, { customerPhone: sent.resolvedTarget }).catch(() => {});
+              }
+              if (sent.externalMessageId) {
+                await updateMessageById(prisma, savedBot.id, {
+                  externalMessageId: sent.externalMessageId,
+                });
+              }
             } else if (!sent.ok) {
               console.error('[Chatbot] Error enviando respuesta por WhatsApp:', sent.error);
               await updateMessageById(prisma, savedBot.id, { deliveryStatus: 'failed' });
@@ -758,14 +761,9 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         }
 
         const appRoot = (baseUrl || getPublicBaseUrl()).replace(/\/+$/, '');
-        const trackingLine = ctx.canSendTrackingLink
-          ? `\n\nPuedes seguir el estado de tu pedido aquí:\n${appRoot}/?track=${encodeURIComponent(createdOrderId)}`
-          : '';
-        const mpLine = payload.hasMercadoPago
-          ? `\n\n💳 Elegiste Mercado Pago: el equipo de ${ctx.businessName} te enviará el link de pago por este chat.`
-          : '';
+        const trackingLine = `\n\nPuedes seguir el estado de tu pedido aquí:\n${appRoot}/?track=${encodeURIComponent(createdOrderId)}`;
 
-        const confirmMsg = `✅ ¡Pedido confirmado! Tu número de orden es *${createdOrderId}*. ${ctx.businessName} ya lo recibió y se contactará por aquí para coordinar. ¡Gracias!${mpLine}${trackingLine}`;
+        const confirmMsg = `✅ ¡Pedido confirmado! Tu número de orden es *${createdOrderId}*. ${ctx.businessName} ya lo recibió y se contactará por aquí para coordinar. ¡Gracias!${trackingLine}`;
 
         conv.completed = true;
         await updateConversationFields(prisma, conv.id, {
@@ -807,9 +805,13 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     }
 
     // Persist updated cart & send bot reply
+    const hasCartActivity =
+      turn.nextState.items.length > 0 ||
+      Boolean(turn.nextState.pendingProduct) ||
+      (turn.nextState.pendingQueue?.length || 0) > 0;
     await updateConversationFields(prisma, conv.id, {
       cartData: turn.nextState,
-      cartUpdatedAt: turn.nextState.items.length > 0 ? new Date() : null,
+      cartUpdatedAt: hasCartActivity ? new Date() : null,
     });
     await dispatchBotReply(turn.replyText);
 
@@ -1037,32 +1039,12 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       return res.json({
         success: true,
         evolutionConfigured: evoCfg.isConfigured,
-        serviceActive: isServiceActiveNow(cfg),
         config: cfg,
         conversations,
-        paymentRequests: [],
       });
     } catch (err: any) {
       console.error('[Chatbot /status]', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error cargando estado del chatbot' });
-    }
-  });
-
-  router.post('/activate-trial', async (req, res) => {
-    try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
-      if (!authCtx) return;
-      const { store } = authCtx;
-
-      const updated = await updateChatbotConfig(prisma, store.id, {
-        isEnabled: true,
-        planStatus: 'active',
-      });
-
-      return res.json({ success: true, config: updated, serviceActive: true });
-    } catch (err: any) {
-      console.error('[Chatbot /activate-trial]', err);
-      return res.status(500).json({ success: false, error: err?.message || 'Error activando chatbot' });
     }
   });
 
@@ -1206,37 +1188,6 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       return res.json({ success: true, config: updated });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error al desvincular WhatsApp' });
-    }
-  });
-
-  router.post('/payment-request', async (req, res) => {
-    try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
-      if (!authCtx) return;
-      const { store } = authCtx;
-
-      const { amount, days = 30, receiptUrl, receiptName, operationCode, notes } = req.body || {};
-      if (!receiptUrl && !operationCode) {
-        return res.status(400).json({
-          success: false,
-          error: 'Adjunta el comprobante o ingresa el código de operación.',
-        });
-      }
-
-      const created = await createChatbotPaymentRequest(prisma, {
-        storeId: store.id,
-        amount: Number(amount) || 0,
-        days: Number(days) || 30,
-        receiptUrl: receiptUrl ? String(receiptUrl) : null,
-        receiptName: receiptName ? String(receiptName) : null,
-        operationCode: operationCode ? String(operationCode).trim() : null,
-        notes: notes ? String(notes).trim() : null,
-      });
-
-      const cfg = await getOrCreateChatbotConfig(prisma, store.id);
-      return res.status(201).json({ success: true, paymentRequest: created, config: cfg });
-    } catch (err: any) {
-      return res.status(500).json({ success: false, error: err?.message || 'Error enviando comprobante' });
     }
   });
 
@@ -1426,10 +1377,15 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         const targetPhone = conv.customerPhone;
         void sendQueuedEvolutionAlert(instanceName, targetPhone, text)
           .then(async (sent) => {
-            if (sent.ok && sent.externalMessageId) {
-              await updateMessageById(prisma, savedMsg.id, {
-                externalMessageId: sent.externalMessageId,
-              });
+            if (sent.ok) {
+              if (sent.resolvedTarget && sent.resolvedTarget !== targetPhone) {
+                void updateConversationFields(prisma, conv.id, { customerPhone: sent.resolvedTarget }).catch(() => {});
+              }
+              if (sent.externalMessageId) {
+                await updateMessageById(prisma, savedMsg.id, {
+                  externalMessageId: sent.externalMessageId,
+                });
+              }
             } else if (!sent.ok) {
               console.error('[Chatbot /reply] Error enviando a WhatsApp:', sent.error);
               await updateMessageById(prisma, savedMsg.id, { deliveryStatus: 'failed' });
@@ -1468,41 +1424,6 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error enviando respuesta' });
-    }
-  });
-
-  // Live simulator endpoint so store owners can test their catalog & AI bot right inside ChatbotView
-  router.post('/simulate', async (req, res) => {
-    try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
-      if (!authCtx) return;
-      const { store } = authCtx;
-
-      const text = String(req.body?.text || '').trim();
-      const simPhone = normalizeWhatsappNumber(req.body?.phone || '51999000111') || '51999000111';
-      if (!text) {
-        return res.status(400).json({ success: false, error: 'Escribe un mensaje para probar' });
-      }
-
-      const result = await processIncomingCustomerMessage({
-        storeId: store.id,
-        customerPhone: simPhone,
-        customerName: 'Cliente de prueba',
-        text,
-        isSimulated: true,
-        baseUrl: getPublicBaseUrl(req),
-      });
-
-      return res.json({
-        success: true,
-        conversation: result.conversation,
-        botReplied: result.botReplied,
-        botReplyText: result.botReplyText || null,
-        createdOrderId: result.createdOrderId || null,
-      });
-    } catch (err: any) {
-      console.error('[Chatbot /simulate]', err);
-      return res.status(500).json({ success: false, error: err?.message || 'Error simulando mensaje' });
     }
   });
 
@@ -1733,16 +1654,28 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
             ''
         );
         const jidCandidates = [
-          key.remoteJid,
           key.remoteJidAlt,
-          info.Chat,
-          info.chat,
+          key.senderPn,
+          key.participantPn,
           info.SenderAlt,
           info.senderAlt,
-          info.Sender,
-          info.sender,
+          info.SenderPN,
+          info.senderPN,
+          info.SenderPn,
+          info.senderPn,
+          info.ChatPN,
+          info.chatPN,
           info.RecipientAlt,
           info.recipientAlt,
+          info.ParticipantAlt,
+          info.participantAlt,
+          msgData.senderPn,
+          msgData.participantPn,
+          key.remoteJid,
+          info.Chat,
+          info.chat,
+          info.Sender,
+          info.sender,
           info.RemoteJid,
           msgData.RemoteJid,
           msgData.remoteJid,
@@ -1774,7 +1707,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           return res.status(200).json({ received: true, ignored: 'group_or_status' });
         }
 
-        const customerPhone = normalizeWhatsappNumber(preferredPhoneJid);
+        const customerPhone = normalizeWhatsappTarget(preferredPhoneJid);
         if (!customerPhone) {
           return res.status(200).json({ received: true, ignored: 'invalid_phone' });
         }
@@ -1886,7 +1819,6 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
       }
 
-      const requests = await listAllChatbotPaymentRequestsForAdmin(prisma);
       const evoCfg = getEvolutionConfig();
       const evoListRes = evoCfg.isConfigured
         ? await listAllEvolutionGoInstances()
@@ -1941,11 +1873,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
               storeUsername: r.store.username,
               connectedPhone: livePhone || null,
               email: r.store.email,
-              isEnabled: true,
-              trialUsed: r.trialUsed,
-              planStatus: 'active',
               connectionStatus: liveStatus,
-              serviceExpiresAt: null,
               evolutionInstanceName: r.evolutionInstanceName,
             });
           } else {
@@ -1958,11 +1886,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
               storeUsername: r.store.username,
               connectedPhone: r.connectedPhone || null,
               email: r.store.email,
-              isEnabled: true,
-              trialUsed: r.trialUsed,
-              planStatus: 'active',
               connectionStatus: r.connectionStatus,
-              serviceExpiresAt: null,
               evolutionInstanceName: r.evolutionInstanceName,
             });
           }
@@ -1980,11 +1904,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
               storeUsername: evoInst.name,
               connectedPhone: livePhone || null,
               email: '',
-              isEnabled: true,
-              trialUsed: false,
-              planStatus: 'active',
               connectionStatus: evoInst.connected && evoInst.loggedIn ? 'connected' : 'qr',
-              serviceExpiresAt: null,
               evolutionInstanceName: evoInst.name,
             });
           }
@@ -1994,64 +1914,10 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       return res.json({
         success: true,
         evolutionConfigured: evoCfg.isConfigured,
-        requests,
         configs,
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error cargando chatbot admin' });
-    }
-  });
-
-  adminRouter.post('/review', async (req, res) => {
-    try {
-      const adminCheck = await getVerifiedAdminUser(req, res);
-      if (!adminCheck.authorized) {
-        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
-      }
-
-      const { requestId, approve, adminNotes, days } = req.body || {};
-      if (!requestId || typeof approve !== 'boolean') {
-        return res.status(400).json({ success: false, error: 'Falta requestId o approve' });
-      }
-
-      const result = await reviewChatbotPaymentRequest(prisma, {
-        requestId: String(requestId),
-        approve,
-        adminUserId: adminCheck.user.id,
-        adminNotes: adminNotes ? String(adminNotes) : undefined,
-        daysOverride: days ? Number(days) : undefined,
-      });
-
-      if (!result.ok) {
-        return res.status(400).json({ success: false, error: result.error });
-      }
-
-      return res.json({ success: true, request: result.request });
-    } catch (err: any) {
-      return res.status(500).json({ success: false, error: err?.message || 'Error revisando comprobante' });
-    }
-  });
-
-  adminRouter.post('/manage-store', async (req, res) => {
-    try {
-      const adminCheck = await getVerifiedAdminUser(req, res);
-      if (!adminCheck.authorized) {
-        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
-      }
-
-      const { storeId } = req.body || {};
-      if (!storeId) {
-        return res.status(400).json({ success: false, error: 'Parámetros inválidos' });
-      }
-
-      const updated = await updateChatbotConfig(prisma, String(storeId), {
-        isEnabled: true,
-        planStatus: 'active',
-        serviceExpiresAt: null,
-      });
-      return res.json({ success: true, config: updated });
-    } catch (err: any) {
-      return res.status(500).json({ success: false, error: err?.message || 'Error actualizando tienda' });
     }
   });
 
@@ -2084,14 +1950,21 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       if (order.chatbotConversationId) {
         conv = await getConversationById(prisma, order.chatbotConversationId);
       } else if (order.customerPhone) {
-        const cleanPhone = normalizeWhatsappNumber(order.customerPhone);
-        if (cleanPhone) {
+        const cleanTarget = normalizeWhatsappTarget(order.customerPhone);
+        const cleanDigits = normalizeWhatsappNumber(order.customerPhone);
+        const candidates = Array.from(
+          new Set([cleanTarget, cleanDigits, cleanDigits ? `${cleanDigits}@lid` : ''].filter(Boolean))
+        );
+        for (const candidate of candidates) {
           const found = await prisma.chatbotConversation.findUnique({
             where: {
-              storeId_customerPhone: { storeId: order.store.id, customerPhone: cleanPhone },
+              storeId_customerPhone: { storeId: order.store.id, customerPhone: candidate },
             },
           });
-          if (found) conv = await getConversationById(prisma, found.id);
+          if (found) {
+            conv = await getConversationById(prisma, found.id);
+            break;
+          }
         }
       }
 

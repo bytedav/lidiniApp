@@ -22,7 +22,6 @@ interface AdminChatbotConfigRow {
 
 interface AdminChatbotProps {
   onToast: (text: string, type?: 'success' | 'error') => void;
-  onViewReceipt?: (receiptUrl: string, title: string) => void;
 }
 
 function getConnLabel(status: ChatbotConnectionStatus): { label: string; cls: string } {

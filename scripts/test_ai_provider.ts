@@ -76,7 +76,6 @@ const sampleCtx: ChatbotStoreContext = {
   orderFields: [],
   coupons: [],
   storeUrl: 'https://lidini.com/mitienda',
-  canSendTrackingLink: true,
   openStatus: {
     isOpen: true,
     nextOpeningText: null,

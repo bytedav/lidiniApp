@@ -1,6 +1,5 @@
 import { fetchWithAuthRetry } from './storeService';
 
-export type ChatbotPlanStatus = 'inactive' | 'trial' | 'active' | 'expired' | 'pending_payment';
 export type ChatbotConnectionStatus = 'disconnected' | 'connecting' | 'qr' | 'connected';
 export type ChatbotConversationMode = 'IA' | 'PERSONAL';
 export type ChatbotMessageSender = 'client' | 'bot' | 'store';
@@ -9,11 +8,6 @@ export type ChatbotDeliveryStatus = 'sent' | 'delivered' | 'read' | 'failed';
 export interface ChatbotConfigDTO {
   id: string;
   storeId: string;
-  isEnabled: boolean;
-  trialUsed: boolean;
-  trialStartedAt: string | null;
-  serviceExpiresAt: string | null;
-  planStatus: ChatbotPlanStatus;
   evolutionInstanceName: string | null;
   connectionStatus: ChatbotConnectionStatus;
   hasConnectedBefore: boolean;
@@ -47,29 +41,11 @@ export interface ChatbotConversationDTO {
   messages: ChatbotMessageDTO[];
 }
 
-export interface ChatbotPaymentRequestDTO {
-  id: string;
-  storeId: string;
-  storeName?: string;
-  storeUsername?: string;
-  amount: number;
-  days: number;
-  receiptUrl: string | null;
-  receiptName: string | null;
-  operationCode: string | null;
-  notes: string | null;
-  status: 'pendiente_verificacion' | 'completado' | 'rechazado';
-  adminNotes: string | null;
-  createdAt: string;
-}
-
 export interface ChatbotStatusResponse {
   success: boolean;
   evolutionConfigured: boolean;
-  serviceActive: boolean;
   config: ChatbotConfigDTO;
   conversations: ChatbotConversationDTO[];
-  paymentRequests: ChatbotPaymentRequestDTO[];
   error?: string;
 }
 
@@ -91,18 +67,6 @@ export async function fetchChatbotStatus(
   } catch {
     return null;
   }
-}
-
-export async function activateChatbotTrial(
-  storeSlug?: string,
-  storeId?: string
-): Promise<{ success: boolean; config?: ChatbotConfigDTO; error?: string }> {
-  const res = await fetchWithAuthRetry('/api/chatbot/activate-trial', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ storeSlug, storeId }),
-  });
-  return res.json();
 }
 
 export async function connectChatbotWhatsapp(
@@ -147,24 +111,6 @@ export async function disconnectChatbotWhatsapp(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ storeSlug, storeId }),
-  });
-  return res.json();
-}
-
-export async function submitChatbotPaymentRequest(payload: {
-  storeSlug?: string;
-  storeId?: string;
-  amount: number;
-  days?: number;
-  receiptUrl?: string;
-  receiptName?: string;
-  operationCode?: string;
-  notes?: string;
-}): Promise<{ success: boolean; paymentRequest?: ChatbotPaymentRequestDTO; config?: ChatbotConfigDTO; error?: string }> {
-  const res = await fetchWithAuthRetry('/api/chatbot/payment-request', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
   });
   return res.json();
 }
@@ -402,32 +348,10 @@ export async function sendStoreReply(
   return res.json();
 }
 
-export async function simulateChatbotMessage(payload: {
-  text: string;
-  phone?: string;
-  storeSlug?: string;
-  storeId?: string;
-}): Promise<{
-  success: boolean;
-  conversation?: ChatbotConversationDTO;
-  botReplied?: boolean;
-  botReplyText?: string | null;
-  createdOrderId?: string | null;
-  error?: string;
-}> {
-  const res = await fetchWithAuthRetry('/api/chatbot/simulate', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  return res.json();
-}
-
 // Admin API helpers
 export async function fetchAdminChatbotOverview(): Promise<{
   success: boolean;
   evolutionConfigured: boolean;
-  requests: ChatbotPaymentRequestDTO[];
   configs: Array<{
     id: string;
     storeId: string;
@@ -435,41 +359,10 @@ export async function fetchAdminChatbotOverview(): Promise<{
     storeUsername: string;
     connectedPhone: string | null;
     email: string;
-    isEnabled: boolean;
-    trialUsed: boolean;
-    planStatus: ChatbotPlanStatus;
     connectionStatus: ChatbotConnectionStatus;
-    serviceExpiresAt: string | null;
     evolutionInstanceName: string | null;
   }>;
 }> {
   const res = await fetchWithAuthRetry('/api/admin/chatbot/overview');
-  return res.json();
-}
-
-export async function reviewAdminChatbotPayment(payload: {
-  requestId: string;
-  approve: boolean;
-  adminNotes?: string;
-  days?: number;
-}): Promise<{ success: boolean; error?: string }> {
-  const res = await fetchWithAuthRetry('/api/admin/chatbot/review', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  return res.json();
-}
-
-export async function manageAdminStoreChatbot(payload: {
-  storeId: string;
-  action: 'activate' | 'deactivate';
-  days?: number;
-}): Promise<{ success: boolean; error?: string }> {
-  const res = await fetchWithAuthRetry('/api/admin/chatbot/manage-store', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
   return res.json();
 }
