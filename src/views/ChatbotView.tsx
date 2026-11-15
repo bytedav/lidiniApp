@@ -6,14 +6,10 @@ import {
   IoCheckmarkOutline,
   IoCheckmarkDoneOutline,
   IoArrowBackOutline,
-  IoSearchOutline,
-  IoSendOutline,
   IoSparklesOutline,
   IoCloseOutline,
   IoCloudUploadOutline,
   IoAlertCircleOutline,
-  IoFlaskOutline,
-  IoRefreshOutline,
   IoTimeOutline,
 } from 'react-icons/io5';
 import { StoreSettings } from '../types';
@@ -28,13 +24,11 @@ import {
   changeConversationMode,
   completeConversation,
   connectChatbotWhatsapp,
-  disconnectChatbotWhatsapp,
   fetchChatbotStatus,
   markConversationRead,
   pollChatbotQr,
   reopenConversation,
   sendStoreReply,
-  simulateChatbotMessage,
   submitChatbotPaymentRequest,
 } from '../services/chatbotService';
 
@@ -42,8 +36,6 @@ interface ChatbotViewProps {
   settings: StoreSettings;
   onOrderCreated?: () => void;
 }
-
-type InboxFilter = 'all' | 'IA' | 'PERSONAL' | 'COMPLETADO';
 
 function formatShortDate(iso: string): string {
   const d = new Date(iso);
@@ -69,14 +61,29 @@ function formatListDate(iso: string): string {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-function getDaysRemaining(iso: string | null): number | null {
-  if (!iso) return null;
-  const diff = new Date(iso).getTime() - Date.now();
-  return Math.max(0, Math.ceil(diff / (24 * 60 * 60 * 1000)));
+function StatusTag({ mode, completed }: { mode: 'IA' | 'PERSONAL'; completed: boolean }) {
+  if (completed) {
+    return (
+      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#bbf7d0] text-[#15803d] text-[10px] font-bold uppercase tracking-wide shrink-0">
+        COMPLETADO
+      </span>
+    );
+  }
+  if (mode === 'IA') {
+    return (
+      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#e0f2fe] text-[#0369a1] text-[10px] font-bold uppercase tracking-wide shrink-0">
+        IA
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#fef3c7] text-[#b45309] text-[10px] font-bold uppercase tracking-wide shrink-0">
+      PERSONAL
+    </span>
+  );
 }
 
-export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreated }) => {
-  const storeName = settings.businessName?.trim() || settings.username?.trim() || 'tu tienda';
+export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   const storeSlug = settings.username?.trim() || '';
   const storeId = settings.id || '';
 
@@ -88,22 +95,16 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
   const [paymentRequests, setPaymentRequests] = useState<ChatbotPaymentRequestDTO[]>([]);
 
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
-  const [filter, setFilter] = useState<InboxFilter>('all');
-  const [searchQuery, setSearchQuery] = useState('');
   const [replyDraft, setReplyDraft] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
 
   const [qrImageUrl, setQrImageUrl] = useState<string>('');
   const [actionBusy, setActionBusy] = useState(false);
+  const [connectingNow, setConnectingNow] = useState(false);
   const [toastMsg, setToastMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   // Modals
   const [isGuideOpen, setIsGuideOpen] = useState(false);
-  const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
-  const [simPhone, setSimPhone] = useState('51999000111');
-  const [simInput, setSimInput] = useState('');
-  const [simBusy, setSimBusy] = useState(false);
-
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [saasConfig, setSaasConfig] = useState<SaasConfig | null>(null);
   const [payAmount, setPayAmount] = useState('49');
@@ -214,20 +215,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [selectedConversation?.id, selectedConversation?.messages.length]);
 
-  const filteredConversations = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return conversations.filter((c) => {
-      if (filter === 'IA' && (c.completed || c.mode !== 'IA')) return false;
-      if (filter === 'PERSONAL' && (c.completed || c.mode !== 'PERSONAL')) return false;
-      if (filter === 'COMPLETADO' && !c.completed) return false;
-      if (q) {
-        const hay = `${c.customerPhone} ${c.customerName || ''} ${c.lastMessagePreview}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [conversations, filter, searchQuery]);
-
   const upsertConversationInState = (updated: ChatbotConversationDTO) => {
     setConversations((prev) => {
       const others = prev.filter((c) => c.id !== updated.id);
@@ -251,28 +238,16 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
   };
 
   const handleConnectWhatsapp = async () => {
-    setActionBusy(true);
+    setConnectingNow(true);
     const res = await connectChatbotWhatsapp(storeSlug, storeId);
-    setActionBusy(false);
+    setConnectingNow(false);
     if (res.success && res.config) {
       setConfig(res.config);
       if (res.config.connectionStatus === 'connected') {
         showToast('WhatsApp conectado');
       }
     } else {
-      showToast(res.error || 'No se pudo iniciar la vinculación con Evolution Go', 'error');
-    }
-  };
-
-  const handleDisconnectWhatsapp = async () => {
-    setActionBusy(true);
-    const res = await disconnectChatbotWhatsapp(storeSlug, storeId);
-    setActionBusy(false);
-    if (res.success && res.config) {
-      setConfig(res.config);
-      showToast('WhatsApp desvinculado');
-    } else {
-      showToast(res.error || 'No se pudo desvincular', 'error');
+      showToast(res.error || 'No se pudo iniciar la vinculación con WhatsApp', 'error');
     }
   };
 
@@ -396,30 +371,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
     }
   };
 
-  const handleSimulateSend = async (customText?: string) => {
-    const text = (customText ?? simInput).trim();
-    if (!text || simBusy) return;
-    setSimBusy(true);
-    const res = await simulateChatbotMessage({
-      text,
-      phone: simPhone,
-      storeSlug,
-      storeId,
-    });
-    setSimBusy(false);
-    if (res.success && res.conversation) {
-      if (!customText) setSimInput('');
-      upsertConversationInState(res.conversation);
-      setSelectedConvId(res.conversation.id);
-      if (res.createdOrderId) {
-        showToast(`Pedido ${res.createdOrderId} creado desde el chatbot`);
-        onOrderCreated?.();
-      }
-    } else {
-      showToast(res.error || 'No se pudo simular el mensaje', 'error');
-    }
-  };
-
   const renderDeliveryTick = (status: string) => {
     if (status === 'read') {
       return <IoCheckmarkDoneOutline className="w-3.5 h-3.5 text-[#38bdf8]" title="Leído" />;
@@ -445,12 +396,17 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
     );
   }
 
-  const daysLeft = getDaysRemaining(config?.serviceExpiresAt || null);
   const isNeverActivated = !config?.trialUsed && !config?.isEnabled && config?.planStatus === 'inactive';
   const isExpiredOrPending =
     !serviceActive && (config?.trialUsed || config?.planStatus === 'expired' || config?.planStatus === 'pending_payment');
   const pendingPayment = paymentRequests.find((r) => r.status === 'pendiente_verificacion');
-  const showInbox = config?.connectionStatus === 'connected' || conversations.length > 0;
+
+  const effectiveConnectionStatus = connectingNow
+    ? 'connecting'
+    : config?.connectionStatus || 'disconnected';
+
+  const isLinkingScreen = !isNeverActivated && serviceActive && effectiveConnectionStatus !== 'connected';
+  const showInbox = !isNeverActivated && (effectiveConnectionStatus === 'connected' || (isExpiredOrPending && conversations.length > 0));
 
   return (
     <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-8 animate-fade-in space-y-4">
@@ -478,32 +434,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
                 Asistente de WhatsApp con IA · Prueba de 15 días
               </p>
               <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                Atiende tu WhatsApp las 24 horas y toma pedidos automático
+                Atiende tu WhatsApp las 24 horas y toma pedidos automáticamente
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
                 El bot responde consultas usando tu catálogo real, arma pedidos con variantes y precios de LIDINI, y deriva al equipo cuando un cliente pide hablar con una persona.
               </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full text-left pt-2">
-              <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50/60">
-                <p className="text-sm font-semibold text-slate-900">Consultas al instante</p>
-                <p className="text-xs text-slate-600 mt-1">
-                  Horarios, dirección, medios de pago, stock y precios reales de tu tienda.
-                </p>
-              </div>
-              <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50/60">
-                <p className="text-sm font-semibold text-slate-900">Pedidos a tu panel</p>
-                <p className="text-xs text-slate-600 mt-1">
-                  Recoge opciones, entrega y dirección; crea el pedido con número de orden.
-                </p>
-              </div>
-              <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50/60">
-                <p className="text-sm font-semibold text-slate-900">Control total</p>
-                <p className="text-xs text-slate-600 mt-1">
-                  Toma cualquier chat en Personal con un clic o devuélvelo a la IA cuando quieras.
-                </p>
-              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -511,7 +446,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
                 type="button"
                 disabled={actionBusy}
                 onClick={handleActivateTrial}
-                className="bg-[#1e5144] hover:bg-[#163d33] disabled:opacity-60 text-white font-semibold text-sm px-6 py-2.5 rounded-lg inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+                className="bg-[#1e5144] hover:bg-[#163d33] disabled:opacity-60 text-white font-semibold text-sm px-6 py-2.5 rounded-full inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
               >
                 <IoSparklesOutline className="w-4 h-4" />
                 <span>{actionBusy ? 'Activando...' : 'Activar prueba gratuita (15 días)'}</span>
@@ -520,7 +455,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
               <button
                 type="button"
                 onClick={() => setIsGuideOpen(true)}
-                className="border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm px-4 py-2.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                className="text-sm font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1.5 px-3 py-2 cursor-pointer whitespace-nowrap"
               >
                 <IoHelpCircleOutline className="w-4 h-4" />
                 <span>Ver guía del chatbot</span>
@@ -563,273 +498,139 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
       )}
 
       {/* =================================================================
-          CONEXIÓN EVOLUTION GO (DESCONECTADO / CONECTANDO / QR)
+          CONEXIÓN WHATSAPP (DESCONECTADO / CONECTANDO / QR)
          ================================================================= */}
-      {!isNeverActivated && serviceActive && config?.connectionStatus !== 'connected' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 flex flex-col items-center text-center">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
-            {config?.hasConnectedBefore ? 'WhatsApp desconectado' : 'Conecta tu bot · Evolution Go'}
-            {daysLeft !== null && ` · ${daysLeft} días restantes`}
-          </p>
+      {isLinkingScreen && (
+        <div className="pt-8 pb-12 px-4 flex flex-col items-center text-center">
+          <span
+            className={`inline-block rounded-full px-3.5 py-1 text-[11px] font-bold tracking-wider uppercase mb-3 ${
+              effectiveConnectionStatus === 'disconnected'
+                ? 'bg-[#fde2e2] text-[#b91c1c]'
+                : 'bg-[#fef3c7] text-[#92400e]'
+            }`}
+          >
+            WHATSAPP DESCONECTADO
+          </span>
 
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mb-2">
-            Vincula el WhatsApp de {storeName}
+          <h2 className="text-2xl sm:text-[28px] font-bold text-slate-900 tracking-tight mb-2.5">
+            Vincula el WhatsApp de tu tienda
           </h2>
 
-          <p className="text-sm text-slate-600 max-w-lg leading-relaxed mb-5">
-            Escanea el código QR desde WhatsApp en el teléfono dedicado de la tienda. Mientras esté vinculado, el bot responderá en vivo y enviará avisos de estado de pedido.
+          <p className="text-sm sm:text-[15px] text-slate-500 max-w-lg leading-relaxed mb-7">
+            Escanea el código QR con el teléfono de la tienda para que el bot empiece (o vuelva) a responder los mensajes.
           </p>
 
-          {!evolutionConfigured && (
-            <div className="max-w-lg w-full mb-5 p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-left text-xs text-slate-600 space-y-1">
-              <p className="font-semibold text-slate-800">Servidor Evolution Go pendiente de credenciales</p>
-              <p>
-                Configura <span className="font-mono">EVOLUTION_GO_URL</span> y <span className="font-mono">EVOLUTION_GO_API_KEY</span> en las variables de entorno del servidor para generar códigos QR reales. Mientras tanto, puedes probar todo el motor de IA y pedidos con el simulador integrado.
-              </p>
-            </div>
+          {effectiveConnectionStatus === 'disconnected' && (
+            <button
+              type="button"
+              disabled={connectingNow}
+              onClick={handleConnectWhatsapp}
+              className="bg-[#1d4e3e] hover:bg-[#163d33] disabled:opacity-60 text-white font-semibold text-sm sm:text-[15px] px-7 py-3 rounded-full inline-flex items-center gap-2.5 cursor-pointer transition-colors shadow-xs whitespace-nowrap"
+            >
+              <IoLogoWhatsapp className="w-5 h-5" />
+              <span>
+                {config?.hasConnectedBefore ? 'Volver a vincular' : 'Vincular WhatsApp'}
+              </span>
+            </button>
           )}
 
-          {config?.connectionStatus === 'disconnected' && (
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={handleConnectWhatsapp}
-                className="bg-[#1e5144] hover:bg-[#163d33] disabled:opacity-60 text-white font-semibold text-sm px-5 py-2.5 rounded-lg inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
-              >
-                <IoLogoWhatsapp className="w-4 h-4" />
-                <span>
-                  {actionBusy
-                    ? 'Conectando...'
-                    : config?.hasConnectedBefore
-                      ? 'Volver a vincular'
-                      : 'Vincular WhatsApp'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsSimulatorOpen(true)}
-                className="border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm px-4 py-2.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
-              >
-                <IoFlaskOutline className="w-4 h-4" />
-                <span>Probar bot en simulador</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsGuideOpen(true)}
-                className="text-sm font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1.5 px-2 py-2 cursor-pointer whitespace-nowrap"
-              >
-                <IoHelpCircleOutline className="w-4 h-4" />
-                <span>Ver guía</span>
-              </button>
-            </div>
-          )}
-
-          {config?.connectionStatus === 'connecting' && (
-            <div className="flex flex-col items-center gap-2.5 py-4">
-              <div className="w-7 h-7 border-[2.5px] border-[#1e5144]/20 border-t-[#1e5144] rounded-full animate-spin" />
-              <span className="text-xs text-slate-500 font-medium">
-                Creando sesión en Evolution Go...
+          {effectiveConnectionStatus === 'connecting' && (
+            <div className="flex flex-col items-center gap-3 py-2">
+              <div className="w-7 h-7 border-[2.5px] border-slate-200 border-t-[#1d4e3e] rounded-full animate-spin" />
+              <span className="text-sm text-slate-500">
+                Preparando la conexión...
               </span>
             </div>
           )}
 
-          {config?.connectionStatus === 'qr' && (
-            <div className="flex flex-col items-center space-y-5 w-full max-w-md pt-2">
-              <div className="bg-white border border-slate-200 rounded-xl p-4 inline-flex items-center justify-center">
+          {effectiveConnectionStatus === 'qr' && (
+            <div className="flex flex-col items-center w-full max-w-md">
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 inline-flex items-center justify-center mb-6">
                 {qrImageUrl ? (
                   <img
                     src={qrImageUrl}
-                    alt="Código QR para vincular WhatsApp con Evolution Go"
+                    alt="Código QR para vincular WhatsApp"
                     className="w-56 h-56 object-contain select-none"
                   />
                 ) : (
                   <div className="w-56 h-56 flex items-center justify-center">
-                    <div className="w-7 h-7 border-[2.5px] border-[#1e5144]/20 border-t-[#1e5144] rounded-full animate-spin" />
+                    <div className="w-7 h-7 border-[2.5px] border-slate-200 border-t-[#1d4e3e] rounded-full animate-spin" />
                   </div>
                 )}
               </div>
 
-              <ol className="text-left text-sm text-slate-700 space-y-1.5">
+              <ol className="text-left text-sm text-slate-700 space-y-1.5 mb-5">
                 <li>1. Abre WhatsApp en el teléfono de la tienda.</li>
                 <li>2. Toca Menú o Configuración → Dispositivos vinculados → Vincular un dispositivo.</li>
-                <li>3. Apunta la cámara a este código (se renueva automáticamente).</li>
+                <li>3. Apunta la cámara a este código.</li>
               </ol>
 
-              <div className="flex flex-wrap items-center justify-center gap-4">
-                <button
-                  type="button"
-                  onClick={handleConnectWhatsapp}
-                  className="text-xs font-semibold text-[#1e5144] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <IoRefreshOutline className="w-3.5 h-3.5" />
-                  <span>Actualizar QR</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDisconnectWhatsapp}
-                  className="text-xs text-slate-500 hover:text-rose-600 cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsSimulatorOpen(true)}
-                  className="text-xs font-semibold text-slate-700 hover:text-[#1e5144] inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <IoFlaskOutline className="w-3.5 h-3.5" />
-                  <span>Probar en simulador</span>
-                </button>
-              </div>
+              <p className="text-xs text-slate-400 mb-4">
+                Esperando el escaneo... el código se renueva solo.
+              </p>
+
+              <button
+                type="button"
+                onClick={() => setIsGuideOpen(true)}
+                className="text-xs sm:text-sm font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <IoHelpCircleOutline className="w-4 h-4" />
+                <span>Ver guía del chatbot</span>
+              </button>
             </div>
           )}
         </div>
       )}
 
       {/* =================================================================
-          BANDEJA DE CONVERSACIONES (CONECTADO O CON HISTORIAL)
+          BANDEJA DE CONVERSACIONES
          ================================================================= */}
-      {!isNeverActivated && showInbox && (
+      {showInbox && (
         <div className="space-y-2.5">
-          {/* Barra de acciones superior */}
-          <div className="flex flex-wrap items-center justify-between gap-3 px-0.5">
-            <div className="flex items-center gap-2 text-xs text-slate-600 tabular-nums">
-              <span className="font-semibold text-slate-900">
-                {config?.connectionStatus === 'connected'
-                  ? `WhatsApp conectado${config.connectedPhone ? ` (+${config.connectedPhone})` : ''}`
-                  : 'Bandeja de chats'}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {serviceActive
-                  ? `${config?.planStatus === 'trial' ? 'Prueba gratuita' : 'Servicio activo'}${
-                      daysLeft !== null ? ` (${daysLeft} días restantes)` : ''
-                    }`
-                  : 'Servicio vencido (solo lectura/respuesta manual)'}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setIsSimulatorOpen(true)}
-                className="text-xs font-semibold text-slate-700 hover:text-[#1e5144] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <IoFlaskOutline className="w-4 h-4" />
-                <span>Probar bot</span>
-              </button>
-              {config?.connectionStatus === 'connected' && (
-                <button
-                  type="button"
-                  onClick={handleDisconnectWhatsapp}
-                  className="text-xs text-slate-500 hover:text-rose-600 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  Desvincular
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setIsGuideOpen(true)}
-                className="text-xs font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <IoHelpCircleOutline className="w-4 h-4" />
-                <span>Ver guía del chatbot</span>
-              </button>
-            </div>
+          {/* Enlace superior derecho de guía */}
+          <div className="flex justify-end px-0.5">
+            <button
+              type="button"
+              onClick={() => setIsGuideOpen(true)}
+              className="text-xs font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <IoHelpCircleOutline className="w-4 h-4" />
+              <span>Ver guía del chatbot</span>
+            </button>
           </div>
 
           {/* Contenedor dividido en 2 columnas */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col md:flex-row min-h-[480px] h-[calc(100dvh-195px)] md:h-[calc(100vh-225px)] max-h-[720px]">
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col md:flex-row min-h-[480px] h-[calc(100dvh-165px)] md:h-[calc(100vh-195px)] max-h-[740px]">
             {/* Columna izquierda: Lista de conversaciones */}
             <aside
-              className={`w-full md:w-[300px] lg:w-[320px] border-b md:border-b-0 md:border-r border-slate-200 flex-col bg-white shrink-0 ${
+              className={`w-full md:w-[290px] lg:w-[310px] border-b md:border-b-0 md:border-r border-slate-200 flex-col bg-white shrink-0 ${
                 selectedConversation ? 'hidden md:flex' : 'flex flex-1 md:flex-none'
               }`}
             >
-              {/* Buscador y filtros */}
-              <div className="p-2.5 border-b border-slate-200 space-y-2 shrink-0">
-                <div className="relative">
-                  <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar teléfono o mensaje..."
-                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-800 outline-none focus:border-[#1e5144]"
-                  />
-                </div>
-                <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-md">
-                  {(
-                    [
-                      { id: 'all', label: 'Todos' },
-                      { id: 'IA', label: 'IA' },
-                      { id: 'PERSONAL', label: 'Personal' },
-                      { id: 'COMPLETADO', label: 'Completado' },
-                    ] as const
-                  ).map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setFilter(item.id)}
-                      className={`flex-1 py-1 px-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
-                        filter === item.id
-                          ? 'bg-white text-slate-900 shadow-2xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               <div className="flex-1 overflow-y-auto">
-                {filteredConversations.length === 0 ? (
-                  <div className="h-full flex flex-col items-center justify-center p-6 text-center space-y-2">
+                {conversations.length === 0 ? (
+                  <div className="h-full flex items-center justify-center p-6 text-center">
                     <p className="text-xs text-slate-400">
-                      {conversations.length === 0
-                        ? 'Aún no hay conversaciones. Cuando un cliente escriba a tu WhatsApp aparecerá aquí.'
-                        : 'Ninguna conversación coincide con este filtro.'}
+                      Aún no hay conversaciones. Cuando un cliente escriba a tu WhatsApp aparecerá aquí.
                     </p>
-                    {conversations.length === 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setIsSimulatorOpen(true)}
-                        className="text-xs font-semibold text-[#1e5144] hover:underline cursor-pointer"
-                      >
-                        Probar conversación de ejemplo
-                      </button>
-                    )}
                   </div>
                 ) : (
-                  filteredConversations.map((conv) => {
+                  conversations.map((conv) => {
                     const isSelected = selectedConversation?.id === conv.id;
                     const unreadCount = !conv.completed ? conv.unreadCount || 0 : 0;
-                    const stateLabel = conv.completed
-                      ? 'Completado'
-                      : conv.mode === 'IA'
-                        ? 'IA'
-                        : 'Personal';
-                    const stateColor = conv.completed
-                      ? 'text-emerald-700'
-                      : conv.mode === 'IA'
-                        ? 'text-blue-700'
-                        : 'text-amber-700';
 
                     return (
                       <button
                         key={conv.id}
                         type="button"
                         onClick={() => handleSelectConversation(conv)}
-                        className={`w-full text-left px-3.5 py-3 border-b border-slate-100 transition-colors cursor-pointer ${
-                          isSelected ? 'bg-[#edf7f1]' : 'bg-white hover:bg-slate-50'
+                        className={`w-full text-left px-4 py-3 border-b border-slate-100 transition-colors cursor-pointer ${
+                          isSelected ? 'bg-[#edf7f1]' : 'bg-white hover:bg-slate-50/70'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 mb-1">
                           <span className="text-sm font-semibold text-slate-900 tabular-nums truncate">
-                            {conv.customerName ? `${conv.customerName} · ${conv.customerPhone}` : conv.customerPhone}
+                            {conv.customerName || conv.customerPhone}
                           </span>
                           <span className="text-xs text-slate-400 tabular-nums shrink-0">
                             {formatListDate(conv.lastMessageAt)}
@@ -840,12 +641,10 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
                           <span className="text-xs text-slate-500 truncate flex-1">
                             {conv.lastMessagePreview || 'Sin mensajes'}
                           </span>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className={`text-xs font-semibold ${stateColor}`}>
-                              {stateLabel}
-                            </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <StatusTag mode={conv.mode} completed={conv.completed} />
                             {unreadCount > 0 && (
-                              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#dc2626] text-white text-xs font-bold inline-flex items-center justify-center tabular-nums">
+                              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#e11d48] text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
                                 {unreadCount}
                               </span>
                             )}
@@ -865,22 +664,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
               }`}
             >
               {!selectedConversation ? (
-                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-2">
-                  <p className="text-sm text-slate-500">
-                    Selecciona una conversación para leer el historial o responder
+                <div className="flex-1 flex items-center justify-center p-6 text-center">
+                  <p className="text-sm text-slate-400">
+                    Selecciona una conversación
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setIsSimulatorOpen(true)}
-                    className="text-xs font-semibold text-[#1e5144] hover:underline cursor-pointer"
-                  >
-                    Abrir simulador de prueba del chatbot
-                  </button>
                 </div>
               ) : (
                 <>
                   {/* Cabecera */}
-                  <div className="px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 bg-white flex items-center justify-between gap-2 sm:gap-3 shrink-0">
+                  <div className="px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                       <button
                         type="button"
@@ -891,27 +683,17 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
                         <IoArrowBackOutline className="w-4 h-4" />
                       </button>
                       <div className="min-w-0">
-                        <div className="text-sm sm:text-base font-bold text-slate-900 leading-tight tabular-nums truncate">
-                          {selectedConversation.customerName || `+${selectedConversation.customerPhone}`}
+                        <div className="text-sm sm:text-[15px] font-bold text-slate-900 leading-tight tabular-nums truncate">
+                          {selectedConversation.customerName || selectedConversation.customerPhone}
                         </div>
-                        <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5 tabular-nums">
-                          <span>+{selectedConversation.customerPhone}</span>
-                          <span aria-hidden="true">·</span>
-                          <span
-                            className={`font-semibold ${
-                              selectedConversation.completed
-                                ? 'text-emerald-700'
-                                : selectedConversation.mode === 'IA'
-                                  ? 'text-blue-700'
-                                  : 'text-amber-700'
-                            }`}
-                          >
-                            {selectedConversation.completed
-                              ? 'Completado (nadie responde)'
-                              : selectedConversation.mode === 'IA'
-                                ? 'IA (responde el bot)'
-                                : 'Personal (responde la tienda)'}
+                        <div className="flex items-center gap-2 mt-0.5 tabular-nums flex-wrap">
+                          <span className="text-xs text-slate-400">
+                            +{selectedConversation.customerPhone}
                           </span>
+                          <StatusTag
+                            mode={selectedConversation.mode}
+                            completed={selectedConversation.completed}
+                          />
                         </div>
                       </div>
                     </div>
@@ -931,7 +713,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
                             <button
                               type="button"
                               onClick={() => handleSwitchMode(selectedConversation, 'PERSONAL')}
-                              className="bg-[#d96218] hover:bg-[#c25412] text-white text-xs font-semibold px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                              className="bg-[#d96218] hover:bg-[#c25412] text-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
                             >
                               Atender yo
                             </button>
@@ -939,7 +721,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
                             <button
                               type="button"
                               onClick={() => handleSwitchMode(selectedConversation, 'IA')}
-                              className="bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs font-semibold px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                              className="bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
                             >
                               Devolver a la IA
                             </button>
@@ -948,7 +730,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
                           <button
                             type="button"
                             onClick={() => handleComplete(selectedConversation)}
-                            className="border border-slate-300 text-slate-700 hover:bg-slate-50 bg-white text-xs font-semibold px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                            className="border border-emerald-600/70 text-[#15803d] hover:bg-emerald-50 bg-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
                           >
                             Completar
                           </button>
@@ -958,16 +740,16 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
                   </div>
 
                   {/* Mensajes */}
-                  <div className="flex-1 overflow-y-auto px-3 sm:px-4 py-3 space-y-3 bg-[#f8fafc]">
+                  <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-4 space-y-3 bg-white">
                     {selectedConversation.messages.map((msg) => {
                       if (msg.sender === 'client') {
                         return (
                           <div key={msg.id} className="flex justify-start">
-                            <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 max-w-[85%] sm:max-w-[78%]">
+                            <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 shadow-2xs max-w-[85%] sm:max-w-[75%]">
                               <p className="text-sm text-slate-800 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
                                 {msg.text}
                               </p>
-                              <div className="text-xs text-slate-400 text-right mt-1 tabular-nums">
+                              <div className="text-[11px] text-slate-400 text-right mt-1 tabular-nums">
                                 {formatShortDate(msg.createdAt)}
                               </div>
                             </div>
@@ -978,7 +760,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
                       if (msg.sender === 'bot') {
                         return (
                           <div key={msg.id} className="flex justify-end">
-                            <div className="bg-[#e9edf2] text-slate-800 rounded-xl px-3.5 py-2.5 max-w-[85%] sm:max-w-[78%]">
+                            <div className="bg-[#e9edf2] text-slate-800 rounded-xl px-3.5 py-2.5 max-w-[85%] sm:max-w-[75%]">
                               <div className="text-xs font-semibold text-slate-600 flex items-center gap-1 mb-1">
                                 <span aria-hidden="true">🤖</span>
                                 <span>Bot</span>
@@ -986,7 +768,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
                               <p className="text-sm text-slate-800 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
                                 {msg.text}
                               </p>
-                              <div className="text-xs text-slate-500 text-right mt-1 flex items-center justify-end gap-1 tabular-nums">
+                              <div className="text-[11px] text-slate-500 text-right mt-1 flex items-center justify-end gap-1 tabular-nums">
                                 <span>{formatShortDate(msg.createdAt)}</span>
                                 {renderDeliveryTick(msg.deliveryStatus)}
                               </div>
@@ -997,14 +779,14 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
 
                       return (
                         <div key={msg.id} className="flex justify-end">
-                          <div className="bg-[#1e5144] text-white rounded-xl px-3.5 py-2.5 max-w-[85%] sm:max-w-[78%]">
+                          <div className="bg-[#1e5144] text-white rounded-xl px-3.5 py-2.5 max-w-[85%] sm:max-w-[75%]">
                             <div className="text-xs font-semibold text-emerald-100/90 mb-0.5">
                               Tienda
                             </div>
                             <p className="text-sm text-white whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
                               {msg.text}
                             </p>
-                            <div className="text-xs text-emerald-100/80 text-right mt-1 flex items-center justify-end gap-1 tabular-nums">
+                            <div className="text-[11px] text-emerald-100/80 text-right mt-1 flex items-center justify-end gap-1 tabular-nums">
                               <span>{formatShortDate(msg.createdAt)}</span>
                               {renderDeliveryTick(msg.deliveryStatus)}
                             </div>
@@ -1018,7 +800,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
                   {/* Barra inferior */}
                   {selectedConversation.completed ? (
                     <div className="px-4 py-3.5 border-t border-slate-200 bg-white text-xs sm:text-sm text-slate-500 shrink-0">
-                      Este chat está completado. Reábrelo en Personal o espera a que el cliente vuelva a escribir.
+                      Este chat está completado. Reábrelo para volver a responder.
                     </div>
                   ) : (
                     <form
@@ -1035,98 +817,19 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
                       <button
                         type="submit"
                         disabled={!replyDraft.trim() || sendingReply}
-                        className={`px-4 py-2 rounded-md font-semibold text-xs sm:text-sm text-white inline-flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap ${
+                        className={`px-4 py-2 rounded-md font-semibold text-xs sm:text-sm text-white transition-colors shrink-0 whitespace-nowrap ${
                           replyDraft.trim() && !sendingReply
                             ? 'bg-[#1e5144] hover:bg-[#163d33] cursor-pointer'
                             : 'bg-[#9db2ac] cursor-not-allowed'
                         }`}
                       >
-                        <IoSendOutline className="w-3.5 h-3.5" />
-                        <span>{sendingReply ? 'Enviando...' : 'Enviar'}</span>
+                        {sendingReply ? 'Enviando...' : 'Enviar'}
                       </button>
                     </form>
                   )}
                 </>
               )}
             </section>
-          </div>
-        </div>
-      )}
-
-      {/* =================================================================
-          MODAL SIMULADOR DE PRUEBA DEL BOT
-         ================================================================= */}
-      {isSimulatorOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-xl max-w-lg w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">Probar chatbot con tu catálogo real</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Envía mensajes como un cliente y verifica respuestas, opciones, horarios y creación de pedidos.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsSimulatorOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-md hover:bg-slate-100 cursor-pointer"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-slate-700">
-                Teléfono simulado del cliente
-              </label>
-              <input
-                type="text"
-                value={simPhone}
-                onChange={(e) => setSimPhone(e.target.value)}
-                className="w-full border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-800 outline-none focus:border-[#1e5144] tabular-nums"
-                placeholder="51999000111"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <p className="text-xs font-semibold text-slate-700">Mensajes rápidos</p>
-              <div className="flex flex-wrap gap-1.5">
-                {['Hola', '1', '3', '2', 'Quiero finalizar mi pedido', 'Sí, confirmo'].map((sample) => (
-                  <button
-                    key={sample}
-                    type="button"
-                    disabled={simBusy}
-                    onClick={() => handleSimulateSend(sample)}
-                    className="px-2.5 py-1 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md cursor-pointer transition-colors"
-                  >
-                    {sample}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleSimulateSend();
-              }}
-              className="flex items-center gap-2 pt-1"
-            >
-              <input
-                type="text"
-                value={simInput}
-                onChange={(e) => setSimInput(e.target.value)}
-                placeholder="Ej: Quiero una hamburguesa clásica..."
-                className="flex-1 border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-800 outline-none focus:border-[#1e5144]"
-              />
-              <button
-                type="submit"
-                disabled={!simInput.trim() || simBusy}
-                className="px-4 py-2 bg-[#1e5144] hover:bg-[#163d33] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold rounded-md cursor-pointer whitespace-nowrap"
-              >
-                {simBusy ? 'Procesando...' : 'Enviar prueba'}
-              </button>
-            </form>
           </div>
         </div>
       )}
@@ -1276,7 +979,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
                   <strong className="text-slate-800">Personal:</strong> La tienda responde desde el panel. Al escribir o presionar «Atender yo» pasa a Personal.
                 </li>
                 <li>
-                  <strong className="text-slate-800">Completado:</strong> Conversación terminada. Se vuelve a IA automáticamente si el cliente vuelve a escribir.
+                  <strong className="text-slate-800">Completado:</strong> Conversación terminada. Vuelve a IA automáticamente si el cliente vuelve a escribir.
                 </li>
               </ul>
             </div>
