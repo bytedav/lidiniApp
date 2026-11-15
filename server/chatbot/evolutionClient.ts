@@ -187,11 +187,20 @@ function parseInstanceList(payload: any): EvolutionGoInstanceSummary[] {
 
 export async function listAllEvolutionGoInstances(): Promise<{
   ok: boolean;
+  status?: number;
+  error?: string;
   instances: EvolutionGoInstanceSummary[];
 }> {
   const res = await evoGlobalFetch<any>('/instance/all', { method: 'GET' });
-  if (!res.ok) return { ok: false, instances: [] };
-  return { ok: true, instances: parseInstanceList(res.data) };
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.status,
+      error: res.error || `HTTP ${res.status}`,
+      instances: [],
+    };
+  }
+  return { ok: true, status: res.status, instances: parseInstanceList(res.data) };
 }
 
 export async function findEvolutionGoInstance(
@@ -512,33 +521,106 @@ export async function logoutEvolutionInstance(instanceName: string): Promise<boo
 }
 
 export async function deleteEvolutionInstance(instanceName: string): Promise<boolean> {
-  if (!instanceName) return false;
+  const target = String(instanceName || '').trim();
+  if (!target) return false;
   const cfg = getEvolutionConfig();
-  if (!cfg.isConfigured) return false;
-
-  // Best-effort logout/disconnect first so the WhatsApp device unlinks cleanly
-  await evoInstanceFetch<any>(instanceName, '/instance/logout', { method: 'DELETE' }).catch(() => {});
-  await evoInstanceFetch<any>(instanceName, '/instance/disconnect', { method: 'POST' }).catch(() => {});
-
-  const existing = await findEvolutionGoInstance(instanceName).catch(() => null);
-  instanceTokenCache.delete(instanceName);
-
-  if (!existing) {
-    return true;
+  if (!cfg.isConfigured) {
+    console.warn(`[Chatbot Evolution] No se puede eliminar "${target}": Evolution GO no está configurado.`);
+    return false;
   }
 
-  const targetId = existing.id || instanceName;
-  let delRes = await evoGlobalFetch<any>(`/instance/delete/${encodeURIComponent(targetId)}`, {
-    method: 'DELETE',
-  });
+  // Logout / disconnect best-effort primero para desvincular limpiamente la sesión en WhatsApp
+  await evoInstanceFetch<any>(target, '/instance/logout', { method: 'DELETE' }).catch(() => {});
+  await evoInstanceFetch<any>(target, '/instance/disconnect', { method: 'POST' }).catch(() => {});
+  instanceTokenCache.delete(target);
 
-  if (!delRes.ok && targetId !== instanceName) {
-    delRes = await evoGlobalFetch<any>(`/instance/delete/${encodeURIComponent(instanceName)}`, {
-      method: 'DELETE',
-    });
+  const MAX_ATTEMPTS = 3;
+
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const listRes = await listAllEvolutionGoInstances();
+    if (!listRes.ok) {
+      console.warn(
+        `[Chatbot Evolution] Falló la consulta GET /instance/all buscando "${target}" (intento ${attempt}/${MAX_ATTEMPTS}, status=${listRes.status ?? 'N/A'}): ${listRes.error || 'Error desconocido'}`
+      );
+      if (attempt < MAX_ATTEMPTS) {
+        await sleep(1500 * attempt);
+      }
+      continue;
+    }
+
+    const existing =
+      listRes.instances.find((it) => it.name === target || it.id === target) || null;
+    if (!existing) {
+      return true;
+    }
+
+    if (existing.name) {
+      instanceTokenCache.delete(existing.name);
+    }
+
+    // Swagger de Evolution GO: DELETE /instance/delete/{instanceId} con API key global
+    const candidates = Array.from(
+      new Set([existing.id, existing.name, target].filter((v): v is string => Boolean(v && v.trim())))
+    );
+
+    let deleteSucceeded = false;
+    let lastStatus: number | undefined;
+    let lastError: string | undefined;
+
+    for (const candidate of candidates) {
+      const delRes = await evoGlobalFetch<any>(
+        `/instance/delete/${encodeURIComponent(candidate)}`,
+        { method: 'DELETE' }
+      );
+      if (delRes.ok || delRes.status === 404) {
+        deleteSucceeded = true;
+        break;
+      }
+      lastStatus = delRes.status;
+      lastError = delRes.error;
+      console.warn(
+        `[Chatbot Evolution] Falló DELETE /instance/delete/${candidate} para "${target}" (intento ${attempt}/${MAX_ATTEMPTS}, status=${delRes.status}): ${delRes.error || 'Error desconocido'}`
+      );
+    }
+
+    if (!deleteSucceeded) {
+      if (attempt < MAX_ATTEMPTS) {
+        await sleep(1500 * attempt);
+      } else {
+        console.error(
+          `[Chatbot Evolution] No se pudo eliminar la instancia "${target}" tras ${MAX_ATTEMPTS} intentos (último status=${lastStatus ?? 'N/A'}): ${lastError || 'Error desconocido'}`
+        );
+      }
+      continue;
+    }
+
+    // Verificar en la lista que la instancia ya no exista en Evolution GO
+    const verifyRes = await listAllEvolutionGoInstances();
+    if (!verifyRes.ok) {
+      console.warn(
+        `[Chatbot Evolution] No se pudo verificar el borrado de "${target}" en GET /instance/all (intento ${attempt}/${MAX_ATTEMPTS}, status=${verifyRes.status ?? 'N/A'}): ${verifyRes.error || 'Error desconocido'}`
+      );
+    } else {
+      const stillExists = verifyRes.instances.some(
+        (it) => it.name === target || it.id === target || (existing.id && it.id === existing.id)
+      );
+      if (!stillExists) {
+        return true;
+      }
+      console.warn(
+        `[Chatbot Evolution] La instancia "${target}" (id=${existing.id || 'N/A'}) sigue apareciendo tras DELETE (intento ${attempt}/${MAX_ATTEMPTS}).`
+      );
+    }
+
+    if (attempt < MAX_ATTEMPTS) {
+      await sleep(1500 * attempt);
+    }
   }
 
-  return delRes.ok || delRes.status === 404;
+  console.error(
+    `[Chatbot Evolution] Se agotaron los ${MAX_ATTEMPTS} intentos y la instancia "${target}" no pudo eliminarse de Evolution GO.`
+  );
+  return false;
 }
 
 export async function sendEvolutionTextMessage(

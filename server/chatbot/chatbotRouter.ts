@@ -351,7 +351,19 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     instanceName?: string | null
   ): Promise<ChatbotConfigRecord> {
     if (instanceName && getEvolutionConfig().isConfigured) {
-      await deleteEvolutionInstance(instanceName).catch(() => false);
+      try {
+        const deleted = await deleteEvolutionInstance(instanceName);
+        if (!deleted) {
+          console.error(
+            `[Chatbot] No se pudo eliminar la instancia "${instanceName}" de Evolution GO al desvincular la tienda ${storeId}.`
+          );
+        }
+      } catch (err) {
+        console.error(
+          `[Chatbot] Error inesperado al eliminar la instancia "${instanceName}" de Evolution GO para la tienda ${storeId}:`,
+          err
+        );
+      }
     }
     return clearDisconnectedInstanceConfig(storeId);
   }
@@ -2149,6 +2161,47 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           if (st.notFound || (st.ok && st.state === 'close')) {
             const updatedCfg = await unlinkAndDeleteInstance(row.storeId, row.evolutionInstanceName);
             await sendDisconnectSingleAlert(prisma, row.store, updatedCfg);
+          }
+        }
+
+        // Limpiar instancias huérfanas en Evolution GO (sin configuración en BD o con connectionStatus 'disconnected')
+        const evoList = await listAllEvolutionGoInstances();
+        if (!evoList.ok) {
+          console.warn(
+            `[Chatbot HealthCheck] No se pudo listar instancias de Evolution GO (status=${evoList.status ?? 'N/A'}): ${evoList.error || 'Error desconocido'}`
+          );
+        } else {
+          const allConfigs = await prisma.chatbotConfig.findMany({
+            select: { storeId: true, evolutionInstanceName: true, connectionStatus: true },
+          });
+          const configByInstanceName = new Map(
+            allConfigs
+              .filter((c) => Boolean(c.evolutionInstanceName))
+              .map((c) => [c.evolutionInstanceName as string, c])
+          );
+          const systemInstance = (process.env.EVOLUTION_SYSTEM_INSTANCE || '').trim();
+
+          for (const evoInst of evoList.instances) {
+            if (!evoInst.name || (systemInstance && evoInst.name === systemInstance)) {
+              continue;
+            }
+            const dbRow = configByInstanceName.get(evoInst.name);
+            const isOrphan = !dbRow || dbRow.connectionStatus === 'disconnected';
+            if (!isOrphan) {
+              continue;
+            }
+
+            console.warn(
+              `[Chatbot HealthCheck] Instancia huérfana detectada en Evolution GO ("${evoInst.name}", estadoDB=${dbRow?.connectionStatus || 'sin_config'}). Eliminando...`
+            );
+            const deleted = await deleteEvolutionInstance(evoInst.name);
+            if (!deleted) {
+              console.error(
+                `[Chatbot HealthCheck] No se pudo eliminar la instancia huérfana "${evoInst.name}" de Evolution GO.`
+              );
+            } else if (dbRow?.evolutionInstanceName) {
+              await clearDisconnectedInstanceConfig(dbRow.storeId);
+            }
           }
         }
       } catch (err) {
