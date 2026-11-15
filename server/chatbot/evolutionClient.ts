@@ -600,6 +600,385 @@ export async function sendEvolutionTextMessage(
   };
 }
 
+// ---------------------------------------------------------------------------
+// Comportamiento humano, anti-bloqueo y cola de envío por instancia
+// ---------------------------------------------------------------------------
+
+function readIntEnv(name: string, fallback: number, min = 0): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(min, Math.round(parsed));
+}
+
+export const HUMAN_READ_DELAY_MIN_MS = readIntEnv('CHATBOT_HUMAN_READ_DELAY_MIN_MS', 1500, 0);
+export const HUMAN_READ_DELAY_MAX_MS = Math.max(
+  HUMAN_READ_DELAY_MIN_MS,
+  readIntEnv('CHATBOT_HUMAN_READ_DELAY_MAX_MS', 4000, 0)
+);
+export const HUMAN_MS_PER_CHAR = readIntEnv('CHATBOT_HUMAN_MS_PER_CHAR', 50, 1);
+export const HUMAN_TYPING_JITTER_PCT = Math.min(
+  80,
+  readIntEnv('CHATBOT_HUMAN_TYPING_JITTER_PCT', 20, 0)
+);
+export const HUMAN_TYPING_MIN_MS = readIntEnv('CHATBOT_HUMAN_TYPING_MIN_MS', 1000, 0);
+export const HUMAN_TYPING_MAX_MS = Math.max(
+  HUMAN_TYPING_MIN_MS,
+  readIntEnv('CHATBOT_HUMAN_TYPING_MAX_MS', 7000, 0)
+);
+export const HUMAN_CHUNK_GAP_MIN_MS = readIntEnv('CHATBOT_HUMAN_CHUNK_GAP_MIN_MS', 500, 0);
+export const HUMAN_CHUNK_GAP_MAX_MS = Math.max(
+  HUMAN_CHUNK_GAP_MIN_MS,
+  readIntEnv('CHATBOT_HUMAN_CHUNK_GAP_MAX_MS', 1500, 0)
+);
+export const HUMAN_CHUNK_MAX_CHARS = readIntEnv('CHATBOT_HUMAN_CHUNK_MAX_CHARS', 300, 80);
+export const HUMAN_CHUNK_MAX_PARTS = readIntEnv('CHATBOT_HUMAN_CHUNK_MAX_PARTS', 3, 1);
+export const INSTANCE_SEND_MIN_INTERVAL_MS = readIntEnv('CHATBOT_INSTANCE_SEND_MIN_INTERVAL_MS', 2000, 0);
+export const STATUS_ALERT_TYPING_MS = readIntEnv('CHATBOT_STATUS_ALERT_TYPING_MS', 800, 0);
+
+function sleep(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function randomIntBetween(minMs: number, maxMs: number): number {
+  const low = Math.min(minMs, maxMs);
+  const high = Math.max(minMs, maxMs);
+  if (high <= low) return low;
+  return low + Math.floor(Math.random() * (high - low + 1));
+}
+
+function computeTypingDurationMs(partLength: number): number {
+  const base = partLength * HUMAN_MS_PER_CHAR;
+  const jitterRatio = HUMAN_TYPING_JITTER_PCT / 100;
+  const factor = 1 + (Math.random() * 2 - 1) * jitterRatio;
+  const jittered = Math.round(base * factor);
+  return Math.max(HUMAN_TYPING_MIN_MS, Math.min(HUMAN_TYPING_MAX_MS, jittered));
+}
+
+// Cola secuencial simple por instanceName con intervalo mínimo entre envíos salientes
+const instanceSendQueue = new Map<string, Promise<void>>();
+const instanceLastSendAt = new Map<string, number>();
+
+export function enqueueInstanceSend<T>(
+  instanceName: string,
+  task: () => Promise<T>
+): Promise<T> {
+  const queueKey = (instanceName || 'default').trim() || 'default';
+  const prev = instanceSendQueue.get(queueKey) || Promise.resolve();
+
+  const resultPromise = prev
+    .catch(() => {})
+    .then(async () => {
+      const lastSentAt = instanceLastSendAt.get(queueKey) || 0;
+      const elapsed = Date.now() - lastSentAt;
+      if (lastSentAt > 0 && elapsed < INSTANCE_SEND_MIN_INTERVAL_MS) {
+        await sleep(INSTANCE_SEND_MIN_INTERVAL_MS - elapsed);
+      }
+      try {
+        return await task();
+      } finally {
+        instanceLastSendAt.set(queueKey, Date.now());
+      }
+    });
+
+  const tail = resultPromise.then(
+    () => undefined,
+    () => undefined
+  );
+  instanceSendQueue.set(queueKey, tail);
+  void tail.finally(() => {
+    if (instanceSendQueue.get(queueKey) === tail) {
+      instanceSendQueue.delete(queueKey);
+    }
+  });
+
+  return resultPromise;
+}
+
+/**
+ * Envía señal de presencia ("composing" | "paused") en Evolution GO (POST /message/presence).
+ * Best effort: nunca lanza error ni bloquea el flujo.
+ */
+export async function sendEvolutionPresence(
+  instanceName: string,
+  phone: string,
+  state: 'composing' | 'paused',
+  isAudio = false
+): Promise<boolean> {
+  try {
+    const number = normalizeWhatsappNumber(phone);
+    if (!instanceName || !number || !getEvolutionConfig().isConfigured) {
+      return false;
+    }
+
+    const res = await evoInstanceFetch<any>(instanceName, '/message/presence', {
+      method: 'POST',
+      body: JSON.stringify({
+        number,
+        state,
+        isAudio,
+        delay: 0,
+      }),
+    });
+
+    if (!res.ok) {
+      console.warn(
+        `[Chatbot Evolution] No se pudo enviar presencia (${state}) en ${instanceName}:`,
+        res.error || res.status
+      );
+      return false;
+    }
+    return true;
+  } catch (err: any) {
+    console.warn(
+      `[Chatbot Evolution] Error enviando presencia (${state}) en ${instanceName}:`,
+      err?.message || err
+    );
+    return false;
+  }
+}
+
+/**
+ * Marca uno o varios mensajes entrantes como leídos en Evolution GO (POST /message/markread).
+ * Swagger de Evolution GO espera { number, id: string[] }.
+ * Best effort: nunca lanza error ni bloquea el flujo.
+ */
+export async function markEvolutionMessageRead(
+  instanceName: string,
+  chat: string,
+  messageId: string | string[]
+): Promise<boolean> {
+  try {
+    const number = normalizeWhatsappNumber(chat) || String(chat || '').trim();
+    const ids = (Array.isArray(messageId) ? messageId : [messageId])
+      .map((id) => String(id || '').trim())
+      .filter(Boolean);
+
+    if (!instanceName || !number || ids.length === 0 || !getEvolutionConfig().isConfigured) {
+      return false;
+    }
+
+    const res = await evoInstanceFetch<any>(instanceName, '/message/markread', {
+      method: 'POST',
+      body: JSON.stringify({
+        number,
+        id: ids,
+      }),
+    });
+
+    if (!res.ok) {
+      console.warn(
+        `[Chatbot Evolution] No se pudo marcar leído en ${instanceName}:`,
+        res.error || res.status
+      );
+      return false;
+    }
+    return true;
+  } catch (err: any) {
+    console.warn(
+      `[Chatbot Evolution] Error marcando mensaje como leído en ${instanceName}:`,
+      err?.message || err
+    );
+    return false;
+  }
+}
+
+/**
+ * Divide una respuesta en partes cortas (máximo ~maxChars y máximo maxParts),
+ * respetando párrafos (saltos de línea dobles) y oraciones sin perder contenido.
+ */
+export function splitMessageIntoHumanChunks(
+  text: string,
+  maxChars = HUMAN_CHUNK_MAX_CHARS,
+  maxParts = HUMAN_CHUNK_MAX_PARTS
+): string[] {
+  const clean = String(text || '').trim();
+  if (!clean) return [];
+  if (maxParts <= 1) return [clean];
+  if (clean.length <= maxChars && !/\n\s*\n/.test(clean)) {
+    return [clean];
+  }
+
+  const splitOversizedSegment = (segment: string): string[] => {
+    if (segment.length <= maxChars) return [segment];
+
+    // Intentar primero por líneas simples, luego por fin de oración
+    const lines = segment
+      .split(/\n+/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const units: string[] = [];
+
+    for (const line of lines) {
+      if (line.length <= maxChars) {
+        units.push(line);
+        continue;
+      }
+      const sentences = line
+        .split(/(?<=[.!?…])\s+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (const sentence of sentences) {
+        if (sentence.length <= maxChars) {
+          units.push(sentence);
+        } else {
+          // Corte por palabras si una oración excede maxChars
+          let rest = sentence;
+          while (rest.length > maxChars) {
+            let cut = rest.lastIndexOf(' ', maxChars);
+            if (cut < Math.floor(maxChars * 0.4)) cut = maxChars;
+            units.push(rest.slice(0, cut).trim());
+            rest = rest.slice(cut).trim();
+          }
+          if (rest) units.push(rest);
+        }
+      }
+    }
+
+    const packed: string[] = [];
+    let current = '';
+    for (const u of units) {
+      if (!current) {
+        current = u;
+      } else if (current.length + 1 + u.length <= maxChars) {
+        current = `${current}\n${u}`;
+      } else {
+        packed.push(current);
+        current = u;
+      }
+    }
+    if (current) packed.push(current);
+    return packed;
+  };
+
+  const paragraphs = clean
+    .split(/\n\s*\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const pieces: string[] = [];
+  for (const para of paragraphs) {
+    pieces.push(...splitOversizedSegment(para));
+  }
+
+  // Agrupar piezas pequeñas consecutivas hasta maxChars
+  const grouped: string[] = [];
+  let buf = '';
+  for (const piece of pieces) {
+    if (!buf) {
+      buf = piece;
+    } else if (buf.length + 2 + piece.length <= maxChars) {
+      buf = `${buf}\n\n${piece}`;
+    } else {
+      grouped.push(buf);
+      buf = piece;
+    }
+  }
+  if (buf) grouped.push(buf);
+
+  // Limitar a maxParts combinando las últimas piezas para no truncar información útil
+  while (grouped.length > maxParts) {
+    const tail = grouped.pop()!;
+    grouped[grouped.length - 1] = `${grouped[grouped.length - 1]}\n\n${tail}`;
+  }
+
+  return grouped;
+}
+
+/**
+ * Envía una respuesta simulando comportamiento humano dentro de la cola por instancia:
+ * a) marca el mensaje entrante como leído (best effort)
+ * b) pausa inicial de lectura (1.5-4s)
+ * c) divide el texto en partes cortas (<=300 chars, max 3 partes)
+ * d) por parte: composing -> espera proporcional (~50ms/char ±20%, 1-7s) -> envío -> paused
+ * e) pausa breve entre partes (0.5-1.5s)
+ * f) retorna externalMessageId del último (o primer) mensaje enviado
+ */
+export async function sendHumanLikeReply(
+  instanceName: string,
+  phone: string,
+  text: string,
+  incomingMessageId?: string | null
+): Promise<{ ok: boolean; externalMessageId?: string | null; error?: string }> {
+  return enqueueInstanceSend(instanceName, async () => {
+    if (incomingMessageId) {
+      await markEvolutionMessageRead(instanceName, phone, incomingMessageId);
+    }
+
+    const readDelayMs = randomIntBetween(HUMAN_READ_DELAY_MIN_MS, HUMAN_READ_DELAY_MAX_MS);
+    await sleep(readDelayMs);
+
+    const parts = splitMessageIntoHumanChunks(text, HUMAN_CHUNK_MAX_CHARS, HUMAN_CHUNK_MAX_PARTS);
+    if (parts.length === 0) {
+      return { ok: false, error: 'Mensaje vacío' };
+    }
+
+    let firstExternalId: string | null = null;
+    let lastExternalId: string | null = null;
+    let lastError: string | undefined;
+    let anySent = false;
+
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      await sendEvolutionPresence(instanceName, phone, 'composing', false);
+      await sleep(computeTypingDurationMs(part.length));
+
+      const sent = await sendEvolutionTextMessage(instanceName, phone, part);
+      await sendEvolutionPresence(instanceName, phone, 'paused', false);
+
+      if (sent.ok) {
+        anySent = true;
+        if (sent.externalMessageId) {
+          if (!firstExternalId) firstExternalId = sent.externalMessageId;
+          lastExternalId = sent.externalMessageId;
+        }
+      } else {
+        lastError = sent.error;
+        break;
+      }
+
+      if (i < parts.length - 1) {
+        const gapMs = randomIntBetween(HUMAN_CHUNK_GAP_MIN_MS, HUMAN_CHUNK_GAP_MAX_MS);
+        await sleep(gapMs);
+      }
+    }
+
+    if (!anySent) {
+      return { ok: false, error: lastError || 'No se pudo enviar respuesta por WhatsApp' };
+    }
+
+    return {
+      ok: true,
+      externalMessageId: lastExternalId || firstExternalId,
+      ...(lastError ? { error: lastError } : {}),
+    };
+  });
+}
+
+/**
+ * Envía avisos operativos o respuestas manuales usando únicamente la cola secuencial por instancia
+ * con un pequeño "composing" sin pausas largas de lectura/escritura.
+ */
+export async function sendQueuedEvolutionAlert(
+  instanceName: string,
+  phone: string,
+  text: string
+): Promise<{ ok: boolean; externalMessageId?: string | null; error?: string }> {
+  return enqueueInstanceSend(instanceName, async () => {
+    if (STATUS_ALERT_TYPING_MS > 0) {
+      await sendEvolutionPresence(instanceName, phone, 'composing', false);
+      await sleep(STATUS_ALERT_TYPING_MS);
+    }
+    const sent = await sendEvolutionTextMessage(instanceName, phone, text);
+    if (STATUS_ALERT_TYPING_MS > 0) {
+      await sendEvolutionPresence(instanceName, phone, 'paused', false);
+    }
+    return sent;
+  });
+}
+
 export function extractQrFromPayload(data: any): {
   base64: string | null;
   code: string | null;

@@ -12,7 +12,8 @@ import {
   listAllEvolutionGoInstances,
   setEvolutionWebhook,
   deleteEvolutionInstance,
-  sendEvolutionTextMessage,
+  sendHumanLikeReply,
+  sendQueuedEvolutionAlert,
   extractQrFromPayload,
 } from './evolutionClient';
 import {
@@ -152,7 +153,7 @@ async function sendDisconnectSingleAlert(
   const targetPhone = normalizeWhatsappNumber(store.personalPhone || store.whatsappNumber || '');
   if (alertInstance && targetPhone) {
     const text = `⚠️ Aviso de LIDINI: El WhatsApp del chatbot de *${store.businessName}* se desconectó y el bot dejó de responder. Ingresa a la pestaña Chatbot de tu panel y vuelve a escanear el código QR para reconectarlo.`;
-    await sendEvolutionTextMessage(alertInstance, targetPhone, text).catch(() => {});
+    await sendQueuedEvolutionAlert(alertInstance, targetPhone, text).catch(() => {});
   }
 }
 
@@ -185,7 +186,30 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
   const FULL_STORE_CHATBOT_TTL_MS = 15_000;
   const lastLiveStatusCheckByStore = new Map<string, number>();
   const LIVE_STATUS_CHECK_INTERVAL_MS = 60_000;
+  const INCOMING_DEBOUNCE_MS = (() => {
+    const raw = process.env.CHATBOT_INCOMING_DEBOUNCE_MS;
+    if (raw === undefined || raw === null || String(raw).trim() === '') return 3800;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 3800;
+  })();
   const incomingQueueByKey = new Map<string, Promise<void>>();
+
+  interface DebouncedIncomingItem {
+    savedMessageId: string;
+    text: string;
+    isUnsupportedMedia: boolean;
+    externalMessageId: string | null;
+  }
+  interface PendingDebounceBucket {
+    storeId: string;
+    customerPhone: string;
+    baseUrl?: string;
+    hasNewConversation: boolean;
+    hasReopenedFromCompleted: boolean;
+    items: DebouncedIncomingItem[];
+    timer: ReturnType<typeof setTimeout> | null;
+  }
+  const pendingDebounceByKey = new Map<string, PendingDebounceBucket>();
 
   function cacheLiteStore(s: LiteStore) {
     const exp = Date.now() + LITE_CACHE_TTL_MS;
@@ -365,9 +389,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     return { auth, store };
   }
 
-  async function processIncomingCustomerMessage(params: {
+  async function ingestIncomingCustomerMessage(params: {
     storeId: string;
-    fullStore?: any;
     customerPhone: string;
     customerName?: string | null;
     text: string;
@@ -375,16 +398,15 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     messageTimestampMs?: number | null;
     externalMessageId?: string | null;
     isSimulated?: boolean;
-    baseUrl?: string;
   }): Promise<{
+    shouldReply: boolean;
     conversation: ChatbotConversationRecord;
-    botReplied: boolean;
-    botReplyText?: string;
-    createdOrderId?: string;
+    savedMessageId?: string;
+    isNew?: boolean;
+    reopenedFromCompleted?: boolean;
   }> {
     const {
       storeId,
-      fullStore: providedFullStore,
       customerPhone,
       customerName,
       text,
@@ -392,14 +414,13 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       messageTimestampMs,
       externalMessageId,
       isSimulated,
-      baseUrl,
     } = params;
 
     const [cfg, convResult] = await Promise.all([
       getOrCreateChatbotConfig(prisma, storeId),
       getOrCreateConversation(prisma, storeId, customerPhone, customerName),
     ]);
-    let conv = convResult.conversation;
+    const conv = convResult.conversation;
     const isNew = convResult.isNew;
 
     // Save incoming message to inbox first (deduplicates via @@unique([conversationId, externalMessageId]) -> P2002)
@@ -414,7 +435,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
     if (!savedIncoming) {
       const updated = (await getConversationById(prisma, conv.id)) || conv;
-      return { conversation: updated, botReplied: false };
+      return { shouldReply: false, conversation: updated };
     }
 
     // If conversation was COMPLETADO, any new incoming client message reopens it strictly in IA mode
@@ -441,7 +462,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       await updateConversationFields(prisma, conv.id, convPatch);
     }
 
-    // Emit incoming message IMMEDIATELY to dashboard UI before waiting for AI or WhatsApp send
+    // Emit incoming message IMMEDIATELY to dashboard UI before waiting for debounce, AI, or WhatsApp send
     publishStoreEvent({
       type: 'message:created',
       storeId,
@@ -461,7 +482,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     // Protection 1: Stale message (>10 minutes old) -> save in inbox, do NOT auto-reply
     if (messageTimestampMs && Date.now() - messageTimestampMs > TEN_MINUTES_MS) {
       const updated = (await getConversationById(prisma, conv.id)) || conv;
-      return { conversation: updated, botReplied: false };
+      return { shouldReply: false, conversation: updated };
     }
 
     // Auto-reply when mode is IA and (connected OR simulator) — chatbot service is free for all stores
@@ -471,14 +492,14 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
     if (!canAutoReply) {
       const updated = (await getConversationById(prisma, conv.id)) || conv;
-      return { conversation: updated, botReplied: false };
+      return { shouldReply: false, conversation: updated };
     }
 
     // Protection 2: Rate limit (>20 messages per minute)
     const now = new Date();
     if (conv.rateLimitBlockedUntil && new Date(conv.rateLimitBlockedUntil).getTime() > now.getTime()) {
       const updated = (await getConversationById(prisma, conv.id)) || conv;
-      return { conversation: updated, botReplied: false };
+      return { shouldReply: false, conversation: updated };
     }
     const winStartMs = conv.rateLimitWindowStart ? new Date(conv.rateLimitWindowStart).getTime() : 0;
     let nextCount = 1;
@@ -495,7 +516,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         rateLimitBlockedUntil: blockedUntil,
       });
       const updated = (await getConversationById(prisma, conv.id)) || conv;
-      return { conversation: updated, botReplied: false };
+      return { shouldReply: false, conversation: updated };
     }
     await updateConversationFields(prisma, conv.id, {
       rateLimitWindowStart: nextWindowStart,
@@ -503,7 +524,71 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       rateLimitBlockedUntil: null,
     });
 
-    // Save bot reply immediately & push to UI, while dispatching WhatsApp in parallel/fast
+    return {
+      shouldReply: true,
+      conversation: conv,
+      savedMessageId: savedIncoming.id,
+      isNew,
+      reopenedFromCompleted,
+    };
+  }
+
+  async function executeBotTurnForBatch(params: {
+    storeId: string;
+    fullStore?: any;
+    customerPhone: string;
+    items: DebouncedIncomingItem[];
+    isNewConversation: boolean;
+    reopenedFromCompleted: boolean;
+    isSimulated?: boolean;
+    baseUrl?: string;
+  }): Promise<{
+    conversation: ChatbotConversationRecord;
+    botReplied: boolean;
+    botReplyText?: string;
+    createdOrderId?: string;
+  }> {
+    const {
+      storeId,
+      fullStore: providedFullStore,
+      customerPhone,
+      items,
+      isNewConversation,
+      reopenedFromCompleted,
+      isSimulated,
+      baseUrl,
+    } = params;
+
+    const [cfg, convResult] = await Promise.all([
+      getOrCreateChatbotConfig(prisma, storeId),
+      getOrCreateConversation(prisma, storeId, customerPhone),
+    ]);
+    const conv = convResult.conversation;
+
+    // Revalidar en caso la tienda haya tomado el chat manualmente o desconectado durante el debounce
+    const canAutoReply =
+      !conv.completed &&
+      conv.mode === 'IA' &&
+      (isSimulated || cfg.connectionStatus === 'connected');
+
+    if (!canAutoReply || items.length === 0) {
+      return { conversation: conv, botReplied: false };
+    }
+
+    const lastIncomingExternalId =
+      [...items].reverse().find((it) => it.externalMessageId)?.externalMessageId || null;
+
+    const textParts = items
+      .filter((it) => !it.isUnsupportedMedia && it.text.trim())
+      .map((it) => it.text.trim());
+    const combinedText = textParts.join('\n').trim();
+    const onlyUnsupportedMedia = textParts.length === 0 && items.some((it) => it.isUnsupportedMedia);
+
+    if (!combinedText && !onlyUnsupportedMedia) {
+      return { conversation: conv, botReplied: false };
+    }
+
+    // Guarda la respuesta en BD y la envía al panel al instante; en WhatsApp real despacha con comportamiento humano en cola por instancia
     const dispatchBotReply = async (replyText: string) => {
       const savedBot = await appendChatMessage(prisma, {
         conversationId: conv.id,
@@ -529,14 +614,29 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       }
 
       if (!isSimulated && cfg.evolutionInstanceName && cfg.connectionStatus === 'connected') {
-        const sent = await sendEvolutionTextMessage(cfg.evolutionInstanceName, customerPhone, replyText);
-        if (savedBot) {
-          if (sent.ok && sent.externalMessageId) {
-            await updateMessageById(prisma, savedBot.id, {
-              externalMessageId: sent.externalMessageId,
-            });
-          } else if (!sent.ok) {
-            console.error('[Chatbot] Error enviando respuesta por WhatsApp:', sent.error);
+        const instanceName = cfg.evolutionInstanceName;
+        void sendHumanLikeReply(instanceName, customerPhone, replyText, lastIncomingExternalId)
+          .then(async (sent) => {
+            if (!savedBot) return;
+            if (sent.ok && sent.externalMessageId) {
+              await updateMessageById(prisma, savedBot.id, {
+                externalMessageId: sent.externalMessageId,
+              });
+            } else if (!sent.ok) {
+              console.error('[Chatbot] Error enviando respuesta por WhatsApp:', sent.error);
+              await updateMessageById(prisma, savedBot.id, { deliveryStatus: 'failed' });
+              publishStoreEvent({
+                type: 'message:status',
+                storeId,
+                conversationId: conv.id,
+                messageId: savedBot.id,
+                deliveryStatus: 'failed',
+              });
+            }
+          })
+          .catch(async (err) => {
+            console.error('[Chatbot] Error inesperado en envío humano por WhatsApp:', err);
+            if (!savedBot) return;
             await updateMessageById(prisma, savedBot.id, { deliveryStatus: 'failed' });
             publishStoreEvent({
               type: 'message:status',
@@ -545,13 +645,12 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
               messageId: savedBot.id,
               deliveryStatus: 'failed',
             });
-          }
-        }
+          });
       }
     };
 
     // Unsupported media (audio, photo, sticker)
-    if (isUnsupportedMedia) {
+    if (onlyUnsupportedMedia) {
       const mediaReply =
         'Por ahora no puedo escuchar audios ni ver imágenes o stickers. ¿Me lo escribes en un mensaje de texto, por favor?';
       await dispatchBotReply(mediaReply);
@@ -578,13 +677,17 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     }
     const ctx = buildStoreContextFromFullStore(resolvedFullStore, baseUrl);
 
+    const batchIds = new Set(items.map((it) => it.savedMessageId));
+    const historyBeforeBatch = conv.messages.filter((m) => !batchIds.has(m.id));
+
     const turn = await runChatbotAiTurn({
-      message: text,
+      message: combinedText,
       customerPhone,
       rawState: currentCartData,
       ctx,
-      recentHistory: conv.messages.map((m) => ({ sender: m.sender, text: m.text })),
-      isFirstMessageEver: isNew || reopenedFromCompleted || conv.messages.length === 0,
+      recentHistory: historyBeforeBatch.map((m) => ({ sender: m.sender, text: m.text })),
+      isFirstMessageEver:
+        isNewConversation || reopenedFromCompleted || historyBeforeBatch.length === 0,
     });
 
     if (turn.escalateToPersonal) {
@@ -700,6 +803,126 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
     const updated = (await getConversationById(prisma, conv.id)) || conv;
     return { conversation: updated, botReplied: true, botReplyText: turn.replyText };
+  }
+
+  function scheduleDebouncedAiTurn(params: {
+    key: string;
+    storeId: string;
+    customerPhone: string;
+    baseUrl?: string;
+    item: DebouncedIncomingItem;
+    isNewConversation: boolean;
+    reopenedFromCompleted: boolean;
+  }): void {
+    const { key, storeId, customerPhone, baseUrl, item, isNewConversation, reopenedFromCompleted } =
+      params;
+
+    let bucket = pendingDebounceByKey.get(key);
+    if (!bucket) {
+      bucket = {
+        storeId,
+        customerPhone,
+        baseUrl,
+        hasNewConversation: isNewConversation,
+        hasReopenedFromCompleted: reopenedFromCompleted,
+        items: [],
+        timer: null,
+      };
+      pendingDebounceByKey.set(key, bucket);
+    } else {
+      bucket.hasNewConversation = bucket.hasNewConversation || isNewConversation;
+      bucket.hasReopenedFromCompleted = bucket.hasReopenedFromCompleted || reopenedFromCompleted;
+      if (baseUrl) bucket.baseUrl = baseUrl;
+      if (bucket.timer) {
+        clearTimeout(bucket.timer);
+        bucket.timer = null;
+      }
+    }
+
+    bucket.items.push(item);
+
+    const flush = () => {
+      const current = pendingDebounceByKey.get(key);
+      if (!current) return;
+      pendingDebounceByKey.delete(key);
+
+      enqueueCustomerMessage(key, async () => {
+        await executeBotTurnForBatch({
+          storeId: current.storeId,
+          customerPhone: current.customerPhone,
+          items: current.items,
+          isNewConversation: current.hasNewConversation,
+          reopenedFromCompleted: current.hasReopenedFromCompleted,
+          isSimulated: false,
+          baseUrl: current.baseUrl,
+        });
+      });
+    };
+
+    if (INCOMING_DEBOUNCE_MS <= 0) {
+      flush();
+      return;
+    }
+
+    const timer = setTimeout(flush, INCOMING_DEBOUNCE_MS);
+    timer.unref?.();
+    bucket.timer = timer;
+  }
+
+  async function processIncomingCustomerMessage(params: {
+    storeId: string;
+    fullStore?: any;
+    customerPhone: string;
+    customerName?: string | null;
+    text: string;
+    isUnsupportedMedia?: boolean;
+    messageTimestampMs?: number | null;
+    externalMessageId?: string | null;
+    isSimulated?: boolean;
+    baseUrl?: string;
+  }): Promise<{
+    conversation: ChatbotConversationRecord;
+    botReplied: boolean;
+    botReplyText?: string;
+    createdOrderId?: string;
+  }> {
+    const ingested = await ingestIncomingCustomerMessage(params);
+    if (!ingested.shouldReply || !ingested.savedMessageId) {
+      return { conversation: ingested.conversation, botReplied: false };
+    }
+
+    const item: DebouncedIncomingItem = {
+      savedMessageId: ingested.savedMessageId,
+      text: params.text,
+      isUnsupportedMedia: Boolean(params.isUnsupportedMedia),
+      externalMessageId: params.externalMessageId || null,
+    };
+
+    if (params.isSimulated || INCOMING_DEBOUNCE_MS <= 0) {
+      return executeBotTurnForBatch({
+        storeId: params.storeId,
+        fullStore: params.fullStore,
+        customerPhone: params.customerPhone,
+        items: [item],
+        isNewConversation: Boolean(ingested.isNew),
+        reopenedFromCompleted: Boolean(ingested.reopenedFromCompleted),
+        isSimulated: params.isSimulated,
+        baseUrl: params.baseUrl,
+      });
+    }
+
+    const key = `${params.storeId}:${params.customerPhone}`;
+    scheduleDebouncedAiTurn({
+      key,
+      storeId: params.storeId,
+      customerPhone: params.customerPhone,
+      baseUrl: params.baseUrl,
+      item,
+      isNewConversation: Boolean(ingested.isNew),
+      reopenedFromCompleted: Boolean(ingested.reopenedFromCompleted),
+    });
+
+    return { conversation: ingested.conversation, botReplied: false };
   }
 
   // ---------------------------------------------------------------------------
@@ -1189,7 +1412,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       if (savedMsg && cfg.evolutionInstanceName && cfg.connectionStatus === 'connected' && getEvolutionConfig().isConfigured) {
         const instanceName = cfg.evolutionInstanceName;
         const targetPhone = conv.customerPhone;
-        void sendEvolutionTextMessage(instanceName, targetPhone, text)
+        void sendQueuedEvolutionAlert(instanceName, targetPhone, text)
           .then(async (sent) => {
             if (sent.ok && sent.externalMessageId) {
               await updateMessageById(prisma, savedMsg.id, {
@@ -1866,7 +2089,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       let externalMessageId: string | null = null;
       let deliveryStatus: 'sent' | 'failed' = 'sent';
       if (cfg.evolutionInstanceName && getEvolutionConfig().isConfigured) {
-        const sent = await sendEvolutionTextMessage(
+        const sent = await sendQueuedEvolutionAlert(
           cfg.evolutionInstanceName,
           conv.customerPhone,
           messageText
