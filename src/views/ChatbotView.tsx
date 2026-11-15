@@ -9,6 +9,7 @@ import {
   IoArrowBackOutline,
   IoCloseOutline,
   IoAlertCircleOutline,
+  IoShieldCheckmarkOutline,
 } from 'react-icons/io5';
 import { StoreSettings } from '../types';
 import { useLiveSync } from '../hooks/useLiveSync';
@@ -98,6 +99,22 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
 
   // Modals
   const [isGuideOpen, setIsGuideOpen] = useState(false);
+  const [isTermsOpen, setIsTermsOpen] = useState(false);
+  const [termsReadOnly, setTermsReadOnly] = useState(false);
+  const [termsCheckbox, setTermsCheckbox] = useState(false);
+
+  const termsStorageKey = useMemo(
+    () => `lidini_wa_qr_terms_v1:${storeId || storeSlug || 'store'}`,
+    [storeId, storeSlug]
+  );
+
+  const hasAcceptedTermsInBrowser = useCallback((): boolean => {
+    try {
+      return window.localStorage.getItem(termsStorageKey) === 'accepted';
+    } catch {
+      return false;
+    }
+  }, [termsStorageKey]);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const selectedConvIdRef = useRef<string | null>(null);
@@ -286,13 +303,16 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   });
 
   useEffect(() => {
-    if (!isGuideOpen) return;
+    if (!isGuideOpen && !isTermsOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsGuideOpen(false);
+      if (e.key === 'Escape') {
+        setIsGuideOpen(false);
+        setIsTermsOpen(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isGuideOpen]);
+  }, [isGuideOpen, isTermsOpen]);
 
   // Render QR from base64 or QR string whenever config.lastQrCode updates
   useEffect(() => {
@@ -368,6 +388,27 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
     } else {
       showToast(res.error || 'No se pudo iniciar la vinculación con WhatsApp', 'error');
     }
+  };
+
+  const handleRequestLinkWhatsapp = () => {
+    if (!hasAcceptedTermsInBrowser()) {
+      setTermsReadOnly(false);
+      setTermsCheckbox(false);
+      setIsTermsOpen(true);
+      return;
+    }
+    void handleConnectWhatsapp();
+  };
+
+  const handleAcceptTermsAndConnect = () => {
+    if (!termsCheckbox) return;
+    try {
+      window.localStorage.setItem(termsStorageKey, 'accepted');
+    } catch {
+      /* ignore storage restrictions */
+    }
+    setIsTermsOpen(false);
+    void handleConnectWhatsapp();
   };
 
   const handleSelectConversation = async (conv: ChatbotConversationDTO) => {
@@ -566,17 +607,30 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
           </p>
 
           {effectiveConnectionStatus === 'disconnected' && (
-            <button
-              type="button"
-              disabled={connectingNow}
-              onClick={handleConnectWhatsapp}
-              className="bg-[#1d4e3e] hover:bg-[#163d33] disabled:opacity-60 text-white font-semibold text-sm sm:text-[15px] px-7 py-3 rounded-full inline-flex items-center gap-2.5 cursor-pointer transition-colors shadow-xs whitespace-nowrap"
-            >
-              <IoLogoWhatsapp className="w-5 h-5" />
-              <span>
-                {config?.hasConnectedBefore ? 'Volver a vincular' : 'Vincular WhatsApp'}
-              </span>
-            </button>
+            <div className="flex flex-col items-center gap-3">
+              <button
+                type="button"
+                disabled={connectingNow}
+                onClick={handleRequestLinkWhatsapp}
+                className="bg-[#1d4e3e] hover:bg-[#163d33] disabled:opacity-60 text-white font-semibold text-sm sm:text-[15px] px-7 py-3 rounded-full inline-flex items-center gap-2.5 cursor-pointer transition-colors shadow-xs whitespace-nowrap"
+              >
+                <IoLogoWhatsapp className="w-5 h-5" />
+                <span>
+                  {config?.hasConnectedBefore ? 'Volver a vincular' : 'Vincular WhatsApp'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setTermsReadOnly(true);
+                  setIsTermsOpen(true);
+                }}
+                className="text-xs text-slate-500 hover:text-slate-800 underline underline-offset-2 cursor-pointer transition-colors"
+              >
+                Términos y condiciones de vinculación
+              </button>
+            </div>
           )}
 
           {effectiveConnectionStatus === 'connecting' && (
@@ -1009,6 +1063,118 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                 >
                   Entendido
                 </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* =================================================================
+          MODAL TÉRMINOS Y CONDICIONES DE VINCULACIÓN QR (NO OFICIAL DE META)
+         ================================================================= */}
+      {isTermsOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="chatbot-terms-title"
+            onClick={() => setIsTermsOpen(false)}
+            className="fixed inset-0 z-[9999] bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl max-w-[390px] w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
+            >
+              {/* Cabecera */}
+              <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                    <IoShieldCheckmarkOutline className="w-4 h-4" />
+                  </span>
+                  <h3 id="chatbot-terms-title" className="text-[13px] font-bold text-slate-900 leading-tight">
+                    Términos de vinculación por QR
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsTermsOpen(false)}
+                  aria-label="Cerrar términos y condiciones"
+                  className="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
+                >
+                  <IoCloseOutline className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Contenido */}
+              <div className="px-4 py-3 space-y-2.5">
+                <p className="text-[11px] text-slate-500 leading-snug">
+                  Antes de vincular tu WhatsApp, ten en cuenta:
+                </p>
+
+                <ol className="divide-y divide-slate-100 text-[11px] text-slate-600 leading-snug">
+                  <li className="pb-1.5">
+                    <strong className="text-slate-800 font-semibold">1. Conexión por QR (no oficial de Meta):</strong>{' '}
+                    Vincula tu número como dispositivo conectado y no usa la API oficial de WhatsApp Business.
+                  </li>
+                  <li className="py-1.5">
+                    <strong className="text-slate-800 font-semibold">2. Riesgo de bloqueo:</strong>{' '}
+                    WhatsApp puede restringir líneas si detecta spam, envíos masivos o reportes. Úsalo solo para atender clientes.
+                  </li>
+                  <li className="py-1.5">
+                    <strong className="text-slate-800 font-semibold">3. Continuidad:</strong>{' '}
+                    Si cierras sesión en tu teléfono, el bot dejará de responder hasta volver a escanear el QR.
+                  </li>
+                  <li className="pt-1.5">
+                    <strong className="text-slate-800 font-semibold">4. Responsabilidad:</strong>{' '}
+                    Precios, stock y pedidos son responsabilidad de tu tienda; LIDINI ofrece la herramienta gratuita sin garantía frente a cambios de WhatsApp/Meta.
+                  </li>
+                </ol>
+
+                {!termsReadOnly && (
+                  <label className="flex items-center gap-2 pt-2 border-t border-slate-100 cursor-pointer select-none min-h-[40px]">
+                    <input
+                      type="checkbox"
+                      checked={termsCheckbox}
+                      onChange={(e) => setTermsCheckbox(e.target.checked)}
+                      className="w-4 h-4 rounded border-slate-300 text-[#1d4e3e] focus:ring-[#1d4e3e] accent-[#1d4e3e] cursor-pointer shrink-0"
+                    />
+                    <span className="text-[11px] text-slate-800 leading-tight">
+                      Acepto los términos de vinculación por código QR.
+                    </span>
+                  </label>
+                )}
+              </div>
+
+              {/* Acciones */}
+              <div className="px-4 py-2.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                {termsReadOnly ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsTermsOpen(false)}
+                    className="w-full sm:w-auto px-4 py-1.5 bg-[#1e5144] hover:bg-[#163d33] text-white text-xs font-semibold rounded-lg cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    Entendido
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setIsTermsOpen(false)}
+                      className="w-full sm:w-auto px-3.5 py-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer transition-colors whitespace-nowrap"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!termsCheckbox}
+                      onClick={handleAcceptTermsAndConnect}
+                      className="w-full sm:w-auto px-4 py-1.5 bg-[#1d4e3e] hover:bg-[#163d33] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg cursor-pointer transition-colors whitespace-nowrap"
+                    >
+                      Aceptar y vincular
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </div>,
