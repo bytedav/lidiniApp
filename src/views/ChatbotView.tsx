@@ -50,6 +50,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   const storeUrl = `https://lidini.com/${storeSlug}`;
 
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
+  const [hasConnectedBefore, setHasConnectedBefore] = useState(false);
   const [qrTokenSeed, setQrTokenSeed] = useState<number>(() => Date.now());
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
 
@@ -237,6 +238,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   };
 
   const handleSimulateConnected = () => {
+    setHasConnectedBefore(true);
     setSelectedConvId(null);
     setConnectionStatus('connected');
   };
@@ -347,11 +349,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
           <div
             className={`inline-block text-[11px] font-bold uppercase tracking-wider px-3.5 py-1 rounded-full mb-4 ${
               connectionStatus === 'disconnected'
-                ? 'bg-[#fce8e8] text-[#9b2c2c]'
+                ? hasConnectedBefore
+                  ? 'bg-[#fce8e8] text-[#9b2c2c]'
+                  : 'bg-[#d1fae5] text-[#15803d]'
                 : 'bg-[#fef3c7] text-[#92400e]'
             }`}
           >
-            WHATSAPP DESCONECTADO
+            {connectionStatus === 'disconnected' && !hasConnectedBefore
+              ? 'Conecta tu bot'
+              : 'WHATSAPP DESCONECTADO'}
           </div>
 
           <h2 className="text-2xl sm:text-[28px] font-bold text-[#1a202c] tracking-tight mb-2.5">
@@ -370,7 +376,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                 className="bg-[#1e5144] hover:bg-[#163d33] text-white font-semibold text-sm px-6 py-3 rounded-full inline-flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
               >
                 <IoLogoWhatsapp className="w-4 h-4" />
-                <span>Volver a vincular</span>
+                <span>{hasConnectedBefore ? 'Volver a vincular' : 'Vincular WhatsApp'}</span>
               </button>
             </div>
           )}
