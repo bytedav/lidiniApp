@@ -3,7 +3,6 @@ import QRCode from 'qrcode';
 import {
   IoLogoWhatsapp,
   IoHelpCircleOutline,
-  IoCloseOutline,
   IoCheckmarkOutline,
   IoArrowBackOutline,
 } from 'react-icons/io5';
@@ -27,6 +26,7 @@ interface ChatConversation {
   lastDateLabel: string;
   mode: ConversationMode;
   completed?: boolean;
+  unreadCount?: number;
   messages: ChatMessage[];
 }
 
@@ -52,70 +52,120 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
   const [qrTokenSeed, setQrTokenSeed] = useState<number>(() => Date.now());
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [showGuideModal, setShowGuideModal] = useState(false);
 
   const initialConversations = useMemo<ChatConversation[]>(
     () => [
       {
         id: 'conv-1',
-        phone: '51945524929',
-        lastDateLabel: '06/11',
-        mode: 'IA',
+        phone: '51999864794',
+        lastDateLabel: '13/11',
+        mode: 'PERSONAL',
+        unreadCount: 5,
         messages: [
           {
-            id: 'm-1',
-            sender: 'client',
-            text: '*Déjanos tu consulta y en breve un asesor te atenderá.* 🛠️ ✨',
-            timestamp: '06/11 04:24',
-          },
-          {
-            id: 'm-2',
+            id: 'm-101',
             sender: 'bot',
-            text: `Eso no lo puedo responder 😊 Te ayudo con todo lo de ${storeName}: el menú, precios, horarios o hacer un pedido.`,
-            timestamp: '06/11 04:24',
+            text: `Ahora estamos abiertos 🟢\n\n📞 Teléfono: ${storePhone}\n\n💳 Medios de pago: Pago coordinado por WhatsApp al finalizar el pedido\n\n🌐 Tienda online: ${storeUrl}`,
+            timestamp: '13/11 10:15',
             delivered: true,
           },
           {
-            id: 'm-3',
-            sender: 'store',
-            text: 'hola',
-            timestamp: '06/11 04:26',
+            id: 'm-102',
+            sender: 'client',
+            text: 'Hola, quiero coordinar la entrega de mi pedido',
+            timestamp: '13/11 10:16',
+          },
+          {
+            id: 'm-103',
+            sender: 'bot',
+            text: `Listo ✅ Le aviso al equipo de ${storeName}: te responden por acá en cuanto puedan.`,
+            timestamp: '13/11 10:16',
             delivered: true,
           },
           {
-            id: 'm-4',
-            sender: 'store',
-            text: 'en que te podemos ayudar',
-            timestamp: '06/11 04:26',
-            delivered: true,
+            id: 'm-104',
+            sender: 'client',
+            text: 'Que lo deje en su cama',
+            timestamp: '13/11 10:18',
           },
         ],
       },
       {
         id: 'conv-2',
-        phone: '51987310452',
-        lastDateLabel: '20:52',
-        mode: 'PERSONAL',
+        phone: '5491158736251',
+        lastDateLabel: '13/11',
+        mode: 'IA',
+        unreadCount: 1,
         messages: [
           {
-            id: 'm-21',
+            id: 'm-201',
+            sender: 'client',
+            text: 'hola',
+            timestamp: '13/11 12:45',
+          },
+          {
+            id: 'm-202',
             sender: 'bot',
-            text: `Ahora estamos abiertos 🟢\n\n📞 Teléfono: ${storePhone}\n\n💳 Medios de pago: Pago coordinado por WhatsApp al finalizar el pedido\n\n🌐 Tienda online: ${storeUrl}`,
-            timestamp: '12/11 20:52',
+            text: `¡Hola! Soy el asistente de ${storeName} (🟢 abierta ahora).\nEscribí el número de lo que necesites:\n1️⃣ Información de la tienda\n2️⃣ Hablar con una persona\n3️⃣ Ver productos\n4️⃣ Hacer un pedido 🛒\nTambién podés hacer tu pedido por acá: decime qué querés 🛍️`,
+            timestamp: '13/11 12:45',
             delivered: true,
           },
+        ],
+      },
+      {
+        id: 'conv-3',
+        phone: '51993119808',
+        lastDateLabel: '13/11',
+        mode: 'PERSONAL',
+        unreadCount: 8,
+        messages: [
           {
-            id: 'm-22',
+            id: 'm-301',
             sender: 'client',
-            text: '2',
-            timestamp: '12/11 20:52',
+            text: 'Buenas tardes, necesito ayuda con mi compra',
+            timestamp: '13/11 16:40',
           },
           {
-            id: 'm-23',
+            id: 'm-302',
+            sender: 'bot',
+            text: 'Debes seleccionar un botón del mensaje',
+            timestamp: '13/11 16:41',
+            delivered: true,
+          },
+        ],
+      },
+      {
+        id: 'conv-4',
+        phone: '51945524929',
+        lastDateLabel: '13/11',
+        mode: 'PERSONAL',
+        completed: true,
+        unreadCount: 0,
+        messages: [
+          {
+            id: 'm-401',
+            sender: 'client',
+            text: 'Hola, consulto por mi pedido ORD-3MPNKU',
+            timestamp: '13/11 00:03',
+          },
+          {
+            id: 'm-402',
             sender: 'bot',
             text: `Listo ✅ Le aviso al equipo de ${storeName}: te responden por acá en cuanto puedan.`,
-            timestamp: '12/11 20:52',
+            timestamp: '13/11 00:03',
             delivered: true,
+          },
+          {
+            id: 'm-403',
+            sender: 'client',
+            text: `${storeUrl}/cargador-4-en-1-prod-1794503509267?category=tecnologia-power-bank`,
+            timestamp: '13/11 00:27',
+          },
+          {
+            id: 'm-404',
+            sender: 'client',
+            text: storeUrl,
+            timestamp: '13/11 00:40',
           },
         ],
       },
@@ -130,13 +180,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  const activeConversations = useMemo(
-    () => conversations.filter((c) => !c.completed),
-    [conversations]
-  );
   const selectedConversation = useMemo(
-    () => activeConversations.find((c) => c.id === selectedConvId) || null,
-    [activeConversations, selectedConvId]
+    () => conversations.find((c) => c.id === selectedConvId) || null,
+    [conversations, selectedConvId]
   );
 
   // Generar código QR real en SVG/PNG cuando el estado está en 'qr'
@@ -229,40 +275,54 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
     );
   };
 
+  const handleSelectConversation = (convId: string) => {
+    setSelectedConvId(convId);
+    setConversations((prev) =>
+      prev.map((c) => (c.id === convId && c.unreadCount ? { ...c, unreadCount: 0 } : c))
+    );
+  };
+
   const handleCompleteConversation = (convId: string) => {
     setConversations((prev) =>
-      prev.map((c) => (c.id === convId ? { ...c, completed: true } : c))
+      prev.map((c) => (c.id === convId ? { ...c, completed: true, unreadCount: 0 } : c))
     );
-    setSelectedConvId(null);
     showTempToast('Conversación marcada como completada');
+  };
+
+  const handleReopenConversation = (convId: string) => {
+    setConversations((prev) =>
+      prev.map((c) => (c.id === convId ? { ...c, completed: false, unreadCount: 0 } : c))
+    );
+    showTempToast('Conversación reabierta');
   };
 
   const handleSendStoreReply = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedConversation || !replyDraft.trim()) return;
+    if (!selectedConversation || selectedConversation.completed || !replyDraft.trim()) return;
     const text = replyDraft.trim();
     const nowStr = formatNowShort();
     const timeOnly = nowStr.split(' ')[1] || nowStr;
 
-    setConversations((prev) =>
-      prev.map((c) => {
-        if (c.id !== selectedConversation.id) return c;
-        return {
-          ...c,
-          lastDateLabel: timeOnly,
-          messages: [
-            ...c.messages,
-            {
-              id: `m-${Date.now()}`,
-              sender: 'store',
-              text,
-              timestamp: nowStr,
-              delivered: true,
-            },
-          ],
-        };
-      })
-    );
+    setConversations((prev) => {
+      const target = prev.find((c) => c.id === selectedConversation.id);
+      if (!target) return prev;
+      const updatedTarget: ChatConversation = {
+        ...target,
+        lastDateLabel: timeOnly,
+        unreadCount: 0,
+        messages: [
+          ...target.messages,
+          {
+            id: `m-${Date.now()}`,
+            sender: 'store',
+            text,
+            timestamp: nowStr,
+            delivered: true,
+          },
+        ],
+      };
+      return [updatedTarget, ...prev.filter((c) => c.id !== selectedConversation.id)];
+    });
     setReplyDraft('');
   };
 
@@ -272,7 +332,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 pb-10 animate-fade-in">
+    <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-6 sm:pb-10 animate-fade-in">
       {toastMsg && (
         <div className="fixed bottom-5 right-5 z-50 bg-[#1e5144] text-white text-xs font-semibold px-4 py-2.5 rounded-lg shadow-lg animate-fade-in">
           {toastMsg}
@@ -357,7 +417,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
               <div className="flex flex-wrap items-center justify-center gap-5 pt-1">
                 <button
                   type="button"
-                  onClick={() => setShowGuideModal(true)}
                   className="text-xs font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <IoHelpCircleOutline className="w-4 h-4" />
@@ -393,7 +452,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
             </button>
             <button
               type="button"
-              onClick={() => setShowGuideModal(true)}
               className="text-xs font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
               <IoHelpCircleOutline className="w-4 h-4" />
@@ -402,17 +460,17 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
           </div>
 
           {/* Contenedor dividido en 2 columnas */}
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col md:flex-row min-h-[520px] h-[calc(100vh-205px)] max-h-[700px]">
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col md:flex-row min-h-[460px] h-[calc(100dvh-175px)] md:h-[calc(100vh-205px)] max-h-[700px]">
             {/* Columna izquierda: Lista de conversaciones */}
             <aside
               className={`w-full md:w-[270px] lg:w-[295px] border-b md:border-b-0 md:border-r border-slate-200 flex-col bg-white shrink-0 overflow-y-auto ${
                 selectedConversation ? 'hidden md:flex' : 'flex flex-1 md:flex-none'
               }`}
             >
-              {activeConversations.length === 0 ? (
+              {conversations.length === 0 ? (
                 <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-2">
                   <p className="text-xs text-slate-400">
-                    No hay conversaciones pendientes.
+                    No hay conversaciones disponibles.
                   </p>
                   <button
                     type="button"
@@ -423,16 +481,17 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                   </button>
                 </div>
               ) : (
-                activeConversations.map((conv) => {
+                conversations.map((conv) => {
                   const isSelected = selectedConversation?.id === conv.id;
                   const lastMsg = conv.messages[conv.messages.length - 1];
                   const lastPreview = lastMsg ? lastMsg.text.replace(/\n+/g, ' ') : '';
+                  const unreadCount = !conv.completed ? (conv.unreadCount ?? 0) : 0;
 
                   return (
                     <button
                       key={conv.id}
                       type="button"
-                      onClick={() => setSelectedConvId(conv.id)}
+                      onClick={() => handleSelectConversation(conv.id)}
                       className={`w-full text-left px-3.5 py-3 border-b border-slate-100 transition-colors cursor-pointer ${
                         isSelected ? 'bg-[#e8f5ee]' : 'bg-white hover:bg-slate-50'
                       }`}
@@ -450,15 +509,24 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                         <span className="text-xs text-slate-500 truncate flex-1">
                           {lastPreview}
                         </span>
-                        <span
-                          className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded shrink-0 ${
-                            conv.mode === 'IA'
-                              ? 'bg-[#dbeafe] text-[#1d4ed8]'
-                              : 'bg-[#fef3c7] text-[#b45309]'
-                          }`}
-                        >
-                          {conv.mode}
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded ${
+                              conv.completed
+                                ? 'bg-[#bbf7d0] text-[#15803d]'
+                                : conv.mode === 'IA'
+                                  ? 'bg-[#dbeafe] text-[#1d4ed8]'
+                                  : 'bg-[#fef3c7] text-[#b45309]'
+                            }`}
+                          >
+                            {conv.completed ? 'COMPLETADO' : conv.mode}
+                          </span>
+                          {unreadCount > 0 && (
+                            <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#fee2e2] text-[#dc2626] text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
+                              {unreadCount}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </button>
                   );
@@ -479,8 +547,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
               ) : (
                 <>
                   {/* Cabecera de conversación */}
-                  <div className="px-4 py-3 border-b border-slate-200 bg-white flex items-center justify-between gap-3 shrink-0">
-                    <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="px-2.5 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 bg-white flex items-center justify-between gap-2 sm:gap-3 shrink-0">
+                    <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
                       <button
                         type="button"
                         onClick={() => setSelectedConvId(null)}
@@ -490,63 +558,81 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                         <IoArrowBackOutline className="w-4 h-4" />
                       </button>
                       <div className="min-w-0">
-                        <div className="text-[15px] font-bold text-slate-900 leading-tight tabular-nums truncate">
+                        <div className="text-[14px] sm:text-[15px] font-bold text-slate-900 leading-tight tabular-nums truncate">
                           {selectedConversation.phone}
                         </div>
-                        <div className="flex items-center gap-2 mt-0.5">
-                          <span className="text-xs text-slate-500 tabular-nums">
+                        <div className="flex items-center gap-1.5 sm:gap-2 mt-0.5 flex-wrap">
+                          <span className="text-[11px] sm:text-xs text-slate-500 tabular-nums truncate">
                             +{selectedConversation.phone}
                           </span>
                           <span
-                            className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded ${
-                              selectedConversation.mode === 'IA'
-                                ? 'bg-[#dbeafe] text-[#1d4ed8]'
-                                : 'bg-[#fef3c7] text-[#b45309]'
+                            className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded shrink-0 ${
+                              selectedConversation.completed
+                                ? 'bg-[#bbf7d0] text-[#15803d]'
+                                : selectedConversation.mode === 'IA'
+                                  ? 'bg-[#dbeafe] text-[#1d4ed8]'
+                                  : 'bg-[#fef3c7] text-[#b45309]'
                             }`}
                           >
-                            {selectedConversation.mode}
+                            {selectedConversation.completed ? 'COMPLETADO' : selectedConversation.mode}
                           </span>
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      {selectedConversation.mode === 'IA' ? (
+                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                      {selectedConversation.completed ? (
                         <button
                           type="button"
-                          onClick={() => handleToggleMode(selectedConversation.id)}
-                          className="bg-[#d96218] hover:bg-[#c25412] text-white text-xs font-bold px-3.5 py-2 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                          onClick={() => handleReopenConversation(selectedConversation.id)}
+                          className={`${
+                            selectedConversation.mode === 'IA'
+                              ? 'bg-[#2563eb] hover:bg-[#1d4ed8]'
+                              : 'bg-[#d96218] hover:bg-[#c25412]'
+                          } text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md cursor-pointer transition-colors whitespace-nowrap`}
                         >
-                          Atender yo
+                          {selectedConversation.mode === 'IA' ? 'Reabrir (IA)' : 'Reabrir (Personal)'}
                         </button>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleMode(selectedConversation.id)}
-                          className="bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs font-bold px-3.5 py-2 rounded-md cursor-pointer transition-colors whitespace-nowrap"
-                        >
-                          Devolver a la IA
-                        </button>
-                      )}
+                        <>
+                          {selectedConversation.mode === 'IA' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleMode(selectedConversation.id)}
+                              className="bg-[#d96218] hover:bg-[#c25412] text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                            >
+                              Atender yo
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleMode(selectedConversation.id)}
+                              className="bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                            >
+                              Devolver a la IA
+                            </button>
+                          )}
 
-                      <button
-                        type="button"
-                        onClick={() => handleCompleteConversation(selectedConversation.id)}
-                        className="border border-[#2e7d5b] text-[#1e5144] hover:bg-emerald-50 bg-white text-xs font-semibold px-3.5 py-2 rounded-md cursor-pointer transition-colors whitespace-nowrap"
-                      >
-                        Completar
-                      </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCompleteConversation(selectedConversation.id)}
+                            className="border border-[#2e7d5b] text-[#1e5144] hover:bg-emerald-50 bg-white text-[11px] sm:text-xs font-semibold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                          >
+                            Completar
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
 
                   {/* Mensajes */}
-                  <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 bg-white">
+                  <div className="flex-1 overflow-y-auto px-3 sm:px-4 py-3 space-y-3 bg-white">
                     {selectedConversation.messages.map((msg) => {
                       if (msg.sender === 'client') {
                         return (
                           <div key={msg.id} className="flex justify-start">
-                            <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 max-w-[78%] shadow-2xs">
-                              <p className="text-[13.5px] text-slate-800 whitespace-pre-wrap leading-relaxed">
+                            <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 max-w-[85%] sm:max-w-[78%] shadow-2xs">
+                              <p className="text-[13px] sm:text-[13.5px] text-slate-800 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
                                 {msg.text}
                               </p>
                               <div className="text-[11px] text-slate-400 text-right mt-1 tabular-nums">
@@ -560,12 +646,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                       if (msg.sender === 'bot') {
                         return (
                           <div key={msg.id} className="flex justify-end">
-                            <div className="bg-[#e9edf2] text-slate-800 rounded-xl px-3.5 py-2.5 max-w-[78%]">
+                            <div className="bg-[#e9edf2] text-slate-800 rounded-xl px-3.5 py-2.5 max-w-[85%] sm:max-w-[78%]">
                               <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1 mb-1">
                                 <span aria-hidden="true">🤖</span>
                                 <span>Bot</span>
                               </div>
-                              <p className="text-[13.5px] text-slate-800 whitespace-pre-wrap leading-relaxed">
+                              <p className="text-[13px] sm:text-[13.5px] text-slate-800 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
                                 {msg.text}
                               </p>
                               <div className="text-[11px] text-slate-400 text-right mt-1 flex items-center justify-end gap-1 tabular-nums">
@@ -580,11 +666,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                       // Tienda
                       return (
                         <div key={msg.id} className="flex justify-end">
-                          <div className="bg-[#1e5144] text-white rounded-xl px-3.5 py-2.5 max-w-[78%]">
+                          <div className="bg-[#1e5144] text-white rounded-xl px-3.5 py-2.5 max-w-[85%] sm:max-w-[78%]">
                             <div className="text-[11px] font-semibold text-emerald-100/90 mb-0.5">
                               Tienda
                             </div>
-                            <p className="text-[13.5px] text-white whitespace-pre-wrap leading-relaxed">
+                            <p className="text-[13px] sm:text-[13.5px] text-white whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
                               {msg.text}
                             </p>
                             <div className="text-[11px] text-emerald-100/80 text-right mt-1 flex items-center justify-end gap-1 tabular-nums">
@@ -598,30 +684,36 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                     <div ref={messagesEndRef} />
                   </div>
 
-                  {/* Barra inferior de respuesta */}
-                  <form
-                    onSubmit={handleSendStoreReply}
-                    className="p-3 border-t border-slate-200 bg-white flex items-center gap-2 shrink-0"
-                  >
-                    <input
-                      type="text"
-                      value={replyDraft}
-                      onChange={(e) => setReplyDraft(e.target.value)}
-                      placeholder="Escribe una respuesta como la tienda..."
-                      className="flex-1 border border-slate-200 rounded-md px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#1e5144] transition-colors"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!replyDraft.trim()}
-                      className={`px-5 py-2.5 rounded-md font-semibold text-sm text-white transition-colors shrink-0 ${
-                        replyDraft.trim()
-                          ? 'bg-[#1e5144] hover:bg-[#163d33] cursor-pointer'
-                          : 'bg-[#9db2ac] cursor-not-allowed'
-                      }`}
+                  {/* Barra inferior: aviso si está completado o campo de respuesta */}
+                  {selectedConversation.completed ? (
+                    <div className="px-3.5 sm:px-4 py-3.5 border-t border-slate-200 bg-white text-xs sm:text-[13px] text-slate-500 shrink-0">
+                      Este chat está completado. Reábrelo para volver a responder.
+                    </div>
+                  ) : (
+                    <form
+                      onSubmit={handleSendStoreReply}
+                      className="p-2.5 sm:p-3 border-t border-slate-200 bg-white flex items-center gap-2 shrink-0"
                     >
-                      Enviar
-                    </button>
-                  </form>
+                      <input
+                        type="text"
+                        value={replyDraft}
+                        onChange={(e) => setReplyDraft(e.target.value)}
+                        placeholder="Escribe una respuesta como la tienda..."
+                        className="flex-1 min-w-0 border border-slate-200 rounded-md px-3 sm:px-3.5 py-2 sm:py-2.5 text-xs sm:text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#1e5144] transition-colors"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!replyDraft.trim()}
+                        className={`px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-md font-semibold text-xs sm:text-sm text-white transition-colors shrink-0 ${
+                          replyDraft.trim()
+                            ? 'bg-[#1e5144] hover:bg-[#163d33] cursor-pointer'
+                            : 'bg-[#9db2ac] cursor-not-allowed'
+                        }`}
+                      >
+                        Enviar
+                      </button>
+                    </form>
+                  )}
                 </>
               )}
             </section>
@@ -629,67 +721,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
         </div>
       )}
 
-      {/* ============================================================
-          MODAL GUÍA DEL CHATBOT
-          ============================================================ */}
-      {showGuideModal && (
-        <div
-          onClick={() => setShowGuideModal(false)}
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-100 space-y-4 animate-scale-in"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-lg font-bold text-slate-900">
-                Guía del Chatbot de WhatsApp
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowGuideModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-                title="Cerrar"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs sm:text-sm text-slate-600 leading-relaxed">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
-                <p className="font-bold text-slate-900">1. Vinculación por código QR</p>
-                <p className="text-xs">
-                  Escanea el código QR desde WhatsApp → Dispositivos vinculados en el teléfono de tu tienda para activar las respuestas automáticas.
-                </p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
-                <p className="font-bold text-slate-900">2. Modo IA vs. Atención personal</p>
-                <p className="text-xs">
-                  En modo <span className="font-bold text-[#1d4ed8]">IA</span>, el bot responde dudas sobre productos, precios, horarios y pedidos. Pulsa <span className="font-bold text-[#d96218]">Atender yo</span> para pasar a modo <span className="font-bold text-[#b45309]">PERSONAL</span> y responder manualmente como tienda, o <span className="font-bold text-[#2563eb]">Devolver a la IA</span> cuando termines.
-                </p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
-                <p className="font-bold text-slate-900">3. Completar conversación</p>
-                <p className="text-xs">
-                  Cuando hayas finalizado la atención con un cliente, presiona <span className="font-bold text-[#1e5144]">Completar</span> para cerrar la consulta de la bandeja activa.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={() => setShowGuideModal(false)}
-                className="px-5 py-2 bg-[#1e5144] hover:bg-[#163d33] text-white text-xs font-bold rounded-lg cursor-pointer transition-colors"
-              >
-                Entendido
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
