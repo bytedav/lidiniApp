@@ -547,13 +547,27 @@ function getFieldOptions(field: ChatbotStoreOrderField, ctx: ChatbotStoreContext
 
 function formatCheckoutFieldQuestion(field: ChatbotStoreOrderField, ctx: ChatbotStoreContext): string {
   const opts = getFieldOptions(field, ctx);
+  const effKey = inferFieldSystemKey(field);
   const optionalHint = field.isRequired ? '' : ' (opcional, escribe "ninguna" para omitir)';
   const lines: string[] = [`Ahora dime: *${field.name}*${optionalHint}`];
   if (field.clientNote) {
     lines.push(`_${field.clientNote}_`);
   }
   if (opts.length > 0) {
-    opts.forEach((o, i) => lines.push(`${i + 1}) ${o}`));
+    opts.forEach((o, i) => {
+      const optNote = field.optionNotes?.[i]?.trim();
+      let extra = optNote ? ` — _${optNote}_` : '';
+      if (effKey === 'entrega') {
+        const on = normStr(o);
+        const isDelivOpt = on.includes('envio') || on.includes('domicilio') || on.includes('delivery');
+        if (isDelivOpt && field.shippingService === 'costo-fijo' && field.fixedShippingCost > 0) {
+          extra += ` (${formatMoney(field.fixedShippingCost, ctx.currencySymbol, ctx.hideDecimals)})`;
+        } else if (isDelivOpt && field.shippingService === 'sin-cargo') {
+          extra += ' (Sin costo)';
+        }
+      }
+      lines.push(`${i + 1}) ${o}${extra}`);
+    });
   }
   return lines.join('\n');
 }
@@ -681,6 +695,7 @@ const MAX_ANSWER_LEN = 600;
 export interface ParsedUserIntent {
   intent: AllowedIntent;
   matchedProducts?: Array<{ productId: string; quantity: number; optionNames?: string[] }>;
+  clarifyProducts?: string[];
   removeProductName?: string;
   selectedOptionTexts?: string[];
   couponCode?: string;
@@ -979,6 +994,355 @@ async function classifyWithAi(
   }
 }
 
+const SPANISH_QTY_WORDS: Record<string, number> = {
+  un: 1,
+  una: 1,
+  uno: 1,
+  dos: 2,
+  tres: 3,
+  cuatro: 4,
+  cinco: 5,
+  seis: 6,
+  siete: 7,
+  ocho: 8,
+  nueve: 9,
+  diez: 10,
+};
+
+const PRODUCT_MATCH_STOPWORDS = new Set([
+  'de', 'del', 'la', 'el', 'los', 'las', 'un', 'una', 'uno', 'unos', 'unas',
+  'con', 'sin', 'para', 'por', 'en', 'y', 'e', 'o', 'u', 'a', 'al',
+  'me', 'te', 'lo', 'le', 'se', 'su', 'mi', 'tu', 'ese', 'esa', 'eso',
+  'quiero', 'quisiera', 'dame', 'deme', 'ponme', 'pone', 'poneme', 'agrega',
+  'agregar', 'agregame', 'anade', 'anadir', 'sumar', 'sumame', 'pedir', 'pido',
+  'hacer', 'pedido', 'orden', 'ordenar', 'necesito', 'llevo', 'llevar', 'busco',
+  'tienen', 'tienes', 'hay', 'hola', 'holas', 'buenas', 'porfa', 'porfavor',
+  'favor', 'gracias', 'mas', 'unidad', 'unidades', 'pz', 'pza', 'pzas', 'x',
+  'cuanto', 'cuesta', 'sale', 'vale', 'precio', 'valor', 'trae', 'lleva',
+  'tiene', 'viene', 'son', 'cual', 'es', 'info', 'informacion', 'sobre',
+]);
+
+function cleanForTokens(raw: string): string {
+  return normStr(raw)
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function getMeaningfulTokens(cleaned: string): string[] {
+  const all = cleaned.split(' ').filter(Boolean);
+  const filtered = all.filter((t) => !PRODUCT_MATCH_STOPWORDS.has(t));
+  return filtered.length > 0 ? filtered : all;
+}
+
+function editDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = i - 1;
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const temp = prev[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + cost);
+      diag = temp;
+    }
+  }
+  return prev[b.length];
+}
+
+function tokenSimilarity(uTok: string, pTok: string): number {
+  if (uTok === pTok) return 1;
+  if (uTok.length >= 3 && pTok.length >= 3) {
+    if (
+      uTok + 's' === pTok ||
+      pTok + 's' === uTok ||
+      uTok + 'es' === pTok ||
+      pTok + 'es' === uTok
+    ) {
+      return 0.95;
+    }
+  }
+  if (uTok.length >= 4 && pTok.length >= 4 && (pTok.startsWith(uTok) || uTok.startsWith(pTok))) {
+    return 0.85;
+  }
+  if (uTok.length >= 5 && pTok.length >= 5 && editDistance(uTok, pTok) <= 1) {
+    return 0.75;
+  }
+  return 0;
+}
+
+function scoreProductForText(
+  segClean: string,
+  prod: ChatbotStoreProduct
+): { score: number; fullMatch: boolean; matchedCount: number; matchedAlpha: boolean } {
+  const pnClean = cleanForTokens(prod.name);
+  if (!pnClean || !segClean) {
+    return { score: 0, fullMatch: false, matchedCount: 0, matchedAlpha: false };
+  }
+
+  // Exact or whole-word substring match
+  const paddedSeg = ` ${segClean} `;
+  const paddedPn = ` ${pnClean} `;
+  if (paddedSeg.includes(paddedPn)) {
+    return {
+      score: 1000 + pnClean.length,
+      fullMatch: true,
+      matchedCount: pnClean.split(' ').length,
+      matchedAlpha: true,
+    };
+  }
+
+  const prodTokens = getMeaningfulTokens(pnClean);
+  const rawUserTokens = getMeaningfulTokens(segClean);
+  if (prodTokens.length === 0 || rawUserTokens.length === 0) {
+    return { score: 0, fullMatch: false, matchedCount: 0, matchedAlpha: false };
+  }
+
+  // Remove standalone quantity-word tokens only if they don't exist in product name
+  const prodTokenSet = new Set(prodTokens);
+  const userTokens = rawUserTokens.filter((t) => {
+    if (prodTokenSet.has(t)) return true;
+    if (SPANISH_QTY_WORDS[t] !== undefined) return false;
+    // Strip pure small quantities (1..20) that aren't in product name unless it's the only token
+    if (/^\d+$/.test(t) && Number(t) <= 50 && rawUserTokens.length > 1) return false;
+    return true;
+  });
+
+  const effectiveUserTokens = userTokens.length > 0 ? userTokens : rawUserTokens;
+
+  let simSum = 0;
+  let matchedCount = 0;
+  let matchedAlpha = false;
+  const usedProdIndices = new Set<number>();
+
+  for (const uTok of effectiveUserTokens) {
+    let bestSim = 0;
+    let bestIdx = -1;
+    for (let i = 0; i < prodTokens.length; i++) {
+      if (usedProdIndices.has(i)) continue;
+      const sim = tokenSimilarity(uTok, prodTokens[i]);
+      if (sim > bestSim) {
+        bestSim = sim;
+        bestIdx = i;
+      }
+    }
+    if (bestSim > 0 && bestIdx !== -1) {
+      usedProdIndices.add(bestIdx);
+      simSum += bestSim;
+      matchedCount++;
+      if (/[a-z]/.test(uTok) && uTok.length >= 3) {
+        matchedAlpha = true;
+      }
+    }
+  }
+
+  if (matchedCount === 0) {
+    return { score: 0, fullMatch: false, matchedCount: 0, matchedAlpha: false };
+  }
+
+  const prodCov = matchedCount / prodTokens.length;
+  const userCov = matchedCount / effectiveUserTokens.length;
+
+  const isValidPartial =
+    matchedCount >= 2 ||
+    (matchedCount === 1 && prodTokens.length === 1 && matchedAlpha) ||
+    (matchedCount === 1 && matchedAlpha && userCov >= 0.5);
+
+  if (!isValidPartial) {
+    return { score: 0, fullMatch: false, matchedCount: 0, matchedAlpha: false };
+  }
+
+  const score = simSum * 10 + prodCov * 25 + userCov * 15;
+  return { score, fullMatch: false, matchedCount, matchedAlpha };
+}
+
+function extractInlineOptions(segClean: string, prod: ChatbotStoreProduct): string[] {
+  const optionNames: string[] = [];
+  for (const v of prod.variants) {
+    for (const opt of v.options) {
+      const on = cleanForTokens(opt.name);
+      if (on && on.length >= 2 && ` ${segClean} `.includes(` ${on} `)) {
+        optionNames.push(opt.name);
+      }
+    }
+  }
+  return optionNames;
+}
+
+function extractQuantityForSegment(segClean: string, prod: ChatbotStoreProduct): number {
+  const pnClean = cleanForTokens(prod.name);
+  const prodTokens = new Set(pnClean.split(' ').filter(Boolean));
+
+  const clampQty = (n: number) => Math.min(50, Math.max(1, Math.trunc(n)));
+
+  // 1. Explicit "Nx" or "xN" or "N unidades"
+  const xMatch =
+    segClean.match(/\b(\d{1,2})\s*(?:x|unidades?|unidad|pzas?|piezas?)\b/) ||
+    segClean.match(/\bx\s*(\d{1,2})\b/);
+  if (xMatch) {
+    const rawNum = xMatch[1];
+    if (!prodTokens.has(rawNum) && !pnClean.includes(`x${rawNum}`) && !pnClean.includes(`${rawNum}x`)) {
+      return clampQty(parseInt(rawNum, 10));
+    }
+  }
+
+  // 2. Quantity right before full product name if present
+  if (pnClean && segClean.includes(pnClean)) {
+    const esc = pnClean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const beforeFull = segClean.match(new RegExp(`\\b(\\d{1,2}|${Object.keys(SPANISH_QTY_WORDS).join('|')})\\s*(?:x|unidades?\\s+de|de)?\\s*${esc}`));
+    if (beforeFull) {
+      const token = beforeFull[1];
+      const val = /^\d+$/.test(token) ? parseInt(token, 10) : SPANISH_QTY_WORDS[token];
+      if (val && val >= 1) return clampQty(val);
+    }
+  }
+
+  // 3. Leading quantity in segment (after leading order verbs)
+  const tokens = segClean.split(' ').filter(Boolean);
+  let i = 0;
+  while (i < tokens.length && PRODUCT_MATCH_STOPWORDS.has(tokens[i])) {
+    i++;
+  }
+  if (i < tokens.length) {
+    const tok = tokens[i];
+    const remainingTokens = tokens.slice(i + 1);
+    const hasFollowingWords = remainingTokens.some((rt) => !PRODUCT_MATCH_STOPWORDS.has(rt));
+    if (hasFollowingWords) {
+      if (/^\d{1,2}$/.test(tok) && (!prodTokens.has(tok) || remainingTokens.includes(tok))) {
+        return clampQty(parseInt(tok, 10));
+      }
+      if (SPANISH_QTY_WORDS[tok] !== undefined) {
+        return clampQty(SPANISH_QTY_WORDS[tok]);
+      }
+    }
+  }
+
+  return 1;
+}
+
+function findReferencedProduct(nClean: string, ctx: ChatbotStoreContext): ChatbotStoreProduct | null {
+  let best: ChatbotStoreProduct | null = null;
+  let bestScore = 0;
+  for (const prod of ctx.products) {
+    const res = scoreProductForText(nClean, prod);
+    if (res.score > bestScore) {
+      bestScore = res.score;
+      best = prod;
+    }
+  }
+  return best;
+}
+
+function matchProductsInMessage(
+  nClean: string,
+  ctx: ChatbotStoreContext
+): {
+  matched: Array<{ productId: string; quantity: number; optionNames?: string[] }>;
+  clarifyProductIds: string[];
+} {
+  if (!nClean || ctx.products.length === 0) {
+    return { matched: [], clarifyProductIds: [] };
+  }
+
+  const matched: Array<{ productId: string; quantity: number; optionNames?: string[] }> = [];
+  const clarifyIds = new Set<string>();
+  const matchedProductIds = new Set<string>();
+
+  const matchSegment = (seg: string): boolean => {
+    const segClean = seg.trim();
+    if (!segClean) return false;
+
+    const scored = ctx.products
+      .map((prod) => ({ prod, ...scoreProductForText(segClean, prod) }))
+      .filter((r) => r.score > 0)
+      .sort((a, b) => b.score - a.score);
+
+    if (scored.length === 0) return false;
+
+    const top = scored[0];
+    // If full substring match OR clearly winning top candidate
+    const tied = scored.filter(
+      (r) => !top.fullMatch && !r.fullMatch && r.score >= top.score * 0.88
+    );
+
+    if (tied.length > 1) {
+      for (const t of tied) clarifyIds.add(t.prod.id);
+      return true;
+    }
+
+    if (!matchedProductIds.has(top.prod.id)) {
+      matchedProductIds.add(top.prod.id);
+      const quantity = extractQuantityForSegment(segClean, top.prod);
+      const optionNames = extractInlineOptions(segClean, top.prod);
+      matched.push({
+        productId: top.prod.id,
+        quantity,
+        ...(optionNames.length > 0 ? { optionNames } : {}),
+      });
+    }
+    return true;
+  };
+
+  // First extract any exact full-name products so product names containing "y" stay intact
+  let working = nClean;
+  const sortedByNameLen = [...ctx.products].sort((a, b) => b.name.length - a.name.length);
+  for (const prod of sortedByNameLen) {
+    const pnClean = cleanForTokens(prod.name);
+    if (!pnClean) continue;
+    if (` ${working} `.includes(` ${pnClean} `)) {
+      const esc = pnClean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const qtyRegex = new RegExp(
+        `(?:\\b(?:\\d{1,2}|${Object.keys(SPANISH_QTY_WORDS).join('|')})\\s*(?:x|unidades?\\s+de|de)?\\s*)?\\b${esc}\\b(?:\\s*(?:x\\s*\\d{1,2}|\\d{1,2}\\s*(?:x|unidades?)))?`
+      );
+      const frag = working.match(qtyRegex)?.[0] || pnClean;
+      const quantity = extractQuantityForSegment(frag, prod);
+      const optionNames = extractInlineOptions(working, prod);
+      if (!matchedProductIds.has(prod.id)) {
+        matchedProductIds.add(prod.id);
+        matched.push({
+          productId: prod.id,
+          quantity,
+          ...(optionNames.length > 0 ? { optionNames } : {}),
+        });
+      }
+      working = working.replace(new RegExp(`\\b${esc}\\b`, 'g'), ' ').replace(/\s+/g, ' ').trim();
+    }
+  }
+
+  // Then parse remaining comma/newline/y/e segments for partial product names
+  const primaryChunks = working
+    .split(/[,;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  for (const chunk of primaryChunks) {
+    const subParts = chunk
+      .split(/\s+(?:y|e|mas|tambien)\s+/i)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (subParts.length > 1) {
+      let anySubMatched = false;
+      for (const sub of subParts) {
+        if (matchSegment(sub)) anySubMatched = true;
+      }
+      if (!anySubMatched) {
+        matchSegment(chunk);
+      }
+    } else {
+      matchSegment(chunk);
+    }
+  }
+
+  return {
+    matched,
+    clarifyProductIds: matched.length === 0 ? Array.from(clarifyIds) : [],
+  };
+}
+
 function buildDeterministicPaymentAnswer(ctx: ChatbotStoreContext): string {
   const parts = ctx.paymentMethods.map((pm) => {
     const details: string[] = [];
@@ -992,22 +1356,6 @@ function buildDeterministicPaymentAnswer(ctx: ChatbotStoreContext): string {
     return details.length > 0 ? `*${pm.label}* (${details.join(' · ')})` : `*${pm.label}*`;
   });
   return `Medios de pago disponibles en *${ctx.businessName}*: ${parts.join('; ')}.`;
-}
-
-function findReferencedProduct(nClean: string, ctx: ChatbotStoreContext): ChatbotStoreProduct | null {
-  let best: ChatbotStoreProduct | null = null;
-  let bestLen = 0;
-  for (const prod of ctx.products) {
-    const pn = normStr(prod.name)
-      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (pn && nClean.includes(pn) && pn.length > bestLen) {
-      best = prod;
-      bestLen = pn.length;
-    }
-  }
-  return best;
 }
 
 function buildDeterministicProductDetailAnswer(
@@ -1060,6 +1408,15 @@ function buildDeterministicProductDetailAnswer(
   return prod.description ? `*${prod.name}* (${priceStr}): ${prod.description}` : undefined;
 }
 
+const THANKS_REGEX =
+  /^(gracias+|muchas gracias+|mil gracias+|te agradezco|ok gracias+|listo gracias+|perfecto gracias+|genial gracias+|vale gracias+|bueno gracias+|excelente gracias+|gracias por todo|thanks|thank you|obrigado|obrigada)$/i;
+
+const CONFIRM_ORDER_REGEX =
+  /^(si|si claro|si por favor|si dale|si confirmo|si confirmo el pedido|confirmo|confirmo pedido|confirmo el pedido|dale|ok|vale|perfecto|sip|claro|esta bien|todo bien|todo correcto|envialo|confirmar|yes|sim)$/i;
+
+const GREETING_ONLY_REGEX =
+  /^(hola+s?|holi+s?|buenas|buen dia|buenos dias|buenas tardes|buenas noches|que tal|hey|hi|hello|ola|oi|inicio|menu principal|volver al menu|volver al inicio)$/i;
+
 function deterministicFallbackParse(
   message: string,
   state: ConversationCartState,
@@ -1068,10 +1425,7 @@ function deterministicFallbackParse(
   const text = message.trim();
   const n = normStr(text);
   const nClean = n.replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
-
-  if (/^(hola|buenas|buen dia|buenos dias|buenas tardes|buenas noches|hi|hello|ola|oi)$/i.test(nClean)) {
-    return { intent: 'greeting' };
-  }
+  const hasQuestionMark = text.includes('?') || text.includes('¿');
 
   if (
     nClean.includes('hablar con') ||
@@ -1088,7 +1442,7 @@ function deterministicFallbackParse(
   }
 
   if (state.step === 'confirming_order') {
-    if (text.includes('?') || text.includes('¿')) {
+    if (hasQuestionMark) {
       const refProd = findReferencedProduct(nClean, ctx);
       if (refProd) {
         const answer = buildDeterministicProductDetailAnswer(nClean, refProd, ctx);
@@ -1102,6 +1456,7 @@ function deterministicFallbackParse(
         nClean.includes('pagar') ||
         nClean.includes('tarjeta') ||
         nClean.includes('yape') ||
+        nClean.includes('plin') ||
         nClean.includes('efectivo') ||
         nClean.includes('transferencia')
       ) {
@@ -1112,12 +1467,41 @@ function deterministicFallbackParse(
       }
       return { intent: 'ask_during_summary' };
     }
-    if (/^(si|confirmo|si confirmo|dale|ok|yes|sim|confirmar)$/i.test(nClean)) {
+    if (CONFIRM_ORDER_REGEX.test(nClean)) {
       return { intent: 'confirm_order', explicitConfirm: true };
     }
   }
 
   if (state.step === 'checkout_field') {
+    if (hasQuestionMark) {
+      if (
+        nClean.includes('pago') ||
+        nClean.includes('pagar') ||
+        nClean.includes('tarjeta') ||
+        nClean.includes('yape') ||
+        nClean.includes('plin') ||
+        nClean.includes('efectivo') ||
+        nClean.includes('transferencia')
+      ) {
+        return {
+          intent: 'ask_product_detail',
+          answerToCustomerQuestion: buildDeterministicPaymentAnswer(ctx),
+        };
+      }
+      if (nClean.includes('horario') || nClean.includes('abierto') || nClean.includes('ubicacion') || nClean.includes('donde quedan')) {
+        return { intent: 'store_info' };
+      }
+      const refProd = findReferencedProduct(nClean, ctx);
+      if (refProd) {
+        const answer = buildDeterministicProductDetailAnswer(nClean, refProd, ctx);
+        if (answer) {
+          return {
+            intent: 'ask_product_detail',
+            answerToCustomerQuestion: answer,
+          };
+        }
+      }
+    }
     return { intent: 'answer_checkout_field', fieldAnswer: text };
   }
 
@@ -1131,11 +1515,11 @@ function deterministicFallbackParse(
     };
   }
 
-  if (
-    /^(gracias|muchas gracias|mil gracias|te agradezco|ok gracias|listo gracias|perfecto gracias|genial gracias|vale gracias|thanks|thank you|obrigado|obrigada)$/i.test(
-      nClean
-    )
-  ) {
+  if (GREETING_ONLY_REGEX.test(nClean)) {
+    return { intent: 'greeting' };
+  }
+
+  if (THANKS_REGEX.test(nClean)) {
     return { intent: 'thanks' };
   }
 
@@ -1143,8 +1527,8 @@ function deterministicFallbackParse(
     nClean === '1' ||
     nClean.includes('informacion') ||
     nClean.includes('horario') ||
-    nClean.includes('direccion') ||
-    nClean.includes('ubicacion')
+    nClean.includes('ubicacion') ||
+    (/^(direccion)$/.test(nClean))
   ) {
     return { intent: 'store_info' };
   }
@@ -1166,7 +1550,32 @@ function deterministicFallbackParse(
   ) {
     return { intent: 'view_catalog' };
   }
-  if (nClean === '4' || nClean === 'hacer un pedido' || nClean === 'quiero pedir' || nClean === 'pedir') {
+
+  if (
+    state.items.length > 0 &&
+    (nClean === '4' ||
+      nClean.includes('finalizar') ||
+      nClean.includes('terminar') ||
+      nClean.includes('cerrar pedido') ||
+      nClean.includes('confirmar') ||
+      nClean.includes('enviar pedido') ||
+      nClean.includes('completar pedido') ||
+      nClean.includes('procesar pedido') ||
+      nClean.includes('eso es todo') ||
+      nClean.includes('solo eso') ||
+      nClean.includes('nada mas') ||
+      nClean.includes('ya esta') ||
+      /^(listo|continuar|seguir|siguiente|avanzar|pagar|quiero pagar|ir a pagar)$/.test(nClean))
+  ) {
+    return { intent: 'checkout_start' };
+  }
+
+  if (
+    nClean === '4' ||
+    /^(hacer un pedido|hacer pedido|quiero hacer un pedido|quiero pedir|pedir|empezar pedido)$/.test(
+      nClean
+    )
+  ) {
     return { intent: 'start_order' };
   }
 
@@ -1175,16 +1584,6 @@ function deterministicFallbackParse(
     (nClean.includes('mi pedido') || nClean.includes('estado del pedido') || nClean.includes('cancelar pedido'))
   ) {
     return { intent: 'modify_order_existing' };
-  }
-
-  if (
-    state.items.length > 0 &&
-    (nClean.includes('finalizar') ||
-      nClean.includes('terminar') ||
-      nClean.includes('cerrar pedido') ||
-      nClean.includes('confirmar'))
-  ) {
-    return { intent: 'checkout_start' };
   }
 
   if (n.startsWith('quitar ') || n.startsWith('sacar ') || n.startsWith('eliminar ')) {
@@ -1197,8 +1596,7 @@ function deterministicFallbackParse(
   }
 
   const isQuestionAboutProduct =
-    text.includes('?') ||
-    text.includes('¿') ||
+    hasQuestionMark ||
     nClean.includes('que trae') ||
     nClean.includes('que lleva') ||
     nClean.includes('que tiene') ||
@@ -1254,30 +1652,41 @@ function deterministicFallbackParse(
     return { intent: 'off_topic' };
   }
 
-  // Fuzzy product + inline option match
-  const matched: Array<{ productId: string; quantity: number; optionNames?: string[] }> = [];
-  for (const prod of ctx.products) {
-    const pn = normStr(prod.name);
-    if (pn && n.includes(pn)) {
-      const qtyMatch = n.match(new RegExp(`(\\d+)\\s*x?\\s*${pn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
-      const optionNames: string[] = [];
-      for (const v of prod.variants) {
-        for (const opt of v.options) {
-          const on = normStr(opt.name);
-          if (on && n.includes(on)) {
-            optionNames.push(opt.name);
-          }
-        }
+  // Single-product confirmation shortcut when customer is already browsing and store has 1 product
+  if (
+    state.step === 'browsing' &&
+    state.items.length === 0 &&
+    ctx.products.length === 1 &&
+    !hasQuestionMark
+  ) {
+    const isSimpleConfirm =
+      /^(si|si por favor|si claro|ese|eso|uno|una|quiero|lo quiero|agregalo|agrega|dale|ok|vale|perfecto)$/i.test(
+        nClean
+      );
+    const singleQtyMatch = nClean.match(
+      /^(?:quiero|dame|ponme|agrega|llevo)\s+(\d{1,2}|un|una|uno|dos|tres|cuatro|cinco)$/
+    );
+
+    if (isSimpleConfirm || singleQtyMatch) {
+      const rawQty = singleQtyMatch ? singleQtyMatch[1] : undefined;
+      let qty = 1;
+      if (rawQty) {
+        qty = /^\d+$/.test(rawQty) ? parseInt(rawQty, 10) : SPANISH_QTY_WORDS[rawQty] || 1;
       }
-      matched.push({
-        productId: prod.id,
-        quantity: qtyMatch ? Math.max(1, parseInt(qtyMatch[1], 10)) : 1,
-        ...(optionNames.length > 0 ? { optionNames } : {}),
-      });
+      return {
+        intent: 'add_items',
+        matchedProducts: [{ productId: ctx.products[0].id, quantity: Math.min(50, Math.max(1, qty)) }],
+      };
     }
   }
+
+  // Smart token + fuzzy product + inline option match
+  const { matched, clarifyProductIds } = matchProductsInMessage(nClean, ctx);
   if (matched.length > 0) {
     return { intent: 'add_items', matchedProducts: matched };
+  }
+  if (clarifyProductIds.length > 1) {
+    return { intent: 'unknown', clarifyProducts: clarifyProductIds };
   }
 
   return { intent: state.items.length === 0 && state.step === 'menu' ? 'greeting' : 'unknown' };
@@ -1502,7 +1911,7 @@ function processPendingProductsQueue(
       '🛒 *Tu pedido:*',
       formatCartItemsSummary(state, ctx),
       `*Total: ${formatMoney(totals.total, ctx.currencySymbol, ctx.hideDecimals)}*`,
-      'Puedes seguir agregando productos, quitar alguno o pedirme finalizar el pedido.',
+      'Puedes seguir agregando productos, quitar alguno o escribir *finalizar* para completar tu pedido.',
     ].join('\n'),
     nextState: state,
   };
@@ -1529,16 +1938,14 @@ export async function runChatbotAiTurn(params: {
   if ((state.step === 'menu' || state.step === 'browsing') && ['1', '2', '3', '4'].includes(nClean)) {
     parsed = deterministicFallbackParse(text, state, ctx);
   } else if (
-    (isFirstMessageEver || (state.items.length === 0 && state.step === 'menu')) &&
-    /^(hola|buenas|buen dia|buenos dias|buenas tardes|buenas noches|hi|hello|ola|oi)$/i.test(nClean)
+    (isFirstMessageEver || state.step === 'menu' || state.step === 'browsing') &&
+    GREETING_ONLY_REGEX.test(nClean)
   ) {
     parsed = { intent: 'greeting' };
   } else if (
     state.step !== 'checkout_field' &&
     state.step !== 'configuring_product' &&
-    /^(gracias|muchas gracias|mil gracias|te agradezco|ok gracias|listo gracias|perfecto gracias|genial gracias|vale gracias|thanks|thank you|obrigado|obrigada)$/i.test(
-      nClean
-    )
+    THANKS_REGEX.test(nClean)
   ) {
     parsed = { intent: 'thanks' };
   } else if (
@@ -1552,7 +1959,7 @@ export async function runChatbotAiTurn(params: {
   } else if (
     state.step === 'confirming_order' &&
     !hasQuestionMark &&
-    (/^(si|confirmo|si confirmo|dale|yes|sim|confirmar)$/i.test(nClean) ||
+    (CONFIRM_ORDER_REGEX.test(nClean) ||
       /^(no|no confirmo|cancelar|cancelar pedido|anular|anular pedido|no quiero)$/i.test(nClean) ||
       /\b(cambiar|modificar|corregir|editar)\b/.test(nClean))
   ) {
@@ -1592,6 +1999,11 @@ export async function runChatbotAiTurn(params: {
     }
   }
 
+  const pendingFieldForReply =
+    state.step === 'checkout_field' && state.checkout.currentFieldId
+      ? ctx.orderFields.find((f) => f.id === state.checkout.currentFieldId) || null
+      : null;
+
   // 1. Greeting
   if (parsed.intent === 'greeting') {
     state.step = state.items.length > 0 ? 'browsing' : 'menu';
@@ -1620,8 +2032,11 @@ export async function runChatbotAiTurn(params: {
 
   // 3. Store info
   if (parsed.intent === 'store_info') {
+    const infoText = buildStoreInfoMessage(ctx);
     return {
-      replyText: buildStoreInfoMessage(ctx),
+      replyText: pendingFieldForReply
+        ? `${infoText}\n\n${formatCheckoutFieldQuestion(pendingFieldForReply, ctx)}`
+        : infoText,
       nextState: state,
     };
   }
@@ -1641,6 +2056,48 @@ export async function runChatbotAiTurn(params: {
     if (ctx.products.length === 0) {
       return {
         replyText: `Por el momento no hay productos disponibles para pedir. Puedes revisar nuestra tienda online: ${ctx.storeUrl}`,
+        nextState: state,
+      };
+    }
+    if (state.items.length > 0) {
+      if (!ctx.openStatus.isOpen) {
+        const nextOpen = ctx.openStatus.nextOpeningText
+          ? ` Abrimos ${ctx.openStatus.nextOpeningText}.`
+          : '';
+        return {
+          replyText: `En este momento *${ctx.businessName}* está cerrado 🔴 y no podemos confirmar pedidos.${nextOpen} Tu carrito queda guardado para cuando estemos abiertos.`,
+          nextState: state,
+        };
+      }
+      const minErr = checkMinimumOrderError(state, ctx);
+      if (minErr) return { replyText: minErr, nextState: state };
+      return advanceCheckoutOrSummarize(state, ctx);
+    }
+    if (ctx.products.length === 1) {
+      const onlyProd = ctx.products[0];
+      const priceStr = formatMoney(onlyProd.price, ctx.currencySymbol, ctx.hideDecimals);
+      return {
+        replyText: [
+          `¡Genial! Para tu pedido en *${ctx.businessName}* tenemos disponible:`,
+          `• *${onlyProd.name}* — ${priceStr}`,
+          '',
+          'Dime el nombre del producto (o escribe *"sí"* / *"quiero 1"*) para agregarlo a tu pedido, o *3* para ver el catálogo.',
+        ].join('\n'),
+        nextState: state,
+      };
+    }
+    if (ctx.products.length <= 15) {
+      const prodLines = ctx.products.map(
+        (p) => `• ${p.name} — ${formatMoney(p.price, ctx.currencySymbol, ctx.hideDecimals)}`
+      );
+      return {
+        replyText: [
+          `¡Genial! Estos son los productos disponibles en *${ctx.businessName}*:`,
+          '',
+          ...prodLines,
+          '',
+          `Dime qué producto(s) quieres agregar y la cantidad (por ejemplo: *"2 ${ctx.products[0].name}"*).`,
+        ].join('\n'),
         nextState: state,
       };
     }
@@ -1668,14 +2125,13 @@ export async function runChatbotAiTurn(params: {
 
   // 8. Product detail / allergen question
   if (parsed.intent === 'ask_product_detail') {
-    if (parsed.answerToCustomerQuestion) {
-      return {
-        replyText: parsed.answerToCustomerQuestion,
-        nextState: state,
-      };
-    }
+    const baseAnswer = parsed.answerToCustomerQuestion
+      ? parsed.answerToCustomerQuestion
+      : `No tengo ese detalle cargado para el producto. Puedes verlo en nuestra tienda online: ${ctx.storeUrl}`;
     return {
-      replyText: `No tengo ese detalle cargado para el producto. Puedes verlo en nuestra tienda online: ${ctx.storeUrl}`,
+      replyText: pendingFieldForReply
+        ? `${baseAnswer}\n\n${formatCheckoutFieldQuestion(pendingFieldForReply, ctx)}`
+        : baseAnswer,
       nextState: state,
     };
   }
@@ -1791,8 +2247,14 @@ export async function runChatbotAiTurn(params: {
 
   // 11. Remove item
   if (parsed.intent === 'remove_item') {
-    const targetName = normStr(parsed.removeProductName || text);
-    const idx = state.items.findIndex((it) => normStr(it.productName).includes(targetName) || targetName.includes(normStr(it.productName)));
+    const rawTarget = cleanForTokens(parsed.removeProductName || text);
+    const targetTokens = getMeaningfulTokens(rawTarget);
+    const idx = state.items.findIndex((it) => {
+      const pn = cleanForTokens(it.productName);
+      if (pn.includes(rawTarget) || rawTarget.includes(pn)) return true;
+      const itemTokens = getMeaningfulTokens(pn);
+      return targetTokens.some((ut) => itemTokens.some((pt) => tokenSimilarity(ut, pt) > 0));
+    });
     if (idx === -1) {
       return {
         replyText: 'No encontré ese producto en tu pedido. ¿Me dices cuál quieres quitar?',
@@ -1915,14 +2377,30 @@ export async function runChatbotAiTurn(params: {
     let resolvedValue = rawAnswer;
 
     if (opts.length > 0) {
-      const idxNum = Number(rawAnswer);
+      const numChoiceMatch = rawAnswer.match(/^\s*(?:opcion|opción|la|el|#)?\s*(\d+)\s*[).:-]?\s*$/i);
+      const idxNum = numChoiceMatch ? Number(numChoiceMatch[1]) : Number(rawAnswer);
       if (Number.isInteger(idxNum) && idxNum >= 1 && idxNum <= opts.length) {
         resolvedValue = opts[idxNum - 1];
       } else {
-        const ansNorm = normStr(rawAnswer);
-        let foundOpt = opts.find(
-          (o) => normStr(o) === ansNorm || normStr(o).includes(ansNorm)
-        );
+        const ansNorm = normStr(rawAnswer).replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+        let foundOpt: string | undefined =
+          opts.find((o) => normStr(o) === ansNorm) ||
+          opts
+            .filter((o) => {
+              const on = normStr(o).replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+              return ansNorm.length >= 2 && (on.includes(ansNorm) || ` ${ansNorm} `.includes(` ${on} `));
+            })
+            .sort((a, b) => b.length - a.length)[0];
+        if (!foundOpt) {
+          const ansWords = getMeaningfulTokens(ansNorm).filter((w) => w.length >= 3);
+          const tokenMatches = opts.filter((o) => {
+            const oWords = getMeaningfulTokens(cleanForTokens(o)).filter((w) => w.length >= 3);
+            return ansWords.some((aw) => oWords.some((ow) => tokenSimilarity(aw, ow) >= 0.85));
+          });
+          if (tokenMatches.length === 1) {
+            foundOpt = tokenMatches[0];
+          }
+        }
         if (!foundOpt && fieldSysKey === 'entrega') {
           const wantsDelivery =
             ansNorm.includes('delivery') ||
@@ -1932,8 +2410,8 @@ export async function runChatbotAiTurn(params: {
             ansNorm.includes('retir') ||
             ansNorm.includes('recoj') ||
             ansNorm.includes('recog') ||
-            ansNorm.includes('tienda') ||
-            ansNorm.includes('local');
+            ansNorm.includes('local') ||
+            ansNorm.includes('tienda');
           if (wantsDelivery) {
             foundOpt = opts.find((o) => {
               const on = normStr(o);
@@ -1948,7 +2426,7 @@ export async function runChatbotAiTurn(params: {
         }
         if (!foundOpt) {
           return {
-            replyText: `Elige una opción válida para *${field.name}*${field.isRequired ? '' : ' (o escribe "ninguna" para omitir)'}:\n${opts.map((o, i) => `${i + 1}) ${o}`).join('\n')}`,
+            replyText: `⚠️ Esa opción no existe para *${field.name}*: elige una de la lista${field.isRequired ? '' : ' (o escribe "ninguna" para omitir)'}:\n${opts.map((o, i) => `${i + 1}) ${o}`).join('\n')}`,
             nextState: state,
           };
         }
@@ -2040,6 +2518,15 @@ export async function runChatbotAiTurn(params: {
         }
         return advanceCheckoutOrSummarize(state, ctx);
       }
+      const matchedCustomField = ctx.orderFields.find((f) => {
+        if (inferFieldSystemKey(f)) return false;
+        const fn = cleanForTokens(f.name);
+        return fn && nClean.includes(fn);
+      });
+      if (matchedCustomField) {
+        clearFieldValue(state, matchedCustomField);
+        return advanceCheckoutOrSummarize(state, ctx);
+      }
     }
 
     if (parsed.intent === 'confirm_order' && parsed.explicitConfirm) {
@@ -2098,12 +2585,49 @@ export async function runChatbotAiTurn(params: {
     };
   }
 
-  // Fallback helpful response
+  // Ambiguous partial product match -> ask customer to clarify instead of looping
+  if (parsed.clarifyProducts && parsed.clarifyProducts.length > 1) {
+    state.step = 'browsing';
+    const matches = parsed.clarifyProducts
+      .map((id) => ctx.products.find((p) => p.id === id))
+      .filter((p): p is ChatbotStoreProduct => Boolean(p))
+      .slice(0, 6);
+    if (matches.length > 0) {
+      return {
+        replyText: [
+          `Encontré varias opciones parecidas en *${ctx.businessName}*:`,
+          ...matches.map((p) => `• *${p.name}* — ${formatMoney(p.price, ctx.currencySymbol, ctx.hideDecimals)}`),
+          '',
+          'Dime el nombre completo de cuál deseas (y cuántas unidades).',
+        ].join('\n'),
+        nextState: state,
+      };
+    }
+  }
+
+  // Fallback helpful response — never loop back to full menu when customer is already browsing
+  if (state.items.length > 0) {
+    return {
+      replyText: `No estoy seguro de haberte entendido. Puedes seguir agregando productos, pedir ver el catálogo (*3*), escribir *finalizar* para completar tu pedido o *2* para hablar con una persona.`,
+      nextState: state,
+    };
+  }
+
+  if (state.step === 'browsing') {
+    const quickCatalog =
+      ctx.products.length > 0 && ctx.products.length <= 5
+        ? `\n\nProductos disponibles:\n${ctx.products
+            .map((p) => `• *${p.name}* — ${formatMoney(p.price, ctx.currencySymbol, ctx.hideDecimals)}`)
+            .join('\n')}`
+        : '';
+    return {
+      replyText: `No encontré ese producto en *${ctx.businessName}*. Dime el nombre del producto que quieres pedir, escribe *3* para ver el catálogo, *inicio* para volver al menú o *2* para hablar con una persona.${quickCatalog}`,
+      nextState: state,
+    };
+  }
+
   return {
-    replyText:
-      state.items.length > 0
-        ? `No estoy seguro de haberte entendido. Puedes seguir agregando productos, pedir ver el catálogo (*3*), finalizar tu pedido o escribir *2* para hablar con una persona.`
-        : buildGreetingMessage(ctx),
+    replyText: buildGreetingMessage(ctx),
     nextState: state,
   };
 }
