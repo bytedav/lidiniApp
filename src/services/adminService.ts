@@ -542,10 +542,11 @@ export async function deleteStoreByAdmin(
     // 2. Fallback a RPC admin_delete_store (recolectando antes las URLs de imágenes para no dejarlas huérfanas en R2)
     const pendingMediaUrls: string[] = [];
     try {
-      const [{ data: stRow }, { data: prodRows }, { data: txRows }] = await Promise.all([
+      const [{ data: stRow }, { data: prodRows }, { data: txRows }, { data: chatPayRows }] = await Promise.all([
         supabase.from('stores').select('logoUrl, bannerUrl, mobileBannerUrl').eq('id', storeId).maybeSingle(),
         supabase.from('products').select('images').eq('storeId', storeId),
         supabase.from('balance_transactions').select('receiptUrl').eq('storeId', storeId),
+        supabase.from('chatbot_payment_requests').select('receiptUrl').eq('storeId', storeId),
       ]);
       if (stRow?.logoUrl) pendingMediaUrls.push(stRow.logoUrl);
       if (stRow?.bannerUrl) pendingMediaUrls.push(stRow.bannerUrl);
@@ -557,6 +558,9 @@ export async function deleteStoreByAdmin(
       }
       for (const t of txRows || []) {
         if (t.receiptUrl) pendingMediaUrls.push(t.receiptUrl);
+      }
+      for (const c of chatPayRows || []) {
+        if (c.receiptUrl) pendingMediaUrls.push(c.receiptUrl);
       }
     } catch {}
 

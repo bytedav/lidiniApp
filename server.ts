@@ -9,6 +9,7 @@ import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client
 import { PrismaClient } from '@prisma/client';
 import { createServerClient } from '@supabase/ssr';
 import { createChatbotModule } from './server/chatbot/chatbotRouter';
+import { deleteEvolutionInstance, getEvolutionConfig } from './server/chatbot/evolutionClient';
 
 const resolveOrderFieldSystemKey = (f: { name?: string; id?: string; systemKey?: string | null }): string | null => {
   if (f.systemKey && ['nombre', 'pago', 'entrega', 'direccion', 'aclaraciones'].includes(f.systemKey)) {
@@ -4450,6 +4451,8 @@ app.post('/api/admin/stores/delete', async (req, res) => {
         user: true,
         products: { select: { id: true, images: true } },
         transactions: { select: { receiptUrl: true } },
+        chatbotConfig: { select: { evolutionInstanceName: true } },
+        chatbotPaymentRequests: { select: { receiptUrl: true } },
       },
     });
 
@@ -4459,6 +4462,7 @@ app.post('/api/admin/stores/delete', async (req, res) => {
 
     const targetUserId = store.userId;
     const targetUserEmail = (store.user?.email || store.email || '').trim().toLowerCase();
+    const evolutionInstanceName = store.chatbotConfig?.evolutionInstanceName || null;
     const isOwnerAdmin =
       store.user?.role === 'admin' ||
       store.user?.role === 'superadmin' ||
@@ -4479,6 +4483,9 @@ app.post('/api/admin/stores/delete', async (req, res) => {
     for (const t of store.transactions) {
       if (t.receiptUrl) rawUrls.push(t.receiptUrl);
     }
+    for (const reqPay of store.chatbotPaymentRequests) {
+      if (reqPay.receiptUrl) rawUrls.push(reqPay.receiptUrl);
+    }
 
     const uniqueCandidateUrls = Array.from(
       new Set(
@@ -4497,7 +4504,7 @@ app.post('/api/admin/stores/delete', async (req, res) => {
       // Verificar si alguna URL de imagen estuviera compartida con otra tienda (defensivo)
       let urlsToDelete = uniqueCandidateUrls;
       if (uniqueCandidateUrls.length > 0) {
-        const [otherStores, otherProducts, otherTxs] = await Promise.all([
+        const [otherStores, otherProducts, otherTxs, otherChatbotReceipts] = await Promise.all([
           prisma.store.findMany({
             where: {
               id: { not: store.id },
@@ -4523,6 +4530,13 @@ app.post('/api/admin/stores/delete', async (req, res) => {
             },
             select: { receiptUrl: true },
           }),
+          prisma.chatbotPaymentRequest.findMany({
+            where: {
+              storeId: { not: store.id },
+              receiptUrl: { in: uniqueCandidateUrls },
+            },
+            select: { receiptUrl: true },
+          }),
         ]);
 
         const sharedUrls = new Set<string>();
@@ -4539,18 +4553,36 @@ app.post('/api/admin/stores/delete', async (req, res) => {
         for (const ot of otherTxs) {
           if (ot.receiptUrl) sharedUrls.add(ot.receiptUrl.trim());
         }
+        for (const ocr of otherChatbotReceipts) {
+          if (ocr.receiptUrl) sharedUrls.add(ocr.receiptUrl.trim());
+        }
 
         if (sharedUrls.size > 0) {
           urlsToDelete = uniqueCandidateUrls.filter((u) => !sharedUrls.has(u));
         }
       }
 
-      // 2. Eliminación atómica en PostgreSQL (datos secundarios, tienda, usuario y auth.users)
+      // 2. Eliminación atómica en PostgreSQL (datos secundarios, chatbot, visitas, tienda, usuario y auth.users)
       const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       let userDeleted = false;
 
       await prisma.$transaction(
         async (tx) => {
+          // 2a. Chatbot WhatsApp (mensajes, conversaciones, comprobantes y configuración)
+          await tx.$executeRawUnsafe(
+            `DELETE FROM public.chatbot_messages WHERE "conversationId" IN (
+              SELECT id FROM public.chatbot_conversations WHERE "storeId" = $1
+            )`,
+            store.id
+          );
+          await tx.chatbotConversation.deleteMany({ where: { storeId: store.id } });
+          await tx.chatbotPaymentRequest.deleteMany({ where: { storeId: store.id } });
+          await tx.chatbotConfig.deleteMany({ where: { storeId: store.id } });
+
+          // 2b. Visitas de tienda
+          await tx.storeVisit.deleteMany({ where: { storeId: store.id } });
+
+          // 2c. Feedbacks y novedades de la tienda / usuario
           await tx.feedback.deleteMany({
             where: {
               OR: [
@@ -4569,6 +4601,7 @@ app.post('/api/admin/stores/delete', async (req, res) => {
             },
           });
 
+          // 2d. Pedidos e ítems
           await tx.$executeRawUnsafe(
             `DELETE FROM public.order_items WHERE "orderId" IN (SELECT id FROM public.orders WHERE "storeId" = $1)`,
             store.id
@@ -4576,6 +4609,7 @@ app.post('/api/admin/stores/delete', async (req, res) => {
 
           await tx.order.deleteMany({ where: { storeId: store.id } });
 
+          // 2e. Variantes, opciones, productos y categorías
           await tx.$executeRawUnsafe(
             `DELETE FROM public.product_variant_options WHERE "variantId" IN (
               SELECT pv.id FROM public.product_variants pv
@@ -4595,6 +4629,7 @@ app.post('/api/admin/stores/delete', async (req, res) => {
           await tx.product.deleteMany({ where: { storeId: store.id } });
           await tx.category.deleteMany({ where: { storeId: store.id } });
 
+          // 2f. Horarios, suscripción, transacciones, cupones, campos y pagos
           await tx.$executeRawUnsafe(
             `DELETE FROM public.time_ranges WHERE "scheduleId" IN (
               SELECT id FROM public.day_schedules WHERE "storeId" = $1
@@ -4609,10 +4644,10 @@ app.post('/api/admin/stores/delete', async (req, res) => {
           await tx.orderField.deleteMany({ where: { storeId: store.id } });
           await tx.storePaymentMethod.deleteMany({ where: { storeId: store.id } });
 
-          // Eliminar la tienda raíz
+          // 2g. Eliminar la tienda raíz
           await tx.store.delete({ where: { id: store.id } });
 
-          // Si el usuario dueño no es admin y no tiene más tiendas, eliminarlo de public.users, storage.objects y auth.users
+          // 2h. Si el usuario dueño no es admin y no tiene más tiendas, eliminarlo de public.users y auth.users
           if (targetUserId && !isOwnerAdmin) {
             const remainingStores = await tx.store.count({
               where: { userId: targetUserId },
@@ -4626,6 +4661,10 @@ app.post('/api/admin/stores/delete', async (req, res) => {
               await tx.balanceTransaction.updateMany({
                 where: { adminUserId: targetUserId },
                 data: { adminUserId: null },
+              });
+              await tx.chatbotPaymentRequest.updateMany({
+                where: { reviewedByUserId: targetUserId },
+                data: { reviewedByUserId: null },
               });
               await tx.adminAuditLog.updateMany({
                 where: { adminUserId: targetUserId },
@@ -4651,11 +4690,35 @@ app.post('/api/admin/stores/delete', async (req, res) => {
                   if (ru._count.stores === 0) {
                     await tx.feedback.deleteMany({ where: { userId: ru.id } });
                     await tx.newsItem.deleteMany({ where: { authorId: ru.id } });
+                    await tx.balanceTransaction.updateMany({
+                      where: { adminUserId: ru.id },
+                      data: { adminUserId: null },
+                    });
+                    await tx.chatbotPaymentRequest.updateMany({
+                      where: { reviewedByUserId: ru.id },
+                      data: { reviewedByUserId: null },
+                    });
+                    await tx.adminAuditLog.updateMany({
+                      where: { adminUserId: ru.id },
+                      data: { adminUserId: null },
+                    });
                     if (uuidRegex.test(ru.id)) {
                       await tx.$executeRawUnsafe(`DELETE FROM auth.users WHERE id = $1::uuid`, ru.id).catch(() => {});
                     }
                     await tx.user.deleteMany({ where: { id: ru.id } });
                   }
+                }
+
+                // Si ya no queda ningún usuario ni tienda con ese email en public, limpiar también auth.users residual por email
+                const [leftUsers, leftStores] = await Promise.all([
+                  tx.user.count({ where: { email: { equals: targetUserEmail, mode: 'insensitive' } } }),
+                  tx.store.count({ where: { email: { equals: targetUserEmail, mode: 'insensitive' } } }),
+                ]);
+                if (leftUsers === 0 && leftStores === 0) {
+                  await tx.$executeRawUnsafe(
+                    `DELETE FROM auth.users WHERE LOWER(email) = LOWER($1)`,
+                    targetUserEmail
+                  ).catch(() => {});
                 }
               }
 
@@ -4666,11 +4729,16 @@ app.post('/api/admin/stores/delete', async (req, res) => {
         { timeout: 30000 }
       );
 
-      // 3. Una vez confirmada la transacción en BD, limpiar caches + eliminar imágenes en segundo plano
+      // 3. Una vez confirmada la transacción en BD, limpiar caches + Evolution Go + imágenes R2 en segundo plano
       invalidateStoreLookupCache(store.id);
       invalidateStoreLookupCache(store.username);
       if (targetUserId && userDeleted) {
         invalidateUserCache(targetUserId);
+      }
+      if (evolutionInstanceName && getEvolutionConfig().isConfigured) {
+        void deleteEvolutionInstance(evolutionInstanceName).catch((err) => {
+          console.warn(`[API /api/admin/stores/delete] No se pudo eliminar instancia Evolution "${evolutionInstanceName}":`, err);
+        });
       }
       if (urlsToDelete.length > 0) {
         void Promise.allSettled(urlsToDelete.map((u) => deleteFromStorage(u))).catch(() => {});
@@ -4691,6 +4759,7 @@ app.post('/api/admin/stores/delete', async (req, res) => {
               businessName: store.businessName,
               userDeleted,
               userEmail: store.user?.email || store.email,
+              evolutionInstanceDeleted: Boolean(evolutionInstanceName),
               storageUrlsFound: urlsToDelete.length,
               deletedBy: adminCheck.user?.email,
             },
@@ -4701,7 +4770,7 @@ app.post('/api/admin/stores/delete', async (req, res) => {
         .catch((e: any) => console.warn('Could not record audit log:', e?.message));
 
       console.log(
-        `[API /api/admin/stores/delete] Tienda ${store.username} eliminada (userDeleted=${userDeleted}, storageFiles=${urlsToDelete.length}).`
+        `[API /api/admin/stores/delete] Tienda ${store.username} eliminada (userDeleted=${userDeleted}, storageFiles=${urlsToDelete.length}, evolutionInstance=${evolutionInstanceName || 'none'}).`
       );
       return res.json({
         success: true,

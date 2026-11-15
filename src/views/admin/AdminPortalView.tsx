@@ -1194,7 +1194,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   ⚠️ Eliminación definitiva de empresa y usuario
                 </p>
                 <p className="text-xs text-rose-700 leading-relaxed">
-                  Se eliminarán permanentemente todos los datos de la empresa (catálogo de productos, variantes, pedidos, saldo publicitario, horarios, cupones y suscripción) y la cuenta del usuario en el sistema y en Supabase Auth. No quedarán registros huérfanos.
+                  Se eliminarán permanentemente todos los datos de la empresa (catálogo de productos, variantes, pedidos, visitas, chatbot de WhatsApp, conversaciones, saldo publicitario, comprobantes, horarios, cupones y suscripción) y la cuenta del usuario en el sistema y en Supabase Auth. No quedarán registros huérfanos.
                 </p>
               </div>
             </div>
