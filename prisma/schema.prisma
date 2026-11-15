@@ -49,7 +49,7 @@ model Store {
   primaryColor            String               @default("#1e5144")
   isDarkMode              Boolean              @default(false)
   hideDecimals            Boolean              @default(false)
-  groupingMode            GroupingMode         @default(colapsada)
+  groupingMode            GroupingMode         @default(fluida)
   layoutBlock             LayoutBlock          @default(horizontal)
   logoUrl                 String?
   bannerUrl               String?

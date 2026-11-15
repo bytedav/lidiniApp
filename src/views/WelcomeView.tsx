@@ -446,7 +446,9 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     <div className="bg-slate-400 h-12 rounded-sm" />
                   </div>
                   <span className="text-xs sm:text-sm font-semibold text-slate-900">Fluida</span>
-                  <div className="w-5 h-5 rounded-full border-2 border-slate-300 bg-white mt-2 flex items-center justify-center">
+                  <div className={`w-5 h-5 rounded-full border-2 bg-white mt-2 flex items-center justify-center ${
+                    groupingMode === 'fluida' ? 'border-[#1b4d3e]' : 'border-slate-300'
+                  }`}>
                     {groupingMode === 'fluida' && <div className="w-2.5 h-2.5 rounded-full bg-[#1b4d3e]" />}
                   </div>
                 </div>
@@ -473,7 +475,9 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     </div>
                   </div>
                   <span className="text-xs sm:text-sm font-semibold text-slate-900">Colapsada</span>
-                  <div className="w-5 h-5 rounded-full border-2 border-[#1b4d3e] bg-white mt-2 flex items-center justify-center">
+                  <div className={`w-5 h-5 rounded-full border-2 bg-white mt-2 flex items-center justify-center ${
+                    groupingMode === 'colapsada' ? 'border-[#1b4d3e]' : 'border-slate-300'
+                  }`}>
                     {groupingMode === 'colapsada' && <div className="w-2.5 h-2.5 rounded-full bg-[#1b4d3e]" />}
                   </div>
                 </div>
@@ -508,7 +512,9 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     </div>
                   </div>
                   <span className="text-xs sm:text-sm font-semibold text-slate-900">Vertical</span>
-                  <div className="w-5 h-5 rounded-full border-2 border-slate-300 bg-white mt-2 flex items-center justify-center">
+                  <div className={`w-5 h-5 rounded-full border-2 bg-white mt-2 flex items-center justify-center ${
+                    layoutBlock === 'vertical' ? 'border-[#1b4d3e]' : 'border-slate-300'
+                  }`}>
                     {layoutBlock === 'vertical' && <div className="w-2.5 h-2.5 rounded-full bg-[#1b4d3e]" />}
                   </div>
                 </div>
@@ -529,7 +535,9 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     </div>
                   </div>
                   <span className="text-xs sm:text-sm font-semibold text-slate-900">Horizontal</span>
-                  <div className="w-5 h-5 rounded-full border-2 border-[#1b4d3e] bg-white mt-2 flex items-center justify-center">
+                  <div className={`w-5 h-5 rounded-full border-2 bg-white mt-2 flex items-center justify-center ${
+                    layoutBlock === 'horizontal' ? 'border-[#1b4d3e]' : 'border-slate-300'
+                  }`}>
                     {layoutBlock === 'horizontal' && <div className="w-2.5 h-2.5 rounded-full bg-[#1b4d3e]" />}
                   </div>
                 </div>

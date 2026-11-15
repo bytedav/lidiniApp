@@ -294,7 +294,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setSelectedColor(settings.primaryColor || '#1e5144');
     setIsDarkMode(settings.isDarkMode ?? false);
     setHideDecimals(settings.hideDecimals ?? false);
-    setGroupingMode(settings.groupingMode || 'colapsada');
+    setGroupingMode(settings.groupingMode || 'fluida');
     setLayoutBlock(settings.layoutBlock || 'horizontal');
     setBannerUrl(settings.bannerUrl || '');
     setMobileBannerUrl(settings.mobileBannerUrl || '');
@@ -807,7 +807,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       if (selectedColor !== (settings.primaryColor || '#1e5144')) settingsPayload.primaryColor = selectedColor;
       if (isDarkMode !== (settings.isDarkMode ?? false)) settingsPayload.isDarkMode = isDarkMode;
       if (hideDecimals !== (settings.hideDecimals ?? false)) settingsPayload.hideDecimals = hideDecimals;
-      if (groupingMode !== (settings.groupingMode || 'colapsada')) settingsPayload.groupingMode = groupingMode;
+      if (groupingMode !== (settings.groupingMode || 'fluida')) settingsPayload.groupingMode = groupingMode;
       if (layoutBlock !== (settings.layoutBlock || 'horizontal')) settingsPayload.layoutBlock = layoutBlock;
       if (bannerUrl !== (settings.bannerUrl || '')) settingsPayload.bannerUrl = bannerUrl;
       if (mobileBannerUrl !== (settings.mobileBannerUrl || '')) settingsPayload.mobileBannerUrl = mobileBannerUrl;

@@ -3913,14 +3913,14 @@ app.post('/api/auth/register', async (req, res) => {
              INSERT INTO "stores" (
                "id", "userId", "username", "businessName", "description", "category", "keywords",
                "country", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
-               "email", "highlightMessage", "primaryColor", "balance", "updatedAt"
+               "email", "highlightMessage", "primaryColor", "groupingMode", "layoutBlock", "balance", "updatedAt"
              )
              SELECT
                u.id, u.id, $3, $4, $5, $6, $6,
                $7, $8, true, $9, true,
-               $2, '¡Bienvenido a nuestra tienda online!', '#1e5144', $10::numeric(10,2), NOW()
+               $2, '¡Bienvenido a nuestra tienda online!', '#1e5144', 'fluida'::"GroupingMode", 'horizontal'::"LayoutBlock", $10::numeric(10,2), NOW()
              FROM u
-             RETURNING "id", "username", "businessName", "description", "category", "whatsappNumber", "personalPhone", "country", "email", "balance", "primaryColor", "highlightMessage"
+             RETURNING "id", "username", "businessName", "description", "category", "whatsappNumber", "personalPhone", "country", "email", "balance", "primaryColor", "highlightMessage", "groupingMode", "layoutBlock"
            ),
            sub AS (
              INSERT INTO "subscriptions" ("id", "storeId", "planName", "billingCycle", "planExpiryDate", "planIsActive", "isCancelled", "planConfigId")

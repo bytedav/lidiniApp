@@ -399,7 +399,7 @@ export const initialSettings: StoreSettings = {
   primaryColor: '#1e5144',
   isDarkMode: false,
   hideDecimals: false,
-  groupingMode: 'colapsada',
+  groupingMode: 'fluida',
   layoutBlock: 'horizontal',
   bannerUrl: '',
   mobileBannerUrl: '',
