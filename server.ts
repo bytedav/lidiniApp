@@ -4712,6 +4712,7 @@ app.post('/api/admin/stores/delete', async (req, res) => {
 
 // Public / Store API: Fetch News con soporte para filtro de tienda específica y cache global
 app.get('/api/news', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   try {
     const { storeId, username } = req.query;
     let targetStoreId: string | null = null;

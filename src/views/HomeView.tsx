@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   InicioSubTab, 
   StoreSettings,
@@ -55,7 +55,8 @@ import {
   IoWalletOutline,
   IoCloudUploadOutline,
   IoBusinessOutline,
-  IoImageOutline
+  IoImageOutline,
+  IoRefreshOutline
 } from 'react-icons/io5';
 
 export type OrderStatus = 
@@ -860,6 +861,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // Dynamic announcements fetched from Supabase / API con soporte de negocio específico
   const [novedadesList, setNovedadesList] = useState<any[]>([]);
   const [isLoadingNews, setIsLoadingNews] = useState<boolean>(false);
+  const [isRefreshingNews, setIsRefreshingNews] = useState<boolean>(false);
+  const newsRequestSeqRef = useRef(0);
+  const newsAbortRef = useRef<AbortController | null>(null);
   const [lastSeenNewsTime, setLastSeenNewsTime] = useState<string>(() => {
     if (typeof window !== 'undefined' && settings?.username) {
       return localStorage.getItem(`lidini_news_seen_${settings.username}`) || '';
@@ -867,39 +871,77 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return '';
   });
 
-  const loadNewsData = (silent = false, forceFresh = false) => {
-    let isMounted = true;
-    if (!silent) setIsLoadingNews(true);
-    fetchNewsFromSupabase(settings?.id, settings?.username, forceFresh)
-      .then((data) => {
-        if (isMounted) {
-          const next = Array.isArray(data) ? data : [];
-          setNovedadesList((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-          setIsLoadingNews(false);
-        }
-      })
-      .catch((err) => {
-        console.warn('Error cargando novedades desde la base de datos:', err);
-        if (isMounted) {
-          // En refrescos silenciosos se conserva lo que ya se mostraba
-          if (!silent) setNovedadesList([]);
-          setIsLoadingNews(false);
-        }
-      });
-    return () => {
-      isMounted = false;
-    };
+  const loadNewsData = async (silent = false, forceFresh = false) => {
+    const seq = ++newsRequestSeqRef.current;
+    newsAbortRef.current?.abort();
+    const controller = new AbortController();
+    newsAbortRef.current = controller;
+
+    if (!silent) {
+      setIsLoadingNews(true);
+    } else {
+      setIsRefreshingNews(true);
+    }
+
+    try {
+      const data = await fetchNewsFromSupabase(
+        settings?.id,
+        settings?.username,
+        forceFresh,
+        controller.signal
+      );
+      if (seq !== newsRequestSeqRef.current) return;
+      const next = Array.isArray(data) ? data : [];
+      setNovedadesList((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    } catch (err: any) {
+      if (err?.name === 'AbortError' || seq !== newsRequestSeqRef.current) return;
+      console.warn('Error cargando novedades desde la base de datos:', err);
+      if (!silent) setNovedadesList([]);
+    } finally {
+      if (seq === newsRequestSeqRef.current) {
+        setIsLoadingNews(false);
+        setIsRefreshingNews(false);
+      }
+    }
   };
+
+  useEffect(() => {
+    return () => {
+      newsRequestSeqRef.current += 1;
+      newsAbortRef.current?.abort();
+    };
+  }, []);
 
   // Novedades en vivo: las que publica el admin aparecen sin recargar.
   useLiveSync({
     enabled: Boolean(settings?.id || settings?.username),
     channelName: `news-live-${settings?.id || settings?.username}`,
     tables: [{ table: 'news' }],
-    onSync: () => { loadNewsData(true, true); },
-    pollMs: 20000,
-    safetyPollMs: 60000,
+    onSync: () => { void loadNewsData(true, true); },
+    pollMs: 12000,
+    safetyPollMs: 30000,
   });
+
+  // Mientras el panel de Novedades está abierto, sincronizar vía AJAX cada 4s y marcar leído automáticamente
+  useEffect(() => {
+    if (!showNewsModal) return;
+    void loadNewsData(novedadesList.length > 0, true);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadNewsData(true, true);
+      }
+    }, 4000);
+    return () => window.clearInterval(interval);
+  }, [showNewsModal, settings?.id, settings?.username]);
+
+  useEffect(() => {
+    if (!showNewsModal || novedadesList.length === 0) return;
+    const now = new Date().toISOString();
+    setLastSeenNewsTime(now);
+    if (settings?.username) {
+      localStorage.setItem(`lidini_news_seen_${settings.username}`, now);
+    }
+  }, [showNewsModal, novedadesList, settings?.username]);
 
   // Cálculo de novedades no leídas
   const unreadNews = novedadesList.filter((item) => {
@@ -1752,13 +1794,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </h3>
                 <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
               </div>
-              <button
-                onClick={() => setShowNewsModal(false)}
-                className="w-8 h-8 rounded-md border border-slate-300 text-slate-600 hover:text-slate-900 flex items-center justify-center cursor-pointer transition-colors"
-                title="Cerrar novedades"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => { void loadNewsData(novedadesList.length > 0, true); }}
+                  disabled={isLoadingNews || isRefreshingNews}
+                  className="w-8 h-8 rounded-md border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors disabled:opacity-60"
+                  title="Actualizar novedades"
+                >
+                  <IoRefreshOutline className={`w-4 h-4 ${isRefreshingNews ? 'animate-spin text-emerald-700' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowNewsModal(false)}
+                  className="w-8 h-8 rounded-md border border-slate-300 text-slate-600 hover:text-slate-900 flex items-center justify-center cursor-pointer transition-colors"
+                  title="Cerrar novedades"
+                >
+                  <IoCloseOutline className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             {/* Announcements List */}
@@ -2155,7 +2209,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
             type="button"
             onClick={() => {
               setShowNewsModal(true);
-              loadNewsData(true, true);
               const now = new Date().toISOString();
               setLastSeenNewsTime(now);
               if (settings?.username) {

@@ -3245,25 +3245,34 @@ export async function submitFeedbackToSupabase(storeSlug: string, message: strin
 export async function fetchNewsFromSupabase(
   storeId?: string,
   username?: string,
-  forceFresh: boolean = false
+  forceFresh: boolean = false,
+  signal?: AbortSignal
 ): Promise<any[]> {
   // 1. Intentar endpoint directo del backend con soporte de resiliencia
   try {
     const params = new URLSearchParams();
     if (storeId) params.set('storeId', storeId);
     if (username) params.set('username', username);
-    if (forceFresh) params.set('fresh', '1');
+    if (forceFresh) {
+      params.set('fresh', '1');
+      params.set('_t', String(Date.now()));
+    }
     const queryString = params.toString() ? `?${params.toString()}` : '';
     const res = await fetch(`/api/news${queryString}`, {
-      headers: { Accept: 'application/json' },
+      headers: {
+        Accept: 'application/json',
+        ...(forceFresh ? { 'Cache-Control': 'no-cache' } : {}),
+      },
       ...(forceFresh ? { cache: 'no-store' as const } : {}),
+      signal,
     });
     if (res.ok) {
       const json = await res.json();
       if (Array.isArray(json)) return json;
       if (json.success && Array.isArray(json.news)) return json.news;
     }
-  } catch {
+  } catch (err: any) {
+    if (err?.name === 'AbortError') throw err;
     // Continuar con Supabase
   }
 
