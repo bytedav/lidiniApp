@@ -260,7 +260,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
         showToast('WhatsApp conectado');
       }
     } else {
-      showToast(res.error || 'No se pudo iniciar la vinculación con Evolution API', 'error');
+      showToast(res.error || 'No se pudo iniciar la vinculación con Evolution Go', 'error');
     }
   };
 
@@ -563,12 +563,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
       )}
 
       {/* =================================================================
-          CONEXIÓN EVOLUTION API (DESCONECTADO / CONECTANDO / QR)
+          CONEXIÓN EVOLUTION GO (DESCONECTADO / CONECTANDO / QR)
          ================================================================= */}
       {!isNeverActivated && serviceActive && config?.connectionStatus !== 'connected' && (
         <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 flex flex-col items-center text-center">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
-            {config?.hasConnectedBefore ? 'WhatsApp desconectado' : 'Conecta tu bot · Evolution API'}
+            {config?.hasConnectedBefore ? 'WhatsApp desconectado' : 'Conecta tu bot · Evolution Go'}
             {daysLeft !== null && ` · ${daysLeft} días restantes`}
           </p>
 
@@ -582,9 +582,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
 
           {!evolutionConfigured && (
             <div className="max-w-lg w-full mb-5 p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-left text-xs text-slate-600 space-y-1">
-              <p className="font-semibold text-slate-800">Servidor Evolution API pendiente de credenciales</p>
+              <p className="font-semibold text-slate-800">Servidor Evolution Go pendiente de credenciales</p>
               <p>
-                Configura <span className="font-mono">EVOLUTION_API_URL</span> y <span className="font-mono">EVOLUTION_API_KEY</span> en las variables de entorno del servidor para generar códigos QR reales. Mientras tanto, podés probar todo el motor de IA y pedidos con el simulador integrado.
+                Configura <span className="font-mono">EVOLUTION_GO_URL</span> y <span className="font-mono">EVOLUTION_GO_API_KEY</span> en las variables de entorno del servidor para generar códigos QR reales. Mientras tanto, podés probar todo el motor de IA y pedidos con el simulador integrado.
               </p>
             </div>
           )}
@@ -631,7 +631,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
             <div className="flex flex-col items-center gap-2.5 py-4">
               <div className="w-7 h-7 border-[2.5px] border-[#1e5144]/20 border-t-[#1e5144] rounded-full animate-spin" />
               <span className="text-xs text-slate-500 font-medium">
-                Creando sesión en Evolution API...
+                Creando sesión en Evolution Go...
               </span>
             </div>
           )}
@@ -642,7 +642,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings, onOrderCreat
                 {qrImageUrl ? (
                   <img
                     src={qrImageUrl}
-                    alt="Código QR para vincular WhatsApp con Evolution API"
+                    alt="Código QR para vincular WhatsApp con Evolution Go"
                     className="w-56 h-56 object-contain select-none"
                   />
                 ) : (

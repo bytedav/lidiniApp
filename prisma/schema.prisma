@@ -623,7 +623,7 @@ enum BillingCycle {
   anual
 }
 
-/// TENANT: Configuración del Chatbot WhatsApp (Evolution API) y prueba/suscripción por tienda.
+/// TENANT: Configuración del Chatbot WhatsApp (Evolution Go) y prueba/suscripción por tienda.
 model ChatbotConfig {
   id                    String                  @id @default(dbgenerated("(gen_random_uuid())::text"))
   storeId               String                  @unique

@@ -72,7 +72,9 @@ function getPublicBaseUrl(req?: express.Request): string {
 }
 
 function buildWebhookUrl(storeId: string, req?: express.Request): string {
-  return `${getPublicBaseUrl(req)}/api/chatbot/webhook/${encodeURIComponent(storeId)}`;
+  const base = `${getPublicBaseUrl(req)}/api/chatbot/webhook/${encodeURIComponent(storeId)}`;
+  const secret = getEvolutionConfig().webhookSecret;
+  return secret ? `${base}?secret=${encodeURIComponent(secret)}` : base;
 }
 
 async function sendDisconnectSingleAlert(
@@ -505,7 +507,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           success: false,
           evolutionConfigured: false,
           error:
-            'Evolution API aún no está configurada en el servidor (EVOLUTION_API_URL y EVOLUTION_API_KEY). Podés usar el simulador integrado para probar el bot mientras tanto.',
+            'Evolution Go aún no está configurado en el servidor (EVOLUTION_GO_URL y EVOLUTION_GO_API_KEY). Podés usar el simulador integrado para probar el bot mientras tanto.',
         });
       }
 
@@ -521,7 +523,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         await updateChatbotConfig(prisma, fullStore.id, { connectionStatus: 'disconnected' });
         return res.status(502).json({
           success: false,
-          error: evoRes.error || 'No se pudo iniciar la instancia en Evolution API',
+          error: evoRes.error || 'No se pudo iniciar la instancia en Evolution Go',
         });
       }
 
@@ -581,7 +583,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.json({ success: true, config: cfg, connected: true });
       }
 
-      const qrRes = await connectEvolutionInstance(cfg.evolutionInstanceName);
+      const webhookUrl = buildWebhookUrl(fullStore.id, req);
+      const qrRes = await connectEvolutionInstance(cfg.evolutionInstanceName, webhookUrl);
       if (qrRes.ok) {
         const qrPayload = qrRes.qrBase64 || qrRes.qrCode || cfg.lastQrCode;
         cfg = await updateChatbotConfig(prisma, fullStore.id, {
@@ -846,7 +849,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
   });
 
   // ---------------------------------------------------------------------------
-  // Evolution API Webhook (/api/chatbot/webhook/:storeId)
+  // Evolution Go Webhook (/api/chatbot/webhook/:storeId)
   // ---------------------------------------------------------------------------
 
   const handleWebhook = async (req: express.Request, res: express.Response) => {
@@ -862,8 +865,13 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       }
 
       const body = req.body || {};
-      const event = String(body.event || '').toUpperCase().replace(/\./g, '_');
-      const instanceName = String(body.instance || body.instanceName || '').trim();
+      const event = String(body.event || body.Event || body.type || '')
+        .trim()
+        .toUpperCase()
+        .replace(/[\.\-]/g, '_');
+      const instanceName = String(
+        body.instance || body.instanceName || body.data?.instanceName || ''
+      ).trim();
       let storeId = String(req.params.storeId || '').trim();
 
       if (!storeId && instanceName && process.env.DATABASE_URL) {
@@ -883,9 +891,9 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.status(200).json({ received: true, ignored: 'store_not_found' });
       }
 
-      // 1. QRCODE_UPDATED
-      if (event === 'QRCODE_UPDATED') {
-        const qr = extractQrFromPayload(body.data);
+      // 1. QRCODE / QR / QRCODE_UPDATED
+      if (event === 'QRCODE' || event === 'QR' || event === 'QRCODE_UPDATED') {
+        const qr = extractQrFromPayload(body.data || body);
         const qrPayload = qr.base64 || qr.code;
         if (qrPayload) {
           await updateChatbotConfig(prisma, fullStore.id, {
@@ -897,18 +905,49 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.status(200).json({ received: true });
       }
 
-      // 2. CONNECTION_UPDATE
-      if (event === 'CONNECTION_UPDATE') {
-        const stateRaw = String(body.data?.state || body.data?.connection || '').toLowerCase();
+      // 2. CONNECTION / CONNECTED / DISCONNECTED / LOGGEDOUT / PAIRSUCCESS
+      if (
+        event === 'CONNECTION' ||
+        event === 'CONNECTION_UPDATE' ||
+        event === 'CONNECTED' ||
+        event === 'DISCONNECTED' ||
+        event === 'LOGGEDOUT' ||
+        event === 'LOGGED_OUT' ||
+        event === 'PAIRSUCCESS' ||
+        event === 'PAIR_SUCCESS'
+      ) {
+        const dataObj = body.data || body;
+        const stateRaw = String(
+          dataObj?.state || dataObj?.connection || dataObj?.status || ''
+        ).toLowerCase();
         const cfg = await getOrCreateChatbotConfig(prisma, fullStore.id);
-        if (stateRaw === 'open') {
+        const connectedBool = dataObj?.Connected === true && dataObj?.LoggedIn !== false;
+        const isNowConnected =
+          event === 'CONNECTED' ||
+          event === 'PAIRSUCCESS' ||
+          event === 'PAIR_SUCCESS' ||
+          stateRaw === 'open' ||
+          stateRaw === 'connected' ||
+          connectedBool;
+        const isNowDisconnected =
+          event === 'DISCONNECTED' ||
+          event === 'LOGGEDOUT' ||
+          event === 'LOGGED_OUT' ||
+          stateRaw === 'close' ||
+          stateRaw === 'closed' ||
+          stateRaw === 'refused' ||
+          stateRaw === 'disconnected';
+
+        if (isNowConnected) {
+          const phoneRaw = dataObj?.phone || dataObj?.Jid || dataObj?.jid || null;
           await updateChatbotConfig(prisma, fullStore.id, {
             connectionStatus: 'connected',
             hasConnectedBefore: true,
+            ...(phoneRaw ? { connectedPhone: normalizeWhatsappNumber(String(phoneRaw)) } : {}),
             lastQrCode: null,
             disconnectNotifiedAt: null,
           });
-        } else if (stateRaw === 'close' || stateRaw === 'refused') {
+        } else if (isNowDisconnected) {
           const wasConnected = cfg.connectionStatus === 'connected';
           const nextCfg = await updateChatbotConfig(prisma, fullStore.id, {
             connectionStatus: 'disconnected',
@@ -920,34 +959,91 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.status(200).json({ received: true });
       }
 
-      // 3. MESSAGES_UPDATE (delivered / read ticks)
-      if (event === 'MESSAGES_UPDATE') {
-        const updates = Array.isArray(body.data) ? body.data : [body.data];
+      // 3. READ_RECEIPT / RECEIPT / MESSAGES_UPDATE (delivered / read ticks)
+      if (
+        event === 'READ_RECEIPT' ||
+        event === 'RECEIPT' ||
+        event === 'READRECEIPT' ||
+        event === 'MESSAGES_UPDATE'
+      ) {
+        const updates = Array.isArray(body.data) ? body.data : [body.data || body];
         for (const u of updates) {
-          const extId = u?.key?.id || u?.keyId || u?.id;
-          const statusRaw = String(u?.update?.status || u?.status || '').toUpperCase();
-          if (!extId) continue;
-          if (statusRaw === 'READ' || statusRaw === 'PLAYED' || statusRaw === '4' || statusRaw === '5') {
-            await updateMessageDeliveryStatusByExternalId(prisma, String(extId), 'read');
-          } else if (statusRaw === 'DELIVERY_ACK' || statusRaw === 'SERVER_ACK' || statusRaw === '3') {
-            await updateMessageDeliveryStatusByExternalId(prisma, String(extId), 'delivered');
+          if (!u) continue;
+          const statusRaw = String(
+            u?.Type || u?.type || u?.update?.status || u?.status || ''
+          ).toUpperCase();
+          const targetStatus: 'read' | 'delivered' | null =
+            statusRaw === 'READ' ||
+            statusRaw === 'READ_SELF' ||
+            statusRaw === 'PLAYED' ||
+            statusRaw === '4' ||
+            statusRaw === '5'
+              ? 'read'
+              : statusRaw === 'DELIVERY' ||
+                  statusRaw === 'DELIVERED' ||
+                  statusRaw === 'DELIVERY_ACK' ||
+                  statusRaw === 'SERVER_ACK' ||
+                  statusRaw === '3'
+                ? 'delivered'
+                : null;
+
+          if (!targetStatus) continue;
+
+          // Evolution Go sends MessageIDs array in ReadReceipt events
+          const idList: string[] = Array.isArray(u?.MessageIDs)
+            ? u.MessageIDs.map(String)
+            : Array.isArray(u?.messageIds)
+              ? u.messageIds.map(String)
+              : [];
+          const singleId = u?.key?.id || u?.keyId || u?.id || u?.Id || u?.ID;
+          if (singleId) idList.push(String(singleId));
+
+          for (const extId of idList) {
+            if (!extId) continue;
+            await updateMessageDeliveryStatusByExternalId(prisma, extId, targetStatus);
           }
         }
         return res.status(200).json({ received: true });
       }
 
-      // 4. MESSAGES_UPSERT
-      if (event === 'MESSAGES_UPSERT') {
-        const msgData = body.data?.message ? body.data : Array.isArray(body.data) ? body.data[0] : body.data;
+      // 4. MESSAGE / MESSAGES_UPSERT (supports standard Evolution & Go whatsmeow Info+Message structs)
+      if (event === 'MESSAGE' || event === 'MESSAGES_UPSERT') {
+        const msgData =
+          body.data?.message || body.data?.Message || body.data?.Info || body.data?.info
+            ? body.data
+            : Array.isArray(body.data)
+              ? body.data[0]
+              : body.data || body;
         if (!msgData) return res.status(200).json({ received: true });
 
+        const info = msgData.Info || msgData.info || {};
         const key = msgData.key || {};
-        if (key.fromMe) {
+
+        const isFromMe = Boolean(
+          key.fromMe ?? info.IsFromMe ?? info.isFromMe ?? msgData.IsFromMe ?? msgData.fromMe
+        );
+        if (isFromMe) {
           return res.status(200).json({ received: true, ignored: 'from_me' });
         }
 
-        const remoteJid = String(key.remoteJid || '');
-        if (!remoteJid || remoteJid.endsWith('@g.us') || remoteJid === 'status@broadcast') {
+        const remoteJid = String(
+          key.remoteJid ||
+            info.Chat ||
+            info.chat ||
+            info.Sender ||
+            info.sender ||
+            info.RemoteJid ||
+            msgData.RemoteJid ||
+            msgData.remoteJid ||
+            ''
+        );
+        const isGroup = Boolean(
+          info.IsGroup ||
+            info.isGroup ||
+            remoteJid.endsWith('@g.us') ||
+            remoteJid === 'status@broadcast'
+        );
+        if (!remoteJid || isGroup) {
           return res.status(200).json({ received: true, ignored: 'group_or_status' });
         }
 
@@ -956,40 +1052,67 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           return res.status(200).json({ received: true, ignored: 'invalid_phone' });
         }
 
-        const m = msgData.message || {};
+        const m = msgData.message || msgData.Message || {};
         const text =
           m.conversation ||
+          m.Conversation ||
           m.extendedTextMessage?.text ||
+          m.ExtendedTextMessage?.Text ||
+          m.extendedTextMessage?.Text ||
           m.buttonsResponseMessage?.selectedDisplayText ||
+          m.ButtonsResponseMessage?.SelectedDisplayText ||
           m.listResponseMessage?.title ||
+          m.ListResponseMessage?.Title ||
+          msgData.text ||
+          msgData.body ||
           '';
 
         const isUnsupportedMedia =
           !text &&
           Boolean(
             m.audioMessage ||
+              m.AudioMessage ||
               m.imageMessage ||
+              m.ImageMessage ||
               m.stickerMessage ||
+              m.StickerMessage ||
               m.videoMessage ||
-              m.documentMessage
+              m.VideoMessage ||
+              m.documentMessage ||
+              m.DocumentMessage
           );
 
         if (!text && !isUnsupportedMedia) {
           return res.status(200).json({ received: true, ignored: 'empty_payload' });
         }
 
-        const tsSec = Number(msgData.messageTimestamp || 0);
-        const msgTimestampMs = tsSec > 0 ? (tsSec > 1e12 ? tsSec : tsSec * 1000) : Date.now();
+        const rawTs =
+          msgData.messageTimestamp || info.Timestamp || info.timestamp || body.timestamp || 0;
+        let msgTimestampMs = Date.now();
+        if (typeof rawTs === 'string' && rawTs.trim()) {
+          const parsedIso = Date.parse(rawTs);
+          if (!isNaN(parsedIso)) {
+            msgTimestampMs = parsedIso;
+          } else {
+            const num = Number(rawTs);
+            if (num > 0) msgTimestampMs = num > 1e12 ? num : num * 1000;
+          }
+        } else if (typeof rawTs === 'number' && rawTs > 0) {
+          msgTimestampMs = rawTs > 1e12 ? rawTs : rawTs * 1000;
+        }
+
+        const pushName = msgData.pushName || info.PushName || info.pushName || null;
+        const extMsgId = key.id || info.ID || info.Id || info.id || msgData.id || null;
 
         await processIncomingCustomerMessage({
           storeId: fullStore.id,
           fullStore,
           customerPhone,
-          customerName: msgData.pushName ? String(msgData.pushName) : null,
+          customerName: pushName ? String(pushName) : null,
           text: String(text || '').trim(),
           isUnsupportedMedia,
           messageTimestampMs: msgTimestampMs,
-          externalMessageId: key.id ? String(key.id) : null,
+          externalMessageId: extMsgId ? String(extMsgId) : null,
           isSimulated: false,
           baseUrl: getPublicBaseUrl(req),
         });

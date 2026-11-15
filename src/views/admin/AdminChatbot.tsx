@@ -236,7 +236,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onViewRecei
               Gestión de Chatbot WhatsApp
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Verifica comprobantes de reactivación y administra el estado de cada tienda conectada con Evolution API.
+              Verifica comprobantes de reactivación y administra el estado de cada tienda conectada con Evolution Go.
             </p>
           </div>
         </div>
@@ -249,7 +249,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onViewRecei
                 : 'bg-amber-50 text-amber-800 border-amber-200'
             }`}
           >
-            {evolutionConfigured ? 'Evolution API conectada' : 'Evolution API sin credenciales'}
+            {evolutionConfigured ? 'Evolution Go conectado' : 'Evolution Go sin credenciales'}
           </span>
           <button
             type="button"
