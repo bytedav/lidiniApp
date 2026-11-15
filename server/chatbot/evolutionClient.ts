@@ -532,12 +532,20 @@ export async function sendEvolutionTextMessage(
   }
 
   const externalMessageId =
+    res.data?.data?.Info?.ID ||
+    res.data?.data?.Info?.Id ||
+    res.data?.data?.info?.id ||
     res.data?.data?.Id ||
     res.data?.data?.ID ||
     res.data?.data?.id ||
+    res.data?.data?.messageId ||
+    res.data?.data?.MessageId ||
     res.data?.data?.key?.id ||
+    res.data?.Info?.ID ||
     res.data?.key?.id ||
     res.data?.message?.key?.id ||
+    res.data?.messageId ||
+    res.data?.MessageId ||
     res.data?.Id ||
     res.data?.id ||
     null;

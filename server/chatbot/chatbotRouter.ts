@@ -57,11 +57,11 @@ const FIVE_MINUTES_MS = 5 * 60 * 1000;
 const MAX_MESSAGES_PER_MINUTE = 20;
 
 const STATUS_WA_TEMPLATES: Record<string, (storeName: string) => string> = {
-  Confirmado: (t) => `${t} confirmó tu pedido. Te avisamos por acá cuando salga.`,
+  Confirmado: (t) => `${t} confirmó tu pedido. Te avisaremos por aquí cuando salga.`,
   Enviado: () => '¡Tu pedido está en camino!',
   Entregado: () => 'Tu pedido fue entregado. ¡Gracias por tu compra!',
-  Rechazado: () => 'Tu pedido fue rechazado por la tienda. Escribinos por acá si querés saber más.',
-  Cancelado: () => 'Tu pedido fue cancelado. Escribinos por acá ante cualquier duda.',
+  Rechazado: () => 'Tu pedido fue rechazado por la tienda. Escríbenos por aquí si quieres saber más.',
+  Cancelado: () => 'Tu pedido fue cancelado. Escríbenos por aquí ante cualquier duda.',
 };
 
 function getPublicBaseUrl(req?: express.Request): string {
@@ -148,7 +148,7 @@ async function sendDisconnectSingleAlert(
   const alertInstance = (process.env.EVOLUTION_SYSTEM_INSTANCE || '').trim();
   const targetPhone = normalizeWhatsappNumber(store.personalPhone || store.whatsappNumber || '');
   if (alertInstance && targetPhone) {
-    const text = `⚠️ Aviso de LIDINI: El WhatsApp del chatbot de *${store.businessName}* se desconectó y el bot dejó de responder. Ingresá a la pestaña Chatbot de tu panel y volvé a escanear el código QR para reconectarlo.`;
+    const text = `⚠️ Aviso de LIDINI: El WhatsApp del chatbot de *${store.businessName}* se desconectó y el bot dejó de responder. Ingresa a la pestaña Chatbot de tu panel y vuelve a escanear el código QR para reconectarlo.`;
     await sendEvolutionTextMessage(alertInstance, targetPhone, text).catch(() => {});
   }
 }
@@ -264,7 +264,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         })) || conv;
     }
 
-    if (customerName && !conv.customerName) {
+    if (customerName && (!conv.customerName || conv.customerName === 'Cliente de prueba')) {
       await updateConversation(prisma, conv.id, { customerName });
     }
 
@@ -318,23 +318,29 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     // Helper to send outbound bot reply via Evolution (when not simulated & connected) and persist in DB
     const dispatchBotReply = async (replyText: string) => {
       let extId: string | null = null;
+      let deliveryStatus: 'sent' | 'failed' = 'sent';
       if (!isSimulated && cfg.evolutionInstanceName && cfg.connectionStatus === 'connected') {
         const sent = await sendEvolutionTextMessage(cfg.evolutionInstanceName, customerPhone, replyText);
-        extId = sent.externalMessageId || null;
+        if (sent.ok) {
+          extId = sent.externalMessageId || null;
+        } else {
+          deliveryStatus = 'failed';
+          console.error('[Chatbot] Error enviando respuesta por WhatsApp:', sent.error);
+        }
       }
       await appendChatMessage(prisma, {
         conversationId: conv.id,
         sender: 'bot',
         text: replyText,
         externalMessageId: extId,
-        deliveryStatus: 'sent',
+        deliveryStatus,
       });
     };
 
     // Unsupported media (audio, photo, sticker)
     if (isUnsupportedMedia) {
       const mediaReply =
-        'Por ahora no puedo escuchar audios ni ver fotos o stickers. ¿Me lo escribís por texto, por favor?';
+        'Por ahora no puedo escuchar audios ni ver imágenes o stickers. ¿Me lo escribes en un mensaje de texto, por favor?';
       await dispatchBotReply(mediaReply);
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return { conversation: updated, botReplied: true, botReplyText: mediaReply };
@@ -418,13 +424,13 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
         const appRoot = (baseUrl || getPublicBaseUrl()).replace(/\/+$/, '');
         const trackingLine = ctx.canSendTrackingLink
-          ? `\n\nPodés seguir el estado de tu pedido acá:\n${appRoot}/?track=${encodeURIComponent(createdOrderId)}`
+          ? `\n\nPuedes seguir el estado de tu pedido aquí:\n${appRoot}/?track=${encodeURIComponent(createdOrderId)}`
           : '';
         const mpLine = payload.hasMercadoPago
           ? `\n\n💳 Elegiste Mercado Pago: el equipo de ${ctx.businessName} te enviará el link de pago por este chat.`
           : '';
 
-        const confirmMsg = `✅ ¡Pedido confirmado! Tu número de orden es *${createdOrderId}*. ${ctx.businessName} ya lo recibió y se contacta por acá para coordinar. ¡Gracias!${mpLine}${trackingLine}`;
+        const confirmMsg = `✅ ¡Pedido confirmado! Tu número de orden es *${createdOrderId}*. ${ctx.businessName} ya lo recibió y se contactará por aquí para coordinar. ¡Gracias!${mpLine}${trackingLine}`;
 
         await updateConversation(prisma, conv.id, {
           completed: true,
@@ -443,7 +449,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         };
       } catch (err) {
         console.error('[Chatbot] Error guardando pedido:', err);
-        const failMsg = `Tu pedido quedó pendiente de confirmación manual por un inconveniente técnico. Le aviso al equipo de ${ctx.businessName} para que te responda por acá.`;
+        const failMsg = `Tu pedido quedó pendiente de confirmación manual por un inconveniente técnico. Le aviso al equipo de ${ctx.businessName} para que te responda por aquí.`;
         await updateConversation(prisma, conv.id, { mode: 'PERSONAL' });
         await dispatchBotReply(failMsg);
         const updated = (await getConversationById(prisma, conv.id)) || conv;
@@ -590,7 +596,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           success: false,
           evolutionConfigured: false,
           error:
-            'Evolution Go aún no está configurado en el servidor (EVOLUTION_GO_URL y EVOLUTION_GO_API_KEY). Podés usar el simulador integrado para probar el bot mientras tanto.',
+            'Evolution Go aún no está configurado en el servidor (EVOLUTION_GO_URL y EVOLUTION_GO_API_KEY). Puedes usar el simulador integrado para probar el bot mientras tanto.',
         });
       }
 
@@ -787,7 +793,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       if (conv.completed) {
         return res.status(400).json({
           success: false,
-          error: 'Desde Completado no se vuelve a IA con un botón: primero reabrí en Personal o esperá que escriba el cliente.',
+          error: 'Desde Completado no se vuelve a IA con un botón: primero reabre en Personal o espera a que escriba el cliente.',
         });
       }
 
@@ -1437,13 +1443,19 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
       const messageText = templateFn(order.store.businessName);
       let externalMessageId: string | null = null;
+      let deliveryStatus: 'sent' | 'failed' = 'sent';
       if (cfg.evolutionInstanceName && getEvolutionConfig().isConfigured) {
         const sent = await sendEvolutionTextMessage(
           cfg.evolutionInstanceName,
           conv.customerPhone,
           messageText
         );
-        externalMessageId = sent.externalMessageId || null;
+        if (sent.ok) {
+          externalMessageId = sent.externalMessageId || null;
+        } else {
+          deliveryStatus = 'failed';
+          console.error('[Chatbot] Error enviando aviso de estado por WhatsApp:', sent.error);
+        }
       }
 
       await appendChatMessage(prisma, {
@@ -1451,7 +1463,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         sender: 'bot',
         text: messageText,
         externalMessageId,
-        deliveryStatus: 'sent',
+        deliveryStatus,
       });
     } catch (err) {
       console.warn('[Chatbot] No se pudo enviar aviso de estado de pedido:', (err as any)?.message || err);

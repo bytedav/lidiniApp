@@ -187,7 +187,7 @@ export function computeStoreOpenStatus(
     const s = dayMap.get(idx);
     const label = DAY_INDEX_TO_NAMES[idx].label;
     if (!s || s.mode === 'abierto_24h') {
-      summaryLines.push(`• ${label}: Abierto 24 hs`);
+      summaryLines.push(`• ${label}: Abierto 24 horas`);
     } else if (s.mode === 'cerrado') {
       summaryLines.push(`• ${label}: Cerrado`);
     } else if (s.ranges.length > 0) {
@@ -264,7 +264,7 @@ export function computeStoreOpenStatus(
     if (!sched || sched.mode === 'abierto_24h') {
       return {
         isOpen: false,
-        nextOpeningText: offset === 1 ? 'mañana (24 hs)' : `el ${dayLabel}`,
+        nextOpeningText: offset === 1 ? 'mañana (24 horas)' : `el ${dayLabel}`,
         summaryLines,
       };
     }
@@ -289,8 +289,8 @@ export function computeStoreOpenStatus(
 export function formatMoney(amount: number, symbol: string, hideDecimals: boolean): string {
   const num = Number(amount) || 0;
   const formatted = hideDecimals
-    ? Math.round(num).toLocaleString('es-AR')
-    : num.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    ? Math.round(num).toLocaleString('es-PE')
+    : num.toLocaleString('es-PE', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   return `${symbol}${formatted}`;
 }
 
