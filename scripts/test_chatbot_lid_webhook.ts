@@ -606,14 +606,38 @@ async function runTests() {
     assert.equal(connState.ok, true);
     assert.equal(connState.state, 'connecting');
 
-    // 4c. POST /instance/create must NOT include obsolete `advancedSettings`
+    // 4c. POST /instance/create & PUT /instance/{id}/advanced-settings enable ignoreGroups/ignoreStatus
+    //     and subscribe to CHAT_PRESENCE, HISTORY_SYNC, CONTACT webhook events
     evoSpecCalls.length = 0;
     const createdInst = await createOrFetchEvolutionInstance('lidini_spec', 'https://app.test/wh');
     assert.equal(createdInst.ok, true);
     assert.equal(createdInst.qrBase64, 'data:image/png;base64,CCCC');
     const createCall = evoSpecCalls.find((c) => c.path === '/instance/create');
     assert.ok(createCall, 'Debe llamar a /instance/create');
-    assert.ok(!('advancedSettings' in (createCall.body || {})), 'No debe enviar advancedSettings');
+    assert.equal(createCall.body?.advancedSettings?.ignoreGroups, true);
+    assert.equal(createCall.body?.advancedSettings?.ignoreStatus, true);
+
+    const advPutCall = evoSpecCalls.find((c) => c.path === '/instance/uuid-1/advanced-settings');
+    assert.ok(advPutCall, 'Debe asegurar /instance/{id}/advanced-settings si /create no devuelve flags');
+    assert.equal(advPutCall.body?.ignoreGroups, true);
+    assert.equal(advPutCall.body?.ignoreStatus, true);
+
+    const connectCall = evoSpecCalls.find((c) => c.path === '/instance/connect');
+    assert.ok(connectCall, 'Debe llamar a /instance/connect para registrar el webhook');
+    for (const ev of [
+      'MESSAGE',
+      'READ_RECEIPT',
+      'CONNECTION',
+      'QRCODE',
+      'CHAT_PRESENCE',
+      'HISTORY_SYNC',
+      'CONTACT',
+    ]) {
+      assert.ok(
+        Array.isArray(connectCall.body?.subscribe) && connectCall.body.subscribe.includes(ev),
+        `Webhook subscribe debe incluir ${ev}`
+      );
+    }
 
     console.log('ALL CHATBOT LID & EVOLUTION GO SPEC TESTS PASSED');
   } finally {

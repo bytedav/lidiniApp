@@ -7,12 +7,24 @@ export interface EvolutionConfig {
   isConfigured: boolean;
 }
 
-const EVOLUTION_GO_SUBSCRIBE_EVENTS = [
+export const EVOLUTION_GO_SUBSCRIBE_EVENTS = [
   'MESSAGE',
   'READ_RECEIPT',
   'CONNECTION',
   'QRCODE',
+  'CHAT_PRESENCE',
+  'HISTORY_SYNC',
+  'CONTACT',
 ] as const;
+
+export const DEFAULT_EVOLUTION_ADVANCED_SETTINGS = {
+  alwaysOnline: false,
+  rejectCall: false,
+  msgRejectCall: '',
+  readMessages: false,
+  ignoreGroups: true,
+  ignoreStatus: true,
+} as const;
 
 // In-memory cache mapping instanceName -> instance token discovered from Evolution Go
 const instanceTokenCache = new Map<string, string>();
@@ -184,6 +196,8 @@ export interface EvolutionGoInstanceSummary {
   jid?: string | null;
   webhook?: string | null;
   events?: string | null;
+  ignoreGroups?: boolean;
+  ignoreStatus?: boolean;
 }
 
 function parseInstanceList(payload: any): EvolutionGoInstanceSummary[] {
@@ -215,9 +229,23 @@ function parseInstanceList(payload: any): EvolutionGoInstanceSummary[] {
         jid,
         webhook: item?.webhook || null,
         events: item?.events || null,
+        ignoreGroups: item?.ignoreGroups !== undefined ? Boolean(item.ignoreGroups) : undefined,
+        ignoreStatus: item?.ignoreStatus !== undefined ? Boolean(item.ignoreStatus) : undefined,
       };
     })
     .filter(Boolean) as EvolutionGoInstanceSummary[];
+}
+
+export function hasAllRequiredEvolutionEvents(eventsRaw?: string | null): boolean {
+  if (!eventsRaw) return false;
+  const current = new Set(
+    String(eventsRaw)
+      .split(',')
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean)
+  );
+  if (current.has('ALL')) return true;
+  return EVOLUTION_GO_SUBSCRIBE_EVENTS.every((ev) => current.has(ev));
 }
 
 export async function listAllEvolutionGoInstances(): Promise<{
@@ -319,6 +347,9 @@ export async function createOrFetchEvolutionInstance(
   if (existing) {
     if (existing.connected && existing.loggedIn) {
       await setEvolutionWebhook(instanceName, webhookUrl).catch(() => {});
+      if (existing.id && (!existing.ignoreGroups || !existing.ignoreStatus)) {
+        await ensureEvolutionAdvancedSettings(instanceName, existing.id).catch(() => false);
+      }
       return {
         ok: true,
         state: 'open',
@@ -329,11 +360,12 @@ export async function createOrFetchEvolutionInstance(
     await deleteEvolutionInstance(instanceName).catch(() => false);
   }
 
-  // 2. Create new instance via POST /instance/create with Global API Key
+  // 2. Create new instance via POST /instance/create with Global API Key & default advancedSettings
   const desiredToken = deriveInstanceToken(instanceName);
   const createPayload = {
     name: instanceName,
     token: desiredToken,
+    advancedSettings: { ...DEFAULT_EVOLUTION_ADVANCED_SETTINGS },
   };
 
   const created = await evoGlobalFetch<any>('/instance/create', {
@@ -342,10 +374,21 @@ export async function createOrFetchEvolutionInstance(
   });
 
   if (created.ok) {
-    const returnedToken = created.data?.data?.token || created.data?.token || desiredToken;
+    const createdData = created.data?.data || created.data || {};
+    const returnedToken = createdData?.token || desiredToken;
     if (returnedToken) {
       instanceTokenCache.set(instanceName, String(returnedToken));
     }
+
+    const createdId = createdData?.id ? String(createdData.id).trim() : '';
+    const hasIgnoreFlags =
+      createdData?.ignoreGroups === true && createdData?.ignoreStatus === true;
+    if (!hasIgnoreFlags) {
+      await ensureEvolutionAdvancedSettings(instanceName, createdId || undefined).catch(
+        () => false
+      );
+    }
+
     const inlineQr = extractQrFromPayload(created.data);
     if (inlineQr.base64 || inlineQr.code) {
       await setEvolutionWebhook(instanceName, webhookUrl).catch(() => {});
@@ -501,6 +544,31 @@ export async function getEvolutionConnectionState(instanceName: string): Promise
     phone,
     webhook,
   };
+}
+
+export async function ensureEvolutionAdvancedSettings(
+  instanceName: string,
+  instanceId?: string | null
+): Promise<boolean> {
+  const cfg = getEvolutionConfig();
+  if (!cfg.isConfigured) return false;
+
+  let resolvedId = instanceId ? String(instanceId).trim() : '';
+  if (!resolvedId) {
+    const found = await findEvolutionGoInstance(instanceName).catch(() => null);
+    resolvedId = found?.id ? String(found.id).trim() : '';
+  }
+  if (!resolvedId) return false;
+
+  const res = await evoInstanceFetch<any>(
+    instanceName,
+    `/instance/${encodeURIComponent(resolvedId)}/advanced-settings`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ ...DEFAULT_EVOLUTION_ADVANCED_SETTINGS }),
+    }
+  );
+  return res.ok;
 }
 
 export async function setEvolutionWebhook(

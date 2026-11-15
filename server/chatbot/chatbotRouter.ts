@@ -12,6 +12,8 @@ import {
   getEvolutionConnectionState,
   findEvolutionGoInstance,
   listAllEvolutionGoInstances,
+  ensureEvolutionAdvancedSettings,
+  hasAllRequiredEvolutionEvents,
   setEvolutionWebhook,
   deleteEvolutionInstance,
   sendHumanLikeReply,
@@ -1226,15 +1228,18 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
                     });
                     publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
                   }
+                  const summary = await findEvolutionGoInstance(instanceName).catch(() => null);
                   if (webhookTarget.isReachable) {
-                    let registeredWebhook = liveState.webhook ?? null;
-                    if (registeredWebhook === null) {
-                      const summary = await findEvolutionGoInstance(instanceName).catch(() => null);
-                      registeredWebhook = summary?.webhook || null;
-                    }
-                    if (registeredWebhook !== webhookTarget.webhookUrl) {
+                    const registeredWebhook = summary?.webhook || liveState.webhook || null;
+                    const missingEvents = summary
+                      ? !hasAllRequiredEvolutionEvents(summary.events)
+                      : false;
+                    if (registeredWebhook !== webhookTarget.webhookUrl || missingEvents) {
                       await setEvolutionWebhook(instanceName, webhookTarget.webhookUrl).catch(() => {});
                     }
+                  }
+                  if (summary && (!summary.ignoreGroups || !summary.ignoreStatus)) {
+                    await ensureEvolutionAdvancedSettings(instanceName, summary.id).catch(() => false);
                   }
                 } else if (liveState.state === 'close' && cfg.connectionStatus === 'connected') {
                   const nextCfg = await unlinkAndDeleteInstance(store.id, instanceName);
