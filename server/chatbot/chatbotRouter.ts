@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import { PrismaClient } from '@prisma/client';
 import {
@@ -19,6 +20,7 @@ import {
   createEmptyCartState,
   runChatbotAiTurn,
 } from './aiEngine';
+import { getAiProvider } from './aiProvider';
 import {
   ChatbotConfigRecord,
   ChatbotConversationRecord,
@@ -96,6 +98,8 @@ async function sendDisconnectSingleAlert(
 }
 
 export function createChatbotModule(deps: ChatbotRouterDeps) {
+  // Inicializa la configuración de IA una sola vez al arrancar (emite un único warn si falta)
+  getAiProvider();
   const router = express.Router();
   const adminRouter = express.Router();
   const {
@@ -176,6 +180,21 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     );
     let conv = initialConv;
 
+    // Save incoming message to inbox first (deduplicates via @@unique([conversationId, externalMessageId]) -> P2002)
+    const savedIncoming = await appendChatMessage(prisma, {
+      conversationId: conv.id,
+      sender: 'client',
+      text: isUnsupportedMedia ? '[Archivo multimedia / audio / sticker recibido]' : text,
+      externalMessageId: externalMessageId || null,
+      deliveryStatus: 'delivered',
+      incrementUnread: true,
+    });
+
+    if (!savedIncoming) {
+      const updated = (await getConversationById(prisma, conv.id)) || conv;
+      return { conversation: updated, botReplied: false };
+    }
+
     // If conversation was COMPLETADO, any new incoming client message reopens it strictly in IA mode
     let reopenedFromCompleted = false;
     if (conv.completed) {
@@ -192,16 +211,6 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     if (customerName && !conv.customerName) {
       await updateConversation(prisma, conv.id, { customerName });
     }
-
-    // Save incoming message to inbox regardless of bot state (so store sees all messages)
-    await appendChatMessage(prisma, {
-      conversationId: conv.id,
-      sender: 'client',
-      text: isUnsupportedMedia ? '[Archivo multimedia / audio / sticker recibido]' : text,
-      externalMessageId: externalMessageId || null,
-      deliveryStatus: 'delivered',
-      incrementUnread: true,
-    });
 
     // Protection 1: Stale message (>10 minutes old) -> save in inbox, do NOT auto-reply
     if (messageTimestampMs && Date.now() - messageTimestampMs > TEN_MINUTES_MS) {
@@ -855,13 +864,27 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
   const handleWebhook = async (req: express.Request, res: express.Response) => {
     try {
       const evoCfg = getEvolutionConfig();
-      if (evoCfg.webhookSecret) {
-        const incomingSecret = String(
-          req.headers['x-evolution-secret'] || req.query.secret || ''
-        ).trim();
-        if (incomingSecret !== evoCfg.webhookSecret) {
-          return res.status(401).json({ success: false, error: 'Invalid webhook secret' });
-        }
+      if (!evoCfg.webhookSecret) {
+        return res.status(503).json({ success: false, error: 'Webhook secret not configured' });
+      }
+      const rawHeader = req.headers['x-evolution-secret'];
+      const headerSecret = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+      const rawQuery = req.query.secret;
+      const querySecret = Array.isArray(rawQuery) ? rawQuery[0] : rawQuery;
+      const incomingSecret = String(
+        typeof headerSecret === 'string' && headerSecret.trim()
+          ? headerSecret
+          : typeof querySecret === 'string'
+            ? querySecret
+            : ''
+      ).trim();
+      const expectedBuf = Buffer.from(evoCfg.webhookSecret, 'utf8');
+      const incomingBuf = Buffer.from(incomingSecret, 'utf8');
+      if (
+        expectedBuf.length !== incomingBuf.length ||
+        !crypto.timingSafeEqual(expectedBuf, incomingBuf)
+      ) {
+        return res.status(401).json({ success: false, error: 'Invalid webhook secret' });
       }
 
       const body = req.body || {};
@@ -1127,8 +1150,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     }
   };
 
-  router.post('/webhook', handleWebhook);
-  router.post('/webhook/:storeId', handleWebhook);
+  // Webhook routes (/api/chatbot/webhook and /api/chatbot/webhook/:storeId) are mounted
+  // directly in server.ts with express.json({ limit: '1mb' }) before the global 50mb parser.
 
   // ---------------------------------------------------------------------------
   // Admin Routes (/api/admin/chatbot/*)
@@ -1352,6 +1375,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
   return {
     router,
     adminRouter,
+    handleWebhook,
     notifyOrderStatusChangeToWhatsapp,
     startChatbotHealthMonitor,
   };

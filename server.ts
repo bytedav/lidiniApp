@@ -115,6 +115,21 @@ app.use((req, res, next) => {
   next();
 });
 
+// Chatbot WhatsApp (Evolution Go + IA) module
+const chatbotModule = createChatbotModule({
+  prisma,
+  getVerifiedAuth,
+  getVerifiedAdminUser,
+  isStoreOwnerOrAdmin,
+  fetchFullStoreBySlug,
+  fetchFullStoreByOwner,
+});
+
+// Rutas de webhook con límite propio de 1mb ANTES del parser global de 50mb
+const webhookJsonParser = express.json({ limit: '1mb' });
+app.post('/api/chatbot/webhook', webhookJsonParser, chatbotModule.handleWebhook);
+app.post('/api/chatbot/webhook/:storeId', webhookJsonParser, chatbotModule.handleWebhook);
+
 // Body & Cookie parsers
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
@@ -6271,15 +6286,7 @@ app.post('/api/admin/users/role', async (req, res) => {
 });
 
 
-// Chatbot WhatsApp (Evolution API + Gemini AI) module
-const chatbotModule = createChatbotModule({
-  prisma,
-  getVerifiedAuth,
-  getVerifiedAdminUser,
-  isStoreOwnerOrAdmin,
-  fetchFullStoreBySlug,
-  fetchFullStoreByOwner,
-});
+// Chatbot WhatsApp routers (las rutas /webhook* ya fueron montadas arriba con límite de 1mb)
 app.use('/api/chatbot', chatbotModule.router);
 app.use('/api/admin/chatbot', chatbotModule.adminRouter);
 

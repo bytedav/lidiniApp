@@ -23,6 +23,38 @@ VITE_SUPABASE_URL="https://[project-ref].supabase.co"
 VITE_SUPABASE_PUBLISHABLE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
+### Configuración del proveedor de IA del Chatbot (opcional)
+
+El intérprete NLU del chatbot es independiente del proveedor. Si no configuras `AI_API_KEY` o `AI_MODEL`, el bot funciona en modo determinístico sin usar llamadas externas.
+
+Variables disponibles:
+- `AI_PROVIDER`: `openai-compatible`, `anthropic` o `gemini`.
+- `AI_API_KEY`: clave secreta del proveedor elegido.
+- `AI_MODEL`: identificador exacto del modelo publicado en la documentación oficial de tu proveedor.
+- `AI_BASE_URL` *(opcional)*: URL base personalizada (útil para endpoints compatibles con OpenAI; por defecto usa `https://api.openai.com/v1`, `https://api.anthropic.com` o `https://generativelanguage.googleapis.com`).
+- `AI_TIMEOUT_MS` *(opcional, por defecto `15000`)*: timeout HTTP en milisegundos.
+- `AI_TEMPERATURE` *(opcional, por defecto `0`)*: temperatura del modelo.
+
+Ejemplos por proveedor (reemplaza `<modelo-oficial>` por un ID de modelo vigente de la documentación oficial del proveedor):
+
+```bash
+# 1) OpenAI o servidor compatible (OpenRouter, Groq, vLLM, Ollama, etc.)
+AI_PROVIDER="openai-compatible"
+AI_BASE_URL="https://api.openai.com/v1"
+AI_API_KEY="sk-..."
+AI_MODEL="<modelo-oficial>"
+
+# 2) Anthropic Messages API
+AI_PROVIDER="anthropic"
+AI_API_KEY="sk-ant-..."
+AI_MODEL="<modelo-oficial>"
+
+# 3) Google Gemini REST API
+AI_PROVIDER="gemini"
+AI_API_KEY="AIza..."
+AI_MODEL="<modelo-oficial>"
+```
+
 ## Ejecución Local
 
 1. Instalar dependencias:

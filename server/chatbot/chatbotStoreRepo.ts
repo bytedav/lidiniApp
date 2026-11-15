@@ -482,21 +482,27 @@ export async function appendChatMessage(
     deliveryStatus?: 'sent' | 'delivered' | 'read' | 'failed';
     incrementUnread?: boolean;
   }
-): Promise<ChatbotMessageRecord> {
+): Promise<ChatbotMessageRecord | null> {
   const now = new Date();
   const preview = params.text.replace(/\n+/g, ' ').slice(0, 140);
+  const cleanExternalId = params.externalMessageId
+    ? String(params.externalMessageId).trim() || null
+    : null;
 
   if (!useDb()) {
+    const arr = memMessages.get(params.conversationId) || [];
+    if (cleanExternalId && arr.some((m) => m.externalMessageId === cleanExternalId)) {
+      return null;
+    }
     const msg: ChatbotMessageRecord = {
       id: genId('msg'),
       conversationId: params.conversationId,
       sender: params.sender,
       text: params.text,
-      externalMessageId: params.externalMessageId || null,
+      externalMessageId: cleanExternalId,
       deliveryStatus: params.deliveryStatus || 'sent',
       createdAt: now.toISOString(),
     };
-    const arr = memMessages.get(params.conversationId) || [];
     arr.push(msg);
     memMessages.set(params.conversationId, arr);
 
@@ -510,15 +516,23 @@ export async function appendChatMessage(
     return msg;
   }
 
-  const created = await prisma.chatbotMessage.create({
-    data: {
-      conversationId: params.conversationId,
-      sender: params.sender,
-      text: params.text,
-      externalMessageId: params.externalMessageId || null,
-      deliveryStatus: params.deliveryStatus || 'sent',
-    },
-  });
+  let created;
+  try {
+    created = await prisma.chatbotMessage.create({
+      data: {
+        conversationId: params.conversationId,
+        sender: params.sender,
+        text: params.text,
+        externalMessageId: cleanExternalId,
+        deliveryStatus: params.deliveryStatus || 'sent',
+      },
+    });
+  } catch (err: any) {
+    if (err?.code === 'P2002') {
+      return null;
+    }
+    throw err;
+  }
 
   await prisma.chatbotConversation.update({
     where: { id: params.conversationId },

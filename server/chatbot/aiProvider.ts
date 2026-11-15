@@ -1,0 +1,370 @@
+export interface AiCompletionRequest {
+  system: string;
+  user: string;
+  jsonSchema: object;
+}
+
+export interface AiCompletionOptions {
+  timeoutMs: number;
+  temperature: number;
+}
+
+export interface AiProvider {
+  name: string;
+  completeJson(req: AiCompletionRequest, opts: AiCompletionOptions): Promise<string>;
+}
+
+type SupportedProviderName = 'openai-compatible' | 'anthropic' | 'gemini';
+
+const RETRY_DELAY_MS = 500;
+const ANTHROPIC_API_VERSION = '2023-06-01';
+const ANTHROPIC_MAX_TOKENS = 1024;
+const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1';
+const DEFAULT_ANTHROPIC_BASE_URL = 'https://api.anthropic.com';
+const DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com';
+
+let cachedProvider: AiProvider | null | undefined = undefined;
+let missingConfigWarned = false;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function normalizeProviderName(raw: string): SupportedProviderName | null {
+  const clean = raw.trim().toLowerCase();
+  if (clean === 'openai-compatible' || clean === 'openai') return 'openai-compatible';
+  if (clean === 'anthropic') return 'anthropic';
+  if (clean === 'gemini') return 'gemini';
+  return null;
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 429 || (status >= 500 && status < 600);
+}
+
+interface HttpCallResult {
+  ok: boolean;
+  status: number;
+  bodyText: string;
+}
+
+async function fetchJsonPost(
+  url: string,
+  headers: Record<string, string>,
+  body: unknown,
+  timeoutMs: number
+): Promise<HttpCallResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...headers,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const bodyText = await resp.text();
+    return { ok: resp.ok, status: resp.status, bodyText };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function executeWithRetry(params: {
+  provider: string;
+  model: string;
+  timeoutMs: number;
+  send: () => Promise<HttpCallResult>;
+}): Promise<HttpCallResult> {
+  const startedAt = Date.now();
+  let lastErrorCode = 'UNKNOWN';
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await params.send();
+      const latencyMs = Date.now() - startedAt;
+
+      if (res.ok) {
+        console.info(
+          `[Chatbot AI] provider=${params.provider} model=${params.model} latencyMs=${latencyMs} status=${res.status}`
+        );
+        return res;
+      }
+
+      lastErrorCode = `HTTP_${res.status}`;
+      if (attempt === 0 && isRetryableStatus(res.status)) {
+        console.warn(
+          `[Chatbot AI] Reintentando tras error transitorio: provider=${params.provider} model=${params.model} latencyMs=${latencyMs} code=${lastErrorCode}`
+        );
+        await sleep(RETRY_DELAY_MS);
+        continue;
+      }
+
+      console.warn(
+        `[Chatbot AI] Error de proveedor: provider=${params.provider} model=${params.model} latencyMs=${latencyMs} code=${lastErrorCode}`
+      );
+      return res;
+    } catch (err: any) {
+      const latencyMs = Date.now() - startedAt;
+      const isTimeout = err?.name === 'AbortError' || err?.name === 'TimeoutError';
+      lastErrorCode = isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR';
+
+      if (attempt === 0) {
+        console.warn(
+          `[Chatbot AI] Reintentando tras fallo de red: provider=${params.provider} model=${params.model} latencyMs=${latencyMs} code=${lastErrorCode}`
+        );
+        await sleep(RETRY_DELAY_MS);
+        continue;
+      }
+
+      console.warn(
+        `[Chatbot AI] Error de red definitivo: provider=${params.provider} model=${params.model} latencyMs=${latencyMs} code=${lastErrorCode}`
+      );
+      throw new Error(`AI provider request failed (${lastErrorCode})`);
+    }
+  }
+
+  throw new Error(`AI provider request failed (${lastErrorCode})`);
+}
+
+function createOpenAiCompatibleProvider(cfg: {
+  apiKey: string;
+  model: string;
+  baseUrl?: string;
+}): AiProvider {
+  const base = (cfg.baseUrl || DEFAULT_OPENAI_BASE_URL).trim().replace(/\/+$/, '');
+  const endpoint = base.endsWith('/chat/completions') ? base : `${base}/chat/completions`;
+
+  return {
+    name: 'openai-compatible',
+    async completeJson(req, opts) {
+      const basePayload = {
+        model: cfg.model,
+        messages: [
+          { role: 'system', content: req.system },
+          { role: 'user', content: req.user },
+        ],
+        temperature: opts.temperature,
+      };
+
+      const headers = {
+        Authorization: `Bearer ${cfg.apiKey}`,
+      };
+
+      let result = await executeWithRetry({
+        provider: 'openai-compatible',
+        model: cfg.model,
+        timeoutMs: opts.timeoutMs,
+        send: () =>
+          fetchJsonPost(
+            endpoint,
+            headers,
+            { ...basePayload, response_format: { type: 'json_object' } },
+            opts.timeoutMs
+          ),
+      });
+
+      if (
+        !result.ok &&
+        result.status === 400 &&
+        /response_format|json_object|json_schema|structured/i.test(result.bodyText)
+      ) {
+        console.warn(
+          `[Chatbot AI] Reintentando sin response_format por HTTP 400: provider=openai-compatible model=${cfg.model}`
+        );
+        result = await executeWithRetry({
+          provider: 'openai-compatible',
+          model: cfg.model,
+          timeoutMs: opts.timeoutMs,
+          send: () => fetchJsonPost(endpoint, headers, basePayload, opts.timeoutMs),
+        });
+      }
+
+      if (!result.ok) {
+        throw new Error(`openai-compatible HTTP ${result.status}`);
+      }
+
+      const parsed: any = JSON.parse(result.bodyText);
+      const content = parsed?.choices?.[0]?.message?.content;
+      if (typeof content === 'string') return content;
+      if (Array.isArray(content)) {
+        return content
+          .map((part: any) => (typeof part?.text === 'string' ? part.text : ''))
+          .join('\n');
+      }
+      return '';
+    },
+  };
+}
+
+function createAnthropicProvider(cfg: {
+  apiKey: string;
+  model: string;
+  baseUrl?: string;
+}): AiProvider {
+  const base = (cfg.baseUrl || DEFAULT_ANTHROPIC_BASE_URL).trim().replace(/\/+$/, '');
+  const endpoint = base.endsWith('/v1/messages') ? base : `${base}/v1/messages`;
+
+  return {
+    name: 'anthropic',
+    async completeJson(req, opts) {
+      const payload = {
+        model: cfg.model,
+        max_tokens: ANTHROPIC_MAX_TOKENS,
+        temperature: opts.temperature,
+        system: req.system,
+        messages: [{ role: 'user', content: req.user }],
+      };
+
+      const result = await executeWithRetry({
+        provider: 'anthropic',
+        model: cfg.model,
+        timeoutMs: opts.timeoutMs,
+        send: () =>
+          fetchJsonPost(
+            endpoint,
+            {
+              'x-api-key': cfg.apiKey,
+              'anthropic-version': ANTHROPIC_API_VERSION,
+            },
+            payload,
+            opts.timeoutMs
+          ),
+      });
+
+      if (!result.ok) {
+        throw new Error(`anthropic HTTP ${result.status}`);
+      }
+
+      const parsed: any = JSON.parse(result.bodyText);
+      const blocks = Array.isArray(parsed?.content) ? parsed.content : [];
+      return blocks
+        .filter((b: any) => b?.type === 'text' && typeof b.text === 'string')
+        .map((b: any) => b.text)
+        .join('\n');
+    },
+  };
+}
+
+function createGeminiProvider(cfg: {
+  apiKey: string;
+  model: string;
+  baseUrl?: string;
+}): AiProvider {
+  const base = (cfg.baseUrl || DEFAULT_GEMINI_BASE_URL).trim().replace(/\/+$/, '');
+  const endpoint = `${base}/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
+
+  return {
+    name: 'gemini',
+    async completeJson(req, opts) {
+      const payload = {
+        systemInstruction: {
+          parts: [{ text: req.system }],
+        },
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: req.user }],
+          },
+        ],
+        generationConfig: {
+          temperature: opts.temperature,
+          responseMimeType: 'application/json',
+          responseJsonSchema: req.jsonSchema,
+        },
+      };
+
+      const result = await executeWithRetry({
+        provider: 'gemini',
+        model: cfg.model,
+        timeoutMs: opts.timeoutMs,
+        send: () =>
+          fetchJsonPost(
+            endpoint,
+            {
+              'x-goog-api-key': cfg.apiKey,
+            },
+            payload,
+            opts.timeoutMs
+          ),
+      });
+
+      if (!result.ok) {
+        throw new Error(`gemini HTTP ${result.status}`);
+      }
+
+      const parsed: any = JSON.parse(result.bodyText);
+      const parts = parsed?.candidates?.[0]?.content?.parts;
+      if (!Array.isArray(parts)) return '';
+      return parts
+        .map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
+        .join('\n');
+    },
+  };
+}
+
+export function getAiRequestOptions(): AiCompletionOptions {
+  const rawTimeout = Number(process.env.AI_TIMEOUT_MS);
+  const timeoutMs =
+    Number.isFinite(rawTimeout) && rawTimeout > 0 ? Math.trunc(rawTimeout) : 15000;
+
+  const rawTemp =
+    process.env.AI_TEMPERATURE !== undefined && process.env.AI_TEMPERATURE !== ''
+      ? Number(process.env.AI_TEMPERATURE)
+      : 0;
+  const temperature = Number.isFinite(rawTemp) && rawTemp >= 0 ? rawTemp : 0;
+
+  return { timeoutMs, temperature };
+}
+
+export function resetAiProviderCache(): void {
+  cachedProvider = undefined;
+  missingConfigWarned = false;
+}
+
+export function getAiProvider(): AiProvider | null {
+  if (cachedProvider !== undefined) {
+    return cachedProvider;
+  }
+
+  const rawProvider = (process.env.AI_PROVIDER || '').trim();
+  const apiKey = (process.env.AI_API_KEY || '').trim();
+  const model = (process.env.AI_MODEL || '').trim();
+  const baseUrl = (process.env.AI_BASE_URL || '').trim() || undefined;
+
+  if (!apiKey || !model) {
+    if (!missingConfigWarned) {
+      missingConfigWarned = true;
+      console.warn(
+        '[Chatbot AI] AI_API_KEY o AI_MODEL no están configurados; el chatbot funcionará en modo determinístico.'
+      );
+    }
+    cachedProvider = null;
+    return null;
+  }
+
+  const providerName = normalizeProviderName(rawProvider);
+  if (!providerName) {
+    if (!missingConfigWarned) {
+      missingConfigWarned = true;
+      console.warn(
+        `[Chatbot AI] AI_PROVIDER inválido o vacío ("${rawProvider}"). Valores permitidos: openai-compatible, anthropic, gemini. El chatbot funcionará en modo determinístico.`
+      );
+    }
+    cachedProvider = null;
+    return null;
+  }
+
+  if (providerName === 'openai-compatible') {
+    cachedProvider = createOpenAiCompatibleProvider({ apiKey, model, baseUrl });
+  } else if (providerName === 'anthropic') {
+    cachedProvider = createAnthropicProvider({ apiKey, model, baseUrl });
+  } else {
+    cachedProvider = createGeminiProvider({ apiKey, model, baseUrl });
+  }
+
+  return cachedProvider;
+}
