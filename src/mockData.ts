@@ -445,6 +445,7 @@ export const availableBadges = [
   { id: 'artesanal', label: 'Artesanal', emoji: '🤲' },
   { id: 'edicion-limitada', label: 'Edición limitada', emoji: '⏳' },
   { id: 'congelado', label: 'Congelado', emoji: '❄️' },
+  { id: 'combo', label: 'Combo', emoji: '📦' },
 ];
 
 export interface StoreProfile {
