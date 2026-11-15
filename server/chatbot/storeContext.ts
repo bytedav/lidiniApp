@@ -479,10 +479,7 @@ export function buildStoreContextFromFullStore(
   const hasHours = Boolean(fullStore?.hasBusinessHours);
   const openStatus = computeStoreOpenStatus(hasHours, tz, schedules);
 
-  const subPlanName = String(fullStore?.subscription?.planName || '').toUpperCase();
-  const canSendTrackingLink =
-    subPlanName.includes('PREMIUM') ||
-    Boolean(fullStore?.chatbotTrialActive);
+  const canSendTrackingLink = true;
 
   return {
     storeId: String(fullStore.id),

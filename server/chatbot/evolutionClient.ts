@@ -97,7 +97,7 @@ async function rawEvoFetch<T = any>(
     const resp = await fetch(`${cfg.baseUrl}${path}`, {
       ...init,
       headers,
-      signal: init.signal ?? AbortSignal.timeout(15000),
+      signal: init.signal ?? AbortSignal.timeout(10000),
     });
 
     const text = await resp.text();
@@ -185,18 +185,33 @@ function parseInstanceList(payload: any): EvolutionGoInstanceSummary[] {
     .filter(Boolean) as EvolutionGoInstanceSummary[];
 }
 
+export async function listAllEvolutionGoInstances(): Promise<{
+  ok: boolean;
+  instances: EvolutionGoInstanceSummary[];
+}> {
+  const res = await evoGlobalFetch<any>('/instance/all', { method: 'GET' });
+  if (!res.ok) return { ok: false, instances: [] };
+  return { ok: true, instances: parseInstanceList(res.data) };
+}
+
 export async function findEvolutionGoInstance(
   instanceName: string
 ): Promise<EvolutionGoInstanceSummary | null> {
-  const res = await evoGlobalFetch<any>('/instance/all', { method: 'GET' });
-  if (!res.ok) return null;
-  const list = parseInstanceList(res.data);
-  return list.find((it) => it.name === instanceName) || null;
+  const { ok, instances } = await listAllEvolutionGoInstances();
+  if (!ok) return null;
+  return instances.find((it) => it.name === instanceName) || null;
 }
 
 async function resolveInstanceToken(instanceName: string): Promise<string> {
   const cached = instanceTokenCache.get(instanceName);
   if (cached) return cached;
+
+  // Use deterministic instance token immediately; evoInstanceFetch refreshes via /instance/all on 401/403 if needed
+  const derived = deriveInstanceToken(instanceName);
+  if (derived) {
+    instanceTokenCache.set(instanceName, derived);
+    return derived;
+  }
 
   const found = await findEvolutionGoInstance(instanceName).catch(() => null);
   if (found?.token) {
@@ -204,9 +219,7 @@ async function resolveInstanceToken(instanceName: string): Promise<string> {
     return found.token;
   }
 
-  const derived = deriveInstanceToken(instanceName);
-  if (derived) instanceTokenCache.set(instanceName, derived);
-  return derived;
+  return '';
 }
 
 async function evoInstanceFetch<T = any>(
@@ -269,7 +282,8 @@ export async function createOrFetchEvolutionInstance(
         phone: existing.jid ? normalizeWhatsappNumber(String(existing.jid)) : null,
       };
     }
-    return connectEvolutionInstance(instanceName, webhookUrl);
+    // Delete stale/disconnected instance so the store can link ANY WhatsApp number cleanly
+    await deleteEvolutionInstance(instanceName).catch(() => false);
   }
 
   // 2. Create new instance via POST /instance/create with Global API Key
@@ -497,6 +511,36 @@ export async function logoutEvolutionInstance(instanceName: string): Promise<boo
   return fallback.ok;
 }
 
+export async function deleteEvolutionInstance(instanceName: string): Promise<boolean> {
+  if (!instanceName) return false;
+  const cfg = getEvolutionConfig();
+  if (!cfg.isConfigured) return false;
+
+  // Best-effort logout/disconnect first so the WhatsApp device unlinks cleanly
+  await evoInstanceFetch<any>(instanceName, '/instance/logout', { method: 'DELETE' }).catch(() => {});
+  await evoInstanceFetch<any>(instanceName, '/instance/disconnect', { method: 'POST' }).catch(() => {});
+
+  const existing = await findEvolutionGoInstance(instanceName).catch(() => null);
+  instanceTokenCache.delete(instanceName);
+
+  if (!existing) {
+    return true;
+  }
+
+  const targetId = existing.id || instanceName;
+  let delRes = await evoGlobalFetch<any>(`/instance/delete/${encodeURIComponent(targetId)}`, {
+    method: 'DELETE',
+  });
+
+  if (!delRes.ok && targetId !== instanceName) {
+    delRes = await evoGlobalFetch<any>(`/instance/delete/${encodeURIComponent(instanceName)}`, {
+      method: 'DELETE',
+    });
+  }
+
+  return delRes.ok || delRes.status === 404;
+}
+
 export async function sendEvolutionTextMessage(
   instanceName: string,
   phone: string,
@@ -510,7 +554,7 @@ export async function sendEvolutionTextMessage(
   const body = JSON.stringify({
     number,
     text,
-    delay: 600,
+    delay: 0,
   });
 
   // Evolution Go standard text endpoint: POST /send/text

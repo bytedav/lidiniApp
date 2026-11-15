@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import {
   IoLogoWhatsapp,
@@ -6,21 +7,16 @@ import {
   IoCheckmarkOutline,
   IoCheckmarkDoneOutline,
   IoArrowBackOutline,
-  IoSparklesOutline,
   IoCloseOutline,
-  IoCloudUploadOutline,
   IoAlertCircleOutline,
-  IoTimeOutline,
 } from 'react-icons/io5';
 import { StoreSettings } from '../types';
 import { useLiveSync } from '../hooks/useLiveSync';
-import { uploadImageToR2 } from '../services/r2Service';
-import { fetchSaasConfig, SaasConfig } from '../services/saasPublicService';
 import {
   ChatbotConfigDTO,
   ChatbotConversationDTO,
-  ChatbotPaymentRequestDTO,
-  activateChatbotTrial,
+  ChatbotMessageDTO,
+  ChatbotRealtimeEvent,
   changeConversationMode,
   completeConversation,
   connectChatbotWhatsapp,
@@ -29,7 +25,7 @@ import {
   pollChatbotQr,
   reopenConversation,
   sendStoreReply,
-  submitChatbotPaymentRequest,
+  subscribeChatbotEvents,
 } from '../services/chatbotService';
 
 interface ChatbotViewProps {
@@ -89,40 +85,125 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
 
   const [loading, setLoading] = useState(true);
   const [evolutionConfigured, setEvolutionConfigured] = useState(false);
-  const [serviceActive, setServiceActive] = useState(false);
   const [config, setConfig] = useState<ChatbotConfigDTO | null>(null);
   const [conversations, setConversations] = useState<ChatbotConversationDTO[]>([]);
-  const [paymentRequests, setPaymentRequests] = useState<ChatbotPaymentRequestDTO[]>([]);
 
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState('');
-  const [sendingReply, setSendingReply] = useState(false);
+  const [sseConnected, setSseConnected] = useState(false);
 
   const [qrImageUrl, setQrImageUrl] = useState<string>('');
-  const [actionBusy, setActionBusy] = useState(false);
   const [connectingNow, setConnectingNow] = useState(false);
   const [toastMsg, setToastMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   // Modals
   const [isGuideOpen, setIsGuideOpen] = useState(false);
-  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
-  const [saasConfig, setSaasConfig] = useState<SaasConfig | null>(null);
-  const [payAmount, setPayAmount] = useState('49');
-  const [payOpCode, setPayOpCode] = useState('');
-  const [payNotes, setPayNotes] = useState('');
-  const [payReceiptUrl, setPayReceiptUrl] = useState('');
-  const [payReceiptName, setPayReceiptName] = useState('');
-  const [uploadingReceipt, setUploadingReceipt] = useState(false);
-  const [submittingPayment, setSubmittingPayment] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const selectedConvIdRef = useRef<string | null>(null);
+  selectedConvIdRef.current = selectedConvId;
 
-  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+  const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
     setToastMsg({ text, type });
     window.setTimeout(() => {
       setToastMsg((prev) => (prev?.text === text ? null : prev));
     }, 3800);
-  };
+  }, []);
+
+  const sortConversationsByRecent = useCallback((list: ChatbotConversationDTO[]) => {
+    return [...list].sort(
+      (a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime()
+    );
+  }, []);
+
+  const applyConversationPatch = useCallback(
+    (convId: string, patch: Partial<ChatbotConversationDTO>) => {
+      setConversations((prev) => {
+        const idx = prev.findIndex((c) => c.id === convId);
+        if (idx === -1) return prev;
+        const next = [...prev];
+        next[idx] = { ...next[idx], ...patch };
+        return patch.lastMessageAt ? sortConversationsByRecent(next) : next;
+      });
+    },
+    [sortConversationsByRecent]
+  );
+
+  const appendOrReconcileMessage = useCallback(
+    (
+      convId: string,
+      incomingMsg: ChatbotMessageDTO,
+      patch?: Partial<ChatbotConversationDTO>,
+      replaceTempId?: string
+    ) => {
+      setConversations((prev) => {
+        const idx = prev.findIndex((c) => c.id === convId);
+        if (idx === -1) {
+          const newConv: ChatbotConversationDTO = {
+            id: convId,
+            storeId: storeId,
+            customerPhone: patch?.customerPhone || '',
+            customerName: patch?.customerName ?? null,
+            mode: patch?.mode || 'IA',
+            completed: Boolean(patch?.completed),
+            unreadCount: patch?.unreadCount ?? (incomingMsg.sender === 'client' ? 1 : 0),
+            lastMessageAt: patch?.lastMessageAt || incomingMsg.createdAt,
+            lastMessagePreview: patch?.lastMessagePreview || incomingMsg.text.replace(/\n+/g, ' ').slice(0, 140),
+            messages: [incomingMsg],
+          };
+          return sortConversationsByRecent([newConv, ...prev]);
+        }
+
+        const existing = prev[idx];
+        let nextMessages = [...existing.messages];
+
+        if (replaceTempId) {
+          const tempIdx = nextMessages.findIndex((m) => m.id === replaceTempId);
+          const alreadyHasReal = nextMessages.some((m) => m.id === incomingMsg.id);
+          if (tempIdx !== -1 && alreadyHasReal) {
+            // SSE already delivered the persisted message; remove the temp duplicate
+            nextMessages = nextMessages.filter((m) => m.id !== replaceTempId);
+          } else if (tempIdx !== -1) {
+            nextMessages[tempIdx] = incomingMsg;
+          } else if (!alreadyHasReal) {
+            nextMessages.push(incomingMsg);
+          }
+        } else {
+          const exactIdx = nextMessages.findIndex((m) => m.id === incomingMsg.id);
+          if (exactIdx !== -1) {
+            nextMessages[exactIdx] = incomingMsg;
+          } else {
+            // If SSE delivers a store message right before our HTTP /reply resolves, match & upgrade matching temp-* bubble
+            const incomingTs = new Date(incomingMsg.createdAt).getTime() || Date.now();
+            const optimisticIdx =
+              incomingMsg.sender === 'store'
+                ? nextMessages.findIndex(
+                    (m) =>
+                      m.id.startsWith('temp-') &&
+                      m.sender === 'store' &&
+                      m.text === incomingMsg.text &&
+                      Math.abs(incomingTs - (new Date(m.createdAt).getTime() || incomingTs)) < 15000
+                  )
+                : -1;
+            if (optimisticIdx !== -1) {
+              nextMessages[optimisticIdx] = incomingMsg;
+            } else {
+              nextMessages.push(incomingMsg);
+            }
+          }
+        }
+
+        const updatedConv: ChatbotConversationDTO = {
+          ...existing,
+          ...(patch || {}),
+          messages: nextMessages,
+        };
+        const rest = prev.filter((c) => c.id !== convId);
+        return sortConversationsByRecent([updatedConv, ...rest]);
+      });
+    },
+    [sortConversationsByRecent, storeId]
+  );
 
   const loadStatus = useCallback(
     async (silent = false) => {
@@ -130,10 +211,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
       const res = await fetchChatbotStatus(storeSlug, storeId);
       if (res && res.success) {
         setEvolutionConfigured(Boolean(res.evolutionConfigured));
-        setServiceActive(Boolean(res.serviceActive));
         setConfig(res.config);
         setConversations(res.conversations || []);
-        setPaymentRequests(res.paymentRequests || []);
       }
       if (!silent) setLoading(false);
     },
@@ -144,7 +223,52 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
     void loadStatus(false);
   }, [loadStatus]);
 
-  // Live sync with Supabase Realtime + polling fallback
+  // Real-time Server-Sent Events stream for instant incoming/outgoing messages (<10ms)
+  useEffect(() => {
+    if (!storeId && !storeSlug) return;
+    return subscribeChatbotEvents({
+      storeSlug,
+      storeId,
+      onConnectionChange: setSseConnected,
+      onEvent: (event: ChatbotRealtimeEvent) => {
+        if (event.type === 'message:created') {
+          const isCurrentlyViewing = selectedConvIdRef.current === event.conversationId;
+          const patch: Partial<ChatbotConversationDTO> = {
+            ...(event.conversationPatch || {}),
+            ...(isCurrentlyViewing && event.message.sender === 'client' ? { unreadCount: 0 } : {}),
+          };
+          appendOrReconcileMessage(event.conversationId, event.message, patch);
+          if (isCurrentlyViewing && event.message.sender === 'client') {
+            void markConversationRead(event.conversationId, storeSlug, storeId);
+          }
+        } else if (event.type === 'message:status') {
+          setConversations((prev) =>
+            prev.map((conv) => {
+              if (event.conversationId && conv.id !== event.conversationId) return conv;
+              let changed = false;
+              const nextMsgs = conv.messages.map((m) => {
+                const matchById = event.messageId && m.id === event.messageId;
+                const matchByExt =
+                  event.externalMessageId && m.externalMessageId === event.externalMessageId;
+                if (matchById || matchByExt) {
+                  changed = true;
+                  return { ...m, deliveryStatus: event.deliveryStatus };
+                }
+                return m;
+              });
+              return changed ? { ...conv, messages: nextMsgs } : conv;
+            })
+          );
+        } else if (event.type === 'conversation:updated') {
+          applyConversationPatch(event.conversationId, event.patch);
+        } else if (event.type === 'config:updated') {
+          setConfig((prev) => (prev ? { ...prev, ...event.config } : event.config));
+        }
+      },
+    });
+  }, [storeId, storeSlug, appendOrReconcileMessage, applyConversationPatch]);
+
+  // Safety background sync fallback (slow when SSE is healthy, quick 4s fallback if SSE drops)
   useLiveSync({
     enabled: Boolean(storeId),
     channelName: `chatbot-sync-${storeId || storeSlug || 'default'}`,
@@ -152,15 +276,23 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
       ? [
           { table: 'chatbot_configs', filter: `storeId=eq.${storeId}` },
           { table: 'chatbot_conversations', filter: `storeId=eq.${storeId}` },
-          { table: 'chatbot_messages' },
         ]
       : [],
     onSync: () => loadStatus(true),
     syncOnMount: false,
-    pollMs: 5000,
-    safetyPollMs: 20000,
+    pollMs: sseConnected ? 25000 : 4000,
+    safetyPollMs: 30000,
     debounceMs: 300,
   });
+
+  useEffect(() => {
+    if (!isGuideOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsGuideOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isGuideOpen]);
 
   // Render QR from base64 or QR string whenever config.lastQrCode updates
   useEffect(() => {
@@ -224,19 +356,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
     });
   };
 
-  const handleActivateTrial = async () => {
-    setActionBusy(true);
-    const res = await activateChatbotTrial(storeSlug, storeId);
-    setActionBusy(false);
-    if (res.success && res.config) {
-      setConfig(res.config);
-      setServiceActive(true);
-      showToast('Prueba gratuita de 15 días activada');
-    } else {
-      showToast(res.error || 'No se pudo activar la prueba gratuita', 'error');
-    }
-  };
-
   const handleConnectWhatsapp = async () => {
     setConnectingNow(true);
     const res = await connectChatbotWhatsapp(storeSlug, storeId);
@@ -262,113 +381,125 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   };
 
   const handleSwitchMode = async (conv: ChatbotConversationDTO, nextMode: 'IA' | 'PERSONAL') => {
+    const prevMode = conv.mode;
+    applyConversationPatch(conv.id, { mode: nextMode, unreadCount: 0 });
     const res = await changeConversationMode(conv.id, nextMode, storeSlug, storeId);
-    if (res.success && res.conversation) {
-      upsertConversationInState(res.conversation);
+    if (res.success) {
+      if (res.conversation) {
+        upsertConversationInState(res.conversation);
+      } else if (res.conversationPatch) {
+        applyConversationPatch(conv.id, res.conversationPatch);
+      }
       showToast(
         nextMode === 'PERSONAL'
           ? 'Conversación tomada por la tienda'
           : 'Conversación devuelta a la IA'
       );
     } else {
+      applyConversationPatch(conv.id, { mode: prevMode });
       showToast(res.error || 'No se pudo cambiar el estado', 'error');
     }
   };
 
   const handleComplete = async (conv: ChatbotConversationDTO) => {
+    applyConversationPatch(conv.id, { completed: true, unreadCount: 0 });
     const res = await completeConversation(conv.id, storeSlug, storeId);
-    if (res.success && res.conversation) {
-      upsertConversationInState(res.conversation);
+    if (res.success) {
+      if (res.conversation) {
+        upsertConversationInState(res.conversation);
+      } else if (res.conversationPatch) {
+        applyConversationPatch(conv.id, res.conversationPatch);
+      }
       showToast('Conversación marcada como completada');
     } else {
+      applyConversationPatch(conv.id, { completed: false });
       showToast(res.error || 'No se pudo completar la conversación', 'error');
     }
   };
 
   const handleReopen = async (conv: ChatbotConversationDTO) => {
+    applyConversationPatch(conv.id, { completed: false, mode: 'PERSONAL', unreadCount: 0 });
     const res = await reopenConversation(conv.id, storeSlug, storeId);
-    if (res.success && res.conversation) {
-      upsertConversationInState(res.conversation);
+    if (res.success) {
+      if (res.conversation) {
+        upsertConversationInState(res.conversation);
+      } else if (res.conversationPatch) {
+        applyConversationPatch(conv.id, res.conversationPatch);
+      }
       showToast('Conversación reabierta en modo Personal');
     } else {
+      applyConversationPatch(conv.id, { completed: true, mode: conv.mode });
       showToast(res.error || 'No se pudo reabrir la conversación', 'error');
     }
   };
 
-  const handleSendReply = async (e: React.FormEvent) => {
+  const handleSendReply = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedConversation || selectedConversation.completed || !replyDraft.trim() || sendingReply) {
+    if (!selectedConversation || selectedConversation.completed || !replyDraft.trim()) {
       return;
     }
+
+    const convId = selectedConversation.id;
     const text = replyDraft.trim();
-    setSendingReply(true);
-    const res = await sendStoreReply(selectedConversation.id, text, storeSlug, storeId);
-    setSendingReply(false);
-    if (res.success && res.conversation) {
-      setReplyDraft('');
-      upsertConversationInState(res.conversation);
-    } else {
-      showToast(res.error || 'No se pudo enviar el mensaje', 'error');
-    }
-  };
+    const nowIso = new Date().toISOString();
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
-  const handleOpenPaymentModal = async () => {
-    setIsPaymentModalOpen(true);
-    if (!saasConfig) {
-      const cfg = await fetchSaasConfig();
-      if (cfg) setSaasConfig(cfg);
-    }
-  };
+    const optimisticMessage: ChatbotMessageDTO = {
+      id: tempId,
+      conversationId: convId,
+      sender: 'store',
+      text,
+      externalMessageId: null,
+      deliveryStatus: 'sent',
+      createdAt: nowIso,
+    };
 
-  const handleReceiptFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingReceipt(true);
-    try {
-      const uploaded = await uploadImageToR2(file, 'receipts');
-      if (uploaded?.url) {
-        setPayReceiptUrl(uploaded.url);
-        setPayReceiptName(file.name);
-        showToast('Comprobante subido');
-      } else {
-        showToast('No se pudo subir el comprobante', 'error');
-      }
-    } catch {
-      showToast('Error subiendo el comprobante', 'error');
-    } finally {
-      setUploadingReceipt(false);
-    }
-  };
-
-  const handleSubmitPayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!payReceiptUrl && !payOpCode.trim()) {
-      showToast('Adjunta el comprobante o ingresa el código de operación', 'error');
-      return;
-    }
-    setSubmittingPayment(true);
-    const res = await submitChatbotPaymentRequest({
-      storeSlug,
-      storeId,
-      amount: Number(payAmount) || 49,
-      days: 30,
-      receiptUrl: payReceiptUrl || undefined,
-      receiptName: payReceiptName || undefined,
-      operationCode: payOpCode.trim() || undefined,
-      notes: payNotes.trim() || undefined,
+    // 0ms optimistic render & immediately unlock input for rapid consecutive replies
+    setReplyDraft('');
+    appendOrReconcileMessage(convId, optimisticMessage, {
+      mode: 'PERSONAL',
+      unreadCount: 0,
+      lastMessageAt: nowIso,
+      lastMessagePreview: text.replace(/\n+/g, ' ').slice(0, 140),
     });
-    setSubmittingPayment(false);
-    if (res.success) {
-      setIsPaymentModalOpen(false);
-      setPayOpCode('');
-      setPayNotes('');
-      setPayReceiptUrl('');
-      setPayReceiptName('');
-      showToast('Comprobante enviado. El equipo de LIDINI activará tu chatbot al verificarlo.');
-      void loadStatus(true);
-    } else {
-      showToast(res.error || 'No se pudo enviar el comprobante', 'error');
-    }
+
+    void sendStoreReply(convId, text, storeSlug, storeId)
+      .then((res) => {
+        if (res.success && res.message) {
+          appendOrReconcileMessage(convId, res.message, res.conversationPatch, tempId);
+        } else if (res.success && res.conversation) {
+          upsertConversationInState(res.conversation);
+        } else {
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === convId
+                ? {
+                    ...c,
+                    messages: c.messages.map((m) =>
+                      m.id === tempId ? { ...m, deliveryStatus: 'failed' } : m
+                    ),
+                  }
+                : c
+            )
+          );
+          showToast(res.error || 'No se pudo enviar el mensaje', 'error');
+        }
+      })
+      .catch(() => {
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === convId
+              ? {
+                  ...c,
+                  messages: c.messages.map((m) =>
+                    m.id === tempId ? { ...m, deliveryStatus: 'failed' } : m
+                  ),
+                }
+              : c
+          )
+        );
+        showToast('No se pudo enviar el mensaje', 'error');
+      });
   };
 
   const renderDeliveryTick = (status: string) => {
@@ -396,17 +527,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
     );
   }
 
-  const isNeverActivated = !config?.trialUsed && !config?.isEnabled && config?.planStatus === 'inactive';
-  const isExpiredOrPending =
-    !serviceActive && (config?.trialUsed || config?.planStatus === 'expired' || config?.planStatus === 'pending_payment');
-  const pendingPayment = paymentRequests.find((r) => r.status === 'pendiente_verificacion');
-
   const effectiveConnectionStatus = connectingNow
     ? 'connecting'
     : config?.connectionStatus || 'disconnected';
 
-  const isLinkingScreen = !isNeverActivated && serviceActive && effectiveConnectionStatus !== 'connected';
-  const showInbox = !isNeverActivated && (effectiveConnectionStatus === 'connected' || (isExpiredOrPending && conversations.length > 0));
+  const isLinkingScreen = effectiveConnectionStatus !== 'connected';
+  const showInbox = effectiveConnectionStatus === 'connected';
 
   return (
     <div
@@ -423,83 +549,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
           }`}
         >
           {toastMsg.text}
-        </div>
-      )}
-
-      {/* =================================================================
-          ESTADO 0: PRUEBA GRATUITA DE 15 DÍAS SIN ACTIVAR
-         ================================================================= */}
-      {isNeverActivated && (
-        <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-10 max-w-3xl mx-auto mt-4">
-          <div className="flex flex-col items-center text-center space-y-4">
-            <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-200 text-[#1e5144] flex items-center justify-center">
-              <IoLogoWhatsapp className="w-6 h-6" />
-            </div>
-            <div className="space-y-2 max-w-xl">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#1e5144]">
-                Asistente de WhatsApp con IA · Prueba de 15 días
-              </p>
-              <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                Atiende tu WhatsApp las 24 horas y toma pedidos automáticamente
-              </h2>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                El bot responde consultas usando tu catálogo real, arma pedidos con variantes y precios de LIDINI, y deriva al equipo cuando un cliente pide hablar con una persona.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={handleActivateTrial}
-                className="bg-[#1e5144] hover:bg-[#163d33] disabled:opacity-60 text-white font-semibold text-sm px-6 py-2.5 rounded-full inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
-              >
-                <IoSparklesOutline className="w-4 h-4" />
-                <span>{actionBusy ? 'Activando...' : 'Activar prueba gratuita (15 días)'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsGuideOpen(true)}
-                className="text-sm font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1.5 px-3 py-2 cursor-pointer whitespace-nowrap"
-              >
-                <IoHelpCircleOutline className="w-4 h-4" />
-                <span>Ver guía del chatbot</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* =================================================================
-          AVISO DE PRUEBA / SERVICIO VENCIDO O PAGO EN VERIFICACIÓN
-         ================================================================= */}
-      {isExpiredOrPending && (
-        <div className="bg-white border border-amber-300 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <IoTimeOutline className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>
-                {pendingPayment
-                  ? 'Comprobante enviado — en verificación'
-                  : 'Tu prueba o servicio del chatbot venció'}
-              </span>
-            </div>
-            <p className="text-xs sm:text-sm text-slate-600">
-              {pendingPayment
-                ? 'El equipo de LIDINI está verificando tu pago. Apenas se apruebe, el bot volverá a responder automáticamente.'
-                : 'El bot dejó de responder automáticamente y no envía avisos de pedido, pero los mensajes de tus clientes siguen llegando a la bandeja para responderlos manualmente.'}
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleOpenPaymentModal}
-              className="bg-[#1e5144] hover:bg-[#163d33] text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-lg cursor-pointer transition-colors whitespace-nowrap"
-            >
-              {pendingPayment ? 'Enviar otro comprobante' : 'Abonar servicio y enviar comprobante'}
-            </button>
-          </div>
         </div>
       )}
 
@@ -826,14 +875,14 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                       />
                       <button
                         type="submit"
-                        disabled={!replyDraft.trim() || sendingReply}
+                        disabled={!replyDraft.trim()}
                         className={`px-4 py-2 rounded-md font-semibold text-xs sm:text-sm text-white transition-colors shrink-0 whitespace-nowrap ${
-                          replyDraft.trim() && !sendingReply
+                          replyDraft.trim()
                             ? 'bg-[#1e5144] hover:bg-[#163d33] cursor-pointer'
                             : 'bg-[#9db2ac] cursor-not-allowed'
                         }`}
                       >
-                        {sendingReply ? 'Enviando...' : 'Enviar'}
+                        Enviar
                       </button>
                     </form>
                   )}
@@ -845,176 +894,180 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
       )}
 
       {/* =================================================================
-          MODAL ENVIAR COMPROBANTE DE PAGO (CUANDO VENCE LA PRUEBA/SERVICIO)
+          MODAL GUÍA DEL CHATBOT (Portal en document.body por encima de todo)
          ================================================================= */}
-      {isPaymentModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <form
-            onSubmit={handleSubmitPayment}
-            className="bg-white rounded-xl max-w-md w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4"
+      {isGuideOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="chatbot-guide-title"
+            onClick={() => setIsGuideOpen(false)}
+            className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
           >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Abonar servicio del Chatbot</h3>
-              <button
-                type="button"
-                onClick={() => setIsPaymentModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-md hover:bg-slate-100 cursor-pointer"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-
-            {saasConfig && (
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-700 space-y-1">
-                <p className="font-semibold text-slate-900">Datos de pago LIDINI (30 días de servicio):</p>
-                {saasConfig.yapeEnabled && (
-                  <p>
-                    Yape: <span className="font-semibold">{saasConfig.yapePhone}</span> ({saasConfig.yapeHolderName})
-                  </p>
-                )}
-                {saasConfig.transferEnabled && (
-                  <p>
-                    {saasConfig.bankName}: <span className="font-semibold">{saasConfig.bankAccountNumber}</span> · CCI {saasConfig.bankCci}
-                  </p>
-                )}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
+            >
+              {/* Cabecera */}
+              <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-xs flex items-center justify-between px-5 py-4 border-b border-slate-100">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-lg bg-[#edf7f1] text-[#1e5144] flex items-center justify-center shrink-0">
+                    <IoLogoWhatsapp className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <h3 id="chatbot-guide-title" className="text-base font-bold text-slate-900 leading-tight">
+                      ¿Cómo funciona tu Chatbot?
+                    </h3>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsGuideOpen(false)}
+                  aria-label="Cerrar guía"
+                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
+                >
+                  <IoCloseOutline className="w-5 h-5" />
+                </button>
               </div>
-            )}
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Monto abonado</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                  className="w-full border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-800 outline-none focus:border-[#1e5144] tabular-nums"
-                  required
-                />
+              <div className="p-5 space-y-4">
+                {/* Paso 1: De dónde toma los datos */}
+                <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-4 flex items-start gap-3.5">
+                  <svg
+                    viewBox="0 0 56 56"
+                    className="w-12 h-12 shrink-0"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <rect width="56" height="56" rx="14" fill="#EDF7F1" />
+                    <path
+                      d="M16 23L18.5 16H37.5L40 23H16Z"
+                      fill="#1E5144"
+                      fillOpacity="0.16"
+                      stroke="#1E5144"
+                      strokeWidth="2"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M18 23V39C18 40.1 18.9 41 20 41H36C37.1 41 38 40.1 38 39V23"
+                      stroke="#1E5144"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                    <rect x="24" y="30" width="8" height="11" rx="1.5" fill="#1E5144" fillOpacity="0.22" stroke="#1E5144" strokeWidth="1.8" />
+                    <circle cx="42" cy="17" r="7" fill="#1E5144" />
+                    <path d="M39 17L41 19L45 15" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-sm font-bold text-slate-900">
+                      1. Usa la info de tu tienda
+                    </h4>
+                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                      El bot responde con tus productos, precios, horarios y medios de pago reales. Nunca inventa precios ni vende si tu tienda está cerrada.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Paso 2: Los 3 estados del chat */}
+                <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0 text-[#1e5144]" fill="none" aria-hidden="true">
+                      <path
+                        d="M4 6.5C4 5.12 5.12 4 6.5 4H17.5C18.88 4 20 5.12 20 6.5V14.5C20 15.88 18.88 17 17.5 17H9L4.5 20.5V17H6.5C5.12 17 4 15.88 4 14.5V6.5Z"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinejoin="round"
+                      />
+                      <circle cx="9" cy="10.5" r="1" fill="currentColor" />
+                      <circle cx="12" cy="10.5" r="1" fill="currentColor" />
+                      <circle cx="15" cy="10.5" r="1" fill="currentColor" />
+                    </svg>
+                    <h4 className="text-sm font-bold text-slate-900">
+                      2. ¿Quién responde cada chat?
+                    </h4>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div className="rounded-lg border border-sky-100 bg-sky-50/60 p-3 space-y-1.5">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#e0f2fe] text-[#0369a1] text-[10px] font-bold uppercase tracking-wide">
+                        IA
+                      </span>
+                      <p className="text-xs text-slate-700 leading-snug">
+                        El bot atiende solo, arma el carrito y registra el pedido cuando el cliente confirma.
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg border border-amber-100 bg-amber-50/60 p-3 space-y-1.5">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#fef3c7] text-[#b45309] text-[10px] font-bold uppercase tracking-wide">
+                        PERSONAL
+                      </span>
+                      <p className="text-xs text-slate-700 leading-snug">
+                        Respondes tú desde aquí. Se activa al tocar <strong>Atender yo</strong> o enviar un mensaje.
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 p-3 space-y-1.5">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#bbf7d0] text-[#15803d] text-[10px] font-bold uppercase tracking-wide">
+                        COMPLETADO
+                      </span>
+                      <p className="text-xs text-slate-700 leading-snug">
+                        Chat cerrado. Si el cliente escribe otro día, el bot lo vuelve a atender solo.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Paso 3: Avisos automáticos */}
+                <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-4 flex items-start gap-3.5">
+                  <svg
+                    viewBox="0 0 56 56"
+                    className="w-12 h-12 shrink-0"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <rect width="56" height="56" rx="14" fill="#E0F2FE" />
+                    <path
+                      d="M28 15C23.03 15 19 19.03 19 24V31L16 35H40L37 31V24C37 19.03 32.97 15 28 15Z"
+                      fill="#0369A1"
+                      fillOpacity="0.16"
+                      stroke="#0369A1"
+                      strokeWidth="2"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M24.5 35C24.9 37 26.3 38.5 28 38.5C29.7 38.5 31.1 37 31.5 35"
+                      stroke="#0369A1"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                    <circle cx="38" cy="18" r="5" fill="#15803D" />
+                  </svg>
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-sm font-bold text-slate-900">
+                      3. Avisa al cliente sin mover un dedo
+                    </h4>
+                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                      Cada vez que marques un pedido como <strong>Confirmado</strong>, <strong>Enviado</strong> o <strong>Entregado</strong>, tu cliente recibe un WhatsApp automático.
+                    </p>
+                  </div>
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Código de operación</label>
-                <input
-                  type="text"
-                  value={payOpCode}
-                  onChange={(e) => setPayOpCode(e.target.value)}
-                  placeholder="Ej: 123456"
-                  className="w-full border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-800 outline-none focus:border-[#1e5144]"
-                />
+
+              <div className="flex justify-end px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl">
+                <button
+                  type="button"
+                  onClick={() => setIsGuideOpen(false)}
+                  className="px-5 py-2 bg-[#1e5144] hover:bg-[#163d33] text-white text-xs sm:text-sm font-semibold rounded-lg cursor-pointer transition-colors"
+                >
+                  ¡Entendido!
+                </button>
               </div>
             </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Comprobante (imagen)</label>
-              <label className="flex items-center justify-center gap-2 border border-dashed border-slate-300 rounded-lg p-3 text-xs text-slate-600 hover:bg-slate-50 cursor-pointer">
-                <IoCloudUploadOutline className="w-4 h-4 text-[#1e5144]" />
-                <span>
-                  {uploadingReceipt
-                    ? 'Subiendo comprobante...'
-                    : payReceiptName
-                      ? `Adjunto: ${payReceiptName}`
-                      : 'Seleccionar imagen del comprobante'}
-                </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleReceiptFileChange}
-                  className="hidden"
-                />
-              </label>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Notas (opcional)</label>
-              <input
-                type="text"
-                value={payNotes}
-                onChange={(e) => setPayNotes(e.target.value)}
-                placeholder="Detalle adicional del pago"
-                className="w-full border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-800 outline-none focus:border-[#1e5144]"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsPaymentModalOpen(false)}
-                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={submittingPayment || uploadingReceipt}
-                className="px-4 py-2 text-xs font-semibold text-white bg-[#1e5144] hover:bg-[#163d33] disabled:opacity-60 rounded-md cursor-pointer"
-              >
-                {submittingPayment ? 'Enviando...' : 'Enviar comprobante'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* =================================================================
-          MODAL GUÍA DEL CHATBOT
-         ================================================================= */}
-      {isGuideOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4 text-sm text-slate-700">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-base font-bold text-slate-900">Guía rápida del Chatbot de WhatsApp</h3>
-              <button
-                type="button"
-                onClick={() => setIsGuideOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-md hover:bg-slate-100 cursor-pointer"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              <h4 className="font-bold text-slate-900">1. Qué tiene que estar cargado en tu tienda</h4>
-              <p className="text-xs leading-relaxed text-slate-600">
-                El bot nunca inventa precios ni stock: todo sale de tu panel. Carga productos con precio y categoría, descripciones claras, opciones obligatorias/opcionales con sus límites, horarios de atención, dirección, medios de pago y campos de checkout.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <h4 className="font-bold text-slate-900">2. Estados de cada conversación</h4>
-              <ul className="text-xs space-y-1.5 text-slate-600 list-disc pl-4">
-                <li>
-                  <strong className="text-slate-800">IA:</strong> El bot atiende, arma el carrito (vigente por 24 horas) y crea pedidos tras un «sí» explícito.
-                </li>
-                <li>
-                  <strong className="text-slate-800">Personal:</strong> La tienda responde desde el panel. Al escribir o presionar «Atender yo» pasa a Personal.
-                </li>
-                <li>
-                  <strong className="text-slate-800">Completado:</strong> Conversación terminada. Vuelve a IA automáticamente si el cliente vuelve a escribir.
-                </li>
-              </ul>
-            </div>
-
-            <div className="space-y-2">
-              <h4 className="font-bold text-slate-900">3. Avisos automáticos y protecciones</h4>
-              <ul className="text-xs space-y-1.5 text-slate-600 list-disc pl-4">
-                <li>Al cambiar el estado del pedido a Confirmado, Enviado, Entregado, Rechazado o Cancelado, el cliente recibe un aviso automático por WhatsApp.</li>
-                <li>El bot no confirma pedidos con la tienda cerrada ni por debajo del pedido mínimo.</li>
-                <li>Si un cliente envía más de 20 mensajes por minuto o un mensaje llega con más de 10 minutos de atraso, queda guardado pero el bot no responde automáticamente.</li>
-              </ul>
-            </div>
-
-            <div className="flex justify-end pt-2 border-t border-slate-200">
-              <button
-                type="button"
-                onClick={() => setIsGuideOpen(false)}
-                className="px-4 py-2 bg-[#1e5144] hover:bg-[#163d33] text-white text-xs font-semibold rounded-md cursor-pointer"
-              >
-                Entendido
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

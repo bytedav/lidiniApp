@@ -1368,18 +1368,58 @@ export async function runChatbotAiTurn(params: {
   const state = normalizeCartState(params.rawState);
   const text = message.trim();
 
-  // Quick numeric menu shortcuts when at menu/browsing
+  // Quick deterministic fast-paths to respond in <1ms without unnecessary LLM latency
   const n = normStr(text);
   const nClean = n.replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  const hasQuestionMark = text.includes('?') || text.includes('¿');
   let parsed: ParsedUserIntent | null = null;
 
   if ((state.step === 'menu' || state.step === 'browsing') && ['1', '2', '3', '4'].includes(nClean)) {
     parsed = deterministicFallbackParse(text, state, ctx);
   } else if (
-    isFirstMessageEver &&
+    (isFirstMessageEver || (state.items.length === 0 && state.step === 'menu')) &&
     /^(hola|buenas|buen dia|buenos dias|buenas tardes|buenas noches|hi|hello|ola|oi)$/i.test(nClean)
   ) {
     parsed = { intent: 'greeting' };
+  } else if (
+    state.step !== 'checkout_field' &&
+    state.step !== 'configuring_product' &&
+    /^(gracias|muchas gracias|mil gracias|te agradezco|ok gracias|listo gracias|perfecto gracias|genial gracias|vale gracias|thanks|thank you|obrigado|obrigada)$/i.test(
+      nClean
+    )
+  ) {
+    parsed = { intent: 'thanks' };
+  } else if (
+    (state.step === 'menu' || state.step === 'browsing') &&
+    !hasQuestionMark &&
+    /^(ver productos|ver menu|ver el menu|ver carta|ver la carta|catalogo|menu|carta|productos|precios|informacion|hablar con una persona|hablar con alguien)$/i.test(
+      nClean
+    )
+  ) {
+    parsed = deterministicFallbackParse(text, state, ctx);
+  } else if (
+    state.step === 'confirming_order' &&
+    !hasQuestionMark &&
+    /^(si|confirmo|si confirmo|dale|yes|sim|confirmar)$/i.test(nClean)
+  ) {
+    parsed = { intent: 'confirm_order', explicitConfirm: true };
+  } else if (
+    state.step === 'checkout_field' &&
+    !hasQuestionMark &&
+    !nClean.includes('hablar con') &&
+    !nClean.includes('persona') &&
+    !nClean.includes('humano') &&
+    !nClean.includes('asesor') &&
+    !nClean.includes('reclamo') &&
+    !nClean.includes('queja')
+  ) {
+    parsed = { intent: 'answer_checkout_field', fieldAnswer: text };
+  } else if (
+    state.step === 'configuring_product' &&
+    !hasQuestionMark &&
+    (/^\d+$/.test(nClean) || /^(no|ninguno|ninguna|sin extras|nada|listo)$/i.test(nClean))
+  ) {
+    parsed = deterministicFallbackParse(text, state, ctx);
   } else {
     parsed = await classifyWithAi(text, state, ctx, recentHistory);
     if (!parsed) {

@@ -355,6 +355,7 @@ export interface PlanDefinition {
 }
 
 const DEFAULT_SAAS_FEATURES = [
+  'Chatbot de WhatsApp con IA incluido',
   'Pedidos ilimitados por WhatsApp',
   'Catálogo online y carrito de compras',
   'Variantes, control de stock y edición masiva',

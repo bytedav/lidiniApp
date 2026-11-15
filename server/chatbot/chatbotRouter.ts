@@ -9,8 +9,9 @@ import {
   connectEvolutionInstance,
   getEvolutionConnectionState,
   findEvolutionGoInstance,
+  listAllEvolutionGoInstances,
   setEvolutionWebhook,
-  logoutEvolutionInstance,
+  deleteEvolutionInstance,
   sendEvolutionTextMessage,
   extractQrFromPayload,
 } from './evolutionClient';
@@ -29,17 +30,19 @@ import {
   appendChatMessage,
   createChatbotPaymentRequest,
   getConversationById,
+  getConversationMetaById,
   getOrCreateChatbotConfig,
   getOrCreateConversation,
   isServiceActiveNow,
   listAllChatbotPaymentRequestsForAdmin,
   listConversationsForStore,
-  listPaymentRequestsForStore,
   reviewChatbotPaymentRequest,
   updateChatbotConfig,
-  updateConversation,
+  updateConversationFields,
+  updateMessageById,
   updateMessageDeliveryStatusByExternalId,
 } from './chatbotStoreRepo';
+import { publishStoreEvent, subscribeStoreEvents } from './chatbotRealtime';
 
 export interface ChatbotRouterDeps {
   prisma: PrismaClient;
@@ -167,7 +170,172 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     fetchFullStoreByOwner,
   } = deps;
 
-  async function resolveAuthorizedStore(req: express.Request, res: express.Response) {
+  // Short in-memory caches so status, reply, and webhooks never repeat heavy SQL joins
+  type LiteStore = {
+    id: string;
+    userId: string;
+    username: string;
+    businessName: string;
+    whatsappNumber: string | null;
+    personalPhone: string | null;
+  };
+  const liteStoreCache = new Map<string, { data: LiteStore; expiresAt: number }>();
+  const LITE_CACHE_TTL_MS = 30_000;
+  const fullStoreCache = new Map<string, { data: any; expiresAt: number }>();
+  const FULL_STORE_CHATBOT_TTL_MS = 15_000;
+  const lastLiveStatusCheckByStore = new Map<string, number>();
+  const LIVE_STATUS_CHECK_INTERVAL_MS = 60_000;
+  const incomingQueueByKey = new Map<string, Promise<void>>();
+
+  function cacheLiteStore(s: LiteStore) {
+    const exp = Date.now() + LITE_CACHE_TTL_MS;
+    liteStoreCache.set(`id:${s.id}`, { data: s, expiresAt: exp });
+    if (s.username) liteStoreCache.set(`slug:${s.username.toLowerCase()}`, { data: s, expiresAt: exp });
+    liteStoreCache.set(`owner:${s.userId}`, { data: s, expiresAt: exp });
+  }
+
+  async function getStoreLiteBySlugOrId(slugOrId: string): Promise<LiteStore | null> {
+    const key = slugOrId.trim();
+    if (!key) return null;
+    const hitById = liteStoreCache.get(`id:${key}`);
+    if (hitById && hitById.expiresAt > Date.now()) return hitById.data;
+    const hitBySlug = liteStoreCache.get(`slug:${key.toLowerCase()}`);
+    if (hitBySlug && hitBySlug.expiresAt > Date.now()) return hitBySlug.data;
+
+    if (process.env.DATABASE_URL) {
+      const row = await prisma.store.findFirst({
+        where: {
+          OR: [
+            { username: key },
+            { id: key },
+            { businessName: { equals: key, mode: 'insensitive' } },
+          ],
+        },
+        select: {
+          id: true,
+          userId: true,
+          username: true,
+          businessName: true,
+          whatsappNumber: true,
+          personalPhone: true,
+        },
+      });
+      if (row) {
+        cacheLiteStore(row);
+        return row;
+      }
+      return null;
+    }
+
+    const full = await fetchFullStoreBySlug(key);
+    if (!full) return null;
+    const lite: LiteStore = {
+      id: full.id,
+      userId: full.userId,
+      username: full.username || '',
+      businessName: full.businessName || '',
+      whatsappNumber: full.whatsappNumber || null,
+      personalPhone: full.personalPhone || null,
+    };
+    cacheLiteStore(lite);
+    return lite;
+  }
+
+  async function getStoreLiteByOwner(
+    userId: string,
+    cleanEmail: string,
+    extraUserId?: string
+  ): Promise<LiteStore | null> {
+    const hit = liteStoreCache.get(`owner:${userId}`);
+    if (hit && hit.expiresAt > Date.now()) return hit.data;
+
+    if (process.env.DATABASE_URL) {
+      const ors: any[] = [{ userId }];
+      if (cleanEmail) ors.push({ email: { equals: cleanEmail, mode: 'insensitive' } });
+      if (extraUserId) ors.push({ userId: extraUserId });
+      const row = await prisma.store.findFirst({
+        where: { OR: ors },
+        select: {
+          id: true,
+          userId: true,
+          username: true,
+          businessName: true,
+          whatsappNumber: true,
+          personalPhone: true,
+        },
+      });
+      if (row) {
+        cacheLiteStore(row);
+        return row;
+      }
+      return null;
+    }
+
+    const full = await fetchFullStoreByOwner(userId, cleanEmail, extraUserId);
+    if (!full) return null;
+    const lite: LiteStore = {
+      id: full.id,
+      userId: full.userId,
+      username: full.username || '',
+      businessName: full.businessName || '',
+      whatsappNumber: full.whatsappNumber || null,
+      personalPhone: full.personalPhone || null,
+    };
+    cacheLiteStore(lite);
+    return lite;
+  }
+
+  async function getCachedFullStoreForChatbot(storeId: string): Promise<any> {
+    const hit = fullStoreCache.get(storeId);
+    if (hit && hit.expiresAt > Date.now()) {
+      return hit.data;
+    }
+    const full = await fetchFullStoreBySlug(storeId);
+    if (full) {
+      fullStoreCache.set(storeId, { data: full, expiresAt: Date.now() + FULL_STORE_CHATBOT_TTL_MS });
+    }
+    return full;
+  }
+
+  function enqueueCustomerMessage(key: string, fn: () => Promise<void>): void {
+    const prev = incomingQueueByKey.get(key) || Promise.resolve();
+    const next = prev
+      .catch(() => {})
+      .then(fn)
+      .finally(() => {
+        if (incomingQueueByKey.get(key) === next) {
+          incomingQueueByKey.delete(key);
+        }
+      });
+    incomingQueueByKey.set(key, next);
+  }
+
+  async function clearDisconnectedInstanceConfig(storeId: string): Promise<ChatbotConfigRecord> {
+    const nextCfg = await updateChatbotConfig(prisma, storeId, {
+      evolutionInstanceName: null,
+      connectionStatus: 'disconnected',
+      connectedPhone: null,
+      lastQrCode: null,
+      lastQrAt: null,
+    });
+    publishStoreEvent({ type: 'config:updated', storeId, config: nextCfg });
+    return nextCfg;
+  }
+
+  async function unlinkAndDeleteInstance(
+    storeId: string,
+    instanceName?: string | null
+  ): Promise<ChatbotConfigRecord> {
+    if (instanceName && getEvolutionConfig().isConfigured) {
+      await deleteEvolutionInstance(instanceName).catch(() => false);
+    }
+    return clearDisconnectedInstanceConfig(storeId);
+  }
+
+  async function resolveAuthorizedStoreLite(
+    req: express.Request,
+    res: express.Response
+  ): Promise<{ auth: any; store: LiteStore } | null> {
     const auth = await getVerifiedAuth(req, res);
     if (!auth.authenticated || !auth.user) {
       res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
@@ -178,28 +346,28 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       req.query.storeSlug || req.body?.storeSlug || req.query.storeId || req.body?.storeId || ''
     ).trim();
 
-    let fullStore = slugOrId ? await fetchFullStoreBySlug(slugOrId) : null;
-    if (!fullStore) {
+    let store = slugOrId ? await getStoreLiteBySlugOrId(slugOrId) : null;
+    if (!store) {
       const cleanEmail = String(auth.user.email || '').toLowerCase().trim();
-      fullStore = await fetchFullStoreByOwner(auth.user.id, cleanEmail, auth.dbUser?.id);
+      store = await getStoreLiteByOwner(auth.user.id, cleanEmail, auth.dbUser?.id);
     }
 
-    if (!fullStore) {
+    if (!store) {
       res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       return null;
     }
 
-    if (!isStoreOwnerOrAdmin(auth, fullStore.userId)) {
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
       res.status(403).json({ success: false, error: 'Acceso denegado' });
       return null;
     }
 
-    return { auth, fullStore };
+    return { auth, store };
   }
 
   async function processIncomingCustomerMessage(params: {
     storeId: string;
-    fullStore: any;
+    fullStore?: any;
     customerPhone: string;
     customerName?: string | null;
     text: string;
@@ -216,7 +384,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
   }> {
     const {
       storeId,
-      fullStore,
+      fullStore: providedFullStore,
       customerPhone,
       customerName,
       text,
@@ -227,14 +395,12 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       baseUrl,
     } = params;
 
-    const cfg = await getOrCreateChatbotConfig(prisma, storeId);
-    const { conversation: initialConv, isNew } = await getOrCreateConversation(
-      prisma,
-      storeId,
-      customerPhone,
-      customerName
-    );
-    let conv = initialConv;
+    const [cfg, convResult] = await Promise.all([
+      getOrCreateChatbotConfig(prisma, storeId),
+      getOrCreateConversation(prisma, storeId, customerPhone, customerName),
+    ]);
+    let conv = convResult.conversation;
+    const isNew = convResult.isNew;
 
     // Save incoming message to inbox first (deduplicates via @@unique([conversationId, externalMessageId]) -> P2002)
     const savedIncoming = await appendChatMessage(prisma, {
@@ -253,20 +419,44 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
     // If conversation was COMPLETADO, any new incoming client message reopens it strictly in IA mode
     let reopenedFromCompleted = false;
+    const convPatch: Record<string, any> = {};
     if (conv.completed) {
       reopenedFromCompleted = true;
-      conv =
-        (await updateConversation(prisma, conv.id, {
-          completed: false,
-          mode: 'IA',
-          cartData: createEmptyCartState(),
-          cartUpdatedAt: null,
-        })) || conv;
+      conv.completed = false;
+      conv.mode = 'IA';
+      conv.cartData = createEmptyCartState();
+      conv.cartUpdatedAt = null;
+      convPatch.completed = false;
+      convPatch.mode = 'IA';
+      convPatch.cartData = conv.cartData;
+      convPatch.cartUpdatedAt = null;
     }
 
     if (customerName && (!conv.customerName || conv.customerName === 'Cliente de prueba')) {
-      await updateConversation(prisma, conv.id, { customerName });
+      conv.customerName = customerName;
+      convPatch.customerName = customerName;
     }
+
+    if (Object.keys(convPatch).length > 0) {
+      await updateConversationFields(prisma, conv.id, convPatch);
+    }
+
+    // Emit incoming message IMMEDIATELY to dashboard UI before waiting for AI or WhatsApp send
+    publishStoreEvent({
+      type: 'message:created',
+      storeId,
+      conversationId: conv.id,
+      message: savedIncoming,
+      conversationPatch: {
+        customerPhone: conv.customerPhone,
+        customerName: conv.customerName,
+        mode: conv.mode,
+        completed: conv.completed,
+        unreadCount: (conv.unreadCount || 0) + 1,
+        lastMessageAt: savedIncoming.createdAt,
+        lastMessagePreview: savedIncoming.text.replace(/\n+/g, ' ').slice(0, 140),
+      },
+    });
 
     // Protection 1: Stale message (>10 minutes old) -> save in inbox, do NOT auto-reply
     if (messageTimestampMs && Date.now() - messageTimestampMs > TEN_MINUTES_MS) {
@@ -274,11 +464,9 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       return { conversation: updated, botReplied: false };
     }
 
-    // Only auto-reply if mode is IA, service is active (trial or paid), and (connected OR simulator)
-    const serviceActive = isServiceActiveNow(cfg);
+    // Auto-reply when mode is IA and (connected OR simulator) — chatbot service is free for all stores
     const canAutoReply =
       conv.mode === 'IA' &&
-      serviceActive &&
       (isSimulated || cfg.connectionStatus === 'connected');
 
     if (!canAutoReply) {
@@ -301,7 +489,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     }
     if (nextCount > MAX_MESSAGES_PER_MINUTE) {
       const blockedUntil = new Date(now.getTime() + FIVE_MINUTES_MS);
-      await updateConversation(prisma, conv.id, {
+      await updateConversationFields(prisma, conv.id, {
         rateLimitWindowStart: nextWindowStart,
         rateLimitCount: nextCount,
         rateLimitBlockedUntil: blockedUntil,
@@ -309,32 +497,57 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return { conversation: updated, botReplied: false };
     }
-    await updateConversation(prisma, conv.id, {
+    await updateConversationFields(prisma, conv.id, {
       rateLimitWindowStart: nextWindowStart,
       rateLimitCount: nextCount,
       rateLimitBlockedUntil: null,
     });
 
-    // Helper to send outbound bot reply via Evolution (when not simulated & connected) and persist in DB
+    // Save bot reply immediately & push to UI, while dispatching WhatsApp in parallel/fast
     const dispatchBotReply = async (replyText: string) => {
-      let extId: string | null = null;
-      let deliveryStatus: 'sent' | 'failed' = 'sent';
-      if (!isSimulated && cfg.evolutionInstanceName && cfg.connectionStatus === 'connected') {
-        const sent = await sendEvolutionTextMessage(cfg.evolutionInstanceName, customerPhone, replyText);
-        if (sent.ok) {
-          extId = sent.externalMessageId || null;
-        } else {
-          deliveryStatus = 'failed';
-          console.error('[Chatbot] Error enviando respuesta por WhatsApp:', sent.error);
-        }
-      }
-      await appendChatMessage(prisma, {
+      const savedBot = await appendChatMessage(prisma, {
         conversationId: conv.id,
         sender: 'bot',
         text: replyText,
-        externalMessageId: extId,
-        deliveryStatus,
+        externalMessageId: null,
+        deliveryStatus: 'sent',
       });
+
+      if (savedBot) {
+        publishStoreEvent({
+          type: 'message:created',
+          storeId,
+          conversationId: conv.id,
+          message: savedBot,
+          conversationPatch: {
+            mode: conv.mode,
+            completed: conv.completed,
+            lastMessageAt: savedBot.createdAt,
+            lastMessagePreview: savedBot.text.replace(/\n+/g, ' ').slice(0, 140),
+          },
+        });
+      }
+
+      if (!isSimulated && cfg.evolutionInstanceName && cfg.connectionStatus === 'connected') {
+        const sent = await sendEvolutionTextMessage(cfg.evolutionInstanceName, customerPhone, replyText);
+        if (savedBot) {
+          if (sent.ok && sent.externalMessageId) {
+            await updateMessageById(prisma, savedBot.id, {
+              externalMessageId: sent.externalMessageId,
+            });
+          } else if (!sent.ok) {
+            console.error('[Chatbot] Error enviando respuesta por WhatsApp:', sent.error);
+            await updateMessageById(prisma, savedBot.id, { deliveryStatus: 'failed' });
+            publishStoreEvent({
+              type: 'message:status',
+              storeId,
+              conversationId: conv.id,
+              messageId: savedBot.id,
+              deliveryStatus: 'failed',
+            });
+          }
+        }
+      }
     };
 
     // Unsupported media (audio, photo, sticker)
@@ -353,17 +566,17 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       Date.now() - new Date(conv.cartUpdatedAt).getTime() > TWENTY_FOUR_HOURS_MS
     ) {
       currentCartData = createEmptyCartState();
-      await updateConversation(prisma, conv.id, {
+      await updateConversationFields(prisma, conv.id, {
         cartData: currentCartData,
         cartUpdatedAt: null,
       });
     }
 
-    const enrichedStore = {
-      ...fullStore,
-      chatbotTrialActive: cfg.planStatus === 'trial',
-    };
-    const ctx = buildStoreContextFromFullStore(enrichedStore, baseUrl);
+    const resolvedFullStore = providedFullStore || (await getCachedFullStoreForChatbot(storeId));
+    if (!resolvedFullStore) {
+      return { conversation: conv, botReplied: false };
+    }
+    const ctx = buildStoreContextFromFullStore(resolvedFullStore, baseUrl);
 
     const turn = await runChatbotAiTurn({
       message: text,
@@ -375,9 +588,16 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     });
 
     if (turn.escalateToPersonal) {
-      await updateConversation(prisma, conv.id, {
+      conv.mode = 'PERSONAL';
+      await updateConversationFields(prisma, conv.id, {
         mode: 'PERSONAL',
         cartData: turn.nextState,
+      });
+      publishStoreEvent({
+        type: 'conversation:updated',
+        storeId,
+        conversationId: conv.id,
+        patch: { mode: 'PERSONAL' },
       });
       await dispatchBotReply(turn.replyText);
       const updated = (await getConversationById(prisma, conv.id)) || conv;
@@ -432,11 +652,18 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
         const confirmMsg = `✅ ¡Pedido confirmado! Tu número de orden es *${createdOrderId}*. ${ctx.businessName} ya lo recibió y se contactará por aquí para coordinar. ¡Gracias!${mpLine}${trackingLine}`;
 
-        await updateConversation(prisma, conv.id, {
+        conv.completed = true;
+        await updateConversationFields(prisma, conv.id, {
           completed: true,
           unreadCount: 0,
           cartData: createEmptyCartState(),
           cartUpdatedAt: null,
+        });
+        publishStoreEvent({
+          type: 'conversation:updated',
+          storeId,
+          conversationId: conv.id,
+          patch: { completed: true, unreadCount: 0 },
         });
         await dispatchBotReply(confirmMsg);
 
@@ -450,7 +677,14 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       } catch (err) {
         console.error('[Chatbot] Error guardando pedido:', err);
         const failMsg = `Tu pedido quedó pendiente de confirmación manual por un inconveniente técnico. Le aviso al equipo de ${ctx.businessName} para que te responda por aquí.`;
-        await updateConversation(prisma, conv.id, { mode: 'PERSONAL' });
+        conv.mode = 'PERSONAL';
+        await updateConversationFields(prisma, conv.id, { mode: 'PERSONAL' });
+        publishStoreEvent({
+          type: 'conversation:updated',
+          storeId,
+          conversationId: conv.id,
+          patch: { mode: 'PERSONAL' },
+        });
         await dispatchBotReply(failMsg);
         const updated = (await getConversationById(prisma, conv.id)) || conv;
         return { conversation: updated, botReplied: true, botReplyText: failMsg };
@@ -458,7 +692,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     }
 
     // Persist updated cart & send bot reply
-    await updateConversation(prisma, conv.id, {
+    await updateConversationFields(prisma, conv.id, {
       cartData: turn.nextState,
       cartUpdatedAt: turn.nextState.items.length > 0 ? new Date() : null,
     });
@@ -472,58 +706,98 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
   // Store Owner Routes (/api/chatbot/*)
   // ---------------------------------------------------------------------------
 
+  // Real-time Server-Sent Events stream for instant incoming/outgoing chat updates
+  router.get('/events', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const unsubscribe = subscribeStoreEvents(authCtx.store.id, res);
+      req.on('close', () => {
+        unsubscribe();
+      });
+    } catch {
+      if (!res.headersSent) res.status(500).end();
+    }
+  });
+
   router.get('/status', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStore(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
-      const { fullStore } = authCtx;
-
-      let cfg = await getOrCreateChatbotConfig(prisma, fullStore.id);
+      const { store } = authCtx;
       const evoCfg = getEvolutionConfig();
 
-      // If Evolution is configured and instance exists, optionally check live connection state
-      if (evoCfg.isConfigured && cfg.evolutionInstanceName && cfg.connectionStatus !== 'disconnected') {
-        const instanceName = cfg.evolutionInstanceName;
-        const liveState = await getEvolutionConnectionState(instanceName);
-        if (liveState.ok && liveState.state) {
-          if (liveState.state === 'open') {
-            const needsConnectUpdate = cfg.connectionStatus !== 'connected';
-            const needsPhoneSync = Boolean(liveState.phone && liveState.phone !== cfg.connectedPhone);
-            if (needsConnectUpdate || needsPhoneSync) {
-              cfg = await updateChatbotConfig(prisma, fullStore.id, {
-                connectionStatus: 'connected',
-                hasConnectedBefore: true,
-                connectedPhone: liveState.phone || cfg.connectedPhone,
-                lastQrCode: null,
-                disconnectNotifiedAt: null,
-              });
-            }
+      let [cfg, conversations] = await Promise.all([
+        getOrCreateChatbotConfig(prisma, store.id),
+        listConversationsForStore(prisma, store.id),
+      ]);
 
-            // Si tenemos una URL pública real para este backend y difiere del webhook en Evolution Go, auto-reparar
-            const webhookTarget = buildWebhookUrl(fullStore.id, req);
-            if (webhookTarget.isReachable) {
-              let registeredWebhook = liveState.webhook ?? null;
-              if (registeredWebhook === null) {
-                const summary = await findEvolutionGoInstance(instanceName).catch(() => null);
-                registeredWebhook = summary?.webhook || null;
-              }
-              if (registeredWebhook !== webhookTarget.webhookUrl) {
-                await setEvolutionWebhook(instanceName, webhookTarget.webhookUrl).catch(() => {});
-              }
-            }
-          } else if (liveState.state === 'close' && cfg.connectionStatus === 'connected') {
-            cfg = await updateChatbotConfig(prisma, fullStore.id, {
-              connectionStatus: 'disconnected',
-            });
-            await sendDisconnectSingleAlert(prisma, fullStore, cfg);
-          }
-        }
+      // If config is disconnected but still had a stale instance name or phone, wipe it cleanly
+      if (cfg.connectionStatus === 'disconnected' && (cfg.evolutionInstanceName || cfg.connectedPhone)) {
+        const staleInstance = cfg.evolutionInstanceName;
+        cfg = {
+          ...cfg,
+          evolutionInstanceName: null,
+          connectedPhone: null,
+          lastQrCode: null,
+          lastQrAt: null,
+        };
+        void unlinkAndDeleteInstance(store.id, staleInstance).catch(() => {});
       }
 
-      const [conversations, paymentRequests] = await Promise.all([
-        listConversationsForStore(prisma, fullStore.id),
-        listPaymentRequestsForStore(prisma, fullStore.id),
-      ]);
+      // Never block /status waiting on external Evolution Go HTTP calls when connected;
+      // run throttled non-blocking live check at most once per minute in the background.
+      if (evoCfg.isConfigured && cfg.evolutionInstanceName && cfg.connectionStatus !== 'disconnected') {
+        const lastCheck = lastLiveStatusCheckByStore.get(store.id) || 0;
+        const shouldCheckLive =
+          cfg.connectionStatus !== 'connected' ||
+          Date.now() - lastCheck > LIVE_STATUS_CHECK_INTERVAL_MS;
+        if (shouldCheckLive) {
+          lastLiveStatusCheckByStore.set(store.id, Date.now());
+          const instanceName = cfg.evolutionInstanceName;
+          const webhookTarget = buildWebhookUrl(store.id, req);
+          void (async () => {
+            try {
+              const liveState = await getEvolutionConnectionState(instanceName);
+              if (liveState.notFound) {
+                await clearDisconnectedInstanceConfig(store.id);
+                return;
+              }
+              if (liveState.ok && liveState.state) {
+                if (liveState.state === 'open') {
+                  const needsConnectUpdate = cfg.connectionStatus !== 'connected';
+                  const needsPhoneSync = Boolean(liveState.phone && liveState.phone !== cfg.connectedPhone);
+                  if (needsConnectUpdate || needsPhoneSync) {
+                    const nextCfg = await updateChatbotConfig(prisma, store.id, {
+                      connectionStatus: 'connected',
+                      hasConnectedBefore: true,
+                      connectedPhone: liveState.phone || cfg.connectedPhone || null,
+                      lastQrCode: null,
+                      disconnectNotifiedAt: null,
+                    });
+                    publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+                  }
+                  if (webhookTarget.isReachable) {
+                    let registeredWebhook = liveState.webhook ?? null;
+                    if (registeredWebhook === null) {
+                      const summary = await findEvolutionGoInstance(instanceName).catch(() => null);
+                      registeredWebhook = summary?.webhook || null;
+                    }
+                    if (registeredWebhook !== webhookTarget.webhookUrl) {
+                      await setEvolutionWebhook(instanceName, webhookTarget.webhookUrl).catch(() => {});
+                    }
+                  }
+                } else if (liveState.state === 'close' && cfg.connectionStatus === 'connected') {
+                  const nextCfg = await unlinkAndDeleteInstance(store.id, instanceName);
+                  await sendDisconnectSingleAlert(prisma, store, nextCfg);
+                }
+              }
+            } catch {
+              /* ignore background check failure */
+            }
+          })();
+        }
+      }
 
       return res.json({
         success: true,
@@ -531,7 +805,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         serviceActive: isServiceActiveNow(cfg),
         config: cfg,
         conversations,
-        paymentRequests,
+        paymentRequests: [],
       });
     } catch (err: any) {
       console.error('[Chatbot /status]', err);
@@ -541,54 +815,29 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
   router.post('/activate-trial', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStore(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
-      const { fullStore } = authCtx;
+      const { store } = authCtx;
 
-      const cur = await getOrCreateChatbotConfig(prisma, fullStore.id);
-      if (cur.trialUsed) {
-        return res.status(400).json({
-          success: false,
-          error: 'Tu tienda ya utilizó la prueba gratuita de 15 días.',
-        });
-      }
-
-      const now = new Date();
-      const expiresAt = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
-      const instanceName = cur.evolutionInstanceName || normalizeEvolutionInstanceName(fullStore.username || fullStore.id);
-
-      const updated = await updateChatbotConfig(prisma, fullStore.id, {
+      const updated = await updateChatbotConfig(prisma, store.id, {
         isEnabled: true,
-        trialUsed: true,
-        trialStartedAt: now,
-        serviceExpiresAt: expiresAt,
-        planStatus: 'trial',
-        evolutionInstanceName: instanceName,
+        planStatus: 'active',
       });
 
       return res.json({ success: true, config: updated, serviceActive: true });
     } catch (err: any) {
       console.error('[Chatbot /activate-trial]', err);
-      return res.status(500).json({ success: false, error: err?.message || 'No se pudo activar la prueba gratuita' });
+      return res.status(500).json({ success: false, error: err?.message || 'Error activando chatbot' });
     }
   });
 
   router.post('/connect', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStore(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
-      const { fullStore } = authCtx;
+      const { store } = authCtx;
 
-      let cfg = await getOrCreateChatbotConfig(prisma, fullStore.id);
-      if (!isServiceActiveNow(cfg)) {
-        return res.status(403).json({
-          success: false,
-          error: 'Activa la prueba gratuita o renueva el servicio para vincular WhatsApp.',
-        });
-      }
-
-      const instanceName =
-        cfg.evolutionInstanceName || normalizeEvolutionInstanceName(fullStore.username || fullStore.id);
+      let cfg = await getOrCreateChatbotConfig(prisma, store.id);
       const evoCfg = getEvolutionConfig();
 
       if (!evoCfg.isConfigured) {
@@ -596,25 +845,25 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           success: false,
           evolutionConfigured: false,
           error:
-            'Evolution Go aún no está configurado en el servidor (EVOLUTION_GO_URL y EVOLUTION_GO_API_KEY). Puedes usar el simulador integrado para probar el bot mientras tanto.',
+            'Evolution Go aún no está configurado en el servidor (EVOLUTION_GO_URL y EVOLUTION_GO_API_KEY).',
         });
       }
 
-      await updateChatbotConfig(prisma, fullStore.id, {
-        evolutionInstanceName: instanceName,
-        connectionStatus: 'connecting',
-      });
+      const instanceName =
+        cfg.evolutionInstanceName || normalizeEvolutionInstanceName(store.username || store.id);
 
-      const { webhookUrl, isReachable } = buildWebhookUrl(fullStore.id, req);
+      const { webhookUrl, isReachable } = buildWebhookUrl(store.id, req);
       if (!isReachable) {
         console.warn(
           `[Chatbot Webhook] Atención: no se detectó URL pública alcanzable para este backend (fallback actual: ${webhookUrl.split('?')[0]}). Configura WEBHOOK_BASE_URL o abre el panel desde el dominio desplegado de este servidor.`
         );
       }
+
+      // Create/fetch clean instance in Evolution Go BEFORE saving evolutionInstanceName in DB
       const evoRes = await createOrFetchEvolutionInstance(instanceName, webhookUrl);
 
       if (!evoRes.ok) {
-        await updateChatbotConfig(prisma, fullStore.id, { connectionStatus: 'disconnected' });
+        await clearDisconnectedInstanceConfig(store.id);
         return res.status(502).json({
           success: false,
           error: evoRes.error || 'No se pudo iniciar la instancia en Evolution Go',
@@ -622,24 +871,27 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       }
 
       if (evoRes.state === 'open') {
-        cfg = await updateChatbotConfig(prisma, fullStore.id, {
+        cfg = await updateChatbotConfig(prisma, store.id, {
           evolutionInstanceName: instanceName,
           connectionStatus: 'connected',
           hasConnectedBefore: true,
-          connectedPhone: evoRes.phone || cfg.connectedPhone,
+          connectedPhone: evoRes.phone || null,
           lastQrCode: null,
           disconnectNotifiedAt: null,
         });
+        publishStoreEvent({ type: 'config:updated', storeId: store.id, config: cfg });
         return res.json({ success: true, config: cfg, qr: null });
       }
 
       const qrPayload = evoRes.qrBase64 || evoRes.qrCode || null;
-      cfg = await updateChatbotConfig(prisma, fullStore.id, {
+      cfg = await updateChatbotConfig(prisma, store.id, {
         evolutionInstanceName: instanceName,
         connectionStatus: 'qr',
+        connectedPhone: null,
         lastQrCode: qrPayload,
         lastQrAt: new Date(),
       });
+      publishStoreEvent({ type: 'config:updated', storeId: store.id, config: cfg });
 
       return res.json({
         success: true,
@@ -656,33 +908,38 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
   router.get('/qr', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStore(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
-      const { fullStore } = authCtx;
+      const { store } = authCtx;
 
-      let cfg = await getOrCreateChatbotConfig(prisma, fullStore.id);
+      let cfg = await getOrCreateChatbotConfig(prisma, store.id);
       const evoCfg = getEvolutionConfig();
       if (!evoCfg.isConfigured || !cfg.evolutionInstanceName) {
         return res.json({ success: true, config: cfg, qrBase64: null, qrCode: null });
       }
 
       const stateRes = await getEvolutionConnectionState(cfg.evolutionInstanceName);
+      if (stateRes.notFound) {
+        const resetCfg = await clearDisconnectedInstanceConfig(store.id);
+        return res.json({ success: true, config: resetCfg, qrBase64: null, qrCode: null });
+      }
       if (stateRes.ok && stateRes.state === 'open') {
-        cfg = await updateChatbotConfig(prisma, fullStore.id, {
+        cfg = await updateChatbotConfig(prisma, store.id, {
           connectionStatus: 'connected',
           hasConnectedBefore: true,
-          connectedPhone: stateRes.phone || cfg.connectedPhone,
+          connectedPhone: stateRes.phone || cfg.connectedPhone || null,
           lastQrCode: null,
           disconnectNotifiedAt: null,
         });
+        publishStoreEvent({ type: 'config:updated', storeId: store.id, config: cfg });
         return res.json({ success: true, config: cfg, connected: true });
       }
 
-      const { webhookUrl } = buildWebhookUrl(fullStore.id, req);
+      const { webhookUrl } = buildWebhookUrl(store.id, req);
       const qrRes = await connectEvolutionInstance(cfg.evolutionInstanceName, webhookUrl);
       if (qrRes.ok) {
         const qrPayload = qrRes.qrBase64 || qrRes.qrCode || cfg.lastQrCode;
-        cfg = await updateChatbotConfig(prisma, fullStore.id, {
+        cfg = await updateChatbotConfig(prisma, store.id, {
           connectionStatus: 'qr',
           lastQrCode: qrPayload,
           lastQrAt: new Date(),
@@ -704,19 +961,12 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
   router.post('/disconnect', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStore(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
-      const { fullStore } = authCtx;
+      const { store } = authCtx;
 
-      const cfg = await getOrCreateChatbotConfig(prisma, fullStore.id);
-      if (cfg.evolutionInstanceName && getEvolutionConfig().isConfigured) {
-        await logoutEvolutionInstance(cfg.evolutionInstanceName).catch(() => {});
-      }
-
-      const updated = await updateChatbotConfig(prisma, fullStore.id, {
-        connectionStatus: 'disconnected',
-        lastQrCode: null,
-      });
+      const cfg = await getOrCreateChatbotConfig(prisma, store.id);
+      const updated = await unlinkAndDeleteInstance(store.id, cfg.evolutionInstanceName);
 
       return res.json({ success: true, config: updated });
     } catch (err: any) {
@@ -726,9 +976,9 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
   router.post('/payment-request', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStore(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
-      const { fullStore } = authCtx;
+      const { store } = authCtx;
 
       const { amount, days = 30, receiptUrl, receiptName, operationCode, notes } = req.body || {};
       if (!receiptUrl && !operationCode) {
@@ -739,7 +989,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       }
 
       const created = await createChatbotPaymentRequest(prisma, {
-        storeId: fullStore.id,
+        storeId: store.id,
         amount: Number(amount) || 0,
         days: Number(days) || 30,
         receiptUrl: receiptUrl ? String(receiptUrl) : null,
@@ -748,7 +998,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         notes: notes ? String(notes).trim() : null,
       });
 
-      const cfg = await getOrCreateChatbotConfig(prisma, fullStore.id);
+      const cfg = await getOrCreateChatbotConfig(prisma, store.id);
       return res.status(201).json({ success: true, paymentRequest: created, config: cfg });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error enviando comprobante' });
@@ -757,9 +1007,9 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
   router.get('/conversations', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStore(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
-      const conversations = await listConversationsForStore(prisma, authCtx.fullStore.id);
+      const conversations = await listConversationsForStore(prisma, authCtx.store.id);
       return res.json({ success: true, conversations });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error cargando conversaciones' });
@@ -768,14 +1018,20 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
   router.post('/conversations/:id/read', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStore(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
-      const conv = await getConversationById(prisma, req.params.id);
-      if (!conv || conv.storeId !== authCtx.fullStore.id) {
+      const conv = await getConversationMetaById(prisma, req.params.id);
+      if (!conv || conv.storeId !== authCtx.store.id) {
         return res.status(404).json({ success: false, error: 'Conversación no encontrada' });
       }
-      const updated = await updateConversation(prisma, conv.id, { unreadCount: 0 });
-      return res.json({ success: true, conversation: updated });
+      await updateConversationFields(prisma, conv.id, { unreadCount: 0 });
+      publishStoreEvent({
+        type: 'conversation:updated',
+        storeId: authCtx.store.id,
+        conversationId: conv.id,
+        patch: { unreadCount: 0 },
+      });
+      return res.json({ success: true, conversationPatch: { id: conv.id, unreadCount: 0 } });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error marcando como leída' });
     }
@@ -783,11 +1039,11 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
   router.post('/conversations/:id/mode', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStore(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
-      const { fullStore } = authCtx;
-      const conv = await getConversationById(prisma, req.params.id);
-      if (!conv || conv.storeId !== fullStore.id) {
+      const { store } = authCtx;
+      const conv = await getConversationMetaById(prisma, req.params.id);
+      if (!conv || conv.storeId !== store.id) {
         return res.status(404).json({ success: false, error: 'Conversación no encontrada' });
       }
       if (conv.completed) {
@@ -804,9 +1060,17 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
             ? 'PERSONAL'
             : 'IA';
 
-      await updateConversation(prisma, conv.id, { mode: nextMode, unreadCount: 0 });
-      const updated = await getConversationById(prisma, conv.id);
-      return res.json({ success: true, conversation: updated });
+      await updateConversationFields(prisma, conv.id, { mode: nextMode, unreadCount: 0 });
+      publishStoreEvent({
+        type: 'conversation:updated',
+        storeId: store.id,
+        conversationId: conv.id,
+        patch: { mode: nextMode, unreadCount: 0 },
+      });
+      return res.json({
+        success: true,
+        conversationPatch: { id: conv.id, mode: nextMode, unreadCount: 0 },
+      });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error cambiando modo' });
     }
@@ -814,17 +1078,23 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
   router.post('/conversations/:id/complete', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStore(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
-      const conv = await getConversationById(prisma, req.params.id);
-      if (!conv || conv.storeId !== authCtx.fullStore.id) {
+      const conv = await getConversationMetaById(prisma, req.params.id);
+      if (!conv || conv.storeId !== authCtx.store.id) {
         return res.status(404).json({ success: false, error: 'Conversación no encontrada' });
       }
-      const updated = await updateConversation(prisma, conv.id, {
-        completed: true,
-        unreadCount: 0,
+      await updateConversationFields(prisma, conv.id, { completed: true, unreadCount: 0 });
+      publishStoreEvent({
+        type: 'conversation:updated',
+        storeId: authCtx.store.id,
+        conversationId: conv.id,
+        patch: { completed: true, unreadCount: 0 },
       });
-      return res.json({ success: true, conversation: updated });
+      return res.json({
+        success: true,
+        conversationPatch: { id: conv.id, completed: true, unreadCount: 0 },
+      });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error completando conversación' });
     }
@@ -832,19 +1102,28 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
   router.post('/conversations/:id/reopen', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStore(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
-      const conv = await getConversationById(prisma, req.params.id);
-      if (!conv || conv.storeId !== authCtx.fullStore.id) {
+      const conv = await getConversationMetaById(prisma, req.params.id);
+      if (!conv || conv.storeId !== authCtx.store.id) {
         return res.status(404).json({ success: false, error: 'Conversación no encontrada' });
       }
       // Rule from guide: Reabrir always goes to PERSONAL (never IA directly)
-      const updated = await updateConversation(prisma, conv.id, {
+      await updateConversationFields(prisma, conv.id, {
         completed: false,
         mode: 'PERSONAL',
         unreadCount: 0,
       });
-      return res.json({ success: true, conversation: updated });
+      publishStoreEvent({
+        type: 'conversation:updated',
+        storeId: authCtx.store.id,
+        conversationId: conv.id,
+        patch: { completed: false, mode: 'PERSONAL', unreadCount: 0 },
+      });
+      return res.json({
+        success: true,
+        conversationPatch: { id: conv.id, completed: false, mode: 'PERSONAL', unreadCount: 0 },
+      });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error reabriendo conversación' });
     }
@@ -852,11 +1131,21 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
   router.post('/conversations/:id/reply', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStore(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
-      const { fullStore } = authCtx;
-      const conv = await getConversationById(prisma, req.params.id);
-      if (!conv || conv.storeId !== fullStore.id) {
+      const { store } = authCtx;
+
+      const text = String(req.body?.text || '').trim();
+      if (!text) {
+        return res.status(400).json({ success: false, error: 'El mensaje no puede estar vacío' });
+      }
+
+      const [conv, cfg] = await Promise.all([
+        getConversationMetaById(prisma, req.params.id),
+        getOrCreateChatbotConfig(prisma, store.id),
+      ]);
+
+      if (!conv || conv.storeId !== store.id) {
         return res.status(404).json({ success: false, error: 'Conversación no encontrada' });
       }
       if (conv.completed) {
@@ -866,42 +1155,82 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         });
       }
 
-      const text = String(req.body?.text || '').trim();
-      if (!text) {
-        return res.status(400).json({ success: false, error: 'El mensaje no puede estar vacío' });
+      // Persist message & switch mode to PERSONAL immediately, return HTTP 200 right away (<20ms)
+      const [savedMsg] = await Promise.all([
+        appendChatMessage(prisma, {
+          conversationId: conv.id,
+          sender: 'store',
+          text,
+          externalMessageId: null,
+          deliveryStatus: 'sent',
+        }),
+        updateConversationFields(prisma, conv.id, {
+          mode: 'PERSONAL',
+          unreadCount: 0,
+        }),
+      ]);
+
+      if (savedMsg) {
+        publishStoreEvent({
+          type: 'message:created',
+          storeId: store.id,
+          conversationId: conv.id,
+          message: savedMsg,
+          conversationPatch: {
+            mode: 'PERSONAL',
+            unreadCount: 0,
+            lastMessageAt: savedMsg.createdAt,
+            lastMessagePreview: text.replace(/\n+/g, ' ').slice(0, 140),
+          },
+        });
       }
 
-      const cfg = await getOrCreateChatbotConfig(prisma, fullStore.id);
-
-      // Sending from admin automatically moves the chat to PERSONAL so the bot stops replying
-      if (conv.mode !== 'PERSONAL') {
-        await updateConversation(prisma, conv.id, { mode: 'PERSONAL', unreadCount: 0 });
-      } else {
-        await updateConversation(prisma, conv.id, { unreadCount: 0 });
+      // Dispatch to WhatsApp asynchronously so the user never waits on external gateway HTTP RTT
+      if (savedMsg && cfg.evolutionInstanceName && cfg.connectionStatus === 'connected' && getEvolutionConfig().isConfigured) {
+        const instanceName = cfg.evolutionInstanceName;
+        const targetPhone = conv.customerPhone;
+        void sendEvolutionTextMessage(instanceName, targetPhone, text)
+          .then(async (sent) => {
+            if (sent.ok && sent.externalMessageId) {
+              await updateMessageById(prisma, savedMsg.id, {
+                externalMessageId: sent.externalMessageId,
+              });
+            } else if (!sent.ok) {
+              console.error('[Chatbot /reply] Error enviando a WhatsApp:', sent.error);
+              await updateMessageById(prisma, savedMsg.id, { deliveryStatus: 'failed' });
+              publishStoreEvent({
+                type: 'message:status',
+                storeId: store.id,
+                conversationId: conv.id,
+                messageId: savedMsg.id,
+                deliveryStatus: 'failed',
+              });
+            }
+          })
+          .catch(async (err) => {
+            console.error('[Chatbot /reply] Error inesperado enviando a WhatsApp:', err);
+            await updateMessageById(prisma, savedMsg.id, { deliveryStatus: 'failed' });
+            publishStoreEvent({
+              type: 'message:status',
+              storeId: store.id,
+              conversationId: conv.id,
+              messageId: savedMsg.id,
+              deliveryStatus: 'failed',
+            });
+          });
       }
 
-      let externalMessageId: string | null = null;
-      let deliveryStatus: 'sent' | 'failed' = 'sent';
-
-      if (cfg.evolutionInstanceName && cfg.connectionStatus === 'connected' && getEvolutionConfig().isConfigured) {
-        const sent = await sendEvolutionTextMessage(cfg.evolutionInstanceName, conv.customerPhone, text);
-        if (sent.ok) {
-          externalMessageId = sent.externalMessageId || null;
-        } else {
-          deliveryStatus = 'failed';
-        }
-      }
-
-      await appendChatMessage(prisma, {
-        conversationId: conv.id,
-        sender: 'store',
-        text,
-        externalMessageId,
-        deliveryStatus,
+      return res.json({
+        success: true,
+        message: savedMsg,
+        conversationPatch: {
+          id: conv.id,
+          mode: 'PERSONAL',
+          unreadCount: 0,
+          lastMessageAt: savedMsg?.createdAt || new Date().toISOString(),
+          lastMessagePreview: text.replace(/\n+/g, ' ').slice(0, 140),
+        },
       });
-
-      const updated = await getConversationById(prisma, conv.id);
-      return res.json({ success: true, conversation: updated });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error enviando respuesta' });
     }
@@ -910,9 +1239,9 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
   // Live simulator endpoint so store owners can test their catalog & AI bot right inside ChatbotView
   router.post('/simulate', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStore(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
-      const { fullStore } = authCtx;
+      const { store } = authCtx;
 
       const text = String(req.body?.text || '').trim();
       const simPhone = normalizeWhatsappNumber(req.body?.phone || '51999000111') || '51999000111';
@@ -921,8 +1250,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       }
 
       const result = await processIncomingCustomerMessage({
-        storeId: fullStore.id,
-        fullStore,
+        storeId: store.id,
         customerPhone: simPhone,
         customerName: 'Cliente de prueba',
         text,
@@ -995,8 +1323,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.status(200).json({ received: true, ignored: 'missing_store' });
       }
 
-      const fullStore = await fetchFullStoreBySlug(storeId);
-      if (!fullStore) {
+      const store = await getStoreLiteBySlugOrId(storeId);
+      if (!store) {
         return res.status(200).json({ received: true, ignored: 'store_not_found' });
       }
 
@@ -1005,11 +1333,12 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         const qr = extractQrFromPayload(body.data || body);
         const qrPayload = qr.base64 || qr.code;
         if (qrPayload) {
-          await updateChatbotConfig(prisma, fullStore.id, {
+          const nextCfg = await updateChatbotConfig(prisma, store.id, {
             connectionStatus: 'qr',
             lastQrCode: qrPayload,
             lastQrAt: new Date(),
           });
+          publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
         }
         return res.status(200).json({ received: true });
       }
@@ -1029,7 +1358,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         const stateRaw = String(
           dataObj?.state || dataObj?.connection || dataObj?.status || ''
         ).toLowerCase();
-        const cfg = await getOrCreateChatbotConfig(prisma, fullStore.id);
+        const cfg = await getOrCreateChatbotConfig(prisma, store.id);
         const connectedBool = dataObj?.Connected === true && dataObj?.LoggedIn !== false;
         const isNowConnected =
           event === 'CONNECTED' ||
@@ -1049,20 +1378,34 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
         if (isNowConnected) {
           const phoneRaw = dataObj?.phone || dataObj?.Jid || dataObj?.jid || null;
-          await updateChatbotConfig(prisma, fullStore.id, {
+          const detectedPhone = phoneRaw ? normalizeWhatsappNumber(String(phoneRaw)) : null;
+          const nextCfg = await updateChatbotConfig(prisma, store.id, {
+            ...(cfg.evolutionInstanceName || instanceName
+              ? { evolutionInstanceName: cfg.evolutionInstanceName || instanceName }
+              : {}),
             connectionStatus: 'connected',
             hasConnectedBefore: true,
-            ...(phoneRaw ? { connectedPhone: normalizeWhatsappNumber(String(phoneRaw)) } : {}),
+            connectedPhone: detectedPhone || cfg.connectedPhone || null,
             lastQrCode: null,
             disconnectNotifiedAt: null,
           });
+          publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
         } else if (isNowDisconnected) {
           const wasConnected = cfg.connectionStatus === 'connected';
-          const nextCfg = await updateChatbotConfig(prisma, fullStore.id, {
-            connectionStatus: 'disconnected',
-          });
-          if (wasConnected) {
-            await sendDisconnectSingleAlert(prisma, fullStore, nextCfg);
+          const isExplicitUnlink =
+            wasConnected ||
+            event === 'LOGGEDOUT' ||
+            event === 'LOGGED_OUT' ||
+            event === 'DISCONNECTED' ||
+            stateRaw === 'refused';
+          if (isExplicitUnlink) {
+            const nextCfg = await unlinkAndDeleteInstance(
+              store.id,
+              cfg.evolutionInstanceName || instanceName
+            );
+            if (wasConnected) {
+              await sendDisconnectSingleAlert(prisma, store, nextCfg);
+            }
           }
         }
         return res.status(200).json({ received: true });
@@ -1109,7 +1452,17 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
           for (const extId of idList) {
             if (!extId) continue;
-            await updateMessageDeliveryStatusByExternalId(prisma, extId, targetStatus);
+            const affected = await updateMessageDeliveryStatusByExternalId(prisma, extId, targetStatus);
+            for (const m of affected) {
+              publishStoreEvent({
+                type: 'message:status',
+                storeId: store.id,
+                conversationId: m.conversationId,
+                messageId: m.id,
+                externalMessageId: extId,
+                deliveryStatus: targetStatus,
+              });
+            }
           }
         }
         return res.status(200).json({ received: true });
@@ -1256,18 +1609,22 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
         const pushName = msgData.pushName || info.PushName || info.pushName || null;
         const extMsgId = key.id || info.ID || info.Id || info.id || msgData.id || null;
+        const baseUrl = getPublicBaseUrl(req);
 
-        await processIncomingCustomerMessage({
-          storeId: fullStore.id,
-          fullStore,
-          customerPhone,
-          customerName: pushName ? String(pushName) : null,
-          text: String(text || '').trim(),
-          isUnsupportedMedia,
-          messageTimestampMs: msgTimestampMs,
-          externalMessageId: extMsgId ? String(extMsgId) : null,
-          isSimulated: false,
-          baseUrl: getPublicBaseUrl(req),
+        // Return 200 OK immediately so Evolution Go never stalls/retries,
+        // while preserving per-customer FIFO order and pushing SSE updates in real time.
+        enqueueCustomerMessage(`${store.id}:${customerPhone}`, async () => {
+          await processIncomingCustomerMessage({
+            storeId: store.id,
+            customerPhone,
+            customerName: pushName ? String(pushName) : null,
+            text: String(text || '').trim(),
+            isUnsupportedMedia,
+            messageTimestampMs: msgTimestampMs,
+            externalMessageId: extMsgId ? String(extMsgId) : null,
+            isSimulated: false,
+            baseUrl,
+          });
         });
 
         return res.status(200).json({ received: true });
@@ -1295,35 +1652,113 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       }
 
       const requests = await listAllChatbotPaymentRequestsForAdmin(prisma);
+      const evoCfg = getEvolutionConfig();
+      const evoListRes = evoCfg.isConfigured
+        ? await listAllEvolutionGoInstances()
+        : { ok: false, instances: [] };
+      const evoByName = new Map(evoListRes.instances.map((it) => [it.name, it]));
+
       let configs: any[] = [];
       if (process.env.DATABASE_URL) {
         const rows = await prisma.chatbotConfig.findMany({
           orderBy: { updatedAt: 'desc' },
           include: {
             store: {
-              select: { id: true, businessName: true, username: true, whatsappNumber: true, email: true },
+              select: { id: true, businessName: true, username: true, email: true },
             },
           },
         });
-        configs = rows.map((r) => ({
-          id: r.id,
-          storeId: r.storeId,
-          storeName: r.store.businessName,
-          storeUsername: r.store.username,
-          whatsappNumber: r.store.whatsappNumber,
-          email: r.store.email,
-          isEnabled: r.isEnabled,
-          trialUsed: r.trialUsed,
-          planStatus: r.planStatus,
-          connectionStatus: r.connectionStatus,
-          serviceExpiresAt: r.serviceExpiresAt ? r.serviceExpiresAt.toISOString() : null,
-          evolutionInstanceName: r.evolutionInstanceName,
-        }));
+
+        const matchedInstanceNames = new Set<string>();
+        for (const r of rows) {
+          if (!r.evolutionInstanceName) continue;
+
+          if (evoListRes.ok) {
+            const evoInst = evoByName.get(r.evolutionInstanceName);
+            if (!evoInst) {
+              // Instance does not exist in Evolution Go -> clean DB so phantom instances never appear
+              await clearDisconnectedInstanceConfig(r.storeId);
+              continue;
+            }
+            if (!evoInst.connected && r.connectionStatus === 'connected') {
+              // Unlinked in Evolution Go -> delete stale instance & clear DB
+              await unlinkAndDeleteInstance(r.storeId, r.evolutionInstanceName);
+              continue;
+            }
+
+            matchedInstanceNames.add(r.evolutionInstanceName);
+            const livePhone = evoInst.jid ? normalizeWhatsappNumber(String(evoInst.jid)) : null;
+            const liveStatus =
+              evoInst.connected && evoInst.loggedIn ? 'connected' : r.connectionStatus;
+
+            if (livePhone !== r.connectedPhone || liveStatus !== r.connectionStatus) {
+              await updateChatbotConfig(prisma, r.storeId, {
+                connectionStatus: liveStatus,
+                connectedPhone: livePhone || null,
+                ...(liveStatus === 'connected' ? { hasConnectedBefore: true, lastQrCode: null } : {}),
+              });
+            }
+
+            configs.push({
+              id: r.id,
+              storeId: r.storeId,
+              storeName: r.store.businessName,
+              storeUsername: r.store.username,
+              connectedPhone: livePhone || null,
+              email: r.store.email,
+              isEnabled: true,
+              trialUsed: r.trialUsed,
+              planStatus: 'active',
+              connectionStatus: liveStatus,
+              serviceExpiresAt: null,
+              evolutionInstanceName: r.evolutionInstanceName,
+            });
+          } else {
+            // Fallback when Evolution Go is temporarily unreachable: only list non-disconnected instances
+            if (r.connectionStatus === 'disconnected') continue;
+            configs.push({
+              id: r.id,
+              storeId: r.storeId,
+              storeName: r.store.businessName,
+              storeUsername: r.store.username,
+              connectedPhone: r.connectedPhone || null,
+              email: r.store.email,
+              isEnabled: true,
+              trialUsed: r.trialUsed,
+              planStatus: 'active',
+              connectionStatus: r.connectionStatus,
+              serviceExpiresAt: null,
+              evolutionInstanceName: r.evolutionInstanceName,
+            });
+          }
+        }
+
+        // Also show any live Evolution Go instances that aren't yet linked in DB configs
+        if (evoListRes.ok) {
+          for (const evoInst of evoListRes.instances) {
+            if (matchedInstanceNames.has(evoInst.name)) continue;
+            const livePhone = evoInst.jid ? normalizeWhatsappNumber(String(evoInst.jid)) : null;
+            configs.push({
+              id: `evo-${evoInst.id || evoInst.name}`,
+              storeId: '',
+              storeName: evoInst.name,
+              storeUsername: evoInst.name,
+              connectedPhone: livePhone || null,
+              email: '',
+              isEnabled: true,
+              trialUsed: false,
+              planStatus: 'active',
+              connectionStatus: evoInst.connected && evoInst.loggedIn ? 'connected' : 'qr',
+              serviceExpiresAt: null,
+              evolutionInstanceName: evoInst.name,
+            });
+          }
+        }
       }
 
       return res.json({
         success: true,
-        evolutionConfigured: getEvolutionConfig().isConfigured,
+        evolutionConfigured: evoCfg.isConfigured,
         requests,
         configs,
       });
@@ -1369,31 +1804,17 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
       }
 
-      const { storeId, action, days = 30 } = req.body || {};
-      if (!storeId || !['activate', 'deactivate'].includes(action)) {
+      const { storeId } = req.body || {};
+      if (!storeId) {
         return res.status(400).json({ success: false, error: 'Parámetros inválidos' });
       }
 
-      if (action === 'activate') {
-        const cfg = await getOrCreateChatbotConfig(prisma, String(storeId));
-        const baseDate =
-          cfg.serviceExpiresAt && new Date(cfg.serviceExpiresAt).getTime() > Date.now()
-            ? new Date(cfg.serviceExpiresAt)
-            : new Date();
-        const nextExp = new Date(baseDate.getTime() + Number(days) * 24 * 60 * 60 * 1000);
-        const updated = await updateChatbotConfig(prisma, String(storeId), {
-          isEnabled: true,
-          planStatus: 'active',
-          serviceExpiresAt: nextExp,
-        });
-        return res.json({ success: true, config: updated });
-      } else {
-        const updated = await updateChatbotConfig(prisma, String(storeId), {
-          isEnabled: false,
-          planStatus: 'expired',
-        });
-        return res.json({ success: true, config: updated });
-      }
+      const updated = await updateChatbotConfig(prisma, String(storeId), {
+        isEnabled: true,
+        planStatus: 'active',
+        serviceExpiresAt: null,
+      });
+      return res.json({ success: true, config: updated });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error actualizando tienda' });
     }
@@ -1420,8 +1841,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       if (!order || !order.store) return;
 
       const cfg = await getOrCreateChatbotConfig(prisma, order.store.id);
-      if (!isServiceActiveNow(cfg) || cfg.connectionStatus !== 'connected') {
-        return; // Guide rule: when expired or disconnected, do not send order status notifications
+      if (cfg.connectionStatus !== 'connected') {
+        return; // Do not send WhatsApp notifications when store WhatsApp is disconnected
       }
 
       let conv: ChatbotConversationRecord | null = null;
@@ -1458,13 +1879,25 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         }
       }
 
-      await appendChatMessage(prisma, {
+      const savedMsg = await appendChatMessage(prisma, {
         conversationId: conv.id,
         sender: 'bot',
         text: messageText,
         externalMessageId,
         deliveryStatus,
       });
+      if (savedMsg) {
+        publishStoreEvent({
+          type: 'message:created',
+          storeId: order.store.id,
+          conversationId: conv.id,
+          message: savedMsg,
+          conversationPatch: {
+            lastMessageAt: savedMsg.createdAt,
+            lastMessagePreview: messageText.replace(/\n+/g, ' ').slice(0, 140),
+          },
+        });
+      }
     } catch (err) {
       console.warn('[Chatbot] No se pudo enviar aviso de estado de pedido:', (err as any)?.message || err);
     }
@@ -1490,10 +1923,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
             where: { id: row.id },
             data: { lastHealthCheckAt: new Date() },
           });
-          if (st.ok && st.state === 'close') {
-            const updatedCfg = await updateChatbotConfig(prisma, row.storeId, {
-              connectionStatus: 'disconnected',
-            });
+          if (st.notFound || (st.ok && st.state === 'close')) {
+            const updatedCfg = await unlinkAndDeleteInstance(row.storeId, row.evolutionInstanceName);
             await sendDisconnectSingleAlert(prisma, row.store, updatedCfg);
           }
         }

@@ -169,11 +169,145 @@ export async function submitChatbotPaymentRequest(payload: {
   return res.json();
 }
 
+export type ChatbotRealtimeEvent =
+  | {
+      type: 'message:created';
+      storeId: string;
+      conversationId: string;
+      message: ChatbotMessageDTO;
+      conversationPatch?: Partial<ChatbotConversationDTO>;
+    }
+  | {
+      type: 'message:status';
+      storeId: string;
+      conversationId?: string;
+      messageId?: string;
+      externalMessageId?: string | null;
+      deliveryStatus: ChatbotDeliveryStatus;
+    }
+  | {
+      type: 'conversation:updated';
+      storeId: string;
+      conversationId: string;
+      patch: Partial<ChatbotConversationDTO>;
+    }
+  | {
+      type: 'config:updated';
+      storeId: string;
+      config: ChatbotConfigDTO;
+    };
+
+export function subscribeChatbotEvents(params: {
+  storeSlug?: string;
+  storeId?: string;
+  onEvent: (event: ChatbotRealtimeEvent) => void;
+  onConnectionChange?: (connected: boolean) => void;
+}): () => void {
+  let stopped = false;
+  let controller: AbortController | null = null;
+  let retryAttempt = 0;
+  let retryTimer: number | null = null;
+
+  const scheduleReconnect = () => {
+    if (stopped) return;
+    params.onConnectionChange?.(false);
+    const delay = Math.min(10000, 800 * Math.pow(1.6, retryAttempt));
+    retryAttempt += 1;
+    retryTimer = window.setTimeout(() => {
+      void connect();
+    }, delay);
+  };
+
+  const connect = async () => {
+    if (stopped) return;
+    controller = new AbortController();
+    try {
+      const url = `/api/chatbot/events${storeParam(params.storeSlug, params.storeId)}`;
+      const res = await fetchWithAuthRetry(url, {
+        method: 'GET',
+        headers: { Accept: 'text/event-stream' },
+        signal: controller.signal,
+      });
+
+      if (!res.ok || !res.body) {
+        scheduleReconnect();
+        return;
+      }
+
+      retryAttempt = 0;
+      params.onConnectionChange?.(true);
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (!stopped) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        let boundaryIdx = buffer.indexOf('\n\n');
+        while (boundaryIdx !== -1) {
+          const rawBlock = buffer.slice(0, boundaryIdx);
+          buffer = buffer.slice(boundaryIdx + 2);
+          boundaryIdx = buffer.indexOf('\n\n');
+
+          if (!rawBlock.trim() || rawBlock.startsWith(':')) continue;
+
+          let eventName = '';
+          const dataLines: string[] = [];
+          for (const line of rawBlock.split(/\r?\n/)) {
+            if (line.startsWith('event:')) {
+              eventName = line.slice(6).trim();
+            } else if (line.startsWith('data:')) {
+              dataLines.push(line.slice(5).trim());
+            }
+          }
+
+          if (dataLines.length === 0 || eventName === 'connected') continue;
+          try {
+            const parsed = JSON.parse(dataLines.join('\n')) as ChatbotRealtimeEvent;
+            if (parsed && parsed.type) {
+              params.onEvent(parsed);
+            }
+          } catch {
+            /* ignore malformed frame */
+          }
+        }
+      }
+
+      if (!stopped) scheduleReconnect();
+    } catch {
+      if (!stopped) scheduleReconnect();
+    }
+  };
+
+  void connect();
+
+  return () => {
+    stopped = true;
+    params.onConnectionChange?.(false);
+    if (retryTimer !== null) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    try {
+      controller?.abort();
+    } catch {
+      /* ignore */
+    }
+  };
+}
+
 export async function markConversationRead(
   conversationId: string,
   storeSlug?: string,
   storeId?: string
-): Promise<{ success: boolean; conversation?: ChatbotConversationDTO }> {
+): Promise<{
+  success: boolean;
+  conversation?: ChatbotConversationDTO;
+  conversationPatch?: Partial<ChatbotConversationDTO> & { id: string };
+}> {
   const res = await fetchWithAuthRetry(
     `/api/chatbot/conversations/${encodeURIComponent(conversationId)}/read${storeParam(storeSlug, storeId)}`,
     { method: 'POST' }
@@ -186,7 +320,12 @@ export async function changeConversationMode(
   mode: ChatbotConversationMode,
   storeSlug?: string,
   storeId?: string
-): Promise<{ success: boolean; conversation?: ChatbotConversationDTO; error?: string }> {
+): Promise<{
+  success: boolean;
+  conversation?: ChatbotConversationDTO;
+  conversationPatch?: Partial<ChatbotConversationDTO> & { id: string };
+  error?: string;
+}> {
   const res = await fetchWithAuthRetry(
     `/api/chatbot/conversations/${encodeURIComponent(conversationId)}/mode`,
     {
@@ -202,7 +341,12 @@ export async function completeConversation(
   conversationId: string,
   storeSlug?: string,
   storeId?: string
-): Promise<{ success: boolean; conversation?: ChatbotConversationDTO; error?: string }> {
+): Promise<{
+  success: boolean;
+  conversation?: ChatbotConversationDTO;
+  conversationPatch?: Partial<ChatbotConversationDTO> & { id: string };
+  error?: string;
+}> {
   const res = await fetchWithAuthRetry(
     `/api/chatbot/conversations/${encodeURIComponent(conversationId)}/complete`,
     {
@@ -218,7 +362,12 @@ export async function reopenConversation(
   conversationId: string,
   storeSlug?: string,
   storeId?: string
-): Promise<{ success: boolean; conversation?: ChatbotConversationDTO; error?: string }> {
+): Promise<{
+  success: boolean;
+  conversation?: ChatbotConversationDTO;
+  conversationPatch?: Partial<ChatbotConversationDTO> & { id: string };
+  error?: string;
+}> {
   const res = await fetchWithAuthRetry(
     `/api/chatbot/conversations/${encodeURIComponent(conversationId)}/reopen`,
     {
@@ -235,7 +384,13 @@ export async function sendStoreReply(
   text: string,
   storeSlug?: string,
   storeId?: string
-): Promise<{ success: boolean; conversation?: ChatbotConversationDTO; error?: string }> {
+): Promise<{
+  success: boolean;
+  message?: ChatbotMessageDTO;
+  conversationPatch?: Partial<ChatbotConversationDTO> & { id: string };
+  conversation?: ChatbotConversationDTO;
+  error?: string;
+}> {
   const res = await fetchWithAuthRetry(
     `/api/chatbot/conversations/${encodeURIComponent(conversationId)}/reply`,
     {
@@ -278,7 +433,7 @@ export async function fetchAdminChatbotOverview(): Promise<{
     storeId: string;
     storeName: string;
     storeUsername: string;
-    whatsappNumber: string;
+    connectedPhone: string | null;
     email: string;
     isEnabled: boolean;
     trialUsed: boolean;

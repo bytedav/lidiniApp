@@ -340,9 +340,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
       : `Capacidad: ${cleanLimit} Productos`;
 
     const standardFeatures = [
-      'Pedidos ilimitados por WhatsApp',
-      'Catálogo online y carrito de compras',
-      'Variantes, control de stock y edición masiva',
+      'Chatbot de WhatsApp con IA incluido gratis',
+      'Pedidos ilimitados y seguimiento en tiempo real',
+      'Catálogo online, variantes y control de stock',
       'Métricas, reportes, cupones y métodos de pago',
     ];
 

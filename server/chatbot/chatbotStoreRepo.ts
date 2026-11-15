@@ -85,25 +85,12 @@ function toIso(d: any): string | null {
   return String(d);
 }
 
-export function isServiceActiveNow(cfg: ChatbotConfigRecord | null): boolean {
-  if (!cfg || !cfg.isEnabled) return false;
-  if (cfg.planStatus === 'expired' || cfg.planStatus === 'inactive') return false;
-  if (cfg.serviceExpiresAt) {
-    const exp = new Date(cfg.serviceExpiresAt).getTime();
-    if (!isNaN(exp) && exp <= Date.now()) return false;
-  }
-  return cfg.planStatus === 'trial' || cfg.planStatus === 'active' || cfg.planStatus === 'pending_payment';
+export function isServiceActiveNow(_cfg?: ChatbotConfigRecord | null): boolean {
+  return true;
 }
 
-export function computeEffectivePlanStatus(cfg: ChatbotConfigRecord): ChatbotConfigRecord['planStatus'] {
-  if (!cfg.isEnabled && !cfg.trialUsed && cfg.planStatus === 'inactive') return 'inactive';
-  if (cfg.serviceExpiresAt) {
-    const exp = new Date(cfg.serviceExpiresAt).getTime();
-    if (!isNaN(exp) && exp <= Date.now()) {
-      return cfg.planStatus === 'pending_payment' ? 'pending_payment' : 'expired';
-    }
-  }
-  return cfg.planStatus;
+export function computeEffectivePlanStatus(_cfg: ChatbotConfigRecord): ChatbotConfigRecord['planStatus'] {
+  return 'active';
 }
 
 export async function getOrCreateChatbotConfig(
@@ -116,11 +103,11 @@ export async function getOrCreateChatbotConfig(
       existing = {
         id: genId('cfg'),
         storeId,
-        isEnabled: false,
+        isEnabled: true,
         trialUsed: false,
         trialStartedAt: null,
         serviceExpiresAt: null,
-        planStatus: 'inactive',
+        planStatus: 'active',
         evolutionInstanceName: null,
         connectionStatus: 'disconnected',
         hasConnectedBefore: false,
@@ -132,27 +119,30 @@ export async function getOrCreateChatbotConfig(
       };
       memConfigs.set(storeId, existing);
     }
-    const eff = computeEffectivePlanStatus(existing);
-    if (eff !== existing.planStatus) {
-      existing.planStatus = eff;
-    }
+    existing.isEnabled = true;
+    existing.planStatus = 'active';
     return { ...existing };
   }
 
   let row = await prisma.chatbotConfig.findUnique({ where: { storeId } });
   if (!row) {
     row = await prisma.chatbotConfig.create({
-      data: { storeId },
+      data: { storeId, isEnabled: true, planStatus: 'active' },
     });
+  } else if (!row.isEnabled || row.planStatus !== 'active') {
+    row = await prisma.chatbotConfig.update({
+      where: { storeId },
+      data: { isEnabled: true, planStatus: 'active' },
+    }).catch(() => row!);
   }
   const mapped: ChatbotConfigRecord = {
     id: row.id,
     storeId: row.storeId,
-    isEnabled: row.isEnabled,
+    isEnabled: true,
     trialUsed: row.trialUsed,
     trialStartedAt: toIso(row.trialStartedAt),
     serviceExpiresAt: toIso(row.serviceExpiresAt),
-    planStatus: row.planStatus,
+    planStatus: 'active',
     evolutionInstanceName: row.evolutionInstanceName,
     connectionStatus: row.connectionStatus,
     hasConnectedBefore: row.hasConnectedBefore,
@@ -163,15 +153,6 @@ export async function getOrCreateChatbotConfig(
     disconnectNotifiedAt: toIso(row.disconnectNotifiedAt),
   };
 
-  const eff = computeEffectivePlanStatus(mapped);
-  if (eff !== mapped.planStatus && (eff === 'expired' || eff === 'pending_payment')) {
-    await prisma.chatbotConfig.update({
-      where: { storeId },
-      data: { planStatus: eff, isEnabled: false },
-    }).catch(() => {});
-    mapped.planStatus = eff;
-    mapped.isEnabled = false;
-  }
   return mapped;
 }
 
@@ -218,17 +199,17 @@ export async function updateChatbotConfig(
 
   const row = await prisma.chatbotConfig.upsert({
     where: { storeId },
-    create: { storeId, ...patch },
+    create: { storeId, isEnabled: true, planStatus: 'active', ...patch },
     update: patch,
   });
   return {
     id: row.id,
     storeId: row.storeId,
-    isEnabled: row.isEnabled,
+    isEnabled: true,
     trialUsed: row.trialUsed,
     trialStartedAt: toIso(row.trialStartedAt),
     serviceExpiresAt: toIso(row.serviceExpiresAt),
-    planStatus: row.planStatus,
+    planStatus: 'active',
     evolutionInstanceName: row.evolutionInstanceName,
     connectionStatus: row.connectionStatus,
     hasConnectedBefore: row.hasConnectedBefore,
@@ -258,11 +239,11 @@ export async function listConversationsForStore(
   const rows = await prisma.chatbotConversation.findMany({
     where: { storeId },
     orderBy: { lastMessageAt: 'desc' },
-    take: 100,
+    take: 60,
     include: {
       messages: {
-        orderBy: { createdAt: 'asc' },
-        take: 150,
+        orderBy: { createdAt: 'desc' },
+        take: 100,
       },
     },
   });
@@ -282,7 +263,7 @@ export async function listConversationsForStore(
     rateLimitBlockedUntil: toIso(r.rateLimitBlockedUntil),
     lastMessageAt: r.lastMessageAt.toISOString(),
     lastMessagePreview: r.lastMessagePreview,
-    messages: r.messages.map((m) => ({
+    messages: [...r.messages].reverse().map((m) => ({
       id: m.id,
       conversationId: m.conversationId,
       sender: m.sender,
@@ -335,7 +316,7 @@ export async function getOrCreateConversation(
 
   let row = await prisma.chatbotConversation.findUnique({
     where: { storeId_customerPhone: { storeId, customerPhone } },
-    include: { messages: { orderBy: { createdAt: 'asc' }, take: 100 } },
+    include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
   });
   let isNew = false;
   if (!row) {
@@ -349,7 +330,7 @@ export async function getOrCreateConversation(
         completed: false,
         cartData: createEmptyCartState() as any,
       },
-      include: { messages: { orderBy: { createdAt: 'asc' }, take: 100 } },
+      include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
     });
   }
   return {
@@ -369,7 +350,7 @@ export async function getOrCreateConversation(
       rateLimitBlockedUntil: toIso(row.rateLimitBlockedUntil),
       lastMessageAt: row.lastMessageAt.toISOString(),
       lastMessagePreview: row.lastMessagePreview,
-      messages: row.messages.map((m) => ({
+      messages: [...row.messages].reverse().map((m) => ({
         id: m.id,
         conversationId: m.conversationId,
         sender: m.sender,
@@ -380,6 +361,46 @@ export async function getOrCreateConversation(
       })),
     },
   };
+}
+
+export async function getConversationMetaById(
+  prisma: PrismaClient,
+  conversationId: string
+): Promise<{
+  id: string;
+  storeId: string;
+  customerPhone: string;
+  customerName: string | null;
+  mode: 'IA' | 'PERSONAL';
+  completed: boolean;
+  unreadCount: number;
+} | null> {
+  if (!useDb()) {
+    const c = memConversations.get(conversationId);
+    if (!c) return null;
+    return {
+      id: c.id,
+      storeId: c.storeId,
+      customerPhone: c.customerPhone,
+      customerName: c.customerName,
+      mode: c.mode,
+      completed: c.completed,
+      unreadCount: c.unreadCount,
+    };
+  }
+  const r = await prisma.chatbotConversation.findUnique({
+    where: { id: conversationId },
+    select: {
+      id: true,
+      storeId: true,
+      customerPhone: true,
+      customerName: true,
+      mode: true,
+      completed: true,
+      unreadCount: true,
+    },
+  });
+  return r || null;
 }
 
 export async function getConversationById(
@@ -393,7 +414,7 @@ export async function getConversationById(
   }
   const r = await prisma.chatbotConversation.findUnique({
     where: { id: conversationId },
-    include: { messages: { orderBy: { createdAt: 'asc' }, take: 150 } },
+    include: { messages: { orderBy: { createdAt: 'desc' }, take: 120 } },
   });
   if (!r) return null;
   return {
@@ -411,7 +432,7 @@ export async function getConversationById(
     rateLimitBlockedUntil: toIso(r.rateLimitBlockedUntil),
     lastMessageAt: r.lastMessageAt.toISOString(),
     lastMessagePreview: r.lastMessagePreview,
-    messages: r.messages.map((m) => ({
+    messages: [...r.messages].reverse().map((m) => ({
       id: m.id,
       conversationId: m.conversationId,
       sender: m.sender,
@@ -423,7 +444,7 @@ export async function getConversationById(
   };
 }
 
-export async function updateConversation(
+export async function updateConversationFields(
   prisma: PrismaClient,
   conversationId: string,
   patch: Partial<{
@@ -439,10 +460,10 @@ export async function updateConversation(
     lastMessageAt: Date;
     lastMessagePreview: string;
   }>
-): Promise<ChatbotConversationRecord | null> {
+): Promise<void> {
   if (!useDb()) {
     const cur = memConversations.get(conversationId);
-    if (!cur) return null;
+    if (!cur) return;
     const updated: ChatbotConversationRecord = {
       ...cur,
       ...(patch.customerName !== undefined ? { customerName: patch.customerName } : {}),
@@ -462,13 +483,33 @@ export async function updateConversation(
       ...(patch.lastMessagePreview !== undefined ? { lastMessagePreview: patch.lastMessagePreview } : {}),
     };
     memConversations.set(conversationId, updated);
-    return { ...updated, messages: [...(memMessages.get(conversationId) || [])] };
+    return;
   }
 
   await prisma.chatbotConversation.update({
     where: { id: conversationId },
     data: patch,
   });
+}
+
+export async function updateConversation(
+  prisma: PrismaClient,
+  conversationId: string,
+  patch: Partial<{
+    customerName: string | null;
+    mode: 'IA' | 'PERSONAL';
+    completed: boolean;
+    unreadCount: number;
+    cartData: any;
+    cartUpdatedAt: Date | null;
+    rateLimitWindowStart: Date | null;
+    rateLimitCount: number;
+    rateLimitBlockedUntil: Date | null;
+    lastMessageAt: Date;
+    lastMessagePreview: string;
+  }>
+): Promise<ChatbotConversationRecord | null> {
+  await updateConversationFields(prisma, conversationId, patch);
   return getConversationById(prisma, conversationId);
 }
 
@@ -554,30 +595,67 @@ export async function appendChatMessage(
   };
 }
 
+export async function updateMessageById(
+  prisma: PrismaClient,
+  messageId: string,
+  patch: Partial<{
+    externalMessageId: string | null;
+    deliveryStatus: 'sent' | 'delivered' | 'read' | 'failed';
+  }>
+): Promise<void> {
+  if (!messageId) return;
+  if (!useDb()) {
+    for (const [convId, msgs] of memMessages.entries()) {
+      const m = msgs.find((x) => x.id === messageId);
+      if (m) {
+        if (patch.externalMessageId !== undefined) m.externalMessageId = patch.externalMessageId;
+        if (patch.deliveryStatus !== undefined) m.deliveryStatus = patch.deliveryStatus;
+        memMessages.set(convId, msgs);
+        return;
+      }
+    }
+    return;
+  }
+
+  await prisma.chatbotMessage.update({
+    where: { id: messageId },
+    data: patch,
+  }).catch(() => {});
+}
+
 export async function updateMessageDeliveryStatusByExternalId(
   prisma: PrismaClient,
   externalMessageId: string,
   deliveryStatus: 'sent' | 'delivered' | 'read' | 'failed'
-): Promise<void> {
-  if (!externalMessageId) return;
+): Promise<Array<{ id: string; conversationId: string }>> {
+  if (!externalMessageId) return [];
   if (!useDb()) {
+    const affected: Array<{ id: string; conversationId: string }> = [];
     for (const [convId, msgs] of memMessages.entries()) {
       let changed = false;
       for (const m of msgs) {
         if (m.externalMessageId === externalMessageId) {
           m.deliveryStatus = deliveryStatus;
+          affected.push({ id: m.id, conversationId: convId });
           changed = true;
         }
       }
       if (changed) memMessages.set(convId, msgs);
     }
-    return;
+    return affected;
   }
 
-  await prisma.chatbotMessage.updateMany({
+  const matches = await prisma.chatbotMessage.findMany({
     where: { externalMessageId },
-    data: { deliveryStatus },
+    select: { id: true, conversationId: true },
   });
+  if (matches.length > 0) {
+    await prisma.chatbotMessage.updateMany({
+      where: { externalMessageId },
+      data: { deliveryStatus },
+    });
+  }
+  return matches;
 }
 
 export async function createChatbotPaymentRequest(
@@ -736,28 +814,10 @@ export async function reviewChatbotPaymentRequest(
     req.reviewedAt = new Date().toISOString();
     memPaymentRequests.set(req.id, req);
 
-    if (params.approve) {
-      const cfg = await getOrCreateChatbotConfig(prisma, req.storeId);
-      const baseDate =
-        cfg.serviceExpiresAt && new Date(cfg.serviceExpiresAt).getTime() > Date.now()
-          ? new Date(cfg.serviceExpiresAt)
-          : new Date();
-      const days = params.daysOverride || req.days || 30;
-      const nextExp = new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000);
-      await updateChatbotConfig(prisma, req.storeId, {
-        isEnabled: true,
-        planStatus: 'active',
-        serviceExpiresAt: nextExp,
-      });
-    } else {
-      const cfg = await getOrCreateChatbotConfig(prisma, req.storeId);
-      const stillValid =
-        cfg.serviceExpiresAt && new Date(cfg.serviceExpiresAt).getTime() > Date.now();
-      await updateChatbotConfig(prisma, req.storeId, {
-        isEnabled: Boolean(stillValid),
-        planStatus: stillValid ? (cfg.trialUsed ? 'trial' : 'active') : 'expired',
-      });
-    }
+    await updateChatbotConfig(prisma, req.storeId, {
+      isEnabled: true,
+      planStatus: 'active',
+    });
     return { ok: true, request: req };
   }
 
@@ -779,28 +839,10 @@ export async function reviewChatbotPaymentRequest(
     },
   });
 
-  if (params.approve) {
-    const cfg = await getOrCreateChatbotConfig(prisma, existing.storeId);
-    const baseDate =
-      cfg.serviceExpiresAt && new Date(cfg.serviceExpiresAt).getTime() > Date.now()
-        ? new Date(cfg.serviceExpiresAt)
-        : new Date();
-    const days = params.daysOverride || existing.days || 30;
-    const nextExp = new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000);
-    await updateChatbotConfig(prisma, existing.storeId, {
-      isEnabled: true,
-      planStatus: 'active',
-      serviceExpiresAt: nextExp,
-    });
-  } else {
-    const cfg = await getOrCreateChatbotConfig(prisma, existing.storeId);
-    const stillValid =
-      cfg.serviceExpiresAt && new Date(cfg.serviceExpiresAt).getTime() > Date.now();
-    await updateChatbotConfig(prisma, existing.storeId, {
-      isEnabled: Boolean(stillValid),
-      planStatus: stillValid ? 'active' : 'expired',
-    });
-  }
+  await updateChatbotConfig(prisma, existing.storeId, {
+    isEnabled: true,
+    planStatus: 'active',
+  });
 
   return {
     ok: true,
