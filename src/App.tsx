@@ -956,8 +956,14 @@ export default function App() {
     );
   }
 
+  const isChatbotTab = screen === 'dashboard' && !isSystemSuspended && activeTab === 'chatbot';
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8fafc] text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900">
+    <div
+      className={`${
+        isChatbotTab ? 'h-[100dvh]' : 'min-h-screen'
+      } flex flex-col bg-[#f8fafc] text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900`}
+    >
       {isLoggingOut && (
         <div className="fixed inset-0 z-[100] bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center gap-3">
           <div className="w-10 h-10 rounded-full border-4 border-[#1e5144]/20 border-t-[#1e5144] animate-spin" />
@@ -1106,7 +1112,13 @@ export default function App() {
             </div>
           ) : null}
 
-          <main className="flex-1 pb-16">
+          <main
+            className={
+              activeTab === 'chatbot'
+                ? 'flex-1 flex flex-col min-h-0 overflow-y-auto md:overflow-hidden pb-0'
+                : 'flex-1 pb-16'
+            }
+          >
             {activeTab === 'inicio' && (
               <HomeView
                 settings={settings}

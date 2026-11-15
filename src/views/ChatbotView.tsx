@@ -409,7 +409,13 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   const showInbox = !isNeverActivated && (effectiveConnectionStatus === 'connected' || (isExpiredOrPending && conversations.length > 0));
 
   return (
-    <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-8 animate-fade-in space-y-4">
+    <div
+      className={`w-full max-w-7xl mx-auto animate-fade-in ${
+        showInbox
+          ? 'px-0 md:px-6 lg:px-8 pt-0 md:pt-3 pb-0 md:pb-5 flex-1 flex flex-col min-h-0 overflow-hidden'
+          : 'px-2.5 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-8 space-y-4 overflow-y-auto'
+      }`}
+    >
       {toastMsg && (
         <div
           className={`fixed bottom-5 right-5 z-50 text-white text-xs font-semibold px-4 py-2.5 rounded-lg shadow-lg animate-fade-in ${
@@ -586,9 +592,13 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
           BANDEJA DE CONVERSACIONES
          ================================================================= */}
       {showInbox && (
-        <div className="space-y-2.5">
+        <div className="flex-1 flex flex-col min-h-0 md:space-y-2.5">
           {/* Enlace superior derecho de guía */}
-          <div className="flex justify-end px-0.5">
+          <div
+            className={`justify-end px-3 py-2 md:px-0.5 md:py-0 shrink-0 ${
+              selectedConversation ? 'hidden md:flex' : 'flex'
+            }`}
+          >
             <button
               type="button"
               onClick={() => setIsGuideOpen(true)}
@@ -600,14 +610,14 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
           </div>
 
           {/* Contenedor dividido en 2 columnas */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col md:flex-row min-h-[480px] h-[calc(100dvh-165px)] md:h-[calc(100vh-195px)] max-h-[740px]">
+          <div className="flex-1 min-h-0 bg-white border-t md:border border-slate-200 rounded-none md:rounded-xl overflow-hidden flex flex-col md:flex-row">
             {/* Columna izquierda: Lista de conversaciones */}
             <aside
-              className={`w-full md:w-[290px] lg:w-[310px] border-b md:border-b-0 md:border-r border-slate-200 flex-col bg-white shrink-0 ${
+              className={`w-full md:w-[290px] lg:w-[310px] border-b md:border-b-0 md:border-r border-slate-200 flex-col bg-white shrink-0 min-h-0 ${
                 selectedConversation ? 'hidden md:flex' : 'flex flex-1 md:flex-none'
               }`}
             >
-              <div className="flex-1 overflow-y-auto">
+              <div className="flex-1 min-h-0 overflow-y-auto">
                 {conversations.length === 0 ? (
                   <div className="h-full flex items-center justify-center p-6 text-center">
                     <p className="text-xs text-slate-400">
@@ -659,7 +669,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
 
             {/* Columna derecha: Hilo de conversación */}
             <section
-              className={`flex-1 flex flex-col bg-white min-w-0 ${
+              className={`flex-1 flex flex-col bg-white min-w-0 min-h-0 h-full overflow-hidden ${
                 !selectedConversation ? 'hidden md:flex' : 'flex'
               }`}
             >
@@ -672,8 +682,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
               ) : (
                 <>
                   {/* Cabecera */}
-                  <div className="px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <div className="sticky top-0 z-10 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
                       <button
                         type="button"
                         onClick={() => setSelectedConvId(null)}
@@ -682,12 +692,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                       >
                         <IoArrowBackOutline className="w-4 h-4" />
                       </button>
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="text-sm sm:text-[15px] font-bold text-slate-900 leading-tight tabular-nums truncate">
                           {selectedConversation.customerName || selectedConversation.customerPhone}
                         </div>
-                        <div className="flex items-center gap-2 mt-0.5 tabular-nums flex-wrap">
-                          <span className="text-xs text-slate-400">
+                        <div className="flex items-center gap-1.5 sm:gap-2 mt-0.5 tabular-nums flex-wrap">
+                          <span className="text-xs text-slate-400 truncate max-w-full">
                             +{selectedConversation.customerPhone}
                           </span>
                           <StatusTag
@@ -740,7 +750,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                   </div>
 
                   {/* Mensajes */}
-                  <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-4 space-y-3 bg-white">
+                  <div className="flex-1 min-h-0 w-full overflow-y-auto px-3 sm:px-5 py-3 sm:py-4 space-y-3 bg-white">
                     {selectedConversation.messages.map((msg) => {
                       if (msg.sender === 'client') {
                         return (
