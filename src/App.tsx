@@ -49,6 +49,7 @@ import { ProductsView } from './views/ProductsView';
 import { ReportsView } from './views/ReportsView';
 import { SettingsView } from './views/SettingsView';
 import { PromoteView } from './views/PromoteView';
+import { ChatbotView } from './views/ChatbotView';
 import { LoginView } from './views/LoginView';
 import { SignupView } from './views/SignupView';
 import { WelcomeView } from './views/WelcomeView';
@@ -1163,6 +1164,7 @@ export default function App() {
               />
             )}
             {activeTab === 'promocionar' && <PromoteView settings={settings} />}
+            {activeTab === 'chatbot' && <ChatbotView settings={settings} />}
           </main>
         </>
       )}

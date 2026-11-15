@@ -4,7 +4,8 @@ import {
   IoCubeOutline, 
   IoBarChartOutline, 
   IoSettingsOutline, 
-  IoShareSocialOutline 
+  IoShareSocialOutline,
+  IoLogoWhatsapp
 } from 'react-icons/io5';
 import { MainTab } from '../types';
 
@@ -29,6 +30,7 @@ export const defaultMainTabs: MainTabItem[] = [
   { id: 'reportes', label: 'Reportes', icon: <IoBarChartOutline className="w-4 h-4" /> },
   { id: 'configuracion', label: 'Configuración', icon: <IoSettingsOutline className="w-4 h-4" /> },
   { id: 'promocionar', label: 'Promocionar', icon: <IoShareSocialOutline className="w-4 h-4" /> },
+  { id: 'chatbot', label: 'Chatbot', icon: <IoLogoWhatsapp className="w-4 h-4 text-[#16a34a]" /> },
 ];
 
 export const MainTabsNav: React.FC<MainTabsNavProps> = ({

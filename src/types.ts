@@ -3,7 +3,8 @@ export type MainTab =
   | 'productos' 
   | 'reportes' 
   | 'configuracion' 
-  | 'promocionar';
+  | 'promocionar'
+  | 'chatbot';
 
 export type AppScreen = 
   | 'dashboard' 
