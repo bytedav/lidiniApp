@@ -8,6 +8,8 @@ import {
   createOrFetchEvolutionInstance,
   connectEvolutionInstance,
   getEvolutionConnectionState,
+  findEvolutionGoInstance,
+  setEvolutionWebhook,
   logoutEvolutionInstance,
   sendEvolutionTextMessage,
   extractQrFromPayload,
@@ -73,10 +75,64 @@ function getPublicBaseUrl(req?: express.Request): string {
   return 'https://lidini.com';
 }
 
-function buildWebhookUrl(storeId: string, req?: express.Request): string {
-  const base = `${getPublicBaseUrl(req)}/api/chatbot/webhook/${encodeURIComponent(storeId)}`;
+function isUnreachableWebhookHost(host: string): boolean {
+  const cleanHost = host.toLowerCase().split(':')[0];
+  if (!cleanHost) return true;
+  if (
+    cleanHost === 'localhost' ||
+    cleanHost === '127.0.0.1' ||
+    cleanHost === '0.0.0.0' ||
+    cleanHost === '::1'
+  ) {
+    return true;
+  }
+  if (cleanHost.startsWith('ais-dev-') && cleanHost.endsWith('.run.app')) {
+    return true;
+  }
+  return false;
+}
+
+function resolveWebhookBaseUrl(req?: express.Request): {
+  baseUrl: string;
+  isReachable: boolean;
+} {
+  const explicit = (
+    process.env.CHATBOT_WEBHOOK_URL ||
+    process.env.WEBHOOK_BASE_URL ||
+    ''
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  if (explicit) {
+    return { baseUrl: explicit, isReachable: true };
+  }
+
+  if (req) {
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
+      .split(',')[0]
+      .trim();
+    const host = String(req.headers['x-forwarded-host'] || req.get('host') || '')
+      .split(',')[0]
+      .trim();
+    if (host && !isUnreachableWebhookHost(host)) {
+      return { baseUrl: `${proto}://${host}`, isReachable: true };
+    }
+  }
+
+  return { baseUrl: getPublicBaseUrl(req), isReachable: false };
+}
+
+function buildWebhookUrl(storeId: string, req?: express.Request): {
+  webhookUrl: string;
+  isReachable: boolean;
+} {
+  const { baseUrl, isReachable } = resolveWebhookBaseUrl(req);
+  const base = `${baseUrl}/api/chatbot/webhook/${encodeURIComponent(storeId)}`;
   const secret = getEvolutionConfig().webhookSecret;
-  return secret ? `${base}?secret=${encodeURIComponent(secret)}` : base;
+  return {
+    webhookUrl: secret ? `${base}?secret=${encodeURIComponent(secret)}` : base,
+    isReachable,
+  };
 }
 
 async function sendDisconnectSingleAlert(
@@ -421,16 +477,34 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
       // If Evolution is configured and instance exists, optionally check live connection state
       if (evoCfg.isConfigured && cfg.evolutionInstanceName && cfg.connectionStatus !== 'disconnected') {
-        const liveState = await getEvolutionConnectionState(cfg.evolutionInstanceName);
+        const instanceName = cfg.evolutionInstanceName;
+        const liveState = await getEvolutionConnectionState(instanceName);
         if (liveState.ok && liveState.state) {
-          if (liveState.state === 'open' && cfg.connectionStatus !== 'connected') {
-            cfg = await updateChatbotConfig(prisma, fullStore.id, {
-              connectionStatus: 'connected',
-              hasConnectedBefore: true,
-              connectedPhone: liveState.phone || cfg.connectedPhone,
-              lastQrCode: null,
-              disconnectNotifiedAt: null,
-            });
+          if (liveState.state === 'open') {
+            const needsConnectUpdate = cfg.connectionStatus !== 'connected';
+            const needsPhoneSync = Boolean(liveState.phone && liveState.phone !== cfg.connectedPhone);
+            if (needsConnectUpdate || needsPhoneSync) {
+              cfg = await updateChatbotConfig(prisma, fullStore.id, {
+                connectionStatus: 'connected',
+                hasConnectedBefore: true,
+                connectedPhone: liveState.phone || cfg.connectedPhone,
+                lastQrCode: null,
+                disconnectNotifiedAt: null,
+              });
+            }
+
+            // Si tenemos una URL pública real para este backend y difiere del webhook en Evolution Go, auto-reparar
+            const webhookTarget = buildWebhookUrl(fullStore.id, req);
+            if (webhookTarget.isReachable) {
+              let registeredWebhook = liveState.webhook ?? null;
+              if (registeredWebhook === null) {
+                const summary = await findEvolutionGoInstance(instanceName).catch(() => null);
+                registeredWebhook = summary?.webhook || null;
+              }
+              if (registeredWebhook !== webhookTarget.webhookUrl) {
+                await setEvolutionWebhook(instanceName, webhookTarget.webhookUrl).catch(() => {});
+              }
+            }
           } else if (liveState.state === 'close' && cfg.connectionStatus === 'connected') {
             cfg = await updateChatbotConfig(prisma, fullStore.id, {
               connectionStatus: 'disconnected',
@@ -525,7 +599,12 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         connectionStatus: 'connecting',
       });
 
-      const webhookUrl = buildWebhookUrl(fullStore.id, req);
+      const { webhookUrl, isReachable } = buildWebhookUrl(fullStore.id, req);
+      if (!isReachable) {
+        console.warn(
+          `[Chatbot Webhook] Atención: no se detectó URL pública alcanzable para este backend (fallback actual: ${webhookUrl.split('?')[0]}). Configura WEBHOOK_BASE_URL o abre el panel desde el dominio desplegado de este servidor.`
+        );
+      }
       const evoRes = await createOrFetchEvolutionInstance(instanceName, webhookUrl);
 
       if (!evoRes.ok) {
@@ -541,6 +620,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           evolutionInstanceName: instanceName,
           connectionStatus: 'connected',
           hasConnectedBefore: true,
+          connectedPhone: evoRes.phone || cfg.connectedPhone,
           lastQrCode: null,
           disconnectNotifiedAt: null,
         });
@@ -592,7 +672,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.json({ success: true, config: cfg, connected: true });
       }
 
-      const webhookUrl = buildWebhookUrl(fullStore.id, req);
+      const { webhookUrl } = buildWebhookUrl(fullStore.id, req);
       const qrRes = await connectEvolutionInstance(cfg.evolutionInstanceName, webhookUrl);
       if (qrRes.ok) {
         const qrPayload = qrRes.qrBase64 || qrRes.qrCode || cfg.lastQrCode;
@@ -1049,37 +1129,81 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           return res.status(200).json({ received: true, ignored: 'from_me' });
         }
 
-        const remoteJid = String(
+        const primaryChatJid = String(
           key.remoteJid ||
             info.Chat ||
             info.chat ||
-            info.Sender ||
-            info.sender ||
             info.RemoteJid ||
             msgData.RemoteJid ||
             msgData.remoteJid ||
             ''
         );
-        const isGroup = Boolean(
+        const jidCandidates = [
+          key.remoteJid,
+          key.remoteJidAlt,
+          info.Chat,
+          info.chat,
+          info.SenderAlt,
+          info.senderAlt,
+          info.Sender,
+          info.sender,
+          info.RecipientAlt,
+          info.recipientAlt,
+          info.RemoteJid,
+          msgData.RemoteJid,
+          msgData.remoteJid,
+        ]
+          .map((v) => String(v || '').trim())
+          .filter(Boolean);
+
+        const isGroupOrChannel = Boolean(
           info.IsGroup ||
             info.isGroup ||
-            remoteJid.endsWith('@g.us') ||
-            remoteJid === 'status@broadcast'
+            primaryChatJid.endsWith('@g.us') ||
+            primaryChatJid.endsWith('@newsletter') ||
+            primaryChatJid === 'status@broadcast'
         );
-        if (!remoteJid || isGroup) {
+        const preferredPhoneJid =
+          jidCandidates.find((j) => j.endsWith('@s.whatsapp.net') || j.endsWith('@c.us')) ||
+          jidCandidates.find(
+            (j) =>
+              !j.endsWith('@g.us') &&
+              !j.endsWith('@newsletter') &&
+              !j.endsWith('@lid') &&
+              j !== 'status@broadcast'
+          ) ||
+          primaryChatJid ||
+          jidCandidates[0] ||
+          '';
+
+        if (!preferredPhoneJid || isGroupOrChannel) {
           return res.status(200).json({ received: true, ignored: 'group_or_status' });
         }
 
-        const customerPhone = normalizeWhatsappNumber(remoteJid);
+        const customerPhone = normalizeWhatsappNumber(preferredPhoneJid);
         if (!customerPhone) {
           return res.status(200).json({ received: true, ignored: 'invalid_phone' });
         }
 
-        const m = msgData.message || msgData.Message || {};
+        const rawMsg = msgData.message || msgData.Message || {};
+        const m =
+          rawMsg.ephemeralMessage?.message ||
+          rawMsg.EphemeralMessage?.Message ||
+          rawMsg.viewOnceMessage?.message ||
+          rawMsg.ViewOnceMessage?.Message ||
+          rawMsg.viewOnceMessageV2?.message ||
+          rawMsg.ViewOnceMessageV2?.Message ||
+          rawMsg.documentWithCaptionMessage?.message ||
+          rawMsg.DocumentWithCaptionMessage?.Message ||
+          rawMsg.editedMessage?.message ||
+          rawMsg.EditedMessage?.Message ||
+          rawMsg;
+
         const text =
           m.conversation ||
           m.Conversation ||
           m.extendedTextMessage?.text ||
+          m.ExtendedTextMessage?.text ||
           m.ExtendedTextMessage?.Text ||
           m.extendedTextMessage?.Text ||
           m.buttonsResponseMessage?.selectedDisplayText ||

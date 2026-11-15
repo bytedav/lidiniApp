@@ -21,6 +21,10 @@ DIRECT_URL="postgresql://postgres.[ref]:[password]@aws-0-[region].pooler.supabas
 # Credenciales de Supabase
 VITE_SUPABASE_URL="https://[project-ref].supabase.co"
 VITE_SUPABASE_PUBLISHABLE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+
+# URL de la tienda pública (links enviados por el bot) y URL pública de este backend para webhooks de Evolution Go
+PUBLIC_APP_URL="https://lidini.com"
+WEBHOOK_BASE_URL="https://admin.tu-dominio.com"
 ```
 
 ### Configuración del proveedor de IA del Chatbot (opcional)

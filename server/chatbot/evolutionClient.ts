@@ -136,13 +136,15 @@ async function evoGlobalFetch<T = any>(
   return rawEvoFetch<T>(path, cfg.apiKey, init);
 }
 
-interface EvolutionGoInstanceSummary {
+export interface EvolutionGoInstanceSummary {
   id?: string;
   name: string;
   token?: string;
   connected?: boolean;
   loggedIn?: boolean;
   jid?: string | null;
+  webhook?: string | null;
+  events?: string | null;
 }
 
 function parseInstanceList(payload: any): EvolutionGoInstanceSummary[] {
@@ -176,12 +178,14 @@ function parseInstanceList(payload: any): EvolutionGoInstanceSummary[] {
         connected,
         loggedIn,
         jid: item?.jid || item?.Jid || item?.owner || null,
+        webhook: item?.webhook || item?.webhookUrl || null,
+        events: item?.events || null,
       };
     })
     .filter(Boolean) as EvolutionGoInstanceSummary[];
 }
 
-async function findEvolutionGoInstance(
+export async function findEvolutionGoInstance(
   instanceName: string
 ): Promise<EvolutionGoInstanceSummary | null> {
   const res = await evoGlobalFetch<any>('/instance/all', { method: 'GET' });
@@ -246,6 +250,7 @@ export async function createOrFetchEvolutionInstance(
   qrCode?: string | null;
   pairingCode?: string | null;
   state?: 'open' | 'connecting' | 'close';
+  phone?: string | null;
   error?: string;
 }> {
   const cfg = getEvolutionConfig();
@@ -258,7 +263,11 @@ export async function createOrFetchEvolutionInstance(
   if (existing) {
     if (existing.connected && existing.loggedIn) {
       await setEvolutionWebhook(instanceName, webhookUrl).catch(() => {});
-      return { ok: true, state: 'open' };
+      return {
+        ok: true,
+        state: 'open',
+        phone: existing.jid ? normalizeWhatsappNumber(String(existing.jid)) : null,
+      };
     }
     return connectEvolutionInstance(instanceName, webhookUrl);
   }
@@ -386,6 +395,7 @@ export async function getEvolutionConnectionState(instanceName: string): Promise
   notFound?: boolean;
   state?: 'open' | 'connecting' | 'close';
   phone?: string | null;
+  webhook?: string | null;
   error?: string;
 }> {
   const res = await evoInstanceFetch<any>(instanceName, '/instance/status', {
@@ -402,6 +412,7 @@ export async function getEvolutionConnectionState(instanceName: string): Promise
         status: 200,
         state: isOpen ? 'open' : 'close',
         phone: found.jid ? normalizeWhatsappNumber(String(found.jid)) : null,
+        webhook: found.webhook || null,
       };
     }
     return {
@@ -435,11 +446,22 @@ export async function getEvolutionConnectionState(instanceName: string): Promise
     res.data?.instance?.owner ||
     null;
 
+  let phone = jid ? normalizeWhatsappNumber(String(jid)) : null;
+  let webhook: string | null = null;
+  if (!phone && state === 'open') {
+    const summary = await findEvolutionGoInstance(instanceName).catch(() => null);
+    if (summary?.jid) {
+      phone = normalizeWhatsappNumber(String(summary.jid)) || null;
+    }
+    webhook = summary?.webhook || null;
+  }
+
   return {
     ok: true,
     status: res.status,
     state,
-    phone: jid ? normalizeWhatsappNumber(String(jid)) : null,
+    phone,
+    webhook,
   };
 }
 
