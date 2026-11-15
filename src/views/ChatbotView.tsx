@@ -557,16 +557,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
          ================================================================= */}
       {isLinkingScreen && (
         <div className="pt-8 pb-12 px-4 flex flex-col items-center text-center">
-          <span
-            className={`inline-block rounded-full px-3.5 py-1 text-[11px] font-bold tracking-wider uppercase mb-3 ${
-              effectiveConnectionStatus === 'disconnected'
-                ? 'bg-[#fde2e2] text-[#b91c1c]'
-                : 'bg-[#fef3c7] text-[#92400e]'
-            }`}
-          >
-            WHATSAPP DESCONECTADO
-          </span>
-
           <h2 className="text-2xl sm:text-[28px] font-bold text-slate-900 tracking-tight mb-2.5">
             Vincula el WhatsApp de tu tienda
           </h2>
@@ -904,164 +894,120 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
             aria-modal="true"
             aria-labelledby="chatbot-guide-title"
             onClick={() => setIsGuideOpen(false)}
-            className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+            className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 overflow-y-auto"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
+              className="bg-white rounded-2xl max-w-[400px] w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
             >
               {/* Cabecera */}
-              <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-xs flex items-center justify-between px-5 py-4 border-b border-slate-100">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-8 h-8 rounded-lg bg-[#edf7f1] text-[#1e5144] flex items-center justify-center shrink-0">
+              <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-lg bg-[#edf7f1] text-[#1e5144] flex items-center justify-center shrink-0">
                     <IoLogoWhatsapp className="w-4 h-4" />
                   </span>
-                  <div>
-                    <h3 id="chatbot-guide-title" className="text-base font-bold text-slate-900 leading-tight">
-                      ¿Cómo funciona tu Chatbot?
-                    </h3>
-                  </div>
+                  <h3 id="chatbot-guide-title" className="text-sm font-bold text-slate-900 leading-tight">
+                    ¿Cómo funciona?
+                  </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsGuideOpen(false)}
                   aria-label="Cerrar guía"
-                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
+                  className="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
                 >
                   <IoCloseOutline className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="p-5 space-y-4">
-                {/* Paso 1: De dónde toma los datos */}
-                <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-4 flex items-start gap-3.5">
-                  <svg
-                    viewBox="0 0 56 56"
-                    className="w-12 h-12 shrink-0"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <rect width="56" height="56" rx="14" fill="#EDF7F1" />
+              <div className="p-3.5 space-y-2.5">
+                {/* 1. Info real */}
+                <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-2.5 flex items-center gap-3">
+                  <svg viewBox="0 0 44 44" className="w-9 h-9 shrink-0" fill="none" aria-hidden="true">
+                    <rect width="44" height="44" rx="11" fill="#EDF7F1" />
                     <path
-                      d="M16 23L18.5 16H37.5L40 23H16Z"
+                      d="M12 18.5L14 13H30L32 18.5H12Z"
                       fill="#1E5144"
                       fillOpacity="0.16"
                       stroke="#1E5144"
-                      strokeWidth="2"
+                      strokeWidth="1.8"
                       strokeLinejoin="round"
                     />
-                    <path
-                      d="M18 23V39C18 40.1 18.9 41 20 41H36C37.1 41 38 40.1 38 39V23"
-                      stroke="#1E5144"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                    />
-                    <rect x="24" y="30" width="8" height="11" rx="1.5" fill="#1E5144" fillOpacity="0.22" stroke="#1E5144" strokeWidth="1.8" />
-                    <circle cx="42" cy="17" r="7" fill="#1E5144" />
-                    <path d="M39 17L41 19L45 15" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M14 18.5V31C14 31.8 14.7 32.5 15.5 32.5H28.5C29.3 32.5 30 31.8 30 31V18.5" stroke="#1E5144" strokeWidth="1.8" strokeLinecap="round" />
+                    <rect x="19" y="24" width="6" height="8.5" rx="1.2" fill="#1E5144" fillOpacity="0.22" stroke="#1E5144" strokeWidth="1.6" />
+                    <circle cx="33" cy="13" r="5" fill="#1E5144" />
+                    <path d="M31 13L32.4 14.4L35 11.8" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                   <div className="min-w-0 flex-1">
-                    <h4 className="text-sm font-bold text-slate-900">
-                      1. Usa la info de tu tienda
-                    </h4>
-                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                      El bot responde con tus productos, precios, horarios y medios de pago reales. Nunca inventa precios ni vende si tu tienda está cerrada.
+                    <p className="text-xs font-bold text-slate-900">Usa tu catálogo real</p>
+                    <p className="text-[11px] text-slate-600 leading-snug mt-0.5">
+                      Responde con tus productos, precios y horarios.
                     </p>
                   </div>
                 </div>
 
-                {/* Paso 2: Los 3 estados del chat */}
-                <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-                  <div className="flex items-center gap-2">
-                    <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0 text-[#1e5144]" fill="none" aria-hidden="true">
-                      <path
-                        d="M4 6.5C4 5.12 5.12 4 6.5 4H17.5C18.88 4 20 5.12 20 6.5V14.5C20 15.88 18.88 17 17.5 17H9L4.5 20.5V17H6.5C5.12 17 4 15.88 4 14.5V6.5Z"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinejoin="round"
-                      />
-                      <circle cx="9" cy="10.5" r="1" fill="currentColor" />
-                      <circle cx="12" cy="10.5" r="1" fill="currentColor" />
-                      <circle cx="15" cy="10.5" r="1" fill="currentColor" />
-                    </svg>
-                    <h4 className="text-sm font-bold text-slate-900">
-                      2. ¿Quién responde cada chat?
-                    </h4>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div className="rounded-lg border border-sky-100 bg-sky-50/60 p-3 space-y-1.5">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#e0f2fe] text-[#0369a1] text-[10px] font-bold uppercase tracking-wide">
+                {/* 2. Estados */}
+                <div className="rounded-xl border border-slate-200 bg-white p-2.5 space-y-1.5">
+                  <p className="text-xs font-bold text-slate-900 px-0.5">¿Quién responde?</p>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2 rounded-lg bg-sky-50/70 px-2.5 py-1.5">
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#e0f2fe] text-[#0369a1] text-[10px] font-bold uppercase shrink-0">
                         IA
                       </span>
-                      <p className="text-xs text-slate-700 leading-snug">
-                        El bot atiende solo, arma el carrito y registra el pedido cuando el cliente confirma.
+                      <p className="text-[11px] text-slate-700 leading-snug">
+                        El bot atiende y toma pedidos solo.
                       </p>
                     </div>
-
-                    <div className="rounded-lg border border-amber-100 bg-amber-50/60 p-3 space-y-1.5">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#fef3c7] text-[#b45309] text-[10px] font-bold uppercase tracking-wide">
+                    <div className="flex items-center gap-2 rounded-lg bg-amber-50/70 px-2.5 py-1.5">
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#fef3c7] text-[#b45309] text-[10px] font-bold uppercase shrink-0">
                         PERSONAL
                       </span>
-                      <p className="text-xs text-slate-700 leading-snug">
-                        Respondes tú desde aquí. Se activa al tocar <strong>Atender yo</strong> o enviar un mensaje.
+                      <p className="text-[11px] text-slate-700 leading-snug">
+                        Respondes tú (al escribir o tocar <strong>Atender yo</strong>).
                       </p>
                     </div>
-
-                    <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 p-3 space-y-1.5">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#bbf7d0] text-[#15803d] text-[10px] font-bold uppercase tracking-wide">
+                    <div className="flex items-center gap-2 rounded-lg bg-emerald-50/70 px-2.5 py-1.5">
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#bbf7d0] text-[#15803d] text-[10px] font-bold uppercase shrink-0">
                         COMPLETADO
                       </span>
-                      <p className="text-xs text-slate-700 leading-snug">
-                        Chat cerrado. Si el cliente escribe otro día, el bot lo vuelve a atender solo.
+                      <p className="text-[11px] text-slate-700 leading-snug">
+                        Chat cerrado. Vuelve a IA si escribe otra vez.
                       </p>
                     </div>
                   </div>
                 </div>
 
-                {/* Paso 3: Avisos automáticos */}
-                <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-4 flex items-start gap-3.5">
-                  <svg
-                    viewBox="0 0 56 56"
-                    className="w-12 h-12 shrink-0"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <rect width="56" height="56" rx="14" fill="#E0F2FE" />
+                {/* 3. Avisos */}
+                <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-2.5 flex items-center gap-3">
+                  <svg viewBox="0 0 44 44" className="w-9 h-9 shrink-0" fill="none" aria-hidden="true">
+                    <rect width="44" height="44" rx="11" fill="#E0F2FE" />
                     <path
-                      d="M28 15C23.03 15 19 19.03 19 24V31L16 35H40L37 31V24C37 19.03 32.97 15 28 15Z"
+                      d="M22 12C18.1 12 15 15.1 15 19V24.5L12.5 27.5H31.5L29 24.5V19C29 15.1 25.9 12 22 12Z"
                       fill="#0369A1"
                       fillOpacity="0.16"
                       stroke="#0369A1"
-                      strokeWidth="2"
+                      strokeWidth="1.8"
                       strokeLinejoin="round"
                     />
-                    <path
-                      d="M24.5 35C24.9 37 26.3 38.5 28 38.5C29.7 38.5 31.1 37 31.5 35"
-                      stroke="#0369A1"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                    />
-                    <circle cx="38" cy="18" r="5" fill="#15803D" />
+                    <path d="M19.3 27.5C19.6 29.1 20.7 30.2 22 30.2C23.3 30.2 24.4 29.1 24.7 27.5" stroke="#0369A1" strokeWidth="1.8" strokeLinecap="round" />
+                    <circle cx="30" cy="14" r="4" fill="#15803D" />
                   </svg>
                   <div className="min-w-0 flex-1">
-                    <h4 className="text-sm font-bold text-slate-900">
-                      3. Avisa al cliente sin mover un dedo
-                    </h4>
-                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                      Cada vez que marques un pedido como <strong>Confirmado</strong>, <strong>Enviado</strong> o <strong>Entregado</strong>, tu cliente recibe un WhatsApp automático.
+                    <p className="text-xs font-bold text-slate-900">Avisos automáticos</p>
+                    <p className="text-[11px] text-slate-600 leading-snug mt-0.5">
+                      Notifica por WhatsApp al confirmar o enviar un pedido.
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div className="flex justify-end px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl">
+              <div className="px-3.5 py-2.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl flex justify-end">
                 <button
                   type="button"
                   onClick={() => setIsGuideOpen(false)}
-                  className="px-5 py-2 bg-[#1e5144] hover:bg-[#163d33] text-white text-xs sm:text-sm font-semibold rounded-lg cursor-pointer transition-colors"
+                  className="w-full sm:w-auto px-5 py-1.5 bg-[#1e5144] hover:bg-[#163d33] text-white text-xs font-semibold rounded-lg cursor-pointer transition-colors"
                 >
-                  ¡Entendido!
+                  Entendido
                 </button>
               </div>
             </div>
