@@ -269,7 +269,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             {/* Header matching image_832c2bcb.png */}
             <div className="flex items-start justify-between border-b border-slate-100 pb-4">
               <div>
-                <h2 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
+                <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
                   Diseño
                 </h2>
               </div>
@@ -419,7 +419,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
           <div className="space-y-6 animate-fade-in text-slate-800">
             {/* Header matching image_2f8388e3.png */}
             <div className="border-b border-slate-100 pb-4">
-              <h2 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
+              <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
                 Estructura
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
@@ -739,7 +739,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             </div>
 
             <div>
-              <h2 className="text-xl md:text-2xl font-extrabold text-slate-900 tracking-tight">
+              <h2 className="text-lg md:text-xl font-extrabold text-slate-900 tracking-tight">
                 ¡Tu tienda {currentStore.businessName} está lista!
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 mt-2 max-w-md mx-auto">

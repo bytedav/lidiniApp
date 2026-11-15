@@ -1064,7 +1064,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleOpenUpgradePlanFromBanner}
-                  className="no-text-btn px-4 py-2 bg-white hover:bg-rose-50 text-[#e55663] font-bold text-sm rounded-md shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-4 py-2 bg-white hover:bg-rose-50 text-[#e55663] font-bold text-sm rounded-md shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Mejorar Plan
                 </button>
@@ -1079,7 +1079,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleOpenUpgradePlanFromBanner}
-                    className="no-text-btn inline underline font-semibold text-white hover:text-white/90 cursor-pointer text-sm sm:text-base bg-transparent p-0 align-baseline"
+                    className="inline underline font-semibold text-white hover:text-white/90 cursor-pointer text-sm sm:text-base bg-transparent p-0 align-baseline"
                   >
                     Mejorar mi plan.
                   </button>

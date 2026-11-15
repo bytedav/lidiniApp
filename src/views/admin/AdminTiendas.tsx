@@ -221,7 +221,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
             placeholder="Buscar por nombre, slug, email o teléfono..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 text-xs md:text-sm bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-slate-800 outline-none transition"
+            className="w-full pl-9 pr-3 py-2 md:text-sm bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-slate-800 outline-none transition"
           />
         </div>
 
@@ -309,7 +309,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs md:text-sm border-collapse">
             <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <tr className="bg-slate-50/80 border-b border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-500">
                 <th className="py-3 px-4">Comercio</th>
                 <th className="py-3 px-4 whitespace-nowrap">Plan</th>
                 <th className="py-3 px-4 text-right whitespace-nowrap">Saldo</th>
@@ -349,7 +349,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   >
                     <td className="py-3.5 px-4 max-w-[260px]">
                       <div className="font-bold text-slate-900 truncate">{store.businessName}</div>
-                      <div className="text-[11px] font-mono text-[#164e43] truncate mt-0.5">
+                      <div className="text-xs font-mono text-[#164e43] truncate mt-0.5">
                         /{store.username}
                       </div>
                     </td>
@@ -357,14 +357,14 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${getPlanBadgeClasses(
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap ${getPlanBadgeClasses(
                             store.planName
                           )}`}
                         >
                           {getPlanLabel(store.planName)}
                         </span>
                         {isStoreExpiringOrExpired(store) && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
+                          <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-amber-100 text-amber-800">
                             Por vencer
                           </span>
                         )}
@@ -379,17 +379,17 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
 
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
                       {isAdminSuspendedStore(store) ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
                           <IoCloseCircleOutline className="w-3.5 h-3.5 shrink-0" />
                           Suspendida
                         </span>
                       ) : isClientDisabledStore(store) ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
                           <IoAlertCircleOutline className="w-3.5 h-3.5 shrink-0" />
                           Deshabilitada
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
                           <IoCheckmarkCircleOutline className="w-3.5 h-3.5 shrink-0" />
                           Activa
                         </span>
@@ -445,21 +445,21 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
             <div className="p-5 sm:p-6 border-b border-slate-200 flex items-start justify-between gap-3 sticky top-0 bg-white z-20">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+                  <h2 className="text-lg md:text-xl font-bold text-slate-900 truncate">
                     {selectedStore.businessName}
                   </h2>
                   {isAdminSuspendedStore(selectedStore) ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
                       <IoCloseCircleOutline className="w-3.5 h-3.5" />
                       Suspendida
                     </span>
                   ) : isClientDisabledStore(selectedStore) ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
                       <IoAlertCircleOutline className="w-3.5 h-3.5" />
                       Deshabilitada por cliente
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
                       <IoCheckmarkCircleOutline className="w-3.5 h-3.5" />
                       Activa
                     </span>
@@ -485,7 +485,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               {/* Tarjetas de métricas principales */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                     Saldo actual
                   </span>
                   <div className="text-xl font-black font-mono text-slate-900 mt-1">
@@ -494,7 +494,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                     Plan actual
                   </span>
                   <div className="mt-1.5 flex items-center gap-2 flex-wrap">
@@ -506,7 +506,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                       {getPlanLabel(selectedStore.planName)}
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-1">
+                  <div className="text-xs text-slate-500 mt-1">
                     {selectedStore.planName === 'PLAN_GRATUITO' ? (
                       <span className="text-emerald-700 font-semibold">Permanente</span>
                     ) : selectedStore.planExpiryDate && !isNaN(new Date(selectedStore.planExpiryDate).getTime()) ? (
@@ -520,7 +520,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
 
               {/* Contenido y uso */}
               <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-                <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                   Catálogo y Actividad
                 </h4>
                 <div className="grid grid-cols-2 gap-3">
@@ -529,7 +529,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                       <IoCubeOutline className="w-4 h-4" />
                     </div>
                     <div>
-                      <div className="text-[11px] text-slate-500">Productos</div>
+                      <div className="text-xs text-slate-500">Productos</div>
                       <div className="font-bold text-slate-900">
                         {selectedStore.productCount}
                         {selectedStore.productLimit ? ` / ${selectedStore.productLimit}` : ' (Sin límite)'}
@@ -541,7 +541,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                       <IoReceiptOutline className="w-4 h-4" />
                     </div>
                     <div>
-                      <div className="text-[11px] text-slate-500">Pedidos</div>
+                      <div className="text-xs text-slate-500">Pedidos</div>
                       <div className="font-bold text-slate-900">{selectedStore.orderCount}</div>
                     </div>
                   </div>
@@ -550,7 +550,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
 
               {/* Contacto y datos generales */}
               <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-                <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                   Información de Contacto y Registro
                 </h4>
                 <div className="space-y-2.5 text-slate-700">
@@ -572,7 +572,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                         )}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[11px] transition shrink-0"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs transition shrink-0"
                       >
                         <IoLogoWhatsapp className="w-3.5 h-3.5" />
                         <span>Abrir WhatsApp</span>
@@ -608,7 +608,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                         setNotesDraft(selectedStore.adminNotes || '');
                         setIsEditingNotes(true);
                       }}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-900 hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-amber-900 hover:underline cursor-pointer"
                     >
                       <IoCreateOutline className="w-3.5 h-3.5" />
                       <span>{selectedStore.adminNotes ? 'Editar' : 'Agregar nota'}</span>
@@ -634,7 +634,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                       value={notesDraft}
                       onChange={(e) => setNotesDraft(e.target.value)}
                       placeholder="Anota acuerdos comerciales, seguimiento de soporte o detalles de pago..."
-                      className="w-full px-3 py-2 text-xs bg-white border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
+                      className="w-full px-3 py-2 md:text-xs bg-white border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
                     />
                     <div className="flex items-center justify-end gap-2">
                       <button
@@ -666,10 +666,10 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               {/* Historial financiero reciente */}
               <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Historial de Saldo y Pagos
                   </h4>
-                  <span className="text-[11px] text-slate-400">{storeHistory.length} mov.</span>
+                  <span className="text-xs text-slate-400">{storeHistory.length} mov.</span>
                 </div>
 
                 {historyLoading ? (
@@ -694,7 +694,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                             )}
                             <div className="min-w-0">
                               <div className="font-semibold text-slate-800 truncate">{tx.title}</div>
-                              <div className="text-[10px] text-slate-400">
+                              <div className="text-xs text-slate-400">
                                 {tx.createdAt
                                   ? new Date(tx.createdAt).toLocaleDateString('es-PE', {
                                       timeZone: 'America/Lima',
@@ -717,7 +717,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                               {isPositive ? `+S/ ${amt.toFixed(2)}` : `-S/ ${Math.abs(amt).toFixed(2)}`}
                             </div>
                             {bonus > 0 && (
-                              <div className="text-[10px] font-mono text-emerald-600">
+                              <div className="text-xs font-mono text-emerald-600">
                                 +S/ {bonus.toFixed(2)} bono
                               </div>
                             )}

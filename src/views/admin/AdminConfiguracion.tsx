@@ -331,7 +331,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
           {/* Header limpio sin caja exterior, igual a SettingsView */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+              <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
                 Cuentas de Cobro y Bonos
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 mt-1">
@@ -368,7 +368,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                       onClick={() => setOpenSection(openSection === 'yape' ? 'bonos' : 'yape')}
                       className="flex items-center gap-2 text-left cursor-pointer min-w-0 flex-1"
                     >
-                      <h3 className="font-bold text-sm text-slate-900">Yape / Plin</h3>
+                      <h3 className="font-bold text-base text-slate-900">Yape / Plin</h3>
                       {openSection === 'yape' ? (
                         <IoChevronUpOutline className="w-4 h-4 text-slate-400 shrink-0" />
                       ) : (
@@ -396,7 +396,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                           type="text"
                           value={config.yapeHolderName}
                           onChange={(e) => setConfig({ ...config, yapeHolderName: e.target.value })}
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs sm:text-sm outline-none"
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm outline-none"
                         />
                       </div>
                       <div>
@@ -405,7 +405,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                           type="text"
                           value={config.yapePhone}
                           onChange={(e) => setConfig({ ...config, yapePhone: e.target.value })}
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs sm:text-sm font-mono outline-none"
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm font-mono outline-none"
                         />
                       </div>
                     </div>
@@ -426,7 +426,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                       }
                       className="flex items-center gap-2 text-left cursor-pointer min-w-0 flex-1"
                     >
-                      <h3 className="font-bold text-sm text-slate-900">Transferencia Bancaria</h3>
+                      <h3 className="font-bold text-base text-slate-900">Transferencia Bancaria</h3>
                       {openSection === 'transfer' ? (
                         <IoChevronUpOutline className="w-4 h-4 text-slate-400 shrink-0" />
                       ) : (
@@ -458,7 +458,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                           type="text"
                           value={config.bankName}
                           onChange={(e) => setConfig({ ...config, bankName: e.target.value })}
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs sm:text-sm outline-none"
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm outline-none"
                         />
                       </div>
                       <div>
@@ -469,7 +469,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                           onChange={(e) =>
                             setConfig({ ...config, bankCurrencyLabel: e.target.value })
                           }
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs sm:text-sm outline-none"
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm outline-none"
                         />
                       </div>
                       <div className="sm:col-span-2">
@@ -482,7 +482,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                           onChange={(e) =>
                             setConfig({ ...config, bankAccountTitle: e.target.value })
                           }
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs sm:text-sm outline-none"
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm outline-none"
                         />
                       </div>
                       <div>
@@ -493,7 +493,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                           onChange={(e) =>
                             setConfig({ ...config, bankAccountNumber: e.target.value })
                           }
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs font-mono outline-none"
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-xs font-mono outline-none"
                         />
                       </div>
                       <div>
@@ -502,7 +502,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                           type="text"
                           value={config.bankCci}
                           onChange={(e) => setConfig({ ...config, bankCci: e.target.value })}
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs font-mono outline-none"
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-xs font-mono outline-none"
                         />
                       </div>
                     </div>
@@ -516,7 +516,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                     onClick={() => setOpenSection(openSection === 'bonos' ? 'yape' : 'bonos')}
                     className="w-full p-4 flex items-center justify-between text-left cursor-pointer"
                   >
-                    <h3 className="font-bold text-sm text-slate-900">
+                    <h3 className="font-bold text-base text-slate-900">
                       Bono de Bienvenida y Soporte
                     </h3>
                     {openSection === 'bonos' ? (
@@ -540,7 +540,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                           onChange={(e) =>
                             setConfig({ ...config, welcomeBonusPEN: Number(e.target.value) || 0 })
                           }
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs sm:text-sm font-mono outline-none"
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm font-mono outline-none"
                         />
                       </div>
                       <div>
@@ -552,7 +552,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                           placeholder="Ej: 51999999999"
                           value={config.supportWhatsapp}
                           onChange={(e) => setConfig({ ...config, supportWhatsapp: e.target.value })}
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs sm:text-sm font-mono outline-none"
+                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm font-mono outline-none"
                         />
                       </div>
                     </div>
@@ -565,8 +565,8 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                 <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
                     <div className="min-w-0 flex-1">
-                      <h3 className="font-bold text-sm text-slate-900">Paquetes de Recarga</h3>
-                      <p className="text-[11px] text-slate-500">
+                      <h3 className="font-bold text-base text-slate-900">Paquetes de Recarga</h3>
+                      <p className="text-xs text-slate-500">
                         Montos rápidos y bonos visibles al recargar saldo
                       </p>
                     </div>
@@ -587,7 +587,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                         className="grid grid-cols-12 gap-2 items-end bg-[#f8fafc] border border-slate-200/80 rounded-md p-2.5 sm:p-2"
                       >
                         <div className="col-span-6 sm:col-span-3">
-                          <label className="text-[10px] font-bold text-slate-500 block">S/</label>
+                          <label className="text-xs font-bold text-slate-500 block">S/</label>
                           <input
                             type="number"
                             min="1"
@@ -596,11 +596,11 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             onChange={(e) =>
                               handleTierChange(idx, { amount: Number(e.target.value) || 0 })
                             }
-                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded font-mono font-bold text-slate-800 text-xs"
+                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded font-mono font-bold text-slate-800 md:text-xs"
                           />
                         </div>
                         <div className="col-span-6 sm:col-span-3">
-                          <label className="text-[10px] font-bold text-slate-500 block">
+                          <label className="text-xs font-bold text-slate-500 block">
                             Bono (S/)
                           </label>
                           <input
@@ -611,18 +611,18 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             onChange={(e) =>
                               handleTierChange(idx, { bonus: Number(e.target.value) || 0 })
                             }
-                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded font-mono font-bold text-emerald-700 text-xs"
+                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded font-mono font-bold text-emerald-700 md:text-xs"
                           />
                         </div>
                         <div className="col-span-8 sm:col-span-4">
-                          <label className="text-[10px] font-bold text-slate-500 block">
+                          <label className="text-xs font-bold text-slate-500 block">
                             Etiqueta
                           </label>
                           <input
                             type="text"
                             value={tier.label}
                             onChange={(e) => handleTierChange(idx, { label: e.target.value })}
-                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-slate-800 text-xs"
+                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-slate-800 md:text-xs"
                           />
                         </div>
                         <div className="col-span-4 sm:col-span-2 flex items-center justify-end gap-1 pb-0.5 sm:pb-0 sm:pt-3">
@@ -669,7 +669,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                         onChange={(e) =>
                           setConfig({ ...config, customTier50Bonus: Number(e.target.value) || 0 })
                         }
-                        className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs font-mono outline-none"
+                        className="w-full px-3 py-2 bg-[#edf2f7] rounded-md md:text-xs font-mono outline-none"
                       />
                     </div>
                     <div>
@@ -685,7 +685,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                         onChange={(e) =>
                           setConfig({ ...config, customTier100Pct: Number(e.target.value) || 0 })
                         }
-                        className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs font-mono outline-none"
+                        className="w-full px-3 py-2 bg-[#edf2f7] rounded-md md:text-xs font-mono outline-none"
                       />
                     </div>
                   </div>
@@ -703,7 +703,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+              <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
                 Rubros de Negocio
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 mt-1">
@@ -740,7 +740,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                   placeholder="Ej: Restaurante / Comida rápida"
                   value={rubroName}
                   onChange={(e) => setRubroName(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs sm:text-sm outline-none focus:bg-white focus:border focus:border-slate-300"
+                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md md:text-sm outline-none focus:bg-white focus:border focus:border-slate-300"
                 />
               </div>
               <div className="w-full sm:w-28">
@@ -749,7 +749,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                   type="number"
                   value={rubroSortOrder}
                   onChange={(e) => setRubroSortOrder(Number(e.target.value) || 0)}
-                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md font-mono text-xs sm:text-sm outline-none"
+                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md font-mono md:text-sm outline-none"
                 />
               </div>
               <div className="flex items-center justify-end gap-2 shrink-0 w-full sm:w-auto">
@@ -796,7 +796,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                     </span>
                     <div className="min-w-0">
                       <div className="font-bold text-sm text-slate-900 truncate">{r.name}</div>
-                      <div className="text-[11px] font-mono text-slate-400 truncate">{r.id}</div>
+                      <div className="text-xs font-mono text-slate-400 truncate">{r.id}</div>
                     </div>
                   </div>
 
@@ -848,7 +848,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
       {subTab === 'equipo' && (
         <div className="space-y-5">
           <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+            <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
               Equipo y Roles de Acceso
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 mt-1">
@@ -919,7 +919,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                   placeholder="Buscar por correo o tienda..."
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-xs bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white outline-none"
+                  className="w-full pl-9 pr-3 py-2 md:text-xs bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white outline-none"
                 />
               </div>
               <button
@@ -935,7 +935,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs md:text-sm border-collapse">
                 <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <tr className="bg-slate-50/80 border-b border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-500">
                     <th className="py-3 px-4">Usuario / Correo</th>
                     <th className="py-3 px-4">Tienda asociada</th>
                     <th className="py-3 px-4">Rol</th>
@@ -965,7 +965,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             <div className="font-bold text-slate-900 flex items-center gap-1.5">
                               <span>{u.email}</span>
                               {isSelf && (
-                                <span className="px-1.5 py-0.5 text-[10px] font-extrabold bg-emerald-100 text-emerald-800 rounded">
+                                <span className="px-1.5 py-0.5 text-xs font-extrabold bg-emerald-100 text-emerald-800 rounded">
                                   TÚ
                                 </span>
                               )}
@@ -993,7 +993,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                                   role: e.target.value as 'user' | 'admin' | 'superadmin',
                                 })
                               }
-                              className="px-2.5 py-1.5 text-xs font-bold bg-[#edf2f7] border border-transparent focus:border-slate-300 rounded-md text-slate-800 outline-none disabled:opacity-60"
+                              className="px-2.5 py-1.5 md:text-xs font-bold bg-[#edf2f7] border border-transparent focus:border-slate-300 rounded-md text-slate-800 outline-none disabled:opacity-60"
                             >
                               <option value="user">Usuario (Comercio)</option>
                               <option value="admin">Admin (Operador)</option>
@@ -1006,7 +1006,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                               type="button"
                               disabled={disabledControls}
                               onClick={() => handleRoleChange(u, { isActive: !u.isActive })}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition disabled:opacity-50 cursor-pointer ${
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition disabled:opacity-50 cursor-pointer ${
                                 u.isActive
                                   ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
                                   : 'bg-rose-100 text-rose-800 hover:bg-rose-200'

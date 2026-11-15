@@ -48,7 +48,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
     <div className="space-y-6">
       {/* Cabecera */}
       <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex items-center justify-between gap-3">
-        <h3 className="font-bold text-slate-900 text-sm md:text-base flex items-center gap-2 min-w-0 flex-1">
+        <h3 className="font-bold text-slate-900 text-base flex items-center gap-2 min-w-0 flex-1">
           <IoShieldCheckmarkOutline className="w-5 h-5 text-[#164e43] shrink-0" />
           <span className="truncate">Bitácora de Auditoría</span>
         </h3>
@@ -67,7 +67,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs md:text-sm border-collapse">
             <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <tr className="bg-slate-50/80 border-b border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-500">
                 <th className="py-3 px-4 whitespace-nowrap">Fecha (PE)</th>
                 <th className="py-3 px-4 whitespace-nowrap">Acción</th>
                 <th className="py-3 px-4">Objetivo</th>
@@ -113,7 +113,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
 
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider whitespace-nowrap ${getActionBadgeClass(
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-extrabold tracking-wider whitespace-nowrap ${getActionBadgeClass(
                           log.action
                         )}`}
                       >
@@ -125,7 +125,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                       <div className="font-semibold text-slate-900 truncate">
                         {log.targetName || log.targetId || '-'}
                       </div>
-                      <div className="text-[11px] font-mono text-slate-500 truncate">
+                      <div className="text-xs font-mono text-slate-500 truncate">
                         {log.targetEntity}
                       </div>
                     </td>
@@ -165,7 +165,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
             <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center justify-between gap-3 sticky top-0 bg-white z-20">
               <div className="flex items-center gap-2 min-w-0">
                 <IoCodeWorkingOutline className="w-5 h-5 text-[#164e43] shrink-0" />
-                <h2 className="text-lg font-bold text-slate-900 truncate">
+                <h2 className="text-lg md:text-xl font-bold text-slate-900 truncate">
                   Detalle de Auditoría
                 </h2>
               </div>
@@ -183,7 +183,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
             <div className="p-5 sm:p-6 space-y-5 flex-1 text-xs">
               <div>
                 <span
-                  className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-extrabold tracking-wider ${getActionBadgeClass(
+                  className={`inline-block px-2.5 py-1 rounded-full text-xs font-extrabold tracking-wider ${getActionBadgeClass(
                     selectedLog.action
                   )}`}
                 >
@@ -193,25 +193,25 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200/70">
                 <div>
-                  <span className="text-[11px] text-slate-400 block">Entidad</span>
+                  <span className="text-xs text-slate-400 block">Entidad</span>
                   <span className="font-bold text-slate-800">{selectedLog.targetEntity}</span>
                 </div>
                 <div>
-                  <span className="text-[11px] text-slate-400 block">Objetivo</span>
+                  <span className="text-xs text-slate-400 block">Objetivo</span>
                   <span className="font-bold text-slate-800 break-all">
                     {selectedLog.targetName || selectedLog.targetId || '-'}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[11px] text-slate-400 block">ID Objetivo</span>
+                  <span className="text-xs text-slate-400 block">ID Objetivo</span>
                   <span className="font-mono text-slate-700 break-all">{selectedLog.targetId || '-'}</span>
                 </div>
                 <div>
-                  <span className="text-[11px] text-slate-400 block">IP Origen</span>
+                  <span className="text-xs text-slate-400 block">IP Origen</span>
                   <span className="font-mono text-slate-800">{selectedLog.ip || 'No registrada'}</span>
                 </div>
                 <div className="sm:col-span-2">
-                  <span className="text-[11px] text-slate-400 block">Fecha y Hora (PE)</span>
+                  <span className="text-xs text-slate-400 block">Fecha y Hora (PE)</span>
                   <span className="text-slate-800 font-medium">
                     {selectedLog.createdAt
                       ? new Date(selectedLog.createdAt).toLocaleString('es-PE', {
@@ -222,8 +222,8 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 </div>
                 {selectedLog.userAgent && (
                   <div className="sm:col-span-2">
-                    <span className="text-[11px] text-slate-400 block">Dispositivo / User-Agent</span>
-                    <span className="font-mono text-[11px] text-slate-600 break-all">
+                    <span className="text-xs text-slate-400 block">Dispositivo / User-Agent</span>
+                    <span className="font-mono text-xs text-slate-600 break-all">
                       {selectedLog.userAgent}
                     </span>
                   </div>
@@ -231,7 +231,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
               </div>
 
               <div>
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2">
+                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-2">
                   Payload JSON
                 </span>
                 {selectedLog.details ? (

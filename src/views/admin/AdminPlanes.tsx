@@ -36,7 +36,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
     <div className="space-y-6">
       {/* Cabecera */}
       <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex items-center justify-between gap-3">
-        <h3 className="font-bold text-slate-900 text-sm md:text-base flex items-center gap-2 min-w-0 flex-1">
+        <h3 className="font-bold text-slate-900 text-base flex items-center gap-2 min-w-0 flex-1">
           <IoLayersOutline className="w-5 h-5 text-[#164e43] shrink-0" />
           <span className="truncate">Tarifas y Planes</span>
         </h3>
@@ -68,7 +68,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-4">
                     <span
-                      className={`px-2.5 py-1.5 rounded-md text-[11px] font-extrabold tracking-wider uppercase whitespace-nowrap ${getPlanBadgeStyle(
+                      className={`px-2.5 py-1.5 rounded-md text-xs font-extrabold tracking-wider uppercase whitespace-nowrap ${getPlanBadgeStyle(
                         plan.planKey
                       )}`}
                     >
@@ -90,7 +90,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
 
                   <div className="space-y-3 pb-4 border-b border-slate-100">
                     <div>
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                         {isFreePlan ? 'Plan Permanente' : 'Tarifa Mensual'}
                       </span>
                       {isFreePlan ? (
@@ -202,11 +202,11 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                               <span className="font-bold font-mono text-slate-900">
                                 S/ {Number(selectedPlan.trimestralTotalPricePEN || 0).toFixed(2)}
                               </span>
-                              <span className="text-[11px] text-slate-500 font-mono">
+                              <span className="text-xs text-slate-500 font-mono">
                                 (S/ {Number(selectedPlan.trimestralMonthlyRatePEN || 0).toFixed(2)}/mes)
                               </span>
                               {selectedPlan.trimestralDiscountPercent > 0 && (
-                                <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">
+                                <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">
                                   {selectedPlan.trimestralDiscountPercent}% OFF
                                 </span>
                               )}
@@ -218,11 +218,11 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                               <span className="font-bold font-mono text-slate-900">
                                 S/ {Number(selectedPlan.anualTotalPricePEN || 0).toFixed(2)}
                               </span>
-                              <span className="text-[11px] text-slate-500 font-mono">
+                              <span className="text-xs text-slate-500 font-mono">
                                 (S/ {Number(selectedPlan.anualMonthlyRatePEN || 0).toFixed(2)}/mes)
                               </span>
                               {selectedPlan.anualDiscountPercent > 0 && (
-                                <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">
+                                <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">
                                   {selectedPlan.anualDiscountPercent}% OFF
                                 </span>
                               )}
@@ -233,7 +233,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                     </div>
 
                     <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                         Beneficios incluidos
                       </span>
                       {selectedPlan.features.map((feat, idx) => (

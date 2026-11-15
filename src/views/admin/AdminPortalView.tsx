@@ -723,7 +723,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     return (
       <div className="min-h-screen bg-[#f8fafc] flex flex-col items-center justify-center p-4">
         <div className="w-12 h-12 rounded-full border-4 border-[#164e43]/20 border-t-[#164e43] animate-spin mb-4" />
-        <h3 className="text-sm font-bold text-slate-800">Verificando acceso...</h3>
+        <h3 className="text-base font-bold text-slate-800">Verificando acceso...</h3>
       </div>
     );
   }
@@ -737,7 +737,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             <IoAlertCircleOutline className="w-8 h-8" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Acceso No Autorizado</h2>
+            <h2 className="text-lg md:text-xl font-bold text-slate-900">Acceso No Autorizado</h2>
             <p className="text-xs text-slate-500 mt-1">{adminUser?.email}</p>
           </div>
           <div className="pt-2 flex flex-col gap-2">
@@ -1013,7 +1013,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     step="0.10"
                     value={balanceAmount}
                     onChange={(e) => setBalanceAmount(Number(e.target.value))}
-                    className="w-full px-3 py-2.5 text-sm bg-[#edf2f7] rounded-lg border border-transparent focus:border-slate-300 focus:bg-white text-slate-800 font-mono outline-none"
+                    className="w-full px-3 py-2.5 md:text-sm bg-[#edf2f7] rounded-lg border border-transparent focus:border-slate-300 focus:bg-white text-slate-800 font-mono outline-none"
                   />
                 </div>
 
@@ -1028,7 +1028,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                       step="0.10"
                       value={balanceBonus}
                       onChange={(e) => setBalanceBonus(Number(e.target.value))}
-                      className="w-full px-3 py-2.5 text-sm bg-[#edf2f7] rounded-lg border border-transparent focus:border-slate-300 focus:bg-white text-slate-800 font-mono outline-none"
+                      className="w-full px-3 py-2.5 md:text-sm bg-[#edf2f7] rounded-lg border border-transparent focus:border-slate-300 focus:bg-white text-slate-800 font-mono outline-none"
                     />
                   </div>
                 )}
@@ -1047,7 +1047,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   }
                   value={balanceReason}
                   onChange={(e) => setBalanceReason(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-[#edf2f7] rounded-lg border border-transparent focus:border-slate-300 focus:bg-white text-slate-800 outline-none"
+                  className="w-full px-3 py-2 md:text-xs bg-[#edf2f7] rounded-lg border border-transparent focus:border-slate-300 focus:bg-white text-slate-800 outline-none"
                 />
               </div>
 
@@ -1125,7 +1125,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   placeholder="Ej: Incumplimiento de términos o solicitud del comercio..."
                   value={toggleReason}
                   onChange={(e) => setToggleReason(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
+                  className="w-full px-3 py-2 md:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
                 />
               </div>
             </div>
@@ -1186,7 +1186,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 <p className="font-bold flex items-center gap-1.5 text-rose-900">
                   ⚠️ Eliminación definitiva de empresa y usuario
                 </p>
-                <p className="text-[12px] text-rose-700 leading-relaxed">
+                <p className="text-xs text-rose-700 leading-relaxed">
                   Se eliminarán permanentemente todos los datos de la empresa (catálogo de productos, variantes, pedidos, saldo publicitario, horarios, cupones y suscripción) y la cuenta del usuario en el sistema y en Supabase Auth. No quedarán registros huérfanos.
                 </p>
               </div>
@@ -1300,14 +1300,14 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               {!reviewIsApprove && (
                 <div className="p-2.5 rounded-lg bg-amber-50/80 border border-amber-200/80 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-amber-900">
+                    <span className="text-xs font-bold text-amber-900">
                       Etiqueta / Badge para Novedades:
                     </span>
                     <div className="flex gap-1.5">
                       <button
                         type="button"
                         onClick={() => setReviewBadge('AVISO')}
-                        className={`px-2 py-0.5 rounded text-[10px] font-black uppercase border transition cursor-pointer ${
+                        className={`px-2 py-0.5 rounded text-xs font-black uppercase border transition cursor-pointer ${
                           reviewBadge === 'AVISO'
                             ? 'bg-purple-100 text-purple-900 border-purple-300 ring-2 ring-purple-400/40'
                             : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -1318,7 +1318,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setReviewBadge('IMPORTANTE')}
-                        className={`px-2 py-0.5 rounded text-[10px] font-black uppercase border transition cursor-pointer ${
+                        className={`px-2 py-0.5 rounded text-xs font-black uppercase border transition cursor-pointer ${
                           reviewBadge === 'IMPORTANTE'
                             ? 'bg-amber-100 text-amber-900 border-amber-300 ring-2 ring-amber-400/40'
                             : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -1328,7 +1328,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                       </button>
                     </div>
                   </div>
-                  <p className="text-[10px] text-amber-800 leading-tight">
+                  <p className="text-xs text-amber-800 leading-tight">
                     📢 Se creará automáticamente un aviso en <b>Novedades</b> exclusivo para <b>{txForReview.storeName}</b> con la observación para que sepa por qué se rechazó.
                   </p>
                 </div>
@@ -1347,7 +1347,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   }
                   value={reviewNotes}
                   onChange={(e) => setReviewNotes(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
+                  className="w-full px-3 py-2 md:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
                 />
               </div>
             </div>
@@ -1402,7 +1402,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   type="text"
                   value={editPlanData.name || ''}
                   onChange={(e) => setEditPlanData({ ...editPlanData, name: e.target.value })}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
+                  className="w-full px-3 py-2 md:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
                 />
               </div>
 
@@ -1419,7 +1419,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     onChange={(e) =>
                       setEditPlanData({ ...editPlanData, monthlyRatePEN: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
+                    className="w-full px-3 py-2 md:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
                   />
                 </div>
 
@@ -1441,7 +1441,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                         maxProducts: num === null ? 'Sin límite.' : `Hasta ${num} productos.`,
                       });
                     }}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
+                    className="w-full px-3 py-2 md:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
                   />
                 </div>
               </div>
@@ -1464,7 +1464,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                             trimestralTotalPricePEN: Number(e.target.value),
                           })
                         }
-                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
+                        className="w-full px-3 py-2 md:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
                       />
                     </div>
 
@@ -1482,7 +1482,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                             trimestralDiscountPercent: Number(e.target.value),
                           })
                         }
-                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
+                        className="w-full px-3 py-2 md:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
                       />
                     </div>
                   </div>
@@ -1503,7 +1503,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                             anualTotalPricePEN: Number(e.target.value),
                           })
                         }
-                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
+                        className="w-full px-3 py-2 md:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
                       />
                     </div>
 
@@ -1521,7 +1521,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                             anualDiscountPercent: Number(e.target.value),
                           })
                         }
-                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
+                        className="w-full px-3 py-2 md:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-mono"
                       />
                     </div>
                   </div>
@@ -1584,7 +1584,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   placeholder="Ej: Nuevos métodos de pago con QR disponibles"
                   value={newNewsTitle}
                   onChange={(e) => setNewNewsTitle(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
+                  className="w-full px-3 py-2 md:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
                 />
               </div>
 
@@ -1596,7 +1596,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     </label>
                     {NEWS_BADGE_CONFIG[newNewsBadge] && (
                       <span
-                        className={`px-1.5 py-0.5 text-[9px] font-black uppercase rounded border ${NEWS_BADGE_CONFIG[newNewsBadge].bg} ${NEWS_BADGE_CONFIG[newNewsBadge].text} ${NEWS_BADGE_CONFIG[newNewsBadge].border}`}
+                        className={`px-1.5 py-0.5 text-xs font-black uppercase rounded border ${NEWS_BADGE_CONFIG[newNewsBadge].bg} ${NEWS_BADGE_CONFIG[newNewsBadge].text} ${NEWS_BADGE_CONFIG[newNewsBadge].border}`}
                       >
                         {newNewsBadge}
                       </span>
@@ -1605,7 +1605,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   <select
                     value={newNewsBadge}
                     onChange={(e) => setNewNewsBadge(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-bold"
+                    className="w-full px-3 py-2 md:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-bold"
                   >
                     {availableBadges.map((badge) => (
                       <option key={badge} value={badge}>
@@ -1622,7 +1622,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   <select
                     value={newNewsAudience}
                     onChange={(e) => setNewNewsAudience(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-medium"
+                    className="w-full px-3 py-2 md:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-medium"
                   >
                     <option value="todos">Todos los Planes</option>
                     <option value="inicial">Solo Plan Inicial</option>
@@ -1641,7 +1641,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   placeholder="Escribe el mensaje o anuncio que verán los usuarios en su panel..."
                   value={newNewsDesc}
                   onChange={(e) => setNewNewsDesc(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 leading-relaxed"
+                  className="w-full px-3 py-2 md:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 leading-relaxed"
                 />
               </div>
             </div>
@@ -1694,7 +1694,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   };
                   return (
                     <span
-                      className={`px-2 py-0.5 text-[10px] font-extrabold uppercase rounded border ${cfg.bg} ${cfg.text} ${cfg.border}`}
+                      className={`px-2 py-0.5 text-xs font-extrabold uppercase rounded border ${cfg.bg} ${cfg.text} ${cfg.border}`}
                     >
                       {newsToDelete.badge}
                     </span>
@@ -1766,7 +1766,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   <select
                     value={subPlanName}
                     onChange={(e) => setSubPlanName(e.target.value)}
-                    className="w-full px-3 py-2.5 text-xs bg-[#edf2f7] rounded-lg font-bold text-slate-800 outline-none border border-transparent focus:border-slate-300 focus:bg-white"
+                    className="w-full px-3 py-2.5 md:text-xs bg-[#edf2f7] rounded-lg font-bold text-slate-800 outline-none border border-transparent focus:border-slate-300 focus:bg-white"
                   >
                     <option value="PLAN_GRATUITO">Plan Gratuito</option>
                     <option value="PLAN_INICIAL">Plan Inicial</option>
@@ -1781,7 +1781,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     disabled={subPlanName === 'PLAN_GRATUITO'}
                     value={subBillingCycle}
                     onChange={(e) => setSubBillingCycle(e.target.value)}
-                    className="w-full px-3 py-2.5 text-xs bg-[#edf2f7] rounded-lg font-semibold text-slate-800 outline-none border border-transparent focus:border-slate-300 focus:bg-white disabled:opacity-50"
+                    className="w-full px-3 py-2.5 md:text-xs bg-[#edf2f7] rounded-lg font-semibold text-slate-800 outline-none border border-transparent focus:border-slate-300 focus:bg-white disabled:opacity-50"
                   >
                     <option value="mensual">Mensual</option>
                     <option value="trimestral">Trimestral</option>
@@ -1812,7 +1812,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     type="date"
                     value={subExpiryDate}
                     onChange={(e) => setSubExpiryDate(e.target.value)}
-                    className="w-full px-3 py-2.5 text-xs bg-[#edf2f7] rounded-lg font-mono text-slate-800 outline-none border border-transparent focus:border-slate-300 focus:bg-white"
+                    className="w-full px-3 py-2.5 md:text-xs bg-[#edf2f7] rounded-lg font-mono text-slate-800 outline-none border border-transparent focus:border-slate-300 focus:bg-white"
                   />
 
                   <div className="flex flex-wrap gap-1.5">
@@ -1826,7 +1826,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                         key={opt.days}
                         type="button"
                         onClick={() => addDaysToSubExpiry(opt.days)}
-                        className="px-2.5 py-1 text-[11px] font-bold text-[#1b4d3e] bg-[#ecfdf5] hover:bg-emerald-100 border border-[#10b981]/50 rounded-md transition cursor-pointer"
+                        className="px-2.5 py-1 text-xs font-bold text-[#1b4d3e] bg-[#ecfdf5] hover:bg-emerald-100 border border-[#10b981]/50 rounded-md transition cursor-pointer"
                       >
                         {opt.label}
                       </button>
@@ -1844,7 +1844,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   placeholder="Ej: Extensión comercial por pago directo o cortesía"
                   value={subReason}
                   onChange={(e) => setSubReason(e.target.value)}
-                  className="w-full px-3 py-2.5 text-xs bg-[#edf2f7] rounded-lg text-slate-800 outline-none border border-transparent focus:border-slate-300 focus:bg-white"
+                  className="w-full px-3 py-2.5 md:text-xs bg-[#edf2f7] rounded-lg text-slate-800 outline-none border border-transparent focus:border-slate-300 focus:bg-white"
                 />
               </div>
 

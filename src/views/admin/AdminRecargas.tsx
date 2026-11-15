@@ -182,7 +182,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                   setDateFrom(e.target.value);
                   setVisibleLimit(20);
                 }}
-                className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 outline-none min-w-0"
+                className="w-full bg-white border border-slate-300 rounded px-2 py-1 md:text-xs text-slate-800 outline-none min-w-0"
               />
             </div>
             <div className="flex items-center gap-1.5 flex-1 min-w-[130px]">
@@ -194,7 +194,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                   setDateTo(e.target.value);
                   setVisibleLimit(20);
                 }}
-                className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 outline-none min-w-0"
+                className="w-full bg-white border border-slate-300 rounded px-2 py-1 md:text-xs text-slate-800 outline-none min-w-0"
               />
             </div>
             {(dateFrom || dateTo) && (
@@ -240,7 +240,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs md:text-sm border-collapse">
             <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <tr className="bg-slate-50/80 border-b border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-500">
                 <th className="py-3 px-4">Comercio</th>
                 <th className="py-3 px-4 whitespace-nowrap">Método</th>
                 <th className="py-3 px-4 text-right whitespace-nowrap">Total</th>
@@ -274,7 +274,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                   >
                     <td className="py-3.5 px-4 max-w-[240px]">
                       <div className="font-bold text-slate-900 truncate">{tx.storeName}</div>
-                      <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                      <div className="text-xs font-mono text-slate-500 truncate mt-0.5">
                         /{tx.storeUsername}
                       </div>
                     </td>
@@ -291,17 +291,17 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
 
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
                       {tx.status === 'pendiente_verificacion' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
                           <IoTimeOutline className="w-3.5 h-3.5 shrink-0" />
                           Por Auditar
                         </span>
                       ) : tx.status === 'completado' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
                           <IoCheckmarkCircleOutline className="w-3.5 h-3.5 shrink-0" />
                           Acreditado
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
                           <IoCloseCircleOutline className="w-3.5 h-3.5 shrink-0" />
                           Rechazado
                         </span>
@@ -357,21 +357,21 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             <div className="p-5 sm:p-6 border-b border-slate-200 flex items-start justify-between gap-3 sticky top-0 bg-white z-20">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+                  <h2 className="text-lg md:text-xl font-bold text-slate-900 truncate">
                     Detalle de Recarga
                   </h2>
                   {selectedTx.status === 'pendiente_verificacion' ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
                       <IoTimeOutline className="w-3.5 h-3.5" />
                       Por Auditar
                     </span>
                   ) : selectedTx.status === 'completado' ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
                       <IoCheckmarkCircleOutline className="w-3.5 h-3.5" />
                       Acreditado
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
                       <IoCloseCircleOutline className="w-3.5 h-3.5" />
                       Rechazado
                     </span>
@@ -421,7 +421,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
 
               {/* Datos de la operación */}
               <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
-                <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                   Información de Operación
                 </h4>
                 <div className="flex items-center justify-between gap-2">
@@ -469,7 +469,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
               {/* Notas del administrador */}
               {selectedTx.adminNotes && (
                 <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-1">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                     Notas del Administrador
                   </span>
                   <p className="text-slate-700 leading-relaxed">{selectedTx.adminNotes}</p>
@@ -479,7 +479,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
               {/* Comprobante adjunto */}
               <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Comprobante de Pago
                   </h4>
                   {selectedTx.receiptUrl && (

@@ -468,7 +468,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   key={preset.id}
                   type="button"
                   onClick={() => applyPreset(preset.id)}
-                  className={`no-text-btn px-3 sm:px-3.5 py-1.5 rounded-md border text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`px-3 sm:px-3.5 py-1.5 rounded-md border text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
                       ? 'bg-[#1b4d3e] border-[#1b4d3e] text-white'
                       : 'bg-white border-[#1b4d3e] text-[#1b4d3e] hover:bg-[#eff7f3]'
@@ -515,7 +515,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <button
               type="button"
               onClick={() => setShowStatusPopover((v) => !v)}
-              className="no-text-btn w-full md:w-auto flex items-center justify-between gap-3 bg-white border border-slate-200 hover:border-slate-300 rounded-lg px-3.5 py-2 text-sm text-slate-800 cursor-pointer transition-colors whitespace-nowrap"
+              className="w-full md:w-auto flex items-center justify-between gap-3 bg-white border border-slate-200 hover:border-slate-300 rounded-lg px-3.5 py-2 text-sm text-slate-800 cursor-pointer transition-colors whitespace-nowrap"
             >
               <span className="flex items-center gap-2 min-w-0">
                 <span className="text-slate-500 font-normal shrink-0">Estado del pedido</span>
@@ -541,7 +541,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <button
                     type="button"
                     onClick={handleSelectAllStatuses}
-                    className="no-text-btn text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
+                    className="text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
                   >
                     {selectedStatuses.length === ALL_REPORT_STATUSES.length
                       ? 'Desmarcar todos'
@@ -557,7 +557,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         key={status}
                         type="button"
                         onClick={() => toggleStatus(status)}
-                        className={`no-text-btn flex items-center gap-2 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer border ${
+                        className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer border ${
                           isChecked
                             ? 'bg-[#eff7f3] border-[#c8e3d5] text-slate-900'
                             : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
@@ -603,7 +603,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveSubTab(tab.id)}
-                  className={`no-text-btn px-4 sm:px-5 py-2.5 text-base sm:text-lg font-bold transition-colors relative cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`px-4 sm:px-5 py-2.5 text-base sm:text-lg font-bold transition-colors relative cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
                       ? 'text-[#1b4d3e]'
                       : 'text-slate-700 hover:text-slate-900'
@@ -636,7 +636,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     onClick={() =>
                       setActiveTooltip((prev) => (prev === 'revenue' ? null : 'revenue'))
                     }
-                    className="no-text-btn text-slate-400 hover:text-slate-600 cursor-pointer"
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
                     aria-label="Información sobre total ingresado"
                   >
                     <IoHelpCircleOutline className="w-4 h-4" />
@@ -670,7 +670,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     onClick={() =>
                       setActiveTooltip((prev) => (prev === 'visits' ? null : 'visits'))
                     }
-                    className="no-text-btn text-slate-400 hover:text-slate-600 cursor-pointer"
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
                     aria-label="Información sobre visitas"
                   >
                     <IoHelpCircleOutline className="w-4 h-4" />
@@ -704,7 +704,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     onClick={() =>
                       setActiveTooltip((prev) => (prev === 'sales' ? null : 'sales'))
                     }
-                    className="no-text-btn text-slate-400 hover:text-slate-600 cursor-pointer"
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
                     aria-label="Información sobre cantidad de ventas"
                   >
                     <IoHelpCircleOutline className="w-4 h-4" />
@@ -738,7 +738,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     onClick={() =>
                       setActiveTooltip((prev) => (prev === 'ticket' ? null : 'ticket'))
                     }
-                    className="no-text-btn text-slate-400 hover:text-slate-600 cursor-pointer"
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
                     aria-label="Información sobre ticket promedio"
                   >
                     <IoHelpCircleOutline className="w-4 h-4" />
@@ -772,7 +772,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     onClick={() =>
                       setActiveTooltip((prev) => (prev === 'conversion' ? null : 'conversion'))
                     }
-                    className="no-text-btn text-slate-400 hover:text-slate-600 cursor-pointer"
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
                     aria-label="Información sobre ventas por visita"
                   >
                     <IoHelpCircleOutline className="w-4 h-4" />

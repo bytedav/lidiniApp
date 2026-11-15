@@ -26,7 +26,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
     <div className="space-y-6">
       {/* Cabecera */}
       <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex items-center justify-between gap-3">
-        <h3 className="font-bold text-slate-900 text-sm md:text-base flex items-center gap-2 min-w-0 flex-1">
+        <h3 className="font-bold text-slate-900 text-base flex items-center gap-2 min-w-0 flex-1">
           <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
           <span className="truncate">Buzón de Sugerencias y Feedbacks</span>
         </h3>
@@ -45,7 +45,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs md:text-sm border-collapse">
             <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <tr className="bg-slate-50/80 border-b border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-500">
                 <th className="py-3 px-4 whitespace-nowrap">Comercio</th>
                 <th className="py-3 px-4">Mensaje</th>
                 <th className="py-3 px-4 whitespace-nowrap">Fecha</th>
@@ -128,7 +128,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
             <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center justify-between gap-3 sticky top-0 bg-white z-20">
               <div className="flex items-center gap-2 min-w-0">
                 <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
-                <h2 className="text-lg font-bold text-slate-900 truncate">Detalle de Feedback</h2>
+                <h2 className="text-lg md:text-xl font-bold text-slate-900 truncate">Detalle de Feedback</h2>
               </div>
               <button
                 type="button"
@@ -149,7 +149,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
                   </div>
                   <div>
                     <div className="font-bold text-sm text-slate-900">{selectedFeedback.storeName}</div>
-                    <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                    <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                       <IoCalendarOutline className="w-3.5 h-3.5" />
                       <span>{selectedFeedback.createdAt}</span>
                     </div>
@@ -158,7 +158,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
               </div>
 
               <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                   Sugerencia o comentario completo
                 </span>
                 <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">

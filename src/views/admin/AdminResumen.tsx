@@ -90,7 +90,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
             label: 'Vencimientos',
             badge:
               expiringAll.length > 0 ? (
-                <span className="px-1.5 py-0.5 text-[10px] font-extrabold rounded-full bg-amber-100 text-amber-800">
+                <span className="px-1.5 py-0.5 text-xs font-extrabold rounded-full bg-amber-100 text-amber-800">
                   {expiringAll.length}
                 </span>
               ) : undefined,
@@ -217,7 +217,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-slate-900 truncate">{f.storeName}</span>
-                        <span className="text-[11px] text-slate-400 whitespace-nowrap">{f.createdAt}</span>
+                        <span className="text-xs text-slate-400 whitespace-nowrap">{f.createdAt}</span>
                       </div>
                       <p className="text-slate-600 truncate mt-0.5">{f.message}</p>
                     </div>
@@ -237,7 +237,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+              <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
                 Ingresos y Adopción del SaaS
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -319,7 +319,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
           {/* Distribución de planes */}
           <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 mb-4">
-              <h3 className="text-sm font-bold text-slate-900">Distribución de Suscripciones</h3>
+              <h3 className="text-base font-bold text-slate-900">Distribución de Suscripciones</h3>
               <span className="text-xs font-bold text-[#1b4d3e]">
                 Conversión a pago: {metrics.conversionRate}% ({metrics.paidSubs} de pago)
               </span>
@@ -353,7 +353,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+              <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
                 <IoTimeOutline className="w-5 h-5 text-amber-600" />
                 <span>Suscripciones vencidas o por vencer</span>
               </h2>
@@ -393,7 +393,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                           <span className="font-bold text-slate-900 text-sm">{item.businessName}</span>
                           <span className="font-mono text-[#1b4d3e]">/{item.username}</span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                            className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                               item.isExpired
                                 ? 'bg-rose-100 text-rose-800'
                                 : 'bg-amber-100 text-amber-800'
@@ -457,7 +457,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
             <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center justify-between gap-3 sticky top-0 bg-white z-20">
               <div className="flex items-center gap-2 min-w-0">
                 <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
-                <h2 className="text-lg font-bold text-slate-900 truncate">Detalle de Feedback</h2>
+                <h2 className="text-lg md:text-xl font-bold text-slate-900 truncate">Detalle de Feedback</h2>
               </div>
               <button
                 type="button"
@@ -476,7 +476,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                 </div>
                 <div>
                   <div className="font-bold text-sm text-slate-900">{selectedFeedback.storeName}</div>
-                  <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                  <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                     <IoCalendarOutline className="w-3.5 h-3.5" />
                     <span>{selectedFeedback.createdAt}</span>
                   </div>
@@ -484,7 +484,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               </div>
 
               <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                   Sugerencia o comentario completo
                 </span>
                 <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">

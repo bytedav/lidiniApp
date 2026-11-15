@@ -934,7 +934,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       <SubTabsNav<ConfiguracionSubTab>
         activeTab={activeSubTab}
         onChange={handleSubTabChange}
-        labelClassName="text-[17px] sm:text-lg"
+        labelClassName="text-base sm:text-lg"
         tabs={[
           { id: 'informacion-general', label: 'Información general' },
           { id: 'cuenta', label: 'Cuenta' },
@@ -965,7 +965,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           </div>
           <div>
             <div className="font-bold text-xs leading-tight">Error al guardar</div>
-            <div className="text-[11px] text-rose-100 mt-0.5">{errorMessage}</div>
+            <div className="text-xs text-rose-100 mt-0.5">{errorMessage}</div>
           </div>
         </div>
       )}
@@ -976,7 +976,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       {activeSubTab === 'informacion-general' && (
         <div className="space-y-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-bold text-slate-900">
+            <h2 className="text-lg md:text-xl font-bold text-slate-900">
               Información del comercio
             </h2>
             <button
@@ -1012,9 +1012,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   type="text"
                   value={businessName}
                   onChange={(e) => setBusinessName(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-sm outline-none"
+                  className="w-full px-3 py-2.5 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm outline-none"
                 />
-                <p className="mt-1 text-[11px] text-slate-500">Solo el nombre, sin slogan</p>
+                <p className="mt-1 text-xs text-slate-500">Solo el nombre, sin slogan</p>
               </div>
 
               {/* Nombre de usuario */}
@@ -1030,10 +1030,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     type="text"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    className="w-full px-3 py-2 text-sm text-slate-900 bg-transparent outline-none"
+                    className="w-full px-3 py-2 md:text-sm text-slate-900 bg-transparent outline-none"
                   />
                 </div>
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-xs text-slate-500">
                   Tu dirección será: https://lidini.com/{username || 'mitienda'}
                 </p>
               </div>
@@ -1046,9 +1046,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   onChange={(e) => setDescription(e.target.value)}
                   rows={2}
                   maxLength={256}
-                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-xs outline-none"
+                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-xs outline-none"
                 />
-                <p className="mt-1 text-[11px] text-slate-500">Máximo 256 caracteres</p>
+                <p className="mt-1 text-xs text-slate-500">Máximo 256 caracteres</p>
               </div>
 
               {/* WhatsApp */}
@@ -1061,7 +1061,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     type="text"
                     value={whatsappNumber}
                     onChange={(e) => setWhatsappNumber(e.target.value)}
-                    className="flex-1 px-3 py-2 bg-[#edf2f7] rounded-md text-sm outline-none"
+                    className="flex-1 px-3 py-2 bg-[#edf2f7] rounded-md md:text-sm outline-none"
                   />
                   <button
                     type="button"
@@ -1079,7 +1079,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     {isWhatsappVerified ? '✓ Verificado' : 'Verificar'}
                   </button>
                 </div>
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-xs text-slate-500">
                   Código país + teléfono. Ej: 51987654321 (Perú)
                 </p>
               </div>
@@ -1094,7 +1094,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     type="text"
                     value={personalPhone}
                     onChange={(e) => setPersonalPhone(e.target.value)}
-                    className="flex-1 px-3 py-2 bg-[#edf2f7] rounded-md text-sm outline-none"
+                    className="flex-1 px-3 py-2 bg-[#edf2f7] rounded-md md:text-sm outline-none"
                   />
                   <button
                     type="button"
@@ -1112,7 +1112,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     {isPersonalPhoneVerified ? '✓ Verificado' : 'Verificar'}
                   </button>
                 </div>
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-xs text-slate-500">
                   Este telefono puede ser igual que el del comercio
                 </p>
               </div>
@@ -1125,9 +1125,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="Av. Eduardo Madero 470"
-                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-sm outline-none"
+                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md md:text-sm outline-none"
                 />
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-xs text-slate-500">
                   Muestra a tus clientes la ubicación (o ciudad) de tu negocio
                 </p>
               </div>
@@ -1140,9 +1140,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   value={highlightMessage}
                   onChange={(e) => setHighlightMessage(e.target.value)}
                   placeholder="Despachamos pedidos de lunes a viernes entre las 9 y las 18hs"
-                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-sm outline-none"
+                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md md:text-sm outline-none"
                 />
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-xs text-slate-500">
                   Se mostrará debajo de la descripción
                 </p>
               </div>
@@ -1163,7 +1163,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-[#edf2f7] rounded-md text-xs outline-none cursor-pointer"
+                    className="w-full px-3 py-2.5 bg-[#edf2f7] rounded-md md:text-xs outline-none cursor-pointer"
                   >
                     {!businessCategories.includes(category) && category && (
                       <option value={category}>{category}</option>
@@ -1174,7 +1174,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       </option>
                     ))}
                   </select>
-                  <p className="mt-1 text-[11px] text-slate-500">
+                  <p className="mt-1 text-xs text-slate-500">
                     Selecciona el rubro más acorde a tu actividad comercial
                   </p>
                 </div>
@@ -1185,9 +1185,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     type="text"
                     value={keywords}
                     onChange={(e) => setKeywords(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-xs outline-none"
+                    className="w-full px-3 py-2 bg-[#edf2f7] rounded-md md:text-xs outline-none"
                   />
-                  <p className="mt-1 text-[11px] text-slate-500">
+                  <p className="mt-1 text-xs text-slate-500">
                     Ingresa cuatro palabras que describan qué ofrece tu negocio, separadas por comas
                   </p>
                 </div>
@@ -1199,11 +1199,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   <select
                     value={country}
                     onChange={(e) => setCountry(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-[#edf2f7] rounded-md text-xs outline-none cursor-pointer font-semibold text-slate-800"
+                    className="w-full px-3 py-2.5 bg-[#edf2f7] rounded-md md:text-xs outline-none cursor-pointer font-semibold text-slate-800"
                   >
                     <option value="Perú">Perú 🇵🇪</option>
                   </select>
-                  <p className="mt-1 text-[11px] text-slate-500">
+                  <p className="mt-1 text-xs text-slate-500">
                     Moneda oficial de la plataforma: Soles (PEN). Precios, saldo y pagos fijados en PEN.
                   </p>
                 </div>
@@ -1319,7 +1319,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                           onChange={(e) =>
                                             handleRangeChange(dayItem.day, range.id, 'open', e.target.value)
                                           }
-                                          className="w-full bg-transparent text-sm font-semibold text-slate-900 outline-none cursor-pointer"
+                                          className="w-full bg-transparent md:text-sm font-semibold text-slate-900 outline-none cursor-pointer"
                                         />
                                         <IoTimeOutline className="w-4 h-4 text-slate-800 pointer-events-none shrink-0 ml-1" />
                                       </div>
@@ -1332,7 +1332,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                           onChange={(e) =>
                                             handleRangeChange(dayItem.day, range.id, 'close', e.target.value)
                                           }
-                                          className="w-full bg-transparent text-sm font-semibold text-slate-900 outline-none cursor-pointer"
+                                          className="w-full bg-transparent md:text-sm font-semibold text-slate-900 outline-none cursor-pointer"
                                         />
                                         <IoTimeOutline className="w-4 h-4 text-slate-800 pointer-events-none shrink-0 ml-1" />
                                       </div>
@@ -1388,7 +1388,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       type="text"
                       value={facebookPage}
                       onChange={(e) => setFacebookPage(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-transparent outline-none"
+                      className="w-full px-3 py-2 md:text-xs bg-transparent outline-none"
                     />
                   </div>
                 </div>
@@ -1404,7 +1404,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       type="text"
                       value={instagramUser}
                       onChange={(e) => setInstagramUser(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-transparent outline-none"
+                      className="w-full px-3 py-2 md:text-xs bg-transparent outline-none"
                     />
                   </div>
                 </div>
@@ -1420,7 +1420,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       type="text"
                       value={twitterUser}
                       onChange={(e) => setTwitterUser(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-transparent outline-none"
+                      className="w-full px-3 py-2 md:text-xs bg-transparent outline-none"
                     />
                   </div>
                 </div>
@@ -1436,7 +1436,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       type="text"
                       value={tiktokUser}
                       onChange={(e) => setTiktokUser(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-transparent outline-none"
+                      className="w-full px-3 py-2 md:text-xs bg-transparent outline-none"
                     />
                   </div>
                 </div>
@@ -1475,27 +1475,27 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   <div className="font-extrabold text-sm text-slate-900">
                     {businessName || 'Nombre de tu negocio'}
                   </div>
-                  <div className="text-[11px] text-slate-500 line-clamp-2">
+                  <div className="text-xs text-slate-500 line-clamp-2">
                     {description || 'Descripción'}
                   </div>
-                  <div className="flex items-center gap-1 text-[11px] text-slate-600">
+                  <div className="flex items-center gap-1 text-xs text-slate-600">
                     <IoLocationOutline className="w-3 h-3 text-emerald-600" />
                     <span>{address || 'Dirección'}</span>
                   </div>
 
                   {/* Highlight message */}
-                  <div className="bg-[#eff7f3] border border-emerald-200 text-emerald-900 text-[10px] font-semibold p-2 rounded text-center">
+                  <div className="bg-[#eff7f3] border border-emerald-200 text-emerald-900 text-xs font-semibold p-2 rounded text-center">
                     {highlightMessage || 'Mensaje destacado'}
                   </div>
 
                   {/* Product section tease */}
                   <div className="pt-2 border-t border-slate-100">
-                    <div className="text-[11px] font-bold text-slate-800 mb-2">Destacados</div>
+                    <div className="text-xs font-bold text-slate-800 mb-2">Destacados</div>
                     <div className="grid grid-cols-2 gap-2">
-                      <div className="bg-slate-100 rounded h-16 flex items-center justify-center text-[10px] text-slate-400">
+                      <div className="bg-slate-100 rounded h-16 flex items-center justify-center text-xs text-slate-400">
                         Producto 1
                       </div>
-                      <div className="bg-slate-100 rounded h-16 flex items-center justify-center text-[10px] text-slate-400">
+                      <div className="bg-slate-100 rounded h-16 flex items-center justify-center text-xs text-slate-400">
                         Producto 2
                       </div>
                     </div>
@@ -1513,7 +1513,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       {activeSubTab === 'cuenta' && (
         <div className="space-y-6 max-w-xl text-xs text-slate-800 animate-fade-in">
           <div>
-            <h2 className="text-xl font-bold text-slate-900 mb-4">
+            <h2 className="text-lg md:text-xl font-bold text-slate-900 mb-4">
               Información de la cuenta
             </h2>
             <label className="block font-bold mb-1.5">
@@ -1524,7 +1524,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                 type="email"
                 value={email}
                 readOnly
-                className="flex-1 px-3 py-2 bg-[#edf2f7] rounded-md text-sm outline-none text-slate-700 font-normal"
+                className="flex-1 px-3 py-2 bg-[#edf2f7] rounded-md md:text-sm outline-none text-slate-700 font-normal"
               />
               <button
                 type="button"
@@ -1557,7 +1557,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
 
             {/* Habilitar / Deshabilitar cuenta section matching image_a6da977e.png */}
             <div className="space-y-2">
-              <h3 className="text-lg font-bold text-slate-900">
+              <h3 className="text-base font-bold text-slate-900">
                 {isAccountDisabled ? 'Habilitar cuenta' : 'Deshabilitar cuenta'}
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
@@ -1635,7 +1635,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       type="email"
                       value={emailChangeNew}
                       onChange={(e) => setEmailChangeNew(e.target.value)}
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none text-slate-800 border border-transparent focus:border-slate-300 focus:bg-white"
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded md:text-xs outline-none text-slate-800 border border-transparent focus:border-slate-300 focus:bg-white"
                       required
                     />
                   </div>
@@ -1649,17 +1649,17 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       value={emailChangePassword}
                       onChange={(e) => setEmailChangePassword(e.target.value)}
                       placeholder="••••••••••••••"
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded text-xs outline-none text-slate-800 border border-transparent focus:border-slate-300 focus:bg-white"
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded md:text-xs outline-none text-slate-800 border border-transparent focus:border-slate-300 focus:bg-white"
                       required
                     />
-                    <p className="text-[11px] text-slate-500 mt-1">
+                    <p className="text-xs text-slate-500 mt-1">
                       Ingresá la contraseña que utilizaste para ingresar
                     </p>
                   </div>
                 </div>
 
                 {emailChangeError && (
-                  <p className="text-[11px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">
+                  <p className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">
                     {emailChangeError}
                   </p>
                 )}
@@ -1841,7 +1841,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         <div className="space-y-8 max-w-2xl text-xs text-slate-800">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Diseño</h2>
+              <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">Diseño</h2>
               <p className="text-xs text-slate-600 mt-1">Personaliza tu cuenta Lidini</p>
             </div>
             <button
@@ -1891,7 +1891,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     <button
                       type="button"
                       onClick={handleRemoveBanner}
-                      className="absolute top-2 right-2 px-2 py-1 bg-black/60 text-white rounded text-[10px] hover:bg-black cursor-pointer"
+                      className="absolute top-2 right-2 px-2 py-1 bg-black/60 text-white rounded text-xs hover:bg-black cursor-pointer"
                     >
                       Quitar portada
                     </button>
@@ -1907,7 +1907,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       <>
                         <span className="text-xl font-light mb-0.5 text-slate-800">+</span>
                         <span className="text-xs font-normal text-slate-800">Subir imagen</span>
-                        <span className="text-[11px] text-slate-600 mt-0.5 font-normal">1120 x 224</span>
+                        <span className="text-xs text-slate-600 mt-0.5 font-normal">1120 x 224</span>
                       </>
                     )}
                   </div>
@@ -1921,7 +1921,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       <button
                         type="button"
                         onClick={handleRemoveLogo}
-                        className="absolute inset-0 bg-black/50 text-white text-[9px] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
+                        className="absolute inset-0 bg-black/50 text-white text-xs font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
                       >
                         Quitar
                       </button>
@@ -1936,7 +1936,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       ) : (
                         <>
                           <span className="text-base font-light text-slate-800">+</span>
-                          <span className="text-[10px] text-slate-800 text-center leading-tight">Subir logo<br/>600 x 600</span>
+                          <span className="text-xs text-slate-800 text-center leading-tight">Subir logo<br/>600 x 600</span>
                         </>
                       )}
                     </div>
@@ -1991,7 +1991,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                 <div className="w-8 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
               </label>
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               Tu tienda se muestra con fondo oscuro. Tus clientes pueden cambiarlo desde la tienda.
             </p>
           </div>
@@ -2010,7 +2010,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                 <div className="w-8 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
               </label>
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               Tus clientes ven los precios de tu tienda sin decimales.
             </p>
           </div>
@@ -2018,7 +2018,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           {/* Estructura Section matching screenshot image_600c044a.png, image_94322891.png */}
           <div className="pt-6 border-t border-slate-200 space-y-6">
             <div>
-              <h3 className="text-xl font-bold text-slate-900">Estructura</h3>
+              <h3 className="text-base font-bold text-slate-900">Estructura</h3>
               <p className="text-xs text-slate-600 mt-1">
                 Elige la mejor forma de mostrar tus productos.
               </p>
@@ -2083,7 +2083,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   </div>
                 </div>
               </div>
-              <p className="mt-2 text-[11px] text-slate-500 leading-relaxed">
+              <p className="mt-2 text-xs text-slate-500 leading-relaxed">
                 La agrupación fluída muestra todas las categorías con sus productos, una debajo de otra. La colapsada sólo enseña la lista de categorías y es ideal si tienes más de 50 productos.
               </p>
             </div>
@@ -2147,7 +2147,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   </div>
                 </div>
               </div>
-              <p className="mt-2 text-[11px] text-slate-500 leading-relaxed">
+              <p className="mt-2 text-xs text-slate-500 leading-relaxed">
                 El diseño vertical está pensado para rubros donde la imagen es central; el horizontal para rubros con muchos productos o donde la descripción es importante.
               </p>
             </div>
@@ -2162,7 +2162,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         <div className="space-y-6 max-w-2xl text-slate-800 animate-fade-in">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Campos adicionales</h2>
+              <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">Campos adicionales</h2>
               <p className="text-xs text-slate-600 mt-1">
                 Solicitá a tus clientes más información al momento de realizar el pedido. Por ejemplo: Forma de pago.
               </p>
@@ -2205,7 +2205,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           {/* Header con título y botón Guardar */}
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Medios de Pago</h2>
+              <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">Medios de Pago</h2>
               <p className="text-sm text-slate-600 mt-1">Configura las formas de pago habilitadas en tu tienda.</p>
             </div>
             <button
@@ -2231,7 +2231,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               {/* Card 1: Efectivo */}
               <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-sm text-slate-900">Efectivo</h3>
+                  <h3 className="font-bold text-base text-slate-900">Efectivo</h3>
                   <label className="flex items-center gap-2 cursor-pointer select-none">
                     <input
                       type="checkbox"
@@ -2263,7 +2263,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               {/* Card 2: Yape / Plin */}
               <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-sm text-slate-900">Yape / Plin</h3>
+                  <h3 className="font-bold text-base text-slate-900">Yape / Plin</h3>
                   <label className="flex items-center gap-2 cursor-pointer select-none">
                     <input
                       type="checkbox"
@@ -2296,7 +2296,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                 {yapePlinActive && (
                   <div className="space-y-2 pt-1 border-t border-slate-100">
                     <div>
-                      <label className="text-[11px] text-slate-600 font-medium block mb-1">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">
                         Número de celular para Yape / Plin
                       </label>
                       <input
@@ -2304,11 +2304,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                         value={yapePlinPhone}
                         onChange={(e) => setYapePlinPhone(e.target.value)}
                         placeholder="+51 987 654 321"
-                        className="w-full px-3 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
+                        className="w-full px-3 py-1.5 border border-slate-200 rounded md:text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] text-slate-600 font-medium block mb-1">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">
                         Nombre del titular de la cuenta
                       </label>
                       <input
@@ -2316,7 +2316,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                         value={yapePlinHolder}
                         onChange={(e) => setYapePlinHolder(e.target.value)}
                         placeholder="Titular de la cuenta"
-                        className="w-full px-3 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
+                        className="w-full px-3 py-1.5 border border-slate-200 rounded md:text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
                       />
                     </div>
                   </div>
@@ -2326,7 +2326,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               {/* Card 3: Transferencia */}
               <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-sm text-slate-900">Transferencia</h3>
+                  <h3 className="font-bold text-base text-slate-900">Transferencia</h3>
                   <label className="flex items-center gap-2 cursor-pointer select-none">
                     <input
                       type="checkbox"
@@ -2361,7 +2361,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   <div className="space-y-2 pt-1 border-t border-slate-100">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
-                        <label className="text-[11px] text-slate-600 font-medium block mb-1">
+                        <label className="text-xs text-slate-600 font-medium block mb-1">
                           Banco / Entidad
                         </label>
                         <input
@@ -2369,11 +2369,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                           value={transferBankName}
                           onChange={(e) => setTransferBankName(e.target.value)}
                           placeholder="Ej. BCP, BBVA, Interbank"
-                          className="w-full px-3 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
+                          className="w-full px-3 py-1.5 border border-slate-200 rounded md:text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] text-slate-600 font-medium block mb-1">
+                        <label className="text-xs text-slate-600 font-medium block mb-1">
                           Titular de la cuenta
                         </label>
                         <input
@@ -2381,13 +2381,13 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                           value={transferAccountHolder}
                           onChange={(e) => setTransferAccountHolder(e.target.value)}
                           placeholder="Nombre y Apellidos / Empresa"
-                          className="w-full px-3 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
+                          className="w-full px-3 py-1.5 border border-slate-200 rounded md:text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
                         />
                       </div>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
-                        <label className="text-[11px] text-slate-600 font-medium block mb-1">
+                        <label className="text-xs text-slate-600 font-medium block mb-1">
                           Número de cuenta
                         </label>
                         <input
@@ -2395,11 +2395,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                           value={transferAccountNumber}
                           onChange={(e) => setTransferAccountNumber(e.target.value)}
                           placeholder="191-xxxxxxxx-0-xx"
-                          className="w-full px-3 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
+                          className="w-full px-3 py-1.5 border border-slate-200 rounded md:text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] text-slate-600 font-medium block mb-1">
+                        <label className="text-xs text-slate-600 font-medium block mb-1">
                           CCI o Alias interbancario
                         </label>
                         <input
@@ -2407,7 +2407,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                           value={transferCciOrAlias}
                           onChange={(e) => setTransferCciOrAlias(e.target.value)}
                           placeholder="002-191-xxxxxxxxxxxx-xx"
-                          className="w-full px-3 py-1.5 border border-slate-200 rounded text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
+                          className="w-full px-3 py-1.5 border border-slate-200 rounded md:text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
                         />
                       </div>
                     </div>
@@ -2418,7 +2418,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               {/* Card 4: A coordinar */}
               <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-sm text-slate-900">A coordinar</h3>
+                  <h3 className="font-bold text-base text-slate-900">A coordinar</h3>
                   <label className="flex items-center gap-2 cursor-pointer select-none">
                     <input
                       type="checkbox"
@@ -2452,7 +2452,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
             {/* Right Column: Configuración de campo */}
             <div className="lg:col-span-6 space-y-4">
               <div>
-                <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Configuración de campo</h2>
+                <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">Configuración de campo</h2>
                 <p className="text-sm text-slate-600 mt-1">
                   Edita los recargos o descuentos de los distintos medios de pago disponibles.
                 </p>
@@ -2499,7 +2499,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                   value={cashAmount}
                                   onChange={(e) => setCashAmount(e.target.value)}
                                   placeholder={cashOption === 'Descuento' ? 'S/ de descuento' : 'S/ de recargo'}
-                                  className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                                  className="flex-1 px-3 py-2 md:text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
                                 />
                                 <div className="flex items-stretch border-l border-slate-200">
                                   <button
@@ -2527,7 +2527,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                 </div>
                               </div>
 
-                              <p className="text-[11px] text-slate-500">
+                              <p className="text-xs text-slate-500">
                                 {cashOption === 'Descuento'
                                   ? 'Se descontará del total a pagar y se notificará al cliente'
                                   : 'Se sumará al total a pagar y se notificará al cliente'}
@@ -2543,9 +2543,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                               value={cashNote}
                               onChange={(e) => setCashNote(e.target.value)}
                               placeholder="Nota al cliente"
-                              className="flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                              className="flex-1 bg-transparent md:text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
                             />
-                            <span className="text-[11px] text-slate-400 font-mono ml-2">
+                            <span className="text-xs text-slate-400 font-mono ml-2">
                               {cashNote.length}/35
                             </span>
                           </div>
@@ -2571,7 +2571,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                   value={yapePlinAmount}
                                   onChange={(e) => setYapePlinAmount(e.target.value)}
                                   placeholder={yapePlinOption === 'Descuento' ? 'S/ de descuento' : 'S/ de recargo'}
-                                  className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                                  className="flex-1 px-3 py-2 md:text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
                                 />
                                 <div className="flex items-stretch border-l border-slate-200">
                                   <button
@@ -2599,7 +2599,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                 </div>
                               </div>
 
-                              <p className="text-[11px] text-slate-500">
+                              <p className="text-xs text-slate-500">
                                 {yapePlinOption === 'Descuento'
                                   ? 'Se descontará del total a pagar y se notificará al cliente'
                                   : 'Se sumará al total a pagar y se notificará al cliente'}
@@ -2615,9 +2615,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                               value={yapePlinNote}
                               onChange={(e) => setYapePlinNote(e.target.value)}
                               placeholder="Nota al cliente"
-                              className="flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                              className="flex-1 bg-transparent md:text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
                             />
-                            <span className="text-[11px] text-slate-400 font-mono ml-2">
+                            <span className="text-xs text-slate-400 font-mono ml-2">
                               {yapePlinNote.length}/35
                             </span>
                           </div>
@@ -2643,7 +2643,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                   value={transferAmount}
                                   onChange={(e) => setTransferAmount(e.target.value)}
                                   placeholder={transferOption === 'Descuento' ? 'S/ de descuento' : 'S/ de recargo'}
-                                  className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                                  className="flex-1 px-3 py-2 md:text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
                                 />
                                 <div className="flex items-stretch border-l border-slate-200">
                                   <button
@@ -2671,7 +2671,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                 </div>
                               </div>
 
-                              <p className="text-[11px] text-slate-500">
+                              <p className="text-xs text-slate-500">
                                 {transferOption === 'Descuento'
                                   ? 'Se descontará del total a pagar y se notificará al cliente'
                                   : 'Se sumará al total a pagar y se notificará al cliente'}
@@ -2687,9 +2687,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                               value={transferNote}
                               onChange={(e) => setTransferNote(e.target.value)}
                               placeholder="Nota al cliente"
-                              className="flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                              className="flex-1 bg-transparent md:text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
                             />
-                            <span className="text-[11px] text-slate-400 font-mono ml-2">
+                            <span className="text-xs text-slate-400 font-mono ml-2">
                               {transferNote.length}/35
                             </span>
                           </div>
@@ -2715,7 +2715,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                   value={coordinateAmount}
                                   onChange={(e) => setCoordinateAmount(e.target.value)}
                                   placeholder={coordinateOption === 'Descuento' ? 'S/ de descuento' : 'S/ de recargo'}
-                                  className="flex-1 px-3 py-2 text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                                  className="flex-1 px-3 py-2 md:text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
                                 />
                                 <div className="flex items-stretch border-l border-slate-200">
                                   <button
@@ -2743,7 +2743,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                 </div>
                               </div>
 
-                              <p className="text-[11px] text-slate-500">
+                              <p className="text-xs text-slate-500">
                                 {coordinateOption === 'Descuento'
                                   ? 'Se descontará del total a pagar y se notificará al cliente'
                                   : 'Se sumará al total a pagar y se notificará al cliente'}
@@ -2759,9 +2759,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                               value={coordinateNote}
                               onChange={(e) => setCoordinateNote(e.target.value)}
                               placeholder="Nota al cliente"
-                              className="flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
+                              className="flex-1 bg-transparent md:text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
                             />
-                            <span className="text-[11px] text-slate-400 font-mono ml-2">
+                            <span className="text-xs text-slate-400 font-mono ml-2">
                               {coordinateNote.length}/35
                             </span>
                           </div>
@@ -2808,7 +2808,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
             {/* Left Column: Monto mínimo de pedido */}
             <div className="lg:col-span-6 space-y-4">
               <div>
-                <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Monto mínimo de pedido</h2>
+                <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">Monto mínimo de pedido</h2>
                 <p className="text-xs text-slate-600 mt-1">
                   Establece un monto mínimo que los clientes deben alcanzar para realizar un pedido.
                 </p>
@@ -2824,7 +2824,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     type="number"
                     value={minOrder.general}
                     onChange={(e) => setMinOrder({ ...minOrder, general: Number(e.target.value) || 0 })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
+                    className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
                   />
                 </div>
 
@@ -2833,7 +2833,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     <label className="block text-xs font-semibold text-slate-800">
                       Monto mínimo por método de entrega
                     </label>
-                    <p className="text-[11px] text-slate-500 mt-0.5 mb-2">
+                    <p className="text-xs text-slate-500 mt-0.5 mb-2">
                       Deja un campo vacío para usar el general.
                     </p>
                   </div>
@@ -2850,7 +2850,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                         setMinOrder({ ...minOrder, pickup: val });
                       }}
                       placeholder="Usa el general"
-                      className="w-full px-3 py-2 border border-slate-300 rounded text-xs text-slate-900 outline-none placeholder:text-slate-400 font-normal"
+                      className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none placeholder:text-slate-400 font-normal"
                     />
                   </div>
 
@@ -2866,7 +2866,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                         setMinOrder({ ...minOrder, delivery: val });
                       }}
                       placeholder="Usa el general"
-                      className="w-full px-3 py-2 border border-slate-300 rounded text-xs text-slate-900 outline-none placeholder:text-slate-400 font-normal"
+                      className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none placeholder:text-slate-400 font-normal"
                     />
                   </div>
                 </div>
@@ -2877,7 +2877,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
             <div className="lg:col-span-6 space-y-4">
               <div className="flex items-start justify-between">
                 <div>
-                  <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Cupones de descuento</h2>
+                  <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">Cupones de descuento</h2>
                   <p className="text-xs text-slate-600 mt-1">
                     Crea y gestiona cupones de descuento para tus clientes.
                   </p>
@@ -2973,7 +2973,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                 updated[idx].title = e.target.value;
                                 setCoupons(updated);
                               }}
-                              className="w-full px-3 py-2 border border-slate-300 rounded text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
+                              className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
                             />
                           </div>
 
@@ -2990,7 +2990,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                 updated[idx].code = e.target.value.toUpperCase();
                                 setCoupons(updated);
                               }}
-                              className="w-full px-3 py-2 border border-slate-300 rounded text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal uppercase"
+                              className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal uppercase"
                             />
                           </div>
 
@@ -3007,7 +3007,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                 updated[idx].description = e.target.value;
                                 setCoupons(updated);
                               }}
-                              className="w-full px-3 py-2 border border-slate-300 rounded text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
+                              className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
                             />
                           </div>
 
@@ -3024,7 +3024,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                   updated[idx].type = e.target.value.includes('%') ? 'percentage' : 'fixed';
                                   setCoupons(updated);
                                 }}
-                                className="w-full px-3 py-2 border border-slate-300 rounded text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal bg-white cursor-pointer"
+                                className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal bg-white cursor-pointer"
                               >
                                 <option value="Porcentaje (%)">Porcentaje (%)</option>
                                 <option value="Monto fijo (S/)">Monto fijo (S/)</option>
@@ -3043,7 +3043,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                   updated[idx].value = Number(e.target.value) || 0;
                                   setCoupons(updated);
                                 }}
-                                className="w-full px-3 py-2 border border-slate-300 rounded text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
+                                className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
                               />
                             </div>
                           </div>
@@ -3063,7 +3063,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                   updated[idx].expirationDate = e.target.value;
                                   setCoupons(updated);
                                 }}
-                                className="w-full px-3 py-2 border border-slate-300 rounded text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
+                                className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
                               />
                             </div>
 
@@ -3079,7 +3079,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                   updated[idx].minPurchase = Number(e.target.value) || 0;
                                   setCoupons(updated);
                                 }}
-                                className="w-full px-3 py-2 border border-slate-300 rounded text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
+                                className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
                               />
                             </div>
                           </div>
