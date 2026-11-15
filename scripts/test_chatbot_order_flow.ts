@@ -384,6 +384,17 @@ async function runTests() {
   assert.equal(phrase2.nextState.items.length, 1);
   assert.equal(phrase2.nextState.items[0].quantity, 2);
 
+  const phraseTypo = await runChatbotAiTurn({
+    message: 'Tvs raiddr 125',
+    customerPhone: '51900000001',
+    rawState: { ...createEmptyCartState(), step: 'browsing' },
+    ctx: kaelosCtx,
+    recentHistory: [],
+  });
+  assert.equal(phraseTypo.nextState.items.length, 1);
+  assert.equal(phraseTypo.nextState.items[0].productId, 'prod-tvs');
+  assert.equal(phraseTypo.nextState.items[0].quantity, 1);
+
   const singleYes = await runChatbotAiTurn({
     message: 'Si',
     customerPhone: '51900000001',

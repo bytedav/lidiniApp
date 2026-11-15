@@ -1986,8 +1986,17 @@ export async function runChatbotAiTurn(params: {
     parsed = deterministicFallbackParse(text, state, ctx);
   } else {
     parsed = await classifyWithAi(text, state, ctx, recentHistory);
+    const det = deterministicFallbackParse(text, state, ctx);
     if (!parsed) {
-      parsed = deterministicFallbackParse(text, state, ctx);
+      parsed = det;
+    } else if (
+      (parsed.intent === 'unknown' || (state.step === 'browsing' && parsed.intent === 'greeting')) &&
+      det.intent !== 'unknown' &&
+      det.intent !== 'greeting'
+    ) {
+      parsed = det;
+    } else if (parsed.intent === 'unknown' && det.clarifyProducts && det.clarifyProducts.length > 1) {
+      parsed = det;
     }
   }
 
