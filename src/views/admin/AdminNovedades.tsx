@@ -104,7 +104,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                     >
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <span
-                          className={`inline-block px-2 py-0.5 text-xs font-extrabold uppercase rounded border whitespace-nowrap ${cfg.bg} ${cfg.text} ${cfg.border}`}
+                          className={`inline-block px-2 py-0.5 text-xs font-bold uppercase rounded border whitespace-nowrap ${cfg.bg} ${cfg.text} ${cfg.border}`}
                         >
                           {item.badge}
                         </span>
@@ -191,7 +191,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                   };
                   return (
                     <span
-                      className={`px-2.5 py-0.5 text-xs font-extrabold uppercase rounded border ${cfg.bg} ${cfg.text} ${cfg.border}`}
+                      className={`px-2.5 py-0.5 text-xs font-bold uppercase rounded border ${cfg.bg} ${cfg.text} ${cfg.border}`}
                     >
                       {selectedNews.badge}
                     </span>

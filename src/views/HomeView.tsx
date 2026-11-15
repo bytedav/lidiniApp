@@ -1180,7 +1180,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                     {/* Headline */}
                     <div className="relative">
-                      <h2 className="text-lg sm:text-2xl md:text-3xl font-extrabold tracking-tight text-white leading-tight">
+                      <h2 className="text-lg sm:text-2xl md:text-3xl font-bold tracking-tight text-white leading-tight">
                         ¡Mejorá tu plan <br className="sm:hidden" />y vendé más!
                       </h2>
                       {/* Curved green underline accent */}
@@ -1234,7 +1234,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                   {/* Active Plan Colored Bar */}
                   <div
-                    className={`w-full py-2 rounded-lg text-center font-extrabold text-sm mb-4 shadow-xs text-white transition-colors ${
+                    className={`w-full py-2 rounded-lg text-center font-bold text-sm mb-4 shadow-xs text-white transition-colors ${
                       selectedMobilePlan === 'inicial'
                         ? 'bg-[#86efac] text-[#064e3b]'
                         : selectedMobilePlan === 'comercial'
@@ -1268,7 +1268,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         </label>
 
                         <label className="relative flex items-center gap-1.5 cursor-pointer hover:text-slate-900">
-                          <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#064e3b] text-xs font-extrabold px-1.5 py-0.2 rounded-full shadow-xs">
+                          <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#064e3b] text-xs font-bold px-1.5 py-0.2 rounded-full shadow-xs">
                             -15%
                           </span>
                           <input
@@ -1282,7 +1282,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         </label>
 
                         <label className="relative flex items-center gap-1.5 cursor-pointer hover:text-slate-900">
-                          <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#064e3b] text-xs font-extrabold px-1.5 py-0.2 rounded-full shadow-xs">
+                          <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#064e3b] text-xs font-bold px-1.5 py-0.2 rounded-full shadow-xs">
                             -25%
                           </span>
                           <input
@@ -1302,7 +1302,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div className="text-center pt-2 pb-1 space-y-3">
                     <div>
                       <div className="flex items-baseline justify-center gap-1">
-                        <span className="text-3xl font-black text-[#1b4d3e] tracking-tight">
+                        <span className="text-3xl font-bold text-[#1b4d3e] tracking-tight">
                           S/ {plansConfig[selectedMobilePlan].pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
                         </span>
                         <span className="text-xs text-slate-500 font-medium ml-1">/Mes</span>
@@ -1361,13 +1361,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <div className="hidden md:block">
                   {/* Plan Header Pills (Initial, Comercial, Premium) */}
                   <div className="grid grid-cols-3 gap-2.5 sm:gap-4 px-4 sm:px-8 pt-5 sm:pt-6">
-                    <div className="bg-[#86efac] text-slate-800 font-extrabold text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
+                    <div className="bg-[#86efac] text-slate-800 font-bold text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
                       PLAN INICIAL
                     </div>
-                    <div className="bg-[#ff7b72] text-white font-extrabold text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
+                    <div className="bg-[#ff7b72] text-white font-bold text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
                       PLAN COMERCIAL
                     </div>
-                    <div className="bg-[#a855f7] text-white font-extrabold text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
+                    <div className="bg-[#a855f7] text-white font-bold text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
                       PLAN PREMIUM
                     </div>
                   </div>
@@ -1391,7 +1391,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         </label>
 
                         <label className="relative flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900">
-                          <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#0f3b2e] text-xs font-extrabold px-1.5 py-0.2 rounded-full shadow-xs">
+                          <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#0f3b2e] text-xs font-bold px-1.5 py-0.2 rounded-full shadow-xs">
                             -15%
                           </span>
                           <input
@@ -1405,7 +1405,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         </label>
 
                         <label className="relative flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900">
-                          <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#0f3b2e] text-xs font-extrabold px-1.5 py-0.2 rounded-full shadow-xs">
+                          <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#0f3b2e] text-xs font-bold px-1.5 py-0.2 rounded-full shadow-xs">
                             -25%
                           </span>
                           <input
@@ -1427,7 +1427,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <div className="flex flex-col justify-between p-4 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-emerald-200 transition-all">
                       <div>
                         <div className="mb-1">
-                          <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
+                          <span className="text-2xl sm:text-3xl font-bold text-[#1b4d3e] tracking-tight">
                             S/ {plansConfig.inicial.pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
                           </span>
                           <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
@@ -1456,7 +1456,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <div className="flex flex-col justify-between p-4 rounded-xl border border-rose-100 bg-rose-50/20 hover:bg-white hover:border-rose-300 transition-all">
                       <div>
                         <div className="mb-1">
-                          <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
+                          <span className="text-2xl sm:text-3xl font-bold text-[#1b4d3e] tracking-tight">
                             S/ {plansConfig.comercial.pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
                           </span>
                           <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
@@ -1485,7 +1485,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <div className="flex flex-col justify-between p-4 rounded-xl border border-purple-100 bg-purple-50/20 hover:bg-white hover:border-purple-300 transition-all">
                       <div>
                         <div className="mb-1">
-                          <span className="text-2xl sm:text-3xl font-black text-[#1b4d3e] tracking-tight">
+                          <span className="text-2xl sm:text-3xl font-bold text-[#1b4d3e] tracking-tight">
                             S/ {plansConfig.premium.pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
                           </span>
                           <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
@@ -1552,7 +1552,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   {/* Resumen del Pedido Card (selected elements removed) */}
                   <div className="bg-slate-50 border border-slate-200 rounded-xl p-4.5 space-y-4">
                     <div className="flex items-center justify-between">
-                      <span className={`px-2 py-0.5 text-xs font-extrabold rounded ${checkoutPlan.badgeBg} ${checkoutPlan.badgeText}`}>
+                      <span className={`px-2 py-0.5 text-xs font-bold rounded ${checkoutPlan.badgeBg} ${checkoutPlan.badgeText}`}>
                         {checkoutPlan.name}
                       </span>
                       <span className="text-xs font-bold text-slate-800 uppercase">
@@ -1575,7 +1575,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <span>Tarifa mensual equivalente:</span>
                         <span className="font-medium">S/ {checkoutPlan.monthlyRate.toFixed(2)} PEN / mes</span>
                       </div>
-                      <div className="flex justify-between items-baseline pt-2 border-t border-slate-200 text-slate-900 font-extrabold">
+                      <div className="flex justify-between items-baseline pt-2 border-t border-slate-200 text-slate-900 font-bold">
                         <span className="text-sm">Total a pagar hoy:</span>
                         <span className="text-2xl text-[#1b4d3e]">
                           S/ {checkoutPlan.totalPrice.toFixed(2)} PEN
@@ -1596,7 +1596,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           <IoWalletOutline className="w-4 h-4 text-emerald-700" />
                           Mi Saldo
                         </span>
-                        <span className="text-sm font-extrabold text-slate-900 bg-white px-2 py-0.5 rounded border border-emerald-200 shadow-2xs">
+                        <span className="text-sm font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-emerald-200 shadow-2xs">
                           S/ {userBalance.toFixed(2)}
                         </span>
                       </div>
@@ -1644,7 +1644,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       type="button"
                       onClick={() => handleConfirmPayment({ preventDefault: () => {} } as any)}
                       disabled={isProcessingPayment}
-                      className="w-full py-3 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-extrabold text-sm rounded-xl transition-all cursor-pointer shadow-md flex items-center justify-center gap-2"
+                      className="w-full py-3 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-xl transition-all cursor-pointer shadow-md flex items-center justify-center gap-2"
                     >
                       {isProcessingPayment ? (
                         <>
@@ -1664,7 +1664,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       onClick={() => {
                         if (onOpenBalanceModal) onOpenBalanceModal();
                       }}
-                      className="w-full py-3 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-extrabold text-sm rounded-xl transition-all cursor-pointer shadow-md flex items-center justify-center gap-2"
+                      className="w-full py-3 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-xl transition-all cursor-pointer shadow-md flex items-center justify-center gap-2"
                     >
                       <IoWalletOutline className="w-4 h-4" />
                       <span>Recargar Saldo para Activar</span>
@@ -1680,7 +1680,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
 
                 <div>
-                  <h3 className="text-lg font-black text-slate-900">
+                  <h3 className="text-lg font-bold text-slate-900">
                     ¡Pago realizado con éxito!
                   </h3>
                   <p className="text-xs text-slate-600 mt-1">
@@ -1705,7 +1705,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">Importe pagado:</span>
-                    <span className="font-black text-[#1b4d3e]">
+                    <span className="font-bold text-[#1b4d3e]">
                       S/ {(checkoutPlan?.totalPrice || 0).toFixed(2)} PEN
                     </span>
                   </div>
@@ -1843,12 +1843,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     >
                       <div className="flex items-center gap-2 flex-wrap">
                         <span
-                          className={`text-xs font-extrabold uppercase px-1.5 py-0.5 rounded border tracking-wide ${cfg.bg} ${cfg.text} ${cfg.border}`}
+                          className={`text-xs font-bold uppercase px-1.5 py-0.5 rounded border tracking-wide ${cfg.bg} ${cfg.text} ${cfg.border}`}
                         >
                           {bName}
                         </span>
                         {isStoreSpecific && (
-                          <span className="text-xs font-black uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 tracking-wide">
+                          <span className="text-xs font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 tracking-wide">
                             Para tu negocio
                           </span>
                         )}
@@ -2226,7 +2226,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               />
               {hasUnreadNews && (
                 <span
-                  className={`absolute -top-1.5 -right-2.5 text-white text-xs font-black px-1.5 py-0.5 rounded-full shadow-xs flex items-center justify-center min-w-4 h-4 leading-none ${
+                  className={`absolute -top-1.5 -right-2.5 text-white text-xs font-bold px-1.5 py-0.5 rounded-full shadow-xs flex items-center justify-center min-w-4 h-4 leading-none ${
                     hasStoreSpecificUnread
                       ? 'bg-amber-600 ring-2 ring-amber-300 animate-pulse'
                       : 'bg-red-500'
@@ -2361,7 +2361,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div className="flex items-center justify-between gap-2.5 sm:gap-3 mb-2.5 flex-wrap">
                     <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                       <span className="text-xs font-bold text-slate-700 whitespace-nowrap">Tu plan:</span>
-                      <span className={`px-2 py-0.5 sm:px-2.5 sm:py-1 text-xs font-extrabold rounded whitespace-nowrap ${
+                      <span className={`px-2 py-0.5 sm:px-2.5 sm:py-1 text-xs font-bold rounded whitespace-nowrap ${
                         isStorePlanDeactivated
                           ? 'bg-[#e55663] text-white sm:py-1 rounded tracking-wide uppercase text-center shadow-2xs'
                           : currentPlan === 'PLAN INICIAL'

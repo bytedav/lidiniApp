@@ -121,9 +121,9 @@ export const Header: React.FC<HeaderProps> = ({
               title={pendingCount > 0 ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación` : "Ver saldo y realizar recargas"}
             >
               <IoWalletOutline className="w-5 h-5 sm:w-4 sm:h-4 text-emerald-700 group-hover:scale-110 transition-transform shrink-0" />
-              <span className="hidden sm:inline font-black tracking-wider text-xs text-emerald-800">SALDO</span>
+              <span className="hidden sm:inline font-bold tracking-wider text-xs text-emerald-800">SALDO</span>
               {pendingCount > 0 && (
-                <span className="inline-flex items-center justify-center bg-amber-500 text-white text-xs font-black min-w-4.5 h-4.5 px-1 rounded-full animate-pulse shadow-xs">
+                <span className="inline-flex items-center justify-center bg-amber-500 text-white text-xs font-bold min-w-4.5 h-4.5 px-1 rounded-full animate-pulse shadow-xs">
                   {pendingCount}
                 </span>
               )}

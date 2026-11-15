@@ -517,7 +517,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                         </span>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span
-                            className={`text-xs font-extrabold uppercase px-1.5 py-0.5 rounded ${
+                            className={`text-xs font-bold uppercase px-1.5 py-0.5 rounded ${
                               conv.completed
                                 ? 'bg-[#bbf7d0] text-[#15803d]'
                                 : conv.mode === 'IA'
@@ -572,7 +572,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                             +{selectedConversation.phone}
                           </span>
                           <span
-                            className={`text-xs font-extrabold uppercase px-1.5 py-0.5 rounded shrink-0 ${
+                            className={`text-xs font-bold uppercase px-1.5 py-0.5 rounded shrink-0 ${
                               selectedConversation.completed
                                 ? 'bg-[#bbf7d0] text-[#15803d]'
                                 : selectedConversation.mode === 'IA'

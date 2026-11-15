@@ -982,7 +982,7 @@ export default function App() {
 
           <main className="flex-1 flex items-center justify-center p-4">
             <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-sm text-center space-y-5">
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center text-2xl font-black">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center text-2xl font-bold">
                 !
               </div>
               <div className="space-y-2">

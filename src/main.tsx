@@ -2,6 +2,7 @@ import './services/authRedirect';
 import {createRoot} from 'react-dom/client';
 import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
+import '@fontsource-variable/inter';
 import './index.css';
 import { UnsavedChangesProvider } from './hooks/useUnsavedChanges';
 

@@ -1953,7 +1953,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         className="flex items-center gap-1.5 hover:text-slate-900 cursor-pointer text-base sm:text-lg font-bold"
                       >
                         <span>{cat}</span>
-                        <span className="text-sm text-slate-500 font-semibold">({catProducts.length})</span>
+                        <span className="text-sm text-slate-500 font-semibold tabular-nums">({catProducts.length})</span>
                         {isExpanded ? (
                           <IoChevronUpOutline className="w-4 h-4 text-slate-500 ml-1" />
                         ) : (
@@ -2073,7 +2073,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                             </div>
 
                             <div className="flex items-center gap-2 sm:gap-6">
-                              <span className={`hidden sm:inline text-base font-bold ${
+                              <span className={`hidden sm:inline text-base font-bold tabular-nums ${
                                 isArchived ? 'text-slate-400 line-through' : 'text-slate-800'
                               }`}>
                                 S/ {prod.price.toFixed(2)}
@@ -2183,7 +2183,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 <GripDotsIcon className="w-4 h-4" />
               </span>
               <span className="text-base sm:text-lg font-bold truncate">{dragGhostMeta.cat}</span>
-              <span className="text-sm text-slate-500 font-semibold">({dragGhostMeta.count})</span>
+              <span className="text-sm text-slate-500 font-semibold tabular-nums">({dragGhostMeta.count})</span>
             </div>
           ) : (
             <div className="bg-white/95 backdrop-blur-xs border-2 border-emerald-500 rounded-xl p-3 shadow-2xl flex items-center justify-between">
@@ -2206,7 +2206,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   {dragGhostMeta.prod.name}
                 </span>
               </div>
-              <span className="hidden sm:inline text-base font-bold text-slate-800 ml-3 shrink-0">
+              <span className="hidden sm:inline text-base font-bold tabular-nums text-slate-800 ml-3 shrink-0">
                 S/ {dragGhostMeta.prod.price.toFixed(2)}
               </span>
             </div>
@@ -2669,7 +2669,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
 
             {/* Products count */}
-            <div className="text-xs sm:text-sm text-slate-500 font-medium shrink-0">
+            <div className="text-xs sm:text-sm text-slate-500 font-medium shrink-0 tabular-nums">
               {filteredStockProducts.length} {filteredStockProducts.length === 1 ? 'producto' : 'productos'}
             </div>
 

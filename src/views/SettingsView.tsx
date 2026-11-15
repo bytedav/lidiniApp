@@ -1457,7 +1457,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     Imagen de portada
                   </div>
                   <div className="absolute -bottom-6 left-4">
-                    <div className="w-14 h-14 rounded-full bg-slate-700 text-white flex items-center justify-center text-xs font-black shadow-md border-2 border-white">
+                    <div className="w-14 h-14 rounded-full bg-slate-700 text-white flex items-center justify-center text-xs font-bold shadow-md border-2 border-white">
                       LOGO
                     </div>
                   </div>
@@ -1472,7 +1472,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
 
                 {/* Storefront Info */}
                 <div className="p-4 pt-4 space-y-2">
-                  <div className="font-extrabold text-sm text-slate-900">
+                  <div className="font-bold text-sm text-slate-900">
                     {businessName || 'Nombre de tu negocio'}
                   </div>
                   <div className="text-xs text-slate-500 line-clamp-2">

@@ -488,7 +488,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                     Saldo actual
                   </span>
-                  <div className="text-xl font-black font-mono text-slate-900 mt-1">
+                  <div className="text-xl font-bold font-mono text-slate-900 mt-1">
                     S/ {Number(selectedStore.balance || 0).toFixed(2)}
                   </div>
                 </div>

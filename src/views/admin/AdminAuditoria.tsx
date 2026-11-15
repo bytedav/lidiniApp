@@ -113,7 +113,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
 
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-extrabold tracking-wider whitespace-nowrap ${getActionBadgeClass(
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold tracking-wider whitespace-nowrap ${getActionBadgeClass(
                           log.action
                         )}`}
                       >
@@ -183,7 +183,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
             <div className="p-5 sm:p-6 space-y-5 flex-1 text-xs">
               <div>
                 <span
-                  className={`inline-block px-2.5 py-1 rounded-full text-xs font-extrabold tracking-wider ${getActionBadgeClass(
+                  className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold tracking-wider ${getActionBadgeClass(
                     selectedLog.action
                   )}`}
                 >

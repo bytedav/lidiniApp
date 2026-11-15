@@ -965,7 +965,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             <div className="font-bold text-slate-900 flex items-center gap-1.5">
                               <span>{u.email}</span>
                               {isSelf && (
-                                <span className="px-1.5 py-0.5 text-xs font-extrabold bg-emerald-100 text-emerald-800 rounded">
+                                <span className="px-1.5 py-0.5 text-xs font-bold bg-emerald-100 text-emerald-800 rounded">
                                   TÚ
                                 </span>
                               )}

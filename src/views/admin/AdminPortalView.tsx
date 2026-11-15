@@ -1067,7 +1067,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     }`}
                   >
                     <span className="font-semibold">Saldo resultante:</span>
-                    <span className="font-extrabold font-mono">S/ {resulting.toFixed(2)}</span>
+                    <span className="font-bold font-mono">S/ {resulting.toFixed(2)}</span>
                   </div>
                 );
               })()}
@@ -1307,7 +1307,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setReviewBadge('AVISO')}
-                        className={`px-2 py-0.5 rounded text-xs font-black uppercase border transition cursor-pointer ${
+                        className={`px-2 py-0.5 rounded text-xs font-bold uppercase border transition cursor-pointer ${
                           reviewBadge === 'AVISO'
                             ? 'bg-purple-100 text-purple-900 border-purple-300 ring-2 ring-purple-400/40'
                             : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -1318,7 +1318,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setReviewBadge('IMPORTANTE')}
-                        className={`px-2 py-0.5 rounded text-xs font-black uppercase border transition cursor-pointer ${
+                        className={`px-2 py-0.5 rounded text-xs font-bold uppercase border transition cursor-pointer ${
                           reviewBadge === 'IMPORTANTE'
                             ? 'bg-amber-100 text-amber-900 border-amber-300 ring-2 ring-amber-400/40'
                             : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -1596,7 +1596,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     </label>
                     {NEWS_BADGE_CONFIG[newNewsBadge] && (
                       <span
-                        className={`px-1.5 py-0.5 text-xs font-black uppercase rounded border ${NEWS_BADGE_CONFIG[newNewsBadge].bg} ${NEWS_BADGE_CONFIG[newNewsBadge].text} ${NEWS_BADGE_CONFIG[newNewsBadge].border}`}
+                        className={`px-1.5 py-0.5 text-xs font-bold uppercase rounded border ${NEWS_BADGE_CONFIG[newNewsBadge].bg} ${NEWS_BADGE_CONFIG[newNewsBadge].text} ${NEWS_BADGE_CONFIG[newNewsBadge].border}`}
                       >
                         {newNewsBadge}
                       </span>
@@ -1694,7 +1694,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   };
                   return (
                     <span
-                      className={`px-2 py-0.5 text-xs font-extrabold uppercase rounded border ${cfg.bg} ${cfg.text} ${cfg.border}`}
+                      className={`px-2 py-0.5 text-xs font-bold uppercase rounded border ${cfg.bg} ${cfg.text} ${cfg.border}`}
                     >
                       {newsToDelete.badge}
                     </span>

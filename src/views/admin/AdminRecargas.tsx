@@ -238,7 +238,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
       {/* Tabla resumida: solo datos importantes */}
       <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs md:text-sm border-collapse">
+          <table className="w-full text-left text-xs md:text-sm border-collapse tabular-nums">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-500">
                 <th className="py-3 px-4">Comercio</th>
@@ -284,7 +284,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                     </td>
 
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <span className="font-bold font-mono text-slate-900 text-sm whitespace-nowrap">
+                      <span className="font-bold font-mono tabular-nums text-slate-900 text-sm whitespace-nowrap">
                         S/ {getTotalCredit(tx).toFixed(2)}
                       </span>
                     </td>
@@ -399,21 +399,21 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
               <div className="bg-slate-50 rounded-xl border border-slate-200/80 p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500">Monto principal:</span>
-                  <span className="font-bold font-mono text-slate-900">
+                  <span className="font-bold font-mono tabular-nums text-slate-900">
                     S/ {Number(selectedTx.amount || 0).toFixed(2)}
                   </span>
                 </div>
                 {Number(selectedTx.bonusAmount || 0) > 0 && (
                   <div className="flex items-center justify-between">
                     <span className="text-slate-500">Bono promocional:</span>
-                    <span className="font-bold font-mono text-emerald-700">
+                    <span className="font-bold font-mono tabular-nums text-emerald-700">
                       + S/ {Number(selectedTx.bonusAmount).toFixed(2)}
                     </span>
                   </div>
                 )}
                 <div className="flex items-center justify-between pt-2 border-t border-slate-200/80">
                   <span className="font-bold text-slate-700">Total a acreditar:</span>
-                  <span className="text-lg font-black font-mono text-[#164e43]">
+                  <span className="text-lg font-bold font-mono tabular-nums text-[#164e43]">
                     S/ {getTotalCredit(selectedTx).toFixed(2)}
                   </span>
                 </div>

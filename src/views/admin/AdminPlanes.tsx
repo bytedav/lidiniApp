@@ -68,7 +68,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-4">
                     <span
-                      className={`px-2.5 py-1.5 rounded-md text-xs font-extrabold tracking-wider uppercase whitespace-nowrap ${getPlanBadgeStyle(
+                      className={`px-2.5 py-1.5 rounded-md text-xs font-bold tracking-wider uppercase whitespace-nowrap ${getPlanBadgeStyle(
                         plan.planKey
                       )}`}
                     >
@@ -94,14 +94,14 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                         {isFreePlan ? 'Plan Permanente' : 'Tarifa Mensual'}
                       </span>
                       {isFreePlan ? (
-                        <div className="text-2xl font-black text-emerald-700 font-mono whitespace-nowrap mt-0.5">
+                        <div className="text-2xl font-bold text-emerald-700 font-mono whitespace-nowrap mt-0.5">
                           Gratis
                           <span className="text-xs font-medium text-slate-500 font-sans ml-1.5">
                             para siempre
                           </span>
                         </div>
                       ) : (
-                        <div className="text-2xl font-black text-slate-900 font-mono whitespace-nowrap mt-0.5">
+                        <div className="text-2xl font-bold text-slate-900 font-mono whitespace-nowrap mt-0.5">
                           S/ {Number(plan.monthlyRatePEN || 0).toFixed(2)}
                           <span className="text-xs font-normal text-slate-500 font-sans ml-1">/ mes</span>
                         </div>
@@ -159,7 +159,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
             <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center justify-between gap-3 sticky top-0 bg-white z-20">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span
-                  className={`px-2.5 py-1 rounded-md text-xs font-extrabold tracking-wider uppercase whitespace-nowrap ${getPlanBadgeStyle(
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold tracking-wider uppercase whitespace-nowrap ${getPlanBadgeStyle(
                     selectedPlan.planKey
                   )}`}
                 >
@@ -190,7 +190,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                       </div>
                       <div className="flex items-center justify-between">
                         <span className="text-slate-500 font-medium">Tarifa mensual:</span>
-                        <span className="font-black font-mono text-slate-900">
+                        <span className="font-bold font-mono text-slate-900">
                           {isFreePlan ? 'Gratis (Permanente)' : `S/ ${Number(selectedPlan.monthlyRatePEN || 0).toFixed(2)} / mes`}
                         </span>
                       </div>

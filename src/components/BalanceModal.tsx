@@ -367,7 +367,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                     Activo
                   </span>
                 </div>
-                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight">
+                <div className="text-3xl sm:text-4xl font-bold tabular-nums tracking-tight">
                   S/ {balance.toFixed(2)}
                 </div>
               </div>
@@ -378,7 +378,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                   <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                     Historial de Movimientos
                   </h4>
-                  <span className="text-xs text-slate-400">
+                  <span className="text-xs text-slate-400 tabular-nums">
                     {transactions.length} registros
                   </span>
                 </div>
@@ -444,9 +444,9 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                             </div>
                           </div>
 
-                          <div className="text-right space-y-0.5">
+                          <div className="text-right space-y-0.5 tabular-nums">
                             <div
-                              className={`font-black text-sm ${
+                              className={`font-bold text-sm ${
                                 isRejected
                                   ? 'text-slate-400 line-through'
                                   : isPositive
@@ -546,7 +546,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                         <strong className="text-purple-950">{yapeHolderName}</strong>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="font-extrabold text-sm sm:text-base text-purple-950 font-mono tracking-wide">
+                        <span className="font-bold text-sm sm:text-base text-purple-950 font-mono tracking-wide">
                           {yapePhone}
                         </span>
                         <button
@@ -640,11 +640,11 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block truncate">
                             {tier.label}
                           </span>
-                          <div className="text-lg font-black text-slate-900 mt-0.5">
+                          <div className="text-lg font-bold tabular-nums text-slate-900 mt-0.5">
                             S/ {tier.amount}
                           </div>
                           {tier.bonus > 0 && (
-                            <span className="text-xs font-bold text-emerald-700 block mt-0.5">
+                            <span className="text-xs font-bold tabular-nums text-emerald-700 block mt-0.5">
                               +S/ {tier.bonus.toFixed(2)} bono
                             </span>
                           )}

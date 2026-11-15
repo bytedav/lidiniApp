@@ -39,7 +39,7 @@ const MetricCard: React.FC<{
       <span className="text-xs font-bold uppercase tracking-wider text-slate-500">{label}</span>
       <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${iconClass}`}>{icon}</div>
     </div>
-    <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 whitespace-nowrap">{value}</div>
+    <div className="text-2xl sm:text-3xl font-bold tabular-nums text-slate-900 whitespace-nowrap">{value}</div>
     {footer && <div className="flex items-center gap-2 mt-2 text-xs font-medium flex-wrap">{footer}</div>}
   </div>
 );
@@ -90,7 +90,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
             label: 'Vencimientos',
             badge:
               expiringAll.length > 0 ? (
-                <span className="px-1.5 py-0.5 text-xs font-extrabold rounded-full bg-amber-100 text-amber-800">
+                <span className="px-1.5 py-0.5 text-xs font-bold tabular-nums rounded-full bg-amber-100 text-amber-800">
                   {expiringAll.length}
                 </span>
               ) : undefined,
@@ -151,10 +151,10 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               label="Saldo circulante"
               icon={<IoWalletOutline className="w-5 h-5" />}
               iconClass="bg-emerald-50 text-[#1b4d3e]"
-              value={<span className="font-mono whitespace-nowrap">S/ {Number(metrics.totalCirculatingBalance || 0).toFixed(2)}</span>}
+              value={<span className="font-mono tabular-nums whitespace-nowrap">S/ {Number(metrics.totalCirculatingBalance || 0).toFixed(2)}</span>}
               footer={
                 <span className="text-slate-500 whitespace-nowrap">
-                  Ingresos mes: <b className="font-mono text-slate-800">S/ {Number(metrics.revenueThisMonth || 0).toFixed(2)}</b>
+                  Ingresos mes: <b className="font-mono tabular-nums text-slate-800">S/ {Number(metrics.revenueThisMonth || 0).toFixed(2)}</b>
                 </span>
               }
             />
@@ -251,15 +251,15 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               label="Ingresos reales (mes)"
               icon={<IoCashOutline className="w-5 h-5" />}
               iconClass="bg-emerald-50 text-[#1b4d3e]"
-              value={<span className="font-mono whitespace-nowrap">S/ {Number(metrics.revenueThisMonth || 0).toFixed(2)}</span>}
+              value={<span className="font-mono tabular-nums whitespace-nowrap">S/ {Number(metrics.revenueThisMonth || 0).toFixed(2)}</span>}
               footer={
                 <>
                   <span className="text-slate-500 whitespace-nowrap">
-                    Mes ant: <b className="font-mono text-slate-700">S/ {Number(metrics.revenueLastMonth || 0).toFixed(2)}</b>
+                    Mes ant: <b className="font-mono tabular-nums text-slate-700">S/ {Number(metrics.revenueLastMonth || 0).toFixed(2)}</b>
                   </span>
                   {revenueDelta !== null && (
                     <span
-                      className={`font-bold whitespace-nowrap ${
+                      className={`font-bold tabular-nums whitespace-nowrap ${
                         Number(revenueDelta) >= 0 ? 'text-emerald-700' : 'text-rose-600'
                       }`}
                     >
@@ -274,10 +274,10 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               label="Ingresos históricos"
               icon={<IoTrendingUpOutline className="w-5 h-5" />}
               iconClass="bg-sky-50 text-sky-700"
-              value={<span className="font-mono whitespace-nowrap">S/ {Number(metrics.revenueTotal || 0).toFixed(2)}</span>}
+              value={<span className="font-mono tabular-nums whitespace-nowrap">S/ {Number(metrics.revenueTotal || 0).toFixed(2)}</span>}
               footer={
                 <span className="text-slate-500 whitespace-nowrap">
-                  Últ. 30d: <b className="font-mono text-slate-700">S/ {Number(metrics.revenueLast30Days || 0).toFixed(2)}</b>
+                  Últ. 30d: <b className="font-mono tabular-nums text-slate-700">S/ {Number(metrics.revenueLast30Days || 0).toFixed(2)}</b>
                 </span>
               }
             />
@@ -286,10 +286,10 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               label="Planes vendidos (mes)"
               icon={<IoReceiptOutline className="w-5 h-5" />}
               iconClass="bg-emerald-50 text-[#1b4d3e]"
-              value={<span className="font-mono whitespace-nowrap">S/ {Number(metrics.planSalesThisMonth || 0).toFixed(2)}</span>}
+              value={<span className="font-mono tabular-nums whitespace-nowrap">S/ {Number(metrics.planSalesThisMonth || 0).toFixed(2)}</span>}
               footer={
                 <span className="text-slate-500 whitespace-nowrap">
-                  Bonos totales: <b className="font-mono text-slate-700">S/ {Number(metrics.bonusesGrantedTotal || 0).toFixed(2)}</b>
+                  Bonos totales: <b className="font-mono tabular-nums text-slate-700">S/ {Number(metrics.bonusesGrantedTotal || 0).toFixed(2)}</b>
                 </span>
               }
             />
@@ -327,19 +327,19 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div className="p-3.5 rounded-lg bg-[#f8fafc] border border-slate-200/80">
                 <div className="text-slate-500 font-semibold">Gratuito</div>
-                <div className="text-xl font-extrabold text-slate-900 mt-1">{metrics.freeSubs}</div>
+                <div className="text-xl font-bold tabular-nums text-slate-900 mt-1">{metrics.freeSubs}</div>
               </div>
               <div className="p-3.5 rounded-lg bg-emerald-50/60 border border-emerald-200">
                 <div className="text-emerald-800 font-semibold">Inicial</div>
-                <div className="text-xl font-extrabold text-emerald-900 mt-1">{metrics.inicialSubs}</div>
+                <div className="text-xl font-bold tabular-nums text-emerald-900 mt-1">{metrics.inicialSubs}</div>
               </div>
               <div className="p-3.5 rounded-lg bg-amber-50/70 border border-amber-200">
                 <div className="text-amber-800 font-semibold">Comercial</div>
-                <div className="text-xl font-extrabold text-amber-900 mt-1">{metrics.commercialSubs}</div>
+                <div className="text-xl font-bold tabular-nums text-amber-900 mt-1">{metrics.commercialSubs}</div>
               </div>
               <div className="p-3.5 rounded-lg bg-purple-50/70 border border-purple-200">
                 <div className="text-purple-800 font-semibold">Premium</div>
-                <div className="text-xl font-extrabold text-purple-900 mt-1">{metrics.premiumSubs}</div>
+                <div className="text-xl font-bold tabular-nums text-purple-900 mt-1">{metrics.premiumSubs}</div>
               </div>
             </div>
           </div>

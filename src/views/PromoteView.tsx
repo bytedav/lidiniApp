@@ -434,7 +434,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                 {printedSlideIndex === 0 ? (
                   /* Flyer banner HORIZONTAL preview */
                   <div className="w-full max-w-[340px] bg-[#d8f3dc] border-2 border-emerald-400/80 rounded-xl p-4 shadow-md text-slate-900 space-y-3 animate-fade-in">
-                    <div className="text-center font-extrabold text-xs uppercase tracking-wider text-slate-900 leading-snug">
+                    <div className="text-center font-bold text-xs uppercase tracking-wider text-slate-900 leading-snug">
                       {printedFormat === 'menu' ? 'ACCEDÉ A NUESTRO MENÚ DIGITAL' : 'ACCEDÉ A NUESTRA TIENDA ONLINE'}
                     </div>
 
@@ -454,7 +454,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                         />
                       </div>
                       <div className="space-y-1 text-xs text-slate-700">
-                        <div className="font-extrabold text-xs text-emerald-950">
+                        <div className="font-bold text-xs text-emerald-950">
                           ESCANEÁ Y PEDÍ
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -479,7 +479,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                 ) : (
                   /* Flyer banner VERTICAL preview */
                   <div className="w-full max-w-[235px] bg-[#d8f3dc] border-2 border-emerald-400/80 rounded-xl p-4 shadow-md text-slate-900 space-y-3 animate-fade-in">
-                    <div className="text-center font-extrabold text-xs uppercase tracking-wider text-slate-900 leading-snug">
+                    <div className="text-center font-bold text-xs uppercase tracking-wider text-slate-900 leading-snug">
                       {printedFormat === 'menu' ? 'ACCEDÉ A NUESTRO MENÚ DIGITAL' : 'ACCEDÉ A NUESTRA TIENDA ONLINE'}
                     </div>
 
@@ -500,7 +500,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                       </div>
 
                       <div className="w-full space-y-1.5 text-xs text-slate-700">
-                        <div className="font-extrabold text-xs text-emerald-950 text-center">
+                        <div className="font-bold text-xs text-emerald-950 text-center">
                           ESCANEÁ Y PEDÍ
                         </div>
                         <div className="flex items-center gap-1.5">
