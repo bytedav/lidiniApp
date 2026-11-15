@@ -320,6 +320,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     );
 
     const isConsult = isAvailable === 'A consultar:';
+    const isOutOfStock = isAvailable === 'Sin stock:';
+    const hideStockControl = isConsult || isOutOfStock;
     const parsedPrice = parseFloat(price);
     const parsedPrevPrice = previousPrice.trim() !== '' ? parseFloat(previousPrice) : undefined;
 
@@ -338,11 +340,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       productType: isAvailable,
       isAvailable: isAvailable === 'Disponible:' || isAvailable === 'Promocional:',
       // Con cantidad => el producto CONTROLA stock (se descuenta por pedido). Sin cantidad => ilimitado.
-      hasStock: isConsult ? false : (hasStock && !(stockQuantity !== '' && parseInt(stockQuantity, 10) === 0)),
-      stockQuantity: isConsult
+      hasStock: hideStockControl ? false : (hasStock && !(stockQuantity !== '' && parseInt(stockQuantity, 10) === 0)),
+      stockQuantity: hideStockControl
         ? undefined
         : (hasStock && stockQuantity !== '' && !isNaN(parseInt(stockQuantity, 10)) ? parseInt(stockQuantity, 10) : undefined),
-      manageStock: isConsult ? false : (hasStock && stockQuantity !== '' && !isNaN(parseInt(stockQuantity, 10))),
+      manageStock: hideStockControl ? false : (hasStock && stockQuantity !== '' && !isNaN(parseInt(stockQuantity, 10))),
       isFeatured,
       badges: selectedBadges,
       variants: cleanedVariants,
@@ -515,8 +517,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 </select>
               </div>
 
-              {/* Incluir stock disponible Toggle (oculto en tipo "A consultar:") */}
-              {isAvailable !== 'A consultar:' && (
+              {/* Incluir stock disponible Toggle (oculto en tipo "A consultar:" y "Sin stock:") */}
+              {isAvailable !== 'A consultar:' && isAvailable !== 'Sin stock:' && (
                 <>
                   <div className="flex items-center gap-3 pt-1">
                     <label className="relative inline-flex items-center cursor-pointer">
