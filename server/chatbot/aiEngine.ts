@@ -975,7 +975,7 @@ async function classifyWithAi(
     `   - Efectivo se paga según las instrucciones cargadas; Yape/Plin o transferencia usan únicamente los datos reales cargados (teléfono, titular, banco, cuenta, CCI/alias, instrucciones) esperando el comprobante para coordinar por este chat; pago coordinado se coordina directamente por este chat.`,
     `   - Nunca afirmes que un pago fue recibido o aprobado, y nunca inventes datos de cuenta, número, alias, teléfono ni instrucciones.`,
     `12. Si el cliente solo agradece o se despide ("gracias", "muchas gracias", "ok gracias", "listo gracias") sin pedir productos ni hacer otra consulta -> thanks.`,
-    `13. IMPORTANTE: Muchos dueños usan su número de WhatsApp personal para la tienda, por lo que llegan chats de amigos/familiares que NO buscan comprar (ej. "Hola jose como estas", "Vamos a jugar mañana?", "Nos vemos hoy?", "y eso?", "es enserio", "jajaja", "bro"). Si el mensaje es charla personal o no trata sobre la tienda, catálogo, productos, precios, envíos, horarios, pagos ni un pedido, clasifícalo SIEMPRE como intent="unknown" (NUNCA como "greeting" ni "off_topic"). Reserva "greeting" exclusivamente para saludos neutros iniciales ("Hola", "Buenas tardes") sin charla personal.`,
+    `13. CRÍTICO (NÚMERO PERSONAL DEL EMPRENDEDOR): La mayoría de tiendas usan su WhatsApp personal para atender el negocio, por lo que llegan chats de amigos, familiares o conocidos que NO aluden al negocio. Responde SOLO cuando el mensaje aluda claramente a la tienda/negocio "${ctx.businessName}", sus productos/servicios, precios, catálogo, pedidos, horarios comerciales, delivery o compras en el comercio. Si el mensaje es charla personal, familiar o de amigos (ej. "Hola jose como estas", "Vamos a jugar mañana?", "Nos vemos hoy?", "y eso?", "es enserio", "jajaja", "bro", "a qué hora sales?", "pasame tu dirección para visitarte", "pasame tu yape para devolverte lo de ayer", "me prestas efectivo?", "me compras pan cuando salgas?", "ya llegué a tu casa"), clasifícalo SIEMPRE como intent="unknown" (NUNCA como "greeting", "store_info", "ask_product_detail" ni "off_topic"). Reserva "greeting" exclusivamente para saludos neutros iniciales ("Hola", "Buenas tardes") sin charla personal.`,
     `14. Multimedia y audios: el mensaje del cliente puede venir de una transcripción de audio o de una descripción automática de imagen/video/sticker/documento (por ejemplo "[Imagen enviada por el cliente]: ..." o "[Sticker del cliente]: ..."). Interprétalo con naturalidad:`,
     `   - Si muestra o pregunta por un producto del catálogo, responde o agrégalo con el catálogo real (sin inventar).`,
     `   - Si envía un comprobante, voucher o constancia de pago (Yape, Plin o transferencia) -> intent="send_payment_receipt" (NUNCA apruebes ni confirmes automáticamente el pago como recibido/validado).`,
@@ -2447,7 +2447,7 @@ export async function runChatbotAiTurn(params: {
   const hasAiConfigured = Boolean(getAiProvider());
   const wordCount = nClean ? nClean.split(' ').length : 0;
   const allowMenuFastPath =
-    !hasAiConfigured || (!hasQuestionMark && wordCount <= 4);
+    !hasAiConfigured || (!hasQuestionMark && wordCount <= 2);
 
   if ((state.step === 'menu' || state.step === 'browsing') && ['1', '2', '3', '4'].includes(nClean)) {
     parsed = detMenuOrBrowseFast || deterministicFallbackParse(text, state, ctx);
@@ -2514,24 +2514,34 @@ export async function runChatbotAiTurn(params: {
   ) {
     parsed = deterministicFallbackParse(text, state, ctx);
   } else {
-    parsed = await classifyWithAi(text, state, ctx, recentHistory);
+    const aiParsed = await classifyWithAi(text, state, ctx, recentHistory);
     const det = detMenuOrBrowseFast || deterministicFallbackParse(text, state, ctx);
-    if (!parsed) {
+    if (!aiParsed) {
       parsed = det;
-    } else if (parsed.intent === 'greeting' && det.intent !== 'unknown' && det.intent !== 'greeting') {
+    } else if (aiParsed.intent === 'greeting' && det.intent !== 'unknown' && det.intent !== 'greeting') {
       // Explicit store actions ("Quiero realizar un pedido", "Hola quiero ver productos") must override welcome menu
       parsed = det;
     } else if (
-      parsed.intent === 'greeting' &&
+      aiParsed.intent === 'greeting' &&
       det.intent === 'unknown' &&
       !GREETING_ONLY_REGEX.test(nClean)
     ) {
       // Never promote personal/casual messages ("Hola jose como estas", "Y eso ??") to welcome menu
       parsed = { intent: 'unknown' };
-    } else if (parsed.intent === 'unknown' && det.intent !== 'unknown') {
-      parsed = det;
-    } else if (parsed.intent === 'unknown' && det.clarifyProducts && det.clarifyProducts.length > 1) {
-      parsed = det;
+    } else if (aiParsed.intent === 'unknown') {
+      // Trust Gemini when it classifies a message as personal/unrelated ('unknown');
+      // only override for unambiguous store actions (catalog product match, order code lookup, payment receipt, human escalation).
+      const isStrongDetOverride =
+        det.intent === 'add_items' ||
+        det.intent === 'query_order_status' ||
+        det.intent === 'modify_order_existing' ||
+        det.intent === 'send_payment_receipt' ||
+        det.intent === 'talk_to_human' ||
+        det.intent === 'start_order' ||
+        Boolean(det.clarifyProducts && det.clarifyProducts.length > 1);
+      parsed = isStrongDetOverride ? det : aiParsed;
+    } else {
+      parsed = aiParsed;
     }
   }
 
