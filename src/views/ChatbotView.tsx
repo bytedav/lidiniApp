@@ -761,17 +761,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
               >
                 Términos y condiciones de vinculación
               </button>
-
-              <button
-                type="button"
-                onClick={() => setIsExcludedModalOpen(true)}
-                className="text-xs text-slate-500 hover:text-[#1e5144] hover:underline inline-flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <IoBanOutline className="w-3.5 h-3.5" />
-                <span>
-                  Números excluidos{excludedPhones.length > 0 ? ` (${excludedPhones.length})` : ''}
-                </span>
-              </button>
             </div>
           )}
 
@@ -810,26 +799,14 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                 Esperando el escaneo... el código se renueva solo.
               </p>
 
-              <div className="flex flex-wrap items-center justify-center gap-4">
-                <button
-                  type="button"
-                  onClick={() => setIsExcludedModalOpen(true)}
-                  className="text-xs sm:text-sm font-medium text-slate-600 hover:text-[#1e5144] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <IoBanOutline className="w-4 h-4" />
-                  <span>
-                    Números excluidos{excludedPhones.length > 0 ? ` (${excludedPhones.length})` : ''}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsGuideOpen(true)}
-                  className="text-xs sm:text-sm font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <IoHelpCircleOutline className="w-4 h-4" />
-                  <span>Ver guía del chatbot</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setIsGuideOpen(true)}
+                className="text-xs sm:text-sm font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <IoHelpCircleOutline className="w-4 h-4" />
+                <span>Ver guía del chatbot</span>
+              </button>
             </div>
           )}
         </div>
@@ -849,7 +826,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
             <button
               type="button"
               onClick={() => setIsExcludedModalOpen(true)}
-              className="text-xs font-medium text-slate-600 hover:text-[#1e5144] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              className="text-xs font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
               <IoBanOutline className="w-3.5 h-3.5" />
               <span>
@@ -1359,7 +1336,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
       {/* =================================================================
           MODAL NÚMEROS EXCLUIDOS DEL BOT
          ================================================================= */}
-      {isExcludedModalOpen &&
+      {showInbox &&
+        isExcludedModalOpen &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
