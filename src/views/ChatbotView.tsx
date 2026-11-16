@@ -10,6 +10,9 @@ import {
   IoCloseOutline,
   IoAlertCircleOutline,
   IoShieldCheckmarkOutline,
+  IoBanOutline,
+  IoAddOutline,
+  IoTrashOutline,
 } from 'react-icons/io5';
 import { StoreSettings } from '../types';
 import { useLiveSync } from '../hooks/useLiveSync';
@@ -27,6 +30,7 @@ import {
   reopenConversation,
   sendStoreReply,
   subscribeChatbotEvents,
+  updateChatbotExcludedPhones,
 } from '../services/chatbotService';
 
 interface ChatbotViewProps {
@@ -81,6 +85,45 @@ function formatCustomerSubtitle(conv: ChatbotConversationDTO): string {
   return `+${stripJidSuffix(conv.customerPhone)}`;
 }
 
+function normalizeExcludedPhoneInput(raw: string): string | null {
+  const digits = stripJidSuffix(String(raw || '').trim()).replace(/\D/g, '');
+  if (digits.length < 6 || digits.length > 20) return null;
+  return digits;
+}
+
+function getConversationExcludablePhone(conv: ChatbotConversationDTO | null): string | null {
+  if (!conv) return null;
+  if (conv.realPhone) {
+    const clean = normalizeExcludedPhoneInput(conv.realPhone);
+    if (clean) return clean;
+  }
+  return normalizeExcludedPhoneInput(conv.customerPhone);
+}
+
+function isConversationPhoneExcluded(
+  excludedPhones: string[] | undefined,
+  conv: ChatbotConversationDTO | null
+): boolean {
+  if (!conv || !excludedPhones || excludedPhones.length === 0) return false;
+  const candidates = [
+    conv.realPhone ? normalizeExcludedPhoneInput(conv.realPhone) : null,
+    normalizeExcludedPhoneInput(conv.customerPhone),
+  ].filter((v): v is string => Boolean(v));
+  if (candidates.length === 0) return false;
+
+  for (const rawExcl of excludedPhones) {
+    const excl = normalizeExcludedPhoneInput(rawExcl);
+    if (!excl) continue;
+    for (const cand of candidates) {
+      if (cand === excl) return true;
+      if (cand.length >= 8 && excl.length >= 8 && cand.length <= 15 && excl.length <= 15) {
+        if (cand.endsWith(excl) || excl.endsWith(cand)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 function StatusTag({ mode, completed }: { mode: 'IA' | 'PERSONAL'; completed: boolean }) {
   if (completed) {
     return (
@@ -123,6 +166,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   // Modals
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [isTermsOpen, setIsTermsOpen] = useState(false);
+  const [isExcludedModalOpen, setIsExcludedModalOpen] = useState(false);
+  const [excludedPhoneInput, setExcludedPhoneInput] = useState('');
+  const [savingExcludedPhones, setSavingExcludedPhones] = useState(false);
   const [termsReadOnly, setTermsReadOnly] = useState(false);
   const [termsCheckbox, setTermsCheckbox] = useState(false);
 
@@ -332,16 +378,17 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   });
 
   useEffect(() => {
-    if (!isGuideOpen && !isTermsOpen) return;
+    if (!isGuideOpen && !isTermsOpen && !isExcludedModalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsGuideOpen(false);
         setIsTermsOpen(false);
+        setIsExcludedModalOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isGuideOpen, isTermsOpen]);
+  }, [isGuideOpen, isTermsOpen, isExcludedModalOpen]);
 
   // Render QR from base64 or QR string whenever config.lastQrCode updates
   useEffect(() => {
@@ -572,6 +619,61 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
       });
   };
 
+  const excludedPhones = useMemo(() => config?.excludedPhones || [], [config?.excludedPhones]);
+  const selectedConvExcludablePhone = useMemo(
+    () => getConversationExcludablePhone(selectedConversation),
+    [selectedConversation]
+  );
+  const isSelectedConvExcluded = useMemo(
+    () => isConversationPhoneExcluded(excludedPhones, selectedConversation),
+    [excludedPhones, selectedConversation]
+  );
+
+  const persistExcludedPhones = async (nextList: string[], successMsg: string) => {
+    const prevList = config?.excludedPhones || [];
+    setSavingExcludedPhones(true);
+    setConfig((prev) => (prev ? { ...prev, excludedPhones: nextList } : prev));
+    try {
+      const res = await updateChatbotExcludedPhones(nextList, storeSlug, storeId);
+      if (res.success && res.config) {
+        setConfig(res.config);
+        showToast(successMsg);
+      } else {
+        setConfig((prev) => (prev ? { ...prev, excludedPhones: prevList } : prev));
+        showToast(res.error || 'No se pudo actualizar la lista', 'error');
+      }
+    } catch {
+      setConfig((prev) => (prev ? { ...prev, excludedPhones: prevList } : prev));
+      showToast('No se pudo guardar el cambio', 'error');
+    } finally {
+      setSavingExcludedPhones(false);
+    }
+  };
+
+  const handleAddExcludedPhone = async (rawValue?: string) => {
+    const isFromInput = rawValue === undefined;
+    const cleanDigits = normalizeExcludedPhoneInput(isFromInput ? excludedPhoneInput : rawValue);
+    if (!cleanDigits) {
+      showToast('Ingresa un número válido (mínimo 6 dígitos)', 'error');
+      return;
+    }
+    if (excludedPhones.includes(cleanDigits)) {
+      showToast('Ese número ya está en la lista de excluidos', 'error');
+      if (isFromInput) setExcludedPhoneInput('');
+      return;
+    }
+    if (isFromInput) setExcludedPhoneInput('');
+    await persistExcludedPhones(
+      [cleanDigits, ...excludedPhones],
+      `Número +${cleanDigits} excluido del bot`
+    );
+  };
+
+  const handleRemoveExcludedPhone = async (phoneDigits: string) => {
+    const nextList = excludedPhones.filter((p) => p !== phoneDigits);
+    await persistExcludedPhones(nextList, 'Número eliminado de excluidos');
+  };
+
   const renderDeliveryTick = (status: string) => {
     if (status === 'read') {
       return <IoCheckmarkDoneOutline className="w-3.5 h-3.5 text-[#38bdf8]" title="Leído" />;
@@ -659,6 +761,17 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
               >
                 Términos y condiciones de vinculación
               </button>
+
+              <button
+                type="button"
+                onClick={() => setIsExcludedModalOpen(true)}
+                className="text-xs font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <IoBanOutline className="w-3.5 h-3.5" />
+                <span>
+                  Números excluidos{excludedPhones.length > 0 ? ` (${excludedPhones.length})` : ''}
+                </span>
+              </button>
             </div>
           )}
 
@@ -697,14 +810,26 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                 Esperando el escaneo... el código se renueva solo.
               </p>
 
-              <button
-                type="button"
-                onClick={() => setIsGuideOpen(true)}
-                className="text-xs sm:text-sm font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <IoHelpCircleOutline className="w-4 h-4" />
-                <span>Ver guía del chatbot</span>
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => setIsExcludedModalOpen(true)}
+                  className="text-xs sm:text-sm font-medium text-slate-600 hover:text-[#1e5144] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <IoBanOutline className="w-4 h-4" />
+                  <span>
+                    Números excluidos{excludedPhones.length > 0 ? ` (${excludedPhones.length})` : ''}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsGuideOpen(true)}
+                  className="text-xs sm:text-sm font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <IoHelpCircleOutline className="w-4 h-4" />
+                  <span>Ver guía del chatbot</span>
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -715,12 +840,22 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
          ================================================================= */}
       {showInbox && (
         <div className="flex-1 flex flex-col min-h-0 md:space-y-2.5">
-          {/* Enlace superior derecho de guía */}
+          {/* Enlaces superiores derechos */}
           <div
-            className={`justify-end px-3 py-2 md:px-0.5 md:py-0 shrink-0 ${
+            className={`justify-end items-center gap-4 px-3 py-2 md:px-0.5 md:py-0 shrink-0 ${
               selectedConversation ? 'hidden md:flex' : 'flex'
             }`}
           >
+            <button
+              type="button"
+              onClick={() => setIsExcludedModalOpen(true)}
+              className="text-xs font-medium text-slate-600 hover:text-[#1e5144] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <IoBanOutline className="w-3.5 h-3.5" />
+              <span>
+                Números excluidos{excludedPhones.length > 0 ? ` (${excludedPhones.length})` : ''}
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => setIsGuideOpen(true)}
@@ -826,6 +961,17 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                             mode={selectedConversation.mode}
                             completed={selectedConversation.completed}
                           />
+                          {isSelectedConvExcluded && (
+                            <button
+                              type="button"
+                              onClick={() => setIsExcludedModalOpen(true)}
+                              title="Número excluido de respuestas automáticas del bot"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold uppercase tracking-wide shrink-0 cursor-pointer transition-colors"
+                            >
+                              <IoBanOutline className="w-2.5 h-2.5" />
+                              <span>Sin bot</span>
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1204,6 +1350,134 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                     </button>
                   </>
                 )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* =================================================================
+          MODAL NÚMEROS EXCLUIDOS DEL BOT
+         ================================================================= */}
+      {isExcludedModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="chatbot-excluded-title"
+            onClick={() => setIsExcludedModalOpen(false)}
+            className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl max-w-[420px] w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 text-slate-700 my-auto"
+            >
+              {/* Cabecera */}
+              <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 shrink-0">
+                <div className="flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                    <IoBanOutline className="w-4 h-4" />
+                  </span>
+                  <h3 id="chatbot-excluded-title" className="text-sm font-bold text-slate-900 leading-tight">
+                    Números sin respuestas del bot
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsExcludedModalOpen(false)}
+                  aria-label="Cerrar números excluidos"
+                  className="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
+                >
+                  <IoCloseOutline className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-4 space-y-3.5 overflow-y-auto">
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  El bot nunca enviará respuestas automáticas a estos números (contactos personales, familiares o proveedores). Sus mensajes seguirán llegando a tu bandeja.
+                </p>
+
+                {/* Agregar número */}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleAddExcludedPhone();
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="tel"
+                    value={excludedPhoneInput}
+                    onChange={(e) => setExcludedPhoneInput(e.target.value)}
+                    placeholder="Ej. +51 987 654 321 o 987654321"
+                    className="flex-1 min-w-0 border border-slate-200 rounded-lg px-3 py-2 text-xs sm:text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#1e5144] transition-colors"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingExcludedPhones || !excludedPhoneInput.trim()}
+                    className="bg-[#1e5144] hover:bg-[#163d33] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold px-3.5 py-2 rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+                  >
+                    <IoAddOutline className="w-4 h-4" />
+                    <span>Agregar</span>
+                  </button>
+                </form>
+
+                {/* Acceso rápido al chat actual */}
+                {selectedConversation && selectedConvExcludablePhone && !isSelectedConvExcluded && (
+                  <button
+                    type="button"
+                    disabled={savingExcludedPhones}
+                    onClick={() => void handleAddExcludedPhone(selectedConvExcludablePhone)}
+                    className="w-full text-left px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 flex items-center justify-between gap-2 cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    <span className="truncate">
+                      Excluir chat actual (+{selectedConvExcludablePhone})
+                    </span>
+                    <span className="text-[#1e5144] font-semibold shrink-0">Excluir</span>
+                  </button>
+                )}
+
+                {/* Lista */}
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  {excludedPhones.length === 0 ? (
+                    <div className="py-6 px-4 text-center text-xs text-slate-400 bg-slate-50/50">
+                      No hay números excluidos todavía.
+                    </div>
+                  ) : (
+                    <ul className="divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                      {excludedPhones.map((phone) => (
+                        <li
+                          key={phone}
+                          className="px-3 py-2 flex items-center justify-between gap-2 bg-white hover:bg-slate-50/70"
+                        >
+                          <span className="text-xs sm:text-sm font-medium text-slate-800 tabular-nums">
+                            +{phone}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={savingExcludedPhones}
+                            onClick={() => void handleRemoveExcludedPhone(phone)}
+                            title="Quitar de excluidos"
+                            className="p-1 text-slate-400 hover:text-rose-600 rounded-md hover:bg-rose-50 cursor-pointer transition-colors disabled:opacity-45"
+                          >
+                            <IoTrashOutline className="w-4 h-4" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+
+              <div className="px-4 py-2.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl flex justify-end shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsExcludedModalOpen(false)}
+                  className="w-full sm:w-auto px-5 py-1.5 bg-[#1e5144] hover:bg-[#163d33] text-white text-xs font-semibold rounded-lg cursor-pointer transition-colors"
+                >
+                  Listo
+                </button>
               </div>
             </div>
           </div>,

@@ -16,6 +16,7 @@ export interface ChatbotConfigDTO {
   lastQrAt: string | null;
   lastHealthCheckAt: string | null;
   disconnectNotifiedAt: string | null;
+  excludedPhones?: string[];
 }
 
 export interface ChatbotMessageDTO {
@@ -111,6 +112,19 @@ export async function disconnectChatbotWhatsapp(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ storeSlug, storeId }),
+  });
+  return res.json();
+}
+
+export async function updateChatbotExcludedPhones(
+  excludedPhones: string[],
+  storeSlug?: string,
+  storeId?: string
+): Promise<{ success: boolean; config?: ChatbotConfigDTO; error?: string }> {
+  const res = await fetchWithAuthRetry('/api/chatbot/excluded-phones', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ excludedPhones, storeSlug, storeId }),
   });
   return res.json();
 }

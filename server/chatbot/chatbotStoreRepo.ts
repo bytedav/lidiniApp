@@ -12,6 +12,64 @@ export interface ChatbotConfigRecord {
   lastQrAt: string | null;
   lastHealthCheckAt: string | null;
   disconnectNotifiedAt: string | null;
+  excludedPhones: string[];
+}
+
+export function normalizeExcludedPhone(raw: unknown): string | null {
+  const rawStr = String(raw || '').trim();
+  if (!rawStr) return null;
+  const basePart = rawStr.includes('@')
+    ? rawStr.split('@')[0].split(':')[0].split('.')[0]
+    : rawStr;
+  const digits = basePart.replace(/\D/g, '');
+  if (digits.length < 6 || digits.length > 20) return null;
+  return digits;
+}
+
+export function normalizeExcludedPhonesList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const clean = normalizeExcludedPhone(item);
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+      if (out.length >= 500) break;
+    }
+  }
+  return out;
+}
+
+export function isPhoneExcludedFromBot(
+  excludedPhones: string[] | null | undefined,
+  ...candidates: Array<string | null | undefined>
+): boolean {
+  if (!excludedPhones || excludedPhones.length === 0) return false;
+  const normalizedExcl = excludedPhones
+    .map((p) => normalizeExcludedPhone(p))
+    .filter((p): p is string => Boolean(p));
+  if (normalizedExcl.length === 0) return false;
+
+  const candidateTokens = new Set<string>();
+  for (const raw of candidates) {
+    const clean = normalizeExcludedPhone(raw);
+    if (clean) candidateTokens.add(clean);
+  }
+  if (candidateTokens.size === 0) return false;
+
+  for (const excl of normalizedExcl) {
+    for (const cand of candidateTokens) {
+      if (cand === excl) return true;
+      // Allow matching local mobile number (e.g. 987654321) against E.164 WhatsApp number (e.g. 51987654321) and vice versa
+      if (cand.length >= 8 && excl.length >= 8 && cand.length <= 15 && excl.length <= 15) {
+        if (cand.endsWith(excl) || excl.endsWith(cand)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 export interface ChatbotMessageRecord {
@@ -80,10 +138,11 @@ export async function getOrCreateChatbotConfig(
         lastQrAt: null,
         lastHealthCheckAt: null,
         disconnectNotifiedAt: null,
+        excludedPhones: [],
       };
       memConfigs.set(storeId, existing);
     }
-    return { ...existing };
+    return { ...existing, excludedPhones: [...existing.excludedPhones] };
   }
 
   let row = await prisma.chatbotConfig.findUnique({ where: { storeId } });
@@ -103,6 +162,7 @@ export async function getOrCreateChatbotConfig(
     lastQrAt: toIso(row.lastQrAt),
     lastHealthCheckAt: toIso(row.lastHealthCheckAt),
     disconnectNotifiedAt: toIso(row.disconnectNotifiedAt),
+    excludedPhones: normalizeExcludedPhonesList((row as any).excludedPhones),
   };
 }
 
@@ -118,29 +178,54 @@ export async function updateChatbotConfig(
     lastQrAt: Date | null;
     lastHealthCheckAt: Date | null;
     disconnectNotifiedAt: Date | null;
+    excludedPhones: string[];
   }>
 ): Promise<ChatbotConfigRecord> {
+  const sanitizedPatch = {
+    ...patch,
+    ...(patch.excludedPhones !== undefined
+      ? { excludedPhones: normalizeExcludedPhonesList(patch.excludedPhones) }
+      : {}),
+  };
+
   if (!useDb()) {
     const cur = await getOrCreateChatbotConfig(prisma, storeId);
     const updated: ChatbotConfigRecord = {
       ...cur,
-      ...(patch.evolutionInstanceName !== undefined ? { evolutionInstanceName: patch.evolutionInstanceName } : {}),
-      ...(patch.connectionStatus !== undefined ? { connectionStatus: patch.connectionStatus } : {}),
-      ...(patch.hasConnectedBefore !== undefined ? { hasConnectedBefore: patch.hasConnectedBefore } : {}),
-      ...(patch.connectedPhone !== undefined ? { connectedPhone: patch.connectedPhone } : {}),
-      ...(patch.lastQrCode !== undefined ? { lastQrCode: patch.lastQrCode } : {}),
-      ...(patch.lastQrAt !== undefined ? { lastQrAt: toIso(patch.lastQrAt) } : {}),
-      ...(patch.lastHealthCheckAt !== undefined ? { lastHealthCheckAt: toIso(patch.lastHealthCheckAt) } : {}),
-      ...(patch.disconnectNotifiedAt !== undefined ? { disconnectNotifiedAt: toIso(patch.disconnectNotifiedAt) } : {}),
+      ...(sanitizedPatch.evolutionInstanceName !== undefined
+        ? { evolutionInstanceName: sanitizedPatch.evolutionInstanceName }
+        : {}),
+      ...(sanitizedPatch.connectionStatus !== undefined
+        ? { connectionStatus: sanitizedPatch.connectionStatus }
+        : {}),
+      ...(sanitizedPatch.hasConnectedBefore !== undefined
+        ? { hasConnectedBefore: sanitizedPatch.hasConnectedBefore }
+        : {}),
+      ...(sanitizedPatch.connectedPhone !== undefined
+        ? { connectedPhone: sanitizedPatch.connectedPhone }
+        : {}),
+      ...(sanitizedPatch.lastQrCode !== undefined
+        ? { lastQrCode: sanitizedPatch.lastQrCode }
+        : {}),
+      ...(sanitizedPatch.lastQrAt !== undefined ? { lastQrAt: toIso(sanitizedPatch.lastQrAt) } : {}),
+      ...(sanitizedPatch.lastHealthCheckAt !== undefined
+        ? { lastHealthCheckAt: toIso(sanitizedPatch.lastHealthCheckAt) }
+        : {}),
+      ...(sanitizedPatch.disconnectNotifiedAt !== undefined
+        ? { disconnectNotifiedAt: toIso(sanitizedPatch.disconnectNotifiedAt) }
+        : {}),
+      ...(sanitizedPatch.excludedPhones !== undefined
+        ? { excludedPhones: [...sanitizedPatch.excludedPhones] }
+        : {}),
     };
     memConfigs.set(storeId, updated);
-    return { ...updated };
+    return { ...updated, excludedPhones: [...updated.excludedPhones] };
   }
 
   const row = await prisma.chatbotConfig.upsert({
     where: { storeId },
-    create: { storeId, isEnabled: true, planStatus: 'active', ...patch },
-    update: patch,
+    create: { storeId, isEnabled: true, planStatus: 'active', ...sanitizedPatch },
+    update: sanitizedPatch,
   });
   return {
     id: row.id,
@@ -153,6 +238,7 @@ export async function updateChatbotConfig(
     lastQrAt: toIso(row.lastQrAt),
     lastHealthCheckAt: toIso(row.lastHealthCheckAt),
     disconnectNotifiedAt: toIso(row.disconnectNotifiedAt),
+    excludedPhones: normalizeExcludedPhonesList((row as any).excludedPhones),
   };
 }
 

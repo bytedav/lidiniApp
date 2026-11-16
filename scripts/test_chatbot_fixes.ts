@@ -512,6 +512,84 @@ async function runTests() {
       });
       assert.equal(wrongInst.ignored, 'instance_mismatch');
 
+      // ---------------------------------------------------------------------
+      // Test G: Excluded phone numbers never trigger bot replies (while still syncing to inbox)
+      // ---------------------------------------------------------------------
+      const exclResp = await originalFetch(`${baseUrl}/api/chatbot/excluded-phones`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          excludedPhones: ['+51 991-112-233', '992233445', '123', '+51 991-112-233'],
+        }),
+      });
+      assert.equal(exclResp.status, 200);
+      const exclJson: any = await exclResp.json();
+      assert.equal(exclJson.success, true);
+      assert.deepEqual(exclJson.config.excludedPhones, ['51991112233', '992233445']);
+
+      const sentBeforeExcl = sentTexts.length;
+      sseEvents.length = 0;
+
+      // Exact E.164 match sending "Hola" -> saved in inbox, 0 bot reply
+      await postWh({
+        event: 'MESSAGE',
+        instance: 'lidini_fixes',
+        data: {
+          key: { remoteJid: '51991112233@s.whatsapp.net', fromMe: false, id: 'excl-1' },
+          pushName: 'Hermano',
+          message: { conversation: 'Hola' },
+          messageTimestamp: Math.floor(Date.now() / 1000),
+        },
+      });
+
+      // Local 9-digit exclusion matching full 51992233445 on @lid via SenderAlt -> saved in inbox, 0 bot reply
+      await postWh({
+        event: 'MESSAGE',
+        instance: 'lidini_fixes',
+        data: {
+          Info: {
+            Chat: '77889900112233@lid',
+            Sender: '77889900112233@lid',
+            SenderAlt: '51992233445@s.whatsapp.net',
+            IsFromMe: false,
+            ID: 'excl-2',
+            PushName: 'Proveedor',
+            Timestamp: new Date().toISOString(),
+          },
+          Message: { conversation: '3' },
+        },
+      });
+
+      await waitFor(() =>
+        sseEvents.some((e) => e.type === 'message:created' && e.message?.externalMessageId === 'excl-2')
+      );
+      await sleep(250);
+      assert.equal(
+        sentTexts.length,
+        sentBeforeExcl,
+        'Excluded numbers MUST NOT receive any bot reply even for "Hola" or menu option "3"'
+      );
+
+      // Removing 51991112233 restores normal bot replies
+      const unexclResp = await originalFetch(`${baseUrl}/api/chatbot/excluded-phones`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ excludedPhones: ['992233445'] }),
+      });
+      assert.equal(unexclResp.status, 200);
+
+      await postWh({
+        event: 'MESSAGE',
+        instance: 'lidini_fixes',
+        data: {
+          key: { remoteJid: '51991112233@s.whatsapp.net', fromMe: false, id: 'excl-3' },
+          pushName: 'Hermano',
+          message: { conversation: 'Hola' },
+          messageTimestamp: Math.floor(Date.now() / 1000),
+        },
+      });
+      await waitFor(() => sentTexts.length === sentBeforeExcl + 1);
+
       console.log('ALL CHATBOT ANTI-SPAM & WHATSAPP SYNC TESTS PASSED');
     } finally {
       unsubscribeSse();

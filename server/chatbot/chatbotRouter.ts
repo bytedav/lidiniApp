@@ -39,7 +39,9 @@ import {
   getConversationMetaById,
   getOrCreateChatbotConfig,
   getOrCreateConversation,
+  isPhoneExcludedFromBot,
   listConversationsForStore,
+  normalizeExcludedPhonesList,
   updateChatbotConfig,
   updateConversationFields,
   updateMessageById,
@@ -507,6 +509,23 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     }
   }
 
+  function cancelPendingDebounceForExcludedPhones(
+    storeId: string,
+    excludedPhones: string[]
+  ): void {
+    if (!excludedPhones || excludedPhones.length === 0) return;
+    for (const [bucketKey, bucket] of pendingDebounceByKey.entries()) {
+      if (bucket.storeId !== storeId) continue;
+      if (isPhoneExcludedFromBot(excludedPhones, bucket.customerPhone, bucket.realPhone)) {
+        if (bucket.timer) {
+          clearTimeout(bucket.timer);
+          bucket.timer = null;
+        }
+        pendingDebounceByKey.delete(bucketKey);
+      }
+    }
+  }
+
   function cacheLiteStore(s: LiteStore) {
     const exp = Date.now() + LITE_CACHE_TTL_MS;
     liteStoreCache.set(`id:${s.id}`, { data: s, expiresAt: exp });
@@ -796,6 +815,21 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       return { shouldReply: false, conversation: updated };
     }
 
+    // Protection 1b: Store-excluded phone numbers -> save message in inbox, never auto-reply
+    if (
+      isPhoneExcludedFromBot(
+        cfg.excludedPhones,
+        conv.customerPhone,
+        conv.realPhone,
+        customerPhone,
+        realPhone
+      )
+    ) {
+      cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
+      const updated = (await getConversationById(prisma, conv.id)) || conv;
+      return { shouldReply: false, conversation: updated };
+    }
+
     // Auto-reply when mode is IA and (connected OR simulator) — chatbot service is free for all stores
     const canAutoReply =
       conv.mode === 'IA' &&
@@ -880,8 +914,16 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     const replyTarget = conv.customerPhone;
     const fallbackRealPhone = conv.realPhone ?? realPhone ?? null;
 
-    // Revalidar en caso la tienda haya tomado el chat manualmente o desconectado durante el debounce
+    // Revalidar en caso la tienda haya tomado el chat manualmente, desconectado o excluido el número durante el debounce
+    const isExcludedNow = isPhoneExcludedFromBot(
+      cfg.excludedPhones,
+      conv.customerPhone,
+      conv.realPhone,
+      customerPhone,
+      realPhone
+    );
     const canAutoReply =
+      !isExcludedNow &&
       !conv.completed &&
       conv.mode === 'IA' &&
       (isSimulated || cfg.connectionStatus === 'connected');
@@ -1563,6 +1605,36 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       return res.json({ success: true, config: updated });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error al desvincular WhatsApp' });
+    }
+  });
+
+  router.put('/excluded-phones', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+
+      if (!Array.isArray(req.body?.excludedPhones)) {
+        return res.status(400).json({
+          success: false,
+          error: 'El formato de números excluidos no es válido',
+        });
+      }
+
+      const normalizedPhones = normalizeExcludedPhonesList(req.body.excludedPhones);
+      const nextCfg = await updateChatbotConfig(prisma, store.id, {
+        excludedPhones: normalizedPhones,
+      });
+
+      cancelPendingDebounceForExcludedPhones(store.id, normalizedPhones);
+      publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+
+      return res.json({ success: true, config: nextCfg });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error guardando números excluidos',
+      });
     }
   });
 
