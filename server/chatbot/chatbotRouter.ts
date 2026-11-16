@@ -118,7 +118,6 @@ function getFallbackMediaText(mediaType: ChatbotMediaType, isFromMe: boolean, fi
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const TEN_MINUTES_MS = 10 * 60 * 1000;
-const TWO_MINUTES_MS = 2 * 60 * 1000;
 const ONE_MINUTE_MS = 60 * 1000;
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 const MAX_MESSAGES_PER_MINUTE = 20;
@@ -256,6 +255,74 @@ async function sendDisconnectSingleAlert(
     const text = `⚠️ Aviso de LIDINI: El WhatsApp del chatbot de *${store.businessName}* se desconectó y el bot dejó de responder. Ingresa a la pestaña Chatbot de tu panel y vuelve a escanear el código QR para reconectarlo.`;
     await sendQueuedEvolutionAlert(alertInstance, targetPhone, text).catch(() => {});
   }
+}
+
+const MIN_VALID_TIMESTAMP_MS = Date.UTC(2020, 0, 1);
+
+function parseSingleTimestampCandidateMs(rawTs: unknown): number | null {
+  if (rawTs === null || rawTs === undefined || rawTs === '') return null;
+
+  let ms: number | null = null;
+  if (typeof rawTs === 'number') {
+    if (Number.isFinite(rawTs) && rawTs > 0) {
+      ms = rawTs > 1e12 ? rawTs : rawTs * 1000;
+    }
+  } else if (typeof rawTs === 'string') {
+    const trimmed = rawTs.trim();
+    if (!trimmed) return null;
+    if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+      const num = Number(trimmed);
+      if (Number.isFinite(num) && num > 0) {
+        ms = num > 1e12 ? num : num * 1000;
+      }
+    } else {
+      const parsed = Date.parse(trimmed);
+      if (Number.isFinite(parsed)) {
+        ms = parsed;
+      }
+    }
+  } else if (typeof rawTs === 'object') {
+    const low = (rawTs as any).low;
+    const high = (rawTs as any).high;
+    if (typeof low === 'number' && Number.isFinite(low)) {
+      const hi = typeof high === 'number' && Number.isFinite(high) ? high : 0;
+      const combined = hi * 0x100000000 + (low >>> 0);
+      if (combined > 0) {
+        ms = combined > 1e12 ? combined : combined * 1000;
+      }
+    }
+  }
+
+  if (ms === null || !Number.isFinite(ms)) return null;
+  // Ignore Go zero-times (e.g. 0001-01-01) or corrupt far-future timestamps
+  if (ms < MIN_VALID_TIMESTAMP_MS || ms > Date.now() + TWENTY_FOUR_HOURS_MS) {
+    return null;
+  }
+  return Math.round(ms);
+}
+
+export function extractWebhookMessageTimestampMs(
+  body: any,
+  msgData: any,
+  info: any
+): number {
+  const candidates = [
+    info?.Timestamp,
+    info?.timestamp,
+    info?.MsgTimestamp,
+    info?.msgTimestamp,
+    msgData?.messageTimestamp,
+    msgData?.Timestamp,
+    msgData?.timestamp,
+    body?.timestamp,
+    body?.Timestamp,
+    body?.date_time,
+  ];
+  for (const cand of candidates) {
+    const parsed = parseSingleTimestampCandidateMs(cand);
+    if (parsed !== null) return parsed;
+  }
+  return Date.now();
 }
 
 export function extractWebhookCustomerIdentity(
@@ -904,8 +971,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       },
     });
 
-    // Protection 1: Stale message (>2 minutes old, e.g., reconnect/sync backlog) -> save in inbox, do NOT auto-reply
-    if (messageTimestampMs && Date.now() - messageTimestampMs > TWO_MINUTES_MS) {
+    // Protection 1: Stale message (>10 minutes old, e.g., reconnect/outage backlog) -> save in inbox, do NOT auto-reply
+    if (messageTimestampMs && Date.now() - messageTimestampMs > TEN_MINUTES_MS) {
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return { shouldReply: false, conversation: updated };
     }
@@ -927,9 +994,10 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       return { shouldReply: false, conversation: updated };
     }
 
-    // Protection 2: Rate limit (>20 messages per minute)
+    // Protection 2: Rate limit (>20 messages per minute -> pause auto-replies temporarily)
     const now = new Date();
     if (conv.rateLimitBlockedUntil && new Date(conv.rateLimitBlockedUntil).getTime() > now.getTime()) {
+      cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return { shouldReply: false, conversation: updated };
     }
@@ -941,6 +1009,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       nextWindowStart = new Date(winStartMs);
     }
     if (nextCount > MAX_MESSAGES_PER_MINUTE) {
+      cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
       const blockedUntil = new Date(now.getTime() + FIVE_MINUTES_MS);
       await updateConversationFields(prisma, conv.id, {
         rateLimitWindowStart: nextWindowStart,
@@ -1009,8 +1078,12 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       customerPhone,
       realPhone
     );
+    const isRateLimitedNow = Boolean(
+      conv.rateLimitBlockedUntil && new Date(conv.rateLimitBlockedUntil).getTime() > Date.now()
+    );
     const canAutoReply =
       !isExcludedNow &&
+      !isRateLimitedNow &&
       !conv.completed &&
       conv.mode === 'IA' &&
       (isSimulated || cfg.connectionStatus === 'connected');
@@ -2623,20 +2696,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           return res.status(200).json({ received: true, ignored: 'empty_payload' });
         }
 
-        const rawTs =
-          msgData.messageTimestamp || info.Timestamp || info.timestamp || body.timestamp || 0;
-        let msgTimestampMs = Date.now();
-        if (typeof rawTs === 'string' && rawTs.trim()) {
-          const parsedIso = Date.parse(rawTs);
-          if (!isNaN(parsedIso)) {
-            msgTimestampMs = parsedIso;
-          } else {
-            const num = Number(rawTs);
-            if (num > 0) msgTimestampMs = num > 1e12 ? num : num * 1000;
-          }
-        } else if (typeof rawTs === 'number' && rawTs > 0) {
-          msgTimestampMs = rawTs > 1e12 ? rawTs : rawTs * 1000;
-        }
+        const msgTimestampMs = extractWebhookMessageTimestampMs(body, msgData, info);
 
         const pushName = msgData.pushName || info.PushName || info.pushName || null;
         const rawExtMsgId =
@@ -2815,7 +2875,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           let resolvedText = cleanText;
 
           // Transcribe recent incoming voice notes / audios so both the store dashboard and the AI bot can read them
-          const isStaleMessage = Boolean(msgTimestampMs && Date.now() - msgTimestampMs > TWO_MINUTES_MS);
+          const isStaleMessage = Boolean(msgTimestampMs && Date.now() - msgTimestampMs > TEN_MINUTES_MS);
           if (mediaType === 'audio' && mediaBuffer && !isStaleMessage && !resolvedText) {
             const transcript = await transcribeChatbotAudio(mediaBuffer, effectiveMimeType);
             if (transcript) {
