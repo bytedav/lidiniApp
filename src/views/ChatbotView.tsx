@@ -213,6 +213,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   const recordingTimerRef = useRef<number | null>(null);
   const recordingActionRef = useRef<'send' | 'cancel' | null>(null);
   const activeRecordingConvIdRef = useRef<string | null>(null);
+  const isStartingRecordingRef = useRef<boolean>(false);
 
   const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
     setToastMsg({ text, type });
@@ -795,7 +796,20 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   };
 
   const handleStartVoiceRecording = async () => {
-    if (!selectedConversation || selectedConversation.completed || isRecordingAudio) return;
+    if (
+      !selectedConversation ||
+      selectedConversation.completed ||
+      isRecordingAudio ||
+      isStartingRecordingRef.current
+    ) {
+      return;
+    }
+
+    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      showToast('El micrófono requiere una conexión segura (HTTPS).', 'error');
+      return;
+    }
+
     if (
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices?.getUserMedia ||
@@ -805,8 +819,24 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
       return;
     }
 
+    const targetConvId = selectedConversation.id;
+    isStartingRecordingRef.current = true;
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+      // Si el usuario cambió de chat o salió mientras aceptaba el permiso, liberar el stream de inmediato
+      if (selectedConvIdRef.current !== targetConvId) {
+        stream.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {}
+        });
+        return;
+      }
+
+      mediaStreamRef.current = stream;
+
       const candidates = [
         'audio/ogg;codecs=opus',
         'audio/webm;codecs=opus',
@@ -822,15 +852,19 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
           }
         }) || '';
 
-      const recorder = chosenMime
-        ? new MediaRecorder(stream, { mimeType: chosenMime })
-        : new MediaRecorder(stream);
+      let recorder: MediaRecorder;
+      try {
+        recorder = chosenMime
+          ? new MediaRecorder(stream, { mimeType: chosenMime })
+          : new MediaRecorder(stream);
+      } catch {
+        recorder = new MediaRecorder(stream);
+      }
 
-      mediaStreamRef.current = stream;
       mediaRecorderRef.current = recorder;
       audioChunksRef.current = [];
       recordingActionRef.current = null;
-      activeRecordingConvIdRef.current = selectedConversation.id;
+      activeRecordingConvIdRef.current = targetConvId;
 
       recorder.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0) {
@@ -862,15 +896,45 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
         dispatchMediaReply(convId, audioFile, 'audio', '', null);
       };
 
-      recorder.start(250);
+      try {
+        recorder.start(250);
+      } catch {
+        recorder.start();
+      }
       setIsRecordingAudio(true);
       setRecordingSeconds(0);
       recordingTimerRef.current = window.setInterval(() => {
         setRecordingSeconds((prev) => prev + 1);
       }, 1000);
-    } catch {
+    } catch (err: any) {
+      console.warn('[Chatbot Mic]', err?.name || 'Error', err?.message || err);
       cleanupActiveRecording();
-      showToast('No se pudo acceder al micrófono', 'error');
+      const errName = String(err?.name || '');
+      const errMsg = String(err?.message || '').toLowerCase();
+      if (
+        errName === 'NotAllowedError' ||
+        errName === 'PermissionDeniedError' ||
+        errName === 'SecurityError'
+      ) {
+        showToast(
+          errMsg.includes('policy')
+            ? 'El permiso del micrófono está bloqueado en este marco/navegador.'
+            : 'Permiso de micrófono denegado. Habilítalo en tu navegador.',
+          'error'
+        );
+      } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+        showToast('No se encontró ningún micrófono disponible.', 'error');
+      } else if (
+        errName === 'NotReadableError' ||
+        errName === 'TrackStartError' ||
+        errName === 'AbortError'
+      ) {
+        showToast('El micrófono está ocupado por otra aplicación.', 'error');
+      } else {
+        showToast('No se pudo acceder al micrófono', 'error');
+      }
+    } finally {
+      isStartingRecordingRef.current = false;
     }
   };
 

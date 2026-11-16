@@ -1,6 +1,6 @@
 {
   "name": "LIDINI ADMIN",
   "description": "Crea y gestiona tu catálogo online con pedidos directos a WhatsApp, reportes, métodos de pago, personalización y cupones.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
