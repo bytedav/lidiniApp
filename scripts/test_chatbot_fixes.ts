@@ -1578,6 +1578,234 @@ async function runTests() {
         });
         assert.equal(unresolvedTurn.escalateToPersonal, true, 'Unresolvable active question must auto-escalate');
         assert.ok(!unresolvedTurn.replyText.includes('*2*'), 'Auto-escalated reply must not ask for *2*');
+
+        // -------------------------------------------------------------------
+        // Test M: Store/purchase intent recognition vs Personal WhatsApp chat silence
+        // -------------------------------------------------------------------
+        // M1: "Quiero comprar un pantalón qué tienes" -> must respond with catalog / available products
+        const pantalonQueryTurn = await runChatbotAiTurn({
+          message: 'Quiero comprar un pantalón qué tienes',
+          customerPhone: '51912340010',
+          rawState: createEmptyCartState(),
+          ctx: testCtx,
+          recentHistory: [],
+          isFirstMessageEver: true,
+        });
+        assert.ok(
+          pantalonQueryTurn.replyText.includes('Café Latte') &&
+            pantalonQueryTurn.replyText.includes(testCtx.storeUrl),
+          '"Quiero comprar un pantalón qué tienes" must respond with available catalog/products'
+        );
+        assert.equal(pantalonQueryTurn.nextState.step, 'browsing');
+
+        // M2: "Quiero realizar un pedido" -> must start order (NOT generic 1/2/3/4 welcome menu)
+        const realizarPedidoTurn = await runChatbotAiTurn({
+          message: 'Quiero realizar un pedido',
+          customerPhone: '51912340011',
+          rawState: createEmptyCartState(),
+          ctx: testCtx,
+          recentHistory: [],
+          isFirstMessageEver: true,
+        });
+        assert.ok(
+          realizarPedidoTurn.replyText.includes('Café Latte') &&
+            !realizarPedidoTurn.replyText.includes('Información de la tienda'),
+          '"Quiero realizar un pedido" must trigger start_order, NOT the generic greeting menu'
+        );
+        assert.equal(realizarPedidoTurn.nextState.step, 'browsing');
+
+        // M3: Store info questions ("¿A qué hora abren?", "¿Dónde quedan?") -> store_info
+        const storeHoursCtx = {
+          ...testCtx,
+          address: 'Av. Principal 123',
+          hasBusinessHours: true,
+          openStatus: { isOpen: true, nextOpeningText: null, summaryLines: ['Lun-Vie: 09:00 - 18:00'] },
+        };
+        const hoursTurn = await runChatbotAiTurn({
+          message: '¿A qué hora abren?',
+          customerPhone: '51912340012',
+          rawState: createEmptyCartState(),
+          ctx: storeHoursCtx,
+          recentHistory: [],
+          isFirstMessageEver: true,
+        });
+        assert.ok(hoursTurn.replyText.includes('Lun-Vie: 09:00 - 18:00'), 'Store hours question must reply with schedules');
+
+        const locationTurn = await runChatbotAiTurn({
+          message: '¿Dónde quedan?',
+          customerPhone: '51912340013',
+          rawState: createEmptyCartState(),
+          ctx: storeHoursCtx,
+          recentHistory: [],
+          isFirstMessageEver: true,
+        });
+        assert.ok(locationTurn.replyText.includes('Av. Principal 123'), 'Store location question must reply with address');
+
+        // M4: Commerce inquiry on very first message ("¿Hacen envíos?") -> auto-escalates when delivery fields are missing,
+        // and answers truthfully from real orderFields when delivery is configured
+        const shippingTurn = await runChatbotAiTurn({
+          message: '¿Hacen envíos?',
+          customerPhone: '51912340014',
+          rawState: createEmptyCartState(),
+          ctx: testCtx,
+          recentHistory: [],
+          isFirstMessageEver: true,
+        });
+        assert.equal(shippingTurn.escalateToPersonal, true, 'First-message shipping inquiry must escalate when no delivery field exists');
+        assert.ok(shippingTurn.replyText.includes('Multinovedades TJ'));
+
+        const configuredDeliveryCtx = {
+          ...testCtx,
+          minOrderDelivery: 30,
+          orderFields: [
+            {
+              id: 'field-entrega',
+              systemKey: 'entrega',
+              name: 'Método de entrega',
+              clientNote: 'Entregas en el mismo día',
+              isActive: true,
+              isRequired: true,
+              type: 'options',
+              options: ['Retiro en tienda', 'Envío a domicilio'],
+              optionNotes: ['', 'Lima Metropolitana'],
+              shippingService: 'costo-fijo',
+              fixedShippingCost: 10,
+            },
+          ],
+        };
+        const configuredShippingTurn = await runChatbotAiTurn({
+          message: '¿Hacen envíos?',
+          customerPhone: '51912340015',
+          rawState: createEmptyCartState(),
+          ctx: configuredDeliveryCtx,
+          recentHistory: [],
+          isFirstMessageEver: true,
+        });
+        assert.notEqual(configuredShippingTurn.escalateToPersonal, true);
+        assert.ok(
+          configuredShippingTurn.replyText.includes('Envío a domicilio') &&
+            configuredShippingTurn.replyText.includes('S/10') &&
+            configuredShippingTurn.replyText.includes('S/30'),
+          'When delivery orderField exists, bot must reply with exact configured options, shipping cost, and minOrderDelivery'
+        );
+
+        const missingLocationTurn = await runChatbotAiTurn({
+          message: '¿Dónde quedan?',
+          customerPhone: '51912340016',
+          rawState: createEmptyCartState(),
+          ctx: testCtx,
+          recentHistory: [],
+          isFirstMessageEver: true,
+        });
+        assert.equal(
+          missingLocationTurn.escalateToPersonal,
+          true,
+          'Location question when store address is empty must escalate to team without inventing'
+        );
+
+        // M5: Personal chats ("Hola jose como estas", "Vamos a jugar mañana?", "Dónde estás?") MUST stay 100% silent
+        // BOTH on cold start AND when bot history exists at menu step
+        const personalMessages = [
+          'Hola jose como estas',
+          'Vamos a jugar mañana?',
+          'Nos vemos a las 8 bro',
+          '¿Dónde estás?',
+          '¿Te envío la foto luego?',
+          '¿Qué tienes para hacer hoy?',
+        ];
+        for (const msg of personalMessages) {
+          const cold = await runChatbotAiTurn({
+            message: msg,
+            customerPhone: '51912340020',
+            rawState: createEmptyCartState(),
+            ctx: testCtx,
+            recentHistory: [],
+            isFirstMessageEver: true,
+          });
+          assert.equal(cold.replyText, '', `Personal message "${msg}" (cold) MUST stay silent`);
+          assert.notEqual(cold.escalateToPersonal, true, `Personal message "${msg}" must NOT escalate`);
+
+          const withPriorHistory = await runChatbotAiTurn({
+            message: msg,
+            customerPhone: '51912340020',
+            rawState: createEmptyCartState(),
+            ctx: testCtx,
+            recentHistory: [{ sender: 'bot', text: '¡Hola! Soy el asistente de *Multinovedades TJ*' }],
+            isFirstMessageEver: false,
+          });
+          assert.equal(
+            withPriorHistory.replyText,
+            '',
+            `Personal message "${msg}" (with prior bot history at menu) MUST still stay silent`
+          );
+          assert.notEqual(withPriorHistory.escalateToPersonal, true);
+        }
+
+        // M6: Guard verification even when an LLM tries to misclassify "Hola jose como estas" -> greeting
+        // or "Vamos a jugar mañana?" -> off_topic or "Quiero realizar un pedido" -> greeting
+        const { resetAiProviderCache } = await import('../server/chatbot/aiProvider');
+        const prevAiEnv = {
+          AI_PROVIDER: process.env.AI_PROVIDER,
+          AI_API_KEY: process.env.AI_API_KEY,
+          AI_MODEL: process.env.AI_MODEL,
+        };
+        const fetchBeforeAiGuard = globalThis.fetch;
+        try {
+          process.env.AI_PROVIDER = 'gemini';
+          process.env.AI_API_KEY = 'mock-gemini-key';
+          process.env.AI_MODEL = 'gemini-2.5-flash';
+          resetAiProviderCache();
+
+          globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+            const payload = init?.body ? JSON.parse(String(init.body)) : {};
+            const userText = String(payload?.contents?.[0]?.parts?.[0]?.text || '');
+            let mockIntent = 'unknown';
+            if (userText.includes('Hola jose como estas')) mockIntent = 'greeting';
+            else if (userText.includes('Vamos a jugar mañana?')) mockIntent = 'off_topic';
+            else if (userText.includes('Quiero realizar un pedido')) mockIntent = 'greeting';
+            return makeJsonResponse(200, {
+              candidates: [{ content: { parts: [{ text: JSON.stringify({ intent: mockIntent }) }] } }],
+            });
+          }) as typeof fetch;
+
+          const aiHolaJose = await runChatbotAiTurn({
+            message: 'Hola jose como estas',
+            customerPhone: '51912340030',
+            rawState: createEmptyCartState(),
+            ctx: testCtx,
+            recentHistory: [],
+            isFirstMessageEver: true,
+          });
+          assert.equal(aiHolaJose.replyText, '', 'AI misclassification of "Hola jose como estas" as greeting MUST be blocked');
+
+          const aiVamosJugar = await runChatbotAiTurn({
+            message: 'Vamos a jugar mañana?',
+            customerPhone: '51912340031',
+            rawState: createEmptyCartState(),
+            ctx: testCtx,
+            recentHistory: [{ sender: 'bot', text: '¡Hola!' }],
+          });
+          assert.equal(aiVamosJugar.replyText, '', 'AI misclassification of "Vamos a jugar mañana?" as off_topic at menu MUST stay silent');
+
+          const aiRealizarPedido = await runChatbotAiTurn({
+            message: 'Quiero realizar un pedido',
+            customerPhone: '51912340032',
+            rawState: createEmptyCartState(),
+            ctx: testCtx,
+            recentHistory: [],
+          });
+          assert.ok(
+            aiRealizarPedido.replyText.includes('Café Latte') &&
+              !aiRealizarPedido.replyText.includes('Información de la tienda'),
+            '"Quiero realizar un pedido" must NEVER show generic welcome menu even if AI tries to return greeting'
+          );
+        } finally {
+          globalThis.fetch = fetchBeforeAiGuard;
+          process.env.AI_PROVIDER = prevAiEnv.AI_PROVIDER;
+          process.env.AI_API_KEY = prevAiEnv.AI_API_KEY;
+          process.env.AI_MODEL = prevAiEnv.AI_MODEL;
+          resetAiProviderCache();
+        }
       } finally {
         await sleep(120);
         await new Promise<void>((resolve) => orderStatusServer.close(() => resolve()));
