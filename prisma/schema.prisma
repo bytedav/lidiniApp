@@ -704,6 +704,10 @@ model ChatbotMessage {
   conversationId    String
   sender            ChatbotMessageSender
   text              String
+  mediaUrl          String?
+  mediaType         String?
+  mediaMimeType     String?
+  mediaFileName     String?
   externalMessageId String?
   deliveryStatus    ChatbotDeliveryStatus @default(sent)
   createdAt         DateTime              @default(now())

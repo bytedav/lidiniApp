@@ -1,0 +1,5 @@
+ALTER TABLE "chatbot_messages"
+  ADD COLUMN IF NOT EXISTS "mediaUrl" TEXT,
+  ADD COLUMN IF NOT EXISTS "mediaType" TEXT,
+  ADD COLUMN IF NOT EXISTS "mediaMimeType" TEXT,
+  ADD COLUMN IF NOT EXISTS "mediaFileName" TEXT;

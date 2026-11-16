@@ -131,6 +131,8 @@ const chatbotModule = createChatbotModule({
   isStoreOwnerOrAdmin,
   fetchFullStoreBySlug,
   fetchFullStoreByOwner,
+  uploadMediaBuffer: (buffer, originalName, mimeType) =>
+    uploadToStorage(buffer, originalName, mimeType, 'chatbot-media'),
 });
 
 // Rutas de webhook con límite propio de 1mb ANTES del parser global de 50mb
@@ -732,6 +734,23 @@ async function deleteFromStorage(urlOrKey: string): Promise<boolean> {
 /**
  * Uploads an image buffer to Cloudflare R2 or local fallback
  */
+function inferExtensionFromMime(mimeType: string): string {
+  const m = String(mimeType || '').split(';')[0].trim().toLowerCase();
+  if (m === 'image/jpeg' || m === 'image/jpg') return '.jpg';
+  if (m === 'image/png') return '.png';
+  if (m === 'image/webp') return '.webp';
+  if (m === 'image/gif') return '.gif';
+  if (m === 'audio/ogg') return '.ogg';
+  if (m === 'audio/webm') return '.webm';
+  if (m === 'audio/mpeg' || m === 'audio/mp3') return '.mp3';
+  if (m === 'audio/mp4' || m === 'audio/m4a' || m === 'audio/x-m4a') return '.m4a';
+  if (m === 'audio/wav' || m === 'audio/x-wav') return '.wav';
+  if (m === 'video/mp4') return '.mp4';
+  if (m === 'video/webm') return '.webm';
+  if (m === 'application/pdf') return '.pdf';
+  return '.bin';
+}
+
 async function uploadToStorage(
   buffer: Buffer,
   originalName: string,
@@ -740,7 +759,7 @@ async function uploadToStorage(
   oldUrl?: string
 ): Promise<{ success: boolean; url: string; key: string; storage: string }> {
   // Generate clean, collision-free key
-  const ext = path.extname(originalName) || (mimeType.includes('jpeg') ? '.jpg' : mimeType.includes('png') ? '.png' : '.webp');
+  const ext = path.extname(originalName) || inferExtensionFromMime(mimeType);
   const cleanFolder = folder.replace(/[^a-zA-Z0-9_-]/g, '') || 'products';
   const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}${ext}`;
   const key = `${cleanFolder}/${fileName}`;

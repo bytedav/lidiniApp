@@ -1840,9 +1840,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
       {/* Barra oscura para guardar o descartar cambios de orden, ubicada debajo de los botones Agregar */}
       {hasOrderChanges && (
-        <div className="sticky top-2 z-30 mb-5 rounded-xl bg-[#263238] text-white px-4 py-2.5 shadow-lg animate-fade-in">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm font-semibold leading-snug">
+        <div className="sticky top-2 z-30 mb-5 w-fit ml-auto sm:w-full sm:ml-0 rounded-xl bg-[#263238] text-white px-2.5 py-2 sm:px-4 sm:py-2.5 shadow-lg animate-fade-in">
+          <div className="flex items-center justify-end sm:justify-between gap-3">
+            <span className="hidden sm:inline text-sm font-semibold leading-snug">
               Tenés cambios de orden sin guardar
             </span>
             <div className="flex items-center gap-2 shrink-0">
@@ -1904,19 +1904,44 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </button>
           </div>
         </div>
-      ) : (
+      ) : (() => {
+        const trimmedSearch = searchTerm.trim().toLowerCase();
+        const isSearching = trimmedSearch.length > 0;
+        const visibleGroups = categories
+          .filter(
+            (c) =>
+              selectedCategoryFilter === 'Categorías' ||
+              c.toLowerCase().trim() === selectedCategoryFilter.toLowerCase().trim()
+          )
+          .map((cat) => {
+            const catProducts = displayedProducts.filter(
+              (p) =>
+                ((p.category || 'General').trim().toLowerCase() === cat.toLowerCase().trim() ||
+                  p.category === cat) &&
+                (!isSearching ||
+                  p.name.toLowerCase().includes(trimmedSearch) ||
+                  (p.description && p.description.toLowerCase().includes(trimmedSearch)))
+            );
+            return { cat, catProducts };
+          })
+          .filter(({ catProducts }) => !isSearching || catProducts.length > 0);
+
+        if (isSearching && visibleGroups.length === 0) {
+          return (
+            <div className="my-12 py-10 px-4 text-center">
+              <IoSearchOutline className="w-7 h-7 text-slate-300 mx-auto mb-2.5" />
+              <p className="text-sm font-medium text-slate-600">
+                No se encontraron productos para "{searchTerm.trim()}"
+              </p>
+            </div>
+          );
+        }
+
+        return (
         /* Category accordion and product row matching image_2b9cb919.png with drag/slide handles */
         <div ref={listContainerRef} className="space-y-4 select-none sm:select-auto">
-          {categories
-            .filter((c) => selectedCategoryFilter === 'Categorías' || c.toLowerCase().trim() === selectedCategoryFilter.toLowerCase().trim())
-            .map((cat) => {
-              const catProducts = displayedProducts.filter(
-                (p) => 
-                  (((p.category || 'General').trim().toLowerCase() === cat.toLowerCase().trim()) || p.category === cat) && 
-                  (p.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                   (p.description && p.description.toLowerCase().includes(searchTerm.toLowerCase())))
-              );
-              const isExpanded = expandedCategories[cat] !== false;
+          {visibleGroups.map(({ cat, catProducts }) => {
+              const isExpanded = isSearching || expandedCategories[cat] !== false;
               const isDraggingThisCat = activeDrag?.type === 'category' && activeDrag.cat === cat;
               const isDropTargetCat = activeDrag?.type === 'product' && dragOverCat === cat;
 
@@ -1990,9 +2015,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   {isExpanded && (
                     <div className="space-y-2 pl-2 sm:pl-6">
                       {catProducts.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-emerald-300 bg-emerald-50/40 py-3 px-4 text-center text-sm text-emerald-800 font-medium">
-                          Suelta aquí para mover a {cat}
-                        </div>
+                        activeDrag?.type === 'product' ? (
+                          <div className="rounded-xl border border-dashed border-emerald-300 bg-emerald-50/40 py-3 px-4 text-center text-sm text-emerald-800 font-medium">
+                            Suelta aquí para mover a {cat}
+                          </div>
+                        ) : (
+                          <div className="py-2 px-3 text-xs text-slate-400">
+                            Sin productos
+                          </div>
+                        )
                       ) : (
                       catProducts.map((prod) => {
                         const isArchived = Boolean(prod.isArchived);
@@ -2165,7 +2196,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               );
             })}
         </div>
-      )}
+        );
+      })()}
 
       {/* Floating 60fps Drag Ghost Preview */}
       {dragGhostMeta && (

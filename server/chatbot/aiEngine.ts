@@ -933,6 +933,10 @@ async function classifyWithAi(
     `   - Nunca afirmes que un pago fue recibido o aprobado, y nunca inventes datos de cuenta, número, alias, teléfono ni instrucciones.`,
     `12. Si el cliente solo agradece o se despide ("gracias", "muchas gracias", "ok gracias", "listo gracias") sin pedir productos ni hacer otra consulta -> thanks.`,
     `13. IMPORTANTE: Este número también puede recibir chats personales o casuales que NO tienen relación con comprar en la tienda (ej. "y eso?", "es enserio", "jajaja", "ok", "bro", reacciones o charla suelta). Si el mensaje NO trata sobre la tienda, catálogo, productos, precios, horarios, pagos ni un pedido, clasifícalo SIEMPRE como intent="unknown" (NUNCA como "greeting"). Reserva "greeting" solo para saludos iniciales o solicitudes de menú, y "off_topic" solo cuando el usuario pida explícitamente ayuda externa (tareas, código, recetas, etc.) dentro de una charla con la tienda.`,
+    `14. Multimedia y audios: el mensaje del cliente puede venir de una transcripción de audio o de una descripción automática de imagen/video/sticker/documento (por ejemplo "[Imagen enviada por el cliente]: ..." o "[Sticker del cliente]: ..."). Interprétalo con naturalidad:`,
+    `   - Si muestra o pregunta por un producto del catálogo, responde o agrégalo con el catálogo real (sin inventar).`,
+    `   - Si es un comprobante de pago (Yape, Plin o transferencia), responde agradeciendo e indicando que el equipo revisará/validará el comprobante por este chat (usa intent="ask_product_detail" o "ask_during_summary" en answerToCustomerQuestion; NUNCA apruebes ni confirmes automáticamente el pago como recibido/validado).`,
+    `   - Si el sticker o imagen es casual o ajeno a la tienda (memes, risas, fotos personales), clasifica intent="unknown". Si es un sticker de gracias -> thanks.`,
     ``,
     `Responde EXCLUSIVAMENTE con un único objeto JSON válido que cumpla este JSON Schema:`,
     JSON.stringify(PARSED_INTENT_JSON_SCHEMA),
@@ -1972,6 +1976,7 @@ export async function runChatbotAiTurn(params: {
   } else if (
     state.step === 'checkout_field' &&
     !hasQuestionMark &&
+    !/^\[(Imagen|Video|Sticker|Documento)\b/i.test(text) &&
     !nClean.includes('hablar con') &&
     !nClean.includes('persona') &&
     !nClean.includes('humano') &&

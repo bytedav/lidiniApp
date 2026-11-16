@@ -570,13 +570,32 @@ async function runTests() {
         'Excluded numbers MUST NOT receive any bot reply even for "Hola" or menu option "3"'
       );
 
-      // Removing 51991112233 restores normal bot replies
-      const unexclResp = await originalFetch(`${baseUrl}/api/chatbot/excluded-phones`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ excludedPhones: ['992233445'] }),
-      });
-      assert.equal(unexclResp.status, 200);
+      // Verify excluded conversations default to PERSONAL mode
+      const convsDuringExcl = await listConversationsForStore(dummyPrisma, 'store-fixes');
+      const exclConv1 = convsDuringExcl.find((c) => c.customerPhone.includes('51991112233'));
+      const exclConv2 = convsDuringExcl.find((c) => c.realPhone === '51992233445');
+      assert.equal(exclConv1?.mode, 'PERSONAL', 'Excluded number conversation must default to PERSONAL');
+      assert.equal(exclConv2?.mode, 'PERSONAL', 'Excluded local-match conversation must default to PERSONAL');
+
+      // Clicking "Devolver a la IA" on exclConv1 removes 51991112233 from excludedPhones & switches to IA
+      assert.ok(exclConv1);
+      const returnIaResp = await originalFetch(
+        `${baseUrl}/api/chatbot/conversations/${encodeURIComponent(exclConv1.id)}/mode`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'IA' }),
+        }
+      );
+      assert.equal(returnIaResp.status, 200);
+      const returnIaJson: any = await returnIaResp.json();
+      assert.equal(returnIaJson.success, true);
+      assert.equal(returnIaJson.conversationPatch?.mode, 'IA');
+      assert.deepEqual(
+        returnIaJson.config?.excludedPhones,
+        ['992233445'],
+        'Devolver a la IA must automatically remove matching number from excludedPhones'
+      );
 
       await postWh({
         event: 'MESSAGE',
@@ -589,6 +608,16 @@ async function runTests() {
         },
       });
       await waitFor(() => sentTexts.length === sentBeforeExcl + 1);
+
+      // Also verify excluding an already-open IA conversation flips it to PERSONAL immediately
+      const flipResp = await originalFetch(`${baseUrl}/api/chatbot/excluded-phones`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ excludedPhones: ['51991112233', '992233445'] }),
+      });
+      assert.equal(flipResp.status, 200);
+      const flipJson: any = await flipResp.json();
+      assert.ok(flipJson.personalConversationIds.includes(exclConv1.id));
 
       console.log('ALL CHATBOT ANTI-SPAM & WHATSAPP SYNC TESTS PASSED');
     } finally {

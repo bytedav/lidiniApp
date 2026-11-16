@@ -72,14 +72,56 @@ export function isPhoneExcludedFromBot(
   return false;
 }
 
+export type ChatbotMediaType = 'image' | 'audio' | 'video' | 'document' | 'sticker';
+
 export interface ChatbotMessageRecord {
   id: string;
   conversationId: string;
   sender: 'client' | 'bot' | 'store';
   text: string;
+  mediaUrl?: string | null;
+  mediaType?: ChatbotMediaType | null;
+  mediaMimeType?: string | null;
+  mediaFileName?: string | null;
   externalMessageId: string | null;
   deliveryStatus: 'sent' | 'delivered' | 'read' | 'failed';
   createdAt: string;
+}
+
+export function formatChatbotMessagePreview(
+  text: string,
+  mediaType?: string | null,
+  mediaFileName?: string | null
+): string {
+  const cleanText = String(text || '').replace(/\n+/g, ' ').trim();
+  const mt = mediaType ? String(mediaType).toLowerCase() : '';
+  if (!mt) {
+    return cleanText.slice(0, 140);
+  }
+  const icon =
+    mt === 'image'
+      ? '📷'
+      : mt === 'audio'
+        ? '🎤'
+        : mt === 'video'
+          ? '🎥'
+          : mt === 'sticker'
+            ? '🩷'
+            : '📄';
+  if (cleanText) {
+    return `${icon} ${cleanText}`.slice(0, 140);
+  }
+  const label =
+    mt === 'image'
+      ? 'Foto'
+      : mt === 'audio'
+        ? 'Nota de voz'
+        : mt === 'video'
+          ? 'Video'
+          : mt === 'sticker'
+            ? 'Sticker'
+            : mediaFileName || 'Documento';
+  return `${icon} ${label}`.slice(0, 140);
 }
 
 export interface ChatbotConversationRecord {
@@ -290,6 +332,10 @@ export async function listConversationsForStore(
       conversationId: m.conversationId,
       sender: m.sender,
       text: m.text,
+      mediaUrl: (m as any).mediaUrl ?? null,
+      mediaType: ((m as any).mediaType as ChatbotMediaType | null) ?? null,
+      mediaMimeType: (m as any).mediaMimeType ?? null,
+      mediaFileName: (m as any).mediaFileName ?? null,
       externalMessageId: m.externalMessageId,
       deliveryStatus: m.deliveryStatus,
       createdAt: m.createdAt.toISOString(),
@@ -477,6 +523,10 @@ export async function getOrCreateConversation(
         conversationId: m.conversationId,
         sender: m.sender,
         text: m.text,
+        mediaUrl: (m as any).mediaUrl ?? null,
+        mediaType: ((m as any).mediaType as ChatbotMediaType | null) ?? null,
+        mediaMimeType: (m as any).mediaMimeType ?? null,
+        mediaFileName: (m as any).mediaFileName ?? null,
         externalMessageId: m.externalMessageId,
         deliveryStatus: m.deliveryStatus,
         createdAt: m.createdAt.toISOString(),
@@ -563,6 +613,10 @@ export async function getConversationById(
       conversationId: m.conversationId,
       sender: m.sender,
       text: m.text,
+      mediaUrl: (m as any).mediaUrl ?? null,
+      mediaType: ((m as any).mediaType as ChatbotMediaType | null) ?? null,
+      mediaMimeType: (m as any).mediaMimeType ?? null,
+      mediaFileName: (m as any).mediaFileName ?? null,
       externalMessageId: m.externalMessageId,
       deliveryStatus: m.deliveryStatus,
       createdAt: m.createdAt.toISOString(),
@@ -650,13 +704,17 @@ export async function appendChatMessage(
     conversationId: string;
     sender: 'client' | 'bot' | 'store';
     text: string;
+    mediaUrl?: string | null;
+    mediaType?: ChatbotMediaType | null;
+    mediaMimeType?: string | null;
+    mediaFileName?: string | null;
     externalMessageId?: string | null;
     deliveryStatus?: 'sent' | 'delivered' | 'read' | 'failed';
     incrementUnread?: boolean;
   }
 ): Promise<ChatbotMessageRecord | null> {
   const now = new Date();
-  const preview = params.text.replace(/\n+/g, ' ').slice(0, 140);
+  const preview = formatChatbotMessagePreview(params.text, params.mediaType, params.mediaFileName);
   const cleanExternalId = params.externalMessageId
     ? String(params.externalMessageId).trim() || null
     : null;
@@ -671,6 +729,10 @@ export async function appendChatMessage(
       conversationId: params.conversationId,
       sender: params.sender,
       text: params.text,
+      mediaUrl: params.mediaUrl ?? null,
+      mediaType: params.mediaType ?? null,
+      mediaMimeType: params.mediaMimeType ?? null,
+      mediaFileName: params.mediaFileName ?? null,
       externalMessageId: cleanExternalId,
       deliveryStatus: params.deliveryStatus || 'sent',
       createdAt: now.toISOString(),
@@ -695,6 +757,10 @@ export async function appendChatMessage(
         conversationId: params.conversationId,
         sender: params.sender,
         text: params.text,
+        mediaUrl: params.mediaUrl ?? null,
+        mediaType: params.mediaType ?? null,
+        mediaMimeType: params.mediaMimeType ?? null,
+        mediaFileName: params.mediaFileName ?? null,
         externalMessageId: cleanExternalId,
         deliveryStatus: params.deliveryStatus || 'sent',
       },
@@ -720,6 +786,10 @@ export async function appendChatMessage(
     conversationId: created.conversationId,
     sender: created.sender,
     text: created.text,
+    mediaUrl: created.mediaUrl ?? null,
+    mediaType: (created.mediaType as ChatbotMediaType | null) ?? null,
+    mediaMimeType: created.mediaMimeType ?? null,
+    mediaFileName: created.mediaFileName ?? null,
     externalMessageId: created.externalMessageId,
     deliveryStatus: created.deliveryStatus,
     createdAt: created.createdAt.toISOString(),
@@ -730,6 +800,11 @@ export async function updateMessageById(
   prisma: PrismaClient,
   messageId: string,
   patch: Partial<{
+    text: string;
+    mediaUrl: string | null;
+    mediaType: ChatbotMediaType | null;
+    mediaMimeType: string | null;
+    mediaFileName: string | null;
     externalMessageId: string | null;
     deliveryStatus: 'sent' | 'delivered' | 'read' | 'failed';
   }>
@@ -739,6 +814,11 @@ export async function updateMessageById(
     for (const [convId, msgs] of memMessages.entries()) {
       const m = msgs.find((x) => x.id === messageId);
       if (m) {
+        if (patch.text !== undefined) m.text = patch.text;
+        if (patch.mediaUrl !== undefined) m.mediaUrl = patch.mediaUrl;
+        if (patch.mediaType !== undefined) m.mediaType = patch.mediaType;
+        if (patch.mediaMimeType !== undefined) m.mediaMimeType = patch.mediaMimeType;
+        if (patch.mediaFileName !== undefined) m.mediaFileName = patch.mediaFileName;
         if (patch.externalMessageId !== undefined) m.externalMessageId = patch.externalMessageId;
         if (patch.deliveryStatus !== undefined) m.deliveryStatus = patch.deliveryStatus;
         memMessages.set(convId, msgs);
@@ -823,4 +903,59 @@ export async function findMessageByExternalId(
     select: { id: true, conversationId: true, sender: true },
   });
   return found || null;
+}
+
+export function removeMatchingExcludedPhones(
+  excludedPhones: string[] | null | undefined,
+  ...candidates: Array<string | null | undefined>
+): string[] {
+  const normalizedList = normalizeExcludedPhonesList(excludedPhones);
+  if (normalizedList.length === 0) return [];
+  return normalizedList.filter((entry) => !isPhoneExcludedFromBot([entry], ...candidates));
+}
+
+export async function syncExcludedConversationsToPersonal(
+  prisma: PrismaClient,
+  storeId: string,
+  excludedPhones: string[] | null | undefined
+): Promise<string[]> {
+  const normalized = normalizeExcludedPhonesList(excludedPhones);
+  if (normalized.length === 0) return [];
+
+  if (!useDb()) {
+    const updatedIds: string[] = [];
+    for (const conv of memConversations.values()) {
+      if (
+        conv.storeId === storeId &&
+        !conv.completed &&
+        conv.mode !== 'PERSONAL' &&
+        isPhoneExcludedFromBot(normalized, conv.customerPhone, conv.realPhone)
+      ) {
+        conv.mode = 'PERSONAL';
+        memConversations.set(conv.id, conv);
+        updatedIds.push(conv.id);
+      }
+    }
+    return updatedIds;
+  }
+
+  if (typeof (prisma.chatbotConversation as any)?.findMany !== 'function') {
+    return [];
+  }
+
+  const rows = await prisma.chatbotConversation.findMany({
+    where: { storeId, completed: false, mode: 'IA' },
+    select: { id: true, customerPhone: true, realPhone: true },
+  });
+  const matchingIds = rows
+    .filter((r) => isPhoneExcludedFromBot(normalized, r.customerPhone, r.realPhone))
+    .map((r) => r.id);
+
+  if (matchingIds.length > 0) {
+    await prisma.chatbotConversation.updateMany({
+      where: { id: { in: matchingIds } },
+      data: { mode: 'PERSONAL' },
+    });
+  }
+  return matchingIds;
 }

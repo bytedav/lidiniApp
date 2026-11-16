@@ -4,6 +4,7 @@ export type ChatbotConnectionStatus = 'disconnected' | 'connecting' | 'qr' | 'co
 export type ChatbotConversationMode = 'IA' | 'PERSONAL';
 export type ChatbotMessageSender = 'client' | 'bot' | 'store';
 export type ChatbotDeliveryStatus = 'sent' | 'delivered' | 'read' | 'failed';
+export type ChatbotMediaType = 'image' | 'audio' | 'video' | 'document' | 'sticker';
 
 export interface ChatbotConfigDTO {
   id: string;
@@ -24,6 +25,10 @@ export interface ChatbotMessageDTO {
   conversationId: string;
   sender: ChatbotMessageSender;
   text: string;
+  mediaUrl?: string | null;
+  mediaType?: ChatbotMediaType | null;
+  mediaMimeType?: string | null;
+  mediaFileName?: string | null;
   externalMessageId: string | null;
   deliveryStatus: ChatbotDeliveryStatus;
   createdAt: string;
@@ -282,6 +287,7 @@ export async function changeConversationMode(
   storeId?: string
 ): Promise<{
   success: boolean;
+  config?: ChatbotConfigDTO;
   conversation?: ChatbotConversationDTO;
   conversationPatch?: Partial<ChatbotConversationDTO> & { id: string };
   error?: string;
@@ -357,6 +363,42 @@ export async function sendStoreReply(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, storeSlug, storeId }),
+    }
+  );
+  return res.json();
+}
+
+export async function sendStoreMediaReply(
+  conversationId: string,
+  params: {
+    file: Blob | File;
+    caption?: string;
+    mediaType?: 'image' | 'audio' | 'video' | 'document';
+    fileName?: string;
+  },
+  storeSlug?: string,
+  storeId?: string
+): Promise<{
+  success: boolean;
+  message?: ChatbotMessageDTO;
+  conversationPatch?: Partial<ChatbotConversationDTO> & { id: string };
+  conversation?: ChatbotConversationDTO;
+  error?: string;
+}> {
+  const formData = new FormData();
+  const fileName =
+    params.fileName || (params.file instanceof File ? params.file.name : 'archivo');
+  formData.append('file', params.file, fileName);
+  if (params.caption) formData.append('caption', params.caption);
+  if (params.mediaType) formData.append('mediaType', params.mediaType);
+  if (storeSlug) formData.append('storeSlug', storeSlug);
+  if (storeId) formData.append('storeId', storeId);
+
+  const res = await fetchWithAuthRetry(
+    `/api/chatbot/conversations/${encodeURIComponent(conversationId)}/reply-media${storeParam(storeSlug, storeId)}`,
+    {
+      method: 'POST',
+      body: formData,
     }
   );
   return res.json();

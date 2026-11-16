@@ -13,12 +13,18 @@ import {
   IoBanOutline,
   IoAddOutline,
   IoTrashOutline,
+  IoAttachOutline,
+  IoMicOutline,
+  IoDocumentOutline,
+  IoDownloadOutline,
+  IoSend,
 } from 'react-icons/io5';
 import { StoreSettings } from '../types';
 import { useLiveSync } from '../hooks/useLiveSync';
 import {
   ChatbotConfigDTO,
   ChatbotConversationDTO,
+  ChatbotMediaType,
   ChatbotMessageDTO,
   ChatbotRealtimeEvent,
   changeConversationMode,
@@ -28,6 +34,7 @@ import {
   markConversationRead,
   pollChatbotQr,
   reopenConversation,
+  sendStoreMediaReply,
   sendStoreReply,
   subscribeChatbotEvents,
   updateChatbotExcludedPhones,
@@ -163,14 +170,25 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   const [connectingNow, setConnectingNow] = useState(false);
   const [toastMsg, setToastMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
-  // Modals
+  // Modals & media viewer
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [isTermsOpen, setIsTermsOpen] = useState(false);
   const [isExcludedModalOpen, setIsExcludedModalOpen] = useState(false);
+  const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
   const [excludedPhoneInput, setExcludedPhoneInput] = useState('');
   const [savingExcludedPhones, setSavingExcludedPhones] = useState(false);
   const [termsReadOnly, setTermsReadOnly] = useState(false);
   const [termsCheckbox, setTermsCheckbox] = useState(false);
+
+  // Composer media & audio recording state
+  const [pendingAttachment, setPendingAttachment] = useState<{
+    file: File;
+    previewUrl: string | null;
+    mediaType: 'image' | 'audio' | 'video' | 'document';
+    fileName: string;
+  } | null>(null);
+  const [isRecordingAudio, setIsRecordingAudio] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
 
   const termsStorageKey = useMemo(
     () => `lidini_wa_qr_terms_v1:${storeId || storeSlug || 'store'}`,
@@ -188,6 +206,13 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const selectedConvIdRef = useRef<string | null>(null);
   selectedConvIdRef.current = selectedConvId;
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordingTimerRef = useRef<number | null>(null);
+  const recordingActionRef = useRef<'send' | 'cancel' | null>(null);
+  const activeRecordingConvIdRef = useRef<string | null>(null);
 
   const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
     setToastMsg({ text, type });
@@ -265,7 +290,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
           if (exactIdx !== -1) {
             nextMessages[exactIdx] = incomingMsg;
           } else {
-            // If SSE delivers a store message right before our HTTP /reply resolves, match & upgrade matching temp-* bubble
+            // If SSE delivers a store message right before our HTTP /reply or /reply-media resolves, match & upgrade matching temp-* bubble
             const incomingTs = new Date(incomingMsg.createdAt).getTime() || Date.now();
             const optimisticIdx =
               incomingMsg.sender === 'store'
@@ -274,6 +299,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                       m.id.startsWith('temp-') &&
                       m.sender === 'store' &&
                       m.text === incomingMsg.text &&
+                      (m.mediaType || null) === (incomingMsg.mediaType || null) &&
                       Math.abs(incomingTs - (new Date(m.createdAt).getTime() || incomingTs)) < 15000
                   )
                 : -1;
@@ -378,17 +404,18 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   });
 
   useEffect(() => {
-    if (!isGuideOpen && !isTermsOpen && !isExcludedModalOpen) return;
+    if (!isGuideOpen && !isTermsOpen && !isExcludedModalOpen && !lightboxImageUrl) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsGuideOpen(false);
         setIsTermsOpen(false);
         setIsExcludedModalOpen(false);
+        setLightboxImageUrl(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isGuideOpen, isTermsOpen, isExcludedModalOpen]);
+  }, [isGuideOpen, isTermsOpen, isExcludedModalOpen, lightboxImageUrl]);
 
   // Render QR from base64 or QR string whenever config.lastQrCode updates
   useEffect(() => {
@@ -499,9 +526,22 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
 
   const handleSwitchMode = async (conv: ChatbotConversationDTO, nextMode: 'IA' | 'PERSONAL') => {
     const prevMode = conv.mode;
+    const prevExcluded = config?.excludedPhones || [];
+    const wasExcluded = nextMode === 'IA' && isConversationPhoneExcluded(prevExcluded, conv);
+    const nextExcludedOptimistic = wasExcluded
+      ? prevExcluded.filter((entry) => !isConversationPhoneExcluded([entry], conv))
+      : prevExcluded;
+
     applyConversationPatch(conv.id, { mode: nextMode, unreadCount: 0 });
+    if (wasExcluded) {
+      setConfig((prev) => (prev ? { ...prev, excludedPhones: nextExcludedOptimistic } : prev));
+    }
+
     const res = await changeConversationMode(conv.id, nextMode, storeSlug, storeId);
     if (res.success) {
+      if (res.config) {
+        setConfig(res.config);
+      }
       if (res.conversation) {
         upsertConversationInState(res.conversation);
       } else if (res.conversationPatch) {
@@ -514,6 +554,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
       );
     } else {
       applyConversationPatch(conv.id, { mode: prevMode });
+      if (wasExcluded) {
+        setConfig((prev) => (prev ? { ...prev, excludedPhones: prevExcluded } : prev));
+      }
       showToast(res.error || 'No se pudo cambiar el estado', 'error');
     }
   };
@@ -550,14 +593,321 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
     }
   };
 
+  const formatPreviewLabel = (
+    text: string,
+    mediaType?: ChatbotMediaType | null,
+    fileName?: string | null
+  ): string => {
+    const clean = String(text || '').replace(/\n+/g, ' ').trim();
+    if (!mediaType) return clean.slice(0, 140);
+    const icon =
+      mediaType === 'image'
+        ? '📷'
+        : mediaType === 'audio'
+          ? '🎤'
+          : mediaType === 'video'
+            ? '🎥'
+            : mediaType === 'sticker'
+              ? '🩷'
+              : '📄';
+    if (clean) return `${icon} ${clean}`.slice(0, 140);
+    const label =
+      mediaType === 'image'
+        ? 'Foto'
+        : mediaType === 'audio'
+          ? 'Nota de voz'
+          : mediaType === 'video'
+            ? 'Video'
+            : mediaType === 'sticker'
+              ? 'Sticker'
+              : fileName || 'Documento';
+    return `${icon} ${label}`.slice(0, 140);
+  };
+
+  const cleanupActiveRecording = useCallback(() => {
+    if (recordingTimerRef.current !== null) {
+      window.clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {}
+      });
+      mediaStreamRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+    audioChunksRef.current = [];
+    setIsRecordingAudio(false);
+    setRecordingSeconds(0);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      recordingActionRef.current = 'cancel';
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {}
+      }
+      cleanupActiveRecording();
+    };
+  }, [cleanupActiveRecording]);
+
+  const clearPendingAttachment = useCallback(() => {
+    setPendingAttachment((prev) => {
+      if (prev?.previewUrl) {
+        URL.revokeObjectURL(prev.previewUrl);
+      }
+      return null;
+    });
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  }, []);
+
+  // Limpiar borrador de adjunto / grabación al cambiar de chat
+  useEffect(() => {
+    clearPendingAttachment();
+    if (isRecordingAudio) {
+      recordingActionRef.current = 'cancel';
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {}
+      }
+      cleanupActiveRecording();
+    }
+  }, [selectedConvId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const dispatchMediaReply = useCallback(
+    (
+      convId: string,
+      file: File,
+      mediaType: 'image' | 'audio' | 'video' | 'document',
+      caption: string,
+      previewUrl: string | null
+    ) => {
+      const nowIso = new Date().toISOString();
+      const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const localUrl = previewUrl || URL.createObjectURL(file);
+
+      const optimisticMessage: ChatbotMessageDTO = {
+        id: tempId,
+        conversationId: convId,
+        sender: 'store',
+        text: caption,
+        mediaUrl: localUrl,
+        mediaType,
+        mediaMimeType: file.type || null,
+        mediaFileName: file.name,
+        externalMessageId: null,
+        deliveryStatus: 'sent',
+        createdAt: nowIso,
+      };
+
+      appendOrReconcileMessage(convId, optimisticMessage, {
+        mode: 'PERSONAL',
+        unreadCount: 0,
+        lastMessageAt: nowIso,
+        lastMessagePreview: formatPreviewLabel(caption, mediaType, file.name),
+      });
+
+      void sendStoreMediaReply(
+        convId,
+        { file, caption, mediaType, fileName: file.name },
+        storeSlug,
+        storeId
+      )
+        .then((res) => {
+          if (res.success && res.message) {
+            appendOrReconcileMessage(convId, res.message, res.conversationPatch, tempId);
+            URL.revokeObjectURL(localUrl);
+          } else if (res.success && res.conversation) {
+            upsertConversationInState(res.conversation);
+            URL.revokeObjectURL(localUrl);
+          } else {
+            setConversations((prev) =>
+              prev.map((c) =>
+                c.id === convId
+                  ? {
+                      ...c,
+                      messages: c.messages.map((m) =>
+                        m.id === tempId ? { ...m, deliveryStatus: 'failed' } : m
+                      ),
+                    }
+                  : c
+              )
+            );
+            showToast(res.error || 'No se pudo enviar el archivo', 'error');
+          }
+        })
+        .catch(() => {
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === convId
+                ? {
+                    ...c,
+                    messages: c.messages.map((m) =>
+                      m.id === tempId ? { ...m, deliveryStatus: 'failed' } : m
+                    ),
+                  }
+                : c
+            )
+          );
+          showToast('No se pudo enviar el archivo', 'error');
+        });
+    },
+    [appendOrReconcileMessage, showToast, storeId, storeSlug]
+  );
+
+  const handleSelectAttachment = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) {
+      showToast('El archivo supera el máximo permitido de 25 MB', 'error');
+      e.target.value = '';
+      return;
+    }
+
+    const mime = String(file.type || '').toLowerCase();
+    let mediaType: 'image' | 'audio' | 'video' | 'document' = 'document';
+    if (mime.startsWith('image/')) mediaType = 'image';
+    else if (mime.startsWith('video/')) mediaType = 'video';
+    else if (mime.startsWith('audio/')) mediaType = 'audio';
+
+    const previewUrl =
+      mediaType === 'image' || mediaType === 'video' || mediaType === 'audio'
+        ? URL.createObjectURL(file)
+        : null;
+
+    setPendingAttachment((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return {
+        file,
+        previewUrl,
+        mediaType,
+        fileName: file.name || 'archivo',
+      };
+    });
+    e.target.value = '';
+  };
+
+  const handleStartVoiceRecording = async () => {
+    if (!selectedConversation || selectedConversation.completed || isRecordingAudio) return;
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      showToast('Tu navegador no permite grabar notas de voz', 'error');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const candidates = [
+        'audio/ogg;codecs=opus',
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+      ];
+      const chosenMime =
+        candidates.find((c) => {
+          try {
+            return MediaRecorder.isTypeSupported(c);
+          } catch {
+            return false;
+          }
+        }) || '';
+
+      const recorder = chosenMime
+        ? new MediaRecorder(stream, { mimeType: chosenMime })
+        : new MediaRecorder(stream);
+
+      mediaStreamRef.current = stream;
+      mediaRecorderRef.current = recorder;
+      audioChunksRef.current = [];
+      recordingActionRef.current = null;
+      activeRecordingConvIdRef.current = selectedConversation.id;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const action = recordingActionRef.current;
+        const convId = activeRecordingConvIdRef.current;
+        const chunks = [...audioChunksRef.current];
+        const mimeType = (recorder.mimeType || chosenMime || 'audio/webm').split(';')[0];
+        cleanupActiveRecording();
+
+        if (action !== 'send' || !convId || chunks.length === 0) {
+          return;
+        }
+        const blob = new Blob(chunks, { type: mimeType });
+        if (blob.size < 256) {
+          showToast('La nota de voz es demasiado corta', 'error');
+          return;
+        }
+        const ext = mimeType.includes('ogg')
+          ? 'ogg'
+          : mimeType.includes('mp4')
+            ? 'm4a'
+            : 'webm';
+        const audioFile = new File([blob], `nota-voz.${ext}`, { type: mimeType });
+        dispatchMediaReply(convId, audioFile, 'audio', '', null);
+      };
+
+      recorder.start(250);
+      setIsRecordingAudio(true);
+      setRecordingSeconds(0);
+      recordingTimerRef.current = window.setInterval(() => {
+        setRecordingSeconds((prev) => prev + 1);
+      }, 1000);
+    } catch {
+      cleanupActiveRecording();
+      showToast('No se pudo acceder al micrófono', 'error');
+    }
+  };
+
+  const handleStopVoiceRecording = (shouldSend: boolean) => {
+    recordingActionRef.current = shouldSend ? 'send' : 'cancel';
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        cleanupActiveRecording();
+      }
+    } else {
+      cleanupActiveRecording();
+    }
+  };
+
   const handleSendReply = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedConversation || selectedConversation.completed || !replyDraft.trim()) {
+    if (!selectedConversation || selectedConversation.completed) return;
+
+    const caption = replyDraft.trim();
+    if (pendingAttachment) {
+      const att = pendingAttachment;
+      setPendingAttachment(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      setReplyDraft('');
+      dispatchMediaReply(selectedConversation.id, att.file, att.mediaType, caption, att.previewUrl);
+      return;
+    }
+
+    if (!caption) {
       return;
     }
 
     const convId = selectedConversation.id;
-    const text = replyDraft.trim();
+    const text = caption;
     const nowIso = new Date().toISOString();
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
@@ -633,6 +983,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
     const prevList = config?.excludedPhones || [];
     setSavingExcludedPhones(true);
     setConfig((prev) => (prev ? { ...prev, excludedPhones: nextList } : prev));
+    if (nextList.length > 0) {
+      setConversations((prev) =>
+        prev.map((c) =>
+          !c.completed && c.mode !== 'PERSONAL' && isConversationPhoneExcluded(nextList, c)
+            ? { ...c, mode: 'PERSONAL' }
+            : c
+        )
+      );
+    }
     try {
       const res = await updateChatbotExcludedPhones(nextList, storeSlug, storeId);
       if (res.success && res.config) {
@@ -685,6 +1044,96 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
       return <IoAlertCircleOutline className="w-3.5 h-3.5 text-rose-500" title="Error de envío" />;
     }
     return <IoCheckmarkOutline className="w-3.5 h-3.5 text-slate-400" title="Enviado" />;
+  };
+
+  const renderMessageMedia = (msg: ChatbotMessageDTO, isDarkBubble: boolean) => {
+    if (!msg.mediaUrl || !msg.mediaType) return null;
+
+    if (msg.mediaType === 'sticker') {
+      return (
+        <div className={msg.text ? 'mb-1.5' : ''}>
+          <img
+            src={msg.mediaUrl}
+            alt="Sticker"
+            loading="lazy"
+            className="max-w-[140px] max-h-[140px] object-contain select-none"
+          />
+        </div>
+      );
+    }
+
+    if (msg.mediaType === 'image') {
+      return (
+        <div className={msg.text ? 'mb-2' : ''}>
+          <button
+            type="button"
+            onClick={() => setLightboxImageUrl(msg.mediaUrl || null)}
+            className="block rounded-lg overflow-hidden cursor-pointer focus:outline-none"
+          >
+            <img
+              src={msg.mediaUrl}
+              alt={msg.mediaFileName || 'Imagen adjunta'}
+              loading="lazy"
+              className="max-w-[240px] sm:max-w-[280px] max-h-[280px] object-cover rounded-lg"
+            />
+          </button>
+        </div>
+      );
+    }
+
+    if (msg.mediaType === 'video') {
+      return (
+        <div className={msg.text ? 'mb-2' : ''}>
+          <video
+            controls
+            preload="metadata"
+            src={msg.mediaUrl}
+            className="max-w-[240px] sm:max-w-[300px] max-h-[280px] rounded-lg bg-black"
+          />
+        </div>
+      );
+    }
+
+    if (msg.mediaType === 'audio') {
+      return (
+        <div className={msg.text ? 'mb-1.5' : ''}>
+          <audio
+            controls
+            preload="metadata"
+            src={msg.mediaUrl}
+            className="w-[215px] sm:w-[260px] max-w-full h-9"
+          />
+        </div>
+      );
+    }
+
+    return (
+      <a
+        href={msg.mediaUrl}
+        download={msg.mediaFileName || 'archivo'}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border transition-colors ${
+          msg.text ? 'mb-2' : ''
+        } ${
+          isDarkBubble
+            ? 'bg-white/10 border-white/20 text-white hover:bg-white/15'
+            : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
+        }`}
+      >
+        <IoDocumentOutline className="w-5 h-5 shrink-0" />
+        <span className="text-xs sm:text-sm font-medium truncate flex-1 min-w-0">
+          {msg.mediaFileName || 'Documento adjunto'}
+        </span>
+        <IoDownloadOutline className="w-4 h-4 shrink-0 opacity-80" />
+      </a>
+    );
+  };
+
+  const formatRecordingTime = (secs: number): string => {
+    const mins = Math.floor(secs / 60);
+    const rem = secs % 60;
+    return `${mins}:${String(rem).padStart(2, '0')}`;
   };
 
   if (loading) {
@@ -997,13 +1446,23 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                   {/* Mensajes */}
                   <div className="flex-1 min-h-0 w-full overflow-y-auto px-3 sm:px-5 py-3 sm:py-4 space-y-3 bg-white">
                     {selectedConversation.messages.map((msg) => {
+                      const hasText = Boolean(msg.text && msg.text.trim());
                       if (msg.sender === 'client') {
                         return (
                           <div key={msg.id} className="flex justify-start">
                             <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 shadow-2xs max-w-[85%] sm:max-w-[75%]">
-                              <p className="text-sm text-slate-800 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
-                                {msg.text}
-                              </p>
+                              {renderMessageMedia(msg, false)}
+                              {hasText && (
+                                <p
+                                  className={`whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed ${
+                                    msg.mediaType === 'audio' && msg.mediaUrl
+                                      ? 'text-xs text-slate-600 italic'
+                                      : 'text-sm text-slate-800'
+                                  }`}
+                                >
+                                  {msg.text}
+                                </p>
+                              )}
                               <div className="text-[11px] text-slate-400 text-right mt-1 tabular-nums">
                                 {formatShortDate(msg.createdAt)}
                               </div>
@@ -1020,9 +1479,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                                 <span aria-hidden="true">🤖</span>
                                 <span>Bot</span>
                               </div>
-                              <p className="text-sm text-slate-800 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
-                                {msg.text}
-                              </p>
+                              {renderMessageMedia(msg, false)}
+                              {hasText && (
+                                <p className="text-sm text-slate-800 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
+                                  {msg.text}
+                                </p>
+                              )}
                               <div className="text-[11px] text-slate-500 text-right mt-1 flex items-center justify-end gap-1 tabular-nums">
                                 <span>{formatShortDate(msg.createdAt)}</span>
                                 {renderDeliveryTick(msg.deliveryStatus)}
@@ -1038,9 +1500,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                             <div className="text-xs font-semibold text-emerald-100/90 mb-0.5">
                               Tienda
                             </div>
-                            <p className="text-sm text-white whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
-                              {msg.text}
-                            </p>
+                            {renderMessageMedia(msg, true)}
+                            {hasText && (
+                              <p className="text-sm text-white whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
+                                {msg.text}
+                              </p>
+                            )}
                             <div className="text-[11px] text-emerald-100/80 text-right mt-1 flex items-center justify-end gap-1 tabular-nums">
                               <span>{formatShortDate(msg.createdAt)}</span>
                               {renderDeliveryTick(msg.deliveryStatus)}
@@ -1058,29 +1523,126 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                       Este chat está completado. Reábrelo para volver a responder.
                     </div>
                   ) : (
-                    <form
-                      onSubmit={handleSendReply}
-                      className="p-2.5 sm:p-3 border-t border-slate-200 bg-white flex items-center gap-2 shrink-0"
-                    >
-                      <input
-                        type="text"
-                        value={replyDraft}
-                        onChange={(e) => setReplyDraft(e.target.value)}
-                        placeholder="Escribe una respuesta como la tienda..."
-                        className="flex-1 min-w-0 border border-slate-200 rounded-md px-3.5 py-2 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#1e5144] transition-colors"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!replyDraft.trim()}
-                        className={`px-4 py-2 rounded-md font-semibold text-xs sm:text-sm text-white transition-colors shrink-0 whitespace-nowrap ${
-                          replyDraft.trim()
-                            ? 'bg-[#1e5144] hover:bg-[#163d33] cursor-pointer'
-                            : 'bg-[#9db2ac] cursor-not-allowed'
-                        }`}
-                      >
-                        Enviar
-                      </button>
-                    </form>
+                    <div className="border-t border-slate-200 bg-white shrink-0">
+                      {pendingAttachment && (
+                        <div className="px-3 pt-2.5 pb-1 flex items-center justify-between gap-2.5 border-b border-slate-100 bg-slate-50/70">
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            {pendingAttachment.mediaType === 'image' && pendingAttachment.previewUrl ? (
+                              <img
+                                src={pendingAttachment.previewUrl}
+                                alt={pendingAttachment.fileName}
+                                className="w-10 h-10 rounded-md object-cover border border-slate-200 shrink-0"
+                              />
+                            ) : (
+                              <span className="w-9 h-9 rounded-md bg-[#edf7f1] text-[#1e5144] flex items-center justify-center shrink-0">
+                                {pendingAttachment.mediaType === 'audio' ? (
+                                  <IoMicOutline className="w-4 h-4" />
+                                ) : (
+                                  <IoDocumentOutline className="w-4 h-4" />
+                                )}
+                              </span>
+                            )}
+                            <span className="text-xs sm:text-sm text-slate-700 font-medium truncate">
+                              {pendingAttachment.fileName}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={clearPendingAttachment}
+                            aria-label="Quitar archivo"
+                            className="p-1 text-slate-400 hover:text-slate-700 rounded-md hover:bg-slate-200/70 cursor-pointer shrink-0"
+                          >
+                            <IoCloseOutline className="w-5 h-5" />
+                          </button>
+                        </div>
+                      )}
+
+                      {isRecordingAudio ? (
+                        <div className="p-2.5 sm:p-3 flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 px-2 min-w-0">
+                            <span className="w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse shrink-0" />
+                            <span className="text-sm font-semibold text-slate-800 tabular-nums">
+                              {formatRecordingTime(recordingSeconds)}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleStopVoiceRecording(false)}
+                              aria-label="Cancelar grabación"
+                              className="p-2 rounded-md border border-slate-200 text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
+                            >
+                              <IoTrashOutline className="w-5 h-5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleStopVoiceRecording(true)}
+                              className="px-3.5 py-2 rounded-md bg-[#1e5144] hover:bg-[#163d33] text-white font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                            >
+                              <IoSend className="w-3.5 h-3.5" />
+                              <span>Enviar audio</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <form
+                          onSubmit={handleSendReply}
+                          className="p-2.5 sm:p-3 flex items-center gap-1.5 sm:gap-2"
+                        >
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+                            onChange={handleSelectAttachment}
+                            className="hidden"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            title="Adjuntar foto, video, audio o documento"
+                            aria-label="Adjuntar archivo"
+                            className="p-2 rounded-md text-slate-500 hover:text-[#1e5144] hover:bg-slate-100 cursor-pointer transition-colors shrink-0"
+                          >
+                            <IoAttachOutline className="w-5 h-5" />
+                          </button>
+
+                          {!pendingAttachment && (
+                            <button
+                              type="button"
+                              onClick={() => void handleStartVoiceRecording()}
+                              title="Grabar nota de voz"
+                              aria-label="Grabar nota de voz"
+                              className="p-2 rounded-md text-slate-500 hover:text-[#1e5144] hover:bg-slate-100 cursor-pointer transition-colors shrink-0"
+                            >
+                              <IoMicOutline className="w-5 h-5" />
+                            </button>
+                          )}
+
+                          <input
+                            type="text"
+                            value={replyDraft}
+                            onChange={(e) => setReplyDraft(e.target.value)}
+                            placeholder={
+                              pendingAttachment
+                                ? 'Agrega un texto opcional...'
+                                : 'Escribe una respuesta como la tienda...'
+                            }
+                            className="flex-1 min-w-0 border border-slate-200 rounded-md px-3 sm:px-3.5 py-2 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#1e5144] transition-colors"
+                          />
+                          <button
+                            type="submit"
+                            disabled={!replyDraft.trim() && !pendingAttachment}
+                            className={`px-3.5 sm:px-4 py-2 rounded-md font-semibold text-xs sm:text-sm text-white transition-colors shrink-0 whitespace-nowrap ${
+                              replyDraft.trim() || pendingAttachment
+                                ? 'bg-[#1e5144] hover:bg-[#163d33] cursor-pointer'
+                                : 'bg-[#9db2ac] cursor-not-allowed'
+                            }`}
+                          >
+                            Enviar
+                          </button>
+                        </form>
+                      )}
+                    </div>
                   )}
                 </>
               )}
@@ -1100,19 +1662,19 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
             aria-modal="true"
             aria-labelledby="chatbot-guide-title"
             onClick={() => setIsGuideOpen(false)}
-            className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 overflow-y-auto"
+            className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl max-w-[400px] w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
+              className="bg-white rounded-2xl max-w-[480px] w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
             >
               {/* Cabecera */}
-              <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100">
-                <div className="flex items-center gap-2">
-                  <span className="w-7 h-7 rounded-lg bg-[#edf7f1] text-[#1e5144] flex items-center justify-center shrink-0">
-                    <IoLogoWhatsapp className="w-4 h-4" />
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-lg bg-[#edf7f1] text-[#1e5144] flex items-center justify-center shrink-0">
+                    <IoLogoWhatsapp className="w-5 h-5" />
                   </span>
-                  <h3 id="chatbot-guide-title" className="text-sm font-bold text-slate-900 leading-tight">
+                  <h3 id="chatbot-guide-title" className="text-lg font-bold text-slate-900 leading-tight">
                     ¿Cómo funciona?
                   </h3>
                 </div>
@@ -1120,16 +1682,16 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                   type="button"
                   onClick={() => setIsGuideOpen(false)}
                   aria-label="Cerrar guía"
-                  className="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
+                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
                 >
-                  <IoCloseOutline className="w-5 h-5" />
+                  <IoCloseOutline className="w-6 h-6" />
                 </button>
               </div>
 
-              <div className="p-3.5 space-y-2.5">
+              <div className="p-4 sm:p-5 space-y-3.5">
                 {/* 1. Info real */}
-                <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-2.5 flex items-center gap-3">
-                  <svg viewBox="0 0 44 44" className="w-9 h-9 shrink-0" fill="none" aria-hidden="true">
+                <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-3.5 flex items-start gap-3.5">
+                  <svg viewBox="0 0 44 44" className="w-10 h-10 shrink-0 mt-0.5" fill="none" aria-hidden="true">
                     <rect width="44" height="44" rx="11" fill="#EDF7F1" />
                     <path
                       d="M12 18.5L14 13H30L32 18.5H12Z"
@@ -1145,38 +1707,38 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                     <path d="M31 13L32.4 14.4L35 11.8" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-slate-900">Usa tu catálogo real</p>
-                    <p className="text-[11px] text-slate-600 leading-snug mt-0.5">
-                      Responde con tus productos, opciones, horarios y campos del checkout. Recibe solo texto y guarda pedidos en curso por 24 h.
+                    <p className="text-sm sm:text-[15px] font-bold text-slate-900">Usa tu catálogo real</p>
+                    <p className="text-sm text-slate-600 leading-relaxed mt-1">
+                      Responde con tus productos, opciones, horarios y campos del checkout. Entiende texto, audios e imágenes y guarda pedidos en curso por 24 h.
                     </p>
                   </div>
                 </div>
 
                 {/* 2. Estados */}
-                <div className="rounded-xl border border-slate-200 bg-white p-2.5 space-y-1.5">
-                  <p className="text-xs font-bold text-slate-900 px-0.5">¿Quién responde?</p>
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-2 rounded-lg bg-sky-50/70 px-2.5 py-1.5">
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#e0f2fe] text-[#0369a1] text-[10px] font-bold uppercase shrink-0">
+                <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
+                  <p className="text-sm sm:text-[15px] font-bold text-slate-900 px-0.5">¿Quién responde?</p>
+                  <div className="space-y-2">
+                    <div className="flex items-start sm:items-center gap-2.5 rounded-lg bg-sky-50/70 px-3 py-2">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#e0f2fe] text-[#0369a1] text-xs font-bold uppercase shrink-0 mt-0.5 sm:mt-0">
                         IA
                       </span>
-                      <p className="text-[11px] text-slate-700 leading-snug">
+                      <p className="text-sm text-slate-700 leading-snug">
                         El bot atiende, arma el pedido y lo crea tras confirmar con "sí".
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 rounded-lg bg-amber-50/70 px-2.5 py-1.5">
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#fef3c7] text-[#b45309] text-[10px] font-bold uppercase shrink-0">
+                    <div className="flex items-start sm:items-center gap-2.5 rounded-lg bg-amber-50/70 px-3 py-2">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#fef3c7] text-[#b45309] text-xs font-bold uppercase shrink-0 mt-0.5 sm:mt-0">
                         PERSONAL
                       </span>
-                      <p className="text-[11px] text-slate-700 leading-snug">
+                      <p className="text-sm text-slate-700 leading-snug">
                         Respondes tú (al escribir, tocar <strong>Atender yo</strong> o si el bot deriva).
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 rounded-lg bg-emerald-50/70 px-2.5 py-1.5">
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#bbf7d0] text-[#15803d] text-[10px] font-bold uppercase shrink-0">
+                    <div className="flex items-start sm:items-center gap-2.5 rounded-lg bg-emerald-50/70 px-3 py-2">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#bbf7d0] text-[#15803d] text-xs font-bold uppercase shrink-0 mt-0.5 sm:mt-0">
                         COMPLETADO
                       </span>
-                      <p className="text-[11px] text-slate-700 leading-snug">
+                      <p className="text-sm text-slate-700 leading-snug">
                         Chat cerrado. Vuelve a IA si el cliente escribe de nuevo.
                       </p>
                     </div>
@@ -1184,8 +1746,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                 </div>
 
                 {/* 3. Avisos */}
-                <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-2.5 flex items-center gap-3">
-                  <svg viewBox="0 0 44 44" className="w-9 h-9 shrink-0" fill="none" aria-hidden="true">
+                <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-3.5 flex items-start gap-3.5">
+                  <svg viewBox="0 0 44 44" className="w-10 h-10 shrink-0 mt-0.5" fill="none" aria-hidden="true">
                     <rect width="44" height="44" rx="11" fill="#E0F2FE" />
                     <path
                       d="M22 12C18.1 12 15 15.1 15 19V24.5L12.5 27.5H31.5L29 24.5V19C29 15.1 25.9 12 22 12Z"
@@ -1199,19 +1761,19 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                     <circle cx="30" cy="14" r="4" fill="#15803D" />
                   </svg>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-slate-900">Avisos automáticos</p>
-                    <p className="text-[11px] text-slate-600 leading-snug mt-0.5">
+                    <p className="text-sm sm:text-[15px] font-bold text-slate-900">Avisos automáticos</p>
+                    <p className="text-sm text-slate-600 leading-relaxed mt-1">
                       Notifica por WhatsApp al confirmar, cobrar, enviar, entregar o cancelar un pedido.
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div className="px-3.5 py-2.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl flex justify-end">
+              <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl flex justify-end">
                 <button
                   type="button"
                   onClick={() => setIsGuideOpen(false)}
-                  className="w-full sm:w-auto px-5 py-1.5 bg-[#1e5144] hover:bg-[#163d33] text-white text-xs font-semibold rounded-lg cursor-pointer transition-colors"
+                  className="w-full sm:w-auto px-6 py-2.5 bg-[#1e5144] hover:bg-[#163d33] text-white text-sm font-semibold rounded-lg cursor-pointer transition-colors"
                 >
                   Entendido
                 </button>
@@ -1334,7 +1896,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
         )}
 
       {/* =================================================================
-          MODAL NÚMEROS EXCLUIDOS DEL BOT
+          PANEL LATERAL NÚMEROS EXCLUIDOS DEL BOT
          ================================================================= */}
       {showInbox &&
         isExcludedModalOpen &&
@@ -1345,54 +1907,50 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
             aria-modal="true"
             aria-labelledby="chatbot-excluded-title"
             onClick={() => setIsExcludedModalOpen(false)}
-            className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 overflow-y-auto"
+            className="fixed inset-0 z-[9999] overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl max-w-[390px] w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 text-slate-700 my-auto"
+              className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col justify-between overflow-y-auto overflow-x-hidden text-slate-700"
             >
-              {/* Cabecera */}
-              <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 shrink-0">
-                <div className="flex items-center gap-2">
-                  <span className="w-7 h-7 rounded-lg bg-[#edf7f1] text-[#1e5144] flex items-center justify-center shrink-0">
-                    <IoBanOutline className="w-4 h-4" />
-                  </span>
-                  <h3 id="chatbot-excluded-title" className="text-sm font-bold text-slate-900 leading-tight">
-                    Números sin bot
-                  </h3>
-                </div>
+              {/* Header */}
+              <div className="p-4 sm:p-6 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-20 shrink-0">
+                <h2 id="chatbot-excluded-title" className="text-lg md:text-xl font-bold text-slate-900">
+                  Números sin bot
+                </h2>
                 <button
                   type="button"
                   onClick={() => setIsExcludedModalOpen(false)}
                   aria-label="Cerrar"
-                  className="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
+                  className="text-slate-400 hover:text-slate-700 cursor-pointer p-1 rounded-md hover:bg-slate-100 transition-colors"
                 >
-                  <IoCloseOutline className="w-5 h-5" />
+                  <IoCloseOutline className="w-6 h-6" />
                 </button>
               </div>
 
-              <div className="p-3.5 space-y-2.5 overflow-y-auto">
+              {/* Body */}
+              <div className="p-4 sm:p-6 space-y-5 flex-1">
                 {/* Agregar número */}
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     void handleAddExcludedPhone();
                   }}
-                  className="flex items-center gap-2"
+                  className="flex items-center gap-2.5"
                 >
                   <input
                     type="tel"
                     value={excludedPhoneInput}
                     onChange={(e) => setExcludedPhoneInput(e.target.value)}
                     placeholder="+51 987 654 321"
-                    className="flex-1 min-w-0 border border-slate-200 rounded-lg px-3 py-1.5 text-xs sm:text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#1e5144] transition-colors"
+                    className="flex-1 min-w-0 px-3.5 py-2.5 bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] text-sm text-slate-900 placeholder-slate-400 outline-none shadow-2xs transition-colors"
                   />
                   <button
                     type="submit"
                     disabled={savingExcludedPhones || !excludedPhoneInput.trim()}
-                    className="bg-[#1e5144] hover:bg-[#163d33] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold px-3 py-1.5 rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+                    className="px-4 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] disabled:opacity-45 disabled:cursor-not-allowed text-white font-bold text-sm rounded-md inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
                   >
-                    <IoAddOutline className="w-4 h-4" />
+                    <IoAddOutline className="w-4 h-4 stroke-[2.5]" />
                     <span>Agregar</span>
                   </button>
                 </form>
@@ -1403,27 +1961,27 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                     type="button"
                     disabled={savingExcludedPhones}
                     onClick={() => void handleAddExcludedPhone(selectedConvExcludablePhone)}
-                    className="w-full text-left px-3 py-1.5 rounded-lg border border-slate-200 bg-[#f8fafc] hover:bg-slate-100 text-xs text-slate-700 flex items-center justify-between gap-2 cursor-pointer transition-colors disabled:opacity-50"
+                    className="w-full text-left px-3.5 py-2.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-sm text-slate-800 flex items-center justify-between gap-3 cursor-pointer transition-colors disabled:opacity-50"
                   >
-                    <span className="truncate tabular-nums">+{selectedConvExcludablePhone}</span>
-                    <span className="text-[#1e5144] font-semibold shrink-0">+ Excluir</span>
+                    <span className="truncate font-medium tabular-nums">+{selectedConvExcludablePhone}</span>
+                    <span className="text-[#1b4d3e] font-bold shrink-0">+ Excluir</span>
                   </button>
                 )}
 
                 {/* Lista */}
-                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <div className="border border-slate-200 rounded-lg overflow-hidden">
                   {excludedPhones.length === 0 ? (
-                    <div className="py-5 px-3 text-center text-xs text-slate-400">
+                    <div className="py-10 px-4 text-center text-sm text-slate-400">
                       Sin números excluidos
                     </div>
                   ) : (
-                    <ul className="divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                    <ul className="divide-y divide-slate-100">
                       {excludedPhones.map((phone) => (
                         <li
                           key={phone}
-                          className="px-3 py-2 flex items-center justify-between gap-2 bg-white hover:bg-slate-50/70"
+                          className="px-4 py-3 flex items-center justify-between gap-3 bg-white hover:bg-slate-50/70 transition-colors"
                         >
-                          <span className="text-xs sm:text-sm font-medium text-slate-800 tabular-nums">
+                          <span className="text-sm sm:text-base font-medium text-slate-800 tabular-nums">
                             +{phone}
                           </span>
                           <button
@@ -1431,9 +1989,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                             disabled={savingExcludedPhones}
                             onClick={() => void handleRemoveExcludedPhone(phone)}
                             aria-label={`Quitar +${phone}`}
-                            className="p-1 text-slate-400 hover:text-rose-600 rounded-md hover:bg-rose-50 cursor-pointer transition-colors disabled:opacity-45"
+                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded-md hover:bg-rose-50 cursor-pointer transition-colors disabled:opacity-45"
                           >
-                            <IoTrashOutline className="w-4 h-4" />
+                            <IoTrashOutline className="w-5 h-5" />
                           </button>
                         </li>
                       ))}
@@ -1442,16 +2000,47 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                 </div>
               </div>
 
-              <div className="px-3.5 py-2.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl flex justify-end shrink-0">
+              {/* Footer */}
+              <div className="p-4 sm:p-6 border-t border-slate-100 bg-white sticky bottom-0 z-20 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsExcludedModalOpen(false)}
-                  className="w-full sm:w-auto px-5 py-1.5 bg-[#1e5144] hover:bg-[#163d33] text-white text-xs font-semibold rounded-lg cursor-pointer transition-colors"
+                  className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md transition-colors shadow-sm cursor-pointer"
                 >
                   Listo
                 </button>
               </div>
             </div>
+          </div>,
+          document.body
+        )}
+
+      {/* =================================================================
+          VISOR DE IMÁGENES EN PANTALLA COMPLETA
+         ================================================================= */}
+      {lightboxImageUrl &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setLightboxImageUrl(null)}
+            className="fixed inset-0 z-[10000] bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxImageUrl(null)}
+              aria-label="Cerrar imagen"
+              className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer transition-colors"
+            >
+              <IoCloseOutline className="w-6 h-6" />
+            </button>
+            <img
+              src={lightboxImageUrl}
+              alt="Vista ampliada"
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
+            />
           </div>,
           document.body
         )}

@@ -730,6 +730,7 @@ interface PendingOutgoingEchoEntry {
   instanceName: string;
   recipients: Set<string>;
   textNorm: string;
+  mediaType?: string | null;
   expiresAt: number;
 }
 
@@ -795,6 +796,7 @@ export function consumeOutgoingEcho(params: {
   recipients: Array<string | null | undefined>;
   externalMessageId?: string | null;
   text?: string | null;
+  mediaType?: string | null;
 }): boolean {
   const now = Date.now();
   pruneOutgoingEchoState(now);
@@ -810,7 +812,8 @@ export function consumeOutgoingEcho(params: {
   }
 
   const textNorm = normalizeEchoText(params.text || '');
-  if (!textNorm) return false;
+  const cleanMediaType = params.mediaType ? String(params.mediaType).trim().toLowerCase() : null;
+  if (!textNorm && !cleanMediaType) return false;
 
   const incomingRecipients = new Set<string>();
   for (const r of params.recipients) {
@@ -826,7 +829,13 @@ export function consumeOutgoingEcho(params: {
     const entry = pendingOutgoingEchoes[i];
     if (entry.expiresAt <= now) continue;
     if (inst && entry.instanceName && entry.instanceName !== inst) continue;
-    if (entry.textNorm !== textNorm) continue;
+
+    if (entry.mediaType || cleanMediaType) {
+      if ((entry.mediaType || null) !== cleanMediaType) continue;
+      if (entry.textNorm && textNorm && entry.textNorm !== textNorm) continue;
+    } else if (entry.textNorm !== textNorm) {
+      continue;
+    }
 
     let recipientMatch = incomingRecipients.size === 0 || entry.recipients.size === 0;
     if (!recipientMatch) {
@@ -1390,6 +1399,249 @@ export async function sendHumanLikeReply(
       ...(resolvedTarget ? { resolvedTarget } : {}),
       ...(lastError ? { error: lastError } : {}),
     };
+  });
+}
+
+export type OutgoingWhatsappMediaType = 'image' | 'video' | 'audio' | 'document';
+
+export async function downloadEvolutionMedia(
+  instanceName: string,
+  messageObject: any
+): Promise<{ ok: boolean; buffer?: Buffer; mimeType?: string; error?: string }> {
+  if (!instanceName || !messageObject || !getEvolutionConfig().isConfigured) {
+    return { ok: false, error: 'Evolution Go no configurado' };
+  }
+
+  const res = await evoInstanceFetch<any>(instanceName, '/message/downloadmedia', {
+    method: 'POST',
+    body: JSON.stringify({ message: messageObject }),
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  if (!res.ok) {
+    return { ok: false, error: res.error || `HTTP ${res.status}` };
+  }
+
+  const rawData =
+    res.data?.data?.base64 ||
+    res.data?.base64 ||
+    (typeof res.data?.data === 'string' ? res.data.data : null) ||
+    res.data?.media ||
+    null;
+
+  if (!rawData || typeof rawData !== 'string') {
+    return { ok: false, error: 'Respuesta sin base64 en downloadmedia' };
+  }
+
+  let mimeType: string | undefined =
+    res.data?.data?.mimetype || res.data?.mimetype || undefined;
+  let base64Str = rawData.trim();
+
+  const dataUrlMatch = base64Str.match(/^data:([^;,]+)(?:;[^,]*)?;base64,(.+)$/is);
+  if (dataUrlMatch) {
+    mimeType = mimeType || dataUrlMatch[1].trim().toLowerCase();
+    base64Str = dataUrlMatch[2].trim();
+  }
+
+  try {
+    const buffer = Buffer.from(base64Str, 'base64');
+    if (buffer.length === 0) {
+      return { ok: false, error: 'Archivo multimedia descargado vacío' };
+    }
+    return { ok: true, buffer, mimeType };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Base64 multimedia inválido' };
+  }
+}
+
+async function postEvolutionMedia(
+  instanceName: string,
+  target: string,
+  opts: {
+    mediaType: OutgoingWhatsappMediaType;
+    base64Data: string;
+    caption?: string;
+    filename?: string;
+  }
+): Promise<{ ok: boolean; status: number; data: any; error?: string }> {
+  const payload: Record<string, any> = {
+    number: target,
+    type: opts.mediaType,
+    url: opts.base64Data,
+  };
+  if (opts.caption) payload.caption = opts.caption;
+  if (opts.filename) payload.filename = opts.filename;
+  if (target.includes('@')) {
+    payload.formatJid = false;
+  }
+
+  return evoInstanceFetch<any>(instanceName, '/send/media', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(45_000),
+  });
+}
+
+export async function sendEvolutionMediaMessage(
+  instanceName: string,
+  phone: string,
+  opts: {
+    buffer: Buffer;
+    mediaType: OutgoingWhatsappMediaType;
+    caption?: string;
+    filename?: string;
+  },
+  fallbackRealPhone?: string | null
+): Promise<{ ok: boolean; externalMessageId?: string | null; resolvedTarget?: string; error?: string }> {
+  const target = normalizeWhatsappTarget(phone);
+  if (!target) {
+    return { ok: false, error: 'Número de teléfono inválido' };
+  }
+  if (!opts.buffer || opts.buffer.length === 0) {
+    return { ok: false, error: 'El archivo multimedia está vacío' };
+  }
+
+  pruneOutgoingEchoState();
+  const pendingTokenId = pendingEchoSeq++;
+  const textNorm = normalizeEchoText(opts.caption || '');
+  const recipientSet = buildEchoRecipientSet(target, fallbackRealPhone);
+  pendingOutgoingEchoes.push({
+    id: pendingTokenId,
+    instanceName: String(instanceName || '').trim(),
+    recipients: recipientSet,
+    textNorm,
+    mediaType: opts.mediaType,
+    expiresAt: Date.now() + OUTGOING_PENDING_TTL_MS,
+  });
+
+  const removePendingToken = () => {
+    const idx = pendingOutgoingEchoes.findIndex((e) => e.id === pendingTokenId);
+    if (idx !== -1) {
+      pendingOutgoingEchoes.splice(idx, 1);
+    }
+  };
+
+  const base64Data = opts.buffer.toString('base64');
+  let effectiveTarget = target;
+  let res = await postEvolutionMedia(instanceName, effectiveTarget, {
+    mediaType: opts.mediaType,
+    base64Data,
+    caption: opts.caption,
+    filename: opts.filename,
+  });
+
+  if (!res.ok) {
+    const origErrMsg = res.error || 'Error desconocido';
+    console.error(
+      `[Chatbot Evolution] Error enviando ${opts.mediaType} en ${instanceName} a ${target} (status=${res.status}): ${origErrMsg}`
+    );
+    const errors: string[] = [`${target} (status=${res.status}): ${origErrMsg}`];
+
+    if (!effectiveTarget.includes('@') && effectiveTarget.length >= 13 && isLidLookupError(res.error)) {
+      const lidTarget = `${effectiveTarget}@lid`;
+      recipientSet.add(lidTarget.toLowerCase());
+      const lidRes = await postEvolutionMedia(instanceName, lidTarget, {
+        mediaType: opts.mediaType,
+        base64Data,
+        caption: opts.caption,
+        filename: opts.filename,
+      });
+      if (lidRes.ok) {
+        res = lidRes;
+        effectiveTarget = lidTarget;
+      } else {
+        const lidErrMsg = lidRes.error || 'Error desconocido';
+        errors.push(`${lidTarget} (status=${lidRes.status}): ${lidErrMsg}`);
+      }
+    }
+
+    if (!res.ok && (isLidJid(target) || (!target.includes('@') && target.length >= 13))) {
+      const pnTarget = resolveFallbackRealPhoneJid(fallbackRealPhone, target);
+      if (pnTarget) {
+        recipientSet.add(pnTarget.toLowerCase());
+        const pnRes = await postEvolutionMedia(instanceName, pnTarget, {
+          mediaType: opts.mediaType,
+          base64Data,
+          caption: opts.caption,
+          filename: opts.filename,
+        });
+        if (pnRes.ok) {
+          res = pnRes;
+          if (!target.includes('@')) {
+            effectiveTarget = pnTarget;
+          }
+        } else {
+          const pnErrMsg = pnRes.error || 'Error desconocido';
+          errors.push(`${pnTarget} (status=${pnRes.status}): ${pnErrMsg}`);
+        }
+      }
+    }
+
+    if (!res.ok) {
+      removePendingToken();
+      return { ok: false, error: errors.join(' | ') };
+    }
+  }
+
+  const externalMessageId =
+    res.data?.data?.Info?.ID ||
+    res.data?.data?.Info?.Id ||
+    res.data?.data?.info?.id ||
+    res.data?.data?.Id ||
+    res.data?.data?.ID ||
+    res.data?.data?.id ||
+    res.data?.data?.messageId ||
+    res.data?.data?.MessageId ||
+    res.data?.data?.key?.id ||
+    res.data?.Info?.ID ||
+    res.data?.key?.id ||
+    res.data?.message?.key?.id ||
+    res.data?.messageId ||
+    res.data?.MessageId ||
+    res.data?.Id ||
+    res.data?.id ||
+    null;
+
+  if (externalMessageId) {
+    registerSentExternalMessageId(instanceName, String(externalMessageId));
+    removePendingToken();
+  }
+
+  return {
+    ok: true,
+    externalMessageId: externalMessageId ? String(externalMessageId) : null,
+    ...(effectiveTarget !== target ? { resolvedTarget: effectiveTarget } : {}),
+  };
+}
+
+export async function sendQueuedEvolutionMedia(
+  instanceName: string,
+  phone: string,
+  opts: {
+    buffer: Buffer;
+    mediaType: OutgoingWhatsappMediaType;
+    caption?: string;
+    filename?: string;
+  },
+  fallbackRealPhone?: string | null
+): Promise<{ ok: boolean; externalMessageId?: string | null; resolvedTarget?: string; error?: string }> {
+  return enqueueInstanceSend(instanceName, async () => {
+    const isAudio = opts.mediaType === 'audio';
+    if (STATUS_ALERT_TYPING_MS > 0) {
+      await sendEvolutionPresence(instanceName, phone, 'composing', isAudio, fallbackRealPhone);
+      await sleep(Math.min(STATUS_ALERT_TYPING_MS, 500));
+    }
+    const sent = await sendEvolutionMediaMessage(instanceName, phone, opts, fallbackRealPhone);
+    if (STATUS_ALERT_TYPING_MS > 0) {
+      await sendEvolutionPresence(
+        instanceName,
+        sent.resolvedTarget || phone,
+        'paused',
+        isAudio,
+        fallbackRealPhone
+      );
+    }
+    return sent;
   });
 }
 
