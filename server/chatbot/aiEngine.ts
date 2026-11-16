@@ -730,7 +730,7 @@ export const PARSED_INTENT_JSON_SCHEMA = {
 } as const;
 
 const MAX_SHORT_STRING_LEN = 500;
-const MAX_ANSWER_LEN = 600;
+const MAX_ANSWER_LEN = 900;
 
 export interface ParsedUserIntent {
   intent: AllowedIntent;
@@ -962,7 +962,7 @@ async function classifyWithAi(
     `1. Si el cliente escribe "1" en menú o pide horarios, ubicación, dirección o información general de la tienda -> store_info. Si escribe "2" en menú o pide hablar con una persona/humano/asesor o está enojado o tiene un reclamo -> talk_to_human (isAngryOrComplaint=true si aplica).`,
     `2. Si escribe "3" en menú o pide ver menú/carta/catálogo/productos/precios, o pregunta "qué tienes", "qué venden", "qué ofrecen", "qué hay disponible" -> view_catalog.`,
     `3. Si escribe "4" en menú o expresa intención general de ordenar/comprar sin producto específico ("quiero realizar un pedido", "quiero hacer un pedido", "hacer una compra", "deseo comprar") -> start_order (NUNCA "greeting").`,
-    `4. Si pregunta qué trae un producto, ingredientes, alérgenos o precio específico -> ask_product_detail (y responde en answerToCustomerQuestion usando SOLO la descripción cargada; si no tiene descripción di que no tienes el detalle cargado y ofrece la tienda online ${ctx.storeUrl}; nunca garantices ausencia de alérgenos ni incluyas URLs externas).`,
+    `4. Si pregunta qué trae un producto, ingredientes, alérgenos, precio específico, recomendaciones, disponibilidad por categoría/atributo ("qué bebidas tienen?", "tienen algo dulce?", "qué me recomiendas?") o dudas combinadas (ej. precios + envíos + pagos) -> ask_product_detail y responde en answerToCustomerQuestion de forma amable, clara y concisa usando SOLO los datos reales de catalog y storeInfo (con currencySymbol y precios reales). Si no tiene descripción o dato cargado di que no tienes ese detalle y ofrece la tienda online ${ctx.storeUrl}; nunca garantices ausencia de alérgenos ni inventes productos, precios ni URLs externas.`,
     `5. Si step="configuring_product", extrae las opciones elegidas en selectedOptionTexts (o si dice "no"/"sin extras" déjalo vacío).`,
     `6. Si step="checkout_field", extrae el valor del campo en fieldAnswer.`,
     `7. Si step="confirming_order":`,
@@ -970,7 +970,7 @@ async function classifyWithAi(
     `   - Si el cliente hace una pregunta ("¿pero tiene papas?", "¿cuánto demora?", "¿puedo pagar con tarjeta?") pon intent="ask_during_summary" y explicitConfirm=false, y responde su duda en answerToCustomerQuestion sin inventar datos.`,
     `8. Si consulta por el estado, seguimiento o avance de un pedido YA realizado ("consulto por mi pedido ORD-...", "¿en qué estado está mi pedido?", "¿cómo va mi pedido?", "¿ya salió mi pedido?") -> query_order_status (extrae el código en requestedOrderCode si lo menciona, ej. "ORD-89XU37"). Si pide cancelar, anular o modificar un pedido ya confirmado, o reenvía un resumen con link de rastreo (orders.lidini.com) -> modify_order_existing (extrae requestedOrderCode si lo menciona). NUNCA uses add_items ni generes otro pedido en estos casos.`,
     `9. Si pregunta temas ajenos a la tienda (tareas, programación, recetas, política) -> off_topic.`,
-    `10. Si pide o quiere comprar productos que SÍ coinciden con el catálogo ("quiero comprar 2 café latte", "quiero un pantalón" cuando existe) -> add_items con matchedProducts (usando los productId exactos del catálogo). Si dice "quiero comprar X qué tienes" pero X no existe en el catálogo -> view_catalog.`,
+    `10. Si pide o quiere comprar productos que SÍ coinciden con el catálogo ("quiero comprar 2 café latte", "dame una burger doble", "quiero un pantalón" cuando existe) -> add_items con matchedProducts (usando los productId exactos del catálogo y optionNames si menciona variantes/tamaños/sabores). Si dice "quiero comprar X qué tienes" pero X no existe en el catálogo -> view_catalog.`,
     `11. Pagos: el bot no procesa pagos automáticos ni genera links de pago. Si el cliente pregunta por medios o formas de pago (en confirming_order usa intent="ask_during_summary"; fuera de ahí usa intent="ask_product_detail" con answerToCustomerQuestion), responde SOLO según los medios activos en paymentMethods y sus datos reales cargados:`,
     `   - Efectivo se paga según las instrucciones cargadas; Yape/Plin o transferencia usan únicamente los datos reales cargados (teléfono, titular, banco, cuenta, CCI/alias, instrucciones) esperando el comprobante para coordinar por este chat; pago coordinado se coordina directamente por este chat.`,
     `   - Nunca afirmes que un pago fue recibido o aprobado, y nunca inventes datos de cuenta, número, alias, teléfono ni instrucciones.`,
@@ -990,6 +990,8 @@ async function classifyWithAi(
     businessName: ctx.businessName,
     ...(ctx.description ? { description: ctx.description } : {}),
     ...(ctx.address ? { address: ctx.address } : {}),
+    currencySymbol: ctx.currencySymbol,
+    ...(ctx.categories.length > 0 ? { categories: ctx.categories } : {}),
     openStatus: ctx.openStatus,
     ...(deliverySummary ? { deliverySummary } : {}),
     minOrderGeneral: ctx.minOrderGeneral,
@@ -2442,6 +2444,11 @@ export async function runChatbotAiTurn(params: {
       ? deterministicFallbackParse(text, state, ctx)
       : null;
 
+  const hasAiConfigured = Boolean(getAiProvider());
+  const wordCount = nClean ? nClean.split(' ').length : 0;
+  const allowMenuFastPath =
+    !hasAiConfigured || (!hasQuestionMark && wordCount <= 4);
+
   if ((state.step === 'menu' || state.step === 'browsing') && ['1', '2', '3', '4'].includes(nClean)) {
     parsed = detMenuOrBrowseFast || deterministicFallbackParse(text, state, ctx);
   } else if (
@@ -2465,11 +2472,16 @@ export async function runChatbotAiTurn(params: {
   } else if (
     detMenuOrBrowseFast &&
     (detMenuOrBrowseFast.intent === 'start_order' ||
-      detMenuOrBrowseFast.intent === 'view_catalog' ||
-      detMenuOrBrowseFast.intent === 'store_info' ||
       detMenuOrBrowseFast.intent === 'talk_to_human' ||
+      (allowMenuFastPath &&
+        (detMenuOrBrowseFast.intent === 'view_catalog' ||
+          detMenuOrBrowseFast.intent === 'store_info')) ||
       (detMenuOrBrowseFast.intent === 'ask_product_detail' &&
-        (Boolean(detMenuOrBrowseFast.answerToCustomerQuestion) || !findReferencedProduct(nClean, ctx))))
+        !detMenuOrBrowseFast.answerToCustomerQuestion &&
+        !findReferencedProduct(nClean, ctx)) ||
+      (allowMenuFastPath &&
+        detMenuOrBrowseFast.intent === 'ask_product_detail' &&
+        Boolean(detMenuOrBrowseFast.answerToCustomerQuestion)))
   ) {
     parsed = detMenuOrBrowseFast;
   } else if (

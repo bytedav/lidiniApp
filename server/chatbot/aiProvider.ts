@@ -249,17 +249,54 @@ function createAnthropicProvider(cfg: {
   };
 }
 
+const DEPRECATED_GEMINI_MODELS = new Set([
+  'gemini-1.5-flash',
+  'gemini-1.5-pro',
+  'gemini-pro',
+  'gemini-2.0-flash',
+  'gemini-2.0-pro',
+  'gemini-2.0-flash-thinking',
+  'gemini-2.5-flash',
+  'gemini-2.5-pro',
+]);
+
+function normalizeGeminiModel(rawModel: string): string {
+  const trimmed = rawModel.trim();
+  const bare = trimmed.replace(/^models\//i, '').toLowerCase();
+  if (DEPRECATED_GEMINI_MODELS.has(bare)) {
+    console.warn(
+      `[Chatbot AI] El modelo "${trimmed}" ya no está disponible; usando "gemini-4-hydrogen" automáticamente.`
+    );
+    return 'gemini-4-hydrogen';
+  }
+  return trimmed.replace(/^models\//i, '');
+}
+
 function createGeminiProvider(cfg: {
   apiKey: string;
   model: string;
   baseUrl?: string;
 }): AiProvider {
+  const resolvedModel = normalizeGeminiModel(cfg.model);
   const base = (cfg.baseUrl || DEFAULT_GEMINI_BASE_URL).trim().replace(/\/+$/, '');
-  const endpoint = `${base}/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
+  const endpoint = `${base}/v1beta/models/${encodeURIComponent(resolvedModel)}:generateContent`;
+  const isGemini4 = resolvedModel.startsWith('gemini-4-');
 
   return {
     name: 'gemini',
     async completeJson(req, opts) {
+      const generationConfig: Record<string, unknown> = {
+        responseMimeType: 'application/json',
+        responseJsonSchema: req.jsonSchema,
+      };
+      if (isGemini4) {
+        if (resolvedModel === 'gemini-4-hydrogen') {
+          generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
+        }
+      } else {
+        generationConfig.temperature = opts.temperature;
+      }
+
       const payload = {
         systemInstruction: {
           parts: [{ text: req.system }],
@@ -270,16 +307,12 @@ function createGeminiProvider(cfg: {
             parts: [{ text: req.user }],
           },
         ],
-        generationConfig: {
-          temperature: opts.temperature,
-          responseMimeType: 'application/json',
-          responseJsonSchema: req.jsonSchema,
-        },
+        generationConfig,
       };
 
       const result = await executeWithRetry({
         provider: 'gemini',
-        model: cfg.model,
+        model: resolvedModel,
         timeoutMs: opts.timeoutMs,
         send: () =>
           fetchJsonPost(
