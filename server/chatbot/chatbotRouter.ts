@@ -1094,12 +1094,19 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       realPhone
     );
 
+    const isStaleIncoming = Boolean(
+      messageTimestampMs && Date.now() - messageTimestampMs > TEN_MINUTES_MS
+    );
+    const isDirectToOwnerMedia =
+      !isStaleIncoming && (mediaType === 'audio' || mediaType === 'image' || mediaType === 'video');
+
     // If conversation was COMPLETADO, any new incoming client message reopens it
-    // (in PERSONAL mode when excluded from bot, otherwise in IA mode).
+    // (in PERSONAL mode when excluded or sending audio/photo/video directly to the owner, otherwise in IA mode).
     let reopenedFromCompleted = false;
     const convPatch: Record<string, any> = {};
     if (conv.completed) {
-      const reopenedMode: 'IA' | 'PERSONAL' = isExcluded ? 'PERSONAL' : 'IA';
+      const reopenedMode: 'IA' | 'PERSONAL' =
+        isExcluded || isDirectToOwnerMedia ? 'PERSONAL' : 'IA';
       reopenedFromCompleted = true;
       conv.completed = false;
       conv.mode = reopenedMode;
@@ -1109,7 +1116,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       convPatch.mode = reopenedMode;
       convPatch.cartData = conv.cartData;
       convPatch.cartUpdatedAt = null;
-    } else if (isExcluded && conv.mode !== 'PERSONAL') {
+    } else if ((isExcluded || isDirectToOwnerMedia) && conv.mode !== 'PERSONAL') {
       conv.mode = 'PERSONAL';
       convPatch.mode = 'PERSONAL';
     }
@@ -1146,13 +1153,20 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     });
 
     // Protection 1: Stale message (>10 minutes old, e.g., reconnect/outage backlog) -> save in inbox, do NOT auto-reply
-    if (messageTimestampMs && Date.now() - messageTimestampMs > TEN_MINUTES_MS) {
+    if (isStaleIncoming) {
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return { shouldReply: false, conversation: updated };
     }
 
     // Protection 1b: Store-excluded phone numbers -> default to PERSONAL, save message in inbox, never auto-reply
     if (isExcluded) {
+      cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
+      const updated = (await getConversationById(prisma, conv.id)) || conv;
+      return { shouldReply: false, conversation: updated };
+    }
+
+    // Protection 1c: Incoming audios, photos, and videos are direct for the store owner -> auto-switch to PERSONAL with 0 bot reply
+    if (isDirectToOwnerMedia) {
       cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return { shouldReply: false, conversation: updated };

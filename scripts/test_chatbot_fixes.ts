@@ -287,9 +287,10 @@ async function runTests() {
       assert.equal(sentTexts.length, countBeforeNoId + 1, 'Retry without externalMessageId must reply only once');
 
       // ---------------------------------------------------------------------
-      // Test C: Repeated unsupported media (stickers/audios) only notifies once
+      // Test C: Audios, photos, and videos auto-switch to PERSONAL with 0 bot reply; stickers stay silent
       // ---------------------------------------------------------------------
       const beforeMedia = sentTexts.length;
+      sseEvents.length = 0;
       await postWh({
         event: 'MESSAGE',
         instance: 'lidini_fixes',
@@ -300,14 +301,46 @@ async function runTests() {
           messageTimestamp: tsNow,
         },
       });
-      await waitFor(() => sentTexts.length === beforeMedia + 1);
+      await waitFor(() =>
+        sseEvents.some((e) => e.type === 'message:created' && e.message?.externalMessageId === 'aud-1')
+      );
+      await sleep(220);
+      assert.equal(
+        sentTexts.length,
+        beforeMedia,
+        'Incoming audio MUST NOT trigger any bot reply ("No pude escuchar...")'
+      );
+      const audioConv = (await listConversationsForStore(dummyPrisma, 'store-fixes')).find((c) =>
+        c.customerPhone.includes('51944444444')
+      );
+      assert.equal(audioConv?.mode, 'PERSONAL', 'Incoming audio must automatically switch conversation to PERSONAL');
 
       await postWh({
         event: 'MESSAGE',
         instance: 'lidini_fixes',
         data: {
-          key: { remoteJid: '51944444444@s.whatsapp.net', fromMe: false, id: 'aud-2' },
-          pushName: 'Media User',
+          key: { remoteJid: '51944444445@s.whatsapp.net', fromMe: false, id: 'vid-personal-1' },
+          pushName: 'Video User',
+          message: { videoMessage: { mimetype: 'video/mp4' } },
+          messageTimestamp: tsNow,
+        },
+      });
+      await waitFor(() =>
+        sseEvents.some((e) => e.type === 'message:created' && e.message?.externalMessageId === 'vid-personal-1')
+      );
+      await sleep(180);
+      assert.equal(sentTexts.length, beforeMedia, 'Incoming video MUST NOT trigger any bot reply');
+      const vidConv = (await listConversationsForStore(dummyPrisma, 'store-fixes')).find((c) =>
+        c.customerPhone.includes('51944444445')
+      );
+      assert.equal(vidConv?.mode, 'PERSONAL', 'Incoming video must automatically switch conversation to PERSONAL');
+
+      await postWh({
+        event: 'MESSAGE',
+        instance: 'lidini_fixes',
+        data: {
+          key: { remoteJid: '51944444446@s.whatsapp.net', fromMe: false, id: 'stk-1' },
+          pushName: 'Sticker User',
           message: { stickerMessage: {} },
           messageTimestamp: tsNow + 1,
         },
@@ -315,8 +348,8 @@ async function runTests() {
       await sleep(220);
       assert.equal(
         sentTexts.length,
-        beforeMedia + 1,
-        'Second unsupported media in a row must NOT send duplicate notice'
+        beforeMedia,
+        'Casual sticker must NOT trigger bot reply'
       );
 
       // ---------------------------------------------------------------------
@@ -815,11 +848,14 @@ async function runTests() {
         assert.equal(imgMsg?.mediaType, 'image');
         assert.ok(b64Msg?.mediaUrl?.includes('https://cdn.lidini.com/chatbot-media/'), 'Inline >1MB base64 image must have stored mediaUrl');
 
-        // Test H1 caption "Foto del comprobante" triggers receipt ack & auto-escalates to PERSONAL
-        await waitFor(() =>
-          sentTexts.some((s) => s.number.includes('51945524929') && s.text.includes('comprobante'))
+        // Test H1 photo auto-switches conversation to PERSONAL with 0 bot reply
+        await sleep(220);
+        const sentToKaelosAfterH = sentTexts.filter((s) => s.number.includes('51945524929'));
+        assert.equal(
+          sentToKaelosAfterH.length,
+          0,
+          'Incoming photo/video must NOT send any bot reply (direct to owner)'
         );
-        await sleep(50);
 
         // -------------------------------------------------------------------
         // Test I: Duplicate media webhooks with DIFFERENT externalMessageId
@@ -828,7 +864,7 @@ async function runTests() {
         const kaelosAfterH = (await listConversationsForStore(dummyPrisma, 'store-fixes')).find((c) =>
           c.customerPhone.includes('51945524929')
         )!;
-        assert.equal(kaelosAfterH.mode, 'PERSONAL', 'Photo caption "Foto del comprobante" must auto-escalate to PERSONAL');
+        assert.equal(kaelosAfterH.mode, 'PERSONAL', 'Incoming photo must automatically switch conversation to PERSONAL');
         const uploadsBeforeI1 = uploadedMediaRecords.length;
         const msgsBeforeI1 = kaelosAfterH.messages.length;
         sseEvents.length = 0;
