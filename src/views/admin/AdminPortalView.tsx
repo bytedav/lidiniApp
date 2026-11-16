@@ -21,6 +21,11 @@ import {
 import { Header } from '../../components/Header';
 import { useLiveSync } from '../../hooks/useLiveSync';
 import {
+  isPrivateMediaUrl,
+  triggerPrivateMediaAction,
+  usePrivateMediaUrl,
+} from '../../utils/privateMedia';
+import {
   checkIsAdmin,
   fetchSaaSMetrics,
   fetchAllStoresForAdmin,
@@ -135,6 +140,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
   // 4. Ver Voucher
   const [viewingReceiptUrl, setViewingReceiptUrl] = useState<string | null>(null);
+  const resolvedViewingReceiptUrl = usePrivateMediaUrl(viewingReceiptUrl);
   const [viewingReceiptTitle, setViewingReceiptTitle] = useState<string>('');
 
   // 5. Revisar Recarga (Aprobar / Rechazar)
@@ -1235,18 +1241,28 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             </div>
 
             <div className="p-4 max-h-[70vh] overflow-auto flex items-center justify-center bg-slate-100/50">
-              <img
-                src={viewingReceiptUrl}
-                alt="Comprobante de Pago"
-                className="max-h-[60vh] max-w-full rounded-lg object-contain shadow-2xs"
-              />
+              {resolvedViewingReceiptUrl || !isPrivateMediaUrl(viewingReceiptUrl) ? (
+                <img
+                  src={resolvedViewingReceiptUrl || viewingReceiptUrl}
+                  alt="Comprobante de Pago"
+                  className="max-h-[60vh] max-w-full rounded-lg object-contain shadow-2xs"
+                />
+              ) : (
+                <div className="py-12 text-xs text-slate-500">Cargando comprobante...</div>
+              )}
             </div>
 
             <div className="p-3 bg-slate-50 border-t border-slate-100 flex justify-between items-center">
               <a
-                href={viewingReceiptUrl}
+                href={resolvedViewingReceiptUrl || viewingReceiptUrl}
                 target="_blank"
                 rel="noreferrer"
+                onClick={(e) => {
+                  if (isPrivateMediaUrl(viewingReceiptUrl)) {
+                    e.preventDefault();
+                    void triggerPrivateMediaAction(viewingReceiptUrl);
+                  }
+                }}
                 className="text-xs font-bold text-[#164e43] hover:underline"
               >
                 Abrir en pestaña nueva ↗

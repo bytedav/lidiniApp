@@ -39,6 +39,11 @@ import {
   subscribeChatbotEvents,
   updateChatbotExcludedPhones,
 } from '../services/chatbotService';
+import {
+  isPrivateMediaUrl,
+  triggerPrivateMediaAction,
+  usePrivateMediaUrl,
+} from '../utils/privateMedia';
 
 interface ChatbotViewProps {
   settings: StoreSettings;
@@ -54,6 +59,116 @@ function formatShortDate(iso: string): string {
   const min = String(d.getMinutes()).padStart(2, '0');
   return `${dd}/${mm} ${hh}:${min}`;
 }
+
+const ChatbotMessageMedia: React.FC<{
+  msg: ChatbotMessageDTO;
+  isDarkBubble: boolean;
+  onOpenLightbox: (url: string) => void;
+}> = ({ msg, isDarkBubble, onOpenLightbox }) => {
+  const resolvedUrl = usePrivateMediaUrl(msg.mediaUrl);
+
+  if (!msg.mediaUrl || !msg.mediaType) return null;
+
+  if (!resolvedUrl) {
+    return (
+      <div
+        className={`text-xs py-2 px-3 rounded-lg ${msg.text ? 'mb-2' : ''} ${
+          isDarkBubble ? 'bg-white/10 text-white/80' : 'bg-slate-100 text-slate-500'
+        }`}
+      >
+        Cargando archivo...
+      </div>
+    );
+  }
+
+  if (msg.mediaType === 'sticker') {
+    return (
+      <div className={msg.text ? 'mb-1.5' : ''}>
+        <img
+          src={resolvedUrl}
+          alt="Sticker"
+          loading="lazy"
+          className="max-w-[140px] max-h-[140px] object-contain select-none"
+        />
+      </div>
+    );
+  }
+
+  if (msg.mediaType === 'image') {
+    return (
+      <div className={msg.text ? 'mb-2' : ''}>
+        <button
+          type="button"
+          onClick={() => onOpenLightbox(msg.mediaUrl || '')}
+          className="block rounded-lg overflow-hidden cursor-pointer focus:outline-none"
+        >
+          <img
+            src={resolvedUrl}
+            alt={msg.mediaFileName || 'Imagen adjunta'}
+            loading="lazy"
+            className="max-w-[240px] sm:max-w-[280px] max-h-[280px] object-cover rounded-lg"
+          />
+        </button>
+      </div>
+    );
+  }
+
+  if (msg.mediaType === 'video') {
+    return (
+      <div className={msg.text ? 'mb-2' : ''}>
+        <video
+          controls
+          preload="metadata"
+          src={resolvedUrl}
+          className="max-w-[240px] sm:max-w-[300px] max-h-[280px] rounded-lg bg-black"
+        />
+      </div>
+    );
+  }
+
+  if (msg.mediaType === 'audio') {
+    return (
+      <div className={msg.text ? 'mb-1.5' : ''}>
+        <audio
+          controls
+          preload="metadata"
+          src={resolvedUrl}
+          className="w-[215px] sm:w-[260px] max-w-full h-9"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <a
+      href={resolvedUrl}
+      download={msg.mediaFileName || 'archivo'}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => {
+        if (isPrivateMediaUrl(msg.mediaUrl)) {
+          e.preventDefault();
+          void triggerPrivateMediaAction(msg.mediaUrl!, {
+            downloadFileName: msg.mediaFileName || 'archivo',
+          });
+        }
+      }}
+      className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border transition-colors ${
+        msg.text ? 'mb-2' : ''
+      } ${
+        isDarkBubble
+          ? 'bg-white/10 border-white/20 text-white hover:bg-white/15'
+          : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
+      }`}
+    >
+      <IoDocumentOutline className="w-5 h-5 shrink-0" />
+      <span className="text-xs sm:text-sm font-medium truncate flex-1 min-w-0">
+        {msg.mediaFileName || 'Documento adjunto'}
+      </span>
+      <IoDownloadOutline className="w-4 h-4 shrink-0 opacity-80" />
+    </a>
+  );
+};
 
 function formatListDate(iso: string): string {
   const d = new Date(iso);
@@ -175,6 +290,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   const [isTermsOpen, setIsTermsOpen] = useState(false);
   const [isExcludedModalOpen, setIsExcludedModalOpen] = useState(false);
   const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
+  const resolvedLightboxUrl = usePrivateMediaUrl(lightboxImageUrl);
   const [excludedPhoneInput, setExcludedPhoneInput] = useState('');
   const [savingExcludedPhones, setSavingExcludedPhones] = useState(false);
   const [termsReadOnly, setTermsReadOnly] = useState(false);
@@ -1112,85 +1228,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
 
   const renderMessageMedia = (msg: ChatbotMessageDTO, isDarkBubble: boolean) => {
     if (!msg.mediaUrl || !msg.mediaType) return null;
-
-    if (msg.mediaType === 'sticker') {
-      return (
-        <div className={msg.text ? 'mb-1.5' : ''}>
-          <img
-            src={msg.mediaUrl}
-            alt="Sticker"
-            loading="lazy"
-            className="max-w-[140px] max-h-[140px] object-contain select-none"
-          />
-        </div>
-      );
-    }
-
-    if (msg.mediaType === 'image') {
-      return (
-        <div className={msg.text ? 'mb-2' : ''}>
-          <button
-            type="button"
-            onClick={() => setLightboxImageUrl(msg.mediaUrl || null)}
-            className="block rounded-lg overflow-hidden cursor-pointer focus:outline-none"
-          >
-            <img
-              src={msg.mediaUrl}
-              alt={msg.mediaFileName || 'Imagen adjunta'}
-              loading="lazy"
-              className="max-w-[240px] sm:max-w-[280px] max-h-[280px] object-cover rounded-lg"
-            />
-          </button>
-        </div>
-      );
-    }
-
-    if (msg.mediaType === 'video') {
-      return (
-        <div className={msg.text ? 'mb-2' : ''}>
-          <video
-            controls
-            preload="metadata"
-            src={msg.mediaUrl}
-            className="max-w-[240px] sm:max-w-[300px] max-h-[280px] rounded-lg bg-black"
-          />
-        </div>
-      );
-    }
-
-    if (msg.mediaType === 'audio') {
-      return (
-        <div className={msg.text ? 'mb-1.5' : ''}>
-          <audio
-            controls
-            preload="metadata"
-            src={msg.mediaUrl}
-            className="w-[215px] sm:w-[260px] max-w-full h-9"
-          />
-        </div>
-      );
-    }
-
     return (
-      <a
-        href={msg.mediaUrl}
-        download={msg.mediaFileName || 'archivo'}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border transition-colors ${
-          msg.text ? 'mb-2' : ''
-        } ${
-          isDarkBubble
-            ? 'bg-white/10 border-white/20 text-white hover:bg-white/15'
-            : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
-        }`}
-      >
-        <IoDocumentOutline className="w-5 h-5 shrink-0" />
-        <span className="text-xs sm:text-sm font-medium truncate flex-1 min-w-0">
-          {msg.mediaFileName || 'Documento adjunto'}
-        </span>
-        <IoDownloadOutline className="w-4 h-4 shrink-0 opacity-80" />
-      </a>
+      <ChatbotMessageMedia
+        msg={msg}
+        isDarkBubble={isDarkBubble}
+        onOpenLightbox={(url) => setLightboxImageUrl(url || null)}
+      />
     );
   };
 
@@ -2099,12 +2142,16 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
             >
               <IoCloseOutline className="w-6 h-6" />
             </button>
-            <img
-              src={lightboxImageUrl}
-              alt="Vista ampliada"
-              onClick={(e) => e.stopPropagation()}
-              className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
-            />
+            {resolvedLightboxUrl || !isPrivateMediaUrl(lightboxImageUrl) ? (
+              <img
+                src={resolvedLightboxUrl || lightboxImageUrl}
+                alt="Vista ampliada"
+                onClick={(e) => e.stopPropagation()}
+                className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
+              />
+            ) : (
+              <div className="text-sm text-white/80">Cargando imagen...</div>
+            )}
           </div>,
           document.body
         )}

@@ -232,6 +232,25 @@ export function buildCatalogMessage(ctx: ChatbotStoreContext): string {
   if (ctx.products.length === 0) {
     return `Por el momento no hay productos disponibles en el catálogo. Puedes revisar nuestra tienda online: ${ctx.storeUrl}`;
   }
+  if (ctx.products.length > 10) {
+    const categories = Array.from(
+      new Set(
+        ctx.products
+          .map((p) => (p.category || '').trim())
+          .filter((c) => c && c.toLowerCase() !== 'general')
+      )
+    ).slice(0, 10);
+    const lines: string[] = [
+      `Puedes ver todo nuestro catálogo de *${ctx.businessName}* aquí: 🌐 ${ctx.storeUrl}`,
+    ];
+    if (categories.length > 0) {
+      lines.push('');
+      lines.push(`Categorías: ${categories.join(', ')}.`);
+    }
+    lines.push('');
+    lines.push('¿Qué producto estás buscando o te gustaría pedir? 🛍️');
+    return lines.join('\n');
+  }
   const lines: string[] = ['Esto es lo que tenemos disponible 😊', ''];
   const grouped = new Map<string, ChatbotStoreProduct[]>();
   for (const p of ctx.products) {
@@ -953,7 +972,7 @@ async function classifyWithAi(
     `9. Si pregunta temas ajenos a la tienda (tareas, programación, recetas, política) -> off_topic.`,
     `10. Si pide o quiere comprar productos que SÍ coinciden con el catálogo ("quiero comprar 2 café latte", "quiero un pantalón" cuando existe) -> add_items con matchedProducts (usando los productId exactos del catálogo). Si dice "quiero comprar X qué tienes" pero X no existe en el catálogo -> view_catalog.`,
     `11. Pagos: el bot no procesa pagos automáticos ni genera links de pago. Si el cliente pregunta por medios o formas de pago (en confirming_order usa intent="ask_during_summary"; fuera de ahí usa intent="ask_product_detail" con answerToCustomerQuestion), responde SOLO según los medios activos en paymentMethods y sus datos reales cargados:`,
-    `   - Efectivo se paga según las instrucciones cargadas; Yape/Plin o transferencia usan únicamente los datos reales cargados (teléfono, titular, banco, cuenta, CCI/alias, instrucciones) esperando el comprobante para coordinar con el equipo por este chat; pago coordinado se coordina con el equipo de la tienda por este chat.`,
+    `   - Efectivo se paga según las instrucciones cargadas; Yape/Plin o transferencia usan únicamente los datos reales cargados (teléfono, titular, banco, cuenta, CCI/alias, instrucciones) esperando el comprobante para coordinar por este chat; pago coordinado se coordina directamente por este chat.`,
     `   - Nunca afirmes que un pago fue recibido o aprobado, y nunca inventes datos de cuenta, número, alias, teléfono ni instrucciones.`,
     `12. Si el cliente solo agradece o se despide ("gracias", "muchas gracias", "ok gracias", "listo gracias") sin pedir productos ni hacer otra consulta -> thanks.`,
     `13. IMPORTANTE: Muchos dueños usan su número de WhatsApp personal para la tienda, por lo que llegan chats de amigos/familiares que NO buscan comprar (ej. "Hola jose como estas", "Vamos a jugar mañana?", "Nos vemos hoy?", "y eso?", "es enserio", "jajaja", "bro"). Si el mensaje es charla personal o no trata sobre la tienda, catálogo, productos, precios, envíos, horarios, pagos ni un pedido, clasifícalo SIEMPRE como intent="unknown" (NUNCA como "greeting" ni "off_topic"). Reserva "greeting" exclusivamente para saludos neutros iniciales ("Hola", "Buenas tardes") sin charla personal.`,
@@ -1681,7 +1700,7 @@ function deterministicFallbackParse(
       ) {
         const payAns =
           buildDeterministicPaymentAnswer(ctx) ||
-          'Puedes coordinar el pago directo con el equipo de la tienda por este chat.';
+          'Puedes coordinar el pago directamente por este chat.';
         return {
           intent: 'ask_during_summary',
           answerToCustomerQuestion: payAns,
@@ -2330,45 +2349,17 @@ function buildOrderStatusLookupReply(
       lines.push(`🔎 Rastreo en vivo: ${ord.trackingUrl}`);
     }
     if (isModifyOrCancelRequest) {
-      lines.push(
-        `No puedo modificar ni cancelar pedidos desde aquí; ya te pasé con el equipo de *${ctx.businessName}* para coordinarlo por este chat.`
-      );
-      return { text: lines.join('\n'), escalate: true };
+      return { text: '', escalate: true };
     }
     if (statusNorm === 'rechazado' || statusNorm === 'cancelado') {
-      lines.push(
-        `Si tienes dudas o quieres revisarlo, el equipo de *${ctx.businessName}* te responderá por este chat.`
-      );
+      lines.push(`Si necesitas ayuda con este pedido, escríbenos por aquí.`);
       return { text: lines.join('\n'), escalate: true };
     }
     lines.push(`Si necesitas ayuda con este pedido, escríbenos por aquí.`);
     return { text: lines.join('\n'), escalate: false };
   }
 
-  const cleanCode = (requestedCode || lookup?.requestedOrderCode || '').trim().replace(/^#/, '').toUpperCase();
-  if (isModifyOrCancelRequest) {
-    if (cleanCode) {
-      return {
-        text: `No puedo modificar ni cancelar pedidos desde aquí y tampoco encontré el pedido *#${cleanCode}* en *${ctx.businessName}*. Ya te pasé con el equipo para revisarlo por este chat.`,
-        escalate: true,
-      };
-    }
-    return {
-      text: `No puedo modificar ni cancelar pedidos que ya fueron realizados desde aquí; ya te pasé con el equipo de *${ctx.businessName}* para coordinarlo por este chat.`,
-      escalate: true,
-    };
-  }
-
-  if (cleanCode) {
-    return {
-      text: `No encontré el pedido *#${cleanCode}* en *${ctx.businessName}*. Ya le pasé tu consulta al equipo para revisarlo contigo por este chat.`,
-      escalate: true,
-    };
-  }
-  return {
-    text: `No encontré pedidos recientes asociados a tu número en *${ctx.businessName}*. Ya le avisé al equipo para que te atienda por este chat.`,
-    escalate: true,
-  };
+  return { text: '', escalate: true };
 }
 
 export async function runChatbotAiTurn(params: {
@@ -2414,9 +2405,7 @@ export async function runChatbotAiTurn(params: {
     }
     lines.push(`🔎 *Rastreo:* ${detectedOnlineOrder.trackingUrl}`);
     if (hasPaymentReceiptAttachment) {
-      lines.push(
-        `📎 Recibimos tu comprobante; el equipo lo revisará y te responderá por este chat.`
-      );
+      lines.push(`📎 ¡Gracias! Ya recibimos tu comprobante.`);
     } else {
       lines.push(`Si envías comprobante o tienes dudas, escríbenos por aquí.`);
     }
@@ -2571,10 +2560,10 @@ export async function runChatbotAiTurn(params: {
     };
   }
 
-  // 2. Talk to human / complaint / angry
+  // 2. Talk to human / complaint / angry -> switch silently to PERSONAL without notifying the customer
   if (parsed.intent === 'talk_to_human' || parsed.isAngryOrComplaint) {
     return {
-      replyText: `Listo ✅ Le aviso al equipo de ${ctx.businessName}: te responderán por aquí en cuanto puedan.`,
+      replyText: '',
       nextState: state,
       escalateToPersonal: true,
     };
@@ -2623,36 +2612,11 @@ export async function runChatbotAiTurn(params: {
       if (minErr) return { replyText: minErr, nextState: state };
       return advanceCheckoutOrSummarize(state, ctx);
     }
-    if (ctx.products.length === 1) {
-      const onlyProd = ctx.products[0];
-      const priceStr = formatMoney(onlyProd.price, ctx.currencySymbol, ctx.hideDecimals);
-      return {
-        replyText: [
-          `¡Genial! Para tu pedido en *${ctx.businessName}* tenemos disponible:`,
-          `• *${onlyProd.name}* — ${priceStr}`,
-          '',
-          'Dime el nombre del producto (o escribe *"sí"* / *"quiero 1"*) para agregarlo a tu pedido, o *3* para ver el catálogo.',
-        ].join('\n'),
-        nextState: state,
-      };
-    }
-    if (ctx.products.length <= 15) {
-      const prodLines = ctx.products.map(
-        (p) => `• ${p.name} — ${formatMoney(p.price, ctx.currencySymbol, ctx.hideDecimals)}`
-      );
-      return {
-        replyText: [
-          `¡Genial! Estos son los productos disponibles en *${ctx.businessName}*:`,
-          '',
-          ...prodLines,
-          '',
-          `Dime qué producto(s) quieres agregar y la cantidad (por ejemplo: *"2 ${ctx.products[0].name}"*).`,
-        ].join('\n'),
-        nextState: state,
-      };
-    }
     return {
-      replyText: `¡Genial! Dime qué productos de *${ctx.businessName}* te gustaría agregar a tu pedido (o escribe *3* para ver todo el catálogo).`,
+      replyText: [
+        `¡Claro! ¿Qué producto te gustaría pedir de *${ctx.businessName}*? 🛍️`,
+        `También puedes ver nuestro catálogo aquí: ${ctx.storeUrl}`,
+      ].join('\n'),
       nextState: state,
     };
   }
@@ -2688,10 +2652,10 @@ export async function runChatbotAiTurn(params: {
     };
   }
 
-  // 7b. Payment receipt / voucher submission -> escalate directly to team so a human validates it
+  // 7b. Payment receipt / voucher submission -> switch silently to PERSONAL
   if (parsed.intent === 'send_payment_receipt') {
     return {
-      replyText: `📎 Recibimos tu comprobante de pago. Ya se lo pasé al equipo de *${ctx.businessName}* para validarlo y responderte por este chat.`,
+      replyText: '',
       nextState: state,
       escalateToPersonal: true,
     };
@@ -2702,7 +2666,7 @@ export async function runChatbotAiTurn(params: {
     const refProd = findReferencedProduct(nClean, ctx);
     if (!parsed.answerToCustomerQuestion && !refProd) {
       return {
-        replyText: `Esa consulta la ve directo el equipo de *${ctx.businessName}*. Ya les avisé para que te respondan por este chat.`,
+        replyText: '',
         nextState: state,
         escalateToPersonal: true,
       };
@@ -3207,7 +3171,7 @@ export async function runChatbotAiTurn(params: {
       (hasQuestionMark || botAlreadyFailedOnce))
   ) {
     return {
-      replyText: `Esa consulta la atiende directo el equipo de *${ctx.businessName}*. Ya les avisé para que te respondan por este chat.`,
+      replyText: '',
       nextState: state,
       escalateToPersonal: true,
     };
@@ -3221,14 +3185,8 @@ export async function runChatbotAiTurn(params: {
   }
 
   if (state.step === 'browsing') {
-    const quickCatalog =
-      ctx.products.length > 0 && ctx.products.length <= 5
-        ? `\n\nProductos disponibles:\n${ctx.products
-            .map((p) => `• *${p.name}* — ${formatMoney(p.price, ctx.currencySymbol, ctx.hideDecimals)}`)
-            .join('\n')}`
-        : '';
     return {
-      replyText: `No encontré ese producto en *${ctx.businessName}*. Dime el nombre del producto que quieres pedir, escribe *3* para ver el catálogo o *inicio* para volver al menú.${quickCatalog}`,
+      replyText: `No encontré ese producto en *${ctx.businessName}*. ¿Me confirmas qué producto estás buscando? También puedes mirar nuestro catálogo aquí: ${ctx.storeUrl}`,
       nextState: state,
     };
   }

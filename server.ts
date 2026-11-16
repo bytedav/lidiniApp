@@ -2,10 +2,11 @@ import express from 'express';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'node:crypto';
 import dotenv from 'dotenv';
 import multer from 'multer';
 import cookieParser from 'cookie-parser';
-import { S3Client, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from '@aws-sdk/client-s3';
 import { PrismaClient } from '@prisma/client';
 import { createServerClient } from '@supabase/ssr';
 import { createChatbotModule } from './server/chatbot/chatbotRouter';
@@ -620,12 +621,41 @@ function isStoreOwnerOrAdmin(
   return ownerUserId === auth.user?.id || ownerUserId === auth.dbUser?.id;
 }
 
-// Local storage directory for fallback
-const localUploadsDir = path.resolve('public/uploads');
-if (!fs.existsSync(localUploadsDir)) {
-  fs.mkdirSync(localUploadsDir, { recursive: true });
+// Strict public vs private storage separation:
+// ONLY 'products' and 'design' (logo/banners) are public storefront assets.
+// Everything else ('chatbot-media', 'receipts', etc.) is private, encrypted at rest, and served ONLY via authenticated /api/media/private.
+const PUBLIC_STORAGE_FOLDERS = new Set(['products', 'design']);
+function isPublicStorageFolder(folder: string): boolean {
+  const clean = String(folder || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  return PUBLIC_STORAGE_FOLDERS.has(clean);
 }
-app.use('/uploads', express.static(localUploadsDir));
+
+const localUploadsDir = path.resolve('public/uploads');
+const privateUploadsDir = path.resolve('private_uploads');
+const localPublicProductsDir = path.join(localUploadsDir, 'products');
+const localPublicDesignDir = path.join(localUploadsDir, 'design');
+fs.mkdirSync(localPublicProductsDir, { recursive: true });
+fs.mkdirSync(localPublicDesignDir, { recursive: true });
+fs.mkdirSync(privateUploadsDir, { recursive: true });
+
+app.use('/uploads/products', express.static(localPublicProductsDir));
+app.use('/uploads/design', express.static(localPublicDesignDir));
+app.use('/uploads', (_req, res) => {
+  return res.status(403).json({ success: false, error: 'Acceso denegado' });
+});
+
+// In-memory ownership tracker for freshly uploaded private files before DB transaction linkage (30 min TTL)
+const pendingPrivateUploadOwners = new Map<string, { userId: string; expiresAt: number }>();
+function trackPendingPrivateUploadOwner(key: string, userId?: string | null): void {
+  if (!key || !userId) return;
+  const now = Date.now();
+  if (pendingPrivateUploadOwners.size > 1000) {
+    for (const [k, v] of pendingPrivateUploadOwners.entries()) {
+      if (v.expiresAt <= now) pendingPrivateUploadOwners.delete(k);
+    }
+  }
+  pendingPrivateUploadOwners.set(key, { userId, expiresAt: now + 30 * 60 * 1000 });
+}
 
 // Cloudflare R2 Dynamic Configuration
 function getR2Config() {
@@ -633,10 +663,11 @@ function getR2Config() {
   const accessKeyId = process.env.R2_ACCESS_KEY_ID || process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '';
   const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY || process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
   const bucketName = process.env.R2_BUCKET_NAME || process.env.CLOUDFLARE_R2_BUCKET || 'lidini';
+  const privateBucketName = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET || '';
   const publicUrl = (process.env.R2_PUBLIC_URL || process.env.CLOUDFLARE_R2_PUBLIC_URL || '').replace(/\/+$/, '');
 
   const isConfigured = Boolean(accountId && accessKeyId && secretAccessKey);
-  return { accountId, accessKeyId, secretAccessKey, bucketName, publicUrl, isConfigured };
+  return { accountId, accessKeyId, secretAccessKey, bucketName, privateBucketName, publicUrl, isConfigured };
 }
 
 let cachedS3Client: S3Client | null = null;
@@ -659,6 +690,99 @@ function getS3Client(): { s3: S3Client | null; config: ReturnType<typeof getR2Co
   return { s3: cachedS3Client, config };
 }
 
+const PRIVATE_ENVELOPE_MAGIC = Buffer.from('LDNP1'); // 5-byte magic header
+interface PrivateMediaMeta {
+  mimeType?: string;
+  ownerUserId?: string;
+  fileName?: string;
+}
+
+function getPrivateMediaEncryptionKey(): Buffer {
+  const seed =
+    process.env.PRIVATE_MEDIA_SECRET ||
+    process.env.R2_SECRET_ACCESS_KEY ||
+    process.env.EVOLUTION_GO_WEBHOOK_SECRET ||
+    process.env.DATABASE_URL ||
+    'lidini-private-media-dev-key';
+  return crypto.createHash('sha256').update(`lidini-private-v1:${seed}`).digest();
+}
+
+function encryptPrivatePayload(buffer: Buffer, meta: PrivateMediaMeta): Buffer {
+  const key = getPrivateMediaEncryptionKey();
+  const iv = crypto.randomBytes(12);
+  const metaBuf = Buffer.from(JSON.stringify(meta || {}), 'utf8');
+  const metaLenBuf = Buffer.allocUnsafe(4);
+  metaLenBuf.writeUInt32BE(metaBuf.length, 0);
+  const plaintext = Buffer.concat([metaLenBuf, metaBuf, buffer]);
+
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return Buffer.concat([PRIVATE_ENVELOPE_MAGIC, iv, authTag, encrypted]);
+}
+
+function decryptPrivatePayload(raw: Buffer): { meta: PrivateMediaMeta; data: Buffer } {
+  if (
+    raw.length > PRIVATE_ENVELOPE_MAGIC.length + 12 + 16 + 4 &&
+    raw.subarray(0, PRIVATE_ENVELOPE_MAGIC.length).equals(PRIVATE_ENVELOPE_MAGIC)
+  ) {
+    let offset = PRIVATE_ENVELOPE_MAGIC.length;
+    const iv = raw.subarray(offset, offset + 12);
+    offset += 12;
+    const authTag = raw.subarray(offset, offset + 16);
+    offset += 16;
+    const ciphertext = raw.subarray(offset);
+
+    const decipher = crypto.createDecipheriv('aes-256-gcm', getPrivateMediaEncryptionKey(), iv);
+    decipher.setAuthTag(authTag);
+    const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+
+    const metaLen = plaintext.readUInt32BE(0);
+    if (metaLen > plaintext.length - 4) {
+      throw new Error('Metadatos privados corruptos');
+    }
+    const metaJson = plaintext.subarray(4, 4 + metaLen).toString('utf8');
+    const meta: PrivateMediaMeta = JSON.parse(metaJson || '{}');
+    const data = plaintext.subarray(4 + metaLen);
+    return { meta, data };
+  }
+  return { meta: {}, data: raw };
+}
+
+function normalizeStorageKey(rawKey: string | null | undefined): string | null {
+  if (!rawKey || typeof rawKey !== 'string') return null;
+  const clean = rawKey.trim().replace(/^\/+/, '');
+  if (!clean || clean.includes('..') || clean.includes('\\') || clean.includes('\0')) return null;
+  if (!/^[a-zA-Z0-9/_-]+(\.[a-zA-Z0-9_-]+)?$/.test(clean)) return null;
+  return clean;
+}
+
+function isPrivateStorageKey(key: string): boolean {
+  const clean = key.replace(/^\/+/, '');
+  return !clean.startsWith('products/') && !clean.startsWith('design/');
+}
+
+function buildPrivateMediaUrl(key: string): string {
+  return `/api/media/private?key=${encodeURIComponent(key)}`;
+}
+
+function inferMimeFromExtension(filePathOrKey: string): string {
+  const ext = path.extname(filePathOrKey).toLowerCase();
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+  if (ext === '.png') return 'image/png';
+  if (ext === '.webp') return 'image/webp';
+  if (ext === '.gif') return 'image/gif';
+  if (ext === '.svg') return 'image/svg+xml';
+  if (ext === '.ogg') return 'audio/ogg';
+  if (ext === '.mp3') return 'audio/mpeg';
+  if (ext === '.m4a') return 'audio/mp4';
+  if (ext === '.wav') return 'audio/wav';
+  if (ext === '.webm') return 'video/webm';
+  if (ext === '.mp4') return 'video/mp4';
+  if (ext === '.pdf') return 'application/pdf';
+  return 'application/octet-stream';
+}
+
 /**
  * Extracts storage key from a URL or key string
  */
@@ -668,28 +792,85 @@ function extractStorageKey(urlOrKey: string): string | null {
   if (clean.startsWith('data:') || clean.startsWith('blob:')) return null;
 
   try {
+    if (clean.includes('/api/media/private')) {
+      const parsed = new URL(clean, 'http://local');
+      const keyParam = parsed.searchParams.get('key');
+      return normalizeStorageKey(keyParam);
+    }
+
     if (clean.startsWith('/uploads/')) {
-      return clean.replace(/^\/uploads\//, '');
+      return normalizeStorageKey(clean.replace(/^\/uploads\//, ''));
     }
     if (clean.includes('/uploads/')) {
       const idx = clean.indexOf('/uploads/');
-      return clean.substring(idx + 9);
+      return normalizeStorageKey(clean.substring(idx + 9));
     }
 
     if (clean.startsWith('http://') || clean.startsWith('https://')) {
       const parsed = new URL(clean);
       const pathname = parsed.pathname.replace(/^\/+/, '');
       const { config } = getS3Client();
-      if (config.bucketName && pathname.startsWith(config.bucketName + '/')) {
-        return pathname.substring(config.bucketName.length + 1);
+      if (config.privateBucketName && pathname.startsWith(config.privateBucketName + '/')) {
+        return normalizeStorageKey(pathname.substring(config.privateBucketName.length + 1));
       }
-      return pathname;
+      if (config.bucketName && pathname.startsWith(config.bucketName + '/')) {
+        return normalizeStorageKey(pathname.substring(config.bucketName.length + 1));
+      }
+      return normalizeStorageKey(pathname);
     }
 
-    return clean;
+    return normalizeStorageKey(clean);
   } catch {
-    return clean;
+    return normalizeStorageKey(clean);
   }
+}
+
+async function readStreamToBuffer(body: any): Promise<Buffer> {
+  if (!body) return Buffer.alloc(0);
+  if (Buffer.isBuffer(body)) return body;
+  if (typeof body.transformToByteArray === 'function') {
+    const arr = await body.transformToByteArray();
+    return Buffer.from(arr);
+  }
+  const chunks: Buffer[] = [];
+  for await (const chunk of body) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
+}
+
+async function readPrivateObjectFromStorage(key: string): Promise<{ raw: Buffer; s3ContentType?: string } | null> {
+  const { s3, config } = getS3Client();
+  if (s3) {
+    const candidateBuckets = Array.from(
+      new Set([config.privateBucketName, config.bucketName].filter(Boolean))
+    );
+    for (const bucket of candidateBuckets) {
+      try {
+        const res = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+        if (res.Body) {
+          const raw = await readStreamToBuffer(res.Body);
+          return { raw, s3ContentType: res.ContentType };
+        }
+      } catch {
+        // try next bucket / local fallback
+      }
+    }
+  }
+
+  for (const baseDir of [privateUploadsDir, localUploadsDir]) {
+    const fullPath = path.resolve(baseDir, key);
+    if (!fullPath.startsWith(baseDir + path.sep)) continue;
+    try {
+      if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+        return { raw: fs.readFileSync(fullPath) };
+      }
+    } catch {
+      // ignore read failure
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -699,35 +880,45 @@ async function deleteFromStorage(urlOrKey: string): Promise<boolean> {
   const key = extractStorageKey(urlOrKey);
   if (!key) return false;
 
+  pendingPrivateUploadOwners.delete(key);
   let deleted = false;
   const { s3, config } = getS3Client();
 
-  // 1. Delete from Cloudflare R2 if configured
+  // 1. Delete from Cloudflare R2 if configured (check both private & public buckets)
   if (s3) {
-    try {
-      await s3.send(
-        new DeleteObjectCommand({
-          Bucket: config.bucketName,
-          Key: key,
-        })
-      );
+    const candidateBuckets = Array.from(
+      new Set([config.privateBucketName, config.bucketName].filter(Boolean))
+    );
+    for (const bucket of candidateBuckets) {
+      try {
+        await s3.send(
+          new DeleteObjectCommand({
+            Bucket: bucket,
+            Key: key,
+          })
+        );
+        deleted = true;
+      } catch (err) {
+        console.warn(`[Cloudflare R2] No se pudo eliminar ${key} de ${bucket}:`, err);
+      }
+    }
+    if (deleted) {
       console.log(`[Cloudflare R2] Objeto eliminado: ${key}`);
-      deleted = true;
-    } catch (err) {
-      console.warn(`[Cloudflare R2] No se pudo eliminar ${key}:`, err);
     }
   }
 
-  // 2. Also check and remove from local fallback if present
-  try {
-    const localPath = path.join(localUploadsDir, key);
-    if (fs.existsSync(localPath)) {
-      fs.unlinkSync(localPath);
-      console.log(`[LocalStorage] Eliminado archivo local de contingencia: ${localPath}`);
-      deleted = true;
+  // 2. Also check and remove from private & local fallback directories if present
+  for (const baseDir of [privateUploadsDir, localUploadsDir]) {
+    try {
+      const localPath = path.resolve(baseDir, key);
+      if (localPath.startsWith(baseDir + path.sep) && fs.existsSync(localPath)) {
+        fs.unlinkSync(localPath);
+        console.log(`[LocalStorage] Eliminado archivo local: ${localPath}`);
+        deleted = true;
+      }
+    } catch (err) {
+      console.warn(`[LocalStorage] No se pudo eliminar archivo local ${key}:`, err);
     }
-  } catch (err) {
-    console.warn(`[LocalStorage] No se pudo eliminar archivo local ${key}:`, err);
   }
 
   return deleted;
@@ -766,51 +957,69 @@ async function cleanupExpiredChatbotStorage(cutoffDate: Date): Promise<number> {
   const { s3, config } = getS3Client();
 
   if (s3) {
-    try {
-      let continuationToken: string | undefined;
-      const expiredKeys: string[] = [];
+    const candidateBuckets = Array.from(
+      new Set([config.privateBucketName, config.bucketName].filter(Boolean))
+    );
+    const prefixes = ['private/chatbot-media/', 'chatbot-media/'];
 
-      do {
-        const listRes = await s3.send(
-          new ListObjectsV2Command({
-            Bucket: config.bucketName,
-            Prefix: 'chatbot-media/',
-            ContinuationToken: continuationToken,
-          })
-        );
+    for (const bucket of candidateBuckets) {
+      for (const prefix of prefixes) {
+        try {
+          let continuationToken: string | undefined;
+          const expiredKeys: string[] = [];
 
-        for (const obj of listRes.Contents || []) {
-          if (!obj.Key || !obj.LastModified) continue;
-          if (obj.LastModified.getTime() < cutoffMs && !activeMediaKeys.has(obj.Key)) {
-            expiredKeys.push(obj.Key);
+          do {
+            const listRes = await s3.send(
+              new ListObjectsV2Command({
+                Bucket: bucket,
+                Prefix: prefix,
+                ContinuationToken: continuationToken,
+              })
+            );
+
+            for (const obj of listRes.Contents || []) {
+              if (!obj.Key || !obj.LastModified) continue;
+              if (obj.LastModified.getTime() < cutoffMs && !activeMediaKeys.has(obj.Key)) {
+                expiredKeys.push(obj.Key);
+              }
+            }
+
+            continuationToken = listRes.IsTruncated ? listRes.NextContinuationToken : undefined;
+          } while (continuationToken);
+
+          for (let i = 0; i < expiredKeys.length; i += 1000) {
+            const batch = expiredKeys.slice(i, i + 1000);
+            const delRes = await s3.send(
+              new DeleteObjectsCommand({
+                Bucket: bucket,
+                Delete: {
+                  Objects: batch.map((Key) => ({ Key })),
+                  Quiet: true,
+                },
+              })
+            );
+            const failedCount = delRes.Errors?.length || 0;
+            deletedCount += batch.length - failedCount;
           }
+        } catch (err) {
+          console.warn(
+            `[Chatbot Retention] Error limpiando objetos expirados (${bucket}/${prefix}):`,
+            (err as any)?.message || err
+          );
         }
-
-        continuationToken = listRes.IsTruncated ? listRes.NextContinuationToken : undefined;
-      } while (continuationToken);
-
-      for (let i = 0; i < expiredKeys.length; i += 1000) {
-        const batch = expiredKeys.slice(i, i + 1000);
-        const delRes = await s3.send(
-          new DeleteObjectsCommand({
-            Bucket: config.bucketName,
-            Delete: {
-              Objects: batch.map((Key) => ({ Key })),
-              Quiet: true,
-            },
-          })
-        );
-        const failedCount = delRes.Errors?.length || 0;
-        deletedCount += batch.length - failedCount;
       }
-    } catch (err) {
-      console.warn('[Chatbot Retention] Error limpiando objetos expirados en R2:', (err as any)?.message || err);
     }
   }
 
-  try {
-    const localChatbotMediaDir = path.join(localUploadsDir, 'chatbot-media');
-    if (fs.existsSync(localChatbotMediaDir)) {
+  const localScanTargets: Array<{ baseDir: string; subDir: string }> = [
+    { baseDir: privateUploadsDir, subDir: path.join(privateUploadsDir, 'private', 'chatbot-media') },
+    { baseDir: privateUploadsDir, subDir: path.join(privateUploadsDir, 'chatbot-media') },
+    { baseDir: localUploadsDir, subDir: path.join(localUploadsDir, 'chatbot-media') },
+  ];
+
+  for (const { baseDir, subDir } of localScanTargets) {
+    try {
+      if (!fs.existsSync(subDir)) continue;
       const walkAndDelete = (dir: string) => {
         for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
           const fullPath = path.join(dir, entry.name);
@@ -826,7 +1035,7 @@ async function cleanupExpiredChatbotStorage(cutoffDate: Date): Promise<number> {
           } else if (entry.isFile()) {
             try {
               const stat = fs.statSync(fullPath);
-              const relKey = path.relative(localUploadsDir, fullPath).split(path.sep).join('/');
+              const relKey = path.relative(baseDir, fullPath).split(path.sep).join('/');
               if (stat.mtime.getTime() < cutoffMs && !activeMediaKeys.has(relKey)) {
                 fs.unlinkSync(fullPath);
                 deletedCount += 1;
@@ -837,17 +1046,19 @@ async function cleanupExpiredChatbotStorage(cutoffDate: Date): Promise<number> {
           }
         }
       };
-      walkAndDelete(localChatbotMediaDir);
+      walkAndDelete(subDir);
+    } catch (err) {
+      console.warn('[Chatbot Retention] Error limpiando media local expirada:', (err as any)?.message || err);
     }
-  } catch (err) {
-    console.warn('[Chatbot Retention] Error limpiando media local expirada:', (err as any)?.message || err);
   }
 
   return deletedCount;
 }
 
 /**
- * Uploads an image buffer to Cloudflare R2 or local fallback
+ * Uploads a file buffer to Cloudflare R2 or local fallback.
+ * Storefront assets ('products', 'design') are stored publicly.
+ * All other assets ('chatbot-media', 'receipts', etc.) are encrypted at rest and exposed ONLY via authenticated /api/media/private.
  */
 function inferExtensionFromMime(mimeType: string): string {
   const m = String(mimeType || '').split(';')[0].trim().toLowerCase();
@@ -871,55 +1082,352 @@ async function uploadToStorage(
   originalName: string,
   mimeType: string,
   folder: string,
-  oldUrl?: string
+  oldUrl?: string,
+  options?: { ownerUserId?: string | null }
 ): Promise<{ success: boolean; url: string; key: string; storage: string }> {
-  // Generate clean, collision-free key
   const ext = path.extname(originalName) || inferExtensionFromMime(mimeType);
-  const cleanFolder = folder.replace(/[^a-zA-Z0-9_-]/g, '') || 'products';
+  const cleanFolder = folder.replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase() || 'products';
   const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}${ext}`;
-  const key = `${cleanFolder}/${fileName}`;
+  const isPublic = isPublicStorageFolder(cleanFolder);
+  const key = isPublic ? `${cleanFolder}/${fileName}` : `private/${cleanFolder}/${fileName}`;
 
   const { s3, config } = getS3Client();
 
-  // 1. Upload to Cloudflare R2 if configured
+  if (isPublic) {
+    if (s3) {
+      await s3.send(
+        new PutObjectCommand({
+          Bucket: config.bucketName,
+          Key: key,
+          Body: buffer,
+          ContentType: mimeType,
+        })
+      );
+
+      if (oldUrl) {
+        void deleteFromStorage(oldUrl).catch(() => {});
+      }
+
+      const publicUrl = config.publicUrl
+        ? `${config.publicUrl}/${key}`
+        : `https://${config.bucketName}.${config.accountId}.r2.cloudflarestorage.com/${key}`;
+
+      console.log(`[Cloudflare R2] Subido público: ${key} -> ${publicUrl}`);
+      return { success: true, url: publicUrl, key, storage: 'cloudflare-r2' };
+    }
+
+    const localTarget = path.join(localUploadsDir, key);
+    fs.mkdirSync(path.dirname(localTarget), { recursive: true });
+    fs.writeFileSync(localTarget, buffer);
+
+    if (oldUrl) {
+      void deleteFromStorage(oldUrl).catch(() => {});
+    }
+
+    const localUrl = `/uploads/${key}`;
+    console.log(`[LocalStorage] Guardado público local: ${key} -> ${localUrl}`);
+    return { success: true, url: localUrl, key, storage: 'local-fallback' };
+  }
+
+  // PRIVATE ASSET: Encrypt payload with AES-256-GCM before storing in R2 or private_uploads
+  const encryptedBody = encryptPrivatePayload(buffer, {
+    mimeType: mimeType || inferMimeFromExtension(fileName),
+    ownerUserId: options?.ownerUserId || undefined,
+    fileName: originalName,
+  });
+
   if (s3) {
+    const targetBucket = config.privateBucketName || config.bucketName;
     await s3.send(
       new PutObjectCommand({
-        Bucket: config.bucketName,
+        Bucket: targetBucket,
         Key: key,
-        Body: buffer,
-        ContentType: mimeType,
+        Body: encryptedBody,
+        ContentType: 'application/octet-stream',
+        ContentDisposition: 'attachment',
       })
     );
 
     if (oldUrl) {
-      // Eliminar archivo reemplazado en segundo plano sin bloquear la respuesta de subida
       void deleteFromStorage(oldUrl).catch(() => {});
     }
+    trackPendingPrivateUploadOwner(key, options?.ownerUserId);
 
-    let publicUrl = '';
-    if (config.publicUrl) {
-      publicUrl = `${config.publicUrl}/${key}`;
-    } else {
-      publicUrl = `https://${config.bucketName}.${config.accountId}.r2.cloudflarestorage.com/${key}`;
-    }
-
-    console.log(`[Cloudflare R2] Subido con éxito: ${key} -> ${publicUrl}`);
-    return { success: true, url: publicUrl, key, storage: 'cloudflare-r2' };
+    const privateUrl = buildPrivateMediaUrl(key);
+    console.log(`[Cloudflare R2 Private] Subido cifrado: ${key}`);
+    return { success: true, url: privateUrl, key, storage: 'cloudflare-r2-private' };
   }
 
-  // 2. Fallback to local storage if R2 is not configured
-  const localTarget = path.join(localUploadsDir, key);
-  fs.mkdirSync(path.dirname(localTarget), { recursive: true });
-  fs.writeFileSync(localTarget, buffer);
+  const privateTarget = path.join(privateUploadsDir, key);
+  fs.mkdirSync(path.dirname(privateTarget), { recursive: true });
+  fs.writeFileSync(privateTarget, encryptedBody);
 
   if (oldUrl) {
     void deleteFromStorage(oldUrl).catch(() => {});
   }
+  trackPendingPrivateUploadOwner(key, options?.ownerUserId);
 
-  const localUrl = `/uploads/${key}`;
-  console.log(`[LocalStorage] Guardado local fallback: ${key} -> ${localUrl}`);
-  return { success: true, url: localUrl, key, storage: 'local-fallback' };
+  const privateUrl = buildPrivateMediaUrl(key);
+  console.log(`[LocalStorage Private] Guardado cifrado local: ${key}`);
+  return { success: true, url: privateUrl, key, storage: 'local-private' };
+}
+
+/**
+ * Migrates any legacy unencrypted private URLs (chatbot_messages.mediaUrl, balance_transactions.receiptUrl,
+ * chatbot_payment_requests.receiptUrl) from public R2 /uploads to encrypted private storage, and removes
+ * lingering unreferenced objects under legacy public 'receipts/' and 'chatbot-media/' prefixes.
+ */
+async function migrateLegacyPublicPrivateAssets(): Promise<{
+  migratedDbRecords: number;
+  deletedLegacyObjects: number;
+}> {
+  if (!process.env.DATABASE_URL) {
+    return { migratedDbRecords: 0, deletedLegacyObjects: 0 };
+  }
+
+  let migratedDbRecords = 0;
+  let deletedLegacyObjects = 0;
+  const { s3, config } = getS3Client();
+
+  const isLegacyUrl = (u: string | null | undefined): u is string => {
+    if (!u || typeof u !== 'string') return false;
+    const clean = u.trim();
+    if (!clean) return false;
+    if (clean.startsWith('/api/media/private') || clean.startsWith('data:') || clean.startsWith('blob:')) {
+      return false;
+    }
+    return true;
+  };
+
+  const fetchLegacyBytes = async (
+    url: string,
+    oldKey: string | null
+  ): Promise<{ buffer: Buffer; mimeType: string } | null> => {
+    if (oldKey) {
+      const fromStorage = await readPrivateObjectFromStorage(oldKey);
+      if (fromStorage && fromStorage.raw.length > 0) {
+        const mime =
+          fromStorage.s3ContentType && fromStorage.s3ContentType !== 'application/octet-stream'
+            ? fromStorage.s3ContentType
+            : inferMimeFromExtension(oldKey);
+        return { buffer: fromStorage.raw, mimeType: mime };
+      }
+    }
+
+    const isOurR2 =
+      (config.publicUrl && url.startsWith(config.publicUrl)) ||
+      url.includes('.r2.dev/') ||
+      url.includes('.r2.cloudflarestorage.com/');
+    if (isOurR2) {
+      try {
+        const resp = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+        if (resp.ok) {
+          const arr = await resp.arrayBuffer();
+          const buf = Buffer.from(arr);
+          if (buf.length > 0) {
+            const ct = resp.headers.get('content-type')?.split(';')[0].trim() || inferMimeFromExtension(url);
+            return { buffer: buf, mimeType: ct };
+          }
+        }
+      } catch {
+        // ignore unreachable legacy URL
+      }
+    }
+    return null;
+  };
+
+  try {
+    const [chatMsgs, txs, payReqs] = await Promise.all([
+      prisma.chatbotMessage.findMany({
+        where: { mediaUrl: { not: null } },
+        select: {
+          id: true,
+          mediaUrl: true,
+          mediaMimeType: true,
+          mediaFileName: true,
+          conversation: { select: { store: { select: { userId: true } } } },
+        },
+      }),
+      prisma.balanceTransaction.findMany({
+        where: { receiptUrl: { not: null } },
+        select: {
+          id: true,
+          receiptUrl: true,
+          receiptName: true,
+          store: { select: { userId: true } },
+        },
+      }),
+      prisma.chatbotPaymentRequest.findMany({
+        where: { receiptUrl: { not: null } },
+        select: {
+          id: true,
+          receiptUrl: true,
+          store: { select: { userId: true } },
+        },
+      }),
+    ]);
+
+    const urlCache = new Map<string, { newUrl: string; oldKey: string | null }>();
+
+    for (const msg of chatMsgs) {
+      if (!isLegacyUrl(msg.mediaUrl)) continue;
+      const oldUrl = msg.mediaUrl.trim();
+      const oldKey = extractStorageKey(oldUrl);
+      let migrated = urlCache.get(oldUrl);
+
+      if (!migrated) {
+        const loaded = await fetchLegacyBytes(oldUrl, oldKey);
+        if (!loaded) continue;
+        const mime = msg.mediaMimeType || loaded.mimeType;
+        const origName = msg.mediaFileName || `media${inferExtensionFromMime(mime)}`;
+        const up = await uploadToStorage(loaded.buffer, origName, mime, 'chatbot-media', undefined, {
+          ownerUserId: msg.conversation?.store?.userId || null,
+        });
+        migrated = { newUrl: up.url, oldKey };
+        urlCache.set(oldUrl, migrated);
+      }
+
+      await prisma.chatbotMessage.update({
+        where: { id: msg.id },
+        data: { mediaUrl: migrated.newUrl },
+      });
+      migratedDbRecords += 1;
+    }
+
+    for (const tx of txs) {
+      if (!isLegacyUrl(tx.receiptUrl)) continue;
+      const oldUrl = tx.receiptUrl.trim();
+      const oldKey = extractStorageKey(oldUrl);
+      let migrated = urlCache.get(oldUrl);
+
+      if (!migrated) {
+        const loaded = await fetchLegacyBytes(oldUrl, oldKey);
+        if (!loaded) continue;
+        const origName = tx.receiptName || `receipt${inferExtensionFromMime(loaded.mimeType)}`;
+        const up = await uploadToStorage(loaded.buffer, origName, loaded.mimeType, 'receipts', undefined, {
+          ownerUserId: tx.store?.userId || null,
+        });
+        migrated = { newUrl: up.url, oldKey };
+        urlCache.set(oldUrl, migrated);
+      }
+
+      await prisma.balanceTransaction.update({
+        where: { id: tx.id },
+        data: { receiptUrl: migrated.newUrl },
+      });
+      migratedDbRecords += 1;
+    }
+
+    for (const pr of payReqs) {
+      if (!isLegacyUrl(pr.receiptUrl)) continue;
+      const oldUrl = pr.receiptUrl.trim();
+      const oldKey = extractStorageKey(oldUrl);
+      let migrated = urlCache.get(oldUrl);
+
+      if (!migrated) {
+        const loaded = await fetchLegacyBytes(oldUrl, oldKey);
+        if (!loaded) continue;
+        const origName = `receipt${inferExtensionFromMime(loaded.mimeType)}`;
+        const up = await uploadToStorage(loaded.buffer, origName, loaded.mimeType, 'receipts', undefined, {
+          ownerUserId: pr.store?.userId || null,
+        });
+        migrated = { newUrl: up.url, oldKey };
+        urlCache.set(oldUrl, migrated);
+      }
+
+      await prisma.chatbotPaymentRequest.update({
+        where: { id: pr.id },
+        data: { receiptUrl: migrated.newUrl },
+      });
+      migratedDbRecords += 1;
+    }
+
+    // Delete old unencrypted objects that were migrated
+    for (const { oldKey } of urlCache.values()) {
+      if (oldKey && isPrivateStorageKey(oldKey) && !oldKey.startsWith('private/')) {
+        const ok = await deleteFromStorage(oldKey);
+        if (ok) deletedLegacyObjects += 1;
+      }
+    }
+
+    // Collect any still-unmigrated keys to avoid deleting something that failed download
+    const [remainingChat, remainingTx, remainingPay] = await Promise.all([
+      prisma.chatbotMessage.findMany({ where: { mediaUrl: { not: null } }, select: { mediaUrl: true } }),
+      prisma.balanceTransaction.findMany({ where: { receiptUrl: { not: null } }, select: { receiptUrl: true } }),
+      prisma.chatbotPaymentRequest.findMany({ where: { receiptUrl: { not: null } }, select: { receiptUrl: true } }),
+    ]);
+    const stillReferencedKeys = new Set<string>();
+    for (const r of [...remainingChat, ...remainingTx, ...remainingPay]) {
+      const u = (r as any).mediaUrl || (r as any).receiptUrl;
+      if (typeof u === 'string') {
+        const k = extractStorageKey(u);
+        if (k) stillReferencedKeys.add(k);
+      }
+    }
+
+    // Sweep any unreferenced unencrypted objects lingering under public R2 'receipts/' or 'chatbot-media/'
+    if (s3) {
+      for (const prefix of ['receipts/', 'chatbot-media/']) {
+        try {
+          let continuationToken: string | undefined;
+          const orphanKeys: string[] = [];
+          do {
+            const listRes = await s3.send(
+              new ListObjectsV2Command({
+                Bucket: config.bucketName,
+                Prefix: prefix,
+                ContinuationToken: continuationToken,
+              })
+            );
+            for (const obj of listRes.Contents || []) {
+              if (obj.Key && !stillReferencedKeys.has(obj.Key)) {
+                orphanKeys.push(obj.Key);
+              }
+            }
+            continuationToken = listRes.IsTruncated ? listRes.NextContinuationToken : undefined;
+          } while (continuationToken);
+
+          for (let i = 0; i < orphanKeys.length; i += 1000) {
+            const batch = orphanKeys.slice(i, i + 1000);
+            await s3.send(
+              new DeleteObjectsCommand({
+                Bucket: config.bucketName,
+                Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
+              })
+            );
+            deletedLegacyObjects += batch.length;
+          }
+        } catch (err) {
+          console.warn(`[PrivateMedia Migration] Error barriendo prefijo legado ${prefix}:`, (err as any)?.message || err);
+        }
+      }
+    }
+
+    for (const legacyDirName of ['receipts', 'chatbot-media']) {
+      const legacyDir = path.join(localUploadsDir, legacyDirName);
+      if (fs.existsSync(legacyDir)) {
+        const walk = (dir: string) => {
+          for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const fullPath = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+              walk(fullPath);
+            } else if (entry.isFile()) {
+              const relKey = path.relative(localUploadsDir, fullPath).split(path.sep).join('/');
+              if (!stillReferencedKeys.has(relKey)) {
+                fs.unlinkSync(fullPath);
+                deletedLegacyObjects += 1;
+              }
+            }
+          }
+        };
+        walk(legacyDir);
+      }
+    }
+  } catch (err) {
+    console.warn('[PrivateMedia Migration] Error migrando archivos privados:', (err as any)?.message || err);
+  }
+
+  return { migratedDbRecords, deletedLegacyObjects };
 }
 
 // Multer memory storage
@@ -941,7 +1449,12 @@ function isStoreAdminSuspended(
 async function isAssetOwnedByOtherUser(userId: string, urlOrKey: string): Promise<boolean> {
   const key = extractStorageKey(urlOrKey);
   if (!key) return false;
+  const pending = pendingPrivateUploadOwners.get(key);
+  if (pending && pending.expiresAt > Date.now() && pending.userId !== userId) {
+    return true;
+  }
   const pattern = `%${key}%`;
+  const encodedPattern = `%${encodeURIComponent(key)}%`;
   const rows = await prisma.$queryRawUnsafe<Array<{ found: number }>>(
     `SELECT 1 AS found FROM stores s
      WHERE (s."userId" IS DISTINCT FROM $1)
@@ -955,11 +1468,72 @@ async function isAssetOwnedByOtherUser(userId: string, urlOrKey: string): Promis
      SELECT 1 AS found FROM balance_transactions bt
      JOIN stores s ON s.id = bt."storeId"
      WHERE (s."userId" IS DISTINCT FROM $1)
-       AND bt."receiptUrl" LIKE $2
+       AND (bt."receiptUrl" LIKE $2 OR bt."receiptUrl" LIKE $3)
+     UNION ALL
+     SELECT 1 AS found FROM chatbot_payment_requests cpr
+     JOIN stores s ON s.id = cpr."storeId"
+     WHERE (s."userId" IS DISTINCT FROM $1)
+       AND (cpr."receiptUrl" LIKE $2 OR cpr."receiptUrl" LIKE $3)
+     UNION ALL
+     SELECT 1 AS found FROM chatbot_messages cm
+     JOIN chatbot_conversations cc ON cc.id = cm."conversationId"
+     JOIN stores s ON s.id = cc."storeId"
+     WHERE (s."userId" IS DISTINCT FROM $1)
+       AND (cm."mediaUrl" LIKE $2 OR cm."mediaUrl" LIKE $3)
      LIMIT 1`,
     userId,
-    pattern
+    pattern,
+    encodedPattern
   ).catch(() => []);
+  return Boolean(rows && rows.length > 0);
+}
+
+async function canUserAccessPrivateMedia(
+  auth: { isAdmin?: boolean; user?: { id?: string } | null; dbUser?: { id?: string } | null },
+  key: string,
+  meta: PrivateMediaMeta
+): Promise<boolean> {
+  if (auth.isAdmin) return true;
+  const uid1 = auth.user?.id || '';
+  const uid2 = auth.dbUser?.id || uid1;
+  if (!uid1 && !uid2) return false;
+
+  if (meta.ownerUserId && (meta.ownerUserId === uid1 || meta.ownerUserId === uid2)) {
+    return true;
+  }
+
+  const pending = pendingPrivateUploadOwners.get(key);
+  if (pending && pending.expiresAt > Date.now() && (pending.userId === uid1 || pending.userId === uid2)) {
+    return true;
+  }
+
+  if (!process.env.DATABASE_URL) return false;
+
+  const pattern = `%${key}%`;
+  const encodedPattern = `%${encodeURIComponent(key)}%`;
+  const rows = await prisma.$queryRawUnsafe<Array<{ found: number }>>(
+    `SELECT 1 AS found FROM chatbot_messages cm
+     JOIN chatbot_conversations cc ON cc.id = cm."conversationId"
+     JOIN stores s ON s.id = cc."storeId"
+     WHERE (s."userId" = $1 OR s."userId" = $2)
+       AND (cm."mediaUrl" LIKE $3 OR cm."mediaUrl" LIKE $4)
+     UNION ALL
+     SELECT 1 AS found FROM balance_transactions bt
+     JOIN stores s ON s.id = bt."storeId"
+     WHERE (s."userId" = $1 OR s."userId" = $2)
+       AND (bt."receiptUrl" LIKE $3 OR bt."receiptUrl" LIKE $4)
+     UNION ALL
+     SELECT 1 AS found FROM chatbot_payment_requests cpr
+     JOIN stores s ON s.id = cpr."storeId"
+     WHERE (s."userId" = $1 OR s."userId" = $2)
+       AND (cpr."receiptUrl" LIKE $3 OR cpr."receiptUrl" LIKE $4)
+     LIMIT 1`,
+    uid1,
+    uid2,
+    pattern,
+    encodedPattern
+  ).catch(() => []);
+
   return Boolean(rows && rows.length > 0);
 }
 
@@ -1001,11 +1575,72 @@ app.post('/api/r2/upload', upload.single('file'), async (req, res) => {
       originalName = req.body.name || `image-${Date.now()}.png`;
     }
 
-    const result = await uploadToStorage(buffer, originalName, mimeType, folder, oldUrl);
+    const result = await uploadToStorage(buffer, originalName, mimeType, folder, oldUrl, {
+      ownerUserId: auth.user.id,
+    });
     return res.json(result);
   } catch (err: any) {
     console.error('Error al subir a R2:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al procesar la imagen' });
+  }
+});
+
+// Authenticated & authorized private media streaming endpoint (receipts, chatbot photos/audio/video/docs)
+app.get('/api/media/private', async (req, res) => {
+  try {
+    const key = normalizeStorageKey(typeof req.query.key === 'string' ? req.query.key : '');
+    if (!key || !isPrivateStorageKey(key)) {
+      return res.status(400).json({ success: false, error: 'Recurso privado inválido' });
+    }
+
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+
+    const stored = await readPrivateObjectFromStorage(key);
+    if (!stored || stored.raw.length === 0) {
+      return res.status(404).json({ success: false, error: 'Archivo no encontrado' });
+    }
+
+    const { meta, data } = decryptPrivatePayload(stored.raw);
+    const allowed = await canUserAccessPrivateMedia(auth, key, meta);
+    if (!allowed) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado a este recurso privado' });
+    }
+
+    const mimeType =
+      meta.mimeType ||
+      (stored.s3ContentType && stored.s3ContentType !== 'application/octet-stream'
+        ? stored.s3ContentType
+        : inferMimeFromExtension(key));
+
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Content-Type', mimeType);
+
+    const total = data.length;
+    const rangeHeader = req.headers.range;
+    if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader)) {
+      const [startStr, endStr] = rangeHeader.replace(/^bytes=/i, '').split('-');
+      const start = startStr ? Math.max(0, Number.parseInt(startStr, 10)) : 0;
+      const end = endStr ? Math.min(total - 1, Number.parseInt(endStr, 10)) : total - 1;
+      if (Number.isFinite(start) && Number.isFinite(end) && start <= end && start < total) {
+        const chunk = data.subarray(start, end + 1);
+        res.status(206);
+        res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+        res.setHeader('Content-Length', String(chunk.length));
+        return res.end(chunk);
+      }
+    }
+
+    res.setHeader('Content-Length', String(total));
+    return res.status(200).end(data);
+  } catch (err: any) {
+    console.error('[PrivateMedia] Error sirviendo recurso privado:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Error cargando recurso privado' });
   }
 });
 
@@ -1393,10 +2028,34 @@ app.get('/api/store/:slug', async (req, res) => {
     if (!rawSlug) return res.status(400).json({ error: 'Falta slug' });
     const cleanSlug = rawSlug.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
 
-    const store = await fetchFullStoreBySlug(cleanSlug);
+    const [store, auth] = await Promise.all([
+      fetchFullStoreBySlug(cleanSlug),
+      getVerifiedAuth(req, res),
+    ]);
 
     if (!store) {
       return res.status(404).json({ error: 'Tienda no encontrada' });
+    }
+
+    const canViewPrivateData =
+      auth.authenticated && isStoreOwnerOrAdmin(auth, store.userId);
+
+    if (!canViewPrivateData) {
+      const {
+        userId: _omitUserId,
+        email: _omitEmail,
+        balance: _omitBalance,
+        ...publicStoreFields
+      } = store as any;
+      return res.json({
+        success: true,
+        store: {
+          ...publicStoreFields,
+          transactions: [],
+          orders: [],
+          visits: [],
+        },
+      });
     }
 
     return res.json({ success: true, store });
@@ -6567,6 +7226,15 @@ app.use('/api/admin/chatbot', chatbotModule.adminRouter);
 // Vite Middleware & SPA serving
 async function startServer() {
   void getCachedJwks().catch(() => {});
+  void migrateLegacyPublicPrivateAssets()
+    .then((r) => {
+      if (r.migratedDbRecords > 0 || r.deletedLegacyObjects > 0) {
+        console.log(
+          `[PrivateMedia Migration] Migrados ${r.migratedDbRecords} registros privados y eliminados ${r.deletedLegacyObjects} objetos legados públicos.`
+        );
+      }
+    })
+    .catch(() => {});
   chatbotModule.startChatbotHealthMonitor();
   const httpServer = http.createServer(app);
 

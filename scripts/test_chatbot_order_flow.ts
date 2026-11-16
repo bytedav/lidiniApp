@@ -245,7 +245,10 @@ async function runTests() {
     recentHistory: [],
   });
   assert.equal(t2.nextState.step, 'browsing');
-  assert.ok(t2.replyText.includes('TVS RAIDER 125 INYECTADA'), 'Debe mostrar el producto disponible al iniciar pedido');
+  assert.ok(
+    t2.replyText.includes('Qué producto') && t2.replyText.includes(kaelosCtx.storeUrl),
+    'Debe preguntar qué producto desea y compartir el enlace al catálogo al iniciar pedido'
+  );
   state = t2.nextState;
 
   // Unrecognized text in browsing MUST NOT loop back to full welcome menu (1/2/3/4)
@@ -643,7 +646,7 @@ async function runTests() {
     assert.ok(r1.includes('4️⃣ Hacer un pedido'));
 
     const r2 = await sendWhMsg('4', 2);
-    assert.ok(r2.includes('TVS RAIDER 125 INYECTADA'));
+    assert.ok(r2.includes('Qué producto') && r2.includes('kaelos'));
 
     const r3 = await sendWhMsg('Tvs raider 125', 3);
     assert.ok(r3.includes('1× TVS RAIDER 125 INYECTADA'));

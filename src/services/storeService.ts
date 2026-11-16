@@ -1191,8 +1191,10 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
 
   // 1. Carga directa y fresca desde el backend que consulta PostgreSQL
   try {
+    const authHeader = hasBrowserAuthHints() ? await getClientAuthHeader() : '';
     const apiRes = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}`, {
       credentials: 'include',
+      headers: authHeader ? { Authorization: authHeader } : undefined,
     });
     if (apiRes.ok) {
       const data = await apiRes.json();

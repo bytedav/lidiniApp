@@ -1649,9 +1649,16 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         conversationId: conv.id,
         patch: { mode: 'PERSONAL' },
       });
-      await dispatchBotReply(turn.replyText);
+      const hasReply = Boolean(turn.replyText && turn.replyText.trim());
+      if (hasReply) {
+        await dispatchBotReply(turn.replyText);
+      }
       const updated = (await getConversationById(prisma, conv.id)) || conv;
-      return { conversation: updated, botReplied: true, botReplyText: turn.replyText };
+      return {
+        conversation: updated,
+        botReplied: hasReply,
+        ...(hasReply ? { botReplyText: turn.replyText } : {}),
+      };
     }
 
     if (turn.createOrderPayload) {
@@ -1721,7 +1728,6 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         };
       } catch (err) {
         console.error('[Chatbot] Error guardando pedido:', err);
-        const failMsg = `Tu pedido quedó pendiente de confirmación manual por un inconveniente técnico. Le aviso al equipo de ${ctx.businessName} para que te responda por aquí.`;
         conv.mode = 'PERSONAL';
         await updateConversationFields(prisma, conv.id, { mode: 'PERSONAL' });
         publishStoreEvent({
@@ -1730,9 +1736,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           conversationId: conv.id,
           patch: { mode: 'PERSONAL' },
         });
-        await dispatchBotReply(failMsg);
         const updated = (await getConversationById(prisma, conv.id)) || conv;
-        return { conversation: updated, botReplied: true, botReplyText: failMsg };
+        return { conversation: updated, botReplied: false };
       }
     }
 

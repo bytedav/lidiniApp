@@ -23,9 +23,9 @@ function makeJsonResponse(status: number, body: unknown): Response {
   });
 }
 
-async function waitFor(predicate: () => boolean, timeoutMs = 4000): Promise<void> {
+async function waitFor(predicate: () => boolean | Promise<boolean>, timeoutMs = 4000): Promise<void> {
   const start = Date.now();
-  while (!predicate()) {
+  while (!(await predicate())) {
     if (Date.now() - start > timeoutMs) {
       throw new Error('Timed out waiting for async chatbot condition');
     }
@@ -1460,7 +1460,7 @@ async function runTests() {
         assert.ok(k2Reply.includes('#ORD-55AB12'), 'Phone-matched lookup must return latest order #ORD-55AB12');
         assert.ok(k2Reply.includes('Confirmado'), 'Phone-matched lookup must show real status "Confirmado"');
 
-        // K3: Unknown code "consulto por mi pedido ORD-NOEXISTE"
+        // K3: Unknown code "consulto por mi pedido ORD-NOEXISTE" -> silently switches to PERSONAL without replying
         const k3Before = sentTexts.filter((s) => s.number.includes('51966001122')).length;
         await originalFetch(orderStatusWhUrl, {
           method: 'POST',
@@ -1481,27 +1481,60 @@ async function runTests() {
             },
           }),
         });
-        await waitFor(
-          () => sentTexts.filter((s) => s.number.includes('51966001122')).length >= k3Before + 1
-        );
+        await waitFor(async () => {
+          const c = (await listConversationsForStore(orderStatusPrisma, 'store-order-status')).find((x) =>
+            x.customerPhone.includes('51966001122')
+          );
+          return c?.mode === 'PERSONAL';
+        });
         await sleep(80);
-        const k3Reply = sentTexts
-          .filter((s) => s.number.includes('51966001122'))
-          .slice(k3Before)
-          .map((s) => s.text)
-          .join('\n');
-        assert.ok(
-          k3Reply.includes('#ORD-NOEXISTE') && k3Reply.includes('No encontré'),
-          'Unknown code must respond politely that order code was not found'
-        );
-        assert.ok(!k3Reply.includes('No puedo consultar'), 'Must NOT say No puedo consultar');
-        assert.ok(!k3Reply.includes('*2*'), 'Must NOT tell customer to press *2* when escalating automatically');
+        const k3After = sentTexts.filter((s) => s.number.includes('51966001122')).length;
+        assert.equal(k3After, k3Before, 'Unknown order lookup must switch silently to PERSONAL with 0 bot replies');
         const k3Conv = (await listConversationsForStore(orderStatusPrisma, 'store-order-status')).find((c) =>
           c.customerPhone.includes('51966001122')
         );
         assert.equal(k3Conv?.mode, 'PERSONAL', 'Unknown order lookup must auto-switch conversation to PERSONAL');
+        assert.equal(
+          k3Conv?.messages.some((m) => m.sender === 'bot'),
+          false,
+          'Unknown order lookup must not store any bot handoff message'
+        );
 
-        // K4: Explicit cancel/modify shows current status & auto-escalates to PERSONAL without telling user *2*
+        // K3b: "Como va mi orden" with no matching phone order -> silently switches to PERSONAL with 0 bot replies
+        const k3bBefore = sentTexts.filter((s) => s.number.includes('51966009999')).length;
+        await originalFetch(orderStatusWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'MESSAGE',
+            instance: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51966009999@s.whatsapp.net',
+                Sender: '51966009999@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'status-query-k3b',
+                PushName: 'Cliente K3b',
+                Timestamp: new Date().toISOString(),
+              },
+              Message: { conversation: 'Como va mi orden' },
+            },
+          }),
+        });
+        await waitFor(async () => {
+          const c = (await listConversationsForStore(orderStatusPrisma, 'store-order-status')).find((x) =>
+            x.customerPhone.includes('51966009999')
+          );
+          return c?.mode === 'PERSONAL';
+        });
+        await sleep(80);
+        assert.equal(
+          sentTexts.filter((s) => s.number.includes('51966009999')).length,
+          k3bBefore,
+          '"Como va mi orden" without found orders must switch silently to PERSONAL with 0 bot replies'
+        );
+
+        // K4: Explicit cancel/modify silently auto-switches to PERSONAL with 0 bot replies
         const k4Before = sentTexts.filter((s) => s.number.includes('51945524929')).length;
         await originalFetch(orderStatusWhUrl, {
           method: 'POST',
@@ -1522,21 +1555,17 @@ async function runTests() {
             },
           }),
         });
-        await waitFor(
-          () => sentTexts.filter((s) => s.number.includes('51945524929')).length >= k4Before + 1
-        );
+        await waitFor(async () => {
+          const c = (await listConversationsForStore(orderStatusPrisma, 'store-order-status')).find((x) =>
+            x.customerPhone.includes('51945524929')
+          );
+          return c?.mode === 'PERSONAL';
+        });
         await sleep(80);
-        const k4Reply = sentTexts
-          .filter((s) => s.number.includes('51945524929'))
-          .slice(k4Before)
-          .map((s) => s.text)
-          .join('\n');
-        assert.ok(
-          k4Reply.includes('#ORD-89XU37') &&
-            k4Reply.includes('Enviado') &&
-            k4Reply.includes('No puedo modificar ni cancelar') &&
-            !k4Reply.includes('*2*'),
-          'Cancel/modify request must show current status and auto-escalate without prompting *2*'
+        assert.equal(
+          sentTexts.filter((s) => s.number.includes('51945524929')).length,
+          k4Before,
+          'Cancel/modify request must switch silently to PERSONAL with 0 bot replies'
         );
         const k4Conv = (await listConversationsForStore(orderStatusPrisma, 'store-order-status')).find((c) =>
           c.customerPhone.includes('51945524929')
@@ -1593,7 +1622,7 @@ async function runTests() {
           openStatus: { isOpen: true, nextOpeningText: null, summaryLines: [] },
         };
 
-        // L1: Payment voucher image description or "ya pague" -> auto-escalates to PERSONAL
+        // L1: Payment voucher image description or "ya pague" -> silently escalates to PERSONAL
         const voucherTurn = await runChatbotAiTurn({
           message: '[Imagen enviada por el cliente]: Comprobante de transferencia Yape de S/ 15.00',
           customerPhone: '51912340001',
@@ -1602,9 +1631,9 @@ async function runTests() {
           recentHistory: [{ sender: 'bot', text: '¡Hola!' }],
         });
         assert.equal(voucherTurn.escalateToPersonal, true, 'Payment voucher must auto-escalate to PERSONAL');
-        assert.ok(!voucherTurn.replyText.includes('*2*'), 'Payment voucher reply must not prompt *2*');
+        assert.equal(voucherTurn.replyText, '', 'Payment voucher escalation must be silent');
 
-        // L2: Unresolvable question in active store conversation -> auto-escalates to PERSONAL
+        // L2: Unresolvable question in active store conversation -> silently escalates to PERSONAL
         const unresolvedTurn = await runChatbotAiTurn({
           message: '¿Emiten factura electrónica con RUC?',
           customerPhone: '51912340002',
@@ -1613,7 +1642,7 @@ async function runTests() {
           recentHistory: [{ sender: 'bot', text: '¿Qué te gustaría pedir?' }],
         });
         assert.equal(unresolvedTurn.escalateToPersonal, true, 'Unresolvable active question must auto-escalate');
-        assert.ok(!unresolvedTurn.replyText.includes('*2*'), 'Auto-escalated reply must not ask for *2*');
+        assert.equal(unresolvedTurn.replyText, '', 'Unresolvable question escalation must be silent');
 
         // -------------------------------------------------------------------
         // Test M: Store/purchase intent recognition vs Personal WhatsApp chat silence
@@ -1634,7 +1663,7 @@ async function runTests() {
         );
         assert.equal(pantalonQueryTurn.nextState.step, 'browsing');
 
-        // M2: "Quiero realizar un pedido" -> must start order (NOT generic 1/2/3/4 welcome menu)
+        // M2: "Quiero realizar un pedido" -> must ask what they want and share catalog link (NOT list products or 1/2/3/4 menu)
         const realizarPedidoTurn = await runChatbotAiTurn({
           message: 'Quiero realizar un pedido',
           customerPhone: '51912340011',
@@ -1644,11 +1673,55 @@ async function runTests() {
           isFirstMessageEver: true,
         });
         assert.ok(
-          realizarPedidoTurn.replyText.includes('Café Latte') &&
+          realizarPedidoTurn.replyText.includes('Qué producto') &&
+            realizarPedidoTurn.replyText.includes(testCtx.storeUrl) &&
+            !realizarPedidoTurn.replyText.includes('Café Latte') &&
             !realizarPedidoTurn.replyText.includes('Información de la tienda'),
-          '"Quiero realizar un pedido" must trigger start_order, NOT the generic greeting menu'
+          '"Quiero realizar un pedido" must ask what product the user wants and link catalog without dumping products'
         );
         assert.equal(realizarPedidoTurn.nextState.step, 'browsing');
+
+        // M2b: Large catalog (e.g. 1000 products) must NEVER dump 1000 products on start_order or view_catalog
+        const largeCtx = {
+          ...testCtx,
+          products: Array.from({ length: 1000 }, (_, i) => ({
+            id: `prod-${i + 1}`,
+            name: `Producto ${i + 1}`,
+            price: 10 + (i % 20),
+            category: i % 2 === 0 ? 'Bebidas' : 'Postres',
+            description: '',
+            productType: 'simple',
+            isAvailable: true,
+            hasStock: true,
+            manageStock: false,
+            stockQuantity: null,
+            variants: [],
+          })),
+        };
+        const largeStartTurn = await runChatbotAiTurn({
+          message: 'Realizar pedido',
+          customerPhone: '51912340099',
+          rawState: createEmptyCartState(),
+          ctx: largeCtx,
+          recentHistory: [],
+          isFirstMessageEver: true,
+        });
+        assert.ok(!largeStartTurn.replyText.includes('Producto 1'), 'start_order must not list products');
+        assert.ok(largeStartTurn.replyText.includes(largeCtx.storeUrl), 'start_order must include catalog URL');
+
+        const largeCatalogTurn = await runChatbotAiTurn({
+          message: '3',
+          customerPhone: '51912340099',
+          rawState: createEmptyCartState(),
+          ctx: largeCtx,
+          recentHistory: [],
+        });
+        assert.ok(!largeCatalogTurn.replyText.includes('Producto 1'), 'view_catalog with 1000 products must not list all products');
+        assert.ok(
+          largeCatalogTurn.replyText.includes(largeCtx.storeUrl) &&
+            largeCatalogTurn.replyText.includes('Bebidas'),
+          'view_catalog with 1000 products must share catalog link and categories'
+        );
 
         // M3: Store info questions ("¿A qué hora abren?", "¿Dónde quedan?") -> store_info
         const storeHoursCtx = {
@@ -1688,7 +1761,7 @@ async function runTests() {
           isFirstMessageEver: true,
         });
         assert.equal(shippingTurn.escalateToPersonal, true, 'First-message shipping inquiry must escalate when no delivery field exists');
-        assert.ok(shippingTurn.replyText.includes('Multinovedades TJ'));
+        assert.equal(shippingTurn.replyText, '', 'First-message shipping escalation must be silent');
 
         const configuredDeliveryCtx = {
           ...testCtx,
@@ -1736,8 +1809,9 @@ async function runTests() {
         assert.equal(
           missingLocationTurn.escalateToPersonal,
           true,
-          'Location question when store address is empty must escalate to team without inventing'
+          'Location question when store address is empty must escalate silently without inventing'
         );
+        assert.equal(missingLocationTurn.replyText, '', 'Missing location escalation must be silent');
 
         // M5: Personal chats ("Hola jose como estas", "Vamos a jugar mañana?", "Dónde estás?") MUST stay 100% silent
         // BOTH on cold start AND when bot history exists at menu step
@@ -1831,7 +1905,8 @@ async function runTests() {
             recentHistory: [],
           });
           assert.ok(
-            aiRealizarPedido.replyText.includes('Café Latte') &&
+            aiRealizarPedido.replyText.includes('Qué producto') &&
+              aiRealizarPedido.replyText.includes(testCtx.storeUrl) &&
               !aiRealizarPedido.replyText.includes('Información de la tienda'),
             '"Quiero realizar un pedido" must NEVER show generic welcome menu even if AI tries to return greeting'
           );

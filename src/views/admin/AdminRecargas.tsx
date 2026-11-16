@@ -14,6 +14,11 @@ import {
   IoDownloadOutline,
 } from 'react-icons/io5';
 import { downloadCsv } from '../../services/adminService';
+import {
+  isPrivateMediaUrl,
+  triggerPrivateMediaAction,
+  usePrivateMediaUrl,
+} from '../../utils/privateMedia';
 
 interface AdminRecargasProps {
   recharges: any[];
@@ -72,6 +77,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
       recharges.find((r) => r.id === selectedTxId) ||
       null
     : null;
+  const resolvedSelectedReceiptUrl = usePrivateMediaUrl(selectedTx?.receiptUrl);
 
   const handleExportCsv = () => {
     const today = new Date().toISOString().slice(0, 10);
@@ -493,9 +499,15 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                         Ampliar
                       </button>
                       <a
-                        href={selectedTx.receiptUrl}
+                        href={resolvedSelectedReceiptUrl || selectedTx.receiptUrl}
                         target="_blank"
                         rel="noreferrer"
+                        onClick={(e) => {
+                          if (isPrivateMediaUrl(selectedTx.receiptUrl)) {
+                            e.preventDefault();
+                            void triggerPrivateMediaAction(selectedTx.receiptUrl);
+                          }
+                        }}
                         className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-slate-800"
                       >
                         Abrir <IoOpenOutline className="w-3.5 h-3.5" />
@@ -509,11 +521,15 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                     onClick={() => onViewReceipt(selectedTx.receiptUrl, selectedTx.storeName)}
                     className="rounded-lg bg-slate-100 border border-slate-200 overflow-hidden cursor-pointer flex items-center justify-center max-h-72"
                   >
-                    <img
-                      src={selectedTx.receiptUrl}
-                      alt="Comprobante de recarga"
-                      className="max-h-72 w-auto object-contain"
-                    />
+                    {resolvedSelectedReceiptUrl || !isPrivateMediaUrl(selectedTx.receiptUrl) ? (
+                      <img
+                        src={resolvedSelectedReceiptUrl || selectedTx.receiptUrl}
+                        alt="Comprobante de recarga"
+                        className="max-h-72 w-auto object-contain"
+                      />
+                    ) : (
+                      <div className="py-10 text-xs text-slate-500">Cargando comprobante...</div>
+                    )}
                   </div>
                 ) : (
                   <div className="py-8 text-center text-slate-400 italic bg-slate-50 rounded-lg border border-dashed border-slate-200">

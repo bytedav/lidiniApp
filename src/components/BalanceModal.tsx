@@ -18,6 +18,7 @@ import { BalanceTransaction } from '../types';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { fetchSaasConfig, SaasConfig } from '../services/saasPublicService';
 import { useLiveSync } from '../hooks/useLiveSync';
+import { isPrivateMediaUrl, usePrivateMediaUrl } from '../utils/privateMedia';
 
 interface BalanceModalProps {
   isOpen: boolean;
@@ -84,6 +85,8 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [viewingReceipt, setViewingReceipt] = useState<{ url: string; name: string } | null>(null);
+  const resolvedReceiptPreview = usePrivateMediaUrl(receiptPreview);
+  const resolvedViewingReceiptUrl = usePrivateMediaUrl(viewingReceipt?.url);
 
   const syncModalConfig = async (initial = false, forceFresh = false) => {
     if (initial && !saasConfig) setIsLoadingConfig(true);
@@ -730,9 +733,12 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                   <div className="flex items-center justify-between p-3 bg-emerald-50/50 border border-emerald-200 rounded-xl">
                     <div className="flex items-center gap-2.5 overflow-hidden">
                       <img
-                        src={receiptPreview}
+                        src={
+                          resolvedReceiptPreview ||
+                          (!isPrivateMediaUrl(receiptPreview) ? receiptPreview : undefined)
+                        }
                         alt="Comprobante preview"
-                        className="w-10 h-10 object-cover rounded-lg border border-emerald-200 shrink-0"
+                        className="w-10 h-10 object-cover rounded-lg border border-emerald-200 shrink-0 bg-slate-100"
                       />
                       <div className="overflow-hidden">
                         <div className="text-xs font-bold text-slate-800 truncate">
@@ -793,11 +799,15 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               </button>
             </div>
             <div className="max-h-[70vh] overflow-auto flex items-center justify-center bg-slate-100 rounded-xl p-2">
-              <img
-                src={viewingReceipt.url}
-                alt="Comprobante completo"
-                className="max-h-[65vh] object-contain rounded-lg"
-              />
+              {resolvedViewingReceiptUrl || !isPrivateMediaUrl(viewingReceipt.url) ? (
+                <img
+                  src={resolvedViewingReceiptUrl || viewingReceipt.url}
+                  alt="Comprobante completo"
+                  className="max-h-[65vh] object-contain rounded-lg"
+                />
+              ) : (
+                <div className="py-12 text-xs text-slate-500">Cargando comprobante...</div>
+              )}
             </div>
             <div className="text-right">
               <button
