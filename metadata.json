@@ -1,5 +1,5 @@
 {
-  "name": "LIDINI - Plataforma de Tiendas Online y Pedidos por WhatsApp",
+  "name": "LIDINI ADMIN",
   "description": "Crea y gestiona tu catálogo online con pedidos directos a WhatsApp, reportes, métodos de pago, personalización y cupones.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
