@@ -54,6 +54,24 @@ export interface ConversationCartState {
   };
 }
 
+export interface LookedUpOrderInfo {
+  id: string;
+  status: string;
+  amount: number;
+  currency?: string | null;
+  deliveryMethod?: string | null;
+  paymentMethod?: string | null;
+  createdAt?: string | Date | null;
+  items?: Array<{ name: string; quantity: number }>;
+  trackingUrl?: string;
+}
+
+export interface OrderLookupResult {
+  found: boolean;
+  requestedOrderCode?: string | null;
+  order?: LookedUpOrderInfo | null;
+}
+
 export interface AiTurnResult {
   replyText: string;
   nextState: ConversationCartState;
@@ -642,6 +660,7 @@ const ALLOWED_INTENTS = [
   'answer_checkout_field',
   'confirm_order',
   'ask_during_summary',
+  'query_order_status',
   'modify_order_existing',
   'off_topic',
   'unknown',
@@ -680,6 +699,7 @@ export const PARSED_INTENT_JSON_SCHEMA = {
       items: { type: 'string' },
     },
     couponCode: { type: 'string' },
+    requestedOrderCode: { type: 'string' },
     fieldAnswer: { type: 'string' },
     explicitConfirm: { type: 'boolean' },
     answerToCustomerQuestion: { type: 'string' },
@@ -699,6 +719,7 @@ export interface ParsedUserIntent {
   removeProductName?: string;
   selectedOptionTexts?: string[];
   couponCode?: string;
+  requestedOrderCode?: string;
   fieldAnswer?: string;
   explicitConfirm?: boolean;
   answerToCustomerQuestion?: string;
@@ -862,6 +883,7 @@ export function parseAndValidateAiResponse(
 
   const removeProductName = trimToMax(obj.removeProductName, MAX_SHORT_STRING_LEN);
   const couponCode = trimToMax(obj.couponCode, MAX_SHORT_STRING_LEN);
+  const requestedOrderCode = trimToMax(obj.requestedOrderCode, 64)?.replace(/^#/, '').toUpperCase();
   const fieldAnswer = trimToMax(obj.fieldAnswer, MAX_SHORT_STRING_LEN);
   const explicitConfirm = coerceBoolean(obj.explicitConfirm);
   const isAngryOrComplaint = coerceBoolean(obj.isAngryOrComplaint);
@@ -872,6 +894,7 @@ export function parseAndValidateAiResponse(
     ...(removeProductName !== undefined ? { removeProductName } : {}),
     ...(selectedOptionTexts ? { selectedOptionTexts } : {}),
     ...(couponCode !== undefined ? { couponCode } : {}),
+    ...(requestedOrderCode !== undefined ? { requestedOrderCode } : {}),
     ...(fieldAnswer !== undefined ? { fieldAnswer } : {}),
     ...(explicitConfirm !== undefined ? { explicitConfirm } : {}),
     ...(answerToCustomerQuestion !== undefined ? { answerToCustomerQuestion } : {}),
@@ -925,7 +948,7 @@ async function classifyWithAi(
     `7. Si step="confirming_order":`,
     `   - SOLO pon intent="confirm_order" y explicitConfirm=true si el cliente confirma explícitamente ("sí", "si", "confirmo", "dale", "ok confirmo", "yes", "sim").`,
     `   - Si el cliente hace una pregunta ("¿pero tiene papas?", "¿cuánto demora?", "¿puedo pagar con tarjeta?") pon intent="ask_during_summary" y explicitConfirm=false, y responde su duda en answerToCustomerQuestion sin inventar datos.`,
-    `8. Si pide cancelar/modificar/ver estado de un pedido YA creado anteriormente, o reenvía un resumen de pedido con link de rastreo de tienda online (#ORD-... / orders.lidini.com) -> modify_order_existing (NUNCA add_items ni generar otro pedido).`,
+    `8. Si consulta por el estado, seguimiento o avance de un pedido YA realizado ("consulto por mi pedido ORD-...", "¿en qué estado está mi pedido?", "¿cómo va mi pedido?", "¿ya salió mi pedido?") -> query_order_status (extrae el código en requestedOrderCode si lo menciona, ej. "ORD-89XU37"). Si pide cancelar, anular o modificar un pedido ya confirmado, o reenvía un resumen con link de rastreo (orders.lidini.com) -> modify_order_existing (extrae requestedOrderCode si lo menciona). NUNCA uses add_items ni generes otro pedido en estos casos.`,
     `9. Si pregunta temas ajenos a la tienda (tareas, programación, recetas, política, consejos) -> off_topic.`,
     `10. Si pide productos para agregar al pedido -> add_items con matchedProducts (usando los productId exactos del catálogo).`,
     `11. Pagos: el bot no procesa pagos automáticos ni genera links de pago. Si el cliente pregunta por medios o formas de pago (en confirming_order usa intent="ask_during_summary"; fuera de ahí usa intent="ask_product_detail" con answerToCustomerQuestion), responde SOLO según los medios activos en paymentMethods y sus datos reales cargados:`,
@@ -1425,6 +1448,120 @@ const GREETING_ONLY_REGEX =
 const GREETING_STARTER_REGEX =
   /^(hola+s?|holi+s?|buenas|buen dia|buenos dias|buenas tardes|buenas noches|hey|hi|hello|ola|oi|saludos|que tal|inicio|menu|ver menu)\b/i;
 
+const ORDER_MODIFY_OR_CANCEL_REGEX =
+  /\b(cancelar|cancela|anular|anula|modificar|modifica|cambiar|cambia|editar|edita|corregir|corrige|devolver|devolucion|reembolso|reembolsar|agregarle|quitarle)\b/;
+
+const ORDER_STATUS_STRONG_PHRASES = [
+  'consulto por mi pedido',
+  'consulto por el pedido',
+  'consulta por mi pedido',
+  'consulta de pedido',
+  'consultar pedido',
+  'consultar mi pedido',
+  'estado de mi pedido',
+  'estado del pedido',
+  'estado de pedido',
+  'como va mi pedido',
+  'como esta mi pedido',
+  'donde esta mi pedido',
+  'en que estado esta',
+  'que paso con mi pedido',
+  'ya salio mi pedido',
+  'ya enviaron mi pedido',
+  'cuando llega mi pedido',
+  'cuando me llega',
+  'ya esta listo mi pedido',
+  'saber de mi pedido',
+  'informacion de mi pedido',
+  'info de mi pedido',
+  'seguimiento de mi pedido',
+  'rastreo de mi pedido',
+  'rastrear mi pedido',
+  'consulto por mi orden',
+  'estado de mi orden',
+  'estado de la orden',
+  'como va mi orden',
+  'donde esta mi orden',
+];
+
+export function extractOrderCodeFromText(message: string): string | null {
+  const raw = String(message || '').trim();
+  if (!raw) return null;
+
+  const urlCodeMatch = raw.match(/[?&](?:id|orderId)=([A-Za-z0-9_-]{4,64})/i);
+  if (urlCodeMatch) {
+    return urlCodeMatch[1].replace(/^#/, '').toUpperCase();
+  }
+
+  const ordPedMatch = raw.match(/(?:#|\b)((?:ORD|PED)-[A-Z0-9]{3,16})\b/i);
+  if (ordPedMatch) {
+    return ordPedMatch[1].toUpperCase();
+  }
+
+  const genericPrefixedMatch = raw.match(/(?:#|\b)([A-Z]{2,5}-[A-Z0-9]{4,14})\b/i);
+  if (genericPrefixedMatch) {
+    return genericPrefixedMatch[1].toUpperCase();
+  }
+
+  const uuidMatch = raw.match(/\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i);
+  if (uuidMatch) {
+    return uuidMatch[1].toLowerCase();
+  }
+
+  return null;
+}
+
+function detectDeterministicOrderQuery(
+  text: string,
+  nClean: string,
+  state: ConversationCartState
+): ParsedUserIntent | null {
+  const extractedCode = extractOrderCodeFromText(text);
+  const hasExplicitOrdCode = Boolean(
+    extractedCode && (/^(?:ORD|PED)-/i.test(extractedCode) || /^[0-9a-f]{8}-/i.test(extractedCode))
+  );
+  const hasStrongStatusPhrase = ORDER_STATUS_STRONG_PHRASES.some((p) => nClean.includes(p));
+  const mentionsOrderWord = /\b(pedido|orden|compra|envio|despacho)\b/.test(nClean);
+  const hasWeakOrderStatusPhrase =
+    state.items.length === 0 &&
+    (nClean.includes('mi pedido') ||
+      nClean.includes('mi orden') ||
+      (mentionsOrderWord &&
+        (/\bestado\b/.test(nClean) ||
+          /\bconsulto\b/.test(nClean) ||
+          /\bconsulta\b/.test(nClean) ||
+          /\bseguimiento\b/.test(nClean) ||
+          /\brastreo\b/.test(nClean) ||
+          /\brastrear\b/.test(nClean) ||
+          /\bcomo va\b/.test(nClean) ||
+          /\bdonde esta\b/.test(nClean))));
+
+  const hasCancelOrModify =
+    ORDER_MODIFY_OR_CANCEL_REGEX.test(nClean) &&
+    (state.items.length === 0 || hasExplicitOrdCode) &&
+    (mentionsOrderWord || Boolean(extractedCode));
+
+  if (hasCancelOrModify) {
+    return {
+      intent: 'modify_order_existing',
+      ...(extractedCode ? { requestedOrderCode: extractedCode } : {}),
+    };
+  }
+
+  if (
+    hasStrongStatusPhrase ||
+    hasWeakOrderStatusPhrase ||
+    (extractedCode && (hasExplicitOrdCode || mentionsOrderWord || state.items.length === 0))
+  ) {
+    return {
+      intent: 'query_order_status',
+      ...(extractedCode ? { requestedOrderCode: extractedCode } : {}),
+    };
+  }
+
+  return null;
+}
+
 function deterministicFallbackParse(
   message: string,
   state: ConversationCartState,
@@ -1531,6 +1668,11 @@ function deterministicFallbackParse(
     return { intent: 'thanks' };
   }
 
+  const orderQueryIntent = detectDeterministicOrderQuery(text, nClean, state);
+  if (orderQueryIntent) {
+    return orderQueryIntent;
+  }
+
   if (
     nClean === '1' ||
     nClean === 'info' ||
@@ -1586,13 +1728,6 @@ function deterministicFallbackParse(
     )
   ) {
     return { intent: 'start_order' };
-  }
-
-  if (
-    state.items.length === 0 &&
-    (nClean.includes('mi pedido') || nClean.includes('estado del pedido') || nClean.includes('cancelar pedido'))
-  ) {
-    return { intent: 'modify_order_existing' };
   }
 
   if (n.startsWith('quitar ') || n.startsWith('sacar ') || n.startsWith('eliminar ')) {
@@ -2001,6 +2136,124 @@ export function detectStorefrontOnlineOrder(
   return null;
 }
 
+function formatOrderStatusBadgeAndNote(
+  statusRaw: string,
+  businessName: string
+): { badge: string; explanation: string } {
+  const status = normStr(statusRaw);
+  if (status === 'pendiente') {
+    return {
+      badge: '⏳ *Pendiente*',
+      explanation: `Tu pedido fue registrado y está esperando confirmación de *${businessName}*.`,
+    };
+  }
+  if (status === 'confirmado') {
+    return {
+      badge: '✅ *Confirmado*',
+      explanation: `*${businessName}* ya confirmó tu pedido y lo está preparando.`,
+    };
+  }
+  if (status === 'cobrado') {
+    return {
+      badge: '💳 *Cobrado*',
+      explanation: 'El pago de tu pedido fue acreditado y continúa en proceso.',
+    };
+  }
+  if (status === 'enviado') {
+    return {
+      badge: '🚚 *Enviado*',
+      explanation: '¡Tu pedido ya fue despachado y está en camino!',
+    };
+  }
+  if (status === 'entregado') {
+    return {
+      badge: '📦 *Entregado*',
+      explanation: 'Tu pedido ya figura como entregado. ¡Gracias por tu compra!',
+    };
+  }
+  if (status === 'cancelado') {
+    return {
+      badge: '❌ *Cancelado*',
+      explanation: 'Este pedido figura como cancelado.',
+    };
+  }
+  if (status === 'rechazado') {
+    return {
+      badge: '❌ *Rechazado*',
+      explanation: `Este pedido fue rechazado por *${businessName}*.`,
+    };
+  }
+  if (status === 'historico') {
+    return {
+      badge: '📁 *Histórico*',
+      explanation: 'Este pedido ya fue cerrado y archivado.',
+    };
+  }
+  return {
+    badge: `📋 *${statusRaw}*`,
+    explanation: '',
+  };
+}
+
+function buildOrderStatusLookupReply(
+  lookup: OrderLookupResult | null | undefined,
+  requestedCode: string | null | undefined,
+  ctx: ChatbotStoreContext,
+  isModifyOrCancelRequest: boolean
+): string {
+  if (lookup?.found && lookup.order) {
+    const ord = lookup.order;
+    const { badge, explanation } = formatOrderStatusBadgeAndNote(ord.status, ctx.businessName);
+    const lines: string[] = [
+      `📦 *Pedido #${ord.id}*`,
+      `📋 Estado actual: ${badge}`,
+    ];
+    if (explanation) {
+      lines.push(explanation);
+    }
+    if (ord.amount > 0) {
+      lines.push(`💰 Total: ${formatMoney(ord.amount, ctx.currencySymbol, ctx.hideDecimals)}`);
+    }
+    if (ord.deliveryMethod) {
+      lines.push(`🚚 Entrega: ${ord.deliveryMethod}`);
+    }
+    if (ord.items && ord.items.length > 0) {
+      const summary = ord.items
+        .slice(0, 4)
+        .map((it) => `${it.quantity}× ${it.name}`)
+        .join(', ');
+      const extra = ord.items.length > 4 ? ` (+${ord.items.length - 4} más)` : '';
+      lines.push(`🛍️ Detalle: ${summary}${extra}`);
+    }
+    if (ord.trackingUrl) {
+      lines.push(`🔎 Rastreo en vivo: ${ord.trackingUrl}`);
+    }
+    if (isModifyOrCancelRequest) {
+      lines.push(
+        `No puedo modificar ni cancelar pedidos directamente desde aquí; responde *2* para hablar con el equipo de *${ctx.businessName}*.`
+      );
+    } else {
+      lines.push(
+        `Si necesitas ayuda o algún cambio sobre este pedido, responde *2* para hablar con el equipo de *${ctx.businessName}*.`
+      );
+    }
+    return lines.join('\n');
+  }
+
+  const cleanCode = (requestedCode || lookup?.requestedOrderCode || '').trim().replace(/^#/, '').toUpperCase();
+  if (isModifyOrCancelRequest) {
+    if (cleanCode) {
+      return `No puedo modificar ni cancelar pedidos directamente desde aquí y tampoco encontré el pedido *#${cleanCode}* en *${ctx.businessName}*. Responde *2* para hablar con el equipo.`;
+    }
+    return `No puedo modificar ni cancelar pedidos que ya fueron realizados directamente desde aquí. Si necesitas hacer un cambio o cancelarlo, responde *2* para hablar con el equipo de *${ctx.businessName}*.`;
+  }
+
+  if (cleanCode) {
+    return `No encontré ningún pedido con el código *#${cleanCode}* en *${ctx.businessName}*. Verifica que el código sea correcto o responde *2* para hablar con el equipo.`;
+  }
+  return `No encontré pedidos recientes asociados a tu número en *${ctx.businessName}*. Envíame tu código de pedido (por ejemplo *ORD-...*) o tu link de rastreo para revisarlo, o responde *2* para hablar con el equipo.`;
+}
+
 export async function runChatbotAiTurn(params: {
   message: string;
   customerPhone: string;
@@ -2009,21 +2262,35 @@ export async function runChatbotAiTurn(params: {
   recentHistory: Array<{ sender: string; text: string }>;
   isFirstMessageEver?: boolean;
   existingOnlineOrderStatus?: string | null;
+  lookupOrderStatus?: (orderCode?: string | null) => Promise<OrderLookupResult>;
 }): Promise<AiTurnResult> {
-  const { message, customerPhone, ctx, recentHistory, isFirstMessageEver, existingOnlineOrderStatus } = params;
+  const {
+    message,
+    customerPhone,
+    ctx,
+    recentHistory,
+    isFirstMessageEver,
+    existingOnlineOrderStatus,
+    lookupOrderStatus,
+  } = params;
   const state = normalizeCartState(params.rawState);
   const text = message.trim();
 
   // Online catalog storefront order sent to WhatsApp (identified via live tracking link):
   // acknowledge registration and NEVER treat its item lines as a new bot order/cart.
+  // If the customer is specifically asking for order status with a tracking URL (not forwarding the checkout summary),
+  // answer cleanly with full status lookup instead of "Recibimos tu pedido".
   const detectedOnlineOrder = detectStorefrontOnlineOrder(text, ctx.storeUrl);
-  if (detectedOnlineOrder) {
+  const normMsgLower = normStr(text);
+  const isCheckoutForwardSummary =
+    normMsgLower.includes('nuevo pedido') || normMsgLower.includes('detalle del pedido');
+  if (detectedOnlineOrder && isCheckoutForwardSummary) {
     const hasPaymentReceiptAttachment =
       /\[(?:Imagen|Documento)[^\]]*\][^\n]*(?:comprobante|yape|plin|transferencia|deposito|pago|voucher|operacion|bcp|bbva|interbank|scotiabank|mercado\s*pago)/i.test(
         text
       );
     const lines: string[] = [
-      `✅ ¡Recibimos tu pedido *#${detectedOnlineOrder.orderId}* de la tienda online! Ya está registrado en *${ctx.businessName}*, no es necesario generarlo de nuevo.`,
+      `✅ ¡Recibimos tu pedido *#${detectedOnlineOrder.orderId}* de la tienda online! Ya está registrado en *${ctx.businessName}*.`,
     ];
     if (existingOnlineOrderStatus) {
       lines.push(`📋 *Estado:* ${existingOnlineOrderStatus}`);
@@ -2044,11 +2311,24 @@ export async function runChatbotAiTurn(params: {
     };
   }
 
+  if (detectedOnlineOrder && !isCheckoutForwardSummary) {
+    const cleanCode = detectedOnlineOrder.orderId.replace(/^#/, '');
+    const lookup = lookupOrderStatus ? await lookupOrderStatus(cleanCode) : null;
+    if (lookup?.found && lookup.order && !lookup.order.trackingUrl) {
+      lookup.order.trackingUrl = detectedOnlineOrder.trackingUrl;
+    }
+    return {
+      replyText: buildOrderStatusLookupReply(lookup, cleanCode, ctx, false),
+      nextState: state,
+    };
+  }
+
   // Quick deterministic fast-paths to respond in <1ms without unnecessary LLM latency
   const n = normStr(text);
   const nClean = n.replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
   const hasQuestionMark = text.includes('?') || text.includes('¿');
   let parsed: ParsedUserIntent | null = null;
+  const detOrderFast = detectDeterministicOrderQuery(text, nClean, state);
 
   if ((state.step === 'menu' || state.step === 'browsing') && ['1', '2', '3', '4'].includes(nClean)) {
     parsed = deterministicFallbackParse(text, state, ctx);
@@ -2063,6 +2343,13 @@ export async function runChatbotAiTurn(params: {
     THANKS_REGEX.test(nClean)
   ) {
     parsed = { intent: 'thanks' };
+  } else if (
+    detOrderFast &&
+    state.step !== 'checkout_field' &&
+    state.step !== 'configuring_product' &&
+    state.step !== 'confirming_order'
+  ) {
+    parsed = detOrderFast;
   } else if (
     (state.step === 'menu' || state.step === 'browsing') &&
     !hasQuestionMark &&
@@ -2261,10 +2548,20 @@ export async function runChatbotAiTurn(params: {
     };
   }
 
-  // 7. Existing order modification/status query
-  if (parsed.intent === 'modify_order_existing') {
+  // 7. Existing order status lookup & modification/cancellation
+  if (parsed.intent === 'query_order_status' || parsed.intent === 'modify_order_existing') {
+    const requestedCode = parsed.requestedOrderCode || extractOrderCodeFromText(text);
+    const lookup = lookupOrderStatus ? await lookupOrderStatus(requestedCode) : null;
+    const baseReply = buildOrderStatusLookupReply(
+      lookup,
+      requestedCode,
+      ctx,
+      parsed.intent === 'modify_order_existing'
+    );
     return {
-      replyText: `No puedo consultar, modificar ni cancelar pedidos que ya fueron confirmados. Si necesitas hacer un cambio en un pedido ya enviado, responde *2* para hablar con el equipo de ${ctx.businessName}.`,
+      replyText: pendingFieldForReply
+        ? `${baseReply}\n\n${formatCheckoutFieldQuestion(pendingFieldForReply, ctx)}`
+        : baseReply,
       nextState: state,
     };
   }

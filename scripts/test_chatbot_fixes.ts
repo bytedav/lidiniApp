@@ -1228,8 +1228,10 @@ async function runTests() {
         'Reply must acknowledge registered online order ID and tracking URL'
       );
       assert.ok(
-        !onlineReply.includes('¡Anotado!') && !onlineReply.includes('finalizar'),
-        'Bot MUST NOT add storefront order items to a new bot cart or prompt to finalize another order'
+        !onlineReply.includes('¡Anotado!') &&
+          !onlineReply.includes('finalizar') &&
+          !onlineReply.includes('no es necesario generarlo de nuevo'),
+        'Bot MUST NOT add storefront order items to a new bot cart, prompt to finalize, or include removed phrase'
       );
 
       const onlineConv = (await listConversationsForStore(dummyPrisma, 'store-fixes')).find((c) =>
@@ -1243,6 +1245,244 @@ async function runTests() {
       );
       assert.equal(onlineConv?.cartData?.items?.length || 0, 0, 'Bot cart MUST remain empty');
       assert.equal(onlineConv?.cartData?.step, 'menu', 'Bot step MUST reset to menu');
+
+      // ---------------------------------------------------------------------
+      // Test K: Order status queries (explicit code, phone lookup, missing, modify/cancel)
+      // ---------------------------------------------------------------------
+      const { extractOrderCodeFromText } = await import('../server/chatbot/aiEngine');
+      assert.equal(extractOrderCodeFromText('Hola, consulto por mi pedido ORD-89XU37'), 'ORD-89XU37');
+      assert.equal(extractOrderCodeFromText('mi pedido #ord-ab1234'), 'ORD-AB1234');
+      assert.equal(extractOrderCodeFromText('como va mi orden?'), null);
+
+      const mockOrdersDb = [
+        {
+          id: 'ORD-89XU37',
+          storeId: 'store-fixes',
+          status: 'Enviado',
+          amount: 45,
+          currency: 'PEN',
+          customerPhone: '51945524929',
+          deliveryMethod: 'Envío a domicilio',
+          paymentMethod: 'Yape',
+          chatbotConversationId: null,
+          createdAt: new Date('2026-11-16T02:00:00Z'),
+          items: [{ name: 'Café Latte', quantity: 3 }],
+        },
+        {
+          id: 'ORD-55AB12',
+          storeId: 'store-fixes',
+          status: 'Confirmado',
+          amount: 15,
+          currency: 'PEN',
+          customerPhone: '+51987009988',
+          deliveryMethod: 'Retiro en tienda',
+          paymentMethod: 'Efectivo',
+          chatbotConversationId: null,
+          createdAt: new Date('2026-11-16T03:00:00Z'),
+          items: [{ name: 'Café Latte', quantity: 1 }],
+        },
+      ];
+
+      const orderStatusPrisma: any = {
+        order: {
+          findFirst: async (args: any) => {
+            const w = args?.where || {};
+            return (
+              mockOrdersDb.find((o) => {
+                if (w.storeId && o.storeId !== w.storeId) return false;
+                if (w.id) {
+                  const targetId = typeof w.id === 'string' ? w.id : w.id.equals;
+                  return o.id.toLowerCase() === String(targetId || '').toLowerCase();
+                }
+                if (Array.isArray(w.OR)) {
+                  return w.OR.some((clause: any) => {
+                    if (clause.chatbotConversationId && o.chatbotConversationId === clause.chatbotConversationId) {
+                      return true;
+                    }
+                    if (typeof clause.customerPhone === 'string') {
+                      return o.customerPhone === clause.customerPhone;
+                    }
+                    if (clause.customerPhone?.endsWith) {
+                      return o.customerPhone.endsWith(clause.customerPhone.endsWith);
+                    }
+                    return false;
+                  });
+                }
+                return false;
+              }) || null
+            );
+          },
+        },
+      };
+
+      const orderStatusMod = createChatbotModule({
+        prisma: orderStatusPrisma,
+        getVerifiedAuth: async () => ({
+          authenticated: true,
+          user: { id: 'user-owner', email: 'owner@fixes.local' },
+        }),
+        getVerifiedAdminUser: async () => ({ authorized: false, status: 403 }),
+        isStoreOwnerOrAdmin: () => true,
+        fetchFullStoreBySlug: async () => fakeStore,
+        fetchFullStoreByOwner: async () => fakeStore,
+      });
+
+      const orderStatusApp = express();
+      orderStatusApp.use(express.json());
+      orderStatusApp.post('/api/chatbot/webhook/:storeId', orderStatusMod.handleWebhook);
+      const orderStatusServer = http.createServer(orderStatusApp);
+      await new Promise<void>((resolve) => orderStatusServer.listen(0, '127.0.0.1', resolve));
+      const orderStatusAddr = orderStatusServer.address() as any;
+      const orderStatusWhUrl = `http://127.0.0.1:${orderStatusAddr.port}/api/chatbot/webhook/store-fixes?secret=test-webhook-secret`;
+
+      try {
+        // K1: Customer sends "Hola, consulto por mi pedido ORD-89XU37"
+        const k1Before = sentTexts.filter((s) => s.number.includes('51945524929')).length;
+        const k1Resp = await originalFetch(orderStatusWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'MESSAGE',
+            instance: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51945524929@s.whatsapp.net',
+                Sender: '51945524929@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'status-query-k1',
+                PushName: 'Kaelos',
+                Timestamp: new Date().toISOString(),
+              },
+              Message: { conversation: 'Hola, consulto por mi pedido ORD-89XU37' },
+            },
+          }),
+        });
+        assert.equal(k1Resp.status, 200);
+        await waitFor(
+          () => sentTexts.filter((s) => s.number.includes('51945524929')).length >= k1Before + 1
+        );
+        await sleep(80);
+        const k1Reply = sentTexts
+          .filter((s) => s.number.includes('51945524929'))
+          .slice(k1Before)
+          .map((s) => s.text)
+          .join('\n');
+        assert.ok(k1Reply.includes('#ORD-89XU37'), 'Status reply must mention #ORD-89XU37');
+        assert.ok(k1Reply.includes('Enviado'), 'Status reply must include real DB status "Enviado"');
+        assert.ok(!k1Reply.includes('No puedo consultar'), 'Must NOT refuse order status lookup');
+
+        // K2: Customer asks without code "¿En qué estado está mi pedido?" -> matches via phone
+        const k2Before = sentTexts.filter((s) => s.number.includes('51987009988')).length;
+        const k2Resp = await originalFetch(orderStatusWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'MESSAGE',
+            instance: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '99110022334455@lid',
+                Sender: '99110022334455@lid',
+                SenderAlt: '51987009988@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'status-query-k2',
+                PushName: 'Cliente K2',
+                Timestamp: new Date().toISOString(),
+              },
+              Message: { conversation: '¿En qué estado está mi pedido?' },
+            },
+          }),
+        });
+        assert.equal(k2Resp.status, 200);
+        await waitFor(
+          () => sentTexts.filter((s) => s.number.includes('51987009988') || s.number.includes('99110022334455')).length >= k2Before + 1
+        );
+        await sleep(80);
+        const k2Reply = sentTexts
+          .filter((s) => s.number.includes('51987009988') || s.number.includes('99110022334455'))
+          .slice(k2Before)
+          .map((s) => s.text)
+          .join('\n');
+        assert.ok(k2Reply.includes('#ORD-55AB12'), 'Phone-matched lookup must return latest order #ORD-55AB12');
+        assert.ok(k2Reply.includes('Confirmado'), 'Phone-matched lookup must show real status "Confirmado"');
+
+        // K3: Unknown code "consulto por mi pedido ORD-NOEXISTE"
+        const k3Before = sentTexts.filter((s) => s.number.includes('51966001122')).length;
+        await originalFetch(orderStatusWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'MESSAGE',
+            instance: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51966001122@s.whatsapp.net',
+                Sender: '51966001122@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'status-query-k3',
+                PushName: 'Cliente K3',
+                Timestamp: new Date().toISOString(),
+              },
+              Message: { conversation: 'consulto por mi pedido ORD-NOEXISTE' },
+            },
+          }),
+        });
+        await waitFor(
+          () => sentTexts.filter((s) => s.number.includes('51966001122')).length >= k3Before + 1
+        );
+        await sleep(80);
+        const k3Reply = sentTexts
+          .filter((s) => s.number.includes('51966001122'))
+          .slice(k3Before)
+          .map((s) => s.text)
+          .join('\n');
+        assert.ok(
+          k3Reply.includes('#ORD-NOEXISTE') && k3Reply.includes('No encontré'),
+          'Unknown code must respond politely that order code was not found'
+        );
+        assert.ok(!k3Reply.includes('No puedo consultar'), 'Must NOT say No puedo consultar');
+
+        // K4: Explicit cancel/modify still directs to *2* while also showing current status
+        const k4Before = sentTexts.filter((s) => s.number.includes('51945524929')).length;
+        await originalFetch(orderStatusWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'MESSAGE',
+            instance: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51945524929@s.whatsapp.net',
+                Sender: '51945524929@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'status-query-k4',
+                PushName: 'Kaelos',
+                Timestamp: new Date().toISOString(),
+              },
+              Message: { conversation: 'quiero cancelar mi pedido ORD-89XU37' },
+            },
+          }),
+        });
+        await waitFor(
+          () => sentTexts.filter((s) => s.number.includes('51945524929')).length >= k4Before + 1
+        );
+        await sleep(80);
+        const k4Reply = sentTexts
+          .filter((s) => s.number.includes('51945524929'))
+          .slice(k4Before)
+          .map((s) => s.text)
+          .join('\n');
+        assert.ok(
+          k4Reply.includes('#ORD-89XU37') &&
+            k4Reply.includes('Enviado') &&
+            k4Reply.includes('*2*') &&
+            k4Reply.includes('No puedo modificar ni cancelar'),
+          'Cancel/modify request must show current status and direct to *2* without modifying'
+        );
+      } finally {
+        await sleep(120);
+        await new Promise<void>((resolve) => orderStatusServer.close(() => resolve()));
+      }
 
       console.log('ALL CHATBOT ANTI-SPAM & WHATSAPP SYNC TESTS PASSED');
     } finally {

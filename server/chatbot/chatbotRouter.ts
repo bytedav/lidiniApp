@@ -30,6 +30,7 @@ import {
   generateOrderCode,
 } from './storeContext';
 import {
+  OrderLookupResult,
   createEmptyCartState,
   detectStorefrontOnlineOrder,
   runChatbotAiTurn,
@@ -1415,12 +1416,132 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       fallbackRealPhone ||
       (!isLidJid(replyTarget) ? normalizeWhatsappNumber(replyTarget) || replyTarget : replyTarget);
 
+    const orderRepo = (prisma as any)?.order;
+    const canQueryOrders = orderRepo && typeof orderRepo.findFirst === 'function';
+
+    const lookupOrderStatusForConversation = async (
+      requestedOrderCode?: string | null
+    ): Promise<OrderLookupResult> => {
+      const cleanCode = String(requestedOrderCode || '')
+        .trim()
+        .replace(/^#/, '');
+
+      if (!canQueryOrders) {
+        return {
+          found: false,
+          requestedOrderCode: cleanCode ? cleanCode.toUpperCase() : null,
+          order: null,
+        };
+      }
+
+      let dbOrder: any = null;
+      const orderSelect = {
+        id: true,
+        status: true,
+        amount: true,
+        currency: true,
+        deliveryMethod: true,
+        paymentMethod: true,
+        createdAt: true,
+        items: {
+          select: { name: true, quantity: true },
+        },
+      };
+
+      if (cleanCode) {
+        dbOrder = await orderRepo
+          .findFirst({
+            where: {
+              storeId: ctx.storeId,
+              id: { equals: cleanCode, mode: 'insensitive' },
+            },
+            select: orderSelect,
+          })
+          .catch(() => null);
+      } else {
+        const rawPhones = [
+          orderCustomerPhone,
+          conv.realPhone,
+          conv.customerPhone,
+          fallbackRealPhone,
+        ].filter((v): v is string => Boolean(v && String(v).trim()));
+
+        const orClauses: any[] = [{ chatbotConversationId: conv.id }];
+        const seenTokens = new Set<string>();
+        for (const rawPhone of rawPhones) {
+          const trimmed = String(rawPhone).trim();
+          const digits = normalizeWhatsappNumber(trimmed) || trimmed.replace(/\D/g, '');
+          const candidates = [trimmed];
+          if (digits && digits.length >= 6) {
+            candidates.push(digits, `+${digits}`);
+            if (digits.length >= 9) {
+              const last9 = digits.slice(-9);
+              candidates.push(last9);
+              if (!seenTokens.has(`ends:${last9}`)) {
+                seenTokens.add(`ends:${last9}`);
+                orClauses.push({ customerPhone: { endsWith: last9 } });
+              }
+            }
+          }
+          for (const c of candidates) {
+            if (c && !seenTokens.has(`eq:${c}`)) {
+              seenTokens.add(`eq:${c}`);
+              orClauses.push({ customerPhone: c });
+            }
+          }
+        }
+
+        dbOrder = await orderRepo
+          .findFirst({
+            where: {
+              storeId: ctx.storeId,
+              OR: orClauses,
+            },
+            orderBy: { createdAt: 'desc' },
+            select: orderSelect,
+          })
+          .catch(() => null);
+      }
+
+      if (!dbOrder) {
+        return {
+          found: false,
+          requestedOrderCode: cleanCode ? cleanCode.toUpperCase() : null,
+          order: null,
+        };
+      }
+
+      return {
+        found: true,
+        requestedOrderCode: cleanCode ? cleanCode.toUpperCase() : String(dbOrder.id),
+        order: {
+          id: String(dbOrder.id),
+          status: String(dbOrder.status),
+          amount: Number(dbOrder.amount) || 0,
+          currency: dbOrder.currency ? String(dbOrder.currency) : ctx.currencyCode,
+          deliveryMethod: dbOrder.deliveryMethod ? String(dbOrder.deliveryMethod) : null,
+          paymentMethod: dbOrder.paymentMethod ? String(dbOrder.paymentMethod) : null,
+          createdAt: dbOrder.createdAt || null,
+          items: Array.isArray(dbOrder.items)
+            ? dbOrder.items.map((it: any) => ({
+                name: String(it.name || ''),
+                quantity: Number(it.quantity) || 1,
+              }))
+            : [],
+          trackingUrl: buildOrderTrackingUrl(String(dbOrder.id), baseUrl),
+        },
+      };
+    };
+
     const detectedOnlineOrder = detectStorefrontOnlineOrder(combinedText, ctx.storeUrl);
     let existingOnlineOrderStatus: string | null = null;
-    if (detectedOnlineOrder && process.env.DATABASE_URL) {
-      const dbOrder = await prisma.order
+    if (detectedOnlineOrder && canQueryOrders) {
+      const dbOrder = await orderRepo
         .findFirst({
-          where: { id: detectedOnlineOrder.orderId, storeId: ctx.storeId },
+          where: {
+            id: { equals: detectedOnlineOrder.orderId, mode: 'insensitive' },
+            storeId: ctx.storeId,
+          },
           select: { status: true },
         })
         .catch(() => null);
@@ -1438,6 +1559,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       isFirstMessageEver:
         isNewConversation || reopenedFromCompleted || historyBeforeBatch.length === 0,
       existingOnlineOrderStatus,
+      lookupOrderStatus: lookupOrderStatusForConversation,
     });
 
     // If AI engine decides to stay silent (e.g. casual/personal chat unrelated to store)
