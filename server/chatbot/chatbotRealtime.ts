@@ -109,3 +109,17 @@ export function publishStoreEvent(event: ChatbotRealtimeEvent): void {
     }
   }
 }
+
+export function disconnectStoreSubscribers(storeId: string): void {
+  const subs = subscribersByStore.get(storeId);
+  if (!subs) return;
+  for (const sub of subs) {
+    clearInterval(sub.heartbeatTimer);
+    try {
+      sub.res.end();
+    } catch {
+      /* socket already closed */
+    }
+  }
+  subscribersByStore.delete(storeId);
+}

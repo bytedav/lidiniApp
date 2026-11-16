@@ -32,6 +32,12 @@ import {
   listAllEvolutionGoInstances,
   normalizeEvolutionInstanceName,
 } from './server/chatbot/evolutionClient';
+import {
+  extractOwnedStorageKey,
+  normalizeMaintenanceStorageKey,
+  runDatabaseOrphansAudit,
+  runR2AndMediaAudit,
+} from './server/maintenanceAudit';
 
 const resolveOrderFieldSystemKey = (f: { name?: string; id?: string; systemKey?: string | null }): string | null => {
   if (f.systemKey && ['nombre', 'pago', 'entrega', 'direccion', 'aclaraciones'].includes(f.systemKey)) {
@@ -714,11 +720,7 @@ function getS3Client(): { s3: S3Client | null; config: ReturnType<typeof getR2Co
 }
 
 function normalizeStorageKey(rawKey: string | null | undefined): string | null {
-  if (!rawKey || typeof rawKey !== 'string') return null;
-  const clean = rawKey.trim().replace(/^\/+/, '');
-  if (!clean || clean.includes('..') || clean.includes('\\') || clean.includes('\0')) return null;
-  if (!/^[a-zA-Z0-9/_-]+(\.[a-zA-Z0-9_-]+)?$/.test(clean)) return null;
-  return clean;
+  return normalizeMaintenanceStorageKey(rawKey);
 }
 
 function isPrivateStorageKey(key: string): boolean {
@@ -748,45 +750,12 @@ function inferMimeFromExtension(filePathOrKey: string): string {
 }
 
 /**
- * Extracts storage key from a URL or key string
+ * Extracts storage key from an owned R2 / local / private media URL or key string.
+ * External third-party URLs return null so they are never treated as R2 objects.
  */
 function extractStorageKey(urlOrKey: string): string | null {
-  if (!urlOrKey || typeof urlOrKey !== 'string') return null;
-  const clean = urlOrKey.trim();
-  if (clean.startsWith('data:') || clean.startsWith('blob:')) return null;
-
-  try {
-    if (clean.includes('/api/media/private')) {
-      const parsed = new URL(clean, 'http://local');
-      const keyParam = parsed.searchParams.get('key');
-      return normalizeStorageKey(keyParam);
-    }
-
-    if (clean.startsWith('/uploads/')) {
-      return normalizeStorageKey(clean.replace(/^\/uploads\//, ''));
-    }
-    if (clean.includes('/uploads/')) {
-      const idx = clean.indexOf('/uploads/');
-      return normalizeStorageKey(clean.substring(idx + 9));
-    }
-
-    if (clean.startsWith('http://') || clean.startsWith('https://')) {
-      const parsed = new URL(clean);
-      const pathname = parsed.pathname.replace(/^\/+/, '');
-      const { config } = getS3Client();
-      if (config.privateBucketName && pathname.startsWith(config.privateBucketName + '/')) {
-        return normalizeStorageKey(pathname.substring(config.privateBucketName.length + 1));
-      }
-      if (config.bucketName && pathname.startsWith(config.bucketName + '/')) {
-        return normalizeStorageKey(pathname.substring(config.bucketName.length + 1));
-      }
-      return normalizeStorageKey(pathname);
-    }
-
-    return normalizeStorageKey(clean);
-  } catch {
-    return normalizeStorageKey(clean);
-  }
+  const { config } = getS3Client();
+  return extractOwnedStorageKey(urlOrKey, config);
 }
 
 async function readStreamToBuffer(body: any, maxBytes = MAX_PRIVATE_OBJECT_READ_BYTES): Promise<Buffer> {
@@ -910,6 +879,82 @@ async function deleteFromStorage(urlOrKey: string): Promise<boolean> {
   }
 
   return deleted;
+}
+
+/**
+ * Safely deletes owned R2/local URLs only if no remaining record in PostgreSQL still references them.
+ */
+async function deleteUnreferencedMediaUrls(candidateUrls: Array<string | null | undefined>): Promise<number> {
+  const uniqueUrls = Array.from(
+    new Set(
+      candidateUrls
+        .map((u) => (typeof u === 'string' ? u.trim() : ''))
+        .filter((u) => Boolean(u) && Boolean(extractStorageKey(u)))
+    )
+  );
+  if (uniqueUrls.length === 0) return 0;
+
+  let urlsToDelete = uniqueUrls;
+  if (process.env.DATABASE_URL) {
+    try {
+      const [refStores, refProducts, refTxs, refChatPay, refChatMsgs] = await Promise.all([
+        prisma.store.findMany({
+          where: {
+            OR: [
+              { logoUrl: { in: uniqueUrls } },
+              { bannerUrl: { in: uniqueUrls } },
+              { mobileBannerUrl: { in: uniqueUrls } },
+            ],
+          },
+          select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
+        }),
+        prisma.product.findMany({
+          where: { images: { hasSome: uniqueUrls } },
+          select: { images: true },
+        }),
+        prisma.balanceTransaction.findMany({
+          where: { receiptUrl: { in: uniqueUrls } },
+          select: { receiptUrl: true },
+        }),
+        prisma.chatbotPaymentRequest.findMany({
+          where: { receiptUrl: { in: uniqueUrls } },
+          select: { receiptUrl: true },
+        }),
+        prisma.chatbotMessage.findMany({
+          where: { mediaUrl: { in: uniqueUrls } },
+          select: { mediaUrl: true },
+        }),
+      ]);
+
+      const stillReferenced = new Set<string>();
+      for (const s of refStores) {
+        if (s.logoUrl) stillReferenced.add(s.logoUrl.trim());
+        if (s.bannerUrl) stillReferenced.add(s.bannerUrl.trim());
+        if (s.mobileBannerUrl) stillReferenced.add(s.mobileBannerUrl.trim());
+      }
+      for (const p of refProducts) {
+        for (const img of p.images || []) {
+          if (img) stillReferenced.add(img.trim());
+        }
+      }
+      for (const t of refTxs) if (t.receiptUrl) stillReferenced.add(t.receiptUrl.trim());
+      for (const pr of refChatPay) if (pr.receiptUrl) stillReferenced.add(pr.receiptUrl.trim());
+      for (const cm of refChatMsgs) if (cm.mediaUrl) stillReferenced.add(cm.mediaUrl.trim());
+
+      urlsToDelete = uniqueUrls.filter((u) => !stillReferenced.has(u));
+    } catch {
+      // Do not delete if DB reference check failed
+      return 0;
+    }
+  }
+
+  if (urlsToDelete.length === 0) return 0;
+  let deletedCount = 0;
+  const results = await Promise.allSettled(urlsToDelete.map((u) => deleteFromStorage(u)));
+  for (const r of results) {
+    if (r.status === 'fulfilled' && r.value) deletedCount += 1;
+  }
+  return deletedCount;
 }
 
 /**
@@ -2347,6 +2392,18 @@ app.post('/api/store/settings', async (req, res) => {
     } else if (auth.isAdmin && updatedSettings.disabledReason !== undefined) {
       storeUpdateData.disabledReason = updatedSettings.disabledReason ? String(updatedSettings.disabledReason) : null;
     }
+    const isUpdatingMedia =
+      updatedSettings.logoUrl !== undefined ||
+      updatedSettings.bannerUrl !== undefined ||
+      updatedSettings.mobileBannerUrl !== undefined;
+    let previousStoreMedia: { logoUrl?: string | null; bannerUrl?: string | null; mobileBannerUrl?: string | null } | null = null;
+    if (isUpdatingMedia && process.env.DATABASE_URL) {
+      previousStoreMedia = await prisma.store.findUnique({
+        where: { id: store.id },
+        select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
+      }).catch(() => null);
+    }
+
     if (updatedSettings.logoUrl !== undefined) {
       const clean = (updatedSettings.logoUrl || '').trim();
       storeUpdateData.logoUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
@@ -2717,6 +2774,22 @@ app.post('/api/store/settings', async (req, res) => {
 
     if (tasks.length > 0) {
       await Promise.all(tasks);
+    }
+
+    if (previousStoreMedia) {
+      const replacedStoreUrls: string[] = [];
+      if (updatedSettings.logoUrl !== undefined && previousStoreMedia.logoUrl && previousStoreMedia.logoUrl.trim() !== (storeUpdateData.logoUrl || '')) {
+        replacedStoreUrls.push(previousStoreMedia.logoUrl);
+      }
+      if (updatedSettings.bannerUrl !== undefined && previousStoreMedia.bannerUrl && previousStoreMedia.bannerUrl.trim() !== (storeUpdateData.bannerUrl || '')) {
+        replacedStoreUrls.push(previousStoreMedia.bannerUrl);
+      }
+      if (updatedSettings.mobileBannerUrl !== undefined && previousStoreMedia.mobileBannerUrl && previousStoreMedia.mobileBannerUrl.trim() !== (storeUpdateData.mobileBannerUrl || '')) {
+        replacedStoreUrls.push(previousStoreMedia.mobileBannerUrl);
+      }
+      if (replacedStoreUrls.length > 0) {
+        void deleteUnreferencedMediaUrls(replacedStoreUrls).catch(() => {});
+      }
     }
 
     if (storeUpdateData.username !== undefined || storeUpdateData.isDisabled !== undefined || storeUpdateData.disabledReason !== undefined) {
@@ -3269,7 +3342,7 @@ app.post('/api/products/delete', async (req, res) => {
     const [prod, targetStore] = await Promise.all([
       prisma.product.findUnique({
         where: { id: productId },
-        select: { storeId: true, store: { select: { userId: true, isDisabled: true, disabledReason: true } } },
+        select: { storeId: true, images: true, store: { select: { userId: true, isDisabled: true, disabledReason: true } } },
       }),
       cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
     ]);
@@ -3316,6 +3389,10 @@ app.post('/api/products/delete', async (req, res) => {
       console.warn(`[API] El producto ${productId} no se encontró en DB o ya fue eliminado:`, e?.message);
       return null;
     });
+
+    if (Array.isArray(prod?.images) && prod.images.length > 0) {
+      void deleteUnreferencedMediaUrls(prod.images).catch(() => {});
+    }
 
     // 2. Sincronizar límites de producto y limpiar categorías vacías en 1 sola consulta SQL CTE
     const resolvedStoreId = prod?.storeId || targetStore?.id || '';
@@ -3366,14 +3443,14 @@ app.post('/api/products/sync', async (req, res) => {
     const hasDatabase = Boolean(process.env.DATABASE_URL);
 
     let store: { id: string; userId: string; isDisabled: boolean; disabledReason: string | null } | null = null;
-    let existingProdOwner: { id: string; storeId: string; sortOrder: number } | null = null;
+    let existingProdOwner: { id: string; storeId: string; sortOrder: number; images: string[] } | null = null;
 
     const [combinedRows, auth] = await Promise.all([
       hasDatabase
         ? prisma.$queryRawUnsafe<any[]>(
             `SELECT
                s.id, s."userId", s."isDisabled", s."disabledReason",
-               p.id AS "existingProdId", p."storeId" AS "existingProdStoreId", p."sortOrder" AS "existingSortOrder"
+               p.id AS "existingProdId", p."storeId" AS "existingProdStoreId", p."sortOrder" AS "existingSortOrder", p."images" AS "existingImages"
              FROM stores s
              LEFT JOIN products p ON p.id = $2
              WHERE s.username = $1 OR s.id = $1
@@ -3388,10 +3465,10 @@ app.post('/api/products/sync', async (req, res) => {
             }),
             prisma.product.findUnique({
               where: { id: product.id },
-              select: { id: true, storeId: true, sortOrder: true },
+              select: { id: true, storeId: true, sortOrder: true, images: true },
             }),
           ]).then(([s, p]) =>
-            s ? [{ ...s, existingProdId: p?.id || null, existingProdStoreId: p?.storeId || null, existingSortOrder: p?.sortOrder ?? 0 }] : []
+            s ? [{ ...s, existingProdId: p?.id || null, existingProdStoreId: p?.storeId || null, existingSortOrder: p?.sortOrder ?? 0, existingImages: p?.images || [] }] : []
           ),
       getVerifiedAuth(req, res),
     ]);
@@ -3409,6 +3486,7 @@ app.post('/api/products/sync', async (req, res) => {
           id: row.existingProdId,
           storeId: row.existingProdStoreId,
           sortOrder: Number(row.existingSortOrder) || 0,
+          images: Array.isArray(row.existingImages) ? row.existingImages : [],
         };
       }
     }
@@ -3735,6 +3813,16 @@ app.post('/api/products/sync', async (req, res) => {
     }
 
     await Promise.all(postSaveOps);
+
+    if (existingProdOwner?.images?.length) {
+      const keptImageSet = new Set(finalImgs.map((u: string) => u.trim()));
+      const removedImages = existingProdOwner.images.filter(
+        (u) => typeof u === 'string' && u.trim() && !keptImageSet.has(u.trim())
+      );
+      if (removedImages.length > 0) {
+        void deleteUnreferencedMediaUrls(removedImages).catch(() => {});
+      }
+    }
 
     return res.json({ success: true, product: { ...saved, categoryName } });
   } catch (err: any) {
@@ -5558,7 +5646,14 @@ app.post('/api/admin/stores/delete', async (req, res) => {
             },
           });
 
-          // 2d. Pedidos e ítems
+          // 2d. Pedidos e ítems (desvincular también order_items externos si algún otro pedido apuntara a un producto de la tienda)
+          await tx.$executeRawUnsafe(
+            `UPDATE public.order_items
+             SET "productId" = NULL
+             WHERE "productId" IN (SELECT id FROM public.products WHERE "storeId" = $1)`,
+            store.id
+          );
+
           await tx.$executeRawUnsafe(
             `DELETE FROM public.order_items WHERE "orderId" IN (SELECT id FROM public.orders WHERE "storeId" = $1)`,
             store.id
@@ -5629,7 +5724,10 @@ app.post('/api/admin/stores/delete', async (req, res) => {
               });
 
               if (uuidRegex.test(targetUserId)) {
-                await tx.$executeRawUnsafe(`DELETE FROM auth.users WHERE id = $1::uuid`, targetUserId);
+                await tx.$executeRawUnsafe(
+                  `DO $$ BEGIN DELETE FROM auth.users WHERE id = $1::uuid; EXCEPTION WHEN OTHERS THEN NULL; END $$;`,
+                  targetUserId
+                );
               }
 
               await tx.user.deleteMany({ where: { id: targetUserId } });
@@ -5660,7 +5758,10 @@ app.post('/api/admin/stores/delete', async (req, res) => {
                       data: { adminUserId: null },
                     });
                     if (uuidRegex.test(ru.id)) {
-                      await tx.$executeRawUnsafe(`DELETE FROM auth.users WHERE id = $1::uuid`, ru.id).catch(() => {});
+                      await tx.$executeRawUnsafe(
+                        `DO $$ BEGIN DELETE FROM auth.users WHERE id = $1::uuid; EXCEPTION WHEN OTHERS THEN NULL; END $$;`,
+                        ru.id
+                      );
                     }
                     await tx.user.deleteMany({ where: { id: ru.id } });
                   }
@@ -5673,9 +5774,9 @@ app.post('/api/admin/stores/delete', async (req, res) => {
                 ]);
                 if (leftUsers === 0 && leftStores === 0) {
                   await tx.$executeRawUnsafe(
-                    `DELETE FROM auth.users WHERE LOWER(email) = LOWER($1)`,
+                    `DO $$ BEGIN DELETE FROM auth.users WHERE LOWER(email) = LOWER($1); EXCEPTION WHEN OTHERS THEN NULL; END $$;`,
                     targetUserEmail
-                  ).catch(() => {});
+                  );
                 }
               }
 
@@ -5686,9 +5787,11 @@ app.post('/api/admin/stores/delete', async (req, res) => {
         { timeout: 30000 }
       );
 
-      // 3. Una vez confirmada la transacción en BD, limpiar caches + instancias Evolution Go + imágenes R2
+      // 3. Una vez confirmada la transacción en BD, limpiar caches + estado chatbot en memoria + instancias Evolution Go + imágenes R2
       invalidateStoreLookupCache(store.id);
       invalidateStoreLookupCache(store.username);
+      chatbotModule.cleanupStoreState(store.id);
+      newsGlobalCache = null;
       if (targetUserId && userDeleted) {
         invalidateUserCache(targetUserId);
       }
@@ -5740,8 +5843,14 @@ app.post('/api/admin/stores/delete', async (req, res) => {
         }
       }
 
+      let storageDeletedCount = 0;
       if (urlsToDelete.length > 0) {
-        void Promise.allSettled(urlsToDelete.map((u) => deleteFromStorage(u))).catch(() => {});
+        const storageResults = await Promise.allSettled(urlsToDelete.map((u) => deleteFromStorage(u)));
+        for (const r of storageResults) {
+          if (r.status === 'fulfilled' && r.value) {
+            storageDeletedCount += 1;
+          }
+        }
       }
 
       // 4. Registro de auditoría no bloqueante
@@ -5761,6 +5870,7 @@ app.post('/api/admin/stores/delete', async (req, res) => {
               userEmail: store.user?.email || store.email,
               evolutionInstancesDeleted: deletedEvolutionInstances,
               storageUrlsFound: urlsToDelete.length,
+              storageDeletedCount,
               deletedBy: adminCheck.user?.email,
             },
             ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
@@ -5770,14 +5880,14 @@ app.post('/api/admin/stores/delete', async (req, res) => {
         .catch((e: any) => console.warn('Could not record audit log:', e?.message));
 
       console.log(
-        `[API /api/admin/stores/delete] Tienda ${store.username} eliminada (userDeleted=${userDeleted}, storageFiles=${urlsToDelete.length}, evolutionDeleted=${deletedEvolutionInstances.join(',') || 'none'}).`
+        `[API /api/admin/stores/delete] Tienda ${store.username} eliminada (userDeleted=${userDeleted}, storageFiles=${storageDeletedCount}/${urlsToDelete.length}, evolutionDeleted=${deletedEvolutionInstances.join(',') || 'none'}).`
       );
       return res.json({
         success: true,
         deleted: true,
         storeId: store.id,
         userDeleted,
-        storageDeletedCount: urlsToDelete.length,
+        storageDeletedCount,
         evolutionInstancesDeleted: deletedEvolutionInstances.length,
       });
     } else {
@@ -7357,6 +7467,126 @@ app.post('/api/admin/users/role', async (req, res) => {
   }
 });
 
+
+// Admin Maintenance API: Auditoría y limpieza de R2/fotos y datos huérfanos en BD
+app.post('/api/admin/maintenance/r2-audit', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const dryRun = req.body?.dryRun !== false;
+    const graceMinutes =
+      typeof req.body?.graceMinutes === 'number' && Number.isFinite(req.body.graceMinutes)
+        ? req.body.graceMinutes
+        : 15;
+    const checkExternalUrls = Boolean(req.body?.checkExternalUrls);
+
+    const { s3, config } = getS3Client();
+    const report = await runR2AndMediaAudit(
+      {
+        prisma,
+        s3,
+        r2Config: config,
+        localUploadsDir,
+        privateUploadsDir,
+        pendingPrivateUploadOwners,
+        onStoresModified: () => invalidateStoreLookupCache(),
+      },
+      { dryRun, graceMinutes, checkExternalUrls }
+    );
+
+    if (!dryRun && process.env.DATABASE_URL) {
+      void prisma.adminAuditLog
+        .create({
+          data: {
+            adminUserId: adminCheck.user?.id,
+            action: 'EDITAR_CONFIG_SAAS',
+            targetEntity: 'SaasSetting',
+            targetId: 'r2-audit',
+            targetName: 'Auditoría R2 y Fotos',
+            details: {
+              maintenanceType: 'r2_audit',
+              graceMinutes: report.graceMinutes,
+              checkExternalUrls: report.checkExternalUrls,
+              summary: report.summary,
+              executedBy: adminCheck.user?.email,
+            },
+            ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+            userAgent: (req.headers['user-agent'] as string) || undefined,
+          },
+        })
+        .catch((e: any) => console.warn('Could not record audit log:', e?.message));
+    }
+
+    return res.json({ success: true, report });
+  } catch (err: any) {
+    console.error('Error in POST /api/admin/maintenance/r2-audit:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al auditar almacenamiento R2' });
+  }
+});
+
+app.post('/api/admin/maintenance/db-orphans-audit', async (req, res) => {
+  try {
+    const adminCheck = await getVerifiedAdminUser(req, res);
+    if (!adminCheck.authorized) {
+      return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+    }
+
+    const dryRun = req.body?.dryRun !== false;
+    const cleanSoftDeletedStores = req.body?.cleanSoftDeletedStores !== false;
+    const cleanOrphanUsers = req.body?.cleanOrphanUsers !== false;
+    const cleanAuthOrphanUsers = req.body?.cleanAuthOrphanUsers !== false;
+
+    const report = await runDatabaseOrphansAudit(
+      {
+        prisma,
+        deleteStorageUrl: (urlOrKey) => deleteFromStorage(urlOrKey),
+        cleanupStoreMemory: (storeId) => chatbotModule.cleanupStoreState(storeId),
+        invalidateStoreCache: (keyOrId) => invalidateStoreLookupCache(keyOrId),
+        invalidateUserCache: (userId) => invalidateUserCache(userId),
+        invalidateNewsCache: () => {
+          newsGlobalCache = null;
+        },
+      },
+      {
+        dryRun,
+        cleanSoftDeletedStores,
+        cleanOrphanUsers,
+        cleanAuthOrphanUsers,
+      }
+    );
+
+    if (!dryRun && process.env.DATABASE_URL) {
+      void prisma.adminAuditLog
+        .create({
+          data: {
+            adminUserId: adminCheck.user?.id,
+            action: 'EDITAR_CONFIG_SAAS',
+            targetEntity: 'SaasSetting',
+            targetId: 'db-orphans-audit',
+            targetName: 'Auditoría BD Huérfanos',
+            details: {
+              maintenanceType: 'db_orphans_audit',
+              options: report.options,
+              counts: report.counts,
+              executed: report.executed,
+              executedBy: adminCheck.user?.email,
+            },
+            ip: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1',
+            userAgent: (req.headers['user-agent'] as string) || undefined,
+          },
+        })
+        .catch((e: any) => console.warn('Could not record audit log:', e?.message));
+    }
+
+    return res.json({ success: true, report });
+  } catch (err: any) {
+    console.error('Error in POST /api/admin/maintenance/db-orphans-audit:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al auditar huérfanos en BD' });
+  }
+});
 
 // Chatbot WhatsApp routers (las rutas /webhook* ya fueron montadas arriba con límite de 1mb)
 app.use('/api/chatbot', chatbotModule.router);

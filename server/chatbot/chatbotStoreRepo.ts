@@ -158,6 +158,16 @@ const memConfigs = new Map<string, ChatbotConfigRecord>();
 const memConversations = new Map<string, ChatbotConversationRecord>();
 const memMessages = new Map<string, ChatbotMessageRecord[]>();
 
+export function purgeInMemoryChatbotStore(storeId: string): void {
+  memConfigs.delete(storeId);
+  for (const [convId, conv] of memConversations.entries()) {
+    if (conv.storeId === storeId) {
+      memConversations.delete(convId);
+      memMessages.delete(convId);
+    }
+  }
+}
+
 function useDb(): boolean {
   return Boolean(process.env.DATABASE_URL);
 }

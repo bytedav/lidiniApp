@@ -55,6 +55,7 @@ import {
   listConversationsForStore,
   normalizeExcludedPhonesList,
   purgeExpiredChatbotData,
+  purgeInMemoryChatbotStore,
   removeMatchingExcludedPhones,
   syncExcludedConversationsToPersonal,
   updateChatbotConfig,
@@ -62,7 +63,11 @@ import {
   updateMessageById,
   updateMessageDeliveryStatusByExternalId,
 } from './chatbotStoreRepo';
-import { publishStoreEvent, subscribeStoreEvents } from './chatbotRealtime';
+import {
+  disconnectStoreSubscribers,
+  publishStoreEvent,
+  subscribeStoreEvents,
+} from './chatbotRealtime';
 import {
   MAX_AV_MEDIA_BYTES,
   StorageValidationError,
@@ -3803,11 +3808,34 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     timer.unref?.();
   }
 
+  function cleanupStoreState(storeId: string): void {
+    if (!storeId) return;
+    for (const [bucketKey, bucket] of pendingDebounceByKey.entries()) {
+      if (bucket.storeId === storeId) {
+        if (bucket.timer) {
+          clearTimeout(bucket.timer);
+          bucket.timer = null;
+        }
+        pendingDebounceByKey.delete(bucketKey);
+      }
+    }
+    fullStoreCache.delete(storeId);
+    lastLiveStatusCheckByStore.delete(storeId);
+    for (const [k, v] of liteStoreCache.entries()) {
+      if (v.data?.id === storeId) {
+        liteStoreCache.delete(k);
+      }
+    }
+    disconnectStoreSubscribers(storeId);
+    purgeInMemoryChatbotStore(storeId);
+  }
+
   return {
     router,
     adminRouter,
     handleWebhook,
     notifyOrderStatusChangeToWhatsapp,
     startChatbotHealthMonitor,
+    cleanupStoreState,
   };
 }

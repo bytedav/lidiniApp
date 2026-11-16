@@ -562,7 +562,12 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       setStores((prev) => prev.filter((st) => st.id !== targetStore.id));
       setRecharges((prev) => prev.filter((r) => r.storeId !== targetStore.id));
       setFeedbacks((prev) => prev.filter((f) => f.storeId !== targetStore.id));
-      showToast(`Tienda ${targetStore.businessName} eliminada del sistema`);
+      const parts: string[] = [`Empresa ${targetStore.businessName} eliminada en cascada`];
+      if (res.userDeleted) parts.push('usuario eliminado');
+      if (res.storageDeletedCount && res.storageDeletedCount > 0) {
+        parts.push(`${res.storageDeletedCount} archivo(s) R2 borrados`);
+      }
+      showToast(parts.join(' · '));
       skipNextModalRefreshRef.current = true;
       setStoreForDelete(null);
       void loadMetrics();
@@ -918,6 +923,12 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             logs={auditLogs}
             isLoading={auditLogsLoading}
             onRefresh={loadAuditLogs}
+            onToast={showToast}
+            onAuditCompleted={() => {
+              void loadAuditLogs();
+              void loadMetrics();
+              void loadStores();
+            }}
           />
         )}
 

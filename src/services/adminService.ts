@@ -468,7 +468,13 @@ export async function deleteStoreByAdmin(
   storeId: string,
   storeUsername: string,
   _adminUserId?: string
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{
+  success: boolean;
+  userDeleted?: boolean;
+  storageDeletedCount?: number;
+  evolutionInstancesDeleted?: number;
+  error?: string;
+}> {
   try {
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
 
@@ -515,7 +521,12 @@ export async function deleteStoreByAdmin(
       const json = await res.json().catch(() => null);
       if (res.ok && json?.success) {
         clearLocalKeys();
-        return { success: true };
+        return {
+          success: true,
+          userDeleted: Boolean(json.userDeleted),
+          storageDeletedCount: Number(json.storageDeletedCount) || 0,
+          evolutionInstancesDeleted: Number(json.evolutionInstancesDeleted) || 0,
+        };
       }
 
       if (res.status === 404 || res.status >= 502) {
@@ -542,11 +553,12 @@ export async function deleteStoreByAdmin(
     // 2. Fallback a RPC admin_delete_store (recolectando antes las URLs de imágenes para no dejarlas huérfanas en R2)
     const pendingMediaUrls: string[] = [];
     try {
-      const [{ data: stRow }, { data: prodRows }, { data: txRows }, { data: chatPayRows }] = await Promise.all([
+      const [{ data: stRow }, { data: prodRows }, { data: txRows }, { data: chatPayRows }, { data: chatConvRows }] = await Promise.all([
         supabase.from('stores').select('logoUrl, bannerUrl, mobileBannerUrl').eq('id', storeId).maybeSingle(),
         supabase.from('products').select('images').eq('storeId', storeId),
         supabase.from('balance_transactions').select('receiptUrl').eq('storeId', storeId),
         supabase.from('chatbot_payment_requests').select('receiptUrl').eq('storeId', storeId),
+        supabase.from('chatbot_conversations').select('id').eq('storeId', storeId),
       ]);
       if (stRow?.logoUrl) pendingMediaUrls.push(stRow.logoUrl);
       if (stRow?.bannerUrl) pendingMediaUrls.push(stRow.bannerUrl);
@@ -562,6 +574,17 @@ export async function deleteStoreByAdmin(
       for (const c of chatPayRows || []) {
         if (c.receiptUrl) pendingMediaUrls.push(c.receiptUrl);
       }
+      const convIds = (chatConvRows || []).map((c: any) => c.id).filter(Boolean);
+      if (convIds.length > 0) {
+        const { data: chatMsgRows } = await supabase
+          .from('chatbot_messages')
+          .select('mediaUrl')
+          .in('conversationId', convIds)
+          .not('mediaUrl', 'is', null);
+        for (const cm of chatMsgRows || []) {
+          if (cm.mediaUrl) pendingMediaUrls.push(cm.mediaUrl);
+        }
+      }
     } catch {}
 
     const { data, error } = await supabase.rpc('admin_delete_store', {
@@ -574,13 +597,22 @@ export async function deleteStoreByAdmin(
       return { success: false, error: error?.message || data?.error || 'Error al eliminar tienda' };
     }
 
+    let storageDeletedCount = 0;
     if (pendingMediaUrls.length > 0) {
       const uniqueUrls = Array.from(new Set(pendingMediaUrls));
-      await Promise.allSettled(uniqueUrls.map((u) => deleteImageFromR2(u)));
+      const delResults = await Promise.allSettled(uniqueUrls.map((u) => deleteImageFromR2(u)));
+      for (const r of delResults) {
+        if (r.status === 'fulfilled' && r.value) storageDeletedCount += 1;
+      }
     }
 
     clearLocalKeys();
-    return { success: true };
+    return {
+      success: true,
+      userDeleted: Boolean(data?.userDeleted),
+      storageDeletedCount,
+      evolutionInstancesDeleted: 0,
+    };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al eliminar tienda' };
   }
@@ -1556,5 +1588,156 @@ export function downloadCsv(
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
+// ----------------------------------------------------------------------------
+// MANTENIMIENTO: AUDITORÍA R2 / FOTOS Y DATOS HUÉRFANOS EN BASE DE DATOS
+// ----------------------------------------------------------------------------
+
+export interface R2AndMediaAuditReport {
+  mode: 'DRY_RUN' | 'EXECUTED';
+  databaseConnected: boolean;
+  r2Configured: boolean;
+  bucketsScanned: string[];
+  graceMinutes: number;
+  checkExternalUrls: boolean;
+  warnings: string[];
+  summary: {
+    totalDbMediaUrlsScanned: number;
+    uniqueStorageKeysReferenced: number;
+    r2ObjectsScanned: number;
+    r2OrphanObjectsFound: number;
+    r2BrokenObjectsFound: number;
+    r2SkippedRecentGrace: number;
+    r2ObjectsDeleted: number;
+    localFilesScanned: number;
+    localOrphanFilesFound: number;
+    localBrokenFilesFound: number;
+    localFilesDeleted: number;
+    dbBrokenRefsFound: number;
+    dbDuplicateImagesFound: number;
+    dbRecordsCleaned: number;
+    dbMediaEntriesRemoved: number;
+  };
+  samples: {
+    r2OrphanKeys: Array<{ bucket: string; key: string; size: number; lastModified: string | null }>;
+    r2BrokenKeys: Array<{ bucket: string; key: string; reason: string; size: number }>;
+    localOrphanPaths: Array<{ path: string; size: number }>;
+    localBrokenPaths: Array<{ path: string; reason: string }>;
+    dbBrokenRefs: Array<{
+      table: string;
+      recordId: string;
+      field: string;
+      reason: string;
+      sample: string;
+    }>;
+    dbDuplicateImageProducts: Array<{ productId: string; removedDuplicates: number }>;
+  };
+}
+
+export interface DbOrphansAuditReport {
+  mode: 'DRY_RUN' | 'EXECUTED';
+  databaseConnected: boolean;
+  protectedConfigurationTables: string[];
+  options: {
+    cleanSoftDeletedStores: boolean;
+    cleanOrphanUsers: boolean;
+    cleanAuthOrphanUsers: boolean;
+  };
+  warnings: string[];
+  counts: {
+    softDeletedStores: number;
+    orphanStoresWithoutUser: number;
+    orphanChatbotMessages: number;
+    orphanChatbotConversations: number;
+    orphanChatbotPaymentRequests: number;
+    orphanChatbotConfigs: number;
+    orphanStoreVisits: number;
+    orphanOrderItems: number;
+    orphanOrders: number;
+    orphanProductVariantOptions: number;
+    orphanProductVariants: number;
+    orphanProducts: number;
+    orphanCategories: number;
+    orphanTimeRanges: number;
+    orphanDaySchedules: number;
+    orphanSubscriptions: number;
+    orphanBalanceTransactions: number;
+    orphanCoupons: number;
+    orphanOrderFields: number;
+    orphanStorePaymentMethods: number;
+    orphanStoreNews: number;
+    orphanFeedbacks: number;
+    orphanPublicUsers: number;
+    orphanAuthUsers: number;
+    brokenFkProductsCategory: number;
+    brokenFkOrderItemsProduct: number;
+    brokenFkOrdersConversation: number;
+    brokenFkTransactionsAdmin: number;
+    brokenFkChatbotPaymentsReviewer: number;
+    brokenFkNewsAuthor: number;
+    brokenFkFeedbacksUser: number;
+    brokenFkAuditLogsAdmin: number;
+    totalOrphanRows: number;
+    totalBrokenFkFixes: number;
+  };
+  executed: {
+    rowsDeleted: number;
+    fkPointersRepaired: number;
+    storageMediaDeleted: number;
+    evolutionInstancesDeleted: number;
+  };
+  samples: {
+    softDeletedStores: Array<{ id: string; username: string; businessName: string; deletedAt: string }>;
+    orphanUsers: Array<{ id: string; email: string }>;
+  };
+}
+
+export async function runAdminR2Audit(options: {
+  dryRun: boolean;
+  graceMinutes?: number;
+  checkExternalUrls?: boolean;
+}): Promise<{ success: boolean; report?: R2AndMediaAuditReport; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/maintenance/r2-audit', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(options),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success && json.report) {
+      return { success: true, report: json.report };
+    }
+    return { success: false, error: json?.error || 'Error al auditar R2 y fotos' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al auditar R2 y fotos' };
+  }
+}
+
+export async function runAdminDbOrphansAudit(options: {
+  dryRun: boolean;
+  cleanSoftDeletedStores?: boolean;
+  cleanOrphanUsers?: boolean;
+  cleanAuthOrphanUsers?: boolean;
+}): Promise<{ success: boolean; report?: DbOrphansAuditReport; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/maintenance/db-orphans-audit', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(options),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success && json.report) {
+      return { success: true, report: json.report };
+    }
+    return { success: false, error: json?.error || 'Error al auditar datos huérfanos en BD' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al auditar datos huérfanos en BD' };
+  }
+}
+
 
 

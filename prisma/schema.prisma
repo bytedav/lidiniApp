@@ -171,7 +171,7 @@ model Product {
   updatedAt     DateTime         @updatedAt
   orderItems    OrderItem[]
   variants      ProductVariant[]
-  category      Category?        @relation(fields: [categoryId], references: [id])
+  category      Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   store         Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, name])
@@ -294,7 +294,7 @@ model BalanceTransaction {
   createdAt     DateTime                 @default(now())
   adminNotes    String?
   adminUserId   String?
-  adminUser     User?                    @relation("AdminBalanceTransactions", fields: [adminUserId], references: [id])
+  adminUser     User?                    @relation("AdminBalanceTransactions", fields: [adminUserId], references: [id], onDelete: SetNull)
   store         Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, status])
@@ -343,7 +343,7 @@ model OrderItem {
   variantOptionIds    String[] @default([])
   optionStockDeducted Json     @default("{}")
   order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product   Product? @relation(fields: [productId], references: [id])
+  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
 
   @@index([orderId])
   @@index([productId])
@@ -389,7 +389,7 @@ model NewsItem {
   updatedAt      DateTime           @default(now()) @updatedAt
   storeId        String?
   store          Store?             @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  author         User?              @relation(fields: [authorId], references: [id])
+  author         User?              @relation(fields: [authorId], references: [id], onDelete: SetNull)
 
   @@index([authorId])
   @@index([storeId])
@@ -467,7 +467,7 @@ model AdminAuditLog {
   ip           String?
   userAgent    String?
   createdAt    DateTime               @default(now())
-  adminUser    User?                  @relation(fields: [adminUserId], references: [id])
+  adminUser    User?                  @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
 
   @@index([adminUserId])
   @@index([action])
