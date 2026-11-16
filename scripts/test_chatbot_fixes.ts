@@ -1158,9 +1158,91 @@ async function runTests() {
           'Duplicate fallback media (download failure) must persist ONLY ONCE'
         );
       } finally {
+        await sleep(160);
         await new Promise<void>((resolve) => mediaServer.close(() => resolve()));
         globalThis.fetch = prevFetch;
       }
+
+      // ---------------------------------------------------------------------
+      // Test J: Online storefront order with tracking link MUST NOT create duplicate bot cart
+      // ---------------------------------------------------------------------
+      const { detectStorefrontOnlineOrder } = await import('../server/chatbot/aiEngine');
+      assert.deepEqual(
+        detectStorefrontOnlineOrder(
+          '*NUEVO PEDIDO #ORD-XJ8TC0*\n*Rastreo en vivo:* https://orders.lidini.com/?id=ORD-XJ8TC0',
+          'https://lidini.com/tiendafixes'
+        ),
+        { orderId: 'ORD-XJ8TC0', trackingUrl: 'https://orders.lidini.com/?id=ORD-XJ8TC0' }
+      );
+      assert.equal(
+        detectStorefrontOnlineOrder(
+          'Hola quiero este producto https://lidini.com/tiendafixes/producto/cafe?id=prod-1',
+          'https://lidini.com/tiendafixes'
+        ),
+        null,
+        'Storefront product link must NOT be misclassified as an already-placed order'
+      );
+
+      const sentForOnlineBefore = sentTexts.filter((s) => s.number.includes('51987001122')).length;
+      const onlineOrderPayloadText = [
+        '*NUEVO PEDIDO #ORD-XJ8TC0*',
+        '*Cliente:* Jhon doe',
+        '*Método de entrega:* Retiro en el comercio',
+        '',
+        '*DETALLE DEL PEDIDO:*',
+        '• 1x Café Latte - S/ 15.00',
+        '',
+        '*TOTAL:* S/ 15.00 PEN',
+        '',
+        '*Rastreo en vivo:* https://orders.lidini.com/?id=ORD-XJ8TC0',
+      ].join('\n');
+
+      await postWh({
+        event: 'MESSAGE',
+        instance: 'lidini_fixes',
+        data: {
+          Info: {
+            Chat: '51987001122@s.whatsapp.net',
+            Sender: '51987001122@s.whatsapp.net',
+            IsFromMe: false,
+            ID: 'online-order-wa-1',
+            PushName: 'Jhon doe',
+            Timestamp: new Date().toISOString(),
+          },
+          Message: { conversation: onlineOrderPayloadText },
+        },
+      });
+
+      await waitFor(
+        () => sentTexts.filter((s) => s.number.includes('51987001122')).length >= sentForOnlineBefore + 1,
+        10000
+      );
+      await sleep(80);
+      const onlineReplies = sentTexts
+        .filter((s) => s.number.includes('51987001122'))
+        .slice(sentForOnlineBefore);
+      const onlineReply = onlineReplies.map((r) => r.text).join('\n');
+      assert.ok(
+        onlineReply.includes('#ORD-XJ8TC0') &&
+          onlineReply.includes('https://orders.lidini.com/?id=ORD-XJ8TC0'),
+        'Reply must acknowledge registered online order ID and tracking URL'
+      );
+      assert.ok(
+        !onlineReply.includes('¡Anotado!') && !onlineReply.includes('finalizar'),
+        'Bot MUST NOT add storefront order items to a new bot cart or prompt to finalize another order'
+      );
+
+      const onlineConv = (await listConversationsForStore(dummyPrisma, 'store-fixes')).find((c) =>
+        c.customerPhone.includes('51987001122')
+      );
+      assert.ok(
+        onlineConv?.messages.some(
+          (m) => m.sender === 'bot' && m.text.includes('#ORD-XJ8TC0') && !m.text.includes('¡Anotado!')
+        ),
+        'Persisted bot reply in conversation must confirm registered online order without creating duplicate cart'
+      );
+      assert.equal(onlineConv?.cartData?.items?.length || 0, 0, 'Bot cart MUST remain empty');
+      assert.equal(onlineConv?.cartData?.step, 'menu', 'Bot step MUST reset to menu');
 
       console.log('ALL CHATBOT ANTI-SPAM & WHATSAPP SYNC TESTS PASSED');
     } finally {

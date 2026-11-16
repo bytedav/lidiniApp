@@ -925,7 +925,7 @@ async function classifyWithAi(
     `7. Si step="confirming_order":`,
     `   - SOLO pon intent="confirm_order" y explicitConfirm=true si el cliente confirma explícitamente ("sí", "si", "confirmo", "dale", "ok confirmo", "yes", "sim").`,
     `   - Si el cliente hace una pregunta ("¿pero tiene papas?", "¿cuánto demora?", "¿puedo pagar con tarjeta?") pon intent="ask_during_summary" y explicitConfirm=false, y responde su duda en answerToCustomerQuestion sin inventar datos.`,
-    `8. Si pide cancelar/modificar/ver estado de un pedido YA creado anteriormente -> modify_order_existing.`,
+    `8. Si pide cancelar/modificar/ver estado de un pedido YA creado anteriormente, o reenvía un resumen de pedido con link de rastreo de tienda online (#ORD-... / orders.lidini.com) -> modify_order_existing (NUNCA add_items ni generar otro pedido).`,
     `9. Si pregunta temas ajenos a la tienda (tareas, programación, recetas, política, consejos) -> off_topic.`,
     `10. Si pide productos para agregar al pedido -> add_items con matchedProducts (usando los productId exactos del catálogo).`,
     `11. Pagos: el bot no procesa pagos automáticos ni genera links de pago. Si el cliente pregunta por medios o formas de pago (en confirming_order usa intent="ask_during_summary"; fuera de ahí usa intent="ask_product_detail" con answerToCustomerQuestion), responde SOLO según los medios activos en paymentMethods y sus datos reales cargados:`,
@@ -1926,6 +1926,81 @@ function processPendingProductsQueue(
   };
 }
 
+export interface DetectedStorefrontOrder {
+  orderId: string;
+  trackingUrl: string;
+}
+
+export function detectStorefrontOnlineOrder(
+  message: string,
+  storeUrl?: string
+): DetectedStorefrontOrder | null {
+  const raw = String(message || '');
+  if (!raw.trim()) return null;
+
+  let storeHost = '';
+  if (storeUrl) {
+    try {
+      const su = new URL(/^https?:\/\//i.test(storeUrl) ? storeUrl : `https://${storeUrl}`);
+      storeHost = su.hostname.toLowerCase();
+    } catch {}
+  }
+
+  const urlRegex = /(?:https?:\/\/|orders\.)[^\s<>"')\]}]+/gi;
+  const matches = raw.match(urlRegex) || [];
+  const nMsg = normStr(raw);
+  const hasOrderContextCues =
+    nMsg.includes('nuevo pedido') ||
+    nMsg.includes('detalle del pedido') ||
+    nMsg.includes('rastreo') ||
+    nMsg.includes('seguimiento') ||
+    nMsg.includes('mi pedido') ||
+    nMsg.includes('ya hice') ||
+    nMsg.includes('realice') ||
+    /#ord-[a-z0-9_-]+/i.test(raw);
+
+  for (const rawMatch of matches) {
+    const cleanUrl = rawMatch.replace(/[.,;!?*]+$/, '');
+    if (!cleanUrl) continue;
+    try {
+      const normalizedUrl = /^https?:\/\//i.test(cleanUrl) ? cleanUrl : `https://${cleanUrl}`;
+      const u = new URL(normalizedUrl);
+      const host = u.hostname.toLowerCase();
+      const path = u.pathname.toLowerCase();
+      const idParam = (u.searchParams.get('id') || u.searchParams.get('orderId') || '').trim();
+
+      if (!idParam || idParam.length < 4 || idParam.length > 64) continue;
+
+      const isOrdersSubdomain = host.startsWith('orders.');
+      const isLidiniHost = host === 'lidini.com' || host.endsWith('.lidini.com');
+      const isStoreHost = Boolean(storeHost && host === storeHost);
+      const isOrdCode = /^(?:ORD|PED)-[A-Z0-9_-]{3,28}$/i.test(idParam);
+      const isTrackingPath =
+        path === '/' ||
+        path === '' ||
+        path.includes('track') ||
+        path.includes('order') ||
+        path.includes('pedido');
+
+      if (
+        isOrdersSubdomain ||
+        ((isLidiniHost || isStoreHost || isOrdCode) &&
+          isTrackingPath &&
+          (isOrdCode || hasOrderContextCues))
+      ) {
+        return {
+          orderId: idParam,
+          trackingUrl: normalizedUrl,
+        };
+      }
+    } catch {
+      // ignore malformed URL
+    }
+  }
+
+  return null;
+}
+
 export async function runChatbotAiTurn(params: {
   message: string;
   customerPhone: string;
@@ -1933,10 +2008,41 @@ export async function runChatbotAiTurn(params: {
   ctx: ChatbotStoreContext;
   recentHistory: Array<{ sender: string; text: string }>;
   isFirstMessageEver?: boolean;
+  existingOnlineOrderStatus?: string | null;
 }): Promise<AiTurnResult> {
-  const { message, customerPhone, ctx, recentHistory, isFirstMessageEver } = params;
+  const { message, customerPhone, ctx, recentHistory, isFirstMessageEver, existingOnlineOrderStatus } = params;
   const state = normalizeCartState(params.rawState);
   const text = message.trim();
+
+  // Online catalog storefront order sent to WhatsApp (identified via live tracking link):
+  // acknowledge registration and NEVER treat its item lines as a new bot order/cart.
+  const detectedOnlineOrder = detectStorefrontOnlineOrder(text, ctx.storeUrl);
+  if (detectedOnlineOrder) {
+    const hasPaymentReceiptAttachment =
+      /\[(?:Imagen|Documento)[^\]]*\][^\n]*(?:comprobante|yape|plin|transferencia|deposito|pago|voucher|operacion|bcp|bbva|interbank|scotiabank|mercado\s*pago)/i.test(
+        text
+      );
+    const lines: string[] = [
+      `✅ ¡Recibimos tu pedido *#${detectedOnlineOrder.orderId}* de la tienda online! Ya está registrado en *${ctx.businessName}*, no es necesario generarlo de nuevo.`,
+    ];
+    if (existingOnlineOrderStatus) {
+      lines.push(`📋 *Estado:* ${existingOnlineOrderStatus}`);
+    }
+    lines.push(`🔎 *Rastreo:* ${detectedOnlineOrder.trackingUrl}`);
+    if (hasPaymentReceiptAttachment) {
+      lines.push(
+        `📎 Recibimos tu comprobante; el equipo lo revisará por este chat.`
+      );
+    } else {
+      lines.push(
+        `¿Envías comprobante o tienes dudas? Escríbenos o responde *2* para atención.`
+      );
+    }
+    return {
+      replyText: lines.join('\n'),
+      nextState: createEmptyCartState(),
+    };
+  }
 
   // Quick deterministic fast-paths to respond in <1ms without unnecessary LLM latency
   const n = normStr(text);

@@ -31,6 +31,7 @@ import {
 } from './storeContext';
 import {
   createEmptyCartState,
+  detectStorefrontOnlineOrder,
   runChatbotAiTurn,
 } from './aiEngine';
 import { getAiProvider } from './aiProvider';
@@ -1414,6 +1415,20 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       fallbackRealPhone ||
       (!isLidJid(replyTarget) ? normalizeWhatsappNumber(replyTarget) || replyTarget : replyTarget);
 
+    const detectedOnlineOrder = detectStorefrontOnlineOrder(combinedText, ctx.storeUrl);
+    let existingOnlineOrderStatus: string | null = null;
+    if (detectedOnlineOrder && process.env.DATABASE_URL) {
+      const dbOrder = await prisma.order
+        .findFirst({
+          where: { id: detectedOnlineOrder.orderId, storeId: ctx.storeId },
+          select: { status: true },
+        })
+        .catch(() => null);
+      if (dbOrder?.status) {
+        existingOnlineOrderStatus = String(dbOrder.status);
+      }
+    }
+
     const turn = await runChatbotAiTurn({
       message: combinedText,
       customerPhone: orderCustomerPhone,
@@ -1422,6 +1437,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       recentHistory: historyBeforeBatch.map((m) => ({ sender: m.sender, text: m.text })),
       isFirstMessageEver:
         isNewConversation || reopenedFromCompleted || historyBeforeBatch.length === 0,
+      existingOnlineOrderStatus,
     });
 
     // If AI engine decides to stay silent (e.g. casual/personal chat unrelated to store)
