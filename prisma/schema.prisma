@@ -716,6 +716,7 @@ model ChatbotMessage {
   @@unique([conversationId, externalMessageId])
   @@index([conversationId, createdAt])
   @@index([externalMessageId])
+  @@index([createdAt])
   @@map("chatbot_messages")
 }
 

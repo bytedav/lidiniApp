@@ -143,6 +143,16 @@ export interface ChatbotConversationRecord {
   messages: ChatbotMessageRecord[];
 }
 
+export const CHATBOT_RETENTION_DAYS = 7;
+export const CHATBOT_RETENTION_MS = CHATBOT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+export function getChatbotRetentionCutoff(
+  now: Date = new Date(),
+  retentionMs: number = CHATBOT_RETENTION_MS
+): Date {
+  return new Date(now.getTime() - Math.max(0, retentionMs));
+}
+
 // In-memory fallback store when DATABASE_URL is absent in dev preview
 const memConfigs = new Map<string, ChatbotConfigRecord>();
 const memConversations = new Map<string, ChatbotConversationRecord>();
@@ -160,6 +170,18 @@ function toIso(d: any): string | null {
   if (!d) return null;
   if (d instanceof Date) return d.toISOString();
   return String(d);
+}
+
+function hasNonEmptyCartData(cartData: any): boolean {
+  if (!cartData || typeof cartData !== 'object') return false;
+  if (Array.isArray(cartData.items) && cartData.items.length > 0) return true;
+  if (cartData.pendingProduct) return true;
+  if (Array.isArray(cartData.pendingQueue) && cartData.pendingQueue.length > 0) return true;
+  if (cartData.step && cartData.step !== 'menu') return true;
+  if (cartData.checkout && typeof cartData.checkout === 'object' && Object.keys(cartData.checkout).length > 0) {
+    return true;
+  }
+  return false;
 }
 
 export async function getOrCreateChatbotConfig(
@@ -288,14 +310,33 @@ export async function listConversationsForStore(
   prisma: PrismaClient,
   storeId: string
 ): Promise<ChatbotConversationRecord[]> {
+  const cutoff = getChatbotRetentionCutoff();
+  const cutoffMs = cutoff.getTime();
+
   if (!useDb()) {
     const list = Array.from(memConversations.values())
       .filter((c) => c.storeId === storeId)
       .sort((a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime())
-      .map((c) => ({
-        ...c,
-        messages: [...(memMessages.get(c.id) || [])],
-      }));
+      .map((c) => {
+        const recentMessages = (memMessages.get(c.id) || []).filter(
+          (m) => new Date(m.createdAt).getTime() >= cutoffMs
+        );
+        const allExpired =
+          recentMessages.length === 0 && new Date(c.lastMessageAt).getTime() < cutoffMs;
+        return {
+          ...c,
+          ...(allExpired
+            ? {
+                completed: false,
+                unreadCount: 0,
+                cartData: createEmptyCartState(),
+                cartUpdatedAt: null,
+                lastMessagePreview: '',
+              }
+            : {}),
+          messages: [...recentMessages],
+        };
+      });
     return list;
   }
 
@@ -305,42 +346,46 @@ export async function listConversationsForStore(
     take: 60,
     include: {
       messages: {
+        where: { createdAt: { gte: cutoff } },
         orderBy: { createdAt: 'desc' },
         take: 100,
       },
     },
   });
 
-  return rows.map((r) => ({
-    id: r.id,
-    storeId: r.storeId,
-    customerPhone: r.customerPhone,
-    realPhone: r.realPhone ?? null,
-    customerName: r.customerName,
-    mode: r.mode,
-    completed: r.completed,
-    unreadCount: r.unreadCount,
-    cartData: r.cartData,
-    cartUpdatedAt: toIso(r.cartUpdatedAt),
-    rateLimitWindowStart: toIso(r.rateLimitWindowStart),
-    rateLimitCount: r.rateLimitCount,
-    rateLimitBlockedUntil: toIso(r.rateLimitBlockedUntil),
-    lastMessageAt: r.lastMessageAt.toISOString(),
-    lastMessagePreview: r.lastMessagePreview,
-    messages: [...r.messages].reverse().map((m) => ({
-      id: m.id,
-      conversationId: m.conversationId,
-      sender: m.sender,
-      text: m.text,
-      mediaUrl: (m as any).mediaUrl ?? null,
-      mediaType: ((m as any).mediaType as ChatbotMediaType | null) ?? null,
-      mediaMimeType: (m as any).mediaMimeType ?? null,
-      mediaFileName: (m as any).mediaFileName ?? null,
-      externalMessageId: m.externalMessageId,
-      deliveryStatus: m.deliveryStatus,
-      createdAt: m.createdAt.toISOString(),
-    })),
-  }));
+  return rows.map((r) => {
+    const allExpired = r.messages.length === 0 && r.lastMessageAt.getTime() < cutoffMs;
+    return {
+      id: r.id,
+      storeId: r.storeId,
+      customerPhone: r.customerPhone,
+      realPhone: r.realPhone ?? null,
+      customerName: r.customerName,
+      mode: r.mode,
+      completed: allExpired ? false : r.completed,
+      unreadCount: allExpired ? 0 : r.unreadCount,
+      cartData: allExpired ? createEmptyCartState() : r.cartData,
+      cartUpdatedAt: allExpired ? null : toIso(r.cartUpdatedAt),
+      rateLimitWindowStart: allExpired ? null : toIso(r.rateLimitWindowStart),
+      rateLimitCount: allExpired ? 0 : r.rateLimitCount,
+      rateLimitBlockedUntil: allExpired ? null : toIso(r.rateLimitBlockedUntil),
+      lastMessageAt: r.lastMessageAt.toISOString(),
+      lastMessagePreview: allExpired ? '' : r.lastMessagePreview,
+      messages: [...r.messages].reverse().map((m) => ({
+        id: m.id,
+        conversationId: m.conversationId,
+        sender: m.sender,
+        text: m.text,
+        mediaUrl: (m as any).mediaUrl ?? null,
+        mediaType: ((m as any).mediaType as ChatbotMediaType | null) ?? null,
+        mediaMimeType: (m as any).mediaMimeType ?? null,
+        mediaFileName: (m as any).mediaFileName ?? null,
+        externalMessageId: m.externalMessageId,
+        deliveryStatus: m.deliveryStatus,
+        createdAt: m.createdAt.toISOString(),
+      })),
+    };
+  });
 }
 
 function inferEffectiveRealPhone(customerPhone: string, cleanRealPhone: string | null): string | null {
@@ -374,6 +419,9 @@ export async function getOrCreateConversation(
   const cleanRealPhone = realPhone ? String(realPhone).replace(/\D/g, '') || null : null;
   const effectiveRealPhone = inferEffectiveRealPhone(customerPhone, cleanRealPhone);
   const storedRealPhone = cleanRealPhone || effectiveRealPhone;
+
+  const cutoff = getChatbotRetentionCutoff();
+  const cutoffMs = cutoff.getTime();
 
   if (!useDb()) {
     let existing = Array.from(memConversations.values()).find(
@@ -409,8 +457,25 @@ export async function getOrCreateConversation(
         existing.realPhone = cleanRealPhone;
       }
       memConversations.set(existing.id, existing);
+      const recentMessages = (memMessages.get(existing.id) || []).filter(
+        (m) => new Date(m.createdAt).getTime() >= cutoffMs
+      );
+      const allExpired =
+        recentMessages.length === 0 && new Date(existing.lastMessageAt).getTime() < cutoffMs;
       return {
-        conversation: { ...existing, messages: [...(memMessages.get(existing.id) || [])] },
+        conversation: {
+          ...existing,
+          ...(allExpired
+            ? {
+                completed: false,
+                unreadCount: 0,
+                cartData: createEmptyCartState(),
+                cartUpdatedAt: null,
+                lastMessagePreview: '',
+              }
+            : {}),
+          messages: recentMessages,
+        },
         isNew: false,
       };
     }
@@ -438,14 +503,22 @@ export async function getOrCreateConversation(
     return { conversation: { ...created }, isNew: true };
   }
 
+  const recentMsgInclude = {
+    messages: {
+      where: { createdAt: { gte: cutoff } },
+      orderBy: { createdAt: 'desc' as const },
+      take: 30,
+    },
+  };
+
   let row = await prisma.chatbotConversation.findUnique({
     where: { storeId_customerPhone: { storeId, customerPhone } },
-    include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
+    include: recentMsgInclude,
   });
   if (!row && bareDigits) {
     const legacyRow = await prisma.chatbotConversation.findUnique({
       where: { storeId_customerPhone: { storeId, customerPhone: bareDigits } },
-      include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
+      include: recentMsgInclude,
     });
     if (legacyRow) {
       row = await prisma.chatbotConversation
@@ -455,7 +528,7 @@ export async function getOrCreateConversation(
             customerPhone,
             ...(storedRealPhone && !legacyRow.realPhone ? { realPhone: storedRealPhone } : {}),
           },
-          include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
+          include: recentMsgInclude,
         })
         .catch(() => legacyRow);
     }
@@ -472,7 +545,7 @@ export async function getOrCreateConversation(
         ],
       },
       orderBy: { lastMessageAt: 'desc' },
-      include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
+      include: recentMsgInclude,
     });
   }
   if (row && storedRealPhone && (!row.realPhone || (cleanRealPhone && row.realPhone !== cleanRealPhone))) {
@@ -480,7 +553,7 @@ export async function getOrCreateConversation(
       .update({
         where: { id: row.id },
         data: { realPhone: cleanRealPhone || storedRealPhone },
-        include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
+        include: recentMsgInclude,
       })
       .catch(() => row);
   }
@@ -497,9 +570,10 @@ export async function getOrCreateConversation(
         completed: false,
         cartData: createEmptyCartState() as any,
       },
-      include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
+      include: recentMsgInclude,
     });
   }
+  const allExpired = row.messages.length === 0 && row.lastMessageAt.getTime() < cutoffMs;
   return {
     isNew,
     conversation: {
@@ -509,15 +583,15 @@ export async function getOrCreateConversation(
       realPhone: row.realPhone ?? null,
       customerName: row.customerName,
       mode: row.mode,
-      completed: row.completed,
-      unreadCount: row.unreadCount,
-      cartData: row.cartData,
-      cartUpdatedAt: toIso(row.cartUpdatedAt),
-      rateLimitWindowStart: toIso(row.rateLimitWindowStart),
-      rateLimitCount: row.rateLimitCount,
-      rateLimitBlockedUntil: toIso(row.rateLimitBlockedUntil),
+      completed: allExpired ? false : row.completed,
+      unreadCount: allExpired ? 0 : row.unreadCount,
+      cartData: allExpired ? createEmptyCartState() : row.cartData,
+      cartUpdatedAt: allExpired ? null : toIso(row.cartUpdatedAt),
+      rateLimitWindowStart: allExpired ? null : toIso(row.rateLimitWindowStart),
+      rateLimitCount: allExpired ? 0 : row.rateLimitCount,
+      rateLimitBlockedUntil: allExpired ? null : toIso(row.rateLimitBlockedUntil),
       lastMessageAt: row.lastMessageAt.toISOString(),
-      lastMessagePreview: row.lastMessagePreview,
+      lastMessagePreview: allExpired ? '' : row.lastMessagePreview,
       messages: [...row.messages].reverse().map((m) => ({
         id: m.id,
         conversationId: m.conversationId,
@@ -582,16 +656,43 @@ export async function getConversationById(
   prisma: PrismaClient,
   conversationId: string
 ): Promise<ChatbotConversationRecord | null> {
+  const cutoff = getChatbotRetentionCutoff();
+  const cutoffMs = cutoff.getTime();
+
   if (!useDb()) {
     const c = memConversations.get(conversationId);
     if (!c) return null;
-    return { ...c, messages: [...(memMessages.get(c.id) || [])] };
+    const recentMessages = (memMessages.get(c.id) || []).filter(
+      (m) => new Date(m.createdAt).getTime() >= cutoffMs
+    );
+    const allExpired =
+      recentMessages.length === 0 && new Date(c.lastMessageAt).getTime() < cutoffMs;
+    return {
+      ...c,
+      ...(allExpired
+        ? {
+            completed: false,
+            unreadCount: 0,
+            cartData: createEmptyCartState(),
+            cartUpdatedAt: null,
+            lastMessagePreview: '',
+          }
+        : {}),
+      messages: recentMessages,
+    };
   }
   const r = await prisma.chatbotConversation.findUnique({
     where: { id: conversationId },
-    include: { messages: { orderBy: { createdAt: 'desc' }, take: 120 } },
+    include: {
+      messages: {
+        where: { createdAt: { gte: cutoff } },
+        orderBy: { createdAt: 'desc' },
+        take: 120,
+      },
+    },
   });
   if (!r) return null;
+  const allExpired = r.messages.length === 0 && r.lastMessageAt.getTime() < cutoffMs;
   return {
     id: r.id,
     storeId: r.storeId,
@@ -599,15 +700,15 @@ export async function getConversationById(
     realPhone: r.realPhone ?? null,
     customerName: r.customerName,
     mode: r.mode,
-    completed: r.completed,
-    unreadCount: r.unreadCount,
-    cartData: r.cartData,
-    cartUpdatedAt: toIso(r.cartUpdatedAt),
-    rateLimitWindowStart: toIso(r.rateLimitWindowStart),
-    rateLimitCount: r.rateLimitCount,
-    rateLimitBlockedUntil: toIso(r.rateLimitBlockedUntil),
+    completed: allExpired ? false : r.completed,
+    unreadCount: allExpired ? 0 : r.unreadCount,
+    cartData: allExpired ? createEmptyCartState() : r.cartData,
+    cartUpdatedAt: allExpired ? null : toIso(r.cartUpdatedAt),
+    rateLimitWindowStart: allExpired ? null : toIso(r.rateLimitWindowStart),
+    rateLimitCount: allExpired ? 0 : r.rateLimitCount,
+    rateLimitBlockedUntil: allExpired ? null : toIso(r.rateLimitBlockedUntil),
     lastMessageAt: r.lastMessageAt.toISOString(),
-    lastMessagePreview: r.lastMessagePreview,
+    lastMessagePreview: allExpired ? '' : r.lastMessagePreview,
     messages: [...r.messages].reverse().map((m) => ({
       id: m.id,
       conversationId: m.conversationId,
@@ -958,4 +1059,228 @@ export async function syncExcludedConversationsToPersonal(
     });
   }
   return matchingIds;
+}
+
+export async function purgeExpiredChatbotData(
+  prisma: PrismaClient,
+  options?: {
+    now?: Date;
+    retentionMs?: number;
+    deleteMediaUrl?: (urlOrKey: string) => Promise<boolean>;
+    cleanupExpiredMediaStorage?: (cutoffDate: Date) => Promise<number>;
+  }
+): Promise<{
+  deletedMessages: number;
+  deletedMediaFiles: number;
+  sanitizedConversations: number;
+}> {
+  const cutoff = getChatbotRetentionCutoff(options?.now, options?.retentionMs);
+  const cutoffMs = cutoff.getTime();
+  let deletedMessages = 0;
+  let deletedMediaFiles = 0;
+  let sanitizedConversations = 0;
+
+  if (!useDb()) {
+    const expiredUrls: string[] = [];
+    const remainingUrls = new Set<string>();
+
+    for (const [convId, msgs] of memMessages.entries()) {
+      const kept: ChatbotMessageRecord[] = [];
+      for (const m of msgs) {
+        if (new Date(m.createdAt).getTime() < cutoffMs) {
+          deletedMessages += 1;
+          if (m.mediaUrl && !m.mediaUrl.startsWith('data:') && !m.mediaUrl.startsWith('blob:')) {
+            expiredUrls.push(m.mediaUrl.trim());
+          }
+        } else {
+          kept.push(m);
+          if (m.mediaUrl && !m.mediaUrl.startsWith('data:') && !m.mediaUrl.startsWith('blob:')) {
+            remainingUrls.add(m.mediaUrl.trim());
+          }
+        }
+      }
+      memMessages.set(convId, kept);
+    }
+
+    for (const conv of memConversations.values()) {
+      const msgs = memMessages.get(conv.id) || [];
+      if (msgs.length === 0 && new Date(conv.lastMessageAt).getTime() < cutoffMs) {
+        const cfg = memConfigs.get(conv.storeId);
+        const isExcluded = isPhoneExcludedFromBot(
+          cfg?.excludedPhones,
+          conv.customerPhone,
+          conv.realPhone
+        );
+        const targetMode: 'IA' | 'PERSONAL' = isExcluded ? 'PERSONAL' : 'IA';
+        const needsSanitize =
+          conv.lastMessagePreview !== '' ||
+          conv.unreadCount !== 0 ||
+          conv.completed ||
+          conv.cartUpdatedAt !== null ||
+          conv.rateLimitWindowStart !== null ||
+          conv.rateLimitCount !== 0 ||
+          conv.rateLimitBlockedUntil !== null ||
+          conv.mode !== targetMode ||
+          hasNonEmptyCartData(conv.cartData);
+
+        if (needsSanitize) {
+          conv.mode = targetMode;
+          conv.completed = false;
+          conv.unreadCount = 0;
+          conv.cartData = createEmptyCartState();
+          conv.cartUpdatedAt = null;
+          conv.rateLimitWindowStart = null;
+          conv.rateLimitCount = 0;
+          conv.rateLimitBlockedUntil = null;
+          conv.lastMessagePreview = '';
+          memConversations.set(conv.id, conv);
+          sanitizedConversations += 1;
+        }
+      }
+    }
+
+    const uniqueExpiredUrls = Array.from(new Set(expiredUrls)).filter((u) => !remainingUrls.has(u));
+    if (options?.deleteMediaUrl && uniqueExpiredUrls.length > 0) {
+      const results = await Promise.allSettled(
+        uniqueExpiredUrls.map((u) => options.deleteMediaUrl!(u))
+      );
+      for (const r of results) {
+        if (r.status === 'fulfilled' && r.value) deletedMediaFiles += 1;
+      }
+    }
+    if (options?.cleanupExpiredMediaStorage) {
+      deletedMediaFiles += await options.cleanupExpiredMediaStorage(cutoff).catch(() => 0);
+    }
+
+    return { deletedMessages, deletedMediaFiles, sanitizedConversations };
+  }
+
+  if (
+    typeof (prisma.chatbotMessage as any)?.findMany !== 'function' ||
+    typeof (prisma.chatbotMessage as any)?.deleteMany !== 'function'
+  ) {
+    return { deletedMessages, deletedMediaFiles, sanitizedConversations };
+  }
+
+  const expiredMediaRows = await prisma.chatbotMessage.findMany({
+    where: {
+      createdAt: { lt: cutoff },
+      mediaUrl: { not: null },
+    },
+    select: { mediaUrl: true },
+  });
+
+  const candidateUrls = Array.from(
+    new Set(
+      expiredMediaRows
+        .map((r) => (typeof r.mediaUrl === 'string' ? r.mediaUrl.trim() : ''))
+        .filter((u) => Boolean(u) && !u.startsWith('data:') && !u.startsWith('blob:'))
+    )
+  );
+
+  const deleteRes = await prisma.chatbotMessage.deleteMany({
+    where: { createdAt: { lt: cutoff } },
+  });
+  deletedMessages = deleteRes.count || 0;
+
+  if (candidateUrls.length > 0 && options?.deleteMediaUrl) {
+    const stillReferencedRows = await prisma.chatbotMessage.findMany({
+      where: { mediaUrl: { in: candidateUrls } },
+      select: { mediaUrl: true },
+    });
+    const stillReferenced = new Set(
+      stillReferencedRows
+        .map((r) => (typeof r.mediaUrl === 'string' ? r.mediaUrl.trim() : ''))
+        .filter(Boolean)
+    );
+    const urlsToDelete = candidateUrls.filter((u) => !stillReferenced.has(u));
+
+    if (urlsToDelete.length > 0) {
+      const results = await Promise.allSettled(
+        urlsToDelete.map((u) => options.deleteMediaUrl!(u))
+      );
+      for (const r of results) {
+        if (r.status === 'fulfilled' && r.value) deletedMediaFiles += 1;
+      }
+    }
+  }
+
+  if (options?.cleanupExpiredMediaStorage) {
+    deletedMediaFiles += await options.cleanupExpiredMediaStorage(cutoff).catch(() => 0);
+  }
+
+  // Keep only contact identity (phone + name) on conversations whose messages have all expired
+  if (
+    typeof (prisma.chatbotConversation as any)?.findMany === 'function' &&
+    typeof (prisma.chatbotConversation as any)?.update === 'function'
+  ) {
+    const staleConvs = await prisma.chatbotConversation.findMany({
+      where: {
+        lastMessageAt: { lt: cutoff },
+        messages: { none: {} },
+      },
+      select: {
+        id: true,
+        storeId: true,
+        customerPhone: true,
+        realPhone: true,
+        mode: true,
+        completed: true,
+        unreadCount: true,
+        cartData: true,
+        cartUpdatedAt: true,
+        rateLimitWindowStart: true,
+        rateLimitCount: true,
+        rateLimitBlockedUntil: true,
+        lastMessagePreview: true,
+      },
+    });
+
+    if (staleConvs.length > 0) {
+      const storeIds = Array.from(new Set(staleConvs.map((c) => c.storeId)));
+      const configs = await prisma.chatbotConfig.findMany({
+        where: { storeId: { in: storeIds } },
+        select: { storeId: true, excludedPhones: true },
+      });
+      const excludedByStore = new Map<string, string[]>(
+        configs.map((cfg) => [cfg.storeId, normalizeExcludedPhonesList((cfg as any).excludedPhones)])
+      );
+
+      for (const conv of staleConvs) {
+        const excluded = excludedByStore.get(conv.storeId);
+        const isExcluded = isPhoneExcludedFromBot(excluded, conv.customerPhone, conv.realPhone);
+        const targetMode: 'IA' | 'PERSONAL' = isExcluded ? 'PERSONAL' : 'IA';
+        const needsSanitize =
+          conv.lastMessagePreview !== '' ||
+          conv.unreadCount !== 0 ||
+          conv.completed ||
+          conv.cartUpdatedAt !== null ||
+          conv.rateLimitWindowStart !== null ||
+          conv.rateLimitCount !== 0 ||
+          conv.rateLimitBlockedUntil !== null ||
+          conv.mode !== targetMode ||
+          hasNonEmptyCartData(conv.cartData);
+
+        if (!needsSanitize) continue;
+
+        await prisma.chatbotConversation.update({
+          where: { id: conv.id },
+          data: {
+            mode: targetMode,
+            completed: false,
+            unreadCount: 0,
+            cartData: createEmptyCartState() as any,
+            cartUpdatedAt: null,
+            rateLimitWindowStart: null,
+            rateLimitCount: 0,
+            rateLimitBlockedUntil: null,
+            lastMessagePreview: '',
+          },
+        });
+        sanitizedConversations += 1;
+      }
+    }
+  }
+
+  return { deletedMessages, deletedMediaFiles, sanitizedConversations };
 }

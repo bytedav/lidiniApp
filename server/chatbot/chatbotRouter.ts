@@ -54,6 +54,7 @@ import {
   isPhoneExcludedFromBot,
   listConversationsForStore,
   normalizeExcludedPhonesList,
+  purgeExpiredChatbotData,
   removeMatchingExcludedPhones,
   syncExcludedConversationsToPersonal,
   updateChatbotConfig,
@@ -75,6 +76,8 @@ export interface ChatbotRouterDeps {
     originalName: string,
     mimeType: string
   ) => Promise<{ url: string }>;
+  deleteMediaUrl?: (urlOrKey: string) => Promise<boolean>;
+  cleanupExpiredMediaStorage?: (cutoffDate: Date) => Promise<number>;
 }
 
 const chatbotMediaUpload = multer({
@@ -688,6 +691,45 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
   const MEDIA_DEDUP_WINDOW_MS = 45_000;
   const STICKER_DEDUP_WINDOW_MS = 10_000;
   const FALLBACK_MEDIA_DEDUP_WINDOW_MS = 20_000;
+  const RETENTION_TRIGGER_COOLDOWN_MS = 15 * 60 * 1000;
+  let retentionCleanupInFlight: Promise<void> | null = null;
+  let lastRetentionCleanupAt = 0;
+
+  async function runChatbotRetentionCleanup(force = false): Promise<void> {
+    const now = Date.now();
+    if (!force && now - lastRetentionCleanupAt < RETENTION_TRIGGER_COOLDOWN_MS) {
+      return;
+    }
+    if (retentionCleanupInFlight) {
+      return retentionCleanupInFlight;
+    }
+    retentionCleanupInFlight = (async () => {
+      try {
+        const res = await purgeExpiredChatbotData(prisma, {
+          deleteMediaUrl: deps.deleteMediaUrl,
+          cleanupExpiredMediaStorage: deps.cleanupExpiredMediaStorage,
+        });
+        lastRetentionCleanupAt = Date.now();
+        if (
+          res.deletedMessages > 0 ||
+          res.deletedMediaFiles > 0 ||
+          res.sanitizedConversations > 0
+        ) {
+          console.log(
+            `[Chatbot Retention] Limpieza 7d: ${res.deletedMessages} mensajes, ${res.deletedMediaFiles} archivos R2/local, ${res.sanitizedConversations} conversaciones depuradas.`
+          );
+        }
+      } catch (err) {
+        console.warn(
+          '[Chatbot Retention] Error ejecutando limpieza automática:',
+          (err as any)?.message || err
+        );
+      } finally {
+        retentionCleanupInFlight = null;
+      }
+    })();
+    return retentionCleanupInFlight;
+  }
 
   function pruneExpiredCache(cache: Map<string, number>, now: number, maxSize = 1500): void {
     if (cache.size <= maxSize) return;
@@ -1927,6 +1969,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       const { store } = authCtx;
       const evoCfg = getEvolutionConfig();
 
+      void runChatbotRetentionCleanup(false).catch(() => {});
+
       let [cfg, conversations] = await Promise.all([
         getOrCreateChatbotConfig(prisma, store.id),
         listConversationsForStore(prisma, store.id),
@@ -2213,6 +2257,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     try {
       const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
+      void runChatbotRetentionCleanup(false).catch(() => {});
       const [cfg, rawConversations] = await Promise.all([
         getOrCreateChatbotConfig(prisma, authCtx.store.id),
         listConversationsForStore(prisma, authCtx.store.id),
@@ -3654,7 +3699,13 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
   function startChatbotHealthMonitor(): void {
     const ONE_HOUR_MS = 60 * 60 * 1000;
+    const bootCleanupTimer = setTimeout(() => {
+      void runChatbotRetentionCleanup(true).catch(() => {});
+    }, 5000);
+    bootCleanupTimer.unref?.();
+
     const runCheck = async () => {
+      await runChatbotRetentionCleanup(true);
       if (!process.env.DATABASE_URL || !getEvolutionConfig().isConfigured) return;
       try {
         const connectedConfigs = await prisma.chatbotConfig.findMany({

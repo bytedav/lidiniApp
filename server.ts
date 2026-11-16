@@ -5,7 +5,7 @@ import fs from 'fs';
 import dotenv from 'dotenv';
 import multer from 'multer';
 import cookieParser from 'cookie-parser';
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from '@aws-sdk/client-s3';
 import { PrismaClient } from '@prisma/client';
 import { createServerClient } from '@supabase/ssr';
 import { createChatbotModule } from './server/chatbot/chatbotRouter';
@@ -133,6 +133,8 @@ const chatbotModule = createChatbotModule({
   fetchFullStoreByOwner,
   uploadMediaBuffer: (buffer, originalName, mimeType) =>
     uploadToStorage(buffer, originalName, mimeType, 'chatbot-media'),
+  deleteMediaUrl: (urlOrKey) => deleteFromStorage(urlOrKey),
+  cleanupExpiredMediaStorage: (cutoffDate) => cleanupExpiredChatbotStorage(cutoffDate),
 });
 
 // Rutas de webhook con límite propio de 30mb (soporta media inline en base64 cuando Evolution Go tiene WebhookFiles activo) ANTES del parser global de 50mb
@@ -729,6 +731,119 @@ async function deleteFromStorage(urlOrKey: string): Promise<boolean> {
   }
 
   return deleted;
+}
+
+/**
+ * Sweeps expired chatbot media files (older than cutoffDate and no longer referenced in DB) from R2 and local fallback storage.
+ */
+async function cleanupExpiredChatbotStorage(cutoffDate: Date): Promise<number> {
+  const cutoffMs = cutoffDate.getTime();
+  if (!Number.isFinite(cutoffMs)) return 0;
+
+  const activeMediaKeys = new Set<string>();
+  if (process.env.DATABASE_URL && typeof (prisma.chatbotMessage as any)?.findMany === 'function') {
+    try {
+      const rows = await prisma.chatbotMessage.findMany({
+        where: { mediaUrl: { not: null } },
+        select: { mediaUrl: true },
+      });
+      for (const row of rows) {
+        if (typeof row.mediaUrl === 'string') {
+          const key = extractStorageKey(row.mediaUrl);
+          if (key) activeMediaKeys.add(key);
+        }
+      }
+    } catch (err) {
+      console.warn(
+        '[Chatbot Retention] No se pudieron verificar referencias de media en BD:',
+        (err as any)?.message || err
+      );
+      return 0;
+    }
+  }
+
+  let deletedCount = 0;
+  const { s3, config } = getS3Client();
+
+  if (s3) {
+    try {
+      let continuationToken: string | undefined;
+      const expiredKeys: string[] = [];
+
+      do {
+        const listRes = await s3.send(
+          new ListObjectsV2Command({
+            Bucket: config.bucketName,
+            Prefix: 'chatbot-media/',
+            ContinuationToken: continuationToken,
+          })
+        );
+
+        for (const obj of listRes.Contents || []) {
+          if (!obj.Key || !obj.LastModified) continue;
+          if (obj.LastModified.getTime() < cutoffMs && !activeMediaKeys.has(obj.Key)) {
+            expiredKeys.push(obj.Key);
+          }
+        }
+
+        continuationToken = listRes.IsTruncated ? listRes.NextContinuationToken : undefined;
+      } while (continuationToken);
+
+      for (let i = 0; i < expiredKeys.length; i += 1000) {
+        const batch = expiredKeys.slice(i, i + 1000);
+        const delRes = await s3.send(
+          new DeleteObjectsCommand({
+            Bucket: config.bucketName,
+            Delete: {
+              Objects: batch.map((Key) => ({ Key })),
+              Quiet: true,
+            },
+          })
+        );
+        const failedCount = delRes.Errors?.length || 0;
+        deletedCount += batch.length - failedCount;
+      }
+    } catch (err) {
+      console.warn('[Chatbot Retention] Error limpiando objetos expirados en R2:', (err as any)?.message || err);
+    }
+  }
+
+  try {
+    const localChatbotMediaDir = path.join(localUploadsDir, 'chatbot-media');
+    if (fs.existsSync(localChatbotMediaDir)) {
+      const walkAndDelete = (dir: string) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const fullPath = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            walkAndDelete(fullPath);
+            try {
+              if (fs.readdirSync(fullPath).length === 0) {
+                fs.rmdirSync(fullPath);
+              }
+            } catch {
+              // ignore non-empty or race
+            }
+          } else if (entry.isFile()) {
+            try {
+              const stat = fs.statSync(fullPath);
+              const relKey = path.relative(localUploadsDir, fullPath).split(path.sep).join('/');
+              if (stat.mtime.getTime() < cutoffMs && !activeMediaKeys.has(relKey)) {
+                fs.unlinkSync(fullPath);
+                deletedCount += 1;
+              }
+            } catch {
+              // ignore single file errors
+            }
+          }
+        }
+      };
+      walkAndDelete(localChatbotMediaDir);
+    }
+  } catch (err) {
+    console.warn('[Chatbot Retention] Error limpiando media local expirada:', (err as any)?.message || err);
+  }
+
+  return deletedCount;
 }
 
 /**
@@ -4510,6 +4625,16 @@ app.post('/api/admin/stores/delete', async (req, res) => {
     for (const reqPay of store.chatbotPaymentRequests) {
       if (reqPay.receiptUrl) rawUrls.push(reqPay.receiptUrl);
     }
+    const storeChatbotMedia = await prisma.chatbotMessage.findMany({
+      where: {
+        conversation: { storeId: store.id },
+        mediaUrl: { not: null },
+      },
+      select: { mediaUrl: true },
+    });
+    for (const cm of storeChatbotMedia) {
+      if (cm.mediaUrl) rawUrls.push(cm.mediaUrl);
+    }
 
     const uniqueCandidateUrls = Array.from(
       new Set(
@@ -4528,7 +4653,7 @@ app.post('/api/admin/stores/delete', async (req, res) => {
       // Verificar si alguna URL de imagen estuviera compartida con otra tienda (defensivo)
       let urlsToDelete = uniqueCandidateUrls;
       if (uniqueCandidateUrls.length > 0) {
-        const [otherStores, otherProducts, otherTxs, otherChatbotReceipts] = await Promise.all([
+        const [otherStores, otherProducts, otherTxs, otherChatbotReceipts, otherChatbotMedia] = await Promise.all([
           prisma.store.findMany({
             where: {
               id: { not: store.id },
@@ -4561,6 +4686,13 @@ app.post('/api/admin/stores/delete', async (req, res) => {
             },
             select: { receiptUrl: true },
           }),
+          prisma.chatbotMessage.findMany({
+            where: {
+              conversation: { storeId: { not: store.id } },
+              mediaUrl: { in: uniqueCandidateUrls },
+            },
+            select: { mediaUrl: true },
+          }),
         ]);
 
         const sharedUrls = new Set<string>();
@@ -4579,6 +4711,9 @@ app.post('/api/admin/stores/delete', async (req, res) => {
         }
         for (const ocr of otherChatbotReceipts) {
           if (ocr.receiptUrl) sharedUrls.add(ocr.receiptUrl.trim());
+        }
+        for (const ocm of otherChatbotMedia) {
+          if (ocm.mediaUrl) sharedUrls.add(ocm.mediaUrl.trim());
         }
 
         if (sharedUrls.size > 0) {
