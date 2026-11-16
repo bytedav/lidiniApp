@@ -2625,11 +2625,11 @@ export async function syncProductsBulkToSupabase(products: Product[], storeSlug?
 export async function deleteProductFromSupabase(
   productId: string,
   storeSlug?: string
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; mediaCleanedOnServer?: boolean; error?: string }> {
   const cleanSlug = (storeSlug || '').toLowerCase().trim();
   let dbDeleted = false;
 
-  // 1. Eliminación en el backend con verificación de permisos y cascada en PostgreSQL
+  // 1. Eliminación en el backend con verificación de permisos y cascada en PostgreSQL (limpia R2 de forma segura)
   try {
     const res = await fetchWithAuthRetry('/api/products/delete', {
       method: 'POST',
@@ -2638,7 +2638,7 @@ export async function deleteProductFromSupabase(
     });
     if (res.ok) {
       const json = await res.json();
-      if (json.success) return { success: true };
+      if (json.success) return { success: true, mediaCleanedOnServer: true };
     }
   } catch (apiErr) {
     console.warn('API /api/products/delete fallback a Supabase client:', apiErr);
@@ -2660,7 +2660,7 @@ export async function deleteProductFromSupabase(
     console.warn('Error eliminando producto de Supabase:', err);
   }
 
-  return { success: dbDeleted };
+  return { success: dbDeleted, mediaCleanedOnServer: false };
 }
 
 export async function cancelAndDowngradeToFreePlan(storeSlug: string): Promise<{ success: boolean; error?: string; subscription?: any }> {

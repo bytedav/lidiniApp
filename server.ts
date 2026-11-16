@@ -1219,7 +1219,7 @@ async function uploadToStorage(
       );
 
       if (oldUrl) {
-        void deleteFromStorage(oldUrl).catch(() => {});
+        void deleteUnreferencedMediaUrls([oldUrl]).catch(() => {});
       }
 
       const publicUrl = config.publicUrl
@@ -1235,7 +1235,7 @@ async function uploadToStorage(
     fs.writeFileSync(localTarget, buffer);
 
     if (oldUrl) {
-      void deleteFromStorage(oldUrl).catch(() => {});
+      void deleteUnreferencedMediaUrls([oldUrl]).catch(() => {});
     }
 
     const localUrl = `/uploads/${key}`;
@@ -1263,7 +1263,7 @@ async function uploadToStorage(
     );
 
     if (oldUrl) {
-      void deleteFromStorage(oldUrl).catch(() => {});
+      void deleteUnreferencedMediaUrls([oldUrl]).catch(() => {});
     }
     trackPendingPrivateUploadOwner(key, options?.ownerUserId);
 
@@ -1277,7 +1277,7 @@ async function uploadToStorage(
   fs.writeFileSync(privateTarget, encryptedBody);
 
   if (oldUrl) {
-    void deleteFromStorage(oldUrl).catch(() => {});
+    void deleteUnreferencedMediaUrls([oldUrl]).catch(() => {});
   }
   trackPendingPrivateUploadOwner(key, options?.ownerUserId);
 
@@ -1834,9 +1834,9 @@ app.post('/api/r2/delete', async (req, res) => {
       return res.status(403).json({ success: false, error: 'Acceso denegado: no puedes eliminar recursos de otra tienda' });
     }
 
-    // Eliminación en R2 en segundo plano tras validar propiedad para no bloquear al usuario
-    void deleteFromStorage(target).catch(() => {});
-    return res.json({ success: true, deleted: true });
+    // Solo elimina de R2 si ningún otro registro en BD referencia esta URL/key
+    const deletedCount = await deleteUnreferencedMediaUrls([target]).catch(() => 0);
+    return res.json({ success: true, deleted: deletedCount > 0 });
   } catch (err: any) {
     console.error('Error al eliminar de R2:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar la imagen' });
@@ -2788,7 +2788,7 @@ app.post('/api/store/settings', async (req, res) => {
         replacedStoreUrls.push(previousStoreMedia.mobileBannerUrl);
       }
       if (replacedStoreUrls.length > 0) {
-        void deleteUnreferencedMediaUrls(replacedStoreUrls).catch(() => {});
+        await deleteUnreferencedMediaUrls(replacedStoreUrls).catch(() => {});
       }
     }
 
@@ -3391,7 +3391,7 @@ app.post('/api/products/delete', async (req, res) => {
     });
 
     if (Array.isArray(prod?.images) && prod.images.length > 0) {
-      void deleteUnreferencedMediaUrls(prod.images).catch(() => {});
+      await deleteUnreferencedMediaUrls(prod.images).catch(() => {});
     }
 
     // 2. Sincronizar límites de producto y limpiar categorías vacías en 1 sola consulta SQL CTE
@@ -3820,7 +3820,7 @@ app.post('/api/products/sync', async (req, res) => {
         (u) => typeof u === 'string' && u.trim() && !keptImageSet.has(u.trim())
       );
       if (removedImages.length > 0) {
-        void deleteUnreferencedMediaUrls(removedImages).catch(() => {});
+        await deleteUnreferencedMediaUrls(removedImages).catch(() => {});
       }
     }
 
@@ -3868,13 +3868,14 @@ app.post('/api/products/bulk-sync', async (req, res) => {
     const prodIds = filtered.map((p: any) => String(p.id));
     const existingProds = await prisma.product.findMany({
       where: { id: { in: prodIds } },
-      select: { id: true, storeId: true },
+      select: { id: true, storeId: true, images: true },
     });
     const foreign = existingProds.find((ep) => ep.storeId !== store.id);
     if (foreign) {
       return res.status(403).json({ success: false, error: 'Acceso denegado: uno o más productos no pertenecen a esta tienda' });
     }
     const existingIdSet = new Set(existingProds.map((ep) => ep.id));
+    const existingImagesById = new Map(existingProds.map((ep) => [ep.id, Array.isArray(ep.images) ? ep.images : []]));
 
     const uniqueCatNames = Array.from(
       new Set(filtered.map((p: any) => (String(p.category || 'General').trim() || 'General')))
@@ -4060,6 +4061,27 @@ app.post('/api/products/bulk-sync', async (req, res) => {
            )`,
         store.id
       ).catch(() => {});
+
+      // Limpiar imágenes de productos que hayan sido removidas/reemplazadas en el bulk-sync
+      const removedBulkImages: string[] = [];
+      for (const p of toUpdate) {
+        const oldImgs = existingImagesById.get(String(p.id)) || [];
+        if (oldImgs.length === 0) continue;
+        const cleanImgUrl = sanitizeProductImageUrl(p.imageUrl);
+        const rawImgs = Array.isArray(p.images) ? p.images : [];
+        const cleanImgs: string[] = rawImgs.map(sanitizeProductImageUrl).filter((u: string | null): u is string => Boolean(u));
+        const finalImgUrl = cleanImgUrl || (cleanImgs.length > 0 ? cleanImgs[0] : null);
+        const finalImgs: string[] = cleanImgs.length > 0 ? cleanImgs : (finalImgUrl ? [finalImgUrl] : []);
+        const keptSet = new Set(finalImgs.map((u: string) => u.trim()));
+        for (const oldU of oldImgs) {
+          if (typeof oldU === 'string' && oldU.trim() && !keptSet.has(oldU.trim())) {
+            removedBulkImages.push(oldU.trim());
+          }
+        }
+      }
+      if (removedBulkImages.length > 0) {
+        await deleteUnreferencedMediaUrls(removedBulkImages).catch(() => {});
+      }
     }
 
     return res.json({ success: true, count: filtered.length });

@@ -64,6 +64,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   // Multi-image state
   const [images, setImages] = useState<string[]>([]);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const pendingUploadedImagesRef = useRef<Set<string>>(new Set());
   
   // Variants state & collapse management (default collapsed when editing existing variants)
   const [variants, setVariants] = useState<ProductVariant[]>([]);
@@ -76,6 +77,20 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const { requestLeave } = useUnsavedChanges();
   const formRef = useRef<HTMLFormElement>(null);
 
+  const cleanupPendingUnsavedImages = () => {
+    if (pendingUploadedImagesRef.current.size === 0) return;
+    const savedSet = new Set([
+      ...(initialProduct?.images || []),
+      ...(initialProduct?.imageUrl ? [initialProduct.imageUrl] : []),
+    ]);
+    for (const url of pendingUploadedImagesRef.current) {
+      if (url && !savedSet.has(url)) {
+        deleteImageFromR2(url);
+      }
+    }
+    pendingUploadedImagesRef.current.clear();
+  };
+
   // Modal único de "Cambios sin guardar" (compartido con el resto de la app).
   useUnsavedGuard({
     isDirty,
@@ -86,12 +101,16 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       if (!form.reportValidity()) return false;
       return await performSave();
     },
-    discard: () => setIsDirty(false),
+    discard: () => {
+      cleanupPendingUnsavedImages();
+      setIsDirty(false);
+    },
   });
 
   // Load product if editing
   useEffect(() => {
     setSaveError(null);
+    pendingUploadedImagesRef.current.clear();
     if (initialProduct) {
       setName(initialProduct.name || '');
       setDescription(initialProduct.description || '');
@@ -199,6 +218,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     try {
       const res = await uploadImageToR2(readyFile, 'products');
       if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
+        pendingUploadedImagesRef.current.add(res.url);
         setImages((prev) => [...prev, res.url]);
       } else {
         alert('Error al subir la imagen a Cloudflare R2: ' + (res?.error || 'No se pudo completar la subida.'));
@@ -230,11 +250,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     setIsDirty(true);
     const targetImage = images[index];
     setImages(images.filter((_, i) => i !== index));
-    const isSharedWithOriginal =
-      isDuplicating &&
-      targetImage &&
-      (initialProduct?.images?.includes(targetImage) || initialProduct?.imageUrl === targetImage);
-    if (targetImage && !isSharedWithOriginal) {
+    // Solo borrar inmediatamente si fue subida en esta sesión y nunca se guardó en BD.
+    // Si ya pertenecía al producto guardado, el servidor la limpiará tras confirmar Guardar.
+    if (targetImage && pendingUploadedImagesRef.current.has(targetImage)) {
+      pendingUploadedImagesRef.current.delete(targetImage);
       deleteImageFromR2(targetImage);
     }
   };
@@ -357,6 +376,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     setIsSaving(true);
     try {
       await Promise.resolve(onAddProduct(newProduct));
+      const keptSet = new Set(cleanImgs);
+      for (const pendingUrl of pendingUploadedImagesRef.current) {
+        if (!keptSet.has(pendingUrl)) {
+          deleteImageFromR2(pendingUrl);
+        }
+      }
+      pendingUploadedImagesRef.current.clear();
       setIsDirty(false);
       onClose();
       return true;

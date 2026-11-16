@@ -532,6 +532,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setReceiptPreview(null);
   };
 
+  const discardPendingReceipt = () => {
+    if (!paymentSuccess && receiptPreview) {
+      deleteImageFromR2(receiptPreview);
+    }
+    setReceiptFile(null);
+    setReceiptPreview(null);
+  };
+
   const copyBankToClipboard = (text: string, field: string) => {
     navigator.clipboard?.writeText(text);
     setCopiedBankField(field);
@@ -646,6 +654,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
         planName: checkoutPlan.name
       });
     }
+    setReceiptFile(null);
+    setReceiptPreview(null);
   };
 
   const handleFinishUpgrade = () => {
@@ -1083,6 +1093,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div 
             className="absolute inset-0"
             onClick={() => {
+              discardPendingReceipt();
               setShowPlanModal(false);
               setCheckoutPlan(null);
               setPaymentSuccess(false);
@@ -1526,7 +1537,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between shrink-0 bg-white">
                   <button
                     type="button"
-                    onClick={() => setCheckoutPlan(null)}
+                    onClick={() => {
+                      discardPendingReceipt();
+                      setCheckoutPlan(null);
+                    }}
                     className="flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
                   >
                     <IoArrowBackOutline className="w-4 h-4" />
@@ -1535,6 +1549,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      discardPendingReceipt();
                       setShowPlanModal(false);
                       setCheckoutPlan(null);
                       setPaymentSuccess(false);

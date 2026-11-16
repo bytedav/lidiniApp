@@ -845,7 +845,11 @@ export default function App() {
 
   const handleDeleteProduct = async (id: string) => {
     const prodToDelete = products.find((p) => p.id === id);
-    if (prodToDelete) {
+    const nextProducts = products.filter((p) => p.id !== id);
+    setProducts(nextProducts);
+    syncLocalCategoriesFromProducts(nextProducts);
+    const delResult = await trackWrite(() => deleteProductFromSupabase(id, settings.username));
+    if (delResult?.success && !delResult.mediaCleanedOnServer && prodToDelete) {
       const allImgs = [
         ...(prodToDelete.images || []),
         prodToDelete.imageUrl,
@@ -854,10 +858,6 @@ export default function App() {
         deleteImageFromR2(imgUrl);
       });
     }
-    const nextProducts = products.filter((p) => p.id !== id);
-    setProducts(nextProducts);
-    syncLocalCategoriesFromProducts(nextProducts);
-    await trackWrite(() => deleteProductFromSupabase(id, settings.username));
   };
 
   // Salir de una pestaña con cambios sin guardar muestra el modal único de "Cambios sin guardar".

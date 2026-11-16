@@ -55,6 +55,10 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
       const updated = { ...currentStore, ...partialUpdates };
       setCurrentStore(updated);
       await syncStoreSettingsToSupabase(updated.username, partialUpdates);
+      const savedMedia = new Set([updated.bannerUrl || '', updated.logoUrl || ''].filter(Boolean));
+      for (const url of savedMedia) {
+        pendingUploadedMediaRef.current.delete(url);
+      }
       return updated;
     } finally {
       setIsSaving(false);
@@ -130,12 +134,23 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   const logoFileRef = useRef<HTMLInputElement>(null);
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const pendingUploadedMediaRef = useRef<Set<string>>(new Set());
 
   const uploadBannerFile = async (readyFile: File) => {
     setIsUploadingBanner(true);
     try {
-      const res = await uploadImageToR2(readyFile, 'design', bannerUrl);
+      const prevPendingBanner =
+        bannerUrl &&
+        bannerUrl !== (currentStore.bannerUrl || '') &&
+        pendingUploadedMediaRef.current.has(bannerUrl)
+          ? bannerUrl
+          : undefined;
+      const res = await uploadImageToR2(readyFile, 'design', prevPendingBanner);
       if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
+        if (prevPendingBanner) {
+          pendingUploadedMediaRef.current.delete(prevPendingBanner);
+        }
+        pendingUploadedMediaRef.current.add(res.url);
         setBannerUrl(res.url);
       } else {
         alert('Error al subir imagen a R2: ' + (res?.error || 'No se pudo subir la portada.'));
@@ -151,8 +166,18 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   const uploadLogoFile = async (readyFile: File) => {
     setIsUploadingLogo(true);
     try {
-      const res = await uploadImageToR2(readyFile, 'design', logoUrl);
+      const prevPendingLogo =
+        logoUrl &&
+        logoUrl !== (currentStore.logoUrl || '') &&
+        pendingUploadedMediaRef.current.has(logoUrl)
+          ? logoUrl
+          : undefined;
+      const res = await uploadImageToR2(readyFile, 'design', prevPendingLogo);
       if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
+        if (prevPendingLogo) {
+          pendingUploadedMediaRef.current.delete(prevPendingLogo);
+        }
+        pendingUploadedMediaRef.current.add(res.url);
         setLogoUrl(res.url);
       } else {
         alert('Error al subir logo a R2: ' + (res?.error || 'No se pudo subir el logo.'));
@@ -181,8 +206,13 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   };
 
   const handleRemoveBanner = () => {
-    if (bannerUrl) {
+    if (
+      bannerUrl &&
+      bannerUrl !== (currentStore.bannerUrl || '') &&
+      pendingUploadedMediaRef.current.has(bannerUrl)
+    ) {
       deleteImageFromR2(bannerUrl);
+      pendingUploadedMediaRef.current.delete(bannerUrl);
     }
     setBannerUrl('');
   };
@@ -203,8 +233,13 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   };
 
   const handleRemoveLogo = () => {
-    if (logoUrl) {
+    if (
+      logoUrl &&
+      logoUrl !== (currentStore.logoUrl || '') &&
+      pendingUploadedMediaRef.current.has(logoUrl)
+    ) {
       deleteImageFromR2(logoUrl);
+      pendingUploadedMediaRef.current.delete(logoUrl);
     }
     setLogoUrl('');
   };

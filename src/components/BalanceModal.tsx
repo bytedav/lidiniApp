@@ -277,10 +277,19 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
     setActiveTab('resumen');
   };
 
+  const handleCloseModal = () => {
+    if (receiptPreview) {
+      deleteImageFromR2(receiptPreview);
+      setReceiptFile(null);
+      setReceiptPreview(null);
+    }
+    onClose();
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end">
       {/* Click outside backdrop */}
-      <div className="absolute inset-0" onClick={onClose} />
+      <div className="absolute inset-0" onClick={handleCloseModal} />
 
       {/* Right-side attached panel */}
       <div className="bg-white w-full sm:w-[500px] md:w-[540px] h-full shadow-2xl border-l border-slate-200 relative flex flex-col z-10 animate-in slide-in-from-right duration-200">
@@ -298,7 +307,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCloseModal}
             className="text-slate-400 hover:text-slate-600 cursor-pointer p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
             title="Cerrar ventana"
           >

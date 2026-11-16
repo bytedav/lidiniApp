@@ -447,12 +447,23 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const logoFileRef = useRef<HTMLInputElement>(null);
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const pendingUploadedMediaRef = useRef<Set<string>>(new Set());
 
   const uploadBannerFile = async (readyFile: File) => {
     setIsUploadingBanner(true);
     try {
-      const res = await uploadImageToR2(readyFile, 'design', bannerUrl);
+      const prevPendingBanner =
+        bannerUrl &&
+        bannerUrl !== (settings.bannerUrl || '') &&
+        pendingUploadedMediaRef.current.has(bannerUrl)
+          ? bannerUrl
+          : undefined;
+      const res = await uploadImageToR2(readyFile, 'design', prevPendingBanner);
       if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
+        if (prevPendingBanner) {
+          pendingUploadedMediaRef.current.delete(prevPendingBanner);
+        }
+        pendingUploadedMediaRef.current.add(res.url);
         setBannerUrl(res.url);
         markFormDirty();
       } else {
@@ -469,8 +480,18 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const uploadLogoFile = async (readyFile: File) => {
     setIsUploadingLogo(true);
     try {
-      const res = await uploadImageToR2(readyFile, 'design', logoUrl);
+      const prevPendingLogo =
+        logoUrl &&
+        logoUrl !== (settings.logoUrl || '') &&
+        pendingUploadedMediaRef.current.has(logoUrl)
+          ? logoUrl
+          : undefined;
+      const res = await uploadImageToR2(readyFile, 'design', prevPendingLogo);
       if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
+        if (prevPendingLogo) {
+          pendingUploadedMediaRef.current.delete(prevPendingLogo);
+        }
+        pendingUploadedMediaRef.current.add(res.url);
         setLogoUrl(res.url);
         markFormDirty();
       } else {
@@ -500,8 +521,13 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   };
 
   const handleRemoveBanner = () => {
-    if (bannerUrl) {
+    if (
+      bannerUrl &&
+      bannerUrl !== (settings.bannerUrl || '') &&
+      pendingUploadedMediaRef.current.has(bannerUrl)
+    ) {
       deleteImageFromR2(bannerUrl);
+      pendingUploadedMediaRef.current.delete(bannerUrl);
     }
     setBannerUrl('');
     markFormDirty();
@@ -523,8 +549,13 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   };
 
   const handleRemoveLogo = () => {
-    if (logoUrl) {
+    if (
+      logoUrl &&
+      logoUrl !== (settings.logoUrl || '') &&
+      pendingUploadedMediaRef.current.has(logoUrl)
+    ) {
       deleteImageFromR2(logoUrl);
+      pendingUploadedMediaRef.current.delete(logoUrl);
     }
     setLogoUrl('');
     markFormDirty();
@@ -844,6 +875,14 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         }
       }
 
+      const activeSavedMedia = new Set([bannerUrl, mobileBannerUrl, logoUrl].filter(Boolean));
+      for (const pendingUrl of pendingUploadedMediaRef.current) {
+        if (!activeSavedMedia.has(pendingUrl)) {
+          deleteImageFromR2(pendingUrl);
+        }
+      }
+      pendingUploadedMediaRef.current.clear();
+
       savedRelationalSnapshotRef.current = {
         schedule: scheduleJson,
         orderFields: orderFieldsJson,
@@ -884,6 +923,16 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     isDirty: hasUnsavedFieldChanges,
     save: () => triggerSaveNotification('unsaved-modal'),
     discard: () => {
+      for (const pendingUrl of pendingUploadedMediaRef.current) {
+        if (
+          pendingUrl !== (settings.bannerUrl || '') &&
+          pendingUrl !== (settings.mobileBannerUrl || '') &&
+          pendingUrl !== (settings.logoUrl || '')
+        ) {
+          deleteImageFromR2(pendingUrl);
+        }
+      }
+      pendingUploadedMediaRef.current.clear();
       dirtyRef.current = false;
       setHasUnsavedFieldChanges(false);
       onSubTabChange(pendingTargetSubTabRef.current ?? activeSubTab);
