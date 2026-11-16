@@ -765,7 +765,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
               <button
                 type="button"
                 onClick={() => setIsExcludedModalOpen(true)}
-                className="text-xs font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1 cursor-pointer transition-colors"
+                className="text-xs text-slate-500 hover:text-[#1e5144] hover:underline inline-flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <IoBanOutline className="w-3.5 h-3.5" />
                 <span>
@@ -1367,37 +1367,33 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
             aria-modal="true"
             aria-labelledby="chatbot-excluded-title"
             onClick={() => setIsExcludedModalOpen(false)}
-            className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+            className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 overflow-y-auto"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl max-w-[420px] w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 text-slate-700 my-auto"
+              className="bg-white rounded-2xl max-w-[390px] w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 text-slate-700 my-auto"
             >
               {/* Cabecera */}
               <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 shrink-0">
                 <div className="flex items-center gap-2">
-                  <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                  <span className="w-7 h-7 rounded-lg bg-[#edf7f1] text-[#1e5144] flex items-center justify-center shrink-0">
                     <IoBanOutline className="w-4 h-4" />
                   </span>
                   <h3 id="chatbot-excluded-title" className="text-sm font-bold text-slate-900 leading-tight">
-                    Números sin respuestas del bot
+                    Números sin bot
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsExcludedModalOpen(false)}
-                  aria-label="Cerrar números excluidos"
+                  aria-label="Cerrar"
                   className="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
                 >
                   <IoCloseOutline className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="p-4 space-y-3.5 overflow-y-auto">
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  El bot nunca enviará respuestas automáticas a estos números (contactos personales, familiares o proveedores). Sus mensajes seguirán llegando a tu bandeja.
-                </p>
-
+              <div className="p-3.5 space-y-2.5 overflow-y-auto">
                 {/* Agregar número */}
                 <form
                   onSubmit={(e) => {
@@ -1410,13 +1406,13 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                     type="tel"
                     value={excludedPhoneInput}
                     onChange={(e) => setExcludedPhoneInput(e.target.value)}
-                    placeholder="Ej. +51 987 654 321 o 987654321"
-                    className="flex-1 min-w-0 border border-slate-200 rounded-lg px-3 py-2 text-xs sm:text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#1e5144] transition-colors"
+                    placeholder="+51 987 654 321"
+                    className="flex-1 min-w-0 border border-slate-200 rounded-lg px-3 py-1.5 text-xs sm:text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#1e5144] transition-colors"
                   />
                   <button
                     type="submit"
                     disabled={savingExcludedPhones || !excludedPhoneInput.trim()}
-                    className="bg-[#1e5144] hover:bg-[#163d33] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold px-3.5 py-2 rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+                    className="bg-[#1e5144] hover:bg-[#163d33] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold px-3 py-1.5 rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
                   >
                     <IoAddOutline className="w-4 h-4" />
                     <span>Agregar</span>
@@ -1429,20 +1425,18 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                     type="button"
                     disabled={savingExcludedPhones}
                     onClick={() => void handleAddExcludedPhone(selectedConvExcludablePhone)}
-                    className="w-full text-left px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 flex items-center justify-between gap-2 cursor-pointer transition-colors disabled:opacity-50"
+                    className="w-full text-left px-3 py-1.5 rounded-lg border border-slate-200 bg-[#f8fafc] hover:bg-slate-100 text-xs text-slate-700 flex items-center justify-between gap-2 cursor-pointer transition-colors disabled:opacity-50"
                   >
-                    <span className="truncate">
-                      Excluir chat actual (+{selectedConvExcludablePhone})
-                    </span>
-                    <span className="text-[#1e5144] font-semibold shrink-0">Excluir</span>
+                    <span className="truncate tabular-nums">+{selectedConvExcludablePhone}</span>
+                    <span className="text-[#1e5144] font-semibold shrink-0">+ Excluir</span>
                   </button>
                 )}
 
                 {/* Lista */}
                 <div className="border border-slate-200 rounded-xl overflow-hidden">
                   {excludedPhones.length === 0 ? (
-                    <div className="py-6 px-4 text-center text-xs text-slate-400 bg-slate-50/50">
-                      No hay números excluidos todavía.
+                    <div className="py-5 px-3 text-center text-xs text-slate-400">
+                      Sin números excluidos
                     </div>
                   ) : (
                     <ul className="divide-y divide-slate-100 max-h-56 overflow-y-auto">
@@ -1458,7 +1452,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                             type="button"
                             disabled={savingExcludedPhones}
                             onClick={() => void handleRemoveExcludedPhone(phone)}
-                            title="Quitar de excluidos"
+                            aria-label={`Quitar +${phone}`}
                             className="p-1 text-slate-400 hover:text-rose-600 rounded-md hover:bg-rose-50 cursor-pointer transition-colors disabled:opacity-45"
                           >
                             <IoTrashOutline className="w-4 h-4" />
@@ -1470,7 +1464,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                 </div>
               </div>
 
-              <div className="px-4 py-2.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl flex justify-end shrink-0">
+              <div className="px-3.5 py-2.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl flex justify-end shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsExcludedModalOpen(false)}
