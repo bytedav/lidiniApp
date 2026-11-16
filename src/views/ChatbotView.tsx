@@ -210,7 +210,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
             nextMessages.push(incomingMsg);
           }
         } else {
-          const exactIdx = nextMessages.findIndex((m) => m.id === incomingMsg.id);
+          const exactIdx = nextMessages.findIndex(
+            (m) =>
+              m.id === incomingMsg.id ||
+              (Boolean(incomingMsg.externalMessageId) &&
+                m.externalMessageId === incomingMsg.externalMessageId)
+          );
           if (exactIdx !== -1) {
             nextMessages[exactIdx] = incomingMsg;
           } else {

@@ -932,6 +932,7 @@ async function classifyWithAi(
     `   - Efectivo se paga según las instrucciones cargadas; Yape/Plin o transferencia usan únicamente los datos reales cargados (teléfono, titular, banco, cuenta, CCI/alias, instrucciones) esperando el comprobante para coordinar con el equipo por este chat; pago coordinado se coordina con el equipo de la tienda por este chat.`,
     `   - Nunca afirmes que un pago fue recibido o aprobado, y nunca inventes datos de cuenta, número, alias, teléfono ni instrucciones.`,
     `12. Si el cliente solo agradece o se despide ("gracias", "muchas gracias", "ok gracias", "listo gracias") sin pedir productos ni hacer otra consulta -> thanks.`,
+    `13. IMPORTANTE: Este número también puede recibir chats personales o casuales que NO tienen relación con comprar en la tienda (ej. "y eso?", "es enserio", "jajaja", "ok", "bro", reacciones o charla suelta). Si el mensaje NO trata sobre la tienda, catálogo, productos, precios, horarios, pagos ni un pedido, clasifícalo SIEMPRE como intent="unknown" (NUNCA como "greeting"). Reserva "greeting" solo para saludos iniciales o solicitudes de menú, y "off_topic" solo cuando el usuario pida explícitamente ayuda externa (tareas, código, recetas, etc.) dentro de una charla con la tienda.`,
     ``,
     `Responde EXCLUSIVAMENTE con un único objeto JSON válido que cumpla este JSON Schema:`,
     JSON.stringify(PARSED_INTENT_JSON_SCHEMA),
@@ -1417,6 +1418,9 @@ const CONFIRM_ORDER_REGEX =
 const GREETING_ONLY_REGEX =
   /^(hola+s?|holi+s?|buenas|buen dia|buenos dias|buenas tardes|buenas noches|que tal|hey|hi|hello|ola|oi|inicio|menu principal|volver al menu|volver al inicio)$/i;
 
+const GREETING_STARTER_REGEX =
+  /^(hola+s?|holi+s?|buenas|buen dia|buenos dias|buenas tardes|buenas noches|hey|hi|hello|ola|oi|saludos|que tal|inicio|menu|ver menu)\b/i;
+
 function deterministicFallbackParse(
   message: string,
   state: ConversationCartState,
@@ -1525,6 +1529,7 @@ function deterministicFallbackParse(
 
   if (
     nClean === '1' ||
+    nClean === 'info' ||
     nClean.includes('informacion') ||
     nClean.includes('horario') ||
     nClean.includes('ubicacion') ||
@@ -1572,7 +1577,7 @@ function deterministicFallbackParse(
 
   if (
     nClean === '4' ||
-    /^(hacer un pedido|hacer pedido|quiero hacer un pedido|quiero pedir|pedir|empezar pedido)$/.test(
+    /^(hacer un pedido|hacer pedido|quiero hacer un pedido|quiero pedir|quiero comprar|pedir|comprar|empezar pedido)$/.test(
       nClean
     )
   ) {
@@ -1689,7 +1694,7 @@ function deterministicFallbackParse(
     return { intent: 'unknown', clarifyProducts: clarifyProductIds };
   }
 
-  return { intent: state.items.length === 0 && state.step === 'menu' ? 'greeting' : 'unknown' };
+  return { intent: 'unknown' };
 }
 
 function matchOptionsFromTexts(
@@ -1990,6 +1995,13 @@ export async function runChatbotAiTurn(params: {
     if (!parsed) {
       parsed = det;
     } else if (
+      parsed.intent === 'greeting' &&
+      det.intent === 'unknown' &&
+      !GREETING_STARTER_REGEX.test(nClean)
+    ) {
+      // Never promote casual/personal text ("Y eso ??", "Es enserio") to greeting menu
+      parsed = { intent: 'unknown' };
+    } else if (
       (parsed.intent === 'unknown' || (state.step === 'browsing' && parsed.intent === 'greeting')) &&
       det.intent !== 'unknown' &&
       det.intent !== 'greeting'
@@ -2022,8 +2034,15 @@ export async function runChatbotAiTurn(params: {
     };
   }
 
-  // 1b. Thanks / closing politeness
+  // 1b. Thanks / closing politeness (stay silent on isolated "gracias" if bot never interacted yet)
   if (parsed.intent === 'thanks') {
+    if (
+      state.step === 'menu' &&
+      state.items.length === 0 &&
+      !recentHistory.some((m) => m.sender === 'bot')
+    ) {
+      return { replyText: '', nextState: state };
+    }
     return {
       replyText: '¡Con gusto! 😊 Si necesitas algo más, escríbeme por aquí.',
       nextState: state,
@@ -2116,8 +2135,15 @@ export async function runChatbotAiTurn(params: {
     };
   }
 
-  // 6. Off-topic
+  // 6. Off-topic (do not send unsolicited replies to unrelated personal chats)
   if (parsed.intent === 'off_topic') {
+    if (
+      state.step === 'menu' &&
+      state.items.length === 0 &&
+      !recentHistory.some((m) => m.sender === 'bot')
+    ) {
+      return { replyText: '', nextState: state };
+    }
     return {
       replyText: `Solo puedo ayudarte con consultas sobre *${ctx.businessName}* (menú, precios, horarios o armar un pedido). ¿Qué te gustaría pedir hoy?`,
       nextState: state,
@@ -2635,8 +2661,9 @@ export async function runChatbotAiTurn(params: {
     };
   }
 
+  // Do NOT spam the welcome menu on unrecognized casual/personal messages at menu state
   return {
-    replyText: buildGreetingMessage(ctx),
+    replyText: '',
     nextState: state,
   };
 }

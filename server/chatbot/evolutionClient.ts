@@ -722,6 +722,138 @@ async function postEvolutionText(
   });
 }
 
+const OUTGOING_PENDING_TTL_MS = 45_000;
+const OUTGOING_SENT_ID_TTL_MS = 10 * 60 * 1000;
+
+interface PendingOutgoingEchoEntry {
+  id: number;
+  instanceName: string;
+  recipients: Set<string>;
+  textNorm: string;
+  expiresAt: number;
+}
+
+let pendingEchoSeq = 1;
+const pendingOutgoingEchoes: PendingOutgoingEchoEntry[] = [];
+const sentExternalMessageIds = new Map<string, number>();
+
+function normalizeEchoText(text: string): string {
+  return String(text || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildEchoRecipientSet(
+  phone?: string | null,
+  fallbackRealPhone?: string | null
+): Set<string> {
+  const set = new Set<string>();
+  for (const raw of [phone, fallbackRealPhone]) {
+    const val = String(raw || '').trim();
+    if (!val) continue;
+    const normTarget = normalizeWhatsappTarget(val);
+    if (normTarget) set.add(normTarget.toLowerCase());
+    const digits = normalizeWhatsappNumber(val);
+    if (digits) set.add(digits);
+  }
+  return set;
+}
+
+function pruneOutgoingEchoState(now = Date.now()): void {
+  for (let i = pendingOutgoingEchoes.length - 1; i >= 0; i--) {
+    if (pendingOutgoingEchoes[i].expiresAt <= now) {
+      pendingOutgoingEchoes.splice(i, 1);
+    }
+  }
+  if (sentExternalMessageIds.size > 500) {
+    for (const [k, exp] of sentExternalMessageIds.entries()) {
+      if (exp <= now) {
+        sentExternalMessageIds.delete(k);
+      }
+    }
+  }
+}
+
+export function registerSentExternalMessageId(
+  instanceName: string,
+  externalMessageId?: string | null
+): void {
+  const cleanId = String(externalMessageId || '').trim();
+  if (!cleanId) return;
+  const now = Date.now();
+  pruneOutgoingEchoState(now);
+  const inst = String(instanceName || '').trim();
+  if (inst) {
+    sentExternalMessageIds.set(`${inst}:${cleanId}`, now + OUTGOING_SENT_ID_TTL_MS);
+  }
+  sentExternalMessageIds.set(`*:${cleanId}`, now + OUTGOING_SENT_ID_TTL_MS);
+}
+
+export function consumeOutgoingEcho(params: {
+  instanceName?: string | null;
+  recipients: Array<string | null | undefined>;
+  externalMessageId?: string | null;
+  text?: string | null;
+}): boolean {
+  const now = Date.now();
+  pruneOutgoingEchoState(now);
+
+  const inst = String(params.instanceName || '').trim();
+  const cleanId = String(params.externalMessageId || '').trim();
+  if (cleanId) {
+    const specificExp = inst ? sentExternalMessageIds.get(`${inst}:${cleanId}`) : undefined;
+    const anyExp = sentExternalMessageIds.get(`*:${cleanId}`);
+    if ((specificExp && specificExp > now) || (anyExp && anyExp > now)) {
+      return true;
+    }
+  }
+
+  const textNorm = normalizeEchoText(params.text || '');
+  if (!textNorm) return false;
+
+  const incomingRecipients = new Set<string>();
+  for (const r of params.recipients) {
+    const val = String(r || '').trim();
+    if (!val) continue;
+    const normTarget = normalizeWhatsappTarget(val);
+    if (normTarget) incomingRecipients.add(normTarget.toLowerCase());
+    const digits = normalizeWhatsappNumber(val);
+    if (digits) incomingRecipients.add(digits);
+  }
+
+  for (let i = 0; i < pendingOutgoingEchoes.length; i++) {
+    const entry = pendingOutgoingEchoes[i];
+    if (entry.expiresAt <= now) continue;
+    if (inst && entry.instanceName && entry.instanceName !== inst) continue;
+    if (entry.textNorm !== textNorm) continue;
+
+    let recipientMatch = incomingRecipients.size === 0 || entry.recipients.size === 0;
+    if (!recipientMatch) {
+      for (const rec of incomingRecipients) {
+        if (entry.recipients.has(rec)) {
+          recipientMatch = true;
+          break;
+        }
+      }
+    }
+    if (!recipientMatch) continue;
+
+    pendingOutgoingEchoes.splice(i, 1);
+    if (cleanId) {
+      registerSentExternalMessageId(inst || entry.instanceName, cleanId);
+    }
+    return true;
+  }
+
+  return false;
+}
+
+export function clearOutgoingEchoTracker(): void {
+  pendingOutgoingEchoes.length = 0;
+  sentExternalMessageIds.clear();
+}
+
 export async function sendEvolutionTextMessage(
   instanceName: string,
   phone: string,
@@ -732,6 +864,27 @@ export async function sendEvolutionTextMessage(
   if (!target) {
     return { ok: false, error: 'Número de teléfono inválido' };
   }
+
+  pruneOutgoingEchoState();
+  const pendingTokenId = pendingEchoSeq++;
+  const textNorm = normalizeEchoText(text);
+  const recipientSet = buildEchoRecipientSet(target, fallbackRealPhone);
+  if (textNorm) {
+    pendingOutgoingEchoes.push({
+      id: pendingTokenId,
+      instanceName: String(instanceName || '').trim(),
+      recipients: recipientSet,
+      textNorm,
+      expiresAt: Date.now() + OUTGOING_PENDING_TTL_MS,
+    });
+  }
+
+  const removePendingToken = () => {
+    const idx = pendingOutgoingEchoes.findIndex((e) => e.id === pendingTokenId);
+    if (idx !== -1) {
+      pendingOutgoingEchoes.splice(idx, 1);
+    }
+  };
 
   let effectiveTarget = target;
   let res = await postEvolutionText(instanceName, effectiveTarget, text);
@@ -747,6 +900,7 @@ export async function sendEvolutionTextMessage(
     // Evolution Go rejects <id>@s.whatsapp.net with "no LID found"; retry directly with <id>@lid.
     if (!effectiveTarget.includes('@') && effectiveTarget.length >= 13 && isLidLookupError(res.error)) {
       const lidTarget = `${effectiveTarget}@lid`;
+      recipientSet.add(lidTarget.toLowerCase());
       const lidRes = await postEvolutionText(instanceName, lidTarget, text);
       if (lidRes.ok) {
         res = lidRes;
@@ -764,6 +918,7 @@ export async function sendEvolutionTextMessage(
     if (!res.ok && (isLidJid(target) || (!target.includes('@') && target.length >= 13))) {
       const pnTarget = resolveFallbackRealPhoneJid(fallbackRealPhone, target);
       if (pnTarget) {
+        recipientSet.add(pnTarget.toLowerCase());
         const pnRes = await postEvolutionText(instanceName, pnTarget, text);
         if (pnRes.ok) {
           res = pnRes;
@@ -781,6 +936,7 @@ export async function sendEvolutionTextMessage(
     }
 
     if (!res.ok) {
+      removePendingToken();
       return { ok: false, error: errors.join(' | ') };
     }
   }
@@ -803,6 +959,13 @@ export async function sendEvolutionTextMessage(
     res.data?.Id ||
     res.data?.id ||
     null;
+
+  if (externalMessageId) {
+    registerSentExternalMessageId(instanceName, String(externalMessageId));
+    // External ID is now tracked for future webhooks; remove text-based fallback immediately
+    // so if the owner manually sends the same text seconds later it isn't misclassified as an echo.
+    removePendingToken();
+  }
 
   return {
     ok: true,

@@ -211,6 +211,24 @@ export async function listConversationsForStore(
   }));
 }
 
+function inferEffectiveRealPhone(customerPhone: string, cleanRealPhone: string | null): string | null {
+  if (cleanRealPhone) return cleanRealPhone;
+  const trimmed = String(customerPhone || '').trim().toLowerCase();
+  const digits = trimmed.includes('@')
+    ? trimmed.split('@')[0].split(':')[0].split('.')[0].replace(/\D/g, '')
+    : trimmed.replace(/\D/g, '');
+  if (!digits || digits.length < 7 || digits.length > 15) return null;
+  if (
+    trimmed.endsWith('@s.whatsapp.net') ||
+    trimmed.endsWith('@c.us') ||
+    trimmed.endsWith('@hosted') ||
+    (!trimmed.includes('@') && digits.length < 13)
+  ) {
+    return digits;
+  }
+  return null;
+}
+
 export async function getOrCreateConversation(
   prisma: PrismaClient,
   storeId: string,
@@ -222,6 +240,8 @@ export async function getOrCreateConversation(
     ? customerPhone.split('@')[0].split(':')[0].split('.')[0].replace(/\D/g, '')
     : null;
   const cleanRealPhone = realPhone ? String(realPhone).replace(/\D/g, '') || null : null;
+  const effectiveRealPhone = inferEffectiveRealPhone(customerPhone, cleanRealPhone);
+  const storedRealPhone = cleanRealPhone || effectiveRealPhone;
 
   if (!useDb()) {
     let existing = Array.from(memConversations.values()).find(
@@ -235,8 +255,25 @@ export async function getOrCreateConversation(
         existing.customerPhone = customerPhone;
       }
     }
+    if (!existing && effectiveRealPhone) {
+      const pnJids = new Set([
+        effectiveRealPhone,
+        `${effectiveRealPhone}@s.whatsapp.net`,
+        `${effectiveRealPhone}@c.us`,
+      ]);
+      const candidates = Array.from(memConversations.values())
+        .filter(
+          (c) =>
+            c.storeId === storeId &&
+            (c.realPhone === effectiveRealPhone || pnJids.has(c.customerPhone))
+        )
+        .sort((a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime());
+      existing = candidates[0];
+    }
     if (existing) {
-      if (cleanRealPhone && existing.realPhone !== cleanRealPhone) {
+      if (storedRealPhone && !existing.realPhone) {
+        existing.realPhone = storedRealPhone;
+      } else if (cleanRealPhone && existing.realPhone !== cleanRealPhone) {
         existing.realPhone = cleanRealPhone;
       }
       memConversations.set(existing.id, existing);
@@ -250,7 +287,7 @@ export async function getOrCreateConversation(
       id,
       storeId,
       customerPhone,
-      realPhone: cleanRealPhone,
+      realPhone: storedRealPhone,
       customerName: customerName || null,
       mode: 'IA',
       completed: false,
@@ -284,18 +321,33 @@ export async function getOrCreateConversation(
           where: { id: legacyRow.id },
           data: {
             customerPhone,
-            ...(cleanRealPhone && !legacyRow.realPhone ? { realPhone: cleanRealPhone } : {}),
+            ...(storedRealPhone && !legacyRow.realPhone ? { realPhone: storedRealPhone } : {}),
           },
           include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
         })
         .catch(() => legacyRow);
     }
   }
-  if (row && cleanRealPhone && row.realPhone !== cleanRealPhone) {
+  if (!row && effectiveRealPhone && typeof (prisma.chatbotConversation as any)?.findFirst === 'function') {
+    row = await prisma.chatbotConversation.findFirst({
+      where: {
+        storeId,
+        OR: [
+          { realPhone: effectiveRealPhone },
+          { customerPhone: effectiveRealPhone },
+          { customerPhone: `${effectiveRealPhone}@s.whatsapp.net` },
+          { customerPhone: `${effectiveRealPhone}@c.us` },
+        ],
+      },
+      orderBy: { lastMessageAt: 'desc' },
+      include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
+    });
+  }
+  if (row && storedRealPhone && (!row.realPhone || (cleanRealPhone && row.realPhone !== cleanRealPhone))) {
     row = await prisma.chatbotConversation
       .update({
         where: { id: row.id },
-        data: { realPhone: cleanRealPhone },
+        data: { realPhone: cleanRealPhone || storedRealPhone },
         include: { messages: { orderBy: { createdAt: 'desc' }, take: 30 } },
       })
       .catch(() => row);
@@ -307,7 +359,7 @@ export async function getOrCreateConversation(
       data: {
         storeId,
         customerPhone,
-        realPhone: cleanRealPhone,
+        realPhone: storedRealPhone,
         customerName: customerName || null,
         mode: 'IA',
         completed: false,
@@ -649,4 +701,40 @@ export async function updateMessageDeliveryStatusByExternalId(
     });
   }
   return matches;
+}
+
+export async function findMessageByExternalId(
+  prisma: PrismaClient,
+  externalMessageId: string,
+  storeId?: string
+): Promise<{ id: string; conversationId: string; sender: 'client' | 'bot' | 'store' } | null> {
+  const cleanId = String(externalMessageId || '').trim();
+  if (!cleanId) return null;
+
+  if (!useDb()) {
+    for (const [convId, msgs] of memMessages.entries()) {
+      if (storeId) {
+        const conv = memConversations.get(convId);
+        if (!conv || conv.storeId !== storeId) continue;
+      }
+      const match = msgs.find((m) => m.externalMessageId === cleanId);
+      if (match) {
+        return { id: match.id, conversationId: convId, sender: match.sender };
+      }
+    }
+    return null;
+  }
+
+  if (typeof (prisma.chatbotMessage as any)?.findFirst !== 'function') {
+    return null;
+  }
+
+  const found = await prisma.chatbotMessage.findFirst({
+    where: {
+      externalMessageId: cleanId,
+      ...(storeId ? { conversation: { storeId } } : {}),
+    },
+    select: { id: true, conversationId: true, sender: true },
+  });
+  return found || null;
 }

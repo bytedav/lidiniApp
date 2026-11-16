@@ -19,6 +19,7 @@ import {
   sendHumanLikeReply,
   sendQueuedEvolutionAlert,
   extractQrFromPayload,
+  consumeOutgoingEcho,
 } from './evolutionClient';
 import {
   buildStoreContextFromFullStore,
@@ -33,6 +34,7 @@ import {
   ChatbotConfigRecord,
   ChatbotConversationRecord,
   appendChatMessage,
+  findMessageByExternalId,
   getConversationById,
   getConversationMetaById,
   getOrCreateChatbotConfig,
@@ -56,6 +58,7 @@ export interface ChatbotRouterDeps {
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const TEN_MINUTES_MS = 10 * 60 * 1000;
+const TWO_MINUTES_MS = 2 * 60 * 1000;
 const ONE_MINUTE_MS = 60 * 1000;
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 const MAX_MESSAGES_PER_MINUTE = 20;
@@ -195,7 +198,10 @@ async function sendDisconnectSingleAlert(
   }
 }
 
-export function extractWebhookCustomerIdentity(msgData: any): {
+export function extractWebhookCustomerIdentity(
+  msgData: any,
+  isFromMe = false
+): {
   isGroupOrChannel: boolean;
   customerPhone: string;
   realPhone: string | null;
@@ -203,16 +209,28 @@ export function extractWebhookCustomerIdentity(msgData: any): {
   const info = msgData?.Info || msgData?.info || {};
   const key = msgData?.key || {};
 
-  const rawPrimaryCandidates = [
-    key.remoteJid,
-    info.Chat,
-    info.chat,
-    info.RemoteJid,
-    msgData?.RemoteJid,
-    msgData?.remoteJid,
-    info.Sender,
-    info.sender,
-  ]
+  // When isFromMe=true, Sender/SenderAlt/SenderPN belong to the store owner, NOT the customer.
+  const rawPrimaryCandidates = (
+    isFromMe
+      ? [
+          key.remoteJid,
+          info.Chat,
+          info.chat,
+          info.RemoteJid,
+          msgData?.RemoteJid,
+          msgData?.remoteJid,
+        ]
+      : [
+          key.remoteJid,
+          info.Chat,
+          info.chat,
+          info.RemoteJid,
+          msgData?.RemoteJid,
+          msgData?.remoteJid,
+          info.Sender,
+          info.sender,
+        ]
+  )
     .map((v) => String(v || '').trim())
     .filter(Boolean);
 
@@ -238,33 +256,49 @@ export function extractWebhookCustomerIdentity(msgData: any): {
     return { isGroupOrChannel: false, customerPhone: '', realPhone: null };
   }
 
-  const altPhoneJidCandidates = [
-    key.remoteJidAlt,
-    key.senderPn,
-    key.participantPn,
-    info.SenderAlt,
-    info.senderAlt,
-    info.SenderPN,
-    info.senderPN,
-    info.SenderPn,
-    info.senderPn,
-    info.ChatPN,
-    info.chatPN,
-    info.RecipientAlt,
-    info.recipientAlt,
-    info.ParticipantAlt,
-    info.participantAlt,
-    msgData?.senderPn,
-    msgData?.participantPn,
-    key.remoteJid,
-    info.Chat,
-    info.chat,
-    info.Sender,
-    info.sender,
-    info.RemoteJid,
-    msgData?.RemoteJid,
-    msgData?.remoteJid,
-  ]
+  const altPhoneJidCandidates = (
+    isFromMe
+      ? [
+          key.remoteJidAlt,
+          info.RecipientAlt,
+          info.recipientAlt,
+          info.ChatPN,
+          info.chatPN,
+          key.remoteJid,
+          info.Chat,
+          info.chat,
+          info.RemoteJid,
+          msgData?.RemoteJid,
+          msgData?.remoteJid,
+        ]
+      : [
+          key.remoteJidAlt,
+          key.senderPn,
+          key.participantPn,
+          info.SenderAlt,
+          info.senderAlt,
+          info.SenderPN,
+          info.senderPN,
+          info.SenderPn,
+          info.senderPn,
+          info.ChatPN,
+          info.chatPN,
+          info.RecipientAlt,
+          info.recipientAlt,
+          info.ParticipantAlt,
+          info.participantAlt,
+          msgData?.senderPn,
+          msgData?.participantPn,
+          key.remoteJid,
+          info.Chat,
+          info.chat,
+          info.Sender,
+          info.sender,
+          info.RemoteJid,
+          msgData?.RemoteJid,
+          msgData?.remoteJid,
+        ]
+  )
     .map((v) => String(v || '').trim())
     .filter(Boolean);
 
@@ -286,18 +320,22 @@ export function extractWebhookCustomerIdentity(msgData: any): {
   }
 
   if (!realPhone) {
-    const pnOnlyFields = [
-      key.senderPn,
-      key.participantPn,
-      info.SenderPN,
-      info.senderPN,
-      info.SenderPn,
-      info.senderPn,
-      info.ChatPN,
-      info.chatPN,
-      msgData?.senderPn,
-      msgData?.participantPn,
-    ]
+    const pnOnlyFields = (
+      isFromMe
+        ? [info.ChatPN, info.chatPN]
+        : [
+            key.senderPn,
+            key.participantPn,
+            info.SenderPN,
+            info.senderPN,
+            info.SenderPn,
+            info.senderPn,
+            info.ChatPN,
+            info.chatPN,
+            msgData?.senderPn,
+            msgData?.participantPn,
+          ]
+    )
       .map((v) => String(v || '').trim())
       .filter(Boolean);
 
@@ -365,6 +403,53 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 3800;
   })();
   const incomingQueueByKey = new Map<string, Promise<void>>();
+  const seenWebhookExtIds = new Map<string, number>();
+  const seenWebhookFingerprints = new Map<string, number>();
+
+  function getCanonicalQueueKey(
+    storeId: string,
+    customerPhone: string,
+    realPhone?: string | null
+  ): string {
+    const cleanReal = realPhone ? normalizeWhatsappNumber(realPhone) : '';
+    const normTarget = normalizeWhatsappTarget(customerPhone) || customerPhone;
+    return `${storeId}:${cleanReal || normTarget}`;
+  }
+
+  function isDuplicateWebhookDelivery(
+    storeId: string,
+    extMsgId: string | null,
+    fingerprint: string
+  ): boolean {
+    const now = Date.now();
+    if (seenWebhookExtIds.size > 1500) {
+      for (const [k, exp] of seenWebhookExtIds.entries()) {
+        if (exp <= now) seenWebhookExtIds.delete(k);
+      }
+    }
+    if (seenWebhookFingerprints.size > 1500) {
+      for (const [k, exp] of seenWebhookFingerprints.entries()) {
+        if (exp <= now) seenWebhookFingerprints.delete(k);
+      }
+    }
+
+    if (extMsgId) {
+      const extKey = `${storeId}:${extMsgId}`;
+      const existingExp = seenWebhookExtIds.get(extKey);
+      if (existingExp && existingExp > now) {
+        return true;
+      }
+      seenWebhookExtIds.set(extKey, now + TEN_MINUTES_MS);
+      return false;
+    }
+
+    const fpExp = seenWebhookFingerprints.get(fingerprint);
+    if (fpExp && fpExp > now) {
+      return true;
+    }
+    seenWebhookFingerprints.set(fingerprint, now + 20_000);
+    return false;
+  }
 
   interface DebouncedIncomingItem {
     savedMessageId: string;
@@ -383,6 +468,44 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     timer: ReturnType<typeof setTimeout> | null;
   }
   const pendingDebounceByKey = new Map<string, PendingDebounceBucket>();
+
+  function cancelPendingDebounce(
+    storeId: string,
+    ...identifiers: Array<string | null | undefined>
+  ): void {
+    const idTokens = new Set<string>();
+    for (const raw of identifiers) {
+      const val = String(raw || '').trim();
+      if (!val) continue;
+      idTokens.add(val.toLowerCase());
+      const norm = normalizeWhatsappTarget(val);
+      if (norm) idTokens.add(norm.toLowerCase());
+      const digits = normalizeWhatsappNumber(val);
+      if (digits) idTokens.add(digits);
+    }
+    if (idTokens.size === 0) return;
+
+    for (const [bucketKey, bucket] of pendingDebounceByKey.entries()) {
+      if (bucket.storeId !== storeId) continue;
+      const bucketTokens = [
+        bucket.customerPhone,
+        normalizeWhatsappTarget(bucket.customerPhone),
+        normalizeWhatsappNumber(bucket.customerPhone),
+        bucket.realPhone || '',
+        bucket.realPhone ? normalizeWhatsappNumber(bucket.realPhone) : '',
+      ]
+        .map((v) => String(v || '').trim().toLowerCase())
+        .filter(Boolean);
+
+      if (bucketTokens.some((bt) => idTokens.has(bt))) {
+        if (bucket.timer) {
+          clearTimeout(bucket.timer);
+          bucket.timer = null;
+        }
+        pendingDebounceByKey.delete(bucketKey);
+      }
+    }
+  }
 
   function cacheLiteStore(s: LiteStore) {
     const exp = Date.now() + LITE_CACHE_TTL_MS;
@@ -667,8 +790,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       },
     });
 
-    // Protection 1: Stale message (>10 minutes old) -> save in inbox, do NOT auto-reply
-    if (messageTimestampMs && Date.now() - messageTimestampMs > TEN_MINUTES_MS) {
+    // Protection 1: Stale message (>2 minutes old, e.g., reconnect/sync backlog) -> save in inbox, do NOT auto-reply
+    if (messageTimestampMs && Date.now() - messageTimestampMs > TWO_MINUTES_MS) {
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return { shouldReply: false, conversation: updated };
     }
@@ -860,10 +983,32 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       }
     };
 
-    // Unsupported media (audio, photo, sticker)
+    const batchIds = new Set(items.map((it) => it.savedMessageId));
+    const historyBeforeBatch = conv.messages.filter((m) => !batchIds.has(m.id));
+
+    // Find recent bot messages since last human store intervention (for anti-repeat & anti-spam)
+    const botMsgsSinceStore: typeof historyBeforeBatch = [];
+    for (let i = historyBeforeBatch.length - 1; i >= 0; i--) {
+      const hm = historyBeforeBatch[i];
+      if (hm.sender === 'store') break;
+      if (hm.sender === 'bot') {
+        botMsgsSinceStore.push(hm);
+      }
+    }
+    const lastBotMsgSinceStore = botMsgsSinceStore[0] || null;
+
+    // Unsupported media (audio, photo, sticker) — do not repeat notice if already sent recently
     if (onlyUnsupportedMedia) {
       const mediaReply =
         'Por ahora no puedo escuchar audios ni ver imágenes o stickers. ¿Me lo escribes en un mensaje de texto, por favor?';
+      const alreadySentMediaNotice = botMsgsSinceStore.slice(0, 3).some(
+        (m) =>
+          m.text.trim() === mediaReply &&
+          Date.now() - new Date(m.createdAt).getTime() < TEN_MINUTES_MS
+      );
+      if (alreadySentMediaNotice) {
+        return { conversation: conv, botReplied: false };
+      }
       await dispatchBotReply(mediaReply);
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return { conversation: updated, botReplied: true, botReplyText: mediaReply };
@@ -888,8 +1033,6 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     }
     const ctx = buildStoreContextFromFullStore(resolvedFullStore, baseUrl);
 
-    const batchIds = new Set(items.map((it) => it.savedMessageId));
-    const historyBeforeBatch = conv.messages.filter((m) => !batchIds.has(m.id));
     const orderCustomerPhone =
       fallbackRealPhone ||
       (!isLidJid(replyTarget) ? normalizeWhatsappNumber(replyTarget) || replyTarget : replyTarget);
@@ -903,6 +1046,22 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       isFirstMessageEver:
         isNewConversation || reopenedFromCompleted || historyBeforeBatch.length === 0,
     });
+
+    // If AI engine decides to stay silent (e.g. casual/personal chat unrelated to store)
+    if (!turn.replyText.trim() && !turn.createOrderPayload && !turn.escalateToPersonal) {
+      return { conversation: conv, botReplied: false };
+    }
+
+    // Anti-repeat guard: never send exact same bot response twice within 5 minutes
+    if (
+      !turn.createOrderPayload &&
+      !turn.escalateToPersonal &&
+      lastBotMsgSinceStore &&
+      lastBotMsgSinceStore.text.trim() === turn.replyText.trim() &&
+      Date.now() - new Date(lastBotMsgSinceStore.createdAt).getTime() < FIVE_MINUTES_MS
+    ) {
+      return { conversation: conv, botReplied: false };
+    }
 
     if (turn.escalateToPersonal) {
       conv.mode = 'PERSONAL';
@@ -1138,12 +1297,13 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       });
     }
 
-    const key = `${params.storeId}:${params.customerPhone}`;
+    const resolvedRealPhone = params.realPhone ?? ingested.conversation.realPhone;
+    const key = getCanonicalQueueKey(params.storeId, params.customerPhone, resolvedRealPhone);
     scheduleDebouncedAiTurn({
       key,
       storeId: params.storeId,
       customerPhone: params.customerPhone,
-      realPhone: params.realPhone ?? ingested.conversation.realPhone,
+      realPhone: resolvedRealPhone,
       baseUrl: params.baseUrl,
       item,
       isNewConversation: Boolean(ingested.isNew),
@@ -1461,6 +1621,9 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
             ? 'PERSONAL'
             : 'IA';
 
+      if (nextMode === 'PERSONAL') {
+        cancelPendingDebounce(store.id, conv.customerPhone, conv.realPhone);
+      }
       await updateConversationFields(prisma, conv.id, { mode: nextMode, unreadCount: 0 });
       publishStoreEvent({
         type: 'conversation:updated',
@@ -1485,6 +1648,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       if (!conv || conv.storeId !== authCtx.store.id) {
         return res.status(404).json({ success: false, error: 'Conversación no encontrada' });
       }
+      cancelPendingDebounce(authCtx.store.id, conv.customerPhone, conv.realPhone);
       await updateConversationFields(prisma, conv.id, { completed: true, unreadCount: 0 });
       publishStoreEvent({
         type: 'conversation:updated',
@@ -1555,6 +1719,9 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           error: 'Este chat está completado. Reábrelo para volver a responder.',
         });
       }
+
+      // Cancel any pending debounced AI turn so the bot never replies after manual store takeover
+      cancelPendingDebounce(store.id, conv.customerPhone, conv.realPhone);
 
       // Persist message & switch mode to PERSONAL immediately, return HTTP 200 right away (<20ms)
       const [savedMsg] = await Promise.all([
@@ -1885,14 +2052,20 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         const info = msgData.Info || msgData.info || {};
         const key = msgData.key || {};
 
+        if (info.IsHistorical || info.isHistorical || msgData.isHistory || body.isHistory || body.isHistorical) {
+          return res.status(200).json({ received: true, ignored: 'historical' });
+        }
+
+        const cfg = await getOrCreateChatbotConfig(prisma, store.id);
+        if (instanceName && cfg.evolutionInstanceName && instanceName !== cfg.evolutionInstanceName) {
+          return res.status(200).json({ received: true, ignored: 'instance_mismatch' });
+        }
+
         const isFromMe = Boolean(
           key.fromMe ?? info.IsFromMe ?? info.isFromMe ?? msgData.IsFromMe ?? msgData.fromMe
         );
-        if (isFromMe) {
-          return res.status(200).json({ received: true, ignored: 'from_me' });
-        }
 
-        const identity = extractWebhookCustomerIdentity(msgData);
+        const identity = extractWebhookCustomerIdentity(msgData, isFromMe);
         if (identity.isGroupOrChannel) {
           return res.status(200).json({ received: true, ignored: 'group_or_status' });
         }
@@ -1926,6 +2099,15 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           m.ButtonsResponseMessage?.SelectedDisplayText ||
           m.listResponseMessage?.title ||
           m.ListResponseMessage?.Title ||
+          (isFromMe
+            ? m.imageMessage?.caption ||
+              m.ImageMessage?.Caption ||
+              m.videoMessage?.caption ||
+              m.VideoMessage?.Caption ||
+              m.documentMessage?.caption ||
+              m.DocumentMessage?.Caption ||
+              ''
+            : '') ||
           msgData.text ||
           msgData.body ||
           '';
@@ -1965,21 +2147,131 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         }
 
         const pushName = msgData.pushName || info.PushName || info.pushName || null;
-        const extMsgId = key.id || info.ID || info.Id || info.id || msgData.id || null;
+        const rawExtMsgId =
+          key.id ||
+          info.ID ||
+          info.Id ||
+          info.id ||
+          info.MessageID ||
+          info.messageId ||
+          msgData.id ||
+          msgData.messageId ||
+          msgData.ID ||
+          body.id ||
+          null;
+        const extMsgId = rawExtMsgId ? String(rawExtMsgId).trim() || null : null;
+        const cleanText = String(text || '').trim();
+        const canonicalKey = getCanonicalQueueKey(store.id, customerPhone, realPhone);
+        const dedupFingerprint = `${canonicalKey}:${isFromMe ? 'me' : 'in'}:${msgTimestampMs}:${isUnsupportedMedia ? 'media' : cleanText}`;
+
+        if (isDuplicateWebhookDelivery(store.id, extMsgId, dedupFingerprint)) {
+          return res.status(200).json({ received: true, ignored: 'duplicate_webhook' });
+        }
+
+        // Messages sent from WhatsApp (by our bot/platform OR manually by store owner from WhatsApp app)
+        if (isFromMe) {
+          const isBackendEcho = consumeOutgoingEcho({
+            instanceName: instanceName || cfg.evolutionInstanceName,
+            recipients: [customerPhone, realPhone, normalizeWhatsappNumber(customerPhone)],
+            externalMessageId: extMsgId,
+            text: cleanText,
+          });
+          if (isBackendEcho) {
+            return res.status(200).json({ received: true, ignored: 'from_me_echo' });
+          }
+
+          if (extMsgId) {
+            const existingByExt = await findMessageByExternalId(prisma, extMsgId, store.id);
+            if (existingByExt) {
+              return res.status(200).json({ received: true, ignored: 'from_me_echo' });
+            }
+          }
+
+          // Genuine message typed by the store owner directly on WhatsApp:
+          // cancel any pending AI debounce immediately, sync message into dashboard, and deactivate AI (PERSONAL mode).
+          cancelPendingDebounce(store.id, customerPhone, realPhone);
+          const ownerMsgText = isUnsupportedMedia ? '[Archivo multimedia enviado]' : cleanText;
+
+          enqueueCustomerMessage(canonicalKey, async () => {
+            if (extMsgId) {
+              const existingRecheck = await findMessageByExternalId(prisma, extMsgId, store.id);
+              if (existingRecheck) return;
+            }
+
+            const convRes = await getOrCreateConversation(
+              prisma,
+              store.id,
+              customerPhone,
+              null,
+              realPhone
+            );
+            const conv = convRes.conversation;
+
+            // Extra race guard if /send/text returned no externalMessageId
+            if (!extMsgId && ownerMsgText) {
+              const nowMs = Date.now();
+              const recentBotMatch = conv.messages.some(
+                (prevMsg) =>
+                  prevMsg.sender === 'bot' &&
+                  prevMsg.text.trim() === ownerMsgText &&
+                  nowMs - new Date(prevMsg.createdAt).getTime() < 20_000
+              );
+              if (recentBotMatch) return;
+            }
+
+            const savedStoreMsg = await appendChatMessage(prisma, {
+              conversationId: conv.id,
+              sender: 'store',
+              text: ownerMsgText,
+              externalMessageId: extMsgId,
+              deliveryStatus: 'sent',
+              incrementUnread: false,
+            });
+            if (!savedStoreMsg) return;
+
+            if (conv.mode !== 'PERSONAL' || conv.completed || (conv.unreadCount || 0) > 0) {
+              await updateConversationFields(prisma, conv.id, {
+                mode: 'PERSONAL',
+                completed: false,
+                unreadCount: 0,
+              });
+            }
+
+            publishStoreEvent({
+              type: 'message:created',
+              storeId: store.id,
+              conversationId: conv.id,
+              message: savedStoreMsg,
+              conversationPatch: {
+                customerPhone: conv.customerPhone,
+                realPhone: conv.realPhone,
+                customerName: conv.customerName,
+                mode: 'PERSONAL',
+                completed: false,
+                unreadCount: 0,
+                lastMessageAt: savedStoreMsg.createdAt,
+                lastMessagePreview: savedStoreMsg.text.replace(/\n+/g, ' ').slice(0, 140),
+              },
+            });
+          });
+
+          return res.status(200).json({ received: true, synced: 'store_whatsapp' });
+        }
+
         const baseUrl = getPublicBaseUrl(req);
 
         // Return 200 OK immediately so Evolution Go never stalls/retries,
         // while preserving per-customer FIFO order and pushing SSE updates in real time.
-        enqueueCustomerMessage(`${store.id}:${customerPhone}`, async () => {
+        enqueueCustomerMessage(canonicalKey, async () => {
           await processIncomingCustomerMessage({
             storeId: store.id,
             customerPhone,
             realPhone,
             customerName: pushName ? String(pushName) : null,
-            text: String(text || '').trim(),
+            text: cleanText,
             isUnsupportedMedia,
             messageTimestampMs: msgTimestampMs,
-            externalMessageId: extMsgId ? String(extMsgId) : null,
+            externalMessageId: extMsgId,
             isSimulated: false,
             baseUrl,
           });
