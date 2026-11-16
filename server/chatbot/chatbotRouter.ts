@@ -1376,13 +1376,16 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     // Unreadable media fallback (when audio couldn't be transcribed or media couldn't be analyzed and has no caption)
     if (onlyUnsupportedMedia) {
       const unreadableKind = items.find((it) => it.isUnsupportedMedia)?.unreadableMediaType || null;
+      const UNREADABLE_AUDIO_NOTICE =
+        'No pude escuchar bien ese audio. ¿Me lo escribes en un mensaje de texto, por favor?';
+      const UNREADABLE_MEDIA_NOTICE =
+        'No pude abrir bien ese archivo multimedia. ¿Me cuentas por texto lo que necesitas, por favor?';
       const mediaReply =
-        unreadableKind === 'audio'
-          ? 'No pude escuchar bien ese audio. ¿Me lo escribes en un mensaje de texto, por favor?'
-          : 'No pude abrir bien ese archivo multimedia. ¿Me cuentas por texto lo que necesitas, por favor?';
+        unreadableKind === 'audio' ? UNREADABLE_AUDIO_NOTICE : UNREADABLE_MEDIA_NOTICE;
       const alreadySentMediaNotice = botMsgsSinceStore.slice(0, 3).some(
         (m) =>
-          m.text.trim() === mediaReply &&
+          (m.text.trim() === UNREADABLE_AUDIO_NOTICE ||
+            m.text.trim() === UNREADABLE_MEDIA_NOTICE) &&
           Date.now() - new Date(m.createdAt).getTime() < TEN_MINUTES_MS
       );
       if (alreadySentMediaNotice) {

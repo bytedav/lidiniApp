@@ -662,6 +662,7 @@ const ALLOWED_INTENTS = [
   'ask_during_summary',
   'query_order_status',
   'modify_order_existing',
+  'send_payment_receipt',
   'off_topic',
   'unknown',
 ] as const;
@@ -958,7 +959,7 @@ async function classifyWithAi(
     `13. IMPORTANTE: Este número también puede recibir chats personales o casuales que NO tienen relación con comprar en la tienda (ej. "y eso?", "es enserio", "jajaja", "ok", "bro", reacciones o charla suelta). Si el mensaje NO trata sobre la tienda, catálogo, productos, precios, horarios, pagos ni un pedido, clasifícalo SIEMPRE como intent="unknown" (NUNCA como "greeting"). Reserva "greeting" solo para saludos iniciales o solicitudes de menú, y "off_topic" solo cuando el usuario pida explícitamente ayuda externa (tareas, código, recetas, etc.) dentro de una charla con la tienda.`,
     `14. Multimedia y audios: el mensaje del cliente puede venir de una transcripción de audio o de una descripción automática de imagen/video/sticker/documento (por ejemplo "[Imagen enviada por el cliente]: ..." o "[Sticker del cliente]: ..."). Interprétalo con naturalidad:`,
     `   - Si muestra o pregunta por un producto del catálogo, responde o agrégalo con el catálogo real (sin inventar).`,
-    `   - Si es un comprobante de pago (Yape, Plin o transferencia), responde agradeciendo e indicando que el equipo revisará/validará el comprobante por este chat (usa intent="ask_product_detail" o "ask_during_summary" en answerToCustomerQuestion; NUNCA apruebes ni confirmes automáticamente el pago como recibido/validado).`,
+    `   - Si envía un comprobante, voucher o constancia de pago (Yape, Plin o transferencia) -> intent="send_payment_receipt" (NUNCA apruebes ni confirmes automáticamente el pago como recibido/validado).`,
     `   - Si el sticker o imagen es casual o ajeno a la tienda (memes, risas, fotos personales), clasifica intent="unknown". Si es un sticker de gracias -> thanks.`,
     ``,
     `Responde EXCLUSIVAMENTE con un único objeto JSON válido que cumpla este JSON Schema:`,
@@ -1660,12 +1661,31 @@ function deterministicFallbackParse(
     };
   }
 
+function isPaymentReceiptSubmission(text: string, nClean: string): boolean {
+  const hasQuestionMark = text.includes('?') || text.includes('¿');
+  if (hasQuestionMark) return false;
+  if (
+    /^\[(?:Imagen|Documento|Video)[^\]]*\][^\n]*(?:comprobante|voucher|constancia|deposito|pago|operacion|bcp|bbva|interbank|scotiabank|mercado\s*pago|yape|plin|transferencia)/i.test(
+      text
+    )
+  ) {
+    return true;
+  }
+  return /(?:^|\b)(?:comprobante|voucher|constancia|captura de pago|foto del pago|numero de operacion|nro de operacion|ya pague|ya yapee|ya plinee|ya transferi|ya deposite|ya hice el pago|ya realice el pago|te envio el comprobante|adjunto comprobante|ahi va el pago)(?:\b|$)/i.test(
+    nClean
+  );
+}
+
   if (GREETING_ONLY_REGEX.test(nClean)) {
     return { intent: 'greeting' };
   }
 
   if (THANKS_REGEX.test(nClean)) {
     return { intent: 'thanks' };
+  }
+
+  if (isPaymentReceiptSubmission(text, nClean)) {
+    return { intent: 'send_payment_receipt' };
   }
 
   const orderQueryIntent = detectDeterministicOrderQuery(text, nClean, state);
@@ -2200,10 +2220,11 @@ function buildOrderStatusLookupReply(
   requestedCode: string | null | undefined,
   ctx: ChatbotStoreContext,
   isModifyOrCancelRequest: boolean
-): string {
+): { text: string; escalate: boolean } {
   if (lookup?.found && lookup.order) {
     const ord = lookup.order;
     const { badge, explanation } = formatOrderStatusBadgeAndNote(ord.status, ctx.businessName);
+    const statusNorm = normStr(ord.status);
     const lines: string[] = [
       `📦 *Pedido #${ord.id}*`,
       `📋 Estado actual: ${badge}`,
@@ -2230,28 +2251,44 @@ function buildOrderStatusLookupReply(
     }
     if (isModifyOrCancelRequest) {
       lines.push(
-        `No puedo modificar ni cancelar pedidos directamente desde aquí; responde *2* para hablar con el equipo de *${ctx.businessName}*.`
+        `No puedo modificar ni cancelar pedidos desde aquí; ya te pasé con el equipo de *${ctx.businessName}* para coordinarlo por este chat.`
       );
-    } else {
-      lines.push(
-        `Si necesitas ayuda o algún cambio sobre este pedido, responde *2* para hablar con el equipo de *${ctx.businessName}*.`
-      );
+      return { text: lines.join('\n'), escalate: true };
     }
-    return lines.join('\n');
+    if (statusNorm === 'rechazado' || statusNorm === 'cancelado') {
+      lines.push(
+        `Si tienes dudas o quieres revisarlo, el equipo de *${ctx.businessName}* te responderá por este chat.`
+      );
+      return { text: lines.join('\n'), escalate: true };
+    }
+    lines.push(`Si necesitas ayuda con este pedido, escríbenos por aquí.`);
+    return { text: lines.join('\n'), escalate: false };
   }
 
   const cleanCode = (requestedCode || lookup?.requestedOrderCode || '').trim().replace(/^#/, '').toUpperCase();
   if (isModifyOrCancelRequest) {
     if (cleanCode) {
-      return `No puedo modificar ni cancelar pedidos directamente desde aquí y tampoco encontré el pedido *#${cleanCode}* en *${ctx.businessName}*. Responde *2* para hablar con el equipo.`;
+      return {
+        text: `No puedo modificar ni cancelar pedidos desde aquí y tampoco encontré el pedido *#${cleanCode}* en *${ctx.businessName}*. Ya te pasé con el equipo para revisarlo por este chat.`,
+        escalate: true,
+      };
     }
-    return `No puedo modificar ni cancelar pedidos que ya fueron realizados directamente desde aquí. Si necesitas hacer un cambio o cancelarlo, responde *2* para hablar con el equipo de *${ctx.businessName}*.`;
+    return {
+      text: `No puedo modificar ni cancelar pedidos que ya fueron realizados desde aquí; ya te pasé con el equipo de *${ctx.businessName}* para coordinarlo por este chat.`,
+      escalate: true,
+    };
   }
 
   if (cleanCode) {
-    return `No encontré ningún pedido con el código *#${cleanCode}* en *${ctx.businessName}*. Verifica que el código sea correcto o responde *2* para hablar con el equipo.`;
+    return {
+      text: `No encontré el pedido *#${cleanCode}* en *${ctx.businessName}*. Ya le pasé tu consulta al equipo para revisarlo contigo por este chat.`,
+      escalate: true,
+    };
   }
-  return `No encontré pedidos recientes asociados a tu número en *${ctx.businessName}*. Envíame tu código de pedido (por ejemplo *ORD-...*) o tu link de rastreo para revisarlo, o responde *2* para hablar con el equipo.`;
+  return {
+    text: `No encontré pedidos recientes asociados a tu número en *${ctx.businessName}*. Ya le avisé al equipo para que te atienda por este chat.`,
+    escalate: true,
+  };
 }
 
 export async function runChatbotAiTurn(params: {
@@ -2298,16 +2335,15 @@ export async function runChatbotAiTurn(params: {
     lines.push(`🔎 *Rastreo:* ${detectedOnlineOrder.trackingUrl}`);
     if (hasPaymentReceiptAttachment) {
       lines.push(
-        `📎 Recibimos tu comprobante; el equipo lo revisará por este chat.`
+        `📎 Recibimos tu comprobante; el equipo lo revisará y te responderá por este chat.`
       );
     } else {
-      lines.push(
-        `¿Envías comprobante o tienes dudas? Escríbenos o responde *2* para atención.`
-      );
+      lines.push(`Si envías comprobante o tienes dudas, escríbenos por aquí.`);
     }
     return {
       replyText: lines.join('\n'),
       nextState: createEmptyCartState(),
+      ...(hasPaymentReceiptAttachment ? { escalateToPersonal: true } : {}),
     };
   }
 
@@ -2317,9 +2353,11 @@ export async function runChatbotAiTurn(params: {
     if (lookup?.found && lookup.order && !lookup.order.trackingUrl) {
       lookup.order.trackingUrl = detectedOnlineOrder.trackingUrl;
     }
+    const statusResult = buildOrderStatusLookupReply(lookup, cleanCode, ctx, false);
     return {
-      replyText: buildOrderStatusLookupReply(lookup, cleanCode, ctx, false),
+      replyText: statusResult.text,
       nextState: state,
+      ...(statusResult.escalate ? { escalateToPersonal: true } : {}),
     };
   }
 
@@ -2552,22 +2590,41 @@ export async function runChatbotAiTurn(params: {
   if (parsed.intent === 'query_order_status' || parsed.intent === 'modify_order_existing') {
     const requestedCode = parsed.requestedOrderCode || extractOrderCodeFromText(text);
     const lookup = lookupOrderStatus ? await lookupOrderStatus(requestedCode) : null;
-    const baseReply = buildOrderStatusLookupReply(
+    const statusResult = buildOrderStatusLookupReply(
       lookup,
       requestedCode,
       ctx,
       parsed.intent === 'modify_order_existing'
     );
     return {
-      replyText: pendingFieldForReply
-        ? `${baseReply}\n\n${formatCheckoutFieldQuestion(pendingFieldForReply, ctx)}`
-        : baseReply,
+      replyText:
+        !statusResult.escalate && pendingFieldForReply
+          ? `${statusResult.text}\n\n${formatCheckoutFieldQuestion(pendingFieldForReply, ctx)}`
+          : statusResult.text,
       nextState: state,
+      ...(statusResult.escalate ? { escalateToPersonal: true } : {}),
+    };
+  }
+
+  // 7b. Payment receipt / voucher submission -> escalate directly to team so a human validates it
+  if (parsed.intent === 'send_payment_receipt') {
+    return {
+      replyText: `📎 Recibimos tu comprobante de pago. Ya se lo pasé al equipo de *${ctx.businessName}* para validarlo y responderte por este chat.`,
+      nextState: state,
+      escalateToPersonal: true,
     };
   }
 
   // 8. Product detail / allergen question
   if (parsed.intent === 'ask_product_detail') {
+    const refProd = findReferencedProduct(nClean, ctx);
+    if (!parsed.answerToCustomerQuestion && !refProd) {
+      return {
+        replyText: `Esa consulta la ve directo el equipo de *${ctx.businessName}*. Ya les avisé para que te respondan por este chat.`,
+        nextState: state,
+        escalateToPersonal: true,
+      };
+    }
     const baseAnswer = parsed.answerToCustomerQuestion
       ? parsed.answerToCustomerQuestion
       : `No tengo ese detalle cargado para el producto. Puedes verlo en nuestra tienda online: ${ctx.storeUrl}`;
@@ -3048,10 +3105,28 @@ export async function runChatbotAiTurn(params: {
     }
   }
 
-  // Fallback helpful response — never loop back to full menu when customer is already browsing
+  // Fallback: when an active store conversation hits a question or repeated message the bot cannot solve,
+  // hand over directly to PERSONAL mode instead of looping or asking the user to press *2*.
+  const hasBotHistory = recentHistory.some((m) => m.sender === 'bot');
+  const lastBotText = [...recentHistory].reverse().find((m) => m.sender === 'bot')?.text || '';
+  const botAlreadyFailedOnce =
+    lastBotText.includes('No encontré ese producto') ||
+    lastBotText.includes('No estoy seguro de haberte entendido');
+  const isCasualSticker = text.startsWith('[Sticker del cliente]: reacción casual');
+
+  if (!isCasualSticker && (state.step !== 'menu' || state.items.length > 0 || hasBotHistory)) {
+    if (hasQuestionMark || (botAlreadyFailedOnce && (state.step !== 'menu' || state.items.length > 0))) {
+      return {
+        replyText: `Esa consulta la atiende directo el equipo de *${ctx.businessName}*. Ya les avisé para que te respondan por este chat.`,
+        nextState: state,
+        escalateToPersonal: true,
+      };
+    }
+  }
+
   if (state.items.length > 0) {
     return {
-      replyText: `No estoy seguro de haberte entendido. Puedes seguir agregando productos, pedir ver el catálogo (*3*), escribir *finalizar* para completar tu pedido o *2* para hablar con una persona.`,
+      replyText: `No estoy seguro de haberte entendido. Puedes seguir agregando productos, ver el catálogo (*3*) o escribir *finalizar* para completar tu pedido.`,
       nextState: state,
     };
   }
@@ -3064,7 +3139,7 @@ export async function runChatbotAiTurn(params: {
             .join('\n')}`
         : '';
     return {
-      replyText: `No encontré ese producto en *${ctx.businessName}*. Dime el nombre del producto que quieres pedir, escribe *3* para ver el catálogo, *inicio* para volver al menú o *2* para hablar con una persona.${quickCatalog}`,
+      replyText: `No encontré ese producto en *${ctx.businessName}*. Dime el nombre del producto que quieres pedir, escribe *3* para ver el catálogo o *inicio* para volver al menú.${quickCatalog}`,
       nextState: state,
     };
   }

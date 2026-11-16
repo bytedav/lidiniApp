@@ -815,12 +815,22 @@ async function runTests() {
         assert.equal(imgMsg?.mediaType, 'image');
         assert.ok(b64Msg?.mediaUrl?.includes('https://cdn.lidini.com/chatbot-media/'), 'Inline >1MB base64 image must have stored mediaUrl');
 
+        // Test H1 caption "Foto del comprobante" triggers receipt ack & auto-escalates to PERSONAL
+        await waitFor(() =>
+          sentTexts.some((s) => s.number.includes('51945524929') && s.text.includes('comprobante'))
+        );
+        await sleep(50);
+
         // -------------------------------------------------------------------
         // Test I: Duplicate media webhooks with DIFFERENT externalMessageId
         // -------------------------------------------------------------------
         // I1: Identical video arriving twice with different Info.ID & different timestamps (no fileSha256)
+        const kaelosAfterH = (await listConversationsForStore(dummyPrisma, 'store-fixes')).find((c) =>
+          c.customerPhone.includes('51945524929')
+        )!;
+        assert.equal(kaelosAfterH.mode, 'PERSONAL', 'Photo caption "Foto del comprobante" must auto-escalate to PERSONAL');
         const uploadsBeforeI1 = uploadedMediaRecords.length;
-        const msgsBeforeI1 = kaelosConv.messages.length;
+        const msgsBeforeI1 = kaelosAfterH.messages.length;
         sseEvents.length = 0;
 
         await originalFetch(mediaWhUrl, {
@@ -1254,10 +1264,18 @@ async function runTests() {
       assert.equal(extractOrderCodeFromText('mi pedido #ord-ab1234'), 'ORD-AB1234');
       assert.equal(extractOrderCodeFromText('como va mi orden?'), null);
 
+      const orderStatusStore = { ...fakeStore, id: 'store-order-status' };
+      await updateChatbotConfig(dummyPrisma, 'store-order-status', {
+        evolutionInstanceName: 'lidini_fixes',
+        connectionStatus: 'connected',
+        hasConnectedBefore: true,
+        connectedPhone: '51900000000',
+      });
+
       const mockOrdersDb = [
         {
           id: 'ORD-89XU37',
-          storeId: 'store-fixes',
+          storeId: 'store-order-status',
           status: 'Enviado',
           amount: 45,
           currency: 'PEN',
@@ -1270,7 +1288,7 @@ async function runTests() {
         },
         {
           id: 'ORD-55AB12',
-          storeId: 'store-fixes',
+          storeId: 'store-order-status',
           status: 'Confirmado',
           amount: 15,
           currency: 'PEN',
@@ -1323,8 +1341,8 @@ async function runTests() {
         }),
         getVerifiedAdminUser: async () => ({ authorized: false, status: 403 }),
         isStoreOwnerOrAdmin: () => true,
-        fetchFullStoreBySlug: async () => fakeStore,
-        fetchFullStoreByOwner: async () => fakeStore,
+        fetchFullStoreBySlug: async () => orderStatusStore,
+        fetchFullStoreByOwner: async () => orderStatusStore,
       });
 
       const orderStatusApp = express();
@@ -1333,7 +1351,7 @@ async function runTests() {
       const orderStatusServer = http.createServer(orderStatusApp);
       await new Promise<void>((resolve) => orderStatusServer.listen(0, '127.0.0.1', resolve));
       const orderStatusAddr = orderStatusServer.address() as any;
-      const orderStatusWhUrl = `http://127.0.0.1:${orderStatusAddr.port}/api/chatbot/webhook/store-fixes?secret=test-webhook-secret`;
+      const orderStatusWhUrl = `http://127.0.0.1:${orderStatusAddr.port}/api/chatbot/webhook/store-order-status?secret=test-webhook-secret`;
 
       try {
         // K1: Customer sends "Hola, consulto por mi pedido ORD-89XU37"
@@ -1441,8 +1459,13 @@ async function runTests() {
           'Unknown code must respond politely that order code was not found'
         );
         assert.ok(!k3Reply.includes('No puedo consultar'), 'Must NOT say No puedo consultar');
+        assert.ok(!k3Reply.includes('*2*'), 'Must NOT tell customer to press *2* when escalating automatically');
+        const k3Conv = (await listConversationsForStore(orderStatusPrisma, 'store-order-status')).find((c) =>
+          c.customerPhone.includes('51966001122')
+        );
+        assert.equal(k3Conv?.mode, 'PERSONAL', 'Unknown order lookup must auto-switch conversation to PERSONAL');
 
-        // K4: Explicit cancel/modify still directs to *2* while also showing current status
+        // K4: Explicit cancel/modify shows current status & auto-escalates to PERSONAL without telling user *2*
         const k4Before = sentTexts.filter((s) => s.number.includes('51945524929')).length;
         await originalFetch(orderStatusWhUrl, {
           method: 'POST',
@@ -1475,10 +1498,86 @@ async function runTests() {
         assert.ok(
           k4Reply.includes('#ORD-89XU37') &&
             k4Reply.includes('Enviado') &&
-            k4Reply.includes('*2*') &&
-            k4Reply.includes('No puedo modificar ni cancelar'),
-          'Cancel/modify request must show current status and direct to *2* without modifying'
+            k4Reply.includes('No puedo modificar ni cancelar') &&
+            !k4Reply.includes('*2*'),
+          'Cancel/modify request must show current status and auto-escalate without prompting *2*'
         );
+        const k4Conv = (await listConversationsForStore(orderStatusPrisma, 'store-order-status')).find((c) =>
+          c.customerPhone.includes('51945524929')
+        );
+        assert.equal(k4Conv?.mode, 'PERSONAL', 'Cancel/modify request must auto-switch conversation to PERSONAL');
+
+        // -------------------------------------------------------------------
+        // Test L: Payment receipt & unresolvable questions auto-switch to PERSONAL
+        // -------------------------------------------------------------------
+        const { runChatbotAiTurn, createEmptyCartState } = await import('../server/chatbot/aiEngine');
+        const testCtx = {
+          storeId: 'store-fixes',
+          username: 'tiendafixes',
+          businessName: 'Multinovedades TJ',
+          description: '',
+          country: 'PE',
+          language: 'es' as const,
+          currencyCode: 'PEN',
+          currencySymbol: 'S/',
+          hideDecimals: false,
+          whatsappNumber: '51900000000',
+          personalPhone: '51900000000',
+          address: '',
+          instagramUser: '',
+          facebookPage: '',
+          tiktokUser: '',
+          twitterUser: '',
+          hasBusinessHours: false,
+          businessHoursTimezone: 'America/Lima',
+          schedules: [],
+          minOrderGeneral: 0,
+          minOrderPickup: null,
+          minOrderDelivery: null,
+          products: [
+            {
+              id: 'prod-1',
+              name: 'Café Latte',
+              price: 15,
+              category: 'Bebidas',
+              description: '',
+              productType: 'simple',
+              isAvailable: true,
+              hasStock: true,
+              manageStock: false,
+              stockQuantity: null,
+              variants: [],
+            },
+          ],
+          categories: ['Bebidas'],
+          paymentMethods: [],
+          orderFields: [],
+          coupons: [],
+          storeUrl: 'https://lidini.com/tiendafixes',
+          openStatus: { isOpen: true, nextOpeningText: null, summaryLines: [] },
+        };
+
+        // L1: Payment voucher image description or "ya pague" -> auto-escalates to PERSONAL
+        const voucherTurn = await runChatbotAiTurn({
+          message: '[Imagen enviada por el cliente]: Comprobante de transferencia Yape de S/ 15.00',
+          customerPhone: '51912340001',
+          rawState: createEmptyCartState(),
+          ctx: testCtx,
+          recentHistory: [{ sender: 'bot', text: '¡Hola!' }],
+        });
+        assert.equal(voucherTurn.escalateToPersonal, true, 'Payment voucher must auto-escalate to PERSONAL');
+        assert.ok(!voucherTurn.replyText.includes('*2*'), 'Payment voucher reply must not prompt *2*');
+
+        // L2: Unresolvable question in active store conversation -> auto-escalates to PERSONAL
+        const unresolvedTurn = await runChatbotAiTurn({
+          message: '¿Emiten factura electrónica con RUC?',
+          customerPhone: '51912340002',
+          rawState: { ...createEmptyCartState(), step: 'browsing' },
+          ctx: testCtx,
+          recentHistory: [{ sender: 'bot', text: '¿Qué te gustaría pedir?' }],
+        });
+        assert.equal(unresolvedTurn.escalateToPersonal, true, 'Unresolvable active question must auto-escalate');
+        assert.ok(!unresolvedTurn.replyText.includes('*2*'), 'Auto-escalated reply must not ask for *2*');
       } finally {
         await sleep(120);
         await new Promise<void>((resolve) => orderStatusServer.close(() => resolve()));
