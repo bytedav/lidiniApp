@@ -272,16 +272,99 @@ async function runTests() {
   assert.equal(cleanedDbConv.cartUpdatedAt, null);
   assert.deepEqual(cleanedDbConv.cartData.items, []);
 
-  // 4. Verify UI has zero mentions of 7-day / 1-week deletion
+  // 4. Verify UI shows expired message cleanly on 404 while NOT mentioning 1-week / 7-day retention
   const chatbotViewSource = fs.readFileSync(
     path.resolve('src/views/ChatbotView.tsx'),
     'utf8'
   );
-  assert.equal(
-    /semana|7\s*d[ií]as|retenci|expir/i.test(chatbotViewSource),
-    false,
-    'ChatbotView.tsx must not mention 1-week retention or automatic deletion'
+  assert.ok(
+    chatbotViewSource.includes('Archivo expirado, consúltalo en tu WhatsApp'),
+    'ChatbotView.tsx must show "Archivo expirado, consúltalo en tu WhatsApp" on 404'
   );
+  assert.equal(
+    /semana|7\s*d[ií]as|retenci[oó]n|borr(a|an|ar[aá]n)\s+en/i.test(chatbotViewSource),
+    false,
+    'ChatbotView.tsx must not mention 1-week / 7-day automatic deletion'
+  );
+
+  // 5. Verify expired chatbot media referenced by balance_transactions or chatbot_payment_requests is promoted to private/receipts/ instead of deleted
+  const receiptLinkedChatbotUrl = '/api/media/private?key=private%2Fchatbot-media%2Flinked-voucher.jpg';
+  const unpromotedProtectedUrl = '/api/media/private?key=private%2Fchatbot-media%2Fprotect-if-fail.jpg';
+  const disposableChatbotUrl = '/api/media/private?key=private%2Fchatbot-media%2Fdisposable.jpg';
+  const promotedReceiptUrl = '/api/media/private?key=private%2Freceipts%2Fpromoted-voucher.jpg';
+
+  let promoMessages = [
+    { id: 'pm-1', conversationId: 'pc-1', mediaUrl: receiptLinkedChatbotUrl, createdAt: eightDaysAgo },
+    { id: 'pm-2', conversationId: 'pc-1', mediaUrl: unpromotedProtectedUrl, createdAt: eightDaysAgo },
+    { id: 'pm-3', conversationId: 'pc-1', mediaUrl: disposableChatbotUrl, createdAt: eightDaysAgo },
+  ];
+  const promoTxs = [
+    { id: 'tx-promo-1', receiptUrl: receiptLinkedChatbotUrl, store: { userId: 'owner-1' } },
+  ];
+  const promoPayReqs = [
+    { id: 'pr-promo-1', receiptUrl: unpromotedProtectedUrl, store: { userId: 'owner-1' } },
+  ];
+
+  const promoPrisma = {
+    chatbotMessage: {
+      findMany: async ({ where }: any) => {
+        if (where?.createdAt?.lt && where?.mediaUrl?.not === null) {
+          return promoMessages.map((m) => ({ mediaUrl: m.mediaUrl }));
+        }
+        if (where?.mediaUrl?.in) {
+          return promoMessages
+            .filter((m) => where.mediaUrl.in.includes(m.mediaUrl))
+            .map((m) => ({ mediaUrl: m.mediaUrl }));
+        }
+        return [];
+      },
+      deleteMany: async ({ where }: any) => {
+        const before = promoMessages.length;
+        promoMessages = promoMessages.filter((m) => !(m.createdAt < where.createdAt.lt));
+        return { count: before - promoMessages.length };
+      },
+    },
+    balanceTransaction: {
+      findMany: async ({ where }: any) =>
+        promoTxs.filter((t) => where?.receiptUrl?.in?.includes(t.receiptUrl)),
+      update: async ({ where, data }: any) => {
+        const target = promoTxs.find((t) => t.id === where.id);
+        if (target) Object.assign(target, data);
+        return target;
+      },
+    },
+    chatbotPaymentRequest: {
+      findMany: async ({ where }: any) =>
+        promoPayReqs.filter((p) => where?.receiptUrl?.in?.includes(p.receiptUrl)),
+      update: async ({ where, data }: any) => {
+        const target = promoPayReqs.find((p) => p.id === where.id);
+        if (target) Object.assign(target, data);
+        return target;
+      },
+    },
+    chatbotConversation: {
+      findMany: async () => [],
+    },
+  } as any;
+
+  const deletedInPromo: string[] = [];
+  const promoResult = await repo.purgeExpiredChatbotData(promoPrisma, {
+    now,
+    promoteMediaToReceipt: async (url) => {
+      if (url === receiptLinkedChatbotUrl) return promotedReceiptUrl;
+      return null; // simulate transient promotion failure for unpromotedProtectedUrl
+    },
+    deleteMediaUrl: async (url) => {
+      deletedInPromo.push(url);
+      return true;
+    },
+  });
+
+  assert.equal(promoResult.promotedReceipts, 1);
+  assert.equal(promoTxs[0].receiptUrl, promotedReceiptUrl, 'balance_transaction must be repointed to private/receipts/');
+  // disposable & old source copy of promoted receipt can be removed, but failed-promotion receipt MUST NOT be deleted
+  assert.equal(deletedInPromo.includes(unpromotedProtectedUrl), false, 'Unpromoted receipt media must never be deleted');
+  assert.equal(deletedInPromo.includes(disposableChatbotUrl), true);
 
   process.env.DATABASE_URL = originalDbUrl;
   console.log('ALL CHATBOT 7-DAY RETENTION & R2 CLEANUP TESTS PASSED');

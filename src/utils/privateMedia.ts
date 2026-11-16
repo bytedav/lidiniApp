@@ -3,7 +3,16 @@ import { getClientAuthHeader, refreshClientSessionToken } from '../services/stor
 
 const MAX_PRIVATE_BLOB_CACHE = 120;
 const privateBlobUrlCache = new Map<string, string>();
-const inFlightPrivateFetches = new Map<string, Promise<string | null>>();
+const expiredPrivateUrls = new Set<string>();
+
+export type PrivateMediaStatus = 'idle' | 'loading' | 'ready' | 'expired' | 'error';
+
+export interface PrivateMediaResolution {
+  url: string | null;
+  status: 'ready' | 'expired' | 'error';
+}
+
+const inFlightPrivateFetches = new Map<string, Promise<PrivateMediaResolution>>();
 
 export function isPrivateMediaUrl(url?: string | null): boolean {
   if (!url || typeof url !== 'string') return false;
@@ -29,17 +38,21 @@ function setCachedBlobUrl(rawUrl: string, blobUrl: string): void {
   privateBlobUrlCache.set(rawUrl, blobUrl);
 }
 
-export async function resolvePrivateMediaBlobUrl(rawUrl: string): Promise<string | null> {
-  if (!rawUrl) return null;
-  if (!isPrivateMediaUrl(rawUrl)) return rawUrl;
+export async function resolvePrivateMedia(rawUrl: string): Promise<PrivateMediaResolution> {
+  if (!rawUrl) return { url: null, status: 'error' };
+  if (!isPrivateMediaUrl(rawUrl)) return { url: rawUrl, status: 'ready' };
 
   const cached = privateBlobUrlCache.get(rawUrl);
-  if (cached) return cached;
+  if (cached) return { url: cached, status: 'ready' };
+
+  if (expiredPrivateUrls.has(rawUrl)) {
+    return { url: null, status: 'expired' };
+  }
 
   const existingInFlight = inFlightPrivateFetches.get(rawUrl);
   if (existingInFlight) return existingInFlight;
 
-  const task = (async (): Promise<string | null> => {
+  const task = (async (): Promise<PrivateMediaResolution> => {
     try {
       let authHeader = await getClientAuthHeader();
       let res = await fetch(rawUrl, {
@@ -58,15 +71,20 @@ export async function resolvePrivateMediaBlobUrl(rawUrl: string): Promise<string
         }
       }
 
-      if (!res.ok) return null;
+      if (res.status === 404) {
+        expiredPrivateUrls.add(rawUrl);
+        return { url: null, status: 'expired' };
+      }
+
+      if (!res.ok) return { url: null, status: 'error' };
       const blob = await res.blob();
-      if (!blob || blob.size === 0) return null;
+      if (!blob || blob.size === 0) return { url: null, status: 'error' };
 
       const blobUrl = URL.createObjectURL(blob);
       setCachedBlobUrl(rawUrl, blobUrl);
-      return blobUrl;
+      return { url: blobUrl, status: 'ready' };
     } catch {
-      return null;
+      return { url: null, status: 'error' };
     } finally {
       inFlightPrivateFetches.delete(rawUrl);
     }
@@ -76,33 +94,48 @@ export async function resolvePrivateMediaBlobUrl(rawUrl: string): Promise<string
   return task;
 }
 
-export function usePrivateMediaUrl(rawUrl?: string | null): string | null {
-  const [resolved, setResolved] = useState<string | null>(() => {
-    if (!rawUrl) return null;
-    if (!isPrivateMediaUrl(rawUrl)) return rawUrl;
-    return privateBlobUrlCache.get(rawUrl) || null;
+export async function resolvePrivateMediaBlobUrl(rawUrl: string): Promise<string | null> {
+  const res = await resolvePrivateMedia(rawUrl);
+  return res.url;
+}
+
+export function usePrivateMediaStatus(rawUrl?: string | null): {
+  url: string | null;
+  status: PrivateMediaStatus;
+} {
+  const [state, setState] = useState<{ url: string | null; status: PrivateMediaStatus }>(() => {
+    if (!rawUrl) return { url: null, status: 'idle' };
+    if (!isPrivateMediaUrl(rawUrl)) return { url: rawUrl, status: 'ready' };
+    const cached = privateBlobUrlCache.get(rawUrl);
+    if (cached) return { url: cached, status: 'ready' };
+    if (expiredPrivateUrls.has(rawUrl)) return { url: null, status: 'expired' };
+    return { url: null, status: 'loading' };
   });
 
   useEffect(() => {
     if (!rawUrl) {
-      setResolved(null);
+      setState({ url: null, status: 'idle' });
       return;
     }
     if (!isPrivateMediaUrl(rawUrl)) {
-      setResolved(rawUrl);
+      setState({ url: rawUrl, status: 'ready' });
       return;
     }
     const cached = privateBlobUrlCache.get(rawUrl);
     if (cached) {
-      setResolved(cached);
+      setState({ url: cached, status: 'ready' });
+      return;
+    }
+    if (expiredPrivateUrls.has(rawUrl)) {
+      setState({ url: null, status: 'expired' });
       return;
     }
 
     let cancelled = false;
-    setResolved(null);
-    void resolvePrivateMediaBlobUrl(rawUrl).then((blobUrl) => {
+    setState({ url: null, status: 'loading' });
+    void resolvePrivateMedia(rawUrl).then((res) => {
       if (!cancelled) {
-        setResolved(blobUrl);
+        setState({ url: res.url, status: res.status });
       }
     });
 
@@ -111,7 +144,11 @@ export function usePrivateMediaUrl(rawUrl?: string | null): string | null {
     };
   }, [rawUrl]);
 
-  return resolved;
+  return state;
+}
+
+export function usePrivateMediaUrl(rawUrl?: string | null): string | null {
+  return usePrivateMediaStatus(rawUrl).url;
 }
 
 export async function triggerPrivateMediaAction(

@@ -42,7 +42,7 @@ import {
 import {
   isPrivateMediaUrl,
   triggerPrivateMediaAction,
-  usePrivateMediaUrl,
+  usePrivateMediaStatus,
 } from '../utils/privateMedia';
 
 interface ChatbotViewProps {
@@ -65,18 +65,24 @@ const ChatbotMessageMedia: React.FC<{
   isDarkBubble: boolean;
   onOpenLightbox: (url: string) => void;
 }> = ({ msg, isDarkBubble, onOpenLightbox }) => {
-  const resolvedUrl = usePrivateMediaUrl(msg.mediaUrl);
+  const { url: resolvedUrl, status: mediaStatus } = usePrivateMediaStatus(msg.mediaUrl);
 
   if (!msg.mediaUrl || !msg.mediaType) return null;
 
   if (!resolvedUrl) {
+    const fallbackLabel =
+      mediaStatus === 'expired'
+        ? 'Archivo expirado, consúltalo en tu WhatsApp'
+        : mediaStatus === 'error'
+          ? 'No se pudo cargar el archivo'
+          : 'Cargando archivo...';
     return (
       <div
         className={`text-xs py-2 px-3 rounded-lg ${msg.text ? 'mb-2' : ''} ${
           isDarkBubble ? 'bg-white/10 text-white/80' : 'bg-slate-100 text-slate-500'
         }`}
       >
-        Cargando archivo...
+        {fallbackLabel}
       </div>
     );
   }
@@ -290,7 +296,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   const [isTermsOpen, setIsTermsOpen] = useState(false);
   const [isExcludedModalOpen, setIsExcludedModalOpen] = useState(false);
   const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
-  const resolvedLightboxUrl = usePrivateMediaUrl(lightboxImageUrl);
+  const { url: resolvedLightboxUrl, status: lightboxStatus } = usePrivateMediaStatus(lightboxImageUrl);
   const [excludedPhoneInput, setExcludedPhoneInput] = useState('');
   const [savingExcludedPhones, setSavingExcludedPhones] = useState(false);
   const [termsReadOnly, setTermsReadOnly] = useState(false);
@@ -2150,7 +2156,13 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                 className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
               />
             ) : (
-              <div className="text-sm text-white/80">Cargando imagen...</div>
+              <div className="text-sm text-white/80">
+                {lightboxStatus === 'expired'
+                  ? 'Archivo expirado, consúltalo en tu WhatsApp'
+                  : lightboxStatus === 'error'
+                    ? 'No se pudo cargar la imagen'
+                    : 'Cargando imagen...'}
+              </div>
             )}
           </div>,
           document.body

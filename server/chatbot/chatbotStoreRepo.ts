@@ -1061,24 +1061,58 @@ export async function syncExcludedConversationsToPersonal(
   return matchingIds;
 }
 
+function normalizePrivateKeyFromUrl(urlOrKey: string): string | null {
+  const clean = String(urlOrKey || '').trim();
+  if (!clean) return null;
+  if (clean.includes('/api/media/private')) {
+    try {
+      const parsed = new URL(clean, 'http://local');
+      const k = parsed.searchParams.get('key');
+      return k ? k.trim().replace(/^\/+/, '') : null;
+    } catch {
+      return null;
+    }
+  }
+  return clean.replace(/^\/+/, '');
+}
+
+function buildUrlMatchVariants(urls: string[]): string[] {
+  const variants = new Set<string>();
+  for (const raw of urls) {
+    const clean = String(raw || '').trim();
+    if (!clean) continue;
+    variants.add(clean);
+    const key = normalizePrivateKeyFromUrl(clean);
+    if (key) {
+      variants.add(key);
+      variants.add(`/api/media/private?key=${encodeURIComponent(key)}`);
+      variants.add(`/api/media/private?key=${key}`);
+    }
+  }
+  return Array.from(variants);
+}
+
 export async function purgeExpiredChatbotData(
   prisma: PrismaClient,
   options?: {
     now?: Date;
     retentionMs?: number;
     deleteMediaUrl?: (urlOrKey: string) => Promise<boolean>;
+    promoteMediaToReceipt?: (urlOrKey: string, ownerUserId?: string | null) => Promise<string | null>;
     cleanupExpiredMediaStorage?: (cutoffDate: Date) => Promise<number>;
   }
 ): Promise<{
   deletedMessages: number;
   deletedMediaFiles: number;
   sanitizedConversations: number;
+  promotedReceipts: number;
 }> {
   const cutoff = getChatbotRetentionCutoff(options?.now, options?.retentionMs);
   const cutoffMs = cutoff.getTime();
   let deletedMessages = 0;
   let deletedMediaFiles = 0;
   let sanitizedConversations = 0;
+  let promotedReceipts = 0;
 
   if (!useDb()) {
     const expiredUrls: string[] = [];
@@ -1152,14 +1186,14 @@ export async function purgeExpiredChatbotData(
       deletedMediaFiles += await options.cleanupExpiredMediaStorage(cutoff).catch(() => 0);
     }
 
-    return { deletedMessages, deletedMediaFiles, sanitizedConversations };
+    return { deletedMessages, deletedMediaFiles, sanitizedConversations, promotedReceipts };
   }
 
   if (
     typeof (prisma.chatbotMessage as any)?.findMany !== 'function' ||
     typeof (prisma.chatbotMessage as any)?.deleteMany !== 'function'
   ) {
-    return { deletedMessages, deletedMediaFiles, sanitizedConversations };
+    return { deletedMessages, deletedMediaFiles, sanitizedConversations, promotedReceipts };
   }
 
   const expiredMediaRows = await prisma.chatbotMessage.findMany({
@@ -1178,6 +1212,75 @@ export async function purgeExpiredChatbotData(
     )
   );
 
+  // Protect & promote any expired chatbot media referenced by balance_transactions or chatbot_payment_requests
+  const protectedUnpromotedKeys = new Set<string>();
+  if (candidateUrls.length > 0) {
+    const matchVariants = buildUrlMatchVariants(candidateUrls);
+    const [linkedTxs, linkedPayReqs] = await Promise.all([
+      typeof (prisma.balanceTransaction as any)?.findMany === 'function'
+        ? prisma.balanceTransaction.findMany({
+            where: { receiptUrl: { in: matchVariants } },
+            select: { id: true, receiptUrl: true, store: { select: { userId: true } } },
+          })
+        : Promise.resolve([]),
+      typeof (prisma.chatbotPaymentRequest as any)?.findMany === 'function'
+        ? prisma.chatbotPaymentRequest.findMany({
+            where: { receiptUrl: { in: matchVariants } },
+            select: { id: true, receiptUrl: true, store: { select: { userId: true } } },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const promotionCache = new Map<string, string | null>();
+    const promoteOrProtect = async (receiptUrl: string, ownerUserId?: string | null): Promise<string | null> => {
+      const clean = receiptUrl.trim();
+      const normalizedKey = normalizePrivateKeyFromUrl(clean) || clean;
+      if (normalizedKey.startsWith('private/receipts/')) {
+        return clean;
+      }
+      if (promotionCache.has(normalizedKey)) {
+        return promotionCache.get(normalizedKey) ?? null;
+      }
+      let newUrl: string | null = null;
+      if (options?.promoteMediaToReceipt) {
+        try {
+          newUrl = await options.promoteMediaToReceipt(clean, ownerUserId);
+        } catch {
+          newUrl = null;
+        }
+      }
+      promotionCache.set(normalizedKey, newUrl);
+      if (!newUrl) {
+        protectedUnpromotedKeys.add(normalizedKey);
+      } else {
+        promotedReceipts += 1;
+      }
+      return newUrl;
+    };
+
+    for (const tx of linkedTxs as Array<{ id: string; receiptUrl: string | null; store?: { userId?: string | null } }>) {
+      if (!tx.receiptUrl) continue;
+      const promotedUrl = await promoteOrProtect(tx.receiptUrl, tx.store?.userId || null);
+      if (promotedUrl && promotedUrl !== tx.receiptUrl && typeof (prisma.balanceTransaction as any)?.update === 'function') {
+        await prisma.balanceTransaction.update({
+          where: { id: tx.id },
+          data: { receiptUrl: promotedUrl },
+        });
+      }
+    }
+
+    for (const pr of linkedPayReqs as Array<{ id: string; receiptUrl: string | null; store?: { userId?: string | null } }>) {
+      if (!pr.receiptUrl) continue;
+      const promotedUrl = await promoteOrProtect(pr.receiptUrl, pr.store?.userId || null);
+      if (promotedUrl && promotedUrl !== pr.receiptUrl && typeof (prisma.chatbotPaymentRequest as any)?.update === 'function') {
+        await prisma.chatbotPaymentRequest.update({
+          where: { id: pr.id },
+          data: { receiptUrl: promotedUrl },
+        });
+      }
+    }
+  }
+
   const deleteRes = await prisma.chatbotMessage.deleteMany({
     where: { createdAt: { lt: cutoff } },
   });
@@ -1193,7 +1296,11 @@ export async function purgeExpiredChatbotData(
         .map((r) => (typeof r.mediaUrl === 'string' ? r.mediaUrl.trim() : ''))
         .filter(Boolean)
     );
-    const urlsToDelete = candidateUrls.filter((u) => !stillReferenced.has(u));
+    const urlsToDelete = candidateUrls.filter((u) => {
+      if (stillReferenced.has(u)) return false;
+      const k = normalizePrivateKeyFromUrl(u) || u;
+      return !protectedUnpromotedKeys.has(k);
+    });
 
     if (urlsToDelete.length > 0) {
       const results = await Promise.allSettled(
@@ -1282,5 +1389,5 @@ export async function purgeExpiredChatbotData(
     }
   }
 
-  return { deletedMessages, deletedMediaFiles, sanitizedConversations };
+  return { deletedMessages, deletedMediaFiles, sanitizedConversations, promotedReceipts };
 }

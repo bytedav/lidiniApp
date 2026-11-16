@@ -17,7 +17,7 @@ import { downloadCsv } from '../../services/adminService';
 import {
   isPrivateMediaUrl,
   triggerPrivateMediaAction,
-  usePrivateMediaUrl,
+  usePrivateMediaStatus,
 } from '../../utils/privateMedia';
 
 interface AdminRecargasProps {
@@ -77,7 +77,9 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
       recharges.find((r) => r.id === selectedTxId) ||
       null
     : null;
-  const resolvedSelectedReceiptUrl = usePrivateMediaUrl(selectedTx?.receiptUrl);
+  const { url: resolvedSelectedReceiptUrl, status: selectedReceiptStatus } = usePrivateMediaStatus(
+    selectedTx?.receiptUrl
+  );
 
   const handleExportCsv = () => {
     const today = new Date().toISOString().slice(0, 10);
@@ -528,7 +530,11 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                         className="max-h-72 w-auto object-contain"
                       />
                     ) : (
-                      <div className="py-10 text-xs text-slate-500">Cargando comprobante...</div>
+                      <div className="py-10 text-xs text-slate-500">
+                        {selectedReceiptStatus === 'expired' || selectedReceiptStatus === 'error'
+                          ? 'Comprobante no disponible'
+                          : 'Cargando comprobante...'}
+                      </div>
                     )}
                   </div>
                 ) : (

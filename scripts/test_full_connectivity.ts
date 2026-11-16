@@ -9,10 +9,17 @@ const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || '';
 const client = createClient(supabaseUrl, supabaseKey);
 
 async function testFullConnectivity() {
-  console.log('--- TEST 1: Admin Login (bytedav@gmail.com) ---');
+  const adminEmail = process.env.TEST_ADMIN_EMAIL || '';
+  const adminPassword = process.env.TEST_ADMIN_PASSWORD || '';
+  if (!adminEmail || !adminPassword) {
+    console.error('❌ Define TEST_ADMIN_EMAIL and TEST_ADMIN_PASSWORD in your environment before running.');
+    process.exit(1);
+  }
+
+  console.log(`--- TEST 1: Admin Login (${adminEmail}) ---`);
   const { data: adminAuth, error: adminAuthErr } = await client.auth.signInWithPassword({
-    email: 'bytedav@gmail.com',
-    password: '123456789'
+    email: adminEmail,
+    password: adminPassword,
   });
 
   if (adminAuthErr || !adminAuth.session) {
@@ -47,11 +54,18 @@ async function testFullConnectivity() {
   const { data: audits, error: auditErr } = await client.from('admin_audit_logs').select('*');
   console.log('Admin reading admin_audit_logs:', audits?.length, 'logs found. Error:', auditErr);
 
-  console.log('\n--- TEST 2: Store Owner Login (demon1@lidini.com) ---');
+  const ownerEmail = process.env.TEST_OWNER_EMAIL || '';
+  const ownerPassword = process.env.TEST_OWNER_PASSWORD || '';
+  if (!ownerEmail || !ownerPassword) {
+    console.log('\nℹ️ Skipping Store Owner test (set TEST_OWNER_EMAIL & TEST_OWNER_PASSWORD to include).');
+    return;
+  }
+
+  console.log(`\n--- TEST 2: Store Owner Login (${ownerEmail}) ---`);
   const storeClient = createClient(supabaseUrl, supabaseKey);
   const { data: ownerAuth, error: ownerAuthErr } = await storeClient.auth.signInWithPassword({
-    email: 'demon1@lidini.com',
-    password: 'password123'
+    email: ownerEmail,
+    password: ownerPassword,
   });
 
   if (ownerAuthErr || !ownerAuth.session) {

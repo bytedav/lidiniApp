@@ -63,6 +63,11 @@ import {
   updateMessageDeliveryStatusByExternalId,
 } from './chatbotStoreRepo';
 import { publishStoreEvent, subscribeStoreEvents } from './chatbotRealtime';
+import {
+  MAX_AV_MEDIA_BYTES,
+  StorageValidationError,
+  redactStorageKeyForLog,
+} from '../privateMediaCrypto';
 
 export interface ChatbotRouterDeps {
   prisma: PrismaClient;
@@ -77,12 +82,13 @@ export interface ChatbotRouterDeps {
     mimeType: string
   ) => Promise<{ url: string }>;
   deleteMediaUrl?: (urlOrKey: string) => Promise<boolean>;
+  promoteMediaToReceipt?: (urlOrKey: string, ownerUserId?: string | null) => Promise<string | null>;
   cleanupExpiredMediaStorage?: (cutoffDate: Date) => Promise<number>;
 }
 
 const chatbotMediaUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024 },
+  limits: { fileSize: MAX_AV_MEDIA_BYTES },
 });
 
 function inferChatbotMediaExtension(mimeType?: string | null, mediaType?: ChatbotMediaType | null): string {
@@ -103,7 +109,7 @@ function inferChatbotMediaExtension(mimeType?: string | null, mediaType?: Chatbo
   if (mediaType === 'video') return '.mp4';
   if (mediaType === 'sticker') return '.webp';
   if (mediaType === 'image') return '.jpg';
-  return '.bin';
+  return '';
 }
 
 const EVOLUTION_MESSAGE_WRAPPER_KEYS = [
@@ -707,6 +713,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       try {
         const res = await purgeExpiredChatbotData(prisma, {
           deleteMediaUrl: deps.deleteMediaUrl,
+          promoteMediaToReceipt: deps.promoteMediaToReceipt,
           cleanupExpiredMediaStorage: deps.cleanupExpiredMediaStorage,
         });
         lastRetentionCleanupAt = Date.now();
@@ -2546,10 +2553,13 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     (req, res, next) => {
       chatbotMediaUpload.single('file')(req, res, (err: any) => {
         if (err) {
-          const msg =
-            err?.code === 'LIMIT_FILE_SIZE'
-              ? 'El archivo supera el límite permitido de 25 MB'
-              : err?.message || 'Error procesando el archivo adjunto';
+          if (err?.code === 'LIMIT_FILE_SIZE') {
+            return res.status(413).json({
+              success: false,
+              error: 'El archivo supera el límite permitido de 16 MB',
+            });
+          }
+          const msg = err?.message || 'Error procesando el archivo adjunto';
           return res.status(400).json({ success: false, error: msg });
         }
         next();
@@ -2731,6 +2741,12 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           },
         });
       } catch (err: any) {
+        if (err instanceof StorageValidationError) {
+          return res.status(err.statusCode).json({
+            success: false,
+            error: err.message,
+          });
+        }
         return res.status(500).json({
           success: false,
           error: err?.message || 'Error enviando archivo multimedia',
@@ -3227,7 +3243,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
               }
             } catch (directErr: any) {
               console.warn(
-                `[Chatbot Media] No se pudo descargar mediaUrl inline (${inlineMediaUrl}):`,
+                `[Chatbot Media] No se pudo descargar mediaUrl inline (${redactStorageKeyForLog(inlineMediaUrl)}):`,
                 directErr?.message || directErr
               );
             }
@@ -3308,7 +3324,9 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           }
 
           if (!mediaUrl && inlineMediaUrl) {
-            mediaUrl = inlineMediaUrl;
+            console.warn(
+              `[Chatbot Media] Omitiendo persistencia de URL no cifrada en BD (${redactStorageKeyForLog(inlineMediaUrl)})`
+            );
           }
 
           return { duplicate: false, mediaUrl, mediaBuffer: buffer, effectiveMimeType: effectiveMime };

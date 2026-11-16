@@ -11,6 +11,22 @@ import { PrismaClient } from '@prisma/client';
 import { createServerClient } from '@supabase/ssr';
 import { createChatbotModule } from './server/chatbot/chatbotRouter';
 import {
+  MAX_AV_MEDIA_BYTES,
+  MAX_PRIVATE_OBJECT_READ_BYTES,
+  PrivateMediaMeta,
+  SlidingWindowRateLimiter,
+  StorageValidationError,
+  decryptPrivatePayload,
+  encryptPrivatePayload,
+  isPublicStorageFolder,
+  isValidPrivateMediaUrl,
+  normalizeAllowedUploadFolder,
+  parseHttpByteRange,
+  redactStorageKeyForLog,
+  validatePrivateMediaSecretConfig,
+  validateUploadAsset,
+} from './server/privateMediaCrypto';
+import {
   deleteEvolutionInstance,
   getEvolutionConfig,
   listAllEvolutionGoInstances,
@@ -135,6 +151,8 @@ const chatbotModule = createChatbotModule({
   uploadMediaBuffer: (buffer, originalName, mimeType) =>
     uploadToStorage(buffer, originalName, mimeType, 'chatbot-media'),
   deleteMediaUrl: (urlOrKey) => deleteFromStorage(urlOrKey),
+  promoteMediaToReceipt: (urlOrKey, ownerUserId) =>
+    promoteChatbotMediaToReceipt(urlOrKey, ownerUserId),
   cleanupExpiredMediaStorage: (cutoffDate) => cleanupExpiredChatbotStorage(cutoffDate),
 });
 
@@ -623,12 +641,7 @@ function isStoreOwnerOrAdmin(
 
 // Strict public vs private storage separation:
 // ONLY 'products' and 'design' (logo/banners) are public storefront assets.
-// Everything else ('chatbot-media', 'receipts', etc.) is private, encrypted at rest, and served ONLY via authenticated /api/media/private.
-const PUBLIC_STORAGE_FOLDERS = new Set(['products', 'design']);
-function isPublicStorageFolder(folder: string): boolean {
-  const clean = String(folder || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
-  return PUBLIC_STORAGE_FOLDERS.has(clean);
-}
+// ONLY 'receipts' and 'chatbot-media' are allowed as private encrypted assets served via /api/media/private.
 
 const localUploadsDir = path.resolve('public/uploads');
 const privateUploadsDir = path.resolve('private_uploads');
@@ -642,6 +655,16 @@ app.use('/uploads/products', express.static(localPublicProductsDir));
 app.use('/uploads/design', express.static(localPublicDesignDir));
 app.use('/uploads', (_req, res) => {
   return res.status(403).json({ success: false, error: 'Acceso denegado' });
+});
+
+// Per-IP and per-user rate limiters for /api/media/private decryption & streaming
+const privateMediaIpRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 60_000,
+  maxHits: 180,
+});
+const privateMediaUserRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 60_000,
+  maxHits: 120,
 });
 
 // In-memory ownership tracker for freshly uploaded private files before DB transaction linkage (30 min TTL)
@@ -685,68 +708,9 @@ function getS3Client(): { s3: S3Client | null; config: ReturnType<typeof getR2Co
         secretAccessKey: config.secretAccessKey,
       },
     });
-    console.log(`[Cloudflare R2] S3Client inicializado para bucket "${config.bucketName}" en cuenta "${config.accountId}".`);
+    console.log(`[Cloudflare R2] S3Client inicializado para bucket "${config.bucketName}".`);
   }
   return { s3: cachedS3Client, config };
-}
-
-const PRIVATE_ENVELOPE_MAGIC = Buffer.from('LDNP1'); // 5-byte magic header
-interface PrivateMediaMeta {
-  mimeType?: string;
-  ownerUserId?: string;
-  fileName?: string;
-}
-
-function getPrivateMediaEncryptionKey(): Buffer {
-  const seed =
-    process.env.PRIVATE_MEDIA_SECRET ||
-    process.env.R2_SECRET_ACCESS_KEY ||
-    process.env.EVOLUTION_GO_WEBHOOK_SECRET ||
-    process.env.DATABASE_URL ||
-    'lidini-private-media-dev-key';
-  return crypto.createHash('sha256').update(`lidini-private-v1:${seed}`).digest();
-}
-
-function encryptPrivatePayload(buffer: Buffer, meta: PrivateMediaMeta): Buffer {
-  const key = getPrivateMediaEncryptionKey();
-  const iv = crypto.randomBytes(12);
-  const metaBuf = Buffer.from(JSON.stringify(meta || {}), 'utf8');
-  const metaLenBuf = Buffer.allocUnsafe(4);
-  metaLenBuf.writeUInt32BE(metaBuf.length, 0);
-  const plaintext = Buffer.concat([metaLenBuf, metaBuf, buffer]);
-
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-  const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
-  const authTag = cipher.getAuthTag();
-  return Buffer.concat([PRIVATE_ENVELOPE_MAGIC, iv, authTag, encrypted]);
-}
-
-function decryptPrivatePayload(raw: Buffer): { meta: PrivateMediaMeta; data: Buffer } {
-  if (
-    raw.length > PRIVATE_ENVELOPE_MAGIC.length + 12 + 16 + 4 &&
-    raw.subarray(0, PRIVATE_ENVELOPE_MAGIC.length).equals(PRIVATE_ENVELOPE_MAGIC)
-  ) {
-    let offset = PRIVATE_ENVELOPE_MAGIC.length;
-    const iv = raw.subarray(offset, offset + 12);
-    offset += 12;
-    const authTag = raw.subarray(offset, offset + 16);
-    offset += 16;
-    const ciphertext = raw.subarray(offset);
-
-    const decipher = crypto.createDecipheriv('aes-256-gcm', getPrivateMediaEncryptionKey(), iv);
-    decipher.setAuthTag(authTag);
-    const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-
-    const metaLen = plaintext.readUInt32BE(0);
-    if (metaLen > plaintext.length - 4) {
-      throw new Error('Metadatos privados corruptos');
-    }
-    const metaJson = plaintext.subarray(4, 4 + metaLen).toString('utf8');
-    const meta: PrivateMediaMeta = JSON.parse(metaJson || '{}');
-    const data = plaintext.subarray(4 + metaLen);
-    return { meta, data };
-  }
-  return { meta: {}, data: raw };
 }
 
 function normalizeStorageKey(rawKey: string | null | undefined): string | null {
@@ -825,16 +789,30 @@ function extractStorageKey(urlOrKey: string): string | null {
   }
 }
 
-async function readStreamToBuffer(body: any): Promise<Buffer> {
+async function readStreamToBuffer(body: any, maxBytes = MAX_PRIVATE_OBJECT_READ_BYTES): Promise<Buffer> {
   if (!body) return Buffer.alloc(0);
-  if (Buffer.isBuffer(body)) return body;
+  if (Buffer.isBuffer(body)) {
+    if (body.length > maxBytes) {
+      throw new StorageValidationError(413, 'El archivo privado supera el tamaño máximo permitido');
+    }
+    return body;
+  }
   if (typeof body.transformToByteArray === 'function') {
     const arr = await body.transformToByteArray();
+    if (arr.byteLength > maxBytes) {
+      throw new StorageValidationError(413, 'El archivo privado supera el tamaño máximo permitido');
+    }
     return Buffer.from(arr);
   }
   const chunks: Buffer[] = [];
+  let total = 0;
   for await (const chunk of body) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > maxBytes) {
+      throw new StorageValidationError(413, 'El archivo privado supera el tamaño máximo permitido');
+    }
+    chunks.push(buf);
   }
   return Buffer.concat(chunks);
 }
@@ -848,11 +826,15 @@ async function readPrivateObjectFromStorage(key: string): Promise<{ raw: Buffer;
     for (const bucket of candidateBuckets) {
       try {
         const res = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+        if (typeof res.ContentLength === 'number' && res.ContentLength > MAX_PRIVATE_OBJECT_READ_BYTES) {
+          throw new StorageValidationError(413, 'El archivo privado supera el tamaño máximo permitido');
+        }
         if (res.Body) {
-          const raw = await readStreamToBuffer(res.Body);
+          const raw = await readStreamToBuffer(res.Body, MAX_PRIVATE_OBJECT_READ_BYTES);
           return { raw, s3ContentType: res.ContentType };
         }
-      } catch {
+      } catch (err) {
+        if (err instanceof StorageValidationError) throw err;
         // try next bucket / local fallback
       }
     }
@@ -862,10 +844,16 @@ async function readPrivateObjectFromStorage(key: string): Promise<{ raw: Buffer;
     const fullPath = path.resolve(baseDir, key);
     if (!fullPath.startsWith(baseDir + path.sep)) continue;
     try {
-      if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+      if (fs.existsSync(fullPath)) {
+        const stat = fs.statSync(fullPath);
+        if (!stat.isFile()) continue;
+        if (stat.size > MAX_PRIVATE_OBJECT_READ_BYTES) {
+          throw new StorageValidationError(413, 'El archivo privado supera el tamaño máximo permitido');
+        }
         return { raw: fs.readFileSync(fullPath) };
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof StorageValidationError) throw err;
       // ignore read failure
     }
   }
@@ -899,11 +887,11 @@ async function deleteFromStorage(urlOrKey: string): Promise<boolean> {
         );
         deleted = true;
       } catch (err) {
-        console.warn(`[Cloudflare R2] No se pudo eliminar ${key} de ${bucket}:`, err);
+        console.warn(`[Cloudflare R2] No se pudo eliminar ${redactStorageKeyForLog(key)}:`, (err as any)?.message || err);
       }
     }
     if (deleted) {
-      console.log(`[Cloudflare R2] Objeto eliminado: ${key}`);
+      console.log(`[Cloudflare R2] Objeto eliminado: ${redactStorageKeyForLog(key)}`);
     }
   }
 
@@ -913,11 +901,11 @@ async function deleteFromStorage(urlOrKey: string): Promise<boolean> {
       const localPath = path.resolve(baseDir, key);
       if (localPath.startsWith(baseDir + path.sep) && fs.existsSync(localPath)) {
         fs.unlinkSync(localPath);
-        console.log(`[LocalStorage] Eliminado archivo local: ${localPath}`);
+        console.log(`[LocalStorage] Eliminado archivo local: ${redactStorageKeyForLog(key)}`);
         deleted = true;
       }
     } catch (err) {
-      console.warn(`[LocalStorage] No se pudo eliminar archivo local ${key}:`, err);
+      console.warn(`[LocalStorage] No se pudo eliminar archivo local ${redactStorageKeyForLog(key)}:`, (err as any)?.message || err);
     }
   }
 
@@ -925,7 +913,39 @@ async function deleteFromStorage(urlOrKey: string): Promise<boolean> {
 }
 
 /**
+ * Promotes/copies an encrypted chatbot media file into `private/receipts/` so payment/recharge
+ * receipts are preserved permanently when 7-day chatbot media cleanup runs.
+ */
+async function promoteChatbotMediaToReceipt(
+  urlOrKey: string,
+  ownerUserId?: string | null
+): Promise<string | null> {
+  const key = extractStorageKey(urlOrKey);
+  if (!key) return null;
+  if (key.startsWith('private/receipts/')) {
+    return buildPrivateMediaUrl(key);
+  }
+
+  const stored = await readPrivateObjectFromStorage(key);
+  if (!stored || stored.raw.length === 0) return null;
+
+  const { meta, data } = decryptPrivatePayload(stored.raw);
+  const mimeType =
+    meta.mimeType ||
+    (stored.s3ContentType && stored.s3ContentType !== 'application/octet-stream'
+      ? stored.s3ContentType
+      : inferMimeFromExtension(key));
+  const origName = meta.fileName || path.basename(key) || 'comprobante.jpg';
+
+  const uploaded = await uploadToStorage(data, origName, mimeType, 'receipts', undefined, {
+    ownerUserId: ownerUserId || meta.ownerUserId || null,
+  });
+  return uploaded.url;
+}
+
+/**
  * Sweeps expired chatbot media files (older than cutoffDate and no longer referenced in DB) from R2 and local fallback storage.
+ * Any expired chatbot media still linked to balance_transactions or chatbot_payment_requests is promoted to private/receipts/ first.
  */
 async function cleanupExpiredChatbotStorage(cutoffDate: Date): Promise<number> {
   const cutoffMs = cutoffDate.getTime();
@@ -934,14 +954,80 @@ async function cleanupExpiredChatbotStorage(cutoffDate: Date): Promise<number> {
   const activeMediaKeys = new Set<string>();
   if (process.env.DATABASE_URL && typeof (prisma.chatbotMessage as any)?.findMany === 'function') {
     try {
-      const rows = await prisma.chatbotMessage.findMany({
-        where: { mediaUrl: { not: null } },
-        select: { mediaUrl: true },
-      });
-      for (const row of rows) {
+      const [msgRows, txRows, payReqRows] = await Promise.all([
+        prisma.chatbotMessage.findMany({
+          where: { mediaUrl: { not: null } },
+          select: { mediaUrl: true },
+        }),
+        typeof (prisma.balanceTransaction as any)?.findMany === 'function'
+          ? prisma.balanceTransaction.findMany({
+              where: { receiptUrl: { not: null } },
+              select: { id: true, receiptUrl: true, store: { select: { userId: true } } },
+            })
+          : Promise.resolve([]),
+        typeof (prisma.chatbotPaymentRequest as any)?.findMany === 'function'
+          ? prisma.chatbotPaymentRequest.findMany({
+              where: { receiptUrl: { not: null } },
+              select: { id: true, receiptUrl: true, store: { select: { userId: true } } },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      for (const row of msgRows) {
         if (typeof row.mediaUrl === 'string') {
           const key = extractStorageKey(row.mediaUrl);
           if (key) activeMediaKeys.add(key);
+        }
+      }
+
+      // If any receipt still points into chatbot-media storage, promote to private/receipts/ before sweeping
+      for (const tx of txRows as Array<{ id: string; receiptUrl: string | null; store?: { userId?: string | null } }>) {
+        if (!tx.receiptUrl) continue;
+        const k = extractStorageKey(tx.receiptUrl);
+        if (!k) continue;
+        if (k.startsWith('private/chatbot-media/') || k.startsWith('chatbot-media/')) {
+          let promotedUrl: string | null = null;
+          try {
+            promotedUrl = await promoteChatbotMediaToReceipt(tx.receiptUrl, tx.store?.userId || null);
+            if (promotedUrl) {
+              await prisma.balanceTransaction.update({
+                where: { id: tx.id },
+                data: { receiptUrl: promotedUrl },
+              });
+            }
+          } catch {
+            promotedUrl = null;
+          }
+          if (!promotedUrl) {
+            activeMediaKeys.add(k);
+          }
+        } else {
+          activeMediaKeys.add(k);
+        }
+      }
+
+      for (const pr of payReqRows as Array<{ id: string; receiptUrl: string | null; store?: { userId?: string | null } }>) {
+        if (!pr.receiptUrl) continue;
+        const k = extractStorageKey(pr.receiptUrl);
+        if (!k) continue;
+        if (k.startsWith('private/chatbot-media/') || k.startsWith('chatbot-media/')) {
+          let promotedUrl: string | null = null;
+          try {
+            promotedUrl = await promoteChatbotMediaToReceipt(pr.receiptUrl, pr.store?.userId || null);
+            if (promotedUrl) {
+              await prisma.chatbotPaymentRequest.update({
+                where: { id: pr.id },
+                data: { receiptUrl: promotedUrl },
+              });
+            }
+          } catch {
+            promotedUrl = null;
+          }
+          if (!promotedUrl) {
+            activeMediaKeys.add(k);
+          }
+        } else {
+          activeMediaKeys.add(k);
         }
       }
     } catch (err) {
@@ -1057,26 +1143,9 @@ async function cleanupExpiredChatbotStorage(cutoffDate: Date): Promise<number> {
 
 /**
  * Uploads a file buffer to Cloudflare R2 or local fallback.
- * Storefront assets ('products', 'design') are stored publicly.
- * All other assets ('chatbot-media', 'receipts', etc.) are encrypted at rest and exposed ONLY via authenticated /api/media/private.
+ * Validates folder allowlist, buffer magic bytes, MIME consistency, and per-folder size limits.
+ * Generates non-predictable crypto.randomUUID() keys with forced extension derived from detected binary type.
  */
-function inferExtensionFromMime(mimeType: string): string {
-  const m = String(mimeType || '').split(';')[0].trim().toLowerCase();
-  if (m === 'image/jpeg' || m === 'image/jpg') return '.jpg';
-  if (m === 'image/png') return '.png';
-  if (m === 'image/webp') return '.webp';
-  if (m === 'image/gif') return '.gif';
-  if (m === 'audio/ogg') return '.ogg';
-  if (m === 'audio/webm') return '.webm';
-  if (m === 'audio/mpeg' || m === 'audio/mp3') return '.mp3';
-  if (m === 'audio/mp4' || m === 'audio/m4a' || m === 'audio/x-m4a') return '.m4a';
-  if (m === 'audio/wav' || m === 'audio/x-wav') return '.wav';
-  if (m === 'video/mp4') return '.mp4';
-  if (m === 'video/webm') return '.webm';
-  if (m === 'application/pdf') return '.pdf';
-  return '.bin';
-}
-
 async function uploadToStorage(
   buffer: Buffer,
   originalName: string,
@@ -1085,22 +1154,22 @@ async function uploadToStorage(
   oldUrl?: string,
   options?: { ownerUserId?: string | null }
 ): Promise<{ success: boolean; url: string; key: string; storage: string }> {
-  const ext = path.extname(originalName) || inferExtensionFromMime(mimeType);
-  const cleanFolder = folder.replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase() || 'products';
-  const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}${ext}`;
-  const isPublic = isPublicStorageFolder(cleanFolder);
-  const key = isPublic ? `${cleanFolder}/${fileName}` : `private/${cleanFolder}/${fileName}`;
+  const validated = validateUploadAsset(buffer, folder, mimeType, originalName);
+  const fileName = `${crypto.randomUUID()}${validated.ext}`;
+  const key = validated.isPublic
+    ? `${validated.folder}/${fileName}`
+    : `private/${validated.folder}/${fileName}`;
 
   const { s3, config } = getS3Client();
 
-  if (isPublic) {
+  if (validated.isPublic) {
     if (s3) {
       await s3.send(
         new PutObjectCommand({
           Bucket: config.bucketName,
           Key: key,
           Body: buffer,
-          ContentType: mimeType,
+          ContentType: validated.mimeType,
         })
       );
 
@@ -1112,7 +1181,7 @@ async function uploadToStorage(
         ? `${config.publicUrl}/${key}`
         : `https://${config.bucketName}.${config.accountId}.r2.cloudflarestorage.com/${key}`;
 
-      console.log(`[Cloudflare R2] Subido público: ${key} -> ${publicUrl}`);
+      console.log(`[Cloudflare R2] Subido público: ${key}`);
       return { success: true, url: publicUrl, key, storage: 'cloudflare-r2' };
     }
 
@@ -1125,13 +1194,13 @@ async function uploadToStorage(
     }
 
     const localUrl = `/uploads/${key}`;
-    console.log(`[LocalStorage] Guardado público local: ${key} -> ${localUrl}`);
+    console.log(`[LocalStorage] Guardado público local: ${key}`);
     return { success: true, url: localUrl, key, storage: 'local-fallback' };
   }
 
-  // PRIVATE ASSET: Encrypt payload with AES-256-GCM before storing in R2 or private_uploads
+  // PRIVATE ASSET: Encrypt payload with AES-256-GCM (HKDF + key version LDNP2) before storing in R2 or private_uploads
   const encryptedBody = encryptPrivatePayload(buffer, {
-    mimeType: mimeType || inferMimeFromExtension(fileName),
+    mimeType: validated.mimeType,
     ownerUserId: options?.ownerUserId || undefined,
     fileName: originalName,
   });
@@ -1154,7 +1223,7 @@ async function uploadToStorage(
     trackPendingPrivateUploadOwner(key, options?.ownerUserId);
 
     const privateUrl = buildPrivateMediaUrl(key);
-    console.log(`[Cloudflare R2 Private] Subido cifrado: ${key}`);
+    console.log(`[Cloudflare R2 Private] Subido cifrado: ${redactStorageKeyForLog(key)}`);
     return { success: true, url: privateUrl, key, storage: 'cloudflare-r2-private' };
   }
 
@@ -1168,7 +1237,7 @@ async function uploadToStorage(
   trackPendingPrivateUploadOwner(key, options?.ownerUserId);
 
   const privateUrl = buildPrivateMediaUrl(key);
-  console.log(`[LocalStorage Private] Guardado cifrado local: ${key}`);
+  console.log(`[LocalStorage Private] Guardado cifrado local: ${redactStorageKeyForLog(key)}`);
   return { success: true, url: privateUrl, key, storage: 'local-private' };
 }
 
@@ -1276,15 +1345,19 @@ async function migrateLegacyPublicPrivateAssets(): Promise<{
       let migrated = urlCache.get(oldUrl);
 
       if (!migrated) {
-        const loaded = await fetchLegacyBytes(oldUrl, oldKey);
-        if (!loaded) continue;
-        const mime = msg.mediaMimeType || loaded.mimeType;
-        const origName = msg.mediaFileName || `media${inferExtensionFromMime(mime)}`;
-        const up = await uploadToStorage(loaded.buffer, origName, mime, 'chatbot-media', undefined, {
-          ownerUserId: msg.conversation?.store?.userId || null,
-        });
-        migrated = { newUrl: up.url, oldKey };
-        urlCache.set(oldUrl, migrated);
+        try {
+          const loaded = await fetchLegacyBytes(oldUrl, oldKey);
+          if (!loaded) continue;
+          const mime = msg.mediaMimeType || loaded.mimeType;
+          const origName = msg.mediaFileName || 'media';
+          const up = await uploadToStorage(loaded.buffer, origName, mime, 'chatbot-media', undefined, {
+            ownerUserId: msg.conversation?.store?.userId || null,
+          });
+          migrated = { newUrl: up.url, oldKey };
+          urlCache.set(oldUrl, migrated);
+        } catch {
+          continue;
+        }
       }
 
       await prisma.chatbotMessage.update({
@@ -1301,14 +1374,18 @@ async function migrateLegacyPublicPrivateAssets(): Promise<{
       let migrated = urlCache.get(oldUrl);
 
       if (!migrated) {
-        const loaded = await fetchLegacyBytes(oldUrl, oldKey);
-        if (!loaded) continue;
-        const origName = tx.receiptName || `receipt${inferExtensionFromMime(loaded.mimeType)}`;
-        const up = await uploadToStorage(loaded.buffer, origName, loaded.mimeType, 'receipts', undefined, {
-          ownerUserId: tx.store?.userId || null,
-        });
-        migrated = { newUrl: up.url, oldKey };
-        urlCache.set(oldUrl, migrated);
+        try {
+          const loaded = await fetchLegacyBytes(oldUrl, oldKey);
+          if (!loaded) continue;
+          const origName = tx.receiptName || 'receipt';
+          const up = await uploadToStorage(loaded.buffer, origName, loaded.mimeType, 'receipts', undefined, {
+            ownerUserId: tx.store?.userId || null,
+          });
+          migrated = { newUrl: up.url, oldKey };
+          urlCache.set(oldUrl, migrated);
+        } catch {
+          continue;
+        }
       }
 
       await prisma.balanceTransaction.update({
@@ -1325,14 +1402,17 @@ async function migrateLegacyPublicPrivateAssets(): Promise<{
       let migrated = urlCache.get(oldUrl);
 
       if (!migrated) {
-        const loaded = await fetchLegacyBytes(oldUrl, oldKey);
-        if (!loaded) continue;
-        const origName = `receipt${inferExtensionFromMime(loaded.mimeType)}`;
-        const up = await uploadToStorage(loaded.buffer, origName, loaded.mimeType, 'receipts', undefined, {
-          ownerUserId: pr.store?.userId || null,
-        });
-        migrated = { newUrl: up.url, oldKey };
-        urlCache.set(oldUrl, migrated);
+        try {
+          const loaded = await fetchLegacyBytes(oldUrl, oldKey);
+          if (!loaded) continue;
+          const up = await uploadToStorage(loaded.buffer, 'receipt', loaded.mimeType, 'receipts', undefined, {
+            ownerUserId: pr.store?.userId || null,
+          });
+          migrated = { newUrl: up.url, oldKey };
+          urlCache.set(oldUrl, migrated);
+        } catch {
+          continue;
+        }
       }
 
       await prisma.chatbotPaymentRequest.update({
@@ -1430,11 +1510,29 @@ async function migrateLegacyPublicPrivateAssets(): Promise<{
   return { migratedDbRecords, deletedLegacyObjects };
 }
 
-// Multer memory storage
+// Multer memory storage (capped to MAX_AV_MEDIA_BYTES = 16 MB)
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 30 * 1024 * 1024 }, // 30 MB max
+  limits: { fileSize: MAX_AV_MEDIA_BYTES },
 });
+
+function handleSingleUploadMiddleware(req: express.Request, res: express.Response, next: express.NextFunction) {
+  upload.single('file')(req, res, (err: any) => {
+    if (err) {
+      if (err?.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({
+          success: false,
+          error: 'El archivo supera el límite máximo permitido de 16 MB.',
+        });
+      }
+      return res.status(400).json({
+        success: false,
+        error: err?.message || 'Error procesando archivo adjunto',
+      });
+    }
+    next();
+  });
+}
 
 const SELF_PAUSE_REASON = 'Tienda pausada temporalmente';
 
@@ -1538,7 +1636,7 @@ async function canUserAccessPrivateMedia(
 }
 
 // API Routes
-app.post('/api/r2/upload', upload.single('file'), async (req, res) => {
+app.post('/api/r2/upload', handleSingleUploadMiddleware, async (req, res) => {
   try {
     const auth = await getVerifiedAuth(req, res);
     if (!auth.authenticated || !auth.user) {
@@ -1546,33 +1644,34 @@ app.post('/api/r2/upload', upload.single('file'), async (req, res) => {
     }
 
     const file = req.file;
-    const folder = req.body.folder || 'products';
+    const rawFolder = req.body?.folder;
+    const folder = normalizeAllowedUploadFolder(rawFolder ?? 'products');
     const oldUrl = req.body.oldUrl || req.body.previousUrl || '';
 
     if (oldUrl && !auth.isAdmin && await isAssetOwnedByOtherUser(auth.user.id, oldUrl)) {
-      return res.status(403).json({ success: false, error: 'Acceso denegado sobre la imagen anterior' });
+      return res.status(403).json({ success: false, error: 'Acceso denegado sobre el archivo anterior' });
     }
 
     if (!file && !req.body.base64) {
-      return res.status(400).json({ success: false, error: 'No se envió archivo de imagen' });
+      return res.status(400).json({ success: false, error: 'No se envió archivo para subir' });
     }
 
     let buffer: Buffer;
-    let mimeType = file?.mimetype || 'image/png';
-    let originalName = file?.originalname || 'image.png';
+    let mimeType = file?.mimetype || '';
+    let originalName = file?.originalname || '';
 
     if (file) {
       buffer = file.buffer;
     } else {
-      const base64Data = req.body.base64;
-      const matches = base64Data.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
+      const base64Data = String(req.body.base64 || '');
+      const matches = base64Data.match(/^data:([A-Za-z0-9_.+-]+\/[A-Za-z0-9_.+-]+);base64,(.+)$/);
       if (matches && matches.length === 3) {
         mimeType = matches[1];
         buffer = Buffer.from(matches[2], 'base64');
       } else {
         buffer = Buffer.from(base64Data, 'base64');
       }
-      originalName = req.body.name || `image-${Date.now()}.png`;
+      originalName = String(req.body.name || '');
     }
 
     const result = await uploadToStorage(buffer, originalName, mimeType, folder, oldUrl, {
@@ -1580,22 +1679,49 @@ app.post('/api/r2/upload', upload.single('file'), async (req, res) => {
     });
     return res.json(result);
   } catch (err: any) {
-    console.error('Error al subir a R2:', err);
-    return res.status(500).json({ success: false, error: err?.message || 'Error al procesar la imagen' });
+    if (err instanceof StorageValidationError) {
+      return res.status(err.statusCode).json({ success: false, error: err.message });
+    }
+    console.error('Error al subir a R2:', err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al procesar el archivo' });
   }
 });
 
 // Authenticated & authorized private media streaming endpoint (receipts, chatbot photos/audio/video/docs)
 app.get('/api/media/private', async (req, res) => {
+  const clientIp =
+    (String(req.headers['x-forwarded-for'] || '').split(',')[0] || '').trim() ||
+    req.socket?.remoteAddress ||
+    'unknown';
+  const ipLimit = privateMediaIpRateLimiter.check(`ip:${clientIp}`);
+  if (!ipLimit.allowed) {
+    res.setHeader('Retry-After', String(ipLimit.retryAfterSeconds));
+    return res.status(429).json({
+      success: false,
+      error: 'Demasiadas solicitudes de medios privados desde esta IP. Intenta nuevamente en unos segundos.',
+    });
+  }
+
+  let redactedKey = '<unknown>';
   try {
     const key = normalizeStorageKey(typeof req.query.key === 'string' ? req.query.key : '');
     if (!key || !isPrivateStorageKey(key)) {
       return res.status(400).json({ success: false, error: 'Recurso privado inválido' });
     }
+    redactedKey = redactStorageKeyForLog(key);
 
     const auth = await getVerifiedAuth(req, res);
     if (!auth.authenticated || !auth.user) {
       return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+
+    const userLimit = privateMediaUserRateLimiter.check(`user:${auth.user.id}`);
+    if (!userLimit.allowed) {
+      res.setHeader('Retry-After', String(userLimit.retryAfterSeconds));
+      return res.status(429).json({
+        success: false,
+        error: 'Límite temporal de descargas privadas alcanzado para tu cuenta.',
+      });
     }
 
     const stored = await readPrivateObjectFromStorage(key);
@@ -1622,24 +1748,26 @@ app.get('/api/media/private', async (req, res) => {
     res.setHeader('Content-Type', mimeType);
 
     const total = data.length;
-    const rangeHeader = req.headers.range;
-    if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader)) {
-      const [startStr, endStr] = rangeHeader.replace(/^bytes=/i, '').split('-');
-      const start = startStr ? Math.max(0, Number.parseInt(startStr, 10)) : 0;
-      const end = endStr ? Math.min(total - 1, Number.parseInt(endStr, 10)) : total - 1;
-      if (Number.isFinite(start) && Number.isFinite(end) && start <= end && start < total) {
-        const chunk = data.subarray(start, end + 1);
-        res.status(206);
-        res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
-        res.setHeader('Content-Length', String(chunk.length));
-        return res.end(chunk);
-      }
+    const parsedRange = parseHttpByteRange(req.headers.range, total);
+    if (parsedRange.kind === 'unsatisfiable') {
+      res.setHeader('Content-Range', `bytes */${total}`);
+      return res.status(416).json({ success: false, error: 'Rango solicitado no satisfacible' });
+    }
+    if (parsedRange.kind === 'partial') {
+      const chunk = data.subarray(parsedRange.start, parsedRange.end + 1);
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${parsedRange.start}-${parsedRange.end}/${total}`);
+      res.setHeader('Content-Length', String(chunk.length));
+      return res.end(chunk);
     }
 
     res.setHeader('Content-Length', String(total));
     return res.status(200).end(data);
   } catch (err: any) {
-    console.error('[PrivateMedia] Error sirviendo recurso privado:', err?.message || err);
+    if (err instanceof StorageValidationError) {
+      return res.status(err.statusCode).json({ success: false, error: err.message });
+    }
+    console.error(`[PrivateMedia] Error sirviendo ${redactedKey}:`, err?.message || 'error interno');
     return res.status(500).json({ success: false, error: 'Error cargando recurso privado' });
   }
 });
@@ -4065,6 +4193,17 @@ app.post('/api/balance/transactions', async (req, res) => {
       return res.status(403).json({ success: false, error: 'Tipo de transacción no permitido' });
     }
 
+    const rawReceiptUrl =
+      typeof transaction.receiptUrl === 'string' && transaction.receiptUrl.trim()
+        ? transaction.receiptUrl.trim()
+        : null;
+    if (rawReceiptUrl && !isValidPrivateMediaUrl(rawReceiptUrl)) {
+      return res.status(400).json({
+        success: false,
+        error: 'URL de comprobante inválida: debe guardarse como recurso privado cifrado.',
+      });
+    }
+
     const created = await prisma.balanceTransaction.create({
       data: {
         id: String(transaction.id),
@@ -4074,7 +4213,7 @@ app.post('/api/balance/transactions', async (req, res) => {
         amount: Number(transaction.amount) || 0,
         bonusAmount: transaction.bonusAmount != null ? Number(transaction.bonusAmount) : null,
         status: auth.isAdmin && transaction.status ? transaction.status : 'pendiente_verificacion',
-        receiptUrl: transaction.receiptUrl || null,
+        receiptUrl: rawReceiptUrl,
         receiptName: transaction.receiptName || null,
         operationCode: transaction.operationCode || null,
         planName: transaction.planName || null,
@@ -7225,6 +7364,7 @@ app.use('/api/admin/chatbot', chatbotModule.adminRouter);
 
 // Vite Middleware & SPA serving
 async function startServer() {
+  validatePrivateMediaSecretConfig();
   void getCachedJwks().catch(() => {});
   void migrateLegacyPublicPrivateAssets()
     .then((r) => {

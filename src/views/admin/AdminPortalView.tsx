@@ -23,7 +23,7 @@ import { useLiveSync } from '../../hooks/useLiveSync';
 import {
   isPrivateMediaUrl,
   triggerPrivateMediaAction,
-  usePrivateMediaUrl,
+  usePrivateMediaStatus,
 } from '../../utils/privateMedia';
 import {
   checkIsAdmin,
@@ -140,7 +140,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
   // 4. Ver Voucher
   const [viewingReceiptUrl, setViewingReceiptUrl] = useState<string | null>(null);
-  const resolvedViewingReceiptUrl = usePrivateMediaUrl(viewingReceiptUrl);
+  const { url: resolvedViewingReceiptUrl, status: viewingReceiptStatus } =
+    usePrivateMediaStatus(viewingReceiptUrl);
   const [viewingReceiptTitle, setViewingReceiptTitle] = useState<string>('');
 
   // 5. Revisar Recarga (Aprobar / Rechazar)
@@ -1248,7 +1249,11 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   className="max-h-[60vh] max-w-full rounded-lg object-contain shadow-2xs"
                 />
               ) : (
-                <div className="py-12 text-xs text-slate-500">Cargando comprobante...</div>
+                <div className="py-12 text-xs text-slate-500">
+                  {viewingReceiptStatus === 'expired' || viewingReceiptStatus === 'error'
+                    ? 'Comprobante no disponible'
+                    : 'Cargando comprobante...'}
+                </div>
               )}
             </div>
 

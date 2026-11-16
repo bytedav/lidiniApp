@@ -18,7 +18,7 @@ import { BalanceTransaction } from '../types';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { fetchSaasConfig, SaasConfig } from '../services/saasPublicService';
 import { useLiveSync } from '../hooks/useLiveSync';
-import { isPrivateMediaUrl, usePrivateMediaUrl } from '../utils/privateMedia';
+import { isPrivateMediaUrl, usePrivateMediaStatus, usePrivateMediaUrl } from '../utils/privateMedia';
 
 interface BalanceModalProps {
   isOpen: boolean;
@@ -86,7 +86,9 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [viewingReceipt, setViewingReceipt] = useState<{ url: string; name: string } | null>(null);
   const resolvedReceiptPreview = usePrivateMediaUrl(receiptPreview);
-  const resolvedViewingReceiptUrl = usePrivateMediaUrl(viewingReceipt?.url);
+  const { url: resolvedViewingReceiptUrl, status: viewingReceiptStatus } = usePrivateMediaStatus(
+    viewingReceipt?.url
+  );
 
   const syncModalConfig = async (initial = false, forceFresh = false) => {
     if (initial && !saasConfig) setIsLoadingConfig(true);
@@ -806,7 +808,11 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                   className="max-h-[65vh] object-contain rounded-lg"
                 />
               ) : (
-                <div className="py-12 text-xs text-slate-500">Cargando comprobante...</div>
+                <div className="py-12 text-xs text-slate-500">
+                  {viewingReceiptStatus === 'expired' || viewingReceiptStatus === 'error'
+                    ? 'Comprobante no disponible'
+                    : 'Cargando comprobante...'}
+                </div>
               )}
             </div>
             <div className="text-right">
