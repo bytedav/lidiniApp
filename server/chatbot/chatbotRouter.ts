@@ -170,6 +170,84 @@ function decodeBase64MediaPayload(
   }
 }
 
+function normalizeBinaryMediaToken(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === 'string') {
+    const clean = raw.trim();
+    if (!clean) return null;
+    try {
+      const buf = Buffer.from(clean, 'base64');
+      if (buf.length >= 8 && buf.toString('base64').replace(/=+$/, '') === clean.replace(/=+$/, '')) {
+        return buf.toString('hex');
+      }
+    } catch {
+      // fall through
+    }
+    return clean.toLowerCase();
+  }
+  if (Buffer.isBuffer(raw) || raw instanceof Uint8Array) {
+    return raw.length > 0 ? Buffer.from(raw).toString('hex') : null;
+  }
+  if (Array.isArray(raw)) {
+    const bytes = raw.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 0 && n <= 255);
+    return bytes.length > 0 ? Buffer.from(bytes).toString('hex') : null;
+  }
+  if (typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    if (obj.type === 'Buffer' && Array.isArray(obj.data)) {
+      const bytes = obj.data.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 0 && n <= 255);
+      return bytes.length > 0 ? Buffer.from(bytes).toString('hex') : null;
+    }
+    const numericKeys = Object.keys(obj)
+      .filter((k) => /^\d+$/.test(k))
+      .sort((a, b) => Number(a) - Number(b));
+    if (numericKeys.length > 0) {
+      const bytes = numericKeys
+        .map((k) => Number(obj[k]))
+        .filter((n) => Number.isInteger(n) && n >= 0 && n <= 255);
+      return bytes.length > 0 ? Buffer.from(bytes).toString('hex') : null;
+    }
+  }
+  return null;
+}
+
+export function extractWebhookMediaTokens(mediaObj: any): {
+  token: string | null;
+  fallbackHint: string;
+} {
+  if (!mediaObj || typeof mediaObj !== 'object') {
+    return { token: null, fallbackHint: '' };
+  }
+  const fileSha = normalizeBinaryMediaToken(
+    mediaObj.fileSha256 ?? mediaObj.FileSha256 ?? mediaObj.fileSHA256 ?? mediaObj.FileSHA256
+  );
+  const fileEncSha = normalizeBinaryMediaToken(
+    mediaObj.fileEncSha256 ??
+      mediaObj.FileEncSha256 ??
+      mediaObj.fileEncSHA256 ??
+      mediaObj.FileEncSHA256
+  );
+  const mediaKey = normalizeBinaryMediaToken(mediaObj.mediaKey ?? mediaObj.MediaKey);
+
+  const token = fileSha
+    ? `sha:${fileSha}`
+    : fileEncSha
+      ? `enc:${fileEncSha}`
+      : mediaKey
+        ? `key:${mediaKey}`
+        : null;
+
+  const fileLength = String(mediaObj.fileLength ?? mediaObj.FileLength ?? '').trim();
+  const seconds = String(mediaObj.seconds ?? mediaObj.Seconds ?? '').trim();
+  const pageCount = String(mediaObj.pageCount ?? mediaObj.PageCount ?? '').trim();
+  const directPath = String(mediaObj.directPath ?? mediaObj.DirectPath ?? '').trim();
+
+  return {
+    token,
+    fallbackHint: `${fileLength}:${seconds}:${pageCount}:${directPath}`,
+  };
+}
+
 function getFallbackMediaText(mediaType: ChatbotMediaType, isFromMe: boolean, fileName?: string | null): string {
   if (isFromMe) {
     if (mediaType === 'audio') return '[Audio enviado]';
@@ -601,6 +679,39 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
   const incomingQueueByKey = new Map<string, Promise<void>>();
   const seenWebhookExtIds = new Map<string, number>();
   const seenWebhookFingerprints = new Map<string, number>();
+  const seenIncomingMediaTokens = new Map<string, number>();
+  const seenIncomingMediaHashes = new Map<string, number>();
+  const seenFallbackMediaKeys = new Map<string, number>();
+
+  const MEDIA_DEDUP_WINDOW_MS = 45_000;
+  const STICKER_DEDUP_WINDOW_MS = 10_000;
+  const FALLBACK_MEDIA_DEDUP_WINDOW_MS = 20_000;
+
+  function pruneExpiredCache(cache: Map<string, number>, now: number, maxSize = 1500): void {
+    if (cache.size <= maxSize) return;
+    for (const [k, exp] of cache.entries()) {
+      if (exp <= now) cache.delete(k);
+    }
+  }
+
+  function getMediaDedupWindowMs(type: ChatbotMediaType): number {
+    return type === 'sticker' ? STICKER_DEDUP_WINDOW_MS : MEDIA_DEDUP_WINDOW_MS;
+  }
+
+  function checkAndMarkTimedKey(
+    cache: Map<string, number>,
+    key: string,
+    ttlMs: number
+  ): boolean {
+    const now = Date.now();
+    pruneExpiredCache(cache, now);
+    const exp = cache.get(key);
+    if (exp && exp > now) {
+      return true;
+    }
+    cache.set(key, now + ttlMs);
+    return false;
+  }
 
   function getCanonicalQueueKey(
     storeId: string,
@@ -618,16 +729,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     fingerprint: string
   ): boolean {
     const now = Date.now();
-    if (seenWebhookExtIds.size > 1500) {
-      for (const [k, exp] of seenWebhookExtIds.entries()) {
-        if (exp <= now) seenWebhookExtIds.delete(k);
-      }
-    }
-    if (seenWebhookFingerprints.size > 1500) {
-      for (const [k, exp] of seenWebhookFingerprints.entries()) {
-        if (exp <= now) seenWebhookFingerprints.delete(k);
-      }
-    }
+    pruneExpiredCache(seenWebhookExtIds, now);
+    pruneExpiredCache(seenWebhookFingerprints, now);
 
     if (extMsgId) {
       const extKey = `${storeId}:${extMsgId}`;
@@ -2705,25 +2808,30 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         let mediaFileName: string | null = null;
         let mediaCaption = '';
         let canonicalDownloadMessage: Record<string, any> | null = null;
+        let activeMediaObj: any = null;
 
         if (imageMsg) {
           mediaType = 'image';
           mediaMimeType = String(imageMsg.mimetype || imageMsg.Mimetype || 'image/jpeg').trim();
           mediaCaption = String(imageMsg.caption || imageMsg.Caption || '').trim();
           canonicalDownloadMessage = { imageMessage: imageMsg };
+          activeMediaObj = imageMsg;
         } else if (audioMsg) {
           mediaType = 'audio';
           mediaMimeType = String(audioMsg.mimetype || audioMsg.Mimetype || 'audio/ogg').trim();
           canonicalDownloadMessage = { audioMessage: audioMsg };
+          activeMediaObj = audioMsg;
         } else if (videoMsg) {
           mediaType = 'video';
           mediaMimeType = String(videoMsg.mimetype || videoMsg.Mimetype || 'video/mp4').trim();
           mediaCaption = String(videoMsg.caption || videoMsg.Caption || '').trim();
           canonicalDownloadMessage = { videoMessage: videoMsg };
+          activeMediaObj = videoMsg;
         } else if (stickerMsg) {
           mediaType = 'sticker';
           mediaMimeType = String(stickerMsg.mimetype || stickerMsg.Mimetype || 'image/webp').trim();
           canonicalDownloadMessage = { stickerMessage: stickerMsg };
+          activeMediaObj = stickerMsg;
         } else if (documentMsg) {
           mediaType = 'document';
           mediaMimeType = String(
@@ -2739,6 +2847,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
             ).trim() || null;
           mediaCaption = String(documentMsg.caption || documentMsg.Caption || '').trim();
           canonicalDownloadMessage = { documentMessage: documentMsg };
+          activeMediaObj = documentMsg;
         }
 
         const text =
@@ -2785,13 +2894,88 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           return res.status(200).json({ received: true, ignored: 'duplicate_webhook' });
         }
 
+        // Guard against WhatsApp editedMessage/protocolMessage re-deliveries targeting an already-saved media message
+        const editWrapper = rawMsg.editedMessage || rawMsg.EditedMessage || null;
+        const protocolMsg =
+          editWrapper?.message?.protocolMessage ||
+          editWrapper?.Message?.ProtocolMessage ||
+          m.protocolMessage ||
+          m.ProtocolMessage ||
+          rawMsg.protocolMessage ||
+          rawMsg.ProtocolMessage ||
+          null;
+        const editTargetId = String(
+          protocolMsg?.key?.id || protocolMsg?.Key?.ID || protocolMsg?.key?.ID || ''
+        ).trim();
+        if ((editWrapper || info.Edit || info.edit) && editTargetId) {
+          const targetKnown =
+            seenWebhookExtIds.has(`${store.id}:${editTargetId}`) ||
+            Boolean(await findMessageByExternalId(prisma, editTargetId, store.id));
+          if (targetKnown && mediaType) {
+            return res.status(200).json({ received: true, ignored: 'duplicate_edited_media' });
+          }
+        }
+
+        // Guard against HD media association duplicates referencing an existing parent (never block MEDIA_ALBUM / MEDIA_POLL)
+        const mediaAssoc =
+          activeMediaObj?.contextInfo?.messageAssociation ||
+          m?.messageContextInfo?.messageAssociation ||
+          rawMsg?.messageContextInfo?.messageAssociation ||
+          null;
+        if (mediaAssoc && mediaType) {
+          const assocType = String(
+            mediaAssoc.associationType ?? mediaAssoc.AssociationType ?? ''
+          )
+            .trim()
+            .toUpperCase();
+          const assocParentId = String(
+            mediaAssoc.parentMessageKey?.id ||
+              mediaAssoc.parentMessageKey?.ID ||
+              mediaAssoc.ParentMessageKey?.ID ||
+              ''
+          ).trim();
+          const isHdDuplicateAssociation =
+            assocType === 'HD_MEDIA' ||
+            assocType === 'HD_IMAGE' ||
+            assocType === 'HD_VIDEO' ||
+            assocType === 'MEDIA_HD';
+          if (
+            isHdDuplicateAssociation &&
+            assocParentId &&
+            (seenWebhookExtIds.has(`${store.id}:${assocParentId}`) ||
+              Boolean(await findMessageByExternalId(prisma, assocParentId, store.id)))
+          ) {
+            return res.status(200).json({ received: true, ignored: 'duplicate_hd_media_association' });
+          }
+        }
+
+        const directionTag = isFromMe ? 'me' : 'in';
+        const mediaTokens = mediaType ? extractWebhookMediaTokens(activeMediaObj) : { token: null, fallbackHint: '' };
+
+        const checkPreDownloadMediaTokenDup = (): boolean => {
+          if (!mediaType || !mediaTokens.token) return false;
+          const tokenKey = `${store.id}:${canonicalKey}:${directionTag}:${mediaType}:${mediaTokens.token}:${cleanText}`;
+          const dup = checkAndMarkTimedKey(
+            seenIncomingMediaTokens,
+            tokenKey,
+            getMediaDedupWindowMs(mediaType)
+          );
+          if (dup) {
+            console.warn(
+              `[Chatbot Media] Webhook multimedia duplicado bloqueado pre-descarga (store=${store.id}, tipo=${mediaType}, msgId=${extMsgId || 'N/A'})`
+            );
+          }
+          return dup;
+        };
+
         const downloadAndStoreWebhookMedia = async (): Promise<{
+          duplicate: boolean;
           mediaUrl: string | null;
           mediaBuffer: Buffer | null;
           effectiveMimeType: string | null;
         }> => {
           if (!mediaType) {
-            return { mediaUrl: null, mediaBuffer: null, effectiveMimeType: null };
+            return { duplicate: false, mediaUrl: null, mediaBuffer: null, effectiveMimeType: null };
           }
           const resolvedInstance = instanceName || cfg.evolutionInstanceName;
           let buffer: Buffer | null = null;
@@ -2869,6 +3053,38 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
             }
           }
 
+          // 4. Deduplicación por hash SHA-256 del archivo ANTES de subir a R2 o guardar en BD
+          if (buffer && buffer.length > 0) {
+            const mediaSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+            const contentKey = `${store.id}:${canonicalKey}:${directionTag}:${mediaType}:${mediaSha256}:${cleanText}`;
+            if (
+              checkAndMarkTimedKey(
+                seenIncomingMediaHashes,
+                contentKey,
+                getMediaDedupWindowMs(mediaType)
+              )
+            ) {
+              console.warn(
+                `[Chatbot Media] Archivo duplicado omitido antes de subir/guardar (store=${store.id}, tipo=${mediaType}, sha256=${mediaSha256.slice(0, 12)}, msgId=${extMsgId || 'N/A'})`
+              );
+              return { duplicate: true, mediaUrl: null, mediaBuffer: null, effectiveMimeType: effectiveMime };
+            }
+          } else if (!inlineMediaUrl) {
+            const fallbackKey = `${store.id}:${canonicalKey}:${directionTag}:${mediaType}:${mediaTokens.fallbackHint}:${cleanText}`;
+            if (
+              checkAndMarkTimedKey(
+                seenFallbackMediaKeys,
+                fallbackKey,
+                FALLBACK_MEDIA_DEDUP_WINDOW_MS
+              )
+            ) {
+              console.warn(
+                `[Chatbot Media] Fallback multimedia duplicado omitido (store=${store.id}, tipo=${mediaType}, msgId=${extMsgId || 'N/A'})`
+              );
+              return { duplicate: true, mediaUrl: null, mediaBuffer: null, effectiveMimeType: effectiveMime };
+            }
+          }
+
           let mediaUrl: string | null = null;
           if (buffer && deps.uploadMediaBuffer) {
             const uploadName =
@@ -2890,7 +3106,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
             mediaUrl = inlineMediaUrl;
           }
 
-          return { mediaUrl, mediaBuffer: buffer, effectiveMimeType: effectiveMime };
+          return { duplicate: false, mediaUrl, mediaBuffer: buffer, effectiveMimeType: effectiveMime };
         };
 
         // Messages sent from WhatsApp (by our bot/platform OR manually by store owner from WhatsApp app)
@@ -2911,6 +3127,10 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
             if (existingByExt) {
               return res.status(200).json({ received: true, ignored: 'from_me_echo' });
             }
+          }
+
+          if (checkPreDownloadMediaTokenDup()) {
+            return res.status(200).json({ received: true, ignored: 'duplicate_media_token' });
           }
 
           // Genuine message typed by the store owner directly on WhatsApp:
@@ -2944,7 +3164,9 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
               if (recentBotMatch) return;
             }
 
-            const { mediaUrl, effectiveMimeType } = await downloadAndStoreWebhookMedia();
+            const { duplicate, mediaUrl, effectiveMimeType } = await downloadAndStoreWebhookMedia();
+            if (duplicate) return;
+
             const ownerMsgText =
               mediaType && !mediaUrl && !cleanText
                 ? getFallbackMediaText(mediaType, true, mediaFileName)
@@ -2997,12 +3219,18 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           return res.status(200).json({ received: true, synced: 'store_whatsapp' });
         }
 
+        if (checkPreDownloadMediaTokenDup()) {
+          return res.status(200).json({ received: true, ignored: 'duplicate_media_token' });
+        }
+
         const baseUrl = getPublicBaseUrl(req);
 
         // Return 200 OK immediately so Evolution Go never stalls/retries,
         // while preserving per-customer FIFO order and pushing SSE updates in real time.
         enqueueCustomerMessage(canonicalKey, async () => {
-          const { mediaUrl, mediaBuffer, effectiveMimeType } = await downloadAndStoreWebhookMedia();
+          const { duplicate, mediaUrl, mediaBuffer, effectiveMimeType } = await downloadAndStoreWebhookMedia();
+          if (duplicate) return;
+
           let resolvedText = cleanText;
 
           // Transcribe recent incoming voice notes / audios so both the store dashboard and the AI bot can read them

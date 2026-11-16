@@ -628,6 +628,12 @@ async function runTests() {
       const samplePngBase64 =
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
+      const samplePtvBytes = Buffer.from('00000018667479706d703432000000007074763169736f6d', 'hex');
+      const sampleVideoBytes = Buffer.from('00000018667479706d703432000000006d70343269736f6d', 'hex');
+      const sampleAudioBytes = Buffer.from('4f676753000200000000000000001234567800000000', 'hex');
+      const samplePngBase64B =
+        'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mNk+M9QzwAEjDAGACCKAoFF7n/NAAAAAElFTkSuQmCC';
+
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(String(input));
         if (url.pathname === '/message/downloadmedia') {
@@ -638,9 +644,28 @@ async function runTests() {
           if (!m.imageMessage && !m.videoMessage && !m.audioMessage && !m.documentMessage && !m.stickerMessage) {
             return makeJsonResponse(500, { error: 'invalid media type' });
           }
+          if (m.videoMessage) {
+            if (m.videoMessage.directPath === '/fail-dl') {
+              return makeJsonResponse(500, { error: 'download failed' });
+            }
+            const vidBuf =
+              m.videoMessage.directPath === '/v/t62.7161-24/ptv' ? samplePtvBytes : sampleVideoBytes;
+            return makeJsonResponse(200, {
+              message: 'success',
+              data: { base64: `data:video/mp4;base64,${vidBuf.toString('base64')}` },
+            });
+          }
+          if (m.audioMessage) {
+            return makeJsonResponse(200, {
+              message: 'success',
+              data: { base64: `data:audio/ogg;base64,${sampleAudioBytes.toString('base64')}` },
+            });
+          }
+          const imgB64 =
+            m.imageMessage?.directPath === '/v/t62.7118-24/distinct-b' ? samplePngBase64B : samplePngBase64;
           return makeJsonResponse(200, {
             message: 'success',
-            data: { base64: `data:image/png;base64,${samplePngBase64}` },
+            data: { base64: `data:image/png;base64,${imgB64}` },
           });
         }
         return prevFetch(input, init);
@@ -658,7 +683,7 @@ async function runTests() {
         fetchFullStoreByOwner: async () => fakeStore,
         uploadMediaBuffer: async (buf, name, mime) => {
           uploadedMediaRecords.push({ name, mimeType: mime, size: buf.length });
-          return { url: `https://cdn.lidini.com/chatbot-media/${name}` };
+          return { url: `https://cdn.lidini.com/chatbot-media/${name}-${uploadedMediaRecords.length}` };
         },
       });
 
@@ -789,6 +814,349 @@ async function runTests() {
         assert.ok(imgMsg?.mediaUrl?.includes('https://cdn.lidini.com/chatbot-media/'), 'Nested image must have stored mediaUrl');
         assert.equal(imgMsg?.mediaType, 'image');
         assert.ok(b64Msg?.mediaUrl?.includes('https://cdn.lidini.com/chatbot-media/'), 'Inline >1MB base64 image must have stored mediaUrl');
+
+        // -------------------------------------------------------------------
+        // Test I: Duplicate media webhooks with DIFFERENT externalMessageId
+        // -------------------------------------------------------------------
+        // I1: Identical video arriving twice with different Info.ID & different timestamps (no fileSha256)
+        const uploadsBeforeI1 = uploadedMediaRecords.length;
+        const msgsBeforeI1 = kaelosConv.messages.length;
+        sseEvents.length = 0;
+
+        await originalFetch(mediaWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'Message',
+            instanceName: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51945524929@s.whatsapp.net',
+                Sender: '51945524929@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'A5423277C4BD4CA6ED2DDD208A4E64FC',
+                PushName: 'Kaelos',
+                Timestamp: new Date().toISOString(),
+              },
+              Message: {
+                videoMessage: {
+                  mimetype: 'video/mp4',
+                  directPath: '/v/t62.7161-24/vid-1',
+                },
+              },
+            },
+          }),
+        });
+        await originalFetch(mediaWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'Message',
+            instanceName: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51945524929@s.whatsapp.net',
+                Sender: '51945524929@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'A524B16C815E4BC89E07808283A4A0E1',
+                PushName: 'Kaelos',
+                Timestamp: new Date(Date.now() + 4900).toISOString(),
+              },
+              Message: {
+                videoMessage: {
+                  mimetype: 'video/mp4',
+                  directPath: '/v/t62.7161-24/vid-2',
+                },
+              },
+            },
+          }),
+        });
+
+        await waitFor(() => uploadedMediaRecords.length === uploadsBeforeI1 + 1);
+        await sleep(220);
+        assert.equal(
+          uploadedMediaRecords.length,
+          uploadsBeforeI1 + 1,
+          'Duplicate video with different externalMessageId must upload to R2 ONLY ONCE'
+        );
+        const videoSseCreated = sseEvents.filter(
+          (e) => e.type === 'message:created' && e.message?.mediaType === 'video' && e.message?.sender === 'client'
+        );
+        assert.equal(videoSseCreated.length, 1, 'Duplicate video must emit ONLY 1 SSE message:created event');
+
+        const afterI1Conv = (await listConversationsForStore(dummyPrisma, 'store-fixes')).find((c) =>
+          c.customerPhone.includes('51945524929')
+        );
+        assert.equal(
+          afterI1Conv?.messages.length,
+          msgsBeforeI1 + 1,
+          'Duplicate video must persist ONLY 1 row in conversation history'
+        );
+
+        // I2: Identical audio arriving twice with different externalMessageId -> 1 upload, 1 row
+        const uploadsBeforeI2 = uploadedMediaRecords.length;
+        await originalFetch(mediaWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'Message',
+            instanceName: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51945524929@s.whatsapp.net',
+                Sender: '51945524929@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'A5AUD1111',
+                PushName: 'Kaelos',
+                Timestamp: new Date().toISOString(),
+              },
+              Message: {
+                audioMessage: {
+                  mimetype: 'audio/ogg; codecs=opus',
+                  seconds: 4,
+                  directPath: '/v/t62.7114-24/aud-1',
+                },
+              },
+            },
+          }),
+        });
+        await originalFetch(mediaWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'Message',
+            instanceName: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51945524929@s.whatsapp.net',
+                Sender: '51945524929@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'A5AUD2222',
+                PushName: 'Kaelos',
+                Timestamp: new Date(Date.now() + 4500).toISOString(),
+              },
+              Message: {
+                audioMessage: {
+                  mimetype: 'audio/ogg; codecs=opus',
+                  seconds: 4,
+                  directPath: '/v/t62.7114-24/aud-2',
+                },
+              },
+            },
+          }),
+        });
+        await waitFor(() => uploadedMediaRecords.length === uploadsBeforeI2 + 1);
+        await sleep(220);
+        assert.equal(
+          uploadedMediaRecords.length,
+          uploadsBeforeI2 + 1,
+          'Duplicate audio with different externalMessageId must upload & persist ONLY ONCE'
+        );
+
+        // I3: Pre-download token dedup when fileSha256 matches (even across Buffer-JSON vs base64)
+        const dlBeforeI3 = downloadMediaRequests.length;
+        const uploadsBeforeI3 = uploadedMediaRecords.length;
+        const fakeShaBytes = Buffer.from('0123456789abcdef0123456789abcdef', 'hex');
+        const i3FirstResp = await originalFetch(mediaWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'Message',
+            instanceName: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51945524929@s.whatsapp.net',
+                Sender: '51945524929@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'A5IMG_TOKEN_1',
+                PushName: 'Kaelos',
+                Timestamp: new Date().toISOString(),
+              },
+              Message: {
+                imageMessage: {
+                  mimetype: 'image/png',
+                  fileSha256: fakeShaBytes.toString('base64'),
+                  directPath: '/v/t62.7118-24/token-img-1',
+                  caption: 'Misma foto',
+                },
+              },
+            },
+          }),
+        });
+        assert.equal(i3FirstResp.status, 200);
+        const i3DupResp = await originalFetch(mediaWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'Message',
+            instanceName: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51945524929@s.whatsapp.net',
+                Sender: '51945524929@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'A5IMG_TOKEN_2',
+                PushName: 'Kaelos',
+                Timestamp: new Date(Date.now() + 4200).toISOString(),
+              },
+              Message: {
+                imageMessage: {
+                  mimetype: 'image/png',
+                  fileSha256: { type: 'Buffer', data: Array.from(fakeShaBytes) },
+                  directPath: '/v/t62.7118-24/token-img-2',
+                  caption: 'Misma foto',
+                },
+              },
+            },
+          }),
+        });
+        assert.equal(i3DupResp.status, 200);
+        const i3DupJson: any = await i3DupResp.json();
+        assert.equal(
+          i3DupJson.ignored,
+          'duplicate_media_token',
+          'Matching fileSha256 must block duplicate webhook pre-download'
+        );
+        await waitFor(() => uploadedMediaRecords.length === uploadsBeforeI3 + 1);
+        await sleep(180);
+        assert.equal(
+          downloadMediaRequests.length,
+          dlBeforeI3 + 1,
+          '/message/downloadmedia must be called ONLY ONCE when fileSha256 matches'
+        );
+
+        // I4: Two genuinely DIFFERENT images sent back-to-back MUST both be saved (0 false positives)
+        const uploadsBeforeI4 = uploadedMediaRecords.length;
+        const msgsBeforeI4 = (
+          await listConversationsForStore(dummyPrisma, 'store-fixes')
+        ).find((c) => c.customerPhone.includes('51945524929'))!.messages.length;
+
+        await originalFetch(mediaWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'Message',
+            instanceName: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51945524929@s.whatsapp.net',
+                Sender: '51945524929@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'A5IMG_DISTINCT_A',
+                PushName: 'Kaelos',
+                Timestamp: new Date().toISOString(),
+              },
+              Message: {
+                imageMessage: {
+                  mimetype: 'image/png',
+                  directPath: '/v/t62.7118-24/distinct-a',
+                },
+              },
+            },
+          }),
+        });
+        await originalFetch(mediaWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'Message',
+            instanceName: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51945524929@s.whatsapp.net',
+                Sender: '51945524929@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'A5IMG_DISTINCT_B',
+                PushName: 'Kaelos',
+                Timestamp: new Date(Date.now() + 1000).toISOString(),
+              },
+              Message: {
+                imageMessage: {
+                  mimetype: 'image/png',
+                  directPath: '/v/t62.7118-24/distinct-b',
+                },
+              },
+            },
+          }),
+        });
+        await waitFor(() => uploadedMediaRecords.length === uploadsBeforeI4 + 2);
+        const afterI4Conv = (await listConversationsForStore(dummyPrisma, 'store-fixes')).find((c) =>
+          c.customerPhone.includes('51945524929')
+        );
+        assert.equal(
+          afterI4Conv?.messages.length,
+          msgsBeforeI4 + 2,
+          'Two genuinely different images sent 1s apart MUST BOTH be persisted'
+        );
+
+        // I5: Failed download fallback media deduplication across different extMsgId
+        const dlBeforeI5 = downloadMediaRequests.length;
+        const msgsBeforeI5 = afterI4Conv!.messages.length;
+        await originalFetch(mediaWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'Message',
+            instanceName: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51945524929@s.whatsapp.net',
+                Sender: '51945524929@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'A5FAIL_1',
+                PushName: 'Kaelos',
+                Timestamp: new Date().toISOString(),
+              },
+              Message: {
+                videoMessage: {
+                  mimetype: 'video/mp4',
+                  directPath: '/fail-dl',
+                  fileLength: 99999,
+                },
+              },
+            },
+          }),
+        });
+        await originalFetch(mediaWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'Message',
+            instanceName: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51945524929@s.whatsapp.net',
+                Sender: '51945524929@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'A5FAIL_2',
+                PushName: 'Kaelos',
+                Timestamp: new Date(Date.now() + 3800).toISOString(),
+              },
+              Message: {
+                videoMessage: {
+                  mimetype: 'video/mp4',
+                  directPath: '/fail-dl',
+                  fileLength: 99999,
+                },
+              },
+            },
+          }),
+        });
+        await waitFor(
+          () =>
+            sseEvents.some(
+              (e) => e.type === 'message:created' && e.message?.externalMessageId === 'A5FAIL_1'
+            ) && downloadMediaRequests.length >= dlBeforeI5 + 4
+        );
+        await sleep(150);
+        const afterI5Conv = (await listConversationsForStore(dummyPrisma, 'store-fixes')).find((c) =>
+          c.customerPhone.includes('51945524929')
+        );
+        assert.equal(
+          afterI5Conv?.messages.length,
+          msgsBeforeI5 + 1,
+          'Duplicate fallback media (download failure) must persist ONLY ONCE'
+        );
       } finally {
         await new Promise<void>((resolve) => mediaServer.close(() => resolve()));
         globalThis.fetch = prevFetch;
