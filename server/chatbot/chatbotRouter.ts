@@ -101,6 +101,75 @@ function inferChatbotMediaExtension(mimeType?: string | null, mediaType?: Chatbo
   return '.bin';
 }
 
+const EVOLUTION_MESSAGE_WRAPPER_KEYS = [
+  'ephemeralMessage',
+  'EphemeralMessage',
+  'viewOnceMessage',
+  'ViewOnceMessage',
+  'viewOnceMessageV2',
+  'ViewOnceMessageV2',
+  'viewOnceMessageV2Extension',
+  'ViewOnceMessageV2Extension',
+  'documentWithCaptionMessage',
+  'DocumentWithCaptionMessage',
+  'editedMessage',
+  'EditedMessage',
+  'associatedChildMessage',
+  'AssociatedChildMessage',
+  'botInvokeMessage',
+  'BotInvokeMessage',
+  'groupMentionedMessage',
+  'GroupMentionedMessage',
+  'lottieStickerMessage',
+  'LottieStickerMessage',
+] as const;
+
+export function unwrapEvolutionMessage(rawMsg: any): any {
+  let current = rawMsg && typeof rawMsg === 'object' ? rawMsg : {};
+  for (let depth = 0; depth < 8; depth++) {
+    let next: any = null;
+    for (const key of EVOLUTION_MESSAGE_WRAPPER_KEYS) {
+      const wrapper = current?.[key];
+      if (wrapper && typeof wrapper === 'object') {
+        const inner = wrapper.message || wrapper.Message;
+        if (inner && typeof inner === 'object') {
+          next = inner;
+          break;
+        }
+      }
+    }
+    if (!next) break;
+    current = next;
+  }
+  return current;
+}
+
+function decodeBase64MediaPayload(
+  rawValue: unknown,
+  fallbackMime?: string | null
+): { buffer: Buffer; mimeType?: string } | null {
+  if (typeof rawValue !== 'string') return null;
+  let clean = rawValue.trim();
+  if (!clean) return null;
+
+  let mimeType = fallbackMime || undefined;
+  const dataUrlMatch = clean.match(/^data:([^;,]+)(?:;[^,]*)?;base64,(.+)$/is);
+  if (dataUrlMatch) {
+    mimeType = mimeType || dataUrlMatch[1].trim().toLowerCase();
+    clean = dataUrlMatch[2].trim();
+  }
+  clean = clean.replace(/\s+/g, '');
+  if (!clean) return null;
+
+  try {
+    const buffer = Buffer.from(clean, 'base64');
+    if (buffer.length === 0) return null;
+    return { buffer, mimeType };
+  } catch {
+    return null;
+  }
+}
+
 function getFallbackMediaText(mediaType: ChatbotMediaType, isFromMe: boolean, fileName?: string | null): string {
   if (isFromMe) {
     if (mediaType === 'audio') return '[Audio enviado]';
@@ -2622,22 +2691,12 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         }
 
         const rawMsg = msgData.message || msgData.Message || {};
-        const m =
-          rawMsg.ephemeralMessage?.message ||
-          rawMsg.EphemeralMessage?.Message ||
-          rawMsg.viewOnceMessage?.message ||
-          rawMsg.ViewOnceMessage?.Message ||
-          rawMsg.viewOnceMessageV2?.message ||
-          rawMsg.ViewOnceMessageV2?.Message ||
-          rawMsg.documentWithCaptionMessage?.message ||
-          rawMsg.DocumentWithCaptionMessage?.Message ||
-          rawMsg.editedMessage?.message ||
-          rawMsg.EditedMessage?.Message ||
-          rawMsg;
+        const m = unwrapEvolutionMessage(rawMsg);
 
         const imageMsg = m.imageMessage || m.ImageMessage || null;
         const audioMsg = m.audioMessage || m.AudioMessage || null;
-        const videoMsg = m.videoMessage || m.VideoMessage || null;
+        const videoMsg =
+          m.videoMessage || m.VideoMessage || m.ptvMessage || m.PtvMessage || null;
         const stickerMsg = m.stickerMessage || m.StickerMessage || null;
         const documentMsg = m.documentMessage || m.DocumentMessage || null;
 
@@ -2645,21 +2704,26 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         let mediaMimeType: string | null = null;
         let mediaFileName: string | null = null;
         let mediaCaption = '';
+        let canonicalDownloadMessage: Record<string, any> | null = null;
 
         if (imageMsg) {
           mediaType = 'image';
           mediaMimeType = String(imageMsg.mimetype || imageMsg.Mimetype || 'image/jpeg').trim();
           mediaCaption = String(imageMsg.caption || imageMsg.Caption || '').trim();
+          canonicalDownloadMessage = { imageMessage: imageMsg };
         } else if (audioMsg) {
           mediaType = 'audio';
           mediaMimeType = String(audioMsg.mimetype || audioMsg.Mimetype || 'audio/ogg').trim();
+          canonicalDownloadMessage = { audioMessage: audioMsg };
         } else if (videoMsg) {
           mediaType = 'video';
           mediaMimeType = String(videoMsg.mimetype || videoMsg.Mimetype || 'video/mp4').trim();
           mediaCaption = String(videoMsg.caption || videoMsg.Caption || '').trim();
+          canonicalDownloadMessage = { videoMessage: videoMsg };
         } else if (stickerMsg) {
           mediaType = 'sticker';
           mediaMimeType = String(stickerMsg.mimetype || stickerMsg.Mimetype || 'image/webp').trim();
+          canonicalDownloadMessage = { stickerMessage: stickerMsg };
         } else if (documentMsg) {
           mediaType = 'document';
           mediaMimeType = String(
@@ -2674,6 +2738,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
                 ''
             ).trim() || null;
           mediaCaption = String(documentMsg.caption || documentMsg.Caption || '').trim();
+          canonicalDownloadMessage = { documentMessage: documentMsg };
         }
 
         const text =
@@ -2730,15 +2795,77 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           }
           const resolvedInstance = instanceName || cfg.evolutionInstanceName;
           let buffer: Buffer | null = null;
-          let effectiveMime = mediaMimeType;
+          let effectiveMime =
+            String(rawMsg.mimetype || m.mimetype || '').trim() || mediaMimeType;
 
-          if (resolvedInstance && getEvolutionConfig().isConfigured) {
-            const dl = await downloadEvolutionMedia(resolvedInstance, m).catch(() => ({
-              ok: false as const,
-            }));
+          // 1. Evolution Go (WebhookFiles) puede incluir base64 inline directamente en el webhook
+          const inlineBase64Candidates = [
+            m.base64,
+            rawMsg.base64,
+            msgData.base64,
+            body.base64,
+          ];
+          for (const candidate of inlineBase64Candidates) {
+            const decoded = decodeBase64MediaPayload(candidate, effectiveMime);
+            if (decoded && decoded.buffer.length > 0) {
+              buffer = decoded.buffer;
+              if (decoded.mimeType) effectiveMime = decoded.mimeType;
+              break;
+            }
+          }
+
+          // 2. Evolution Go (MinioEnabled) puede incluir mediaUrl directo en el webhook
+          const rawInlineMediaUrl =
+            m.mediaUrl || rawMsg.mediaUrl || msgData.mediaUrl || null;
+          const inlineMediaUrl =
+            typeof rawInlineMediaUrl === 'string' && /^https?:\/\//i.test(rawInlineMediaUrl.trim())
+              ? rawInlineMediaUrl.trim()
+              : null;
+
+          if (!buffer && inlineMediaUrl) {
+            try {
+              const directResp = await fetch(inlineMediaUrl, {
+                signal: AbortSignal.timeout(20_000),
+              });
+              if (directResp.ok) {
+                const arrBuf = await directResp.arrayBuffer();
+                const directBuf = Buffer.from(arrBuf);
+                if (directBuf.length > 0) {
+                  buffer = directBuf;
+                  const ct = directResp.headers.get('content-type')?.split(';')[0].trim();
+                  if (ct && !ct.includes('octet-stream')) effectiveMime = ct;
+                }
+              }
+            } catch (directErr: any) {
+              console.warn(
+                `[Chatbot Media] No se pudo descargar mediaUrl inline (${inlineMediaUrl}):`,
+                directErr?.message || directErr
+              );
+            }
+          }
+
+          // 3. Descarga vía Evolution Go POST /message/downloadmedia con mensaje ya desenvuelto
+          if (!buffer && resolvedInstance && getEvolutionConfig().isConfigured) {
+            const targetPayload = canonicalDownloadMessage || m;
+            let dl = await downloadEvolutionMedia(resolvedInstance, targetPayload).catch(
+              (err: any) => ({
+                ok: false as const,
+                error: err?.message || 'Error inesperado llamando a downloadEvolutionMedia',
+              })
+            );
+            if (!dl.ok && targetPayload !== m) {
+              dl = await downloadEvolutionMedia(resolvedInstance, m).catch((err: any) => ({
+                ok: false as const,
+                error: err?.message || 'Error inesperado llamando a downloadEvolutionMedia',
+              }));
+            }
             if (dl.ok && dl.buffer && dl.buffer.length > 0) {
               buffer = dl.buffer;
               if (dl.mimeType) effectiveMime = dl.mimeType;
+            } else if (!dl.ok) {
+              console.warn(
+                `[Chatbot Media] Falló descarga Evolution Go (instancia=${resolvedInstance}, tipo=${mediaType}, msgId=${extMsgId || 'N/A'}): ${dl.error || 'Error desconocido'}`
+              );
             }
           }
 
@@ -2757,6 +2884,10 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
             } catch (uploadErr: any) {
               console.warn('[Chatbot Media] Error guardando multimedia recibido:', uploadErr?.message || uploadErr);
             }
+          }
+
+          if (!mediaUrl && inlineMediaUrl) {
+            mediaUrl = inlineMediaUrl;
           }
 
           return { mediaUrl, mediaBuffer: buffer, effectiveMimeType: effectiveMime };
@@ -2913,7 +3044,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
   };
 
   // Webhook routes (/api/chatbot/webhook and /api/chatbot/webhook/:storeId) are mounted
-  // directly in server.ts with express.json({ limit: '1mb' }) before the global 50mb parser.
+  // directly in server.ts with express.json({ limit: '30mb' }) before the global 50mb parser.
 
   // ---------------------------------------------------------------------------
   // Admin Routes (/api/admin/chatbot/*)

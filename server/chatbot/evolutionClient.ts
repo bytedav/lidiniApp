@@ -1412,11 +1412,25 @@ export async function downloadEvolutionMedia(
     return { ok: false, error: 'Evolution Go no configurado' };
   }
 
-  const res = await evoInstanceFetch<any>(instanceName, '/message/downloadmedia', {
-    method: 'POST',
-    body: JSON.stringify({ message: messageObject }),
-    signal: AbortSignal.timeout(30_000),
-  });
+  const attemptDownload = async () =>
+    evoInstanceFetch<any>(instanceName, '/message/downloadmedia', {
+      method: 'POST',
+      body: JSON.stringify({ message: messageObject }),
+      signal: AbortSignal.timeout(30_000),
+    });
+
+  let res = await attemptDownload();
+  if (!res.ok) {
+    const errLower = String(res.error || '').toLowerCase();
+    const isPermanent =
+      res.status === 400 ||
+      errLower.includes('invalid media type') ||
+      errLower.includes('no url present');
+    if (!isPermanent && (res.status >= 500 || res.status === 429 || res.status === 408)) {
+      await sleep(350);
+      res = await attemptDownload();
+    }
+  }
 
   if (!res.ok) {
     return { ok: false, error: res.error || `HTTP ${res.status}` };
@@ -1442,6 +1456,7 @@ export async function downloadEvolutionMedia(
     mimeType = mimeType || dataUrlMatch[1].trim().toLowerCase();
     base64Str = dataUrlMatch[2].trim();
   }
+  base64Str = base64Str.replace(/\s+/g, '');
 
   try {
     const buffer = Buffer.from(base64Str, 'base64');

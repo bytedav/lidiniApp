@@ -619,6 +619,181 @@ async function runTests() {
       const flipJson: any = await flipResp.json();
       assert.ok(flipJson.personalConversationIds.includes(exclConv1.id));
 
+      // ---------------------------------------------------------------------
+      // Test H: Incoming Evolution Go images & media (nested wrappers, inline base64, ptvMessage)
+      // ---------------------------------------------------------------------
+      const downloadMediaRequests: any[] = [];
+      const uploadedMediaRecords: Array<{ name: string; mimeType: string; size: number }> = [];
+      const prevFetch = globalThis.fetch;
+      const samplePngBase64 =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input));
+        if (url.pathname === '/message/downloadmedia') {
+          const reqBody = init?.body ? JSON.parse(String(init.body)) : {};
+          downloadMediaRequests.push(reqBody);
+          // Mirror real Evolution Go validation: must have top-level imageMessage/videoMessage/etc.
+          const m = reqBody?.message || {};
+          if (!m.imageMessage && !m.videoMessage && !m.audioMessage && !m.documentMessage && !m.stickerMessage) {
+            return makeJsonResponse(500, { error: 'invalid media type' });
+          }
+          return makeJsonResponse(200, {
+            message: 'success',
+            data: { base64: `data:image/png;base64,${samplePngBase64}` },
+          });
+        }
+        return prevFetch(input, init);
+      }) as typeof fetch;
+
+      const mediaMod = createChatbotModule({
+        prisma: dummyPrisma,
+        getVerifiedAuth: async () => ({
+          authenticated: true,
+          user: { id: 'user-owner', email: 'owner@fixes.local' },
+        }),
+        getVerifiedAdminUser: async () => ({ authorized: false, status: 403 }),
+        isStoreOwnerOrAdmin: () => true,
+        fetchFullStoreBySlug: async () => fakeStore,
+        fetchFullStoreByOwner: async () => fakeStore,
+        uploadMediaBuffer: async (buf, name, mime) => {
+          uploadedMediaRecords.push({ name, mimeType: mime, size: buf.length });
+          return { url: `https://cdn.lidini.com/chatbot-media/${name}` };
+        },
+      });
+
+      const mediaApp = express();
+      mediaApp.use(express.json({ limit: '30mb' }));
+      mediaApp.post('/api/chatbot/webhook/:storeId', mediaMod.handleWebhook);
+      const mediaServer = http.createServer(mediaApp);
+      await new Promise<void>((resolve) => mediaServer.listen(0, '127.0.0.1', resolve));
+      const mediaAddr = mediaServer.address() as any;
+      const mediaWhUrl = `http://127.0.0.1:${mediaAddr.port}/api/chatbot/webhook/store-fixes?secret=test-webhook-secret`;
+
+      try {
+        // H1: Multi-level nested wrapper (ephemeralMessage -> associatedChildMessage -> imageMessage)
+        const h1Resp = await originalFetch(mediaWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'Message',
+            instanceName: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51945524929@s.whatsapp.net',
+                Sender: '51945524929@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'media-nested-img-1',
+                PushName: 'Kaelos',
+                Timestamp: new Date().toISOString(),
+              },
+              Message: {
+                ephemeralMessage: {
+                  message: {
+                    associatedChildMessage: {
+                      message: {
+                        imageMessage: {
+                          mimetype: 'image/png',
+                          directPath: '/v/t62.7118-24/sample',
+                          caption: 'Foto del comprobante',
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          }),
+        });
+        assert.equal(h1Resp.status, 200);
+        await waitFor(() => uploadedMediaRecords.length >= 1);
+        assert.equal(downloadMediaRequests.length, 1);
+        assert.ok(
+          downloadMediaRequests[0]?.message?.imageMessage &&
+            !downloadMediaRequests[0]?.message?.ephemeralMessage,
+          '/message/downloadmedia must receive unwrapped canonical { imageMessage }'
+        );
+
+        // H2: Evolution Go WebhookFiles inline base64 (>1.2MB JSON payload) skips /message/downloadmedia
+        const bigPayloadPadding = Buffer.alloc(1_100_000, 1).toString('base64');
+        const dlCountBeforeInline = downloadMediaRequests.length;
+        const h2Resp = await originalFetch(mediaWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'Message',
+            instanceName: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51945524929@s.whatsapp.net',
+                Sender: '51945524929@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'media-inline-b64-1',
+                PushName: 'Kaelos',
+                Timestamp: new Date().toISOString(),
+              },
+              Message: {
+                base64: bigPayloadPadding,
+                imageMessage: {
+                  mimetype: 'image/jpeg',
+                },
+              },
+            },
+          }),
+        });
+        assert.equal(h2Resp.status, 200);
+        await waitFor(() => uploadedMediaRecords.length >= 2);
+        assert.equal(
+          downloadMediaRequests.length,
+          dlCountBeforeInline,
+          'Inline Evolution Go base64 must be decoded directly without calling /message/downloadmedia'
+        );
+
+        // H3: ptvMessage maps to canonical { videoMessage } for Evolution Go DownloadMedia
+        const h3Resp = await originalFetch(mediaWhUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'Message',
+            instanceName: 'lidini_fixes',
+            data: {
+              Info: {
+                Chat: '51945524929@s.whatsapp.net',
+                Sender: '51945524929@s.whatsapp.net',
+                IsFromMe: false,
+                ID: 'media-ptv-1',
+                PushName: 'Kaelos',
+                Timestamp: new Date().toISOString(),
+              },
+              Message: {
+                ptvMessage: {
+                  mimetype: 'video/mp4',
+                  directPath: '/v/t62.7161-24/ptv',
+                },
+              },
+            },
+          }),
+        });
+        assert.equal(h3Resp.status, 200);
+        await waitFor(() => uploadedMediaRecords.length >= 3);
+        assert.ok(
+          downloadMediaRequests[downloadMediaRequests.length - 1]?.message?.videoMessage,
+          'ptvMessage must be normalized to { videoMessage } when calling /message/downloadmedia'
+        );
+
+        const mediaConvs = await listConversationsForStore(dummyPrisma, 'store-fixes');
+        const kaelosConv = mediaConvs.find((c) => c.customerPhone.includes('51945524929'));
+        assert.ok(kaelosConv, 'Kaelos conversation must exist');
+        const imgMsg = kaelosConv.messages.find((m) => m.externalMessageId === 'media-nested-img-1');
+        const b64Msg = kaelosConv.messages.find((m) => m.externalMessageId === 'media-inline-b64-1');
+        assert.ok(imgMsg?.mediaUrl?.includes('https://cdn.lidini.com/chatbot-media/'), 'Nested image must have stored mediaUrl');
+        assert.equal(imgMsg?.mediaType, 'image');
+        assert.ok(b64Msg?.mediaUrl?.includes('https://cdn.lidini.com/chatbot-media/'), 'Inline >1MB base64 image must have stored mediaUrl');
+      } finally {
+        await new Promise<void>((resolve) => mediaServer.close(() => resolve()));
+        globalThis.fetch = prevFetch;
+      }
+
       console.log('ALL CHATBOT ANTI-SPAM & WHATSAPP SYNC TESTS PASSED');
     } finally {
       unsubscribeSse();

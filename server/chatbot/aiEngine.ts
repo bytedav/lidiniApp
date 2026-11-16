@@ -1644,7 +1644,7 @@ function deterministicFallbackParse(
     nClean.includes('transferencia') ||
     nClean.includes('yape') ||
     nClean.includes('plin') ||
-    nClean.includes('cci') ||
+    /\bcci\b/.test(nClean) ||
     nClean.includes('numero de cuenta')
   ) {
     return {

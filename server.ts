@@ -135,8 +135,8 @@ const chatbotModule = createChatbotModule({
     uploadToStorage(buffer, originalName, mimeType, 'chatbot-media'),
 });
 
-// Rutas de webhook con límite propio de 1mb ANTES del parser global de 50mb
-const webhookJsonParser = express.json({ limit: '1mb' });
+// Rutas de webhook con límite propio de 30mb (soporta media inline en base64 cuando Evolution Go tiene WebhookFiles activo) ANTES del parser global de 50mb
+const webhookJsonParser = express.json({ limit: '30mb' });
 app.post('/api/chatbot/webhook', webhookJsonParser, chatbotModule.handleWebhook);
 app.post('/api/chatbot/webhook/:storeId', webhookJsonParser, chatbotModule.handleWebhook);
 
