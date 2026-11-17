@@ -149,6 +149,12 @@ export interface PaymentConditionMeta {
   dotClass: string;
 }
 
+export const FIXED_PAYMENT_CONDITIONS: OrderPaymentCondition[] = [
+  'completo',
+  'parcial',
+  'contra_entrega',
+];
+
 export const PAYMENT_CONDITION_META: Record<OrderPaymentCondition, PaymentConditionMeta> = {
   pendiente: {
     key: 'pendiente',
@@ -159,26 +165,26 @@ export const PAYMENT_CONDITION_META: Record<OrderPaymentCondition, PaymentCondit
   parcial: {
     key: 'parcial',
     label: 'Parcial',
-    badgeClass: 'bg-sky-50 text-sky-800 border-sky-200/80',
-    dotClass: 'bg-sky-500',
+    badgeClass: 'bg-slate-100/90 text-slate-800 border-slate-200/80',
+    dotClass: 'bg-amber-500',
   },
   completo: {
     key: 'completo',
     label: 'Completo',
-    badgeClass: 'bg-[#ecfdf5] text-[#164e43] border-emerald-200',
-    dotClass: 'bg-[#10b981]',
+    badgeClass: 'bg-slate-100/90 text-slate-800 border-slate-200/80',
+    dotClass: 'bg-[#16a34a]',
   },
   por_validar: {
     key: 'por_validar',
     label: 'Pago por validar',
-    badgeClass: 'bg-orange-50 text-orange-800 border-orange-200',
-    dotClass: 'bg-orange-500',
+    badgeClass: 'bg-sky-50 text-sky-800 border-sky-200/80',
+    dotClass: 'bg-sky-500',
   },
   contra_entrega: {
     key: 'contra_entrega',
     label: 'Contra entrega',
-    badgeClass: 'bg-zinc-100 text-zinc-700 border-zinc-200',
-    dotClass: 'bg-zinc-500',
+    badgeClass: 'bg-zinc-100 text-zinc-700 border-zinc-200/90',
+    dotClass: 'bg-zinc-400',
   },
 };
 

@@ -3190,6 +3190,12 @@ app.post('/api/orders/status', async (req, res) => {
     if (!auth.isAdmin && isStoreAdminSuspended(existing.store)) {
       return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
     }
+    if (existing.workflowStage === 'finalizado') {
+      return res.status(400).json({
+        success: false,
+        error: 'Un pedido finalizado es de solo vista y no se puede editar.',
+      });
+    }
 
     let nextStage: ServerWorkflowStage = VALID_WORKFLOW_STAGES.has(rawWorkflowStage)
       ? rawWorkflowStage
@@ -3209,7 +3215,7 @@ app.post('/api/orders/status', async (req, res) => {
           nextStage = existing.workflowStage === 'listo_para_envio' ? 'listo_para_envio' : 'en_preparacion';
         } else if (cleanStatus === 'Enviado') nextStage = 'enviado';
         else if (cleanStatus === 'Entregado') {
-          nextStage = existing.workflowStage === 'finalizado' ? 'finalizado' : 'entregado';
+          nextStage = 'entregado';
         } else if (cleanStatus === 'Rechazado') nextStage = 'rechazado';
         else if (cleanStatus === 'Cancelado') nextStage = 'cancelado';
         else if (cleanStatus === 'Historico') nextStage = 'finalizado';
@@ -3300,8 +3306,16 @@ app.post('/api/orders/bulk-status', async (req, res) => {
       ? rawWorkflowStage
       : null;
 
+    const editableOrders = targetOrders.filter((o) => o.workflowStage !== 'finalizado');
+    if (editableOrders.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'Los pedidos finalizados son de solo vista y no se pueden editar.',
+      });
+    }
+
     const updatedOrders: any[] = [];
-    for (const o of targetOrders) {
+    for (const o of editableOrders) {
       const resolvedStage: ServerWorkflowStage = nextStage || mapDbStatusToDefaultStage(String(status || o.status));
       const resolvedStatus = status ? String(status).trim() : mapStageToDbStatus(resolvedStage, o.paymentCondition);
       const prevStage = (o.workflowStage as ServerWorkflowStage) || mapDbStatusToDefaultStage(o.status);
@@ -3368,6 +3382,12 @@ app.patch('/api/orders/:id', async (req, res) => {
     }
     if (!auth.isAdmin && isStoreAdminSuspended(existing.store)) {
       return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+    }
+    if (existing.workflowStage === 'finalizado') {
+      return res.status(400).json({
+        success: false,
+        error: 'Un pedido finalizado es de solo vista y no se puede editar.',
+      });
     }
 
     const body = req.body || {};
@@ -3720,6 +3740,12 @@ app.post('/api/orders/:id/shalom-dispatch', async (req, res) => {
     });
     if (!existing) return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
     if (!isStoreOwnerOrAdmin(auth, existing.store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    if (existing.workflowStage === 'finalizado') {
+      return res.status(400).json({
+        success: false,
+        error: 'Un pedido finalizado es de solo vista y no se puede modificar.',
+      });
+    }
 
     const shalom = await prisma.storeShippingIntegration.findUnique({
       where: { storeId_provider: { storeId: existing.storeId, provider: 'shalom' } },
@@ -3775,7 +3801,7 @@ app.post('/api/orders/delete', async (req, res) => {
     if (process.env.DATABASE_URL) {
       const rows = await prisma.$queryRawUnsafe<any[]>(
         `WITH target AS (
-           SELECT o.id, s."userId", s."isDisabled", s."disabledReason"
+           SELECT o.id, o."workflowStage", s."userId", s."isDisabled", s."disabledReason"
            FROM "orders" o
            JOIN "stores" s ON s.id = o."storeId"
            WHERE o.id = $1
@@ -3784,12 +3810,14 @@ app.post('/api/orders/delete', async (req, res) => {
            DELETE FROM "orders" o
            USING target t
            WHERE o.id = t.id
+             AND t."workflowStage" <> 'finalizado'
              AND ($2::boolean OR t."userId" = $3 OR t."userId" = $5)
              AND ($2::boolean OR NOT (t."isDisabled" = true AND LOWER(COALESCE(t."disabledReason", '')) <> $4))
            RETURNING o.id
          )
          SELECT
            (SELECT COUNT(*)::int FROM target) AS found,
+           (SELECT "workflowStage"::text FROM target LIMIT 1) AS "workflowStage",
            (SELECT "userId" FROM target LIMIT 1) AS "userId",
            (SELECT "isDisabled" FROM target LIMIT 1) AS "isDisabled",
            (SELECT "disabledReason" FROM target LIMIT 1) AS "disabledReason",
@@ -3810,12 +3838,22 @@ app.post('/api/orders/delete', async (req, res) => {
       if (!auth.isAdmin && isStoreAdminSuspended({ isDisabled: r.isDisabled, disabledReason: r.disabledReason })) {
         return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
       }
+      if (r.workflowStage === 'finalizado') {
+        return res.status(400).json({
+          success: false,
+          error: 'Un pedido finalizado es de solo vista y no se puede eliminar.',
+        });
+      }
       return res.json({ success: true, deleted: true });
     }
 
     const order = await prisma.order.findUnique({
       where: { id: orderId },
-      select: { id: true, store: { select: { userId: true, isDisabled: true, disabledReason: true } } },
+      select: {
+        id: true,
+        workflowStage: true,
+        store: { select: { userId: true, isDisabled: true, disabledReason: true } },
+      },
     });
     if (!order) {
       return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
@@ -3823,6 +3861,12 @@ app.post('/api/orders/delete', async (req, res) => {
 
     if (!isStoreOwnerOrAdmin(auth, order.store.userId)) {
       return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    }
+    if (order.workflowStage === 'finalizado') {
+      return res.status(400).json({
+        success: false,
+        error: 'Un pedido finalizado es de solo vista y no se puede eliminar.',
+      });
     }
     if (!auth.isAdmin && isStoreAdminSuspended(order.store)) {
       return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });

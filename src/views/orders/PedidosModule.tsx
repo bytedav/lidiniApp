@@ -28,6 +28,7 @@ import {
   getOrderUnitsCount,
   getPrimaryItemImage,
   matchesOrderSearchQuery,
+  FIXED_PAYMENT_CONDITIONS,
   ORDER_ORIGINS,
   OrderBoardTab,
   OrderTableTab,
@@ -421,12 +422,17 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     );
   };
 
+  const isOrderFinalized = (order: Order): boolean =>
+    getEffectiveWorkflowStage(order) === 'finalizado';
+
   const openRowMenu = (
     e: React.MouseEvent<HTMLElement>,
     kind: 'payment' | 'partial' | 'carrier' | 'stage',
     orderId: string
   ) => {
     e.stopPropagation();
+    const target = orders.find((o) => o.id === orderId);
+    if (target && isOrderFinalized(target)) return;
     const r = e.currentTarget.getBoundingClientRect();
     setRowMenu((prev) =>
       prev && prev.orderId === orderId && prev.kind === kind
@@ -447,6 +453,10 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
 
   const handleStageTransition = async (order: Order, nextStage: OrderWorkflowStage) => {
     setRowMenu(null);
+    if (isOrderFinalized(order)) {
+      notifyAction('Un pedido finalizado es de solo vista y no se puede editar.');
+      return;
+    }
     if (nextStage === 'rechazado') {
       setRejectModalState({ open: true, orders: [order] });
       return;
@@ -464,6 +474,10 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     order: Order,
     cond: OrderPaymentCondition
   ) => {
+    if (isOrderFinalized(order)) {
+      setRowMenu(null);
+      return;
+    }
     if (cond === 'parcial') {
       const existingPending =
         order.pendingPaymentAmount != null && Number(order.pendingPaymentAmount) > 0
@@ -503,6 +517,10 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
   };
 
   const handleSavePartialPayment = async (order: Order) => {
+    if (isOrderFinalized(order)) {
+      setRowMenu(null);
+      return;
+    }
     const parsedPending = Math.max(0, Number(partialPendingInput) || 0);
     const total = Number(order.amount || 0);
     const paidAmount = Math.max(0, +(total - parsedPending).toFixed(2));
@@ -527,6 +545,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
   const handleCarrierChange = async (order: Order, carrier: string) => {
     setRowMenu(null);
     setMobileCarrierOrderId(null);
+    if (isOrderFinalized(order)) return;
     const res = await onPatchOrder(order.id, {
       shippingCarrier: carrier || null,
       deliveryMethod: carrier || null,
@@ -537,8 +556,11 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
   };
 
   const handleConfirmReject = async (reason: string, comment: string) => {
-    const targets = rejectModalState.orders;
-    if (targets.length === 0) return;
+    const targets = rejectModalState.orders.filter((o) => !isOrderFinalized(o));
+    if (targets.length === 0) {
+      setRejectModalState({ open: false, orders: [] });
+      return;
+    }
     setIsRejecting(true);
     try {
       if (targets.length === 1) {
@@ -581,16 +603,29 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     setMobileBulkSheetOpen(false);
     const pickedOrders = orders.filter((o) => selectedIds.includes(o.id));
     if (pickedOrders.length === 0) return;
-    if (targetStage === 'rechazado') {
-      setRejectModalState({ open: true, orders: pickedOrders });
+    const editableOrders = pickedOrders.filter((o) => !isOrderFinalized(o));
+    if (editableOrders.length === 0) {
+      notifyAction('Los pedidos finalizados son de solo vista y no se pueden modificar.');
       return;
     }
-    const res = await onBulkUpdateOrderStatus(selectedIds, {
-      workflowStage: targetStage,
-      status: STAGE_META[targetStage].legacyStatus,
-    });
+    if (targetStage === 'rechazado') {
+      setRejectModalState({ open: true, orders: editableOrders });
+      return;
+    }
+    const res = await onBulkUpdateOrderStatus(
+      editableOrders.map((o) => o.id),
+      {
+        workflowStage: targetStage,
+        status: STAGE_META[targetStage].legacyStatus,
+      }
+    );
     if (res.success) {
-      notifyAction(`${pickedOrders.length} pedidos movidos a ${STAGE_META[targetStage].label}`);
+      const skippedCount = pickedOrders.length - editableOrders.length;
+      notifyAction(
+        skippedCount > 0
+          ? `${editableOrders.length} movidos a ${STAGE_META[targetStage].label} (${skippedCount} finalizados omitidos)`
+          : `${editableOrders.length} pedidos movidos a ${STAGE_META[targetStage].label}`
+      );
       setSelectedIds([]);
       setMobileSelectionMode(false);
     }
@@ -1526,6 +1561,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                       {tableOrders.map((order) => {
                         const checked = selectedIds.includes(order.id);
                         const stage = getEffectiveWorkflowStage(order);
+                        const orderIsFinalized = stage === 'finalizado';
                         const sMeta = STAGE_META[stage];
                         const pCond = getEffectivePaymentCondition(order);
                         const pMeta = PAYMENT_CONDITION_META[pCond];
@@ -1605,21 +1641,30 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                               {formatMoney(order.amount, order.currency)}
                             </td>
 
-                            {/* Pago dropdown trigger */}
+                            {/* Pago dropdown trigger (solo lectura si Finalizado) */}
                             <td
                               className="py-3.5 px-3 whitespace-nowrap relative"
-                              onClick={(e) => e.stopPropagation()}
+                              onClick={orderIsFinalized ? undefined : (e) => e.stopPropagation()}
                             >
-                              <button
-                                type="button"
-                                onMouseDown={(e) => e.stopPropagation()}
-                                onClick={(e) => openRowMenu(e, 'payment', order.id)}
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold cursor-pointer ${pMeta.badgeClass}`}
-                              >
-                                <span className={`w-1.5 h-1.5 rounded-full ${pMeta.dotClass}`} />
-                                <span>{pMeta.label}</span>
-                                <IoChevronDownOutline className="w-3 h-3 opacity-70" />
-                              </button>
+                              {orderIsFinalized ? (
+                                <span
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold cursor-default ${pMeta.badgeClass}`}
+                                >
+                                  <span className={`w-1.5 h-1.5 rounded-full ${pMeta.dotClass}`} />
+                                  <span>{pMeta.label}</span>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onMouseDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => openRowMenu(e, 'payment', order.id)}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold cursor-pointer ${pMeta.badgeClass}`}
+                                >
+                                  <span className={`w-1.5 h-1.5 rounded-full ${pMeta.dotClass}`} />
+                                  <span>{pMeta.label}</span>
+                                  <IoChevronDownOutline className="w-3 h-3 opacity-70" />
+                                </button>
+                              )}
                               {pCond === 'parcial' &&
                                 Number(order.pendingPaymentAmount || 0) > 0 && (
                                   <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
@@ -1628,20 +1673,26 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                                 )}
                             </td>
 
-                            {/* Envío dropdown trigger */}
+                            {/* Envío dropdown trigger (solo lectura si Finalizado) */}
                             <td
                               className="py-3.5 px-3 whitespace-nowrap relative"
-                              onClick={(e) => e.stopPropagation()}
+                              onClick={orderIsFinalized ? undefined : (e) => e.stopPropagation()}
                             >
-                              <button
-                                type="button"
-                                onMouseDown={(e) => e.stopPropagation()}
-                                onClick={(e) => openRowMenu(e, 'carrier', order.id)}
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
-                              >
-                                <span>{carrier || 'Elegir envío'}</span>
-                                <IoChevronDownOutline className="w-3 h-3 text-slate-400" />
-                              </button>
+                              {orderIsFinalized ? (
+                                <span className="text-xs font-semibold text-slate-500 cursor-default">
+                                  {carrier || 'Sin envío'}
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onMouseDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => openRowMenu(e, 'carrier', order.id)}
+                                  className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
+                                >
+                                  <span>{carrier || 'Elegir envío'}</span>
+                                  <IoChevronDownOutline className="w-3 h-3 text-slate-400" />
+                                </button>
+                              )}
                               {order.trackingCode && (
                                 <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
                                   Guía: {order.trackingCode}
@@ -1649,21 +1700,30 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                               )}
                             </td>
 
-                            {/* Estado dropdown trigger */}
+                            {/* Estado dropdown trigger (solo lectura si Finalizado) */}
                             <td
                               className="py-3.5 pl-3 pr-4 bg-slate-50/70 text-right whitespace-nowrap relative"
-                              onClick={(e) => e.stopPropagation()}
+                              onClick={orderIsFinalized ? undefined : (e) => e.stopPropagation()}
                             >
-                              <button
-                                type="button"
-                                onMouseDown={(e) => e.stopPropagation()}
-                                onClick={(e) => openRowMenu(e, 'stage', order.id)}
-                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold cursor-pointer transition-opacity hover:opacity-90 ${sMeta.badgeClass}`}
-                              >
-                                <StageIcon stage={stage} className="w-3.5 h-3.5" />
-                                <span>{sMeta.label}</span>
-                                <IoChevronDownOutline className="w-3 h-3 opacity-70" />
-                              </button>
+                              {orderIsFinalized ? (
+                                <span
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold cursor-default ${sMeta.badgeClass}`}
+                                >
+                                  <StageIcon stage={stage} className="w-3.5 h-3.5" />
+                                  <span>{sMeta.label}</span>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onMouseDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => openRowMenu(e, 'stage', order.id)}
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold cursor-pointer transition-opacity hover:opacity-90 ${sMeta.badgeClass}`}
+                                >
+                                  <StageIcon stage={stage} className="w-3.5 h-3.5" />
+                                  <span>{sMeta.label}</span>
+                                  <IoChevronDownOutline className="w-3 h-3 opacity-70" />
+                                </button>
+                              )}
                             </td>
                           </tr>
                         );
@@ -1816,7 +1876,11 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                       const oid = draggedOrderId || e.dataTransfer.getData('text/plain');
                       setDraggedOrderId(null);
                       const found = orders.find((o) => o.id === oid);
-                      if (found && getEffectiveWorkflowStage(found) !== colStage) {
+                      if (
+                        found &&
+                        !isOrderFinalized(found) &&
+                        getEffectiveWorkflowStage(found) !== colStage
+                      ) {
                         void handleStageTransition(found, colStage);
                       }
                     }}
@@ -1896,12 +1960,17 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                           const pMeta = PAYMENT_CONDITION_META[pCond];
                           const thumb = getPrimaryItemImage(order, products);
                           const units = getOrderUnitsCount(order);
+                          const cardFinalized = isOrderFinalized(order);
 
                           return (
                             <div
                               key={order.id}
-                              draggable
+                              draggable={!cardFinalized}
                               onDragStart={(e) => {
+                                if (cardFinalized) {
+                                  e.preventDefault();
+                                  return;
+                                }
                                 setDraggedOrderId(order.id);
                                 e.dataTransfer.setData('text/plain', order.id);
                               }}
@@ -2222,17 +2291,23 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                       <span>
                         {units} {units === 1 ? 'unidad' : 'unidades'}
                       </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setMobileCarrierOrderId(order.id);
-                        }}
-                        className="inline-flex items-center gap-0.5 text-slate-500 hover:text-[#164e43] font-medium cursor-pointer truncate max-w-[140px]"
-                      >
-                        <span className="truncate">{carrier || 'Elegir envío'}</span>
-                        <IoChevronDownOutline className="w-3 h-3 shrink-0 opacity-75" />
-                      </button>
+                      {stage === 'finalizado' ? (
+                        <span className="truncate text-slate-400 font-medium">
+                          {carrier || 'Sin envío'}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMobileCarrierOrderId(order.id);
+                          }}
+                          className="inline-flex items-center gap-0.5 text-slate-500 hover:text-[#164e43] font-medium cursor-pointer truncate max-w-[140px]"
+                        >
+                          <span className="truncate">{carrier || 'Elegir envío'}</span>
+                          <IoChevronDownOutline className="w-3 h-3 shrink-0 opacity-75" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2389,17 +2464,23 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                         </span>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setMobileCarrierOrderId(order.id);
-                        }}
-                        className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-slate-600 hover:text-[#164e43] shrink-0"
-                      >
-                        <span>{carrier || 'Elegir envío'}</span>
-                        <IoChevronDownOutline className="w-3 h-3 opacity-75" />
-                      </button>
+                      {stage === 'finalizado' ? (
+                        <span className="text-[11px] font-medium text-slate-400 shrink-0">
+                          {carrier || 'Sin envío'}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMobileCarrierOrderId(order.id);
+                          }}
+                          className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-slate-600 hover:text-[#164e43] shrink-0"
+                        >
+                          <span>{carrier || 'Elegir envío'}</span>
+                          <IoChevronDownOutline className="w-3 h-3 opacity-75" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -2761,7 +2842,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
 
       {mobileCarrierOrderId && (() => {
         const target = orders.find((o) => o.id === mobileCarrierOrderId);
-        if (!target) return null;
+        if (!target || isOrderFinalized(target)) return null;
         return (
           <div
             className="fixed inset-0 z-[115] bg-black/45 flex items-end md:hidden"
@@ -2877,7 +2958,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
         typeof document !== 'undefined' &&
         (() => {
           const targetOrder = orders.find((o) => o.id === rowMenu.orderId);
-          if (!targetOrder) return null;
+          if (!targetOrder || isOrderFinalized(targetOrder)) return null;
           const r = rowMenu.rect;
           const vw = window.innerWidth;
           const vh = window.innerHeight;
@@ -2900,28 +2981,32 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             return createPortal(
               <div
                 data-orders-portal="true"
-                style={computeFixedStyle(192, 210, false)}
-                className="w-48 bg-white rounded-2xl border border-slate-200/90 shadow-2xl py-1.5"
+                style={computeFixedStyle(180, 152, false)}
+                className="w-45 bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2 space-y-1"
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => e.stopPropagation()}
               >
-                {(Object.keys(PAYMENT_CONDITION_META) as OrderPaymentCondition[]).map(
-                  (pk) => (
+                {FIXED_PAYMENT_CONDITIONS.map((pk) => {
+                  const meta = PAYMENT_CONDITION_META[pk];
+                  const isCurrent = getEffectivePaymentCondition(targetOrder) === pk;
+                  return (
                     <button
                       key={pk}
                       type="button"
                       onClick={() => void handlePaymentConditionChange(targetOrder, pk)}
-                      className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
+                      className={`w-full px-1.5 py-1 rounded-xl text-left flex items-center cursor-pointer transition-colors ${
+                        isCurrent ? 'bg-slate-100/90' : 'hover:bg-slate-50'
+                      }`}
                     >
                       <span
-                        className={`w-2 h-2 rounded-full ${PAYMENT_CONDITION_META[pk].dotClass}`}
-                      />
-                      <span className="font-medium text-slate-800">
-                        {PAYMENT_CONDITION_META[pk].label}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${meta.badgeClass}`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
+                        <span>{meta.label}</span>
                       </span>
                     </button>
-                  )
-                )}
+                  );
+                })}
               </div>,
               document.body
             );
