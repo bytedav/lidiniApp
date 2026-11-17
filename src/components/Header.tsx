@@ -55,9 +55,11 @@ import {
   IoCookieOutline,
   IoGlobeOutline,
   IoCloseOutline,
+  IoDownloadOutline,
 } from './Icons';
 import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
 import { PWAInstallButton } from './PWAInstallButton';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import { notifyAction } from './ActionToast';
 
 export interface HeaderProps {
@@ -374,6 +376,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const teamPopoverRef = useRef<HTMLDivElement>(null);
   const teamTriggerRef = useRef<HTMLButtonElement>(null);
 
+  const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
+  const [mobileSheetSearchOpen, setMobileSheetSearchOpen] = useState(false);
+  const [mobileSheetSearchQuery, setMobileSheetSearchQuery] = useState('');
+  const [mobileAccountExpanded, setMobileAccountExpanded] = useState(false);
+  const [mobileShortcutStepsOpen, setMobileShortcutStepsOpen] = useState(false);
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+
   const triggerComingSoon = (label: string) => {
     notifyAction(`"${label}" estará disponible pronto`, 'pronto');
   };
@@ -385,6 +394,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     setIsAccountMenuOpen(false);
     setIsNotificationsOpen(false);
     setTeamPopover(null);
+    setIsMobileSheetOpen(false);
+    setMobileSheetSearchOpen(false);
+    setMobileSheetSearchQuery('');
+    setMobileAccountExpanded(false);
   }, [activeTab, activeSubTab]);
 
   useEffect(() => {
@@ -1371,23 +1384,67 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   return (
     <div className="flex-1 flex flex-col md:flex-row min-h-0">
-      {/* Mobile Header (< md): intact */}
-      <Header
-        className="md:hidden"
-        activeTab={activeTab}
-        onTabChange={onTabChange}
-        storeSlug={storeSlug}
-        onLogout={onLogout}
-        onOpenHelp={onOpenHelp}
-        balance={balance}
-        pendingCount={pendingCount}
-        onOpenBalance={onOpenBalance}
-        onNavigateToAdmin={onNavigateToAdmin}
-        isAdminMode={isAdminMode}
-        adminRole={adminRole}
-        onNavigateToCatalog={onNavigateToCatalog}
-        tabs={tabs}
-      />
+      {/* Mobile Top Bar (< md): Admin keeps classic Header; Store uses slim top bar paired with floating bottom dock */}
+      {!isDefaultStoreNav ? (
+        <Header
+          className="md:hidden"
+          activeTab={activeTab}
+          onTabChange={onTabChange}
+          storeSlug={storeSlug}
+          onLogout={onLogout}
+          onOpenHelp={onOpenHelp}
+          balance={balance}
+          pendingCount={pendingCount}
+          onOpenBalance={onOpenBalance}
+          onNavigateToAdmin={onNavigateToAdmin}
+          isAdminMode={isAdminMode}
+          adminRole={adminRole}
+          onNavigateToCatalog={onNavigateToCatalog}
+          tabs={tabs}
+        />
+      ) : (
+        <header className="md:hidden sticky top-0 z-30 bg-[#f8fafc]/95 backdrop-blur-xs border-b border-slate-200/70 px-3.5 h-12 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <LidiniLogo size={22} />
+            <a
+              href={`https://lidini.com/${storeSlug || ''}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 shrink-0"
+            >
+              <span>VER TIENDA</span>
+              <IoOpenOutline className="w-3 h-3 text-slate-400" />
+            </a>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenBalance}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ecfdf5] border border-[#bbf7d0] text-[#164e43] text-[11px] font-bold tabular-nums cursor-pointer"
+              title="Saldo"
+            >
+              <IoWalletOutline className="w-3.5 h-3.5" />
+              <span>S/ {balance.toFixed(2)}</span>
+              {pendingCount > 0 && (
+                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileSheetOpen(true);
+                setMobileSheetSearchOpen(true);
+              }}
+              aria-label="Buscar en el menú"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 hover:bg-white cursor-pointer"
+            >
+              <IoSearchOutline className="w-[18px] h-[18px]" />
+            </button>
+          </div>
+        </header>
+      )}
 
       {/* Laptop / Desktop Left Sidebar (>= md) */}
       <aside
@@ -2582,7 +2639,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       </div>
 
       {/* Right Main Area: unified #f8fafc workspace matching the menu bar background */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#f8fafc]">
+      <div
+        className={`flex-1 flex flex-col min-w-0 min-h-0 bg-[#f8fafc] ${
+          isDefaultStoreNav ? 'pb-24 md:pb-0' : ''
+        }`}
+      >
         <div
           className={`flex-1 flex flex-col min-w-0 min-h-0 bg-[#f8fafc] md:pt-1.5 ${
             activeTab === 'chatbot' ? 'md:overflow-hidden' : 'md:overflow-x-clip'
@@ -2598,6 +2659,520 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {children}
         </div>
       </div>
+
+      {/* Fixed Floating Mobile Bottom Navigation Capsule (< md) */}
+      {isDefaultStoreNav && (
+        <nav
+          aria-label="Navegación móvil"
+          className="md:hidden fixed bottom-3 inset-x-3 z-40 bg-white/95 backdrop-blur-md border border-slate-200/85 rounded-full shadow-[0_8px_30px_rgba(15,23,42,0.13)] px-2 py-1.5 grid grid-cols-5 items-center gap-1"
+        >
+          <button
+            type="button"
+            onClick={() => navigateTo('inicio', 'general')}
+            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-colors cursor-pointer ${
+              activeTab === 'inicio' && activeSubTab !== 'pedidos'
+                ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <MenuInicioIcon className="w-[19px] h-[19px]" />
+            <span className="text-[11px] leading-none">Inicio</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onChatbotFilterChange?.('all');
+              navigateTo('chatbot');
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-colors cursor-pointer ${
+              activeTab === 'chatbot'
+                ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <MenuConversacionesIcon className="w-[19px] h-[19px]" />
+            <span className="text-[11px] leading-none">Chats</span>
+          </button>
+
+          <div className="flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheetSearchOpen(false);
+                setMobileSheetSearchQuery('');
+                setIsMobileSheetOpen(true);
+              }}
+              aria-label="Abrir menú completo"
+              className="w-12 h-12 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white shadow-lg flex items-center justify-center -my-2 cursor-pointer transition-transform active:scale-95"
+            >
+              <IoGridOutline className="w-5 h-5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('inicio', 'pedidos')}
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-colors cursor-pointer ${
+              activeTab === 'inicio' && activeSubTab === 'pedidos'
+                ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <span className="relative">
+              <MenuPedidosIcon className="w-[19px] h-[19px]" />
+              {pendingOrdersCount > 0 && (
+                <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-amber-500" />
+              )}
+            </span>
+            <span className="text-[11px] leading-none">Pedidos</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('productos')}
+            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-colors cursor-pointer ${
+              activeTab === 'productos'
+                ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <MenuProductosIcon className="w-[19px] h-[19px]" />
+            <span className="text-[11px] leading-none">Productos</span>
+          </button>
+        </nav>
+      )}
+
+      {/* Full Mobile Menu Bottom Sheet (< md) matching reference without purple */}
+      {isDefaultStoreNav && isMobileSheetOpen && (
+        <div className="md:hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px] flex flex-col justify-end animate-fade-in">
+          <div className="flex-1" onClick={() => setIsMobileSheetOpen(false)} />
+          <div className="bg-white w-full max-h-[92dvh] rounded-t-3xl shadow-2xl border-t border-slate-200 flex flex-col overflow-hidden">
+            {/* Top drag handle */}
+            <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
+
+            {/* Sheet Header */}
+            <div className="px-4 pt-2 pb-3 border-b border-slate-100 flex items-center justify-between shrink-0">
+              <LidiniLogo size={24} />
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setMobileSheetSearchOpen((v) => !v)}
+                  aria-label="Buscar en el menú"
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                    mobileSheetSearchOpen
+                      ? 'bg-[#ecfdf5] text-[#164e43]'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <IoSearchOutline className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileSheetOpen(false)}
+                  aria-label="Cerrar menú"
+                  className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  <IoCloseOutline className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Optional inline search input */}
+            {mobileSheetSearchOpen && (
+              <div className="px-4 pt-3 pb-1 shrink-0">
+                <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-[#164e43]/40">
+                  <IoSearchOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                  <input
+                    type="text"
+                    autoFocus
+                    value={mobileSheetSearchQuery}
+                    onChange={(e) => setMobileSheetSearchQuery(e.target.value)}
+                    placeholder="Buscar en el menú..."
+                    className="flex-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-400 outline-none"
+                  />
+                  {mobileSheetSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setMobileSheetSearchQuery('')}
+                      className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      <IoCloseOutline className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Shortcut / App Install Banner */}
+            {!isInstalled && !mobileSheetSearchQuery.trim() && (
+              <div className="mx-4 mt-3 p-3 rounded-2xl bg-[#ecfdf5] border border-[#bbf7d0] shrink-0">
+                <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-[#164e43] text-white flex items-center justify-center shrink-0">
+                      <IoDownloadOutline className="w-4 h-4" />
+                    </div>
+                    <p className="text-xs font-semibold text-[#164e43] leading-snug">
+                      ¡Crea tu acceso directo a LIDINI!
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isInstallable) {
+                        void install();
+                      } else {
+                        setMobileShortcutStepsOpen((v) => !v);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold shrink-0 cursor-pointer transition-colors"
+                  >
+                    Ver pasos
+                  </button>
+                </div>
+
+                {mobileShortcutStepsOpen && (
+                  <p className="mt-2 pt-2 border-t border-[#bbf7d0] text-[11px] text-[#164e43] leading-relaxed">
+                    {isIOS
+                      ? 'En Safari toca Compartir y selecciona "Agregar a inicio".'
+                      : 'En el menú de tu navegador (⋮) toca "Instalar aplicación" o "Agregar a pantalla principal".'}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Scrollable Full Menu Tree */}
+            <div className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
+              {mobileSheetSearchQuery.trim() ? (
+                (() => {
+                  const q = mobileSheetSearchQuery.trim().toLowerCase();
+                  const results = searchableItems.filter(
+                    (it) =>
+                      it.label.toLowerCase().includes(q) ||
+                      (it.group && it.group.toLowerCase().includes(q))
+                  );
+                  return results.length > 0 ? (
+                    <div className="space-y-1">
+                      {results.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            item.onSelect();
+                            if (!item.comingSoon) setIsMobileSheetOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm text-left cursor-pointer ${
+                            item.comingSoon ? 'text-slate-400' : 'text-slate-800 hover:bg-slate-50 font-medium'
+                          }`}
+                        >
+                          <span className="flex items-center gap-3 min-w-0">
+                            {item.icon && <span className="text-slate-500 shrink-0">{item.icon}</span>}
+                            <span className="truncate">{item.label}</span>
+                          </span>
+                          {item.badgeText && renderProntoBadge(item.badgeText)}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="py-8 text-center text-xs text-slate-400">
+                      Sin resultados en el menú
+                    </p>
+                  );
+                })()
+              ) : (
+                <>
+                  {/* Helper to render mobile sheet entry cleanly */}
+                  {(() => {
+                    const renderMobileEntry = (entry: SidebarEntry) => {
+                      const hasSubItems = Boolean(entry.subItems && entry.subItems.length > 0);
+                      const isSubOpen = hasSubItems && Boolean(expandedSubmenus[entry.id]);
+                      return (
+                        <div key={entry.id} className="space-y-0.5">
+                          <div
+                            className={`w-full flex items-center justify-between gap-2 rounded-xl transition-colors ${
+                              entry.isActive
+                                ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                                : entry.comingSoon
+                                  ? 'text-slate-400'
+                                  : 'text-slate-800 hover:bg-slate-50 font-medium'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (entry.comingSoon) {
+                                  triggerComingSoon(entry.label);
+                                  return;
+                                }
+                                if (hasSubItems) {
+                                  setExpandedSubmenus((prev) => ({
+                                    ...prev,
+                                    [entry.id]: !prev[entry.id],
+                                  }));
+                                  return;
+                                }
+                                entry.onClick?.();
+                                setIsMobileSheetOpen(false);
+                              }}
+                              className="flex-1 flex items-center gap-3 px-3 py-2.5 text-sm text-left min-w-0 cursor-pointer"
+                            >
+                              <span className={`shrink-0 ${entry.isActive ? 'text-[#164e43]' : entry.comingSoon ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {entry.icon}
+                              </span>
+                              <span className="truncate">{entry.label}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (entry.comingSoon) {
+                                  triggerComingSoon(entry.label);
+                                  return;
+                                }
+                                if (hasSubItems) {
+                                  setExpandedSubmenus((prev) => ({
+                                    ...prev,
+                                    [entry.id]: !prev[entry.id],
+                                  }));
+                                } else {
+                                  entry.onClick?.();
+                                  setIsMobileSheetOpen(false);
+                                }
+                              }}
+                              className="pr-3 py-2.5 flex items-center gap-2 shrink-0 cursor-pointer"
+                            >
+                              {typeof entry.badge === 'number' && entry.badge > 0 && (
+                                <span className="px-2 py-0.5 text-[11px] font-bold bg-[#ecfdf5] text-[#164e43] rounded-full leading-none tabular-nums">
+                                  {entry.badge}
+                                </span>
+                              )}
+                              {entry.badgeText && renderProntoBadge(entry.badgeText)}
+                              {entry.rightIcon}
+                              {hasSubItems &&
+                                (isSubOpen ? (
+                                  <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
+                                ) : (
+                                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                                ))}
+                            </button>
+                          </div>
+
+                          {isSubOpen && entry.subItems && (
+                            <div className="ml-5 pl-3 py-1 border-l border-slate-200 space-y-1">
+                              {entry.subItems.map((sub) => (
+                                <button
+                                  key={sub.id}
+                                  type="button"
+                                  onClick={() => {
+                                    if (sub.comingSoon || !sub.onClick) {
+                                      triggerComingSoon(sub.label);
+                                      return;
+                                    }
+                                    sub.onClick();
+                                    setIsMobileSheetOpen(false);
+                                  }}
+                                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] text-left cursor-pointer ${
+                                    sub.isActive
+                                      ? 'bg-slate-100 text-slate-950 font-semibold'
+                                      : sub.comingSoon
+                                        ? 'text-slate-400'
+                                        : 'text-slate-700 hover:bg-slate-50 font-medium'
+                                  }`}
+                                >
+                                  <span className="flex items-center gap-2.5 min-w-0">
+                                    {sub.icon && <span className="shrink-0 text-slate-500">{sub.icon}</span>}
+                                    <span className="truncate">{sub.label}</span>
+                                  </span>
+                                  <span className="flex items-center gap-1.5 shrink-0">
+                                    {typeof sub.badge === 'number' && sub.badge > 0 && (
+                                      <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full">
+                                        {sub.badge}
+                                      </span>
+                                    )}
+                                    {sub.badgeText && renderProntoBadge(sub.badgeText)}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    };
+
+                    return (
+                      <>
+                        <div className="space-y-0.5">
+                          {storeMenuGroups.top.map(renderMobileEntry)}
+                        </div>
+
+                        <div className="pt-3 space-y-0.5">
+                          <div className="px-3 pb-1 flex items-center justify-between">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                              MI EQUIPO
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (onOpenPlans) {
+                                  setIsMobileSheetOpen(false);
+                                  onOpenPlans();
+                                } else {
+                                  triggerComingSoon('Tu equipo');
+                                }
+                              }}
+                              className="w-6 h-6 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center cursor-pointer"
+                            >
+                              <IoAddOutline className="w-4 h-4" />
+                            </button>
+                          </div>
+                          {storeMenuGroups.equipo.map(renderMobileEntry)}
+                        </div>
+
+                        <div className="pt-3 space-y-0.5">
+                          <div className="px-3 pb-1">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                              MI NEGOCIO
+                            </span>
+                          </div>
+                          {storeMenuGroups.negocio.map(renderMobileEntry)}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigateTo('configuracion', 'informacion-general');
+                              setIsMobileSheetOpen(false);
+                            }}
+                            className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+                          >
+                            <span className="flex items-center gap-3">
+                              <IoSettingsOutline className="w-[21px] h-[21px] text-slate-500 shrink-0" />
+                              <span>Configuración</span>
+                            </span>
+                            <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                          </button>
+                        </div>
+                      </>
+                    );
+                  })()}
+                </>
+              )}
+            </div>
+
+            {/* Bottom Sticky Footer */}
+            <div className="border-t border-slate-100 bg-white px-4 py-2.5 space-y-2 shrink-0">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileSheetOpen(false);
+                    if (onOpenPlans) {
+                      onOpenPlans();
+                    } else {
+                      navigateTo('inicio', 'general');
+                    }
+                  }}
+                  className="flex items-center gap-2.5 py-1.5 text-sm font-medium text-slate-800 cursor-pointer"
+                >
+                  <MenuPromocionesIcon className="w-[20px] h-[20px] text-slate-500 shrink-0" />
+                  <span>Planes y precios</span>
+                </button>
+
+                {onNavigateToAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileSheetOpen(false);
+                      onNavigateToAdmin();
+                    }}
+                    className="px-3 py-1 rounded-lg bg-[#164e43] text-white text-[11px] font-bold tracking-wider cursor-pointer"
+                  >
+                    ADMIN
+                  </button>
+                )}
+              </div>
+
+              {mobileAccountExpanded && (
+                <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-2 space-y-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileSheetOpen(false);
+                      navigateTo('configuracion', 'cuenta');
+                    }}
+                    className="w-full px-3 py-2 rounded-xl text-left font-medium text-slate-700 hover:bg-white flex items-center gap-2 cursor-pointer"
+                  >
+                    <IoSettingsOutline className="w-4 h-4 text-slate-500" />
+                    <span>Cuenta y tienda</span>
+                  </button>
+                  {onOpenHelp && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMobileSheetOpen(false);
+                        onOpenHelp();
+                      }}
+                      className="w-full px-3 py-2 rounded-xl text-left font-medium text-slate-700 hover:bg-white flex items-center gap-2 cursor-pointer"
+                    >
+                      <IoHeadsetOutline className="w-4 h-4 text-slate-500" />
+                      <span>Centro de ayuda</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileSheetOpen(false);
+                      onLogout();
+                    }}
+                    className="w-full px-3 py-2 rounded-xl text-left font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
+                  >
+                    <IoLogOutOutline className="w-4 h-4" />
+                    <span>Cerrar sesión</span>
+                  </button>
+                </div>
+              )}
+
+              <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMobileAccountExpanded((v) => !v)}
+                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer py-1"
+                >
+                  <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-xs font-extrabold flex items-center justify-center shrink-0 uppercase">
+                    {(storeSlug?.[0] || 'L').toUpperCase()}
+                  </div>
+                  <span className="text-sm font-bold text-slate-900 truncate">
+                    {storeSlug || 'Mi tienda'}
+                  </span>
+                  <IoChevronDownOutline
+                    className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
+                      mobileAccountExpanded ? 'rotate-0' : 'rotate-180'
+                    }`}
+                  />
+                </button>
+
+                <div className="h-7 w-px bg-slate-200 shrink-0" />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileSheetOpen(false);
+                    onOpenBalance?.();
+                  }}
+                  className="pl-2 pr-1 py-1 text-right shrink-0 cursor-pointer"
+                >
+                  <div className="text-[11px] font-medium text-slate-400 leading-tight">
+                    Saldo
+                  </div>
+                  <div className="flex items-center justify-end gap-1.5 text-xs font-extrabold text-slate-900 tabular-nums">
+                    <span>S/ {balance.toFixed(2)}</span>
+                    <span className="w-2 h-2 rounded-full bg-[#10b981]" />
+                  </div>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

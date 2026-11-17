@@ -947,3 +947,19 @@ export const IoInformationCircleOutline: React.FC<IconProps> = (props) => (
   </SvgIcon>
 );
 
+export const IoOptionsOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props}>
+    <path d="M4 8h16M4 16h16" />
+    <circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none" />
+    <circle cx="16" cy="16" r="2.2" fill="currentColor" stroke="none" />
+  </SvgIcon>
+);
+
+export const IoCheckboxOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props}>
+    <rect x="4" y="4" width="16" height="16" rx="3" />
+    <path d="M8.5 12.2l2.3 2.3 4.7-5" />
+  </SvgIcon>
+);
+
+
