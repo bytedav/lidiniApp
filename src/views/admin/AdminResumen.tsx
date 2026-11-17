@@ -14,7 +14,7 @@ import {
   IoTimeOutline,
   IoLogoWhatsapp,
   IoPeopleOutline,
-} from 'react-icons/io5';
+} from '../../components/Icons';
 import { SaaSMetrics } from '../../services/adminService';
 import { SubTabsNav } from '../../components/SubTabsNav';
 

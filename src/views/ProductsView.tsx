@@ -26,7 +26,7 @@ import {
   IoAlertCircleOutline,
   IoArchiveOutline,
   IoLockClosedOutline
-} from 'react-icons/io5';
+} from '../components/Icons';
 
 // Custom icons matching pixel-perfect toolbar specification (image_dee2ad36.png)
 export const SquarePenIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (

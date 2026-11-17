@@ -6,7 +6,7 @@ import {
   IoSettingsOutline, 
   IoShareSocialOutline,
   IoLogoWhatsapp
-} from 'react-icons/io5';
+} from './Icons';
 
 export interface MainSubTabItem {
   id: string;

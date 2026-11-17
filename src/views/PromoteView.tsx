@@ -12,7 +12,7 @@ import {
   IoQrCodeOutline,
   IoDocumentTextOutline,
   IoBagHandleOutline
-} from 'react-icons/io5';
+} from '../components/Icons';
 
 interface PromoteViewProps {
   settings: StoreSettings;

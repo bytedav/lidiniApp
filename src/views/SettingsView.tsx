@@ -48,7 +48,7 @@ import {
   IoQrCodeOutline,
   IoCloseOutline,
   IoSparklesOutline
-} from 'react-icons/io5';
+} from '../components/Icons';
 
 interface PaymentOptionDropdownProps {
   value: PaymentAdjustmentOption;

@@ -57,7 +57,7 @@ import {
   IoBusinessOutline,
   IoImageOutline,
   IoRefreshOutline
-} from 'react-icons/io5';
+} from '../components/Icons';
 
 export type OrderStatus = 
   | 'Pendiente' 

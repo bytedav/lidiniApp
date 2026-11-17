@@ -22,7 +22,7 @@ import {
   IoLayersOutline,
   IoArrowUpCircleOutline,
   IoArrowDownCircleOutline,
-} from 'react-icons/io5';
+} from '../../components/Icons';
 import {
   AdminStoreItem,
   downloadCsv,

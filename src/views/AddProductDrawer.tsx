@@ -11,7 +11,7 @@ import {
   IoChevronUpOutline, 
   IoTrashOutline,
   IoAlertCircleOutline
-} from 'react-icons/io5';
+} from '../components/Icons';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
 

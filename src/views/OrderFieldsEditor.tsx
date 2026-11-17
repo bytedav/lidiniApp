@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { IoChevronDownOutline, IoChevronUpOutline, IoTrashOutline, IoCloseOutline, IoCreateOutline, IoChatbubbleOutline, IoCheckmarkCircle, IoAddOutline } from 'react-icons/io5';
+import { IoChevronDownOutline, IoChevronUpOutline, IoTrashOutline, IoCloseOutline, IoCreateOutline, IoChatbubbleOutline, IoCheckmarkCircle, IoAddOutline } from '../components/Icons';
 import { OrderField } from '../types';
 import { DEFAULT_DELIVERY_OPTIONS, SYSTEM_FIELD_DESCRIPTIONS, isSystemOrderField, resolveDeliveryOptionsOrder, resolveSystemKey } from '../mockData';
 

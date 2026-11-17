@@ -15,7 +15,7 @@ import {
   IoOpenOutline,
   IoSparklesOutline,
   IoCheckmarkOutline
-} from 'react-icons/io5';
+} from '../components/Icons';
 
 interface WelcomeViewProps {
   store: StoreSettings;

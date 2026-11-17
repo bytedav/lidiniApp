@@ -13,7 +13,7 @@ import {
   IoWarningOutline,
   IoCheckmarkCircleOutline,
   IoLockClosedOutline,
-} from 'react-icons/io5';
+} from '../../components/Icons';
 import {
   AdminAuditLogItem,
   DbOrphansAuditReport,

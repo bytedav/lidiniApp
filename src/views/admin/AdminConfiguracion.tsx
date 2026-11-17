@@ -10,7 +10,7 @@ import {
   IoStar,
   IoChevronDownOutline,
   IoChevronUpOutline,
-} from 'react-icons/io5';
+} from '../../components/Icons';
 import { SubTabsNav } from '../../components/SubTabsNav';
 import {
   SaasConfig,

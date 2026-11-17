@@ -5,7 +5,7 @@ import {
   IoChevronDownOutline,
   IoCheckmarkCircleOutline,
   IoMailOutline,
-} from 'react-icons/io5';
+} from '../components/Icons';
 import { loadBusinessCategories, registerUserAndStore, RegisterData } from '../services/storeService';
 import { DEFAULT_BUSINESS_CATEGORIES } from '../mockData';
 import { StoreSettings } from '../types';

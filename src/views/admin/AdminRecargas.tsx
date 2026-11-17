@@ -12,7 +12,7 @@ import {
   IoCardOutline,
   IoOpenOutline,
   IoDownloadOutline,
-} from 'react-icons/io5';
+} from '../../components/Icons';
 import { downloadCsv } from '../../services/adminService';
 import {
   isPrivateMediaUrl,

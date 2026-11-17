@@ -6,7 +6,7 @@ import {
   IoCalendarOutline,
   IoCloseOutline,
   IoChevronForwardOutline,
-} from 'react-icons/io5';
+} from '../../components/Icons';
 import { AdminFeedbackItem } from '../../services/adminService';
 
 interface AdminFeedbacksProps {

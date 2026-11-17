@@ -3,7 +3,7 @@ import {
   IoLogoWhatsapp,
   IoRefreshOutline,
   IoSearchOutline,
-} from 'react-icons/io5';
+} from '../../components/Icons';
 import {
   ChatbotConnectionStatus,
   fetchAdminChatbotOverview,

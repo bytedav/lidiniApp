@@ -9,7 +9,7 @@ import {
   IoStorefrontOutline,
   IoCloseOutline,
   IoChevronForwardOutline,
-} from 'react-icons/io5';
+} from '../../components/Icons';
 import { AdminNewsItem, NEWS_BADGE_CONFIG } from '../../services/adminService';
 
 interface AdminNovedadesProps {

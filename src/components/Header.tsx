@@ -1,5 +1,24 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import {
+  MenuInicioIcon,
+  MenuConversacionesIcon,
+  MenuRecordatoriosIcon,
+  MenuPedidosIcon,
+  MenuCajaIcon,
+  MenuProductosIcon,
+  MenuVendedorIcon,
+  MenuPreguntasIcon,
+  MenuMiWebIcon,
+  MenuPromocionesIcon,
+  MenuContactosIcon,
+  MenuMetricasIcon,
+  MenuCanalesIcon,
+  MenuIntegracionesIcon,
+  MenuMetaAdsIcon,
+  MenuAsesoriasIcon,
+  MenuOpinionIcon,
+  MenuChatWebIcon,
+  MenuMessengerIcon,
   IoHelpCircleOutline,
   IoLogOutOutline,
   IoOpenOutline,
@@ -8,37 +27,26 @@ import {
   IoChevronForwardOutline,
   IoChevronDownOutline,
   IoShieldCheckmarkOutline,
-  IoHomeOutline,
-  IoChatbubbleEllipsesOutline,
-  IoReceiptOutline,
-  IoCubeOutline,
-  IoGlobeOutline,
-  IoPricetagOutline,
-  IoPeopleOutline,
-  IoTrendingUpOutline,
-  IoGitNetworkOutline,
-  IoExtensionPuzzleOutline,
   IoEllipsisHorizontal,
   IoLogoWhatsapp,
   IoLogoInstagram,
   IoLogoTiktok,
-  IoChatbubbleOutline,
   IoPaperPlaneOutline,
-  IoMegaphoneOutline,
-  IoQrCodeOutline,
   IoImagesOutline,
   IoCarOutline,
   IoCardOutline,
   IoSparklesOutline,
-  IoNotificationsOutline,
   IoGridOutline,
   IoSettingsOutline,
   IoKeyOutline,
-  IoBookOutline,
+  IoSchoolOutline,
+  IoHeadsetOutline,
+  IoHelpBuoyOutline,
   IoGiftOutline,
+  IoFlaskOutline,
   IoPersonCircleOutline,
   IoAddOutline,
-} from 'react-icons/io5';
+} from './Icons';
 import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -68,6 +76,7 @@ export interface DashboardLayoutProps extends HeaderProps {
   chatbotFilter?: 'all' | 'unattended';
   onChatbotFilterChange?: (filter: 'all' | 'unattended') => void;
   onOpenPlans?: () => void;
+  onOpenFeedback?: () => void;
 }
 
 interface SidebarSubEntry {
@@ -80,6 +89,7 @@ interface SidebarSubEntry {
   isActive?: boolean;
   rightDotColor?: string;
   onClick?: () => void;
+  subItems?: SidebarSubEntry[];
 }
 
 interface SidebarEntry {
@@ -272,6 +282,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   chatbotFilter = 'all',
   onChatbotFilterChange,
   onOpenPlans,
+  onOpenFeedback,
   storeSlug,
   onLogout,
   onOpenHelp,
@@ -296,12 +307,19 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const [expandedSubmenus, setExpandedSubmenus] = useState<Record<string, boolean>>({});
   const [comingSoonNotice, setComingSoonNotice] = useState<string | null>(null);
 
+  const asideRef = useRef<HTMLElement>(null);
+
   const [collapsedFlyout, setCollapsedFlyout] = useState<{
-    entry: SidebarEntry;
+    entryId: string;
+    left: number;
+  } | null>(null);
+  const collapsedFlyoutRef = useRef<HTMLDivElement>(null);
+
+  const [collapsedTooltip, setCollapsedTooltip] = useState<{
+    label: string;
     top: number;
     left: number;
   } | null>(null);
-  const flyoutCloseTimerRef = useRef<number | null>(null);
 
   const [morePopover, setMorePopover] = useState<{ top: number; left: number } | null>(null);
   const morePopoverRef = useRef<HTMLDivElement>(null);
@@ -321,6 +339,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   useEffect(() => {
     setCollapsedFlyout(null);
+    setCollapsedTooltip(null);
     setMorePopover(null);
     setIsAccountMenuOpen(false);
   }, [activeTab, activeSubTab]);
@@ -336,24 +355,59 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       ) {
         setMorePopover(null);
       }
+      if (
+        collapsedFlyoutRef.current &&
+        !collapsedFlyoutRef.current.contains(target) &&
+        asideRef.current &&
+        !asideRef.current.contains(target)
+      ) {
+        setCollapsedFlyout(null);
+      }
       if (accountMenuRef.current && !accountMenuRef.current.contains(target)) {
         setIsAccountMenuOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (flyoutCloseTimerRef.current) {
-        window.clearTimeout(flyoutCloseTimerRef.current);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCollapsedFlyout(null);
+        setCollapsedTooltip(null);
+        setMorePopover(null);
+        setIsAccountMenuOpen(false);
       }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
 
+  // Clamp "Más" popover vertically within viewport based on real rendered height
+  useLayoutEffect(() => {
+    if (!morePopover || !morePopoverRef.current) return;
+    const clampPosition = () => {
+      if (!morePopoverRef.current) return;
+      const rect = morePopoverRef.current.getBoundingClientRect();
+      const margin = 12;
+      const maxTop = Math.max(margin, window.innerHeight - rect.height - margin);
+      const triggerRect = moreTriggerRef.current?.getBoundingClientRect();
+      const desiredTop = triggerRect
+        ? Math.max(margin, triggerRect.bottom - rect.height)
+        : morePopover.top;
+      const clampedTop = Math.min(Math.max(margin, desiredTop), maxTop);
+      if (Math.abs(clampedTop - morePopover.top) > 1) {
+        setMorePopover((prev) => (prev ? { ...prev, top: clampedTop } : null));
+      }
+    };
+    clampPosition();
+    window.addEventListener('resize', clampPosition);
+    return () => window.removeEventListener('resize', clampPosition);
+  }, [morePopover]);
+
   const toggleSidebar = () => {
     setCollapsedFlyout(null);
+    setCollapsedTooltip(null);
     setMorePopover(null);
     setIsAccountMenuOpen(false);
     setSidebarCollapsed((prev) => {
@@ -369,6 +423,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   const navigateTo = (tab: string, subTab?: string) => {
     setCollapsedFlyout(null);
+    setCollapsedTooltip(null);
     setMorePopover(null);
     if (subTab && onSubTabChange) {
       onSubTabChange(tab, subTab);
@@ -379,7 +434,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   const isDefaultStoreNav = !tabs;
 
-  // Estructura completa del menú lateral en modo tienda (siguiendo el diseño y orden de las capturas)
+  // Estructura exacta del menú lateral según las capturas (solo conectado lo implementado literalmente; el resto en Pronto)
   const storeMenuGroups: {
     top: SidebarEntry[];
     equipo: SidebarEntry[];
@@ -389,14 +444,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'inicio',
         label: 'Inicio',
-        icon: <IoHomeOutline className="w-[18px] h-[18px]" />,
+        icon: <MenuInicioIcon className="w-[18px] h-[18px]" />,
         isActive: activeTab === 'inicio' && activeSubTab !== 'pedidos',
         onClick: () => navigateTo('inicio', 'general'),
       },
       {
         id: 'conversaciones',
         label: 'Conversaciones',
-        icon: <IoChatbubbleEllipsesOutline className="w-[18px] h-[18px]" />,
+        icon: <MenuConversacionesIcon className="w-[18px] h-[18px]" />,
         isActive: activeTab === 'chatbot',
         onClick: () => {
           onChatbotFilterChange?.('all');
@@ -430,6 +485,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'conv-recordatorios',
             label: 'Recordatorios',
+            icon: <MenuRecordatoriosIcon className="w-4 h-4" />,
             badgeText: 'Pronto',
             comingSoon: true,
           },
@@ -438,7 +494,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'pedidos',
         label: 'Pedidos',
-        icon: <IoReceiptOutline className="w-[18px] h-[18px]" />,
+        icon: <MenuPedidosIcon className="w-[18px] h-[18px]" />,
         badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
         isActive: activeTab === 'inicio' && activeSubTab === 'pedidos',
         onClick: () => navigateTo('inicio', 'pedidos'),
@@ -446,7 +502,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'todos-pedidos',
             label: 'Todos los pedidos',
-            icon: <IoReceiptOutline className="w-4 h-4" />,
+            icon: <MenuPedidosIcon className="w-4 h-4" />,
             badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
             isActive: activeTab === 'inicio' && activeSubTab === 'pedidos',
             onClick: () => navigateTo('inicio', 'pedidos'),
@@ -454,7 +510,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'caja',
             label: 'Caja',
-            icon: <IoQrCodeOutline className="w-4 h-4" />,
+            icon: <MenuCajaIcon className="w-4 h-4" />,
             badgeText: 'Pronto',
             comingSoon: true,
           },
@@ -463,14 +519,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'productos',
         label: 'Productos',
-        icon: <IoCubeOutline className="w-[18px] h-[18px]" />,
+        icon: <MenuProductosIcon className="w-[18px] h-[18px]" />,
         isActive: activeTab === 'productos',
         onClick: () => navigateTo('productos'),
         subItems: [
           {
             id: 'mis-productos',
             label: 'Mis productos',
-            icon: <IoCubeOutline className="w-4 h-4" />,
+            icon: <MenuProductosIcon className="w-4 h-4" />,
             isActive: activeTab === 'productos',
             onClick: () => navigateTo('productos'),
           },
@@ -488,12 +544,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'vendedor',
         label: 'Vendedor',
-        icon: <IoStorefrontOutline className="w-[18px] h-[18px]" />,
+        icon: <MenuVendedorIcon className="w-[18px] h-[18px]" />,
         isActive:
           activeTab === 'configuracion' &&
-          (activeSubTab === 'informacion-general' ||
-            activeSubTab === 'campos-adicionales' ||
-            activeSubTab === 'metodos-pago'),
+          (activeSubTab === 'informacion-general' || activeSubTab === 'metodos-pago'),
         subItems: [
           {
             id: 'tu-negocio',
@@ -506,8 +560,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             id: 'envios-plazos',
             label: 'Envíos y plazos',
             icon: <IoCarOutline className="w-4 h-4" />,
-            isActive: activeTab === 'configuracion' && activeSubTab === 'campos-adicionales',
-            onClick: () => navigateTo('configuracion', 'campos-adicionales'),
+            badgeText: 'Pronto',
+            comingSoon: true,
           },
           {
             id: 'metodos-pago',
@@ -519,24 +573,40 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'agente-ai',
             label: 'Agente AI',
-            icon: <IoSparklesOutline className="w-4 h-4" />,
-            isActive: false,
-            onClick: () => {
-              onChatbotFilterChange?.('all');
-              navigateTo('chatbot');
-            },
+            icon: <MenuVendedorIcon className="w-4 h-4" />,
+            badgeText: 'Pronto',
+            subItems: [
+              {
+                id: 'agente-ai-personalidad',
+                label: 'Personalidad',
+                badgeText: 'Pronto',
+                comingSoon: true,
+              },
+              {
+                id: 'agente-ai-mensajes',
+                label: 'Mensajes',
+                badgeText: 'Pronto',
+                comingSoon: true,
+              },
+              {
+                id: 'agente-ai-flujos',
+                label: 'Flujos y Reglas',
+                badgeText: 'Pronto',
+                comingSoon: true,
+              },
+            ],
           },
           {
             id: 'vendedor-recordatorios',
             label: 'Recordatorios',
-            icon: <IoNotificationsOutline className="w-4 h-4" />,
+            icon: <MenuRecordatoriosIcon className="w-4 h-4" />,
             badgeText: 'Pronto',
             comingSoon: true,
           },
           {
             id: 'preguntas-frecuentes',
             label: 'Preguntas frecuentes',
-            icon: <IoHelpCircleOutline className="w-4 h-4" />,
+            icon: <MenuPreguntasIcon className="w-4 h-4" />,
             badgeText: 'Pronto',
             comingSoon: true,
           },
@@ -552,7 +622,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'mi-web',
         label: 'Mi web',
-        icon: <IoGlobeOutline className="w-[18px] h-[18px]" />,
+        icon: <MenuMiWebIcon className="w-[18px] h-[18px]" />,
         isActive: activeTab === 'configuracion' && activeSubTab === 'personalizacion',
         onClick: () => navigateTo('configuracion', 'personalizacion'),
       },
@@ -561,50 +631,28 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'promociones',
         label: 'Promociones',
-        icon: <IoPricetagOutline className="w-[18px] h-[18px]" />,
-        isActive:
-          activeTab === 'promocionar' ||
-          (activeTab === 'configuracion' && activeSubTab === 'cupones'),
-        onClick: () => navigateTo('promocionar', 'compartir'),
-        subItems: [
-          {
-            id: 'promo-cupones',
-            label: 'Cupones y monto mínimo',
-            isActive: activeTab === 'configuracion' && activeSubTab === 'cupones',
-            onClick: () => navigateTo('configuracion', 'cupones'),
-          },
-          {
-            id: 'promo-compartir',
-            label: 'Compartir catálogo',
-            isActive: activeTab === 'promocionar' && activeSubTab === 'compartir',
-            onClick: () => navigateTo('promocionar', 'compartir'),
-          },
-          {
-            id: 'promo-impresos',
-            label: 'Diseños impresos',
-            isActive: activeTab === 'promocionar' && activeSubTab === 'disenos-impresos',
-            onClick: () => navigateTo('promocionar', 'disenos-impresos'),
-          },
-        ],
+        icon: <MenuPromocionesIcon className="w-[18px] h-[18px]" />,
+        badgeText: 'Pronto',
+        comingSoon: true,
       },
       {
         id: 'contactos',
         label: 'Contactos',
-        icon: <IoPeopleOutline className="w-[18px] h-[18px]" />,
+        icon: <MenuContactosIcon className="w-[18px] h-[18px]" />,
         badgeText: 'Pronto',
         comingSoon: true,
       },
       {
         id: 'metricas',
         label: 'Métricas',
-        icon: <IoTrendingUpOutline className="w-[18px] h-[18px]" />,
+        icon: <MenuMetricasIcon className="w-[18px] h-[18px]" />,
         isActive: activeTab === 'reportes',
         onClick: () => navigateTo('reportes'),
       },
       {
         id: 'canales',
         label: 'Canales',
-        icon: <IoGitNetworkOutline className="w-[18px] h-[18px]" />,
+        icon: <MenuCanalesIcon className="w-[18px] h-[18px]" />,
         rightIcon: <IoLogoWhatsapp className="w-4 h-4 text-[#16a34a]" />,
         subItems: [
           {
@@ -612,6 +660,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             label: 'WhatsApp',
             icon: <IoLogoWhatsapp className="w-4 h-4 text-[#16a34a]" />,
             rightDotColor: 'bg-[#10b981]',
+            isActive: activeTab === 'chatbot',
             onClick: () => {
               onChatbotFilterChange?.('all');
               navigateTo('chatbot');
@@ -627,7 +676,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'canal-messenger',
             label: 'Messenger',
-            icon: <IoChatbubbleOutline className="w-4 h-4" />,
+            icon: <MenuMessengerIcon className="w-4 h-4" />,
             badgeText: 'Pronto',
             comingSoon: true,
           },
@@ -648,14 +697,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'canal-chatweb',
             label: 'Chat web',
-            icon: <IoChatbubbleEllipsesOutline className="w-4 h-4" />,
+            icon: <MenuChatWebIcon className="w-4 h-4" />,
             badgeText: 'Pronto',
             comingSoon: true,
           },
           {
             id: 'canal-metaads',
             label: 'Meta Ads',
-            icon: <IoMegaphoneOutline className="w-4 h-4" />,
+            icon: <MenuMetaAdsIcon className="w-4 h-4" />,
             badgeText: 'Pronto',
             comingSoon: true,
           },
@@ -664,31 +713,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'integraciones',
         label: 'Integraciones',
-        icon: <IoExtensionPuzzleOutline className="w-[18px] h-[18px]" />,
+        icon: <MenuIntegracionesIcon className="w-[18px] h-[18px]" />,
         badgeText: 'Pronto',
         comingSoon: true,
       },
     ],
   };
-
-  // Auto-expand active menu branch when route changes
-  useEffect(() => {
-    if (!isDefaultStoreNav) return;
-    const allEntries = [
-      ...storeMenuGroups.top,
-      ...storeMenuGroups.equipo,
-      ...storeMenuGroups.negocio,
-    ];
-    const activeParent = allEntries.find(
-      (entry) => entry.subItems && entry.subItems.some((sub) => sub.isActive)
-    );
-    if (activeParent) {
-      setExpandedSubmenus((prev) =>
-        prev[activeParent.id] ? prev : { ...prev, [activeParent.id]: true }
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, activeSubTab, chatbotFilter]);
 
   const adminEntries: SidebarEntry[] = (tabs || defaultMainTabs).map((t) => ({
     id: t.id,
@@ -699,49 +729,56 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     onClick: () => onTabChange(t.id),
   }));
 
-  const openFlyoutForElement = (entry: SidebarEntry, el: HTMLElement) => {
-    if (flyoutCloseTimerRef.current) {
-      window.clearTimeout(flyoutCloseTimerRef.current);
-      flyoutCloseTimerRef.current = null;
-    }
+  const allSidebarEntries: SidebarEntry[] = isDefaultStoreNav
+    ? [...storeMenuGroups.top, ...storeMenuGroups.equipo, ...storeMenuGroups.negocio]
+    : adminEntries;
+
+  const activeCollapsedFlyoutEntry = collapsedFlyout
+    ? allSidebarEntries.find((item) => item.id === collapsedFlyout.entryId) || null
+    : null;
+
+  const showCollapsedTooltip = (label: string, el: HTMLElement) => {
+    if (!sidebarCollapsed) return;
+    const rect = el.getBoundingClientRect();
+    setCollapsedTooltip({
+      label,
+      top: rect.top + rect.height / 2,
+      left: rect.right + 10,
+    });
+  };
+
+  const hideCollapsedTooltip = () => {
+    setCollapsedTooltip(null);
+  };
+
+  const toggleCollapsedFlyout = (entry: SidebarEntry, el: HTMLElement) => {
+    setMorePopover(null);
+    setCollapsedTooltip(null);
     if (!sidebarCollapsed || !entry.subItems || entry.subItems.length === 0) {
       setCollapsedFlyout(null);
       return;
     }
     const rect = el.getBoundingClientRect();
-    const maxTop = Math.max(12, window.innerHeight - (entry.subItems.length * 36 + 76));
-    setCollapsedFlyout({
-      entry,
-      top: Math.min(Math.max(12, rect.top - 8), maxTop),
-      left: rect.right + 10,
-    });
-  };
-
-  const scheduleCloseFlyout = () => {
-    if (flyoutCloseTimerRef.current) {
-      window.clearTimeout(flyoutCloseTimerRef.current);
-    }
-    flyoutCloseTimerRef.current = window.setTimeout(() => {
-      setCollapsedFlyout(null);
-    }, 140);
-  };
-
-  const cancelCloseFlyout = () => {
-    if (flyoutCloseTimerRef.current) {
-      window.clearTimeout(flyoutCloseTimerRef.current);
-      flyoutCloseTimerRef.current = null;
-    }
+    setCollapsedFlyout((prev) =>
+      prev && prev.entryId === entry.id
+        ? null
+        : {
+            entryId: entry.id,
+            left: rect.right + 10,
+          }
+    );
   };
 
   const toggleMorePopover = (el: HTMLElement) => {
     setCollapsedFlyout(null);
+    setCollapsedTooltip(null);
     if (morePopover) {
       setMorePopover(null);
       return;
     }
     const rect = el.getBoundingClientRect();
-    const panelHeight = 408;
-    const top = Math.max(16, Math.min(rect.top - 220, window.innerHeight - panelHeight - 16));
+    const estimatedHeight = 520;
+    const top = Math.max(12, Math.min(rect.bottom - estimatedHeight, window.innerHeight - estimatedHeight - 12));
     setMorePopover({
       top,
       left: rect.right + 10,
@@ -757,29 +794,17 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const renderSidebarEntry = (entry: SidebarEntry) => {
     const hasSubItems = Boolean(entry.subItems && entry.subItems.length > 0);
     const isSubmenuOpen = !sidebarCollapsed && hasSubItems && Boolean(expandedSubmenus[entry.id]);
+    const isCollapsedFlyoutOpen = sidebarCollapsed && collapsedFlyout?.entryId === entry.id;
 
     return (
-      <div
-        key={entry.id}
-        className="space-y-0.5"
-        onMouseEnter={(e) => {
-          if (sidebarCollapsed && hasSubItems) {
-            openFlyoutForElement(entry, e.currentTarget);
-          }
-        }}
-        onMouseLeave={() => {
-          if (sidebarCollapsed && hasSubItems) {
-            scheduleCloseFlyout();
-          }
-        }}
-      >
+      <div key={entry.id} className="space-y-0.5">
         <div
           className={`w-full flex items-center transition-colors rounded-xl ${
             sidebarCollapsed
               ? 'justify-center w-10 h-10 mx-auto relative'
               : 'justify-between gap-1'
           } ${
-            entry.isActive
+            entry.isActive || isCollapsedFlyoutOpen
               ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
               : entry.comingSoon
                 ? 'text-slate-400 hover:text-slate-600 hover:bg-white/60 font-medium'
@@ -788,25 +813,30 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         >
           <button
             type="button"
+            onMouseEnter={(e) => showCollapsedTooltip(entry.label, e.currentTarget)}
+            onMouseLeave={hideCollapsedTooltip}
             onClick={(e) => {
+              hideCollapsedTooltip();
               if (entry.comingSoon) {
+                setCollapsedFlyout(null);
+                setMorePopover(null);
                 triggerComingSoon(entry.label);
                 return;
               }
               if (sidebarCollapsed && hasSubItems) {
-                openFlyoutForElement(entry, e.currentTarget);
+                toggleCollapsedFlyout(entry, e.currentTarget);
+                return;
               }
               if (entry.onClick) {
                 entry.onClick();
-              }
-              if (!sidebarCollapsed && hasSubItems) {
+              } else if (!sidebarCollapsed && hasSubItems) {
                 setExpandedSubmenus((prev) => ({
                   ...prev,
-                  [entry.id]: entry.onClick ? (entry.isActive ? !prev[entry.id] : true) : !prev[entry.id],
+                  [entry.id]: !prev[entry.id],
                 }));
               }
             }}
-            title={sidebarCollapsed ? entry.label : undefined}
+            aria-label={entry.label}
             className={`flex items-center cursor-pointer min-w-0 ${
               sidebarCollapsed
                 ? 'justify-center w-10 h-10'
@@ -875,46 +905,100 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {/* Expanded submenu tree */}
         {isSubmenuOpen && entry.subItems && (
           <div className="ml-5 pl-2.5 py-0.5 border-l border-slate-200/90 space-y-0.5">
-            {entry.subItems.map((sub) => (
-              <button
-                key={sub.id}
-                type="button"
-                onClick={() => {
-                  if (sub.comingSoon) {
-                    triggerComingSoon(sub.label);
-                    return;
-                  }
-                  sub.onClick?.();
-                }}
-                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
-                  sub.isActive
-                    ? 'bg-white text-[#164e43] font-semibold shadow-2xs border border-slate-200/70'
-                    : sub.comingSoon
-                      ? 'text-slate-400 hover:text-slate-600 hover:bg-white/60 font-medium'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/75 font-medium'
-                }`}
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  {sub.icon && (
-                    <span className={`shrink-0 ${sub.isActive ? 'text-[#164e43]' : sub.comingSoon ? 'text-slate-400' : 'text-slate-500'}`}>
-                      {sub.icon}
+            {entry.subItems.map((sub) => {
+              const hasNested = Boolean(sub.subItems && sub.subItems.length > 0);
+              const isNestedOpen = hasNested && Boolean(expandedSubmenus[sub.id]);
+              return (
+                <div key={sub.id} className="space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (hasNested) {
+                        setExpandedSubmenus((prev) => ({
+                          ...prev,
+                          [sub.id]: !prev[sub.id],
+                        }));
+                        return;
+                      }
+                      if (sub.comingSoon) {
+                        triggerComingSoon(sub.label);
+                        return;
+                      }
+                      sub.onClick?.();
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
+                      sub.isActive
+                        ? 'bg-white text-[#164e43] font-semibold shadow-2xs border border-slate-200/70'
+                        : sub.comingSoon || hasNested
+                          ? 'text-slate-400 hover:text-slate-600 hover:bg-white/60 font-medium'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/75 font-medium'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      {sub.icon && (
+                        <span
+                          className={`shrink-0 ${
+                            sub.isActive
+                              ? 'text-[#164e43]'
+                              : sub.comingSoon || hasNested
+                                ? 'text-slate-400'
+                                : 'text-slate-500'
+                          }`}
+                        >
+                          {sub.icon}
+                        </span>
+                      )}
+                      <span className="truncate">{sub.label}</span>
                     </span>
-                  )}
-                  <span className="truncate">{sub.label}</span>
-                </span>
-                <span className="flex items-center gap-1.5 shrink-0">
-                  {typeof sub.badge === 'number' && sub.badge > 0 && (
-                    <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full leading-none tabular-nums">
-                      {sub.badge}
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      {typeof sub.badge === 'number' && sub.badge > 0 && (
+                        <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full leading-none tabular-nums">
+                          {sub.badge}
+                        </span>
+                      )}
+                      {sub.badgeText && renderProntoBadge(sub.badgeText)}
+                      {sub.rightDotColor && (
+                        <span className={`w-2 h-2 rounded-full ${sub.rightDotColor}`} />
+                      )}
+                      {hasNested &&
+                        (isNestedOpen ? (
+                          <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
+                        ) : (
+                          <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
+                        ))}
                     </span>
+                  </button>
+
+                  {isNestedOpen && sub.subItems && (
+                    <div className="ml-4 pl-2.5 py-0.5 border-l border-slate-200/90 space-y-0.5">
+                      {sub.subItems.map((nested) => (
+                        <button
+                          key={nested.id}
+                          type="button"
+                          onClick={() => {
+                            if (nested.comingSoon) {
+                              triggerComingSoon(nested.label);
+                              return;
+                            }
+                            nested.onClick?.();
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] transition-colors cursor-pointer text-left ${
+                            nested.isActive
+                              ? 'bg-white text-[#164e43] font-semibold shadow-2xs border border-slate-200/70'
+                              : nested.comingSoon
+                                ? 'text-slate-400 hover:text-slate-600 hover:bg-white/60 font-medium'
+                                : 'text-slate-600 hover:text-slate-900 hover:bg-white/75 font-medium'
+                          }`}
+                        >
+                          <span className="truncate">{nested.label}</span>
+                          {nested.badgeText && renderProntoBadge(nested.badgeText)}
+                        </button>
+                      ))}
+                    </div>
                   )}
-                  {sub.badgeText && renderProntoBadge(sub.badgeText)}
-                  {sub.rightDotColor && (
-                    <span className={`w-2 h-2 rounded-full ${sub.rightDotColor}`} />
-                  )}
-                </span>
-              </button>
-            ))}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
@@ -951,7 +1035,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
       {/* Laptop / Desktop Left Sidebar (>= md) */}
       <aside
-        className={`hidden md:flex flex-col shrink-0 bg-[#f8fafc] sticky top-0 h-[100dvh] z-30 transition-all duration-200 ${
+        ref={asideRef}
+        className={`hidden md:flex flex-col shrink-0 self-start bg-[#f8fafc] sticky top-0 h-[100dvh] z-30 transition-all duration-200 ${
           sidebarCollapsed ? 'w-[68px]' : 'w-[248px]'
         }`}
       >
@@ -1024,7 +1109,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               href={`https://lidini.com/${storeSlug || ''}`}
               target="_blank"
               rel="noopener noreferrer"
-              title={`VER TIENDA (${storeSlug || 'lidini.com'})`}
+              onMouseEnter={(e) =>
+                showCollapsedTooltip(`VER TIENDA (${storeSlug || 'lidini.com'})`, e.currentTarget)
+              }
+              onMouseLeave={hideCollapsedTooltip}
+              aria-label="Ver tienda"
               className="mx-auto flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
             >
               <IoOpenOutline className="w-4 h-4 text-slate-600" />
@@ -1051,14 +1140,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {/* Scrollable Vertical Menu */}
         <nav
           aria-label="Menú principal"
-          className={`flex-1 overflow-y-auto py-1 space-y-0.5 ${sidebarCollapsed ? 'px-2' : 'px-2.5'}`}
+          className={`flex-1 min-h-0 overflow-y-auto py-1 space-y-0.5 ${sidebarCollapsed ? 'px-2' : 'px-2.5'}`}
         >
           {isDefaultStoreNav ? (
             <>
               <div className="space-y-0.5">{storeMenuGroups.top.map(renderSidebarEntry)}</div>
 
               {/* MI EQUIPO */}
-              <div className="pt-3.5 mt-2 space-y-0.5">
+              {sidebarCollapsed && <div className="my-2 mx-2 border-t border-slate-200/80" />}
+              <div className={`${sidebarCollapsed ? 'space-y-0.5' : 'pt-3.5 mt-2 space-y-0.5'}`}>
                 {!sidebarCollapsed && (
                   <div className="px-2.5 pb-1 flex items-center justify-between">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -1066,8 +1156,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={() => navigateTo('configuracion', 'cuenta')}
-                      title="Configuración de cuenta"
+                      onClick={() => triggerComingSoon('Mi equipo')}
+                      title="Mi equipo (Pronto)"
                       className="w-5 h-5 rounded-md bg-[#f0fdf4] hover:bg-emerald-100 text-[#164e43] flex items-center justify-center cursor-pointer transition-colors"
                     >
                       <IoAddOutline className="w-3.5 h-3.5" />
@@ -1078,7 +1168,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </div>
 
               {/* MI NEGOCIO */}
-              <div className="pt-3.5 mt-2 space-y-0.5">
+              {sidebarCollapsed && <div className="my-2 mx-2 border-t border-slate-200/80" />}
+              <div className={`${sidebarCollapsed ? 'space-y-0.5' : 'pt-3.5 mt-2 space-y-0.5'}`}>
                 {!sidebarCollapsed && (
                   <div className="px-2.5 pb-1">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -1092,8 +1183,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 <button
                   ref={moreTriggerRef}
                   type="button"
+                  onMouseEnter={(e) => showCollapsedTooltip('Más', e.currentTarget)}
+                  onMouseLeave={hideCollapsedTooltip}
                   onClick={(e) => toggleMorePopover(e.currentTarget)}
-                  title={sidebarCollapsed ? 'Más opciones' : undefined}
+                  aria-label="Más"
                   className={`w-full flex items-center transition-colors rounded-xl cursor-pointer ${
                     sidebarCollapsed
                       ? 'justify-center w-10 h-10 mx-auto'
@@ -1120,23 +1213,26 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </nav>
 
         {/* Bottom Footer */}
-        <div className={`mt-auto border-t border-slate-200/80 space-y-1 ${sidebarCollapsed ? 'p-2' : 'px-2.5 py-2.5'}`}>
+        <div className={`mt-auto shrink-0 border-t border-slate-200/80 space-y-1 ${sidebarCollapsed ? 'p-2' : 'px-2.5 py-2.5'}`}>
           {!isAdminMode && (
             <button
               type="button"
+              onMouseEnter={(e) => showCollapsedTooltip('Planes y precios', e.currentTarget)}
+              onMouseLeave={hideCollapsedTooltip}
               onClick={() => {
+                hideCollapsedTooltip();
                 if (onOpenPlans) {
                   onOpenPlans();
                 } else {
                   navigateTo('inicio', 'general');
                 }
               }}
-              title={sidebarCollapsed ? 'Planes y precios' : undefined}
+              aria-label="Planes y precios"
               className={`flex items-center rounded-xl text-slate-700 hover:text-slate-950 hover:bg-white/85 font-medium text-[13.5px] transition-colors cursor-pointer ${
                 sidebarCollapsed ? 'w-10 h-10 mx-auto justify-center' : 'w-full gap-2.5 px-2.5 py-1.5'
               }`}
             >
-              <IoPricetagOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+              <MenuPromocionesIcon className="w-[18px] h-[18px] text-slate-500 shrink-0" />
               {!sidebarCollapsed && <span className="truncate">Planes y precios</span>}
             </button>
           )}
@@ -1144,51 +1240,51 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {!isAdminMode && onNavigateToAdmin && (
             <button
               type="button"
-              onClick={onNavigateToAdmin}
-              title="Panel Administrativo Central (/admin)"
+              onMouseEnter={(e) => showCollapsedTooltip('ADMIN', e.currentTarget)}
+              onMouseLeave={hideCollapsedTooltip}
+              onClick={() => {
+                hideCollapsedTooltip();
+                onNavigateToAdmin();
+              }}
+              aria-label="Panel Administrativo Central"
               className={`flex items-center justify-center gap-1.5 rounded-xl bg-[#164e43] hover:bg-[#164034] text-white font-bold text-xs tracking-wider transition-colors cursor-pointer ${
-                sidebarCollapsed ? 'w-10 h-10 mx-auto' : 'w-full px-3 py-1.5'
+                sidebarCollapsed ? 'w-9 h-9 mx-auto' : 'w-full px-3 py-1.5'
               }`}
             >
               {sidebarCollapsed ? <IoShieldCheckmarkOutline className="w-4 h-4" /> : <span>ADMIN</span>}
             </button>
           )}
 
-          {sidebarCollapsed && !isAdminMode && onOpenHelp && (
-            <button
-              type="button"
-              onClick={onOpenHelp}
-              title="Ayuda"
-              className="w-10 h-10 mx-auto flex items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white/85 transition-colors cursor-pointer"
-            >
-              <IoHelpCircleOutline className="w-5 h-5" />
-            </button>
-          )}
-
-          {/* Account + Saldo split footer */}
-          <div ref={accountMenuRef} className="relative pt-1 border-t border-slate-200/70">
+          {/* Account + Saldo split footer (or compact avatar circle when collapsed) */}
+          <div ref={accountMenuRef} className={`relative ${sidebarCollapsed ? 'pt-1' : 'pt-1 border-t border-slate-200/70'}`}>
             {sidebarCollapsed ? (
-              <div className="flex flex-col items-center gap-1">
-                {!isAdminMode && (
-                  <button
-                    type="button"
-                    onClick={onOpenBalance}
-                    title={`Saldo: S/ ${balance.toFixed(2)}`}
-                    className="w-10 h-10 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#164e43] flex items-center justify-center cursor-pointer relative transition-colors"
-                  >
-                    <IoWalletOutline className="w-4 h-4" />
-                    {pendingCount > 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-500" />
-                    )}
-                  </button>
-                )}
+              <div className="flex flex-col items-center">
                 <button
                   type="button"
-                  onClick={onLogout}
-                  title="Cerrar sesión"
-                  className="w-10 h-10 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white/85 flex items-center justify-center cursor-pointer transition-colors"
+                  onMouseEnter={(e) =>
+                    showCollapsedTooltip(
+                      storeSlug || (isAdminMode ? adminRole || 'Admin' : 'Mi cuenta'),
+                      e.currentTarget
+                    )
+                  }
+                  onMouseLeave={hideCollapsedTooltip}
+                  onClick={() => {
+                    hideCollapsedTooltip();
+                    setCollapsedFlyout(null);
+                    setMorePopover(null);
+                    setIsAccountMenuOpen((v) => !v);
+                  }}
+                  aria-label="Cuenta y saldo"
+                  className="relative w-9 h-9 rounded-full bg-white border border-slate-200 hover:border-slate-300 text-slate-800 text-xs font-extrabold flex items-center justify-center cursor-pointer transition-colors shadow-2xs uppercase"
                 >
-                  <IoLogOutOutline className="w-4 h-4" />
+                  {(storeSlug?.[0] || (isAdminMode ? 'A' : 'L')).toUpperCase()}
+                  {!isAdminMode && (
+                    <span
+                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                        pendingCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-[#10b981]'
+                      }`}
+                    />
+                  )}
                 </button>
               </div>
             ) : (
@@ -1248,11 +1344,42 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </div>
             )}
 
-            {/* Account Dropdown Menu */}
-            {isAccountMenuOpen && !sidebarCollapsed && (
-              <div className="absolute left-0 right-0 bottom-full mb-2 bg-white rounded-2xl border border-slate-200/90 shadow-xl p-1.5 z-50 animate-scale-in">
+            {/* Account Dropdown Menu (works in both expanded & collapsed mode) */}
+            {isAccountMenuOpen && (
+              <div
+                className={`bg-white rounded-2xl border border-slate-200/90 shadow-xl p-1.5 z-50 animate-scale-in ${
+                  sidebarCollapsed
+                    ? 'fixed left-[76px] bottom-2.5 w-56'
+                    : 'absolute left-0 right-0 bottom-full mb-2'
+                }`}
+              >
+                {sidebarCollapsed && (
+                  <div className="px-3 py-2 mb-1 border-b border-slate-100">
+                    <div className="text-[13px] font-bold text-slate-800 truncate">
+                      {storeSlug || (isAdminMode ? adminRole || 'Admin' : 'Mi tienda')}
+                    </div>
+                  </div>
+                )}
                 {!isAdminMode && (
                   <>
+                    {sidebarCollapsed && onOpenBalance && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAccountMenuOpen(false);
+                          onOpenBalance();
+                        }}
+                        className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <IoWalletOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                          <span>Saldo</span>
+                        </span>
+                        <span className="text-xs font-bold text-[#164e43] tabular-nums">
+                          S/ {balance.toFixed(2)}
+                        </span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => navigateTo('configuracion', 'cuenta')}
@@ -1271,6 +1398,19 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                       <IoOpenOutline className="w-4 h-4 text-slate-400 shrink-0" />
                       <span>Abrir tienda</span>
                     </a>
+                    {sidebarCollapsed && onOpenHelp && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAccountMenuOpen(false);
+                          onOpenHelp();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                      >
+                        <IoHelpCircleOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                        <span>Ayuda</span>
+                      </button>
+                    )}
                     <div className="my-1 border-t border-slate-100" />
                   </>
                 )}
@@ -1291,67 +1431,127 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
       </aside>
 
-      {/* Collapsed Rail Floating Submenu Popover */}
-      {sidebarCollapsed && collapsedFlyout && collapsedFlyout.entry.subItems && (
+      {/* Collapsed Rail Hover Tooltip Pill (only on hover, like screenshot) */}
+      {sidebarCollapsed && collapsedTooltip && (
         <div
-          onMouseEnter={cancelCloseFlyout}
-          onMouseLeave={scheduleCloseFlyout}
-          style={{ top: `${collapsedFlyout.top}px`, left: `${collapsedFlyout.left}px` }}
-          className="hidden md:block fixed z-50 w-60 bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2.5 animate-scale-in"
+          style={{
+            top: `${collapsedTooltip.top}px`,
+            left: `${collapsedTooltip.left}px`,
+            transform: 'translateY(-50%)',
+          }}
+          className="hidden md:block fixed z-[55] pointer-events-none px-3 py-1.5 rounded-xl bg-white text-slate-900 text-[13px] font-medium border border-slate-200/80 shadow-lg whitespace-nowrap"
         >
-          <div className="flex items-center gap-2.5 px-2 py-1.5 mb-1.5 text-sm font-bold text-slate-900">
-            <span className="text-[#164e43] shrink-0">{collapsedFlyout.entry.icon}</span>
-            <span className="truncate">{collapsedFlyout.entry.label}</span>
+          {collapsedTooltip.label}
+        </div>
+      )}
+
+      {/* Collapsed Rail Floating Tall Submenu Panel (only on click) */}
+      {sidebarCollapsed && activeCollapsedFlyoutEntry && activeCollapsedFlyoutEntry.subItems && (
+        <div
+          ref={collapsedFlyoutRef}
+          style={{ left: `${collapsedFlyout!.left}px` }}
+          className="hidden md:flex flex-col fixed top-2 bottom-2 z-50 w-[264px] bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3 overflow-y-auto animate-scale-in"
+        >
+          <div className="flex items-center gap-2.5 px-2 py-2 mb-2 text-[14.5px] font-bold text-slate-900 shrink-0">
+            <span className="text-[#164e43] shrink-0">{activeCollapsedFlyoutEntry.icon}</span>
+            <span className="truncate">{activeCollapsedFlyoutEntry.label}</span>
           </div>
 
           <div className="ml-3 pl-3 border-l border-slate-200 space-y-0.5">
-            {collapsedFlyout.entry.subItems.map((sub) => (
-              <button
-                key={sub.id}
-                type="button"
-                onClick={() => {
-                  if (sub.comingSoon) {
-                    triggerComingSoon(sub.label);
-                    return;
-                  }
-                  setCollapsedFlyout(null);
-                  sub.onClick?.();
-                }}
-                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
-                  sub.isActive
-                    ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
-                    : sub.comingSoon
-                      ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 font-medium'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
-                }`}
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  {sub.icon && <span className="shrink-0">{sub.icon}</span>}
-                  <span className="truncate">{sub.label}</span>
-                </span>
-                <span className="flex items-center gap-1.5 shrink-0">
-                  {typeof sub.badge === 'number' && sub.badge > 0 && (
-                    <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full leading-none tabular-nums">
-                      {sub.badge}
+            {activeCollapsedFlyoutEntry.subItems.map((sub) => {
+              const hasNested = Boolean(sub.subItems && sub.subItems.length > 0);
+              const isNestedOpen = hasNested && Boolean(expandedSubmenus[sub.id]);
+              return (
+                <div key={sub.id} className="space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (hasNested) {
+                        setExpandedSubmenus((prev) => ({
+                          ...prev,
+                          [sub.id]: !prev[sub.id],
+                        }));
+                        return;
+                      }
+                      if (sub.comingSoon || !sub.onClick) {
+                        triggerComingSoon(sub.label);
+                        return;
+                      }
+                      setCollapsedFlyout(null);
+                      sub.onClick();
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] transition-colors cursor-pointer text-left ${
+                      sub.isActive
+                        ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+                        : sub.comingSoon || hasNested
+                          ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 font-medium'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      {sub.icon && <span className="shrink-0">{sub.icon}</span>}
+                      <span className="truncate">{sub.label}</span>
                     </span>
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      {typeof sub.badge === 'number' && sub.badge > 0 && (
+                        <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full leading-none tabular-nums">
+                          {sub.badge}
+                        </span>
+                      )}
+                      {sub.badgeText && renderProntoBadge(sub.badgeText)}
+                      {sub.rightDotColor && (
+                        <span className={`w-2 h-2 rounded-full ${sub.rightDotColor}`} />
+                      )}
+                      {hasNested &&
+                        (isNestedOpen ? (
+                          <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
+                        ) : (
+                          <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
+                        ))}
+                    </span>
+                  </button>
+
+                  {isNestedOpen && sub.subItems && (
+                    <div className="ml-4 pl-2.5 py-0.5 border-l border-slate-200/90 space-y-0.5">
+                      {sub.subItems.map((nested) => (
+                        <button
+                          key={nested.id}
+                          type="button"
+                          onClick={() => {
+                            if (nested.comingSoon || !nested.onClick) {
+                              triggerComingSoon(nested.label);
+                              return;
+                            }
+                            setCollapsedFlyout(null);
+                            nested.onClick();
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] transition-colors cursor-pointer text-left ${
+                            nested.isActive
+                              ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+                              : nested.comingSoon
+                                ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 font-medium'
+                                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
+                          }`}
+                        >
+                          <span className="truncate">{nested.label}</span>
+                          {nested.badgeText && renderProntoBadge(nested.badgeText)}
+                        </button>
+                      ))}
+                    </div>
                   )}
-                  {sub.badgeText && renderProntoBadge(sub.badgeText)}
-                  {sub.rightDotColor && (
-                    <span className={`w-2 h-2 rounded-full ${sub.rightDotColor}`} />
-                  )}
-                </span>
-              </button>
-            ))}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* "Más" Floating Multi-Section Popover (matching screenshot 103015) */}
+      {/* "Más" Floating Multi-Section Popover (viewport-clamped & scrollable, never overflows bottom) */}
       {morePopover && (
         <div
           ref={morePopoverRef}
           style={{ top: `${morePopover.top}px`, left: `${morePopover.left}px` }}
-          className="hidden md:block fixed z-50 w-64 bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2 animate-scale-in"
+          className="hidden md:block fixed z-50 w-64 max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2 animate-scale-in"
         >
           <div className="space-y-0.5">
             <button
@@ -1364,36 +1564,23 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => navigateTo('configuracion', 'cuenta')}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-            >
-              <IoPersonCircleOutline className="w-4 h-4 text-slate-500 shrink-0" />
-              <span>Cuenta</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMorePopover(null);
-                onOpenBalance?.();
-              }}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-            >
-              <span className="flex items-center gap-2.5">
-                <IoWalletOutline className="w-4 h-4 text-slate-500 shrink-0" />
-                <span>Saldo</span>
-              </span>
-              <span className="text-xs font-bold text-[#164e43] tabular-nums">
-                S/ {balance.toFixed(2)}
-              </span>
-            </button>
-            <button
-              type="button"
               onClick={() => triggerComingSoon('Claves API')}
               className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
             >
               <span className="flex items-center gap-2.5">
                 <IoKeyOutline className="w-4 h-4 text-slate-400 shrink-0" />
                 <span>Claves API</span>
+              </span>
+              {renderProntoBadge()}
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerComingSoon('Saldo WhatsApp')}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+            >
+              <span className="flex items-center gap-2.5">
+                <IoWalletOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>Saldo WhatsApp</span>
               </span>
               {renderProntoBadge()}
             </button>
@@ -1404,6 +1591,28 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             AYUDA
           </div>
           <div className="space-y-0.5">
+            <button
+              type="button"
+              onClick={() => triggerComingSoon('Tutoriales')}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+            >
+              <span className="flex items-center gap-2.5">
+                <IoSchoolOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>Tutoriales</span>
+              </span>
+              {renderProntoBadge()}
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerComingSoon('Asesorías con expertos')}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+            >
+              <span className="flex items-center gap-2.5">
+                <MenuAsesoriasIcon className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>Asesorías con expertos</span>
+              </span>
+              {renderProntoBadge()}
+            </button>
             {onOpenHelp && (
               <button
                 type="button"
@@ -1413,32 +1622,34 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 }}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
               >
-                <IoHelpCircleOutline className="w-4 h-4 text-slate-500 shrink-0" />
+                <IoHeadsetOutline className="w-4 h-4 text-slate-500 shrink-0" />
                 <span>Centro de ayuda</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => triggerComingSoon('Tutoriales')}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-            >
-              <span className="flex items-center gap-2.5">
-                <IoBookOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>Tutoriales</span>
-              </span>
-              {renderProntoBadge()}
-            </button>
             <button
               type="button"
               onClick={() => triggerComingSoon('Mis tickets')}
               className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
             >
               <span className="flex items-center gap-2.5">
-                <IoChatbubbleOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                <IoHelpBuoyOutline className="w-4 h-4 text-slate-400 shrink-0" />
                 <span>Mis tickets</span>
               </span>
               {renderProntoBadge()}
             </button>
+            {onOpenFeedback && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMorePopover(null);
+                  onOpenFeedback();
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+              >
+                <MenuOpinionIcon className="w-4 h-4 text-slate-500 shrink-0" />
+                <span>Danos tu opinión</span>
+              </button>
+            )}
           </div>
 
           <div className="my-2 border-t border-slate-100" />
@@ -1446,6 +1657,17 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             BENEFICIOS
           </div>
           <div className="space-y-0.5">
+            <button
+              type="button"
+              onClick={() => triggerComingSoon('Beneficios para ti')}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+            >
+              <span className="flex items-center gap-2.5">
+                <IoSparklesOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>Beneficios para ti</span>
+              </span>
+              {renderProntoBadge()}
+            </button>
             <button
               type="button"
               onClick={() => triggerComingSoon('Programa de referidos')}
@@ -1459,12 +1681,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => triggerComingSoon('Beneficios para ti')}
+              onClick={() => triggerComingSoon('Acceso anticipado')}
               className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
             >
               <span className="flex items-center gap-2.5">
-                <IoSparklesOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>Beneficios para ti</span>
+                <IoFlaskOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>Acceso anticipado</span>
               </span>
               {renderProntoBadge()}
             </button>

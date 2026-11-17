@@ -6,7 +6,7 @@ import {
   IoLayersOutline,
   IoCloseOutline,
   IoChevronForwardOutline,
-} from 'react-icons/io5';
+} from '../../components/Icons';
 import { AdminPlanItem } from '../../services/adminService';
 
 interface AdminPlanesProps {

@@ -13,7 +13,7 @@ import {
   IoTrashOutline, 
   IoShieldCheckmarkOutline, 
   IoCloseCircleOutline
-} from 'react-icons/io5';
+} from './Icons';
 import { BalanceTransaction } from '../types';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { fetchSaasConfig, SaasConfig } from '../services/saasPublicService';

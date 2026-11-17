@@ -17,7 +17,7 @@ import {
   IoSettingsOutline,
   IoCalendarOutline,
   IoLogoWhatsapp,
-} from 'react-icons/io5';
+} from '../../components/Icons';
 import { DashboardLayout } from '../../components/Header';
 import { useLiveSync } from '../../hooks/useLiveSync';
 import {

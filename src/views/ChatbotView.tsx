@@ -18,7 +18,7 @@ import {
   IoDocumentOutline,
   IoDownloadOutline,
   IoSend,
-} from 'react-icons/io5';
+} from '../components/Icons';
 import { StoreSettings } from '../types';
 import { useLiveSync } from '../hooks/useLiveSync';
 import {

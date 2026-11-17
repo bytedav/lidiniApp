@@ -4,7 +4,7 @@ import {
   IoChevronDownOutline,
   IoCheckmarkSharp,
   IoHelpCircleOutline,
-} from 'react-icons/io5';
+} from '../components/Icons';
 
 const ALL_REPORT_STATUSES = [
   'Histórico',

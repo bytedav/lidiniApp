@@ -38,7 +38,8 @@ import {
   completePendingStoreRegistration,
   primeStoreDataCache,
   primeClientAccessToken,
-  clearClientAccessToken
+  clearClientAccessToken,
+  submitFeedbackToSupabase
 } from './services/storeService';
 import { deleteImageFromR2 } from './services/r2Service';
 import { supabase } from './utils/supabase';
@@ -134,6 +135,9 @@ export default function App() {
   const [subscription, setSubscription] = useState<any>(null);
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
+  const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
+  const [globalFeedbackText, setGlobalFeedbackText] = useState('');
+  const [globalFeedbackSent, setGlobalFeedbackSent] = useState(false);
   const [isUserAdmin, setIsUserAdmin] = useState<boolean>(false);
   const [supportWhatsapp, setSupportWhatsapp] = useState<string>('');
   const [autoOpenPlanModal, setAutoOpenPlanModal] = useState<boolean>(false);
@@ -1103,6 +1107,7 @@ export default function App() {
           }
           onLogout={handleLogout}
           onOpenHelp={() => setIsHelpModalOpen(true)}
+          onOpenFeedback={() => setIsFeedbackModalOpen(true)}
           banner={
             isStorePlanDeactivated ? (
               <div role="alert" className="mx-4 sm:mx-6 lg:mx-8 mt-3 rounded-2xl border border-[#e55663]/30 bg-white px-4 sm:px-5 py-3 shadow-2xs shrink-0">
@@ -1395,6 +1400,67 @@ export default function App() {
           </div>
         </div>
       )}
+      {/* Global Feedback Modal ("Danos tu opinión") */}
+      {isFeedbackModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full p-6 relative border border-slate-200 animate-scale-in">
+            <button
+              type="button"
+              onClick={() => setIsFeedbackModalOpen(false)}
+              aria-label="Cerrar"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-full hover:bg-slate-100"
+            >
+              ✕
+            </button>
+            <h3 className="text-base font-bold text-slate-900 mb-1.5">
+              Danos tu opinión
+            </h3>
+            <p className="text-xs text-slate-600 mb-4">
+              Comparte tus ideas para mejorar nuestra plataforma
+            </p>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const text = globalFeedbackText.trim();
+                if (!text || globalFeedbackSent) return;
+                setGlobalFeedbackSent(true);
+                await submitFeedbackToSupabase(settings.username, text);
+                window.setTimeout(() => {
+                  setGlobalFeedbackSent(false);
+                  setIsFeedbackModalOpen(false);
+                  setGlobalFeedbackText('');
+                }, 450);
+              }}
+            >
+              <textarea
+                value={globalFeedbackText}
+                onChange={(e) => setGlobalFeedbackText(e.target.value)}
+                placeholder="Escribe tu comentario o sugerencia aquí..."
+                rows={4}
+                className="w-full p-3 md:text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none resize-y text-slate-900"
+                required
+              />
+              <div className="flex justify-start gap-2.5 mt-4">
+                <button
+                  type="button"
+                  onClick={() => setIsFeedbackModalOpen(false)}
+                  className="px-4 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={globalFeedbackSent}
+                  className="px-4 py-1.5 text-xs font-semibold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded transition-colors cursor-pointer"
+                >
+                  {globalFeedbackSent ? '¡Enviado!' : 'Enviar'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       <OfflineIndicator />
       <AppUpdateBanner />
     </div>

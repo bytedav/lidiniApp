@@ -3,7 +3,7 @@ import {
   IoCheckmarkCircleOutline,
   IoMailOutline,
   IoWarningOutline,
-} from 'react-icons/io5';
+} from '../components/Icons';
 
 export type AuthResultKind = 'confirmed' | 'email_changed' | 'link_error';
 

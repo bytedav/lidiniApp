@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { IoEyeOffOutline, IoEyeOutline, IoKeyOutline } from 'react-icons/io5';
+import { IoEyeOffOutline, IoEyeOutline, IoKeyOutline } from '../components/Icons';
 import { supabase } from '../utils/supabase';
 import {
   validateLoginCredentials,

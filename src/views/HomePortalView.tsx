@@ -9,7 +9,7 @@ import {
   IoCardOutline, 
   IoDocumentTextOutline,
   IoArrowForwardOutline
-} from 'react-icons/io5';
+} from '../components/Icons';
 
 interface HomePortalViewProps {
   onNavigateToSignUp: () => void;

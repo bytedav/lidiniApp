@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { IoDownloadOutline, IoShareOutline, IoCloseOutline } from 'react-icons/io5';
+import { IoDownloadOutline, IoShareOutline, IoCloseOutline } from './Icons';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {

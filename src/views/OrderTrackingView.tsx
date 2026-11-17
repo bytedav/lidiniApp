@@ -7,7 +7,7 @@ import {
   IoRefreshOutline,
   IoTimeOutline,
   IoStorefrontOutline,
-} from 'react-icons/io5';
+} from '../components/Icons';
 
 interface TrackedOrderItem {
   id: string;
