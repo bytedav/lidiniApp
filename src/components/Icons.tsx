@@ -962,4 +962,33 @@ export const IoCheckboxOutline: React.FC<IconProps> = (props) => (
   </SvgIcon>
 );
 
+export const IoPersonOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props}>
+    <circle cx="12" cy="8" r="3.5" />
+    <path d="M5.5 19.5c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5" />
+  </SvgIcon>
+);
+
+export const IoFunnelOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props}>
+    <path d="M3.5 5h17l-6.5 7.4v5.1l-4 2v-7.1L3.5 5z" />
+  </SvgIcon>
+);
+
+export const IoViewColumnsOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+    <path d="M9.5 4.5v15M14.5 4.5v15" />
+  </SvgIcon>
+);
+
+export const IoTableRowsOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+    <path d="M3.5 9.5h17M3.5 14.5h17M9 9.5v10" />
+  </SvgIcon>
+);
+
+
+
 
