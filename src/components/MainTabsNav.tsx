@@ -7,12 +7,16 @@ import {
   IoShareSocialOutline,
   IoLogoWhatsapp
 } from 'react-icons/io5';
-import { MainTab } from '../types';
 
 export interface MainSubTabItem {
   id: string;
   label: string;
+  icon?: React.ReactNode;
   badge?: number;
+  badgeText?: string;
+  comingSoon?: boolean;
+  targetTab?: string;
+  targetSubTab?: string;
 }
 
 export interface MainTabItem {
@@ -20,6 +24,9 @@ export interface MainTabItem {
   label: string;
   icon: React.ReactNode;
   badge?: number;
+  badgeText?: string;
+  comingSoon?: boolean;
+  rightIcon?: React.ReactNode;
   hideLabelOnMobile?: boolean;
   subItems?: MainSubTabItem[];
 }

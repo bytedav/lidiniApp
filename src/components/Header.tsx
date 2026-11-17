@@ -8,8 +8,38 @@ import {
   IoChevronForwardOutline,
   IoChevronDownOutline,
   IoShieldCheckmarkOutline,
+  IoHomeOutline,
+  IoChatbubbleEllipsesOutline,
+  IoReceiptOutline,
+  IoCubeOutline,
+  IoGlobeOutline,
+  IoPricetagOutline,
+  IoPeopleOutline,
+  IoTrendingUpOutline,
+  IoGitNetworkOutline,
+  IoExtensionPuzzleOutline,
+  IoEllipsisHorizontal,
+  IoLogoWhatsapp,
+  IoLogoInstagram,
+  IoLogoTiktok,
+  IoChatbubbleOutline,
+  IoPaperPlaneOutline,
+  IoMegaphoneOutline,
+  IoQrCodeOutline,
+  IoImagesOutline,
+  IoCarOutline,
+  IoCardOutline,
+  IoSparklesOutline,
+  IoNotificationsOutline,
+  IoGridOutline,
+  IoSettingsOutline,
+  IoKeyOutline,
+  IoBookOutline,
+  IoGiftOutline,
+  IoPersonCircleOutline,
+  IoAddOutline,
 } from 'react-icons/io5';
-import { MainTabsNav, MainTabItem, MainSubTabItem, defaultMainTabs } from './MainTabsNav';
+import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export interface HeaderProps {
@@ -35,6 +65,34 @@ export interface DashboardLayoutProps extends HeaderProps {
   banner?: React.ReactNode;
   activeSubTab?: string;
   onSubTabChange?: (tab: string, subTab: string) => void;
+  chatbotFilter?: 'all' | 'unattended';
+  onChatbotFilterChange?: (filter: 'all' | 'unattended') => void;
+  onOpenPlans?: () => void;
+}
+
+interface SidebarSubEntry {
+  id: string;
+  label: string;
+  icon?: React.ReactNode;
+  badge?: number;
+  badgeText?: string;
+  comingSoon?: boolean;
+  isActive?: boolean;
+  rightDotColor?: string;
+  onClick?: () => void;
+}
+
+interface SidebarEntry {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  badge?: number;
+  badgeText?: string;
+  comingSoon?: boolean;
+  isActive?: boolean;
+  rightIcon?: React.ReactNode;
+  onClick?: () => void;
+  subItems?: SidebarSubEntry[];
 }
 
 export const LidiniLogo: React.FC<{ className?: string; size?: number; showText?: boolean }> = ({
@@ -62,10 +120,7 @@ export const LidiniLogo: React.FC<{ className?: string; size?: number; showText?
           strokeWidth="2.5"
           strokeLinecap="round"
         />
-        <path
-          d="M13 26V20H19V26"
-          fill="#10b981"
-        />
+        <path d="M13 26V20H19V26" fill="#10b981" />
       </svg>
       {showText && (
         <span className="text-xl sm:text-2xl font-black tracking-tight text-[#10b981]">
@@ -111,7 +166,7 @@ export const Header: React.FC<HeaderProps> = ({
   void balance;
   return (
     <header className={`bg-white border-b border-slate-200 sticky top-0 z-30 ${className}`}>
-      {/* Top utility row */}
+      {/* Top utility row (< md mobile) */}
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between">
         <div className="flex items-center gap-2 sm:gap-4">
           <LidiniLogo size={24} />
@@ -134,7 +189,6 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3 text-base font-medium text-slate-700">
-          {/* Si está en modo admin: botón para ir al catálogo de la tienda */}
           {isAdminMode && onNavigateToCatalog && (
             <button
               type="button"
@@ -146,14 +200,17 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* Si está en modo normal: botón de Saldo */}
           {!isAdminMode && (
             <button
               type="button"
               onClick={onOpenBalance}
               aria-label="Saldo"
               className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/90 font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-2xs group relative"
-              title={pendingCount > 0 ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación` : 'Ver saldo y realizar recargas'}
+              title={
+                pendingCount > 0
+                  ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación`
+                  : 'Ver saldo y realizar recargas'
+              }
             >
               <IoWalletOutline className="w-5 h-5 sm:w-4 sm:h-4 text-emerald-700 group-hover:scale-110 transition-transform shrink-0" />
               <span className="hidden sm:inline font-bold tracking-wider text-xs text-emerald-800">SALDO</span>
@@ -165,7 +222,6 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* Botón ADMIN (solo si onNavigateToAdmin está activo y NO estamos ya en admin) */}
           {!isAdminMode && onNavigateToAdmin && (
             <button
               type="button"
@@ -177,10 +233,8 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* Instalar PWA */}
           <PWAInstallButton variant="header" />
 
-          {/* Botón Ayuda (solo en modo tienda) */}
           {!isAdminMode && onOpenHelp && (
             <button
               onClick={onOpenHelp}
@@ -192,7 +246,6 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* Botón Salir */}
           <button
             onClick={onLogout}
             className="flex items-center gap-1.5 hover:text-slate-900 transition-colors cursor-pointer p-1"
@@ -204,7 +257,6 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Main navigation tabs bar */}
       <MainTabsNav activeTab={activeTab} onTabChange={onTabChange} tabs={tabs} />
     </header>
   );
@@ -217,6 +269,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   activeSubTab,
   onTabChange,
   onSubTabChange,
+  chatbotFilter = 'all',
+  onChatbotFilterChange,
+  onOpenPlans,
   storeSlug,
   onLogout,
   onOpenHelp,
@@ -230,7 +285,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   onNavigateToCatalog,
   tabs,
 }) => {
-  void balance;
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem('lidini_sidebar_collapsed') === 'true';
@@ -239,24 +293,56 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     }
   });
 
-  const [expandedSubmenus, setExpandedSubmenus] = useState<Record<string, boolean>>(() => ({
-    [String(activeTab)]: true,
-  }));
+  const [expandedSubmenus, setExpandedSubmenus] = useState<Record<string, boolean>>({});
+  const [comingSoonNotice, setComingSoonNotice] = useState<string | null>(null);
 
   const [collapsedFlyout, setCollapsedFlyout] = useState<{
-    tab: MainTabItem;
+    entry: SidebarEntry;
     top: number;
     left: number;
   } | null>(null);
   const flyoutCloseTimerRef = useRef<number | null>(null);
 
+  const [morePopover, setMorePopover] = useState<{ top: number; left: number } | null>(null);
+  const morePopoverRef = useRef<HTMLDivElement>(null);
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
+
+  const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+
+  const triggerComingSoon = (label: string) => {
+    setComingSoonNotice(`"${label}" estará disponible pronto`);
+    window.setTimeout(() => {
+      setComingSoonNotice((prev) =>
+        prev === `"${label}" estará disponible pronto` ? null : prev
+      );
+    }, 2200);
+  };
+
   useEffect(() => {
-    setExpandedSubmenus((prev) => ({
-      ...prev,
-      [String(activeTab)]: true,
-    }));
     setCollapsedFlyout(null);
-  }, [activeTab]);
+    setMorePopover(null);
+    setIsAccountMenuOpen(false);
+  }, [activeTab, activeSubTab]);
+
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        morePopoverRef.current &&
+        !morePopoverRef.current.contains(target) &&
+        moreTriggerRef.current &&
+        !moreTriggerRef.current.contains(target)
+      ) {
+        setMorePopover(null);
+      }
+      if (accountMenuRef.current && !accountMenuRef.current.contains(target)) {
+        setIsAccountMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -268,77 +354,364 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   const toggleSidebar = () => {
     setCollapsedFlyout(null);
+    setMorePopover(null);
+    setIsAccountMenuOpen(false);
     setSidebarCollapsed((prev) => {
       const next = !prev;
       try {
         localStorage.setItem('lidini_sidebar_collapsed', String(next));
       } catch {
-        // ignore storage errors
+        // ignore
       }
       return next;
     });
   };
 
+  const navigateTo = (tab: string, subTab?: string) => {
+    setCollapsedFlyout(null);
+    setMorePopover(null);
+    if (subTab && onSubTabChange) {
+      onSubTabChange(tab, subTab);
+    } else {
+      onTabChange(tab);
+    }
+  };
+
   const isDefaultStoreNav = !tabs;
-  const defaultStoreSubItems: Record<string, MainSubTabItem[]> = {
-    inicio: [
-      { id: 'general', label: 'General' },
-      { id: 'pedidos', label: 'Pedidos', badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined },
+
+  // Estructura completa del menú lateral en modo tienda (siguiendo el diseño y orden de las capturas)
+  const storeMenuGroups: {
+    top: SidebarEntry[];
+    equipo: SidebarEntry[];
+    negocio: SidebarEntry[];
+  } = {
+    top: [
+      {
+        id: 'inicio',
+        label: 'Inicio',
+        icon: <IoHomeOutline className="w-[18px] h-[18px]" />,
+        isActive: activeTab === 'inicio' && activeSubTab !== 'pedidos',
+        onClick: () => navigateTo('inicio', 'general'),
+      },
+      {
+        id: 'conversaciones',
+        label: 'Conversaciones',
+        icon: <IoChatbubbleEllipsesOutline className="w-[18px] h-[18px]" />,
+        isActive: activeTab === 'chatbot',
+        onClick: () => {
+          onChatbotFilterChange?.('all');
+          navigateTo('chatbot');
+        },
+        subItems: [
+          {
+            id: 'conv-todas',
+            label: 'Todas',
+            isActive: activeTab === 'chatbot' && chatbotFilter === 'all',
+            onClick: () => {
+              onChatbotFilterChange?.('all');
+              navigateTo('chatbot');
+            },
+          },
+          {
+            id: 'conv-no-atendidas',
+            label: 'No atendidas',
+            isActive: activeTab === 'chatbot' && chatbotFilter === 'unattended',
+            onClick: () => {
+              onChatbotFilterChange?.('unattended');
+              navigateTo('chatbot');
+            },
+          },
+          {
+            id: 'conv-ventas',
+            label: 'Ventas',
+            badgeText: 'Pronto',
+            comingSoon: true,
+          },
+          {
+            id: 'conv-recordatorios',
+            label: 'Recordatorios',
+            badgeText: 'Pronto',
+            comingSoon: true,
+          },
+        ],
+      },
+      {
+        id: 'pedidos',
+        label: 'Pedidos',
+        icon: <IoReceiptOutline className="w-[18px] h-[18px]" />,
+        badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
+        isActive: activeTab === 'inicio' && activeSubTab === 'pedidos',
+        onClick: () => navigateTo('inicio', 'pedidos'),
+        subItems: [
+          {
+            id: 'todos-pedidos',
+            label: 'Todos los pedidos',
+            icon: <IoReceiptOutline className="w-4 h-4" />,
+            badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
+            isActive: activeTab === 'inicio' && activeSubTab === 'pedidos',
+            onClick: () => navigateTo('inicio', 'pedidos'),
+          },
+          {
+            id: 'caja',
+            label: 'Caja',
+            icon: <IoQrCodeOutline className="w-4 h-4" />,
+            badgeText: 'Pronto',
+            comingSoon: true,
+          },
+        ],
+      },
+      {
+        id: 'productos',
+        label: 'Productos',
+        icon: <IoCubeOutline className="w-[18px] h-[18px]" />,
+        isActive: activeTab === 'productos',
+        onClick: () => navigateTo('productos'),
+        subItems: [
+          {
+            id: 'mis-productos',
+            label: 'Mis productos',
+            icon: <IoCubeOutline className="w-4 h-4" />,
+            isActive: activeTab === 'productos',
+            onClick: () => navigateTo('productos'),
+          },
+          {
+            id: 'catalogo-visual',
+            label: 'Catálogo visual',
+            icon: <IoImagesOutline className="w-4 h-4" />,
+            badgeText: 'Pronto',
+            comingSoon: true,
+          },
+        ],
+      },
     ],
-    configuracion: [
-      { id: 'informacion-general', label: 'Información general' },
-      { id: 'cuenta', label: 'Cuenta' },
-      { id: 'personalizacion', label: 'Personalización' },
-      { id: 'campos-adicionales', label: 'Campos adicionales' },
-      { id: 'metodos-pago', label: 'Métodos de pago' },
-      { id: 'cupones', label: 'Cupones y monto mínimo' },
+    equipo: [
+      {
+        id: 'vendedor',
+        label: 'Vendedor',
+        icon: <IoStorefrontOutline className="w-[18px] h-[18px]" />,
+        isActive:
+          activeTab === 'configuracion' &&
+          (activeSubTab === 'informacion-general' ||
+            activeSubTab === 'campos-adicionales' ||
+            activeSubTab === 'metodos-pago'),
+        subItems: [
+          {
+            id: 'tu-negocio',
+            label: 'Tu negocio',
+            icon: <IoStorefrontOutline className="w-4 h-4" />,
+            isActive: activeTab === 'configuracion' && activeSubTab === 'informacion-general',
+            onClick: () => navigateTo('configuracion', 'informacion-general'),
+          },
+          {
+            id: 'envios-plazos',
+            label: 'Envíos y plazos',
+            icon: <IoCarOutline className="w-4 h-4" />,
+            isActive: activeTab === 'configuracion' && activeSubTab === 'campos-adicionales',
+            onClick: () => navigateTo('configuracion', 'campos-adicionales'),
+          },
+          {
+            id: 'metodos-pago',
+            label: 'Métodos de pago',
+            icon: <IoCardOutline className="w-4 h-4" />,
+            isActive: activeTab === 'configuracion' && activeSubTab === 'metodos-pago',
+            onClick: () => navigateTo('configuracion', 'metodos-pago'),
+          },
+          {
+            id: 'agente-ai',
+            label: 'Agente AI',
+            icon: <IoSparklesOutline className="w-4 h-4" />,
+            isActive: false,
+            onClick: () => {
+              onChatbotFilterChange?.('all');
+              navigateTo('chatbot');
+            },
+          },
+          {
+            id: 'vendedor-recordatorios',
+            label: 'Recordatorios',
+            icon: <IoNotificationsOutline className="w-4 h-4" />,
+            badgeText: 'Pronto',
+            comingSoon: true,
+          },
+          {
+            id: 'preguntas-frecuentes',
+            label: 'Preguntas frecuentes',
+            icon: <IoHelpCircleOutline className="w-4 h-4" />,
+            badgeText: 'Pronto',
+            comingSoon: true,
+          },
+          {
+            id: 'plantillas',
+            label: 'Plantillas',
+            icon: <IoGridOutline className="w-4 h-4" />,
+            badgeText: 'Pronto',
+            comingSoon: true,
+          },
+        ],
+      },
+      {
+        id: 'mi-web',
+        label: 'Mi web',
+        icon: <IoGlobeOutline className="w-[18px] h-[18px]" />,
+        isActive: activeTab === 'configuracion' && activeSubTab === 'personalizacion',
+        onClick: () => navigateTo('configuracion', 'personalizacion'),
+      },
     ],
-    promocionar: [
-      { id: 'compartir', label: 'Compartir' },
-      { id: 'disenos-impresos', label: 'Diseños impresos' },
+    negocio: [
+      {
+        id: 'promociones',
+        label: 'Promociones',
+        icon: <IoPricetagOutline className="w-[18px] h-[18px]" />,
+        isActive:
+          activeTab === 'promocionar' ||
+          (activeTab === 'configuracion' && activeSubTab === 'cupones'),
+        onClick: () => navigateTo('promocionar', 'compartir'),
+        subItems: [
+          {
+            id: 'promo-cupones',
+            label: 'Cupones y monto mínimo',
+            isActive: activeTab === 'configuracion' && activeSubTab === 'cupones',
+            onClick: () => navigateTo('configuracion', 'cupones'),
+          },
+          {
+            id: 'promo-compartir',
+            label: 'Compartir catálogo',
+            isActive: activeTab === 'promocionar' && activeSubTab === 'compartir',
+            onClick: () => navigateTo('promocionar', 'compartir'),
+          },
+          {
+            id: 'promo-impresos',
+            label: 'Diseños impresos',
+            isActive: activeTab === 'promocionar' && activeSubTab === 'disenos-impresos',
+            onClick: () => navigateTo('promocionar', 'disenos-impresos'),
+          },
+        ],
+      },
+      {
+        id: 'contactos',
+        label: 'Contactos',
+        icon: <IoPeopleOutline className="w-[18px] h-[18px]" />,
+        badgeText: 'Pronto',
+        comingSoon: true,
+      },
+      {
+        id: 'metricas',
+        label: 'Métricas',
+        icon: <IoTrendingUpOutline className="w-[18px] h-[18px]" />,
+        isActive: activeTab === 'reportes',
+        onClick: () => navigateTo('reportes'),
+      },
+      {
+        id: 'canales',
+        label: 'Canales',
+        icon: <IoGitNetworkOutline className="w-[18px] h-[18px]" />,
+        rightIcon: <IoLogoWhatsapp className="w-4 h-4 text-[#16a34a]" />,
+        subItems: [
+          {
+            id: 'canal-whatsapp',
+            label: 'WhatsApp',
+            icon: <IoLogoWhatsapp className="w-4 h-4 text-[#16a34a]" />,
+            rightDotColor: 'bg-[#10b981]',
+            onClick: () => {
+              onChatbotFilterChange?.('all');
+              navigateTo('chatbot');
+            },
+          },
+          {
+            id: 'canal-instagram',
+            label: 'Instagram',
+            icon: <IoLogoInstagram className="w-4 h-4" />,
+            badgeText: 'Pronto',
+            comingSoon: true,
+          },
+          {
+            id: 'canal-messenger',
+            label: 'Messenger',
+            icon: <IoChatbubbleOutline className="w-4 h-4" />,
+            badgeText: 'Pronto',
+            comingSoon: true,
+          },
+          {
+            id: 'canal-tiktok',
+            label: 'TikTok',
+            icon: <IoLogoTiktok className="w-4 h-4" />,
+            badgeText: 'Pronto',
+            comingSoon: true,
+          },
+          {
+            id: 'canal-telegram',
+            label: 'Telegram',
+            icon: <IoPaperPlaneOutline className="w-4 h-4" />,
+            badgeText: 'Pronto',
+            comingSoon: true,
+          },
+          {
+            id: 'canal-chatweb',
+            label: 'Chat web',
+            icon: <IoChatbubbleEllipsesOutline className="w-4 h-4" />,
+            badgeText: 'Pronto',
+            comingSoon: true,
+          },
+          {
+            id: 'canal-metaads',
+            label: 'Meta Ads',
+            icon: <IoMegaphoneOutline className="w-4 h-4" />,
+            badgeText: 'Pronto',
+            comingSoon: true,
+          },
+        ],
+      },
+      {
+        id: 'integraciones',
+        label: 'Integraciones',
+        icon: <IoExtensionPuzzleOutline className="w-[18px] h-[18px]" />,
+        badgeText: 'Pronto',
+        comingSoon: true,
+      },
     ],
   };
 
-  const resolvedTabs: MainTabItem[] = (tabs || defaultMainTabs).map((t) => {
-    if (isDefaultStoreNav && !t.subItems && defaultStoreSubItems[t.id]) {
-      return {
-        ...t,
-        badge: t.id === 'inicio' && pendingOrdersCount > 0 ? pendingOrdersCount : t.badge,
-        subItems: defaultStoreSubItems[t.id],
-      };
+  // Auto-expand active menu branch when route changes
+  useEffect(() => {
+    if (!isDefaultStoreNav) return;
+    const allEntries = [
+      ...storeMenuGroups.top,
+      ...storeMenuGroups.equipo,
+      ...storeMenuGroups.negocio,
+    ];
+    const activeParent = allEntries.find(
+      (entry) => entry.subItems && entry.subItems.some((sub) => sub.isActive)
+    );
+    if (activeParent) {
+      setExpandedSubmenus((prev) =>
+        prev[activeParent.id] ? prev : { ...prev, [activeParent.id]: true }
+      );
     }
-    return t;
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, activeSubTab, chatbotFilter]);
 
-  // En modo tienda agrupamos las pestañas existentes exactamente como en la estructura lateral de referencia
-  const primaryTabOrder = ['inicio', 'productos', 'chatbot'];
-  const secondaryTabOrder = ['reportes', 'promocionar', 'configuracion'];
+  const adminEntries: SidebarEntry[] = (tabs || defaultMainTabs).map((t) => ({
+    id: t.id,
+    label: t.label,
+    icon: t.icon,
+    badge: t.badge,
+    isActive: activeTab === t.id,
+    onClick: () => onTabChange(t.id),
+  }));
 
-  const primaryTabs = isDefaultStoreNav
-    ? primaryTabOrder
-        .map((id) => resolvedTabs.find((t) => t.id === id))
-        .filter((t): t is MainTabItem => Boolean(t))
-    : resolvedTabs;
-
-  const secondaryTabs = isDefaultStoreNav
-    ? secondaryTabOrder
-        .map((id) => resolvedTabs.find((t) => t.id === id))
-        .filter((t): t is MainTabItem => Boolean(t))
-    : [];
-
-  const openFlyoutForElement = (tab: MainTabItem, el: HTMLElement) => {
+  const openFlyoutForElement = (entry: SidebarEntry, el: HTMLElement) => {
     if (flyoutCloseTimerRef.current) {
       window.clearTimeout(flyoutCloseTimerRef.current);
       flyoutCloseTimerRef.current = null;
     }
-    if (!sidebarCollapsed || !tab.subItems || tab.subItems.length === 0) {
+    if (!sidebarCollapsed || !entry.subItems || entry.subItems.length === 0) {
       setCollapsedFlyout(null);
       return;
     }
     const rect = el.getBoundingClientRect();
-    const maxTop = Math.max(12, window.innerHeight - (tab.subItems.length * 36 + 72));
+    const maxTop = Math.max(12, window.innerHeight - (entry.subItems.length * 36 + 76));
     setCollapsedFlyout({
-      tab,
+      entry,
       top: Math.min(Math.max(12, rect.top - 8), maxTop),
       left: rect.right + 10,
     });
@@ -360,27 +733,38 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     }
   };
 
-  const handleSelectSubItem = (tabId: string, subItemId: string) => {
+  const toggleMorePopover = (el: HTMLElement) => {
     setCollapsedFlyout(null);
-    if (onSubTabChange) {
-      onSubTabChange(tabId, subItemId);
-    } else {
-      onTabChange(tabId);
+    if (morePopover) {
+      setMorePopover(null);
+      return;
     }
+    const rect = el.getBoundingClientRect();
+    const panelHeight = 408;
+    const top = Math.max(16, Math.min(rect.top - 220, window.innerHeight - panelHeight - 16));
+    setMorePopover({
+      top,
+      left: rect.right + 10,
+    });
   };
 
-  const renderSidebarNavItem = (tab: MainTabItem) => {
-    const isActive = activeTab === tab.id;
-    const hasSubItems = Boolean(tab.subItems && tab.subItems.length > 0);
-    const isSubmenuOpen = !sidebarCollapsed && hasSubItems && Boolean(expandedSubmenus[tab.id]);
+  const renderProntoBadge = (text = 'Pronto') => (
+    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 leading-none shrink-0">
+      {text}
+    </span>
+  );
+
+  const renderSidebarEntry = (entry: SidebarEntry) => {
+    const hasSubItems = Boolean(entry.subItems && entry.subItems.length > 0);
+    const isSubmenuOpen = !sidebarCollapsed && hasSubItems && Boolean(expandedSubmenus[entry.id]);
 
     return (
       <div
-        key={tab.id}
+        key={entry.id}
         className="space-y-0.5"
         onMouseEnter={(e) => {
           if (sidebarCollapsed && hasSubItems) {
-            openFlyoutForElement(tab, e.currentTarget);
+            openFlyoutForElement(entry, e.currentTarget);
           }
         }}
         onMouseLeave={() => {
@@ -395,105 +779,142 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               ? 'justify-center w-10 h-10 mx-auto relative'
               : 'justify-between gap-1'
           } ${
-            isActive
+            entry.isActive
               ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/85 font-medium'
+              : entry.comingSoon
+                ? 'text-slate-400 hover:text-slate-600 hover:bg-white/60 font-medium'
+                : 'text-slate-700 hover:text-slate-950 hover:bg-white/85 font-medium'
           }`}
         >
           <button
             type="button"
             onClick={(e) => {
-              if (sidebarCollapsed && hasSubItems) {
-                openFlyoutForElement(tab, e.currentTarget);
+              if (entry.comingSoon) {
+                triggerComingSoon(entry.label);
+                return;
               }
-              onTabChange(tab.id);
+              if (sidebarCollapsed && hasSubItems) {
+                openFlyoutForElement(entry, e.currentTarget);
+              }
+              if (entry.onClick) {
+                entry.onClick();
+              }
               if (!sidebarCollapsed && hasSubItems) {
                 setExpandedSubmenus((prev) => ({
                   ...prev,
-                  [tab.id]: activeTab === tab.id ? !prev[tab.id] : true,
+                  [entry.id]: entry.onClick ? (entry.isActive ? !prev[entry.id] : true) : !prev[entry.id],
                 }));
               }
             }}
-            title={sidebarCollapsed && !hasSubItems ? tab.label : undefined}
+            title={sidebarCollapsed ? entry.label : undefined}
             className={`flex items-center cursor-pointer min-w-0 ${
               sidebarCollapsed
                 ? 'justify-center w-10 h-10'
-                : 'flex-1 gap-2.5 px-3 py-2 text-sm text-left'
+                : 'flex-1 gap-2.5 px-2.5 py-2 text-[13.5px] text-left'
             }`}
           >
-            <span className={`shrink-0 ${isActive ? 'text-[#164e43]' : 'text-slate-500'}`}>
-              {tab.icon}
+            <span
+              className={`shrink-0 ${
+                entry.isActive
+                  ? 'text-[#164e43]'
+                  : entry.comingSoon
+                    ? 'text-slate-400'
+                    : 'text-slate-500'
+              }`}
+            >
+              {entry.icon}
             </span>
-            {!sidebarCollapsed && <span className="truncate">{tab.label}</span>}
+            {!sidebarCollapsed && <span className="truncate">{entry.label}</span>}
           </button>
 
           {!sidebarCollapsed && (
             <button
               type="button"
               onClick={() => {
+                if (entry.comingSoon) {
+                  triggerComingSoon(entry.label);
+                  return;
+                }
                 if (hasSubItems) {
                   setExpandedSubmenus((prev) => ({
                     ...prev,
-                    [tab.id]: !prev[tab.id],
+                    [entry.id]: !prev[entry.id],
                   }));
-                } else {
-                  onTabChange(tab.id);
+                } else if (entry.onClick) {
+                  entry.onClick();
                 }
               }}
-              aria-label={hasSubItems ? `Mostrar opciones de ${tab.label}` : tab.label}
+              aria-label={entry.label}
               className="pr-2.5 py-2 flex items-center gap-1.5 shrink-0 cursor-pointer"
             >
-              {typeof tab.badge === 'number' && tab.badge > 0 && (
-                <span className="px-1.5 py-0.5 text-[11px] font-bold bg-amber-500 text-white rounded-full leading-none tabular-nums">
-                  {tab.badge}
+              {typeof entry.badge === 'number' && entry.badge > 0 && (
+                <span className="px-1.5 py-0.5 text-[11px] font-bold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 rounded-full leading-none tabular-nums">
+                  {entry.badge}
                 </span>
               )}
-              {hasSubItems ? (
-                isSubmenuOpen ? (
-                  <IoChevronDownOutline className={`w-3.5 h-3.5 ${isActive ? 'text-[#164e43]' : 'text-slate-400'}`} />
-                ) : (
-                  <IoChevronForwardOutline className={`w-3.5 h-3.5 ${isActive ? 'text-[#164e43]' : 'text-slate-400'}`} />
-                )
-              ) : (
-                <IoChevronForwardOutline
-                  className={`w-3.5 h-3.5 ${isActive ? 'text-[#164e43]' : 'text-slate-400'}`}
-                />
+              {entry.badgeText && renderProntoBadge(entry.badgeText)}
+              {entry.rightIcon && (
+                <span className="shrink-0 flex items-center">{entry.rightIcon}</span>
               )}
+              {hasSubItems &&
+                (isSubmenuOpen ? (
+                  <IoChevronDownOutline className={`w-3.5 h-3.5 ${entry.isActive ? 'text-[#164e43]' : 'text-slate-400'}`} />
+                ) : (
+                  <IoChevronForwardOutline className={`w-3.5 h-3.5 ${entry.isActive ? 'text-[#164e43]' : 'text-slate-400'}`} />
+                ))}
             </button>
           )}
 
-          {sidebarCollapsed && typeof tab.badge === 'number' && tab.badge > 0 && (
+          {sidebarCollapsed && typeof entry.badge === 'number' && entry.badge > 0 && (
             <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none pointer-events-none">
-              {tab.badge}
+              {entry.badge}
             </span>
           )}
         </div>
 
-        {/* Submenu vertical tree when expanded */}
-        {isSubmenuOpen && tab.subItems && (
+        {/* Expanded submenu tree */}
+        {isSubmenuOpen && entry.subItems && (
           <div className="ml-5 pl-2.5 py-0.5 border-l border-slate-200/90 space-y-0.5">
-            {tab.subItems.map((sub) => {
-              const isSubActive = isActive && activeSubTab === sub.id;
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  onClick={() => handleSelectSubItem(tab.id, sub.id)}
-                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[13px] transition-colors cursor-pointer text-left ${
-                    isSubActive
-                      ? 'bg-white text-[#164e43] font-semibold shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-900 hover:bg-white/70 font-medium'
-                  }`}
-                >
+            {entry.subItems.map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => {
+                  if (sub.comingSoon) {
+                    triggerComingSoon(sub.label);
+                    return;
+                  }
+                  sub.onClick?.();
+                }}
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
+                  sub.isActive
+                    ? 'bg-white text-[#164e43] font-semibold shadow-2xs border border-slate-200/70'
+                    : sub.comingSoon
+                      ? 'text-slate-400 hover:text-slate-600 hover:bg-white/60 font-medium'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/75 font-medium'
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  {sub.icon && (
+                    <span className={`shrink-0 ${sub.isActive ? 'text-[#164e43]' : sub.comingSoon ? 'text-slate-400' : 'text-slate-500'}`}>
+                      {sub.icon}
+                    </span>
+                  )}
                   <span className="truncate">{sub.label}</span>
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0">
                   {typeof sub.badge === 'number' && sub.badge > 0 && (
                     <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full leading-none tabular-nums">
                       {sub.badge}
                     </span>
                   )}
-                </button>
-              );
-            })}
+                  {sub.badgeText && renderProntoBadge(sub.badgeText)}
+                  {sub.rightDotColor && (
+                    <span className={`w-2 h-2 rounded-full ${sub.rightDotColor}`} />
+                  )}
+                </span>
+              </button>
+            ))}
           </div>
         )}
       </div>
@@ -502,7 +923,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   return (
     <div className="flex-1 flex flex-col md:flex-row min-h-0">
-      {/* Mobile Header (< md): intacto */}
+      {/* Subtle toast notification for Pronto options */}
+      {comingSoonNotice && (
+        <div className="fixed bottom-5 right-5 z-[60] bg-[#164e43] text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2 animate-fade-in pointer-events-none">
+          <IoSparklesOutline className="w-4 h-4 text-[#10b981] shrink-0" />
+          <span>{comingSoonNotice}</span>
+        </div>
+      )}
+
+      {/* Mobile Header (< md): intact */}
       <Header
         className="md:hidden"
         activeTab={activeTab}
@@ -523,10 +952,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {/* Laptop / Desktop Left Sidebar (>= md) */}
       <aside
         className={`hidden md:flex flex-col shrink-0 bg-[#f8fafc] sticky top-0 h-[100dvh] z-30 transition-all duration-200 ${
-          sidebarCollapsed ? 'w-[68px]' : 'w-[244px]'
+          sidebarCollapsed ? 'w-[68px]' : 'w-[248px]'
         }`}
       >
-        {/* Top logo + help row */}
+        {/* Top logo + help button */}
         <div
           className={`flex items-center pt-3.5 pb-2 shrink-0 ${
             sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3.5'
@@ -538,7 +967,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             <button
               type="button"
               onClick={onOpenHelp}
-              className="p-1.5 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white/85 transition-colors cursor-pointer"
+              className="p-1.5 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-white/90 transition-colors cursor-pointer"
               title="Ayuda"
               aria-label="Ayuda"
             >
@@ -547,7 +976,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           )}
         </div>
 
-        {/* Store link / Admin context box below logo */}
+        {/* Store / Admin selector pill */}
         <div className={`pb-2.5 shrink-0 ${sidebarCollapsed ? 'px-2' : 'px-3'}`}>
           {isAdminMode ? (
             sidebarCollapsed ? (
@@ -596,7 +1025,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               title={`VER TIENDA (${storeSlug || 'lidini.com'})`}
-              className="mx-auto flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
+              className="mx-auto flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
             >
               <IoOpenOutline className="w-4 h-4 text-slate-600" />
             </a>
@@ -606,69 +1035,109 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               title="Abrir tienda pública"
-              className="flex items-center justify-between gap-2 w-full px-3 py-1.5 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
+              className="flex items-center justify-between gap-2 w-full px-3 py-2 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer shadow-2xs"
             >
-              <span className="text-sm font-semibold text-slate-800 truncate">
-                {storeSlug || 'VER TIENDA'}
+              <span className="text-[13px] font-semibold text-slate-800 truncate">
+                {storeSlug || 'Mi tienda'}
               </span>
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 shrink-0">
-                {storeSlug && <span>VER TIENDA</span>}
-                <IoOpenOutline className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 shrink-0">
+                <span>VER TIENDA</span>
+                <IoOpenOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </span>
             </a>
           )}
         </div>
 
-        {/* Vertical menu links */}
+        {/* Scrollable Vertical Menu */}
         <nav
           aria-label="Menú principal"
           className={`flex-1 overflow-y-auto py-1 space-y-0.5 ${sidebarCollapsed ? 'px-2' : 'px-2.5'}`}
         >
-          {primaryTabs.map(renderSidebarNavItem)}
+          {isDefaultStoreNav ? (
+            <>
+              <div className="space-y-0.5">{storeMenuGroups.top.map(renderSidebarEntry)}</div>
 
-          {secondaryTabs.length > 0 && (
-            <div className="pt-2.5 mt-2 border-t border-slate-200/70 space-y-0.5">
-              {!sidebarCollapsed && (
-                <div className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  MI NEGOCIO
-                </div>
-              )}
-              {secondaryTabs.map(renderSidebarNavItem)}
-            </div>
+              {/* MI EQUIPO */}
+              <div className="pt-3.5 mt-2 space-y-0.5">
+                {!sidebarCollapsed && (
+                  <div className="px-2.5 pb-1 flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      MI EQUIPO
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => navigateTo('configuracion', 'cuenta')}
+                      title="Configuración de cuenta"
+                      className="w-5 h-5 rounded-md bg-[#f0fdf4] hover:bg-emerald-100 text-[#164e43] flex items-center justify-center cursor-pointer transition-colors"
+                    >
+                      <IoAddOutline className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+                {storeMenuGroups.equipo.map(renderSidebarEntry)}
+              </div>
+
+              {/* MI NEGOCIO */}
+              <div className="pt-3.5 mt-2 space-y-0.5">
+                {!sidebarCollapsed && (
+                  <div className="px-2.5 pb-1">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      MI NEGOCIO
+                    </span>
+                  </div>
+                )}
+                {storeMenuGroups.negocio.map(renderSidebarEntry)}
+
+                {/* Más (abre popover flotante redondeado como en la captura) */}
+                <button
+                  ref={moreTriggerRef}
+                  type="button"
+                  onClick={(e) => toggleMorePopover(e.currentTarget)}
+                  title={sidebarCollapsed ? 'Más opciones' : undefined}
+                  className={`w-full flex items-center transition-colors rounded-xl cursor-pointer ${
+                    sidebarCollapsed
+                      ? 'justify-center w-10 h-10 mx-auto'
+                      : 'justify-between gap-1 px-2.5 py-2 text-[13.5px] text-left'
+                  } ${
+                    morePopover || (activeTab === 'configuracion' && activeSubTab === 'cuenta')
+                      ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+                      : 'text-slate-700 hover:text-slate-950 hover:bg-white/85 font-medium'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <IoEllipsisHorizontal className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                    {!sidebarCollapsed && <span className="truncate">Más</span>}
+                  </span>
+                  {!sidebarCollapsed && (
+                    <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  )}
+                </button>
+              </div>
+            </>
+          ) : (
+            adminEntries.map(renderSidebarEntry)
           )}
         </nav>
 
-        {/* Bottom sidebar footer */}
-        <div className={`mt-auto border-t border-slate-200/70 space-y-1.5 ${sidebarCollapsed ? 'p-2' : 'p-2.5'}`}>
+        {/* Bottom Footer */}
+        <div className={`mt-auto border-t border-slate-200/80 space-y-1 ${sidebarCollapsed ? 'p-2' : 'px-2.5 py-2.5'}`}>
           {!isAdminMode && (
             <button
               type="button"
-              onClick={onOpenBalance}
-              aria-label="Saldo"
-              title={
-                pendingCount > 0
-                  ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación`
-                  : 'Ver saldo y realizar recargas'
-              }
-              className={`flex items-center rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/90 font-bold text-xs transition-colors cursor-pointer relative ${
-                sidebarCollapsed
-                  ? 'w-10 h-10 mx-auto justify-center'
-                  : 'w-full justify-between px-3 py-1.5'
+              onClick={() => {
+                if (onOpenPlans) {
+                  onOpenPlans();
+                } else {
+                  navigateTo('inicio', 'general');
+                }
+              }}
+              title={sidebarCollapsed ? 'Planes y precios' : undefined}
+              className={`flex items-center rounded-xl text-slate-700 hover:text-slate-950 hover:bg-white/85 font-medium text-[13.5px] transition-colors cursor-pointer ${
+                sidebarCollapsed ? 'w-10 h-10 mx-auto justify-center' : 'w-full gap-2.5 px-2.5 py-1.5'
               }`}
             >
-              <span className="flex items-center gap-2">
-                <IoWalletOutline className="w-4 h-4 text-emerald-700 shrink-0" />
-                {!sidebarCollapsed && <span className="tracking-wider">SALDO</span>}
-              </span>
-              {pendingCount > 0 && (
-                <span
-                  className={`inline-flex items-center justify-center bg-amber-500 text-white text-[11px] font-bold min-w-4.5 h-4.5 px-1 rounded-full animate-pulse ${
-                    sidebarCollapsed ? 'absolute -top-1 -right-1' : ''
-                  }`}
-                >
-                  {pendingCount}
-                </span>
-              )}
+              <IoPricetagOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+              {!sidebarCollapsed && <span className="truncate">Planes y precios</span>}
             </button>
           )}
 
@@ -696,74 +1165,309 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             </button>
           )}
 
-          <div
-            className={`pt-1.5 border-t border-slate-200/70 flex items-center ${
-              sidebarCollapsed ? 'justify-center' : 'justify-between gap-2'
-            }`}
-          >
-            {!sidebarCollapsed && (
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-full bg-white border border-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0 uppercase">
-                  {(storeSlug?.[0] || (isAdminMode ? 'A' : 'L')).toUpperCase()}
-                </div>
-                <span className="text-xs font-semibold text-slate-700 truncate">
-                  {storeSlug || (isAdminMode ? adminRole || 'Admin' : 'Mi tienda')}
-                </span>
+          {/* Account + Saldo split footer */}
+          <div ref={accountMenuRef} className="relative pt-1 border-t border-slate-200/70">
+            {sidebarCollapsed ? (
+              <div className="flex flex-col items-center gap-1">
+                {!isAdminMode && (
+                  <button
+                    type="button"
+                    onClick={onOpenBalance}
+                    title={`Saldo: S/ ${balance.toFixed(2)}`}
+                    className="w-10 h-10 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#164e43] flex items-center justify-center cursor-pointer relative transition-colors"
+                  >
+                    <IoWalletOutline className="w-4 h-4" />
+                    {pendingCount > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-500" />
+                    )}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  title="Cerrar sesión"
+                  className="w-10 h-10 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white/85 flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <IoLogOutOutline className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setIsAccountMenuOpen((v) => !v)}
+                  className="flex items-center gap-2 min-w-0 flex-1 px-1.5 py-1 rounded-xl hover:bg-white/85 transition-colors cursor-pointer text-left"
+                >
+                  <div className="w-7 h-7 rounded-full bg-white border border-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0 uppercase">
+                    {(storeSlug?.[0] || (isAdminMode ? 'A' : 'L')).toUpperCase()}
+                  </div>
+                  <span className="text-[13px] font-semibold text-slate-800 truncate flex-1">
+                    {storeSlug || (isAdminMode ? adminRole || 'Admin' : 'Mi tienda')}
+                  </span>
+                  <IoChevronDownOutline
+                    className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${
+                      isAccountMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {!isAdminMode ? (
+                  <button
+                    type="button"
+                    onClick={onOpenBalance}
+                    title={
+                      pendingCount > 0
+                        ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación`
+                        : 'Ver saldo y realizar recargas'
+                    }
+                    className="pl-2.5 pr-1 py-1 border-l border-slate-200/90 text-left hover:bg-white/85 rounded-r-xl transition-colors cursor-pointer shrink-0"
+                  >
+                    <span className="block text-[10px] font-medium text-slate-400 leading-tight">
+                      Saldo
+                    </span>
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800 tabular-nums leading-tight mt-0.5">
+                      <span>S/ {balance.toFixed(2)}</span>
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          pendingCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-[#10b981]'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onLogout}
+                    title="Salir"
+                    className="px-2 py-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white/85 text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <IoLogOutOutline className="w-4 h-4" />
+                    <span>Salir</span>
+                  </button>
+                )}
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={onLogout}
-              title="Salir"
-              className={`flex items-center gap-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white/85 transition-colors cursor-pointer shrink-0 ${
-                sidebarCollapsed ? 'w-10 h-10 justify-center' : 'px-2 py-1 text-xs font-semibold'
-              }`}
-            >
-              <IoLogOutOutline className="w-4 h-4 shrink-0" />
-              {!sidebarCollapsed && <span>Salir</span>}
-            </button>
+            {/* Account Dropdown Menu */}
+            {isAccountMenuOpen && !sidebarCollapsed && (
+              <div className="absolute left-0 right-0 bottom-full mb-2 bg-white rounded-2xl border border-slate-200/90 shadow-xl p-1.5 z-50 animate-scale-in">
+                {!isAdminMode && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => navigateTo('configuracion', 'cuenta')}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                    >
+                      <IoPersonCircleOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span>Mi cuenta</span>
+                    </button>
+                    <a
+                      href={`https://lidini.com/${storeSlug || ''}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setIsAccountMenuOpen(false)}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                    >
+                      <IoOpenOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span>Abrir tienda</span>
+                    </a>
+                    <div className="my-1 border-t border-slate-100" />
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAccountMenuOpen(false);
+                    onLogout();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-rose-600 hover:bg-rose-50 cursor-pointer text-left"
+                >
+                  <IoLogOutOutline className="w-4 h-4 shrink-0" />
+                  <span>Cerrar sesión</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </aside>
 
-      {/* Collapsed Rail Floating Submenu Popover (matching reference screenshots) */}
-      {sidebarCollapsed && collapsedFlyout && collapsedFlyout.tab.subItems && (
+      {/* Collapsed Rail Floating Submenu Popover */}
+      {sidebarCollapsed && collapsedFlyout && collapsedFlyout.entry.subItems && (
         <div
           onMouseEnter={cancelCloseFlyout}
           onMouseLeave={scheduleCloseFlyout}
           style={{ top: `${collapsedFlyout.top}px`, left: `${collapsedFlyout.left}px` }}
-          className="hidden md:block fixed z-50 w-56 bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2.5 animate-scale-in"
+          className="hidden md:block fixed z-50 w-60 bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2.5 animate-scale-in"
         >
           <div className="flex items-center gap-2.5 px-2 py-1.5 mb-1.5 text-sm font-bold text-slate-900">
-            <span className="text-[#164e43] shrink-0">{collapsedFlyout.tab.icon}</span>
-            <span className="truncate">{collapsedFlyout.tab.label}</span>
+            <span className="text-[#164e43] shrink-0">{collapsedFlyout.entry.icon}</span>
+            <span className="truncate">{collapsedFlyout.entry.label}</span>
           </div>
 
           <div className="ml-3 pl-3 border-l border-slate-200 space-y-0.5">
-            {collapsedFlyout.tab.subItems.map((sub) => {
-              const isSubActive =
-                activeTab === collapsedFlyout.tab.id && activeSubTab === sub.id;
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  onClick={() => handleSelectSubItem(collapsedFlyout.tab.id, sub.id)}
-                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[13px] transition-colors cursor-pointer text-left ${
-                    isSubActive
-                      ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+            {collapsedFlyout.entry.subItems.map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => {
+                  if (sub.comingSoon) {
+                    triggerComingSoon(sub.label);
+                    return;
+                  }
+                  setCollapsedFlyout(null);
+                  sub.onClick?.();
+                }}
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
+                  sub.isActive
+                    ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+                    : sub.comingSoon
+                      ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 font-medium'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
-                  }`}
-                >
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  {sub.icon && <span className="shrink-0">{sub.icon}</span>}
                   <span className="truncate">{sub.label}</span>
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0">
                   {typeof sub.badge === 'number' && sub.badge > 0 && (
                     <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full leading-none tabular-nums">
                       {sub.badge}
                     </span>
                   )}
-                </button>
-              );
-            })}
+                  {sub.badgeText && renderProntoBadge(sub.badgeText)}
+                  {sub.rightDotColor && (
+                    <span className={`w-2 h-2 rounded-full ${sub.rightDotColor}`} />
+                  )}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* "Más" Floating Multi-Section Popover (matching screenshot 103015) */}
+      {morePopover && (
+        <div
+          ref={morePopoverRef}
+          style={{ top: `${morePopover.top}px`, left: `${morePopover.left}px` }}
+          className="hidden md:block fixed z-50 w-64 bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2 animate-scale-in"
+        >
+          <div className="space-y-0.5">
+            <button
+              type="button"
+              onClick={() => navigateTo('configuracion', 'informacion-general')}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+            >
+              <IoSettingsOutline className="w-4 h-4 text-slate-500 shrink-0" />
+              <span>Configuración</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTo('configuracion', 'cuenta')}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+            >
+              <IoPersonCircleOutline className="w-4 h-4 text-slate-500 shrink-0" />
+              <span>Cuenta</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMorePopover(null);
+                onOpenBalance?.();
+              }}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+            >
+              <span className="flex items-center gap-2.5">
+                <IoWalletOutline className="w-4 h-4 text-slate-500 shrink-0" />
+                <span>Saldo</span>
+              </span>
+              <span className="text-xs font-bold text-[#164e43] tabular-nums">
+                S/ {balance.toFixed(2)}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerComingSoon('Claves API')}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+            >
+              <span className="flex items-center gap-2.5">
+                <IoKeyOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>Claves API</span>
+              </span>
+              {renderProntoBadge()}
+            </button>
+          </div>
+
+          <div className="my-2 border-t border-slate-100" />
+          <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            AYUDA
+          </div>
+          <div className="space-y-0.5">
+            {onOpenHelp && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMorePopover(null);
+                  onOpenHelp();
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+              >
+                <IoHelpCircleOutline className="w-4 h-4 text-slate-500 shrink-0" />
+                <span>Centro de ayuda</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => triggerComingSoon('Tutoriales')}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+            >
+              <span className="flex items-center gap-2.5">
+                <IoBookOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>Tutoriales</span>
+              </span>
+              {renderProntoBadge()}
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerComingSoon('Mis tickets')}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+            >
+              <span className="flex items-center gap-2.5">
+                <IoChatbubbleOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>Mis tickets</span>
+              </span>
+              {renderProntoBadge()}
+            </button>
+          </div>
+
+          <div className="my-2 border-t border-slate-100" />
+          <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            BENEFICIOS
+          </div>
+          <div className="space-y-0.5">
+            <button
+              type="button"
+              onClick={() => triggerComingSoon('Programa de referidos')}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+            >
+              <span className="flex items-center gap-2.5">
+                <IoGiftOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>Programa de referidos</span>
+              </span>
+              {renderProntoBadge()}
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerComingSoon('Beneficios para ti')}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+            >
+              <span className="flex items-center gap-2.5">
+                <IoSparklesOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>Beneficios para ti</span>
+              </span>
+              {renderProntoBadge()}
+            </button>
           </div>
         </div>
       )}
@@ -775,7 +1479,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             activeTab === 'chatbot' ? 'md:overflow-hidden' : 'md:overflow-x-clip'
           }`}
         >
-          {/* Desktop top strip integrated inside the rounded panel (no border-b box or title) */}
+          {/* Desktop top strip integrated inside the rounded panel */}
           <div className="hidden md:flex items-center justify-between px-4 lg:px-6 pt-3 pb-1 shrink-0">
             <button
               type="button"
@@ -800,6 +1504,3 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     </div>
   );
 };
-
-
-

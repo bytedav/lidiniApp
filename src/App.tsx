@@ -125,6 +125,7 @@ export default function App() {
   const [inicioSubTab, setInicioSubTab] = useState<InicioSubTab>('general');
   const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
   const [promoteSubTab, setPromoteSubTab] = useState<PromocionarSubTab>('compartir');
+  const [chatbotFilter, setChatbotFilter] = useState<'all' | 'unattended'>('all');
   const [balance, setBalance] = useState<number>(0);
   const [transactions, setTransactions] = useState<BalanceTransaction[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
@@ -946,6 +947,7 @@ export default function App() {
     requestLeave(() => {
       setAutoOpenPlanModal(true);
       setActiveTab('inicio');
+      setInicioSubTab('general');
     });
   };
 
@@ -1083,6 +1085,9 @@ export default function App() {
           }
           onTabChange={handleTabChange}
           onSubTabChange={handleSidebarSubTabChange}
+          chatbotFilter={chatbotFilter}
+          onChatbotFilterChange={setChatbotFilter}
+          onOpenPlans={handleOpenUpgradePlanFromBanner}
           storeSlug={settings.username}
           balance={balance}
           pendingCount={pendingRechargesCount}
@@ -1237,7 +1242,12 @@ export default function App() {
               />
             )}
             {activeTab === 'chatbot' && (
-              <ChatbotView settings={settings} onOrderCreated={() => void syncCatalog()} />
+              <ChatbotView
+                settings={settings}
+                inboxFilter={chatbotFilter}
+                onInboxFilterChange={setChatbotFilter}
+                onOrderCreated={() => void syncCatalog()}
+              />
             )}
           </main>
         </DashboardLayout>

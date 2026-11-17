@@ -48,6 +48,8 @@ import {
 interface ChatbotViewProps {
   settings: StoreSettings;
   onOrderCreated?: () => void;
+  inboxFilter?: 'all' | 'unattended';
+  onInboxFilterChange?: (filter: 'all' | 'unattended') => void;
 }
 
 function formatShortDate(iso: string): string {
@@ -274,7 +276,11 @@ function StatusTag({ mode, completed }: { mode: 'IA' | 'PERSONAL'; completed: bo
   );
 }
 
-export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
+export const ChatbotView: React.FC<ChatbotViewProps> = ({
+  settings,
+  inboxFilter = 'all',
+  onInboxFilterChange,
+}) => {
   const storeSlug = settings.username?.trim() || '';
   const storeId = settings.id || '';
 
@@ -282,6 +288,25 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   const [evolutionConfigured, setEvolutionConfigured] = useState(false);
   const [config, setConfig] = useState<ChatbotConfigDTO | null>(null);
   const [conversations, setConversations] = useState<ChatbotConversationDTO[]>([]);
+  const [localInboxFilter, setLocalInboxFilter] = useState<'all' | 'unattended'>(inboxFilter);
+
+  useEffect(() => {
+    setLocalInboxFilter(inboxFilter);
+  }, [inboxFilter]);
+
+  const handleChangeInboxFilter = (next: 'all' | 'unattended') => {
+    setLocalInboxFilter(next);
+    onInboxFilterChange?.(next);
+  };
+
+  const displayedConversations = useMemo(() => {
+    if (localInboxFilter === 'unattended') {
+      return conversations.filter(
+        (c) => !c.completed && (c.mode === 'PERSONAL' || (c.unreadCount || 0) > 0)
+      );
+    }
+    return conversations;
+  }, [conversations, localInboxFilter]);
 
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState('');
@@ -1556,22 +1581,50 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
           </div>
 
           {/* Contenedor dividido en 2 columnas */}
-          <div className="flex-1 min-h-0 bg-white border-t md:border border-slate-200 rounded-none md:rounded-xl overflow-hidden flex flex-col md:flex-row">
+          <div className="flex-1 min-h-0 bg-white border-t md:border border-slate-200/90 rounded-none md:rounded-2xl overflow-hidden flex flex-col md:flex-row">
             {/* Columna izquierda: Lista de conversaciones */}
             <aside
-              className={`w-full md:w-[290px] lg:w-[310px] border-b md:border-b-0 md:border-r border-slate-200 flex-col bg-white shrink-0 min-h-0 ${
+              className={`w-full md:w-[290px] lg:w-[310px] border-b md:border-b-0 md:border-r border-slate-200/80 flex-col bg-white shrink-0 min-h-0 ${
                 selectedConversation ? 'hidden md:flex' : 'flex flex-1 md:flex-none'
               }`}
             >
+              {/* Filtro rápido Todas / No atendidas */}
+              <div className="px-3 py-2 border-b border-slate-100 flex items-center gap-1.5 bg-[#f8fafc]/70 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleChangeInboxFilter('all')}
+                  className={`flex-1 py-1 px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    localInboxFilter === 'all'
+                      ? 'bg-[#f0fdf4] text-[#164e43] border border-emerald-200/70'
+                      : 'text-slate-500 hover:text-slate-800 hover:bg-white'
+                  }`}
+                >
+                  Todas ({conversations.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeInboxFilter('unattended')}
+                  className={`flex-1 py-1 px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    localInboxFilter === 'unattended'
+                      ? 'bg-[#f0fdf4] text-[#164e43] border border-emerald-200/70'
+                      : 'text-slate-500 hover:text-slate-800 hover:bg-white'
+                  }`}
+                >
+                  No atendidas
+                </button>
+              </div>
+
               <div className="flex-1 min-h-0 overflow-y-auto">
-                {conversations.length === 0 ? (
+                {displayedConversations.length === 0 ? (
                   <div className="h-full flex items-center justify-center p-6 text-center">
                     <p className="text-xs text-slate-400">
-                      Aún no hay conversaciones. Cuando un cliente escriba a tu WhatsApp aparecerá aquí.
+                      {localInboxFilter === 'unattended'
+                        ? 'No hay conversaciones sin atender.'
+                        : 'Aún no hay conversaciones. Cuando un cliente escriba a tu WhatsApp aparecerá aquí.'}
                     </p>
                   </div>
                 ) : (
-                  conversations.map((conv) => {
+                  displayedConversations.map((conv) => {
                     const isSelected = selectedConversation?.id === conv.id;
                     const unreadCount = !conv.completed ? conv.unreadCount || 0 : 0;
 
