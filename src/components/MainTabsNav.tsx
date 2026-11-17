@@ -9,12 +9,19 @@ import {
 } from 'react-icons/io5';
 import { MainTab } from '../types';
 
+export interface MainSubTabItem {
+  id: string;
+  label: string;
+  badge?: number;
+}
+
 export interface MainTabItem {
   id: string;
   label: string;
   icon: React.ReactNode;
   badge?: number;
   hideLabelOnMobile?: boolean;
+  subItems?: MainSubTabItem[];
 }
 
 export interface MainTabsNavProps {

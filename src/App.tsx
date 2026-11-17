@@ -5,6 +5,8 @@ import { processAuthRedirect, isAuthRedirect } from './services/authRedirect';
 import { 
   AppScreen, 
   MainTab, 
+  InicioSubTab,
+  PromocionarSubTab,
   StoreSettings, 
   Product,
   BalanceTransaction,
@@ -120,7 +122,9 @@ export default function App() {
   const { requestLeave } = useUnsavedChanges();
   const [settings, setSettings] = useState<StoreSettings>(() => ({ ...initialSettings }));
   const [products, setProducts] = useState<Product[]>([]);
+  const [inicioSubTab, setInicioSubTab] = useState<InicioSubTab>('general');
   const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
+  const [promoteSubTab, setPromoteSubTab] = useState<PromocionarSubTab>('compartir');
   const [balance, setBalance] = useState<number>(0);
   const [transactions, setTransactions] = useState<BalanceTransaction[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
@@ -869,11 +873,19 @@ export default function App() {
   const handleNavigateToTab = (tab: MainTab, subtab?: string) => {
     requestLeave(() => {
       setActiveTab(tab);
-      if (tab === 'configuracion' && subtab) {
+      if (tab === 'inicio' && (subtab === 'general' || subtab === 'pedidos')) {
+        setInicioSubTab(subtab);
+      } else if (tab === 'configuracion' && subtab) {
         setSettingsSubTab(subtab);
+      } else if (tab === 'promocionar' && (subtab === 'compartir' || subtab === 'disenos-impresos')) {
+        setPromoteSubTab(subtab);
       }
       setScreen('dashboard');
     });
+  };
+
+  const handleSidebarSubTabChange = (tab: string, subTab: string) => {
+    handleNavigateToTab(tab as MainTab, subTab);
   };
 
   const effectiveProductLimit: number | null = (() => {
@@ -1060,10 +1072,21 @@ export default function App() {
       {screen === 'dashboard' && !isSystemSuspended && (
         <DashboardLayout
           activeTab={activeTab}
+          activeSubTab={
+            activeTab === 'inicio'
+              ? inicioSubTab
+              : activeTab === 'configuracion'
+                ? settingsSubTab
+                : activeTab === 'promocionar'
+                  ? promoteSubTab
+                  : undefined
+          }
           onTabChange={handleTabChange}
+          onSubTabChange={handleSidebarSubTabChange}
           storeSlug={settings.username}
           balance={balance}
           pendingCount={pendingRechargesCount}
+          pendingOrdersCount={orders.filter((o) => o.status === 'Pendiente').length}
           onOpenBalance={() => setIsBalanceModalOpen(true)}
           onNavigateToAdmin={
             isUserAdmin
@@ -1077,36 +1100,46 @@ export default function App() {
           onOpenHelp={() => setIsHelpModalOpen(true)}
           banner={
             isStorePlanDeactivated ? (
-              <div role="alert" className="w-full bg-[#e55663] text-white shrink-0">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2 text-center">
-                  <p className="text-sm sm:text-base leading-snug font-normal text-white">
-                    Tu cuenta ha sido desactivada debido a tu plan actual.{' '}
-                    <strong className="font-bold">¡Ya está disponible el nuevo Plan Inicial!</strong>{' '}
-                    Activalo en tu cuenta.
-                  </p>
+              <div role="alert" className="mx-4 sm:mx-6 lg:mx-8 mt-3 rounded-2xl border border-[#e55663]/30 bg-white px-4 sm:px-5 py-3 shadow-2xs shrink-0">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#e55663]/10 text-[#e55663] text-[11px] font-bold uppercase tracking-wide shrink-0">
+                      Plan inactivo
+                    </span>
+                    <p className="text-sm leading-snug text-slate-700">
+                      Tu cuenta ha sido desactivada debido a tu plan actual.{' '}
+                      <strong className="font-semibold text-slate-900">¡Ya está disponible el nuevo Plan Inicial!</strong>{' '}
+                      Activalo en tu cuenta.
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={handleOpenUpgradePlanFromBanner}
-                    className="px-4 py-2 bg-white hover:bg-rose-50 text-[#e55663] font-bold text-sm rounded-md shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                    className="px-4 py-2 bg-[#e55663] hover:bg-[#d64552] text-white font-semibold text-xs sm:text-sm rounded-xl shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Mejorar Plan
                   </button>
                 </div>
               </div>
             ) : hasExceededProductLimit ? (
-              <div role="alert" className="w-full bg-[#e55663] text-white shrink-0">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 text-center">
-                  <p className="text-sm sm:text-base leading-snug text-white">
-                    <strong className="font-bold">¡La cantidad de productos cargados excede el límite de tu plan!</strong>{' '}
-                    Seguirás visualizándolos en el administrador, pero no en tu tienda.{' '}
-                    <button
-                      type="button"
-                      onClick={handleOpenUpgradePlanFromBanner}
-                      className="inline underline font-semibold text-white hover:text-white/90 cursor-pointer text-sm sm:text-base bg-transparent p-0 align-baseline"
-                    >
-                      Mejorar mi plan.
-                    </button>
-                  </p>
+              <div role="alert" className="mx-4 sm:mx-6 lg:mx-8 mt-3 rounded-2xl border border-[#e55663]/30 bg-white px-4 sm:px-5 py-3 shadow-2xs shrink-0">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#e55663]/10 text-[#e55663] text-[11px] font-bold uppercase tracking-wide shrink-0">
+                      Límite excedido
+                    </span>
+                    <p className="text-sm leading-snug text-slate-700">
+                      <strong className="font-semibold text-slate-900">¡La cantidad de productos cargados excede el límite de tu plan!</strong>{' '}
+                      Seguirás visualizándolos en el administrador, pero no en tu tienda.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleOpenUpgradePlanFromBanner}
+                    className="px-4 py-2 bg-[#e55663] hover:bg-[#d64552] text-white font-semibold text-xs sm:text-sm rounded-xl shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Mejorar mi plan
+                  </button>
                 </div>
               </div>
             ) : null
@@ -1123,6 +1156,8 @@ export default function App() {
               <HomeView
                 settings={settings}
                 subscription={subscription}
+                subTab={inicioSubTab}
+                onSubTabChange={setInicioSubTab}
                 onNavigateToTab={handleNavigateToTab}
                 userBalance={balance}
                 pendingRechargesCount={pendingRechargesCount}
@@ -1191,9 +1226,16 @@ export default function App() {
                 settings={settings}
                 onUpdateSettings={handleUpdateSettings}
                 defaultSubTab={settingsSubTab}
+                onActiveSubTabChange={setSettingsSubTab}
               />
             )}
-            {activeTab === 'promocionar' && <PromoteView settings={settings} />}
+            {activeTab === 'promocionar' && (
+              <PromoteView
+                settings={settings}
+                subTab={promoteSubTab}
+                onSubTabChange={setPromoteSubTab}
+              />
+            )}
             {activeTab === 'chatbot' && (
               <ChatbotView settings={settings} onOrderCreated={() => void syncCatalog()} />
             )}

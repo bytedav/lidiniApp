@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   IoHelpCircleOutline,
   IoLogOutOutline,
@@ -6,9 +6,10 @@ import {
   IoWalletOutline,
   IoStorefrontOutline,
   IoChevronForwardOutline,
+  IoChevronDownOutline,
   IoShieldCheckmarkOutline,
 } from 'react-icons/io5';
-import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
+import { MainTabsNav, MainTabItem, MainSubTabItem, defaultMainTabs } from './MainTabsNav';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export interface HeaderProps {
@@ -19,6 +20,7 @@ export interface HeaderProps {
   onOpenHelp?: () => void;
   balance?: number;
   pendingCount?: number;
+  pendingOrdersCount?: number;
   onOpenBalance?: () => void;
   onNavigateToAdmin?: () => void;
   isAdminMode?: boolean;
@@ -31,6 +33,8 @@ export interface HeaderProps {
 export interface DashboardLayoutProps extends HeaderProps {
   children: React.ReactNode;
   banner?: React.ReactNode;
+  activeSubTab?: string;
+  onSubTabChange?: (tab: string, subTab: string) => void;
 }
 
 export const LidiniLogo: React.FC<{ className?: string; size?: number; showText?: boolean }> = ({
@@ -210,12 +214,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   children,
   banner,
   activeTab,
+  activeSubTab,
   onTabChange,
+  onSubTabChange,
   storeSlug,
   onLogout,
   onOpenHelp,
   balance = 0,
   pendingCount = 0,
+  pendingOrdersCount = 0,
   onOpenBalance,
   onNavigateToAdmin,
   isAdminMode = false,
@@ -232,7 +239,35 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     }
   });
 
+  const [expandedSubmenus, setExpandedSubmenus] = useState<Record<string, boolean>>(() => ({
+    [String(activeTab)]: true,
+  }));
+
+  const [collapsedFlyout, setCollapsedFlyout] = useState<{
+    tab: MainTabItem;
+    top: number;
+    left: number;
+  } | null>(null);
+  const flyoutCloseTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setExpandedSubmenus((prev) => ({
+      ...prev,
+      [String(activeTab)]: true,
+    }));
+    setCollapsedFlyout(null);
+  }, [activeTab]);
+
+  useEffect(() => {
+    return () => {
+      if (flyoutCloseTimerRef.current) {
+        window.clearTimeout(flyoutCloseTimerRef.current);
+      }
+    };
+  }, []);
+
   const toggleSidebar = () => {
+    setCollapsedFlyout(null);
     setSidebarCollapsed((prev) => {
       const next = !prev;
       try {
@@ -244,11 +279,38 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     });
   };
 
-  const resolvedTabs = tabs || defaultMainTabs;
-  const activeTabItem = resolvedTabs.find((t) => t.id === activeTab);
+  const isDefaultStoreNav = !tabs;
+  const defaultStoreSubItems: Record<string, MainSubTabItem[]> = {
+    inicio: [
+      { id: 'general', label: 'General' },
+      { id: 'pedidos', label: 'Pedidos', badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined },
+    ],
+    configuracion: [
+      { id: 'informacion-general', label: 'Información general' },
+      { id: 'cuenta', label: 'Cuenta' },
+      { id: 'personalizacion', label: 'Personalización' },
+      { id: 'campos-adicionales', label: 'Campos adicionales' },
+      { id: 'metodos-pago', label: 'Métodos de pago' },
+      { id: 'cupones', label: 'Cupones y monto mínimo' },
+    ],
+    promocionar: [
+      { id: 'compartir', label: 'Compartir' },
+      { id: 'disenos-impresos', label: 'Diseños impresos' },
+    ],
+  };
+
+  const resolvedTabs: MainTabItem[] = (tabs || defaultMainTabs).map((t) => {
+    if (isDefaultStoreNav && !t.subItems && defaultStoreSubItems[t.id]) {
+      return {
+        ...t,
+        badge: t.id === 'inicio' && pendingOrdersCount > 0 ? pendingOrdersCount : t.badge,
+        subItems: defaultStoreSubItems[t.id],
+      };
+    }
+    return t;
+  });
 
   // En modo tienda agrupamos las pestañas existentes exactamente como en la estructura lateral de referencia
-  const isDefaultStoreNav = !tabs;
   const primaryTabOrder = ['inicio', 'productos', 'chatbot'];
   const secondaryTabOrder = ['reportes', 'promocionar', 'configuracion'];
 
@@ -264,50 +326,177 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         .filter((t): t is MainTabItem => Boolean(t))
     : [];
 
+  const openFlyoutForElement = (tab: MainTabItem, el: HTMLElement) => {
+    if (flyoutCloseTimerRef.current) {
+      window.clearTimeout(flyoutCloseTimerRef.current);
+      flyoutCloseTimerRef.current = null;
+    }
+    if (!sidebarCollapsed || !tab.subItems || tab.subItems.length === 0) {
+      setCollapsedFlyout(null);
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    const maxTop = Math.max(12, window.innerHeight - (tab.subItems.length * 36 + 72));
+    setCollapsedFlyout({
+      tab,
+      top: Math.min(Math.max(12, rect.top - 8), maxTop),
+      left: rect.right + 10,
+    });
+  };
+
+  const scheduleCloseFlyout = () => {
+    if (flyoutCloseTimerRef.current) {
+      window.clearTimeout(flyoutCloseTimerRef.current);
+    }
+    flyoutCloseTimerRef.current = window.setTimeout(() => {
+      setCollapsedFlyout(null);
+    }, 140);
+  };
+
+  const cancelCloseFlyout = () => {
+    if (flyoutCloseTimerRef.current) {
+      window.clearTimeout(flyoutCloseTimerRef.current);
+      flyoutCloseTimerRef.current = null;
+    }
+  };
+
+  const handleSelectSubItem = (tabId: string, subItemId: string) => {
+    setCollapsedFlyout(null);
+    if (onSubTabChange) {
+      onSubTabChange(tabId, subItemId);
+    } else {
+      onTabChange(tabId);
+    }
+  };
+
   const renderSidebarNavItem = (tab: MainTabItem) => {
     const isActive = activeTab === tab.id;
+    const hasSubItems = Boolean(tab.subItems && tab.subItems.length > 0);
+    const isSubmenuOpen = !sidebarCollapsed && hasSubItems && Boolean(expandedSubmenus[tab.id]);
+
     return (
-      <button
+      <div
         key={tab.id}
-        type="button"
-        onClick={() => onTabChange(tab.id)}
-        title={sidebarCollapsed ? tab.label : undefined}
-        className={`w-full flex items-center transition-colors cursor-pointer rounded-lg ${
-          sidebarCollapsed
-            ? 'justify-center w-10 h-10 mx-auto relative'
-            : 'justify-between gap-2.5 px-3 py-2 text-sm'
-        } ${
-          isActive
-            ? 'bg-[#f0fdf4] text-[#164e43] font-semibold border border-[#164e43]/15'
-            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium border border-transparent'
-        }`}
+        className="space-y-0.5"
+        onMouseEnter={(e) => {
+          if (sidebarCollapsed && hasSubItems) {
+            openFlyoutForElement(tab, e.currentTarget);
+          }
+        }}
+        onMouseLeave={() => {
+          if (sidebarCollapsed && hasSubItems) {
+            scheduleCloseFlyout();
+          }
+        }}
       >
-        <span className={`flex items-center gap-2.5 min-w-0 ${sidebarCollapsed ? 'justify-center' : ''}`}>
-          <span className={`shrink-0 ${isActive ? 'text-[#164e43]' : 'text-slate-500'}`}>
-            {tab.icon}
-          </span>
-          {!sidebarCollapsed && <span className="truncate">{tab.label}</span>}
-        </span>
+        <div
+          className={`w-full flex items-center transition-colors rounded-xl ${
+            sidebarCollapsed
+              ? 'justify-center w-10 h-10 mx-auto relative'
+              : 'justify-between gap-1'
+          } ${
+            isActive
+              ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-white/85 font-medium'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              if (sidebarCollapsed && hasSubItems) {
+                openFlyoutForElement(tab, e.currentTarget);
+              }
+              onTabChange(tab.id);
+              if (!sidebarCollapsed && hasSubItems) {
+                setExpandedSubmenus((prev) => ({
+                  ...prev,
+                  [tab.id]: activeTab === tab.id ? !prev[tab.id] : true,
+                }));
+              }
+            }}
+            title={sidebarCollapsed && !hasSubItems ? tab.label : undefined}
+            className={`flex items-center cursor-pointer min-w-0 ${
+              sidebarCollapsed
+                ? 'justify-center w-10 h-10'
+                : 'flex-1 gap-2.5 px-3 py-2 text-sm text-left'
+            }`}
+          >
+            <span className={`shrink-0 ${isActive ? 'text-[#164e43]' : 'text-slate-500'}`}>
+              {tab.icon}
+            </span>
+            {!sidebarCollapsed && <span className="truncate">{tab.label}</span>}
+          </button>
 
-        {!sidebarCollapsed && (
-          <span className="flex items-center gap-1.5 shrink-0">
-            {typeof tab.badge === 'number' && tab.badge > 0 && (
-              <span className="px-1.5 py-0.5 text-xs font-bold bg-amber-500 text-white rounded-full leading-none">
-                {tab.badge}
-              </span>
-            )}
-            <IoChevronForwardOutline
-              className={`w-3.5 h-3.5 ${isActive ? 'text-[#164e43]' : 'text-slate-400'}`}
-            />
-          </span>
-        )}
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => {
+                if (hasSubItems) {
+                  setExpandedSubmenus((prev) => ({
+                    ...prev,
+                    [tab.id]: !prev[tab.id],
+                  }));
+                } else {
+                  onTabChange(tab.id);
+                }
+              }}
+              aria-label={hasSubItems ? `Mostrar opciones de ${tab.label}` : tab.label}
+              className="pr-2.5 py-2 flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              {typeof tab.badge === 'number' && tab.badge > 0 && (
+                <span className="px-1.5 py-0.5 text-[11px] font-bold bg-amber-500 text-white rounded-full leading-none tabular-nums">
+                  {tab.badge}
+                </span>
+              )}
+              {hasSubItems ? (
+                isSubmenuOpen ? (
+                  <IoChevronDownOutline className={`w-3.5 h-3.5 ${isActive ? 'text-[#164e43]' : 'text-slate-400'}`} />
+                ) : (
+                  <IoChevronForwardOutline className={`w-3.5 h-3.5 ${isActive ? 'text-[#164e43]' : 'text-slate-400'}`} />
+                )
+              ) : (
+                <IoChevronForwardOutline
+                  className={`w-3.5 h-3.5 ${isActive ? 'text-[#164e43]' : 'text-slate-400'}`}
+                />
+              )}
+            </button>
+          )}
 
-        {sidebarCollapsed && typeof tab.badge === 'number' && tab.badge > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none">
-            {tab.badge}
-          </span>
+          {sidebarCollapsed && typeof tab.badge === 'number' && tab.badge > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none pointer-events-none">
+              {tab.badge}
+            </span>
+          )}
+        </div>
+
+        {/* Submenu vertical tree when expanded */}
+        {isSubmenuOpen && tab.subItems && (
+          <div className="ml-5 pl-2.5 py-0.5 border-l border-slate-200/90 space-y-0.5">
+            {tab.subItems.map((sub) => {
+              const isSubActive = isActive && activeSubTab === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => handleSelectSubItem(tab.id, sub.id)}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[13px] transition-colors cursor-pointer text-left ${
+                    isSubActive
+                      ? 'bg-white text-[#164e43] font-semibold shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-900 hover:bg-white/70 font-medium'
+                  }`}
+                >
+                  <span className="truncate">{sub.label}</span>
+                  {typeof sub.badge === 'number' && sub.badge > 0 && (
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full leading-none tabular-nums">
+                      {sub.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         )}
-      </button>
+      </div>
     );
   };
 
@@ -333,13 +522,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
       {/* Laptop / Desktop Left Sidebar (>= md) */}
       <aside
-        className={`hidden md:flex flex-col shrink-0 bg-white border-r border-slate-200 sticky top-0 h-[100dvh] z-30 transition-all duration-200 ${
+        className={`hidden md:flex flex-col shrink-0 bg-[#f8fafc] sticky top-0 h-[100dvh] z-30 transition-all duration-200 ${
           sidebarCollapsed ? 'w-[68px]' : 'w-[244px]'
         }`}
       >
         {/* Top logo + help row */}
         <div
-          className={`flex items-center pt-3.5 pb-2.5 shrink-0 ${
+          className={`flex items-center pt-3.5 pb-2 shrink-0 ${
             sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3.5'
           }`}
         >
@@ -349,7 +538,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             <button
               type="button"
               onClick={onOpenHelp}
-              className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="p-1.5 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white/85 transition-colors cursor-pointer"
               title="Ayuda"
               aria-label="Ayuda"
             >
@@ -359,7 +548,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
 
         {/* Store link / Admin context box below logo */}
-        <div className={`pb-3 shrink-0 ${sidebarCollapsed ? 'px-2' : 'px-3'}`}>
+        <div className={`pb-2.5 shrink-0 ${sidebarCollapsed ? 'px-2' : 'px-3'}`}>
           {isAdminMode ? (
             sidebarCollapsed ? (
               onNavigateToCatalog ? (
@@ -367,22 +556,22 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   type="button"
                   onClick={onNavigateToCatalog}
                   title="Mi Catálogo"
-                  className="mx-auto flex items-center justify-center w-10 h-10 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[#164e43] transition-colors cursor-pointer"
+                  className="mx-auto flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#164e43] transition-colors cursor-pointer"
                 >
                   <IoStorefrontOutline className="w-4 h-4" />
                 </button>
               ) : (
                 <div
                   title={adminRole ? adminRole.toUpperCase() : 'ADMIN'}
-                  className="mx-auto flex items-center justify-center w-10 h-10 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800"
+                  className="mx-auto flex items-center justify-center w-10 h-10 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800"
                 >
                   <IoShieldCheckmarkOutline className="w-4 h-4" />
                 </div>
               )
             ) : (
-              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2 space-y-2">
+              <div className="rounded-xl border border-slate-200 bg-white p-2 space-y-2">
                 <div className="flex items-center justify-between gap-2 px-1">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg">
                     {adminRole ? adminRole.toUpperCase() : 'ADMIN'}
                   </span>
                 </div>
@@ -390,7 +579,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   <button
                     type="button"
                     onClick={onNavigateToCatalog}
-                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-white hover:bg-slate-100 text-slate-700 font-semibold text-xs transition-colors cursor-pointer border border-slate-200"
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold text-xs transition-colors cursor-pointer border border-slate-200"
                   >
                     <span className="flex items-center gap-1.5">
                       <IoStorefrontOutline className="w-4 h-4 text-[#164e43]" />
@@ -407,7 +596,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               title={`VER TIENDA (${storeSlug || 'lidini.com'})`}
-              className="mx-auto flex items-center justify-center w-10 h-10 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
+              className="mx-auto flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
             >
               <IoOpenOutline className="w-4 h-4 text-slate-600" />
             </a>
@@ -417,7 +606,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               title="Abrir tienda pública"
-              className="flex items-center justify-between gap-2 w-full px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
+              className="flex items-center justify-between gap-2 w-full px-3 py-1.5 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
             >
               <span className="text-sm font-semibold text-slate-800 truncate">
                 {storeSlug || 'VER TIENDA'}
@@ -433,12 +622,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {/* Vertical menu links */}
         <nav
           aria-label="Menú principal"
-          className={`flex-1 overflow-y-auto py-1 space-y-1 ${sidebarCollapsed ? 'px-2' : 'px-2.5'}`}
+          className={`flex-1 overflow-y-auto py-1 space-y-0.5 ${sidebarCollapsed ? 'px-2' : 'px-2.5'}`}
         >
           {primaryTabs.map(renderSidebarNavItem)}
 
           {secondaryTabs.length > 0 && (
-            <div className="pt-3 mt-2 border-t border-slate-100 space-y-1">
+            <div className="pt-2.5 mt-2 border-t border-slate-200/70 space-y-0.5">
               {!sidebarCollapsed && (
                 <div className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   MI NEGOCIO
@@ -450,7 +639,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </nav>
 
         {/* Bottom sidebar footer */}
-        <div className={`mt-auto border-t border-slate-200 space-y-2 ${sidebarCollapsed ? 'p-2' : 'p-3'}`}>
+        <div className={`mt-auto border-t border-slate-200/70 space-y-1.5 ${sidebarCollapsed ? 'p-2' : 'p-2.5'}`}>
           {!isAdminMode && (
             <button
               type="button"
@@ -461,10 +650,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación`
                   : 'Ver saldo y realizar recargas'
               }
-              className={`flex items-center rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/90 font-bold text-xs transition-colors cursor-pointer relative ${
+              className={`flex items-center rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/90 font-bold text-xs transition-colors cursor-pointer relative ${
                 sidebarCollapsed
                   ? 'w-10 h-10 mx-auto justify-center'
-                  : 'w-full justify-between px-3 py-2'
+                  : 'w-full justify-between px-3 py-1.5'
               }`}
             >
               <span className="flex items-center gap-2">
@@ -488,8 +677,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               type="button"
               onClick={onNavigateToAdmin}
               title="Panel Administrativo Central (/admin)"
-              className={`flex items-center justify-center gap-1.5 rounded-lg bg-[#164e43] hover:bg-[#164034] text-white font-bold text-xs tracking-wider transition-colors cursor-pointer ${
-                sidebarCollapsed ? 'w-10 h-10 mx-auto' : 'w-full px-3 py-2'
+              className={`flex items-center justify-center gap-1.5 rounded-xl bg-[#164e43] hover:bg-[#164034] text-white font-bold text-xs tracking-wider transition-colors cursor-pointer ${
+                sidebarCollapsed ? 'w-10 h-10 mx-auto' : 'w-full px-3 py-1.5'
               }`}
             >
               {sidebarCollapsed ? <IoShieldCheckmarkOutline className="w-4 h-4" /> : <span>ADMIN</span>}
@@ -501,20 +690,20 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               type="button"
               onClick={onOpenHelp}
               title="Ayuda"
-              className="w-10 h-10 mx-auto flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="w-10 h-10 mx-auto flex items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white/85 transition-colors cursor-pointer"
             >
               <IoHelpCircleOutline className="w-5 h-5" />
             </button>
           )}
 
           <div
-            className={`pt-1 border-t border-slate-100 flex items-center ${
+            className={`pt-1.5 border-t border-slate-200/70 flex items-center ${
               sidebarCollapsed ? 'justify-center' : 'justify-between gap-2'
             }`}
           >
             {!sidebarCollapsed && (
               <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0 uppercase">
+                <div className="w-7 h-7 rounded-full bg-white border border-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0 uppercase">
                   {(storeSlug?.[0] || (isAdminMode ? 'A' : 'L')).toUpperCase()}
                 </div>
                 <span className="text-xs font-semibold text-slate-700 truncate">
@@ -527,8 +716,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               type="button"
               onClick={onLogout}
               title="Salir"
-              className={`flex items-center gap-1 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer shrink-0 ${
-                sidebarCollapsed ? 'w-10 h-10 justify-center' : 'px-2 py-1.5 text-xs font-semibold'
+              className={`flex items-center gap-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white/85 transition-colors cursor-pointer shrink-0 ${
+                sidebarCollapsed ? 'w-10 h-10 justify-center' : 'px-2 py-1 text-xs font-semibold'
               }`}
             >
               <IoLogOutOutline className="w-4 h-4 shrink-0" />
@@ -538,40 +727,79 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
       </aside>
 
-      {/* Right Main Area */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0">
-        {/* Desktop slim top bar with sidebar toggle */}
-        <div className="hidden md:flex items-center justify-between h-11 px-4 lg:px-6 bg-white border-b border-slate-200 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+      {/* Collapsed Rail Floating Submenu Popover (matching reference screenshots) */}
+      {sidebarCollapsed && collapsedFlyout && collapsedFlyout.tab.subItems && (
+        <div
+          onMouseEnter={cancelCloseFlyout}
+          onMouseLeave={scheduleCloseFlyout}
+          style={{ top: `${collapsedFlyout.top}px`, left: `${collapsedFlyout.left}px` }}
+          className="hidden md:block fixed z-50 w-56 bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2.5 animate-scale-in"
+        >
+          <div className="flex items-center gap-2.5 px-2 py-1.5 mb-1.5 text-sm font-bold text-slate-900">
+            <span className="text-[#164e43] shrink-0">{collapsedFlyout.tab.icon}</span>
+            <span className="truncate">{collapsedFlyout.tab.label}</span>
+          </div>
+
+          <div className="ml-3 pl-3 border-l border-slate-200 space-y-0.5">
+            {collapsedFlyout.tab.subItems.map((sub) => {
+              const isSubActive =
+                activeTab === collapsedFlyout.tab.id && activeSubTab === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => handleSelectSubItem(collapsedFlyout.tab.id, sub.id)}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[13px] transition-colors cursor-pointer text-left ${
+                    isSubActive
+                      ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
+                  }`}
+                >
+                  <span className="truncate">{sub.label}</span>
+                  {typeof sub.badge === 'number' && sub.badge > 0 && (
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full leading-none tabular-nums">
+                      {sub.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Right Main Area: unified rounded panel on desktop */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 md:p-2 md:pl-0">
+        <div
+          className={`flex-1 flex flex-col min-w-0 min-h-0 md:bg-white md:rounded-2xl md:border md:border-slate-200/90 md:shadow-2xs ${
+            activeTab === 'chatbot' ? 'md:overflow-hidden' : 'md:overflow-x-clip'
+          }`}
+        >
+          {/* Desktop top strip integrated inside the rounded panel (no border-b box or title) */}
+          <div className="hidden md:flex items-center justify-between px-4 lg:px-6 pt-3 pb-1 shrink-0">
             <button
               type="button"
               onClick={toggleSidebar}
               title={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
               aria-label={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
-              className="p-1.5 -ml-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="p-1.5 -ml-1 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
             >
               <SidebarToggleIcon className="w-4 h-4" />
             </button>
-            {activeTabItem && (
-              <>
-                <span className="h-4 w-px bg-slate-200 shrink-0" />
-                <span className="text-sm font-semibold text-slate-700 truncate">
-                  {activeTabItem.label}
-                </span>
-              </>
-            )}
+
+            <div className="flex items-center gap-2 shrink-0">
+              <PWAInstallButton variant="header" />
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <PWAInstallButton variant="header" />
-          </div>
+          {banner}
+
+          {children}
         </div>
-
-        {banner}
-
-        {children}
       </div>
     </div>
   );
 };
+
+
 

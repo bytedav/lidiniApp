@@ -16,10 +16,24 @@ import {
 
 interface PromoteViewProps {
   settings: StoreSettings;
+  subTab?: PromocionarSubTab;
+  onSubTabChange?: (tab: PromocionarSubTab) => void;
 }
 
-export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
-  const [activeSubTab, setActiveSubTab] = useState<PromocionarSubTab>('compartir');
+export const PromoteView: React.FC<PromoteViewProps> = ({
+  settings,
+  subTab: controlledSubTab,
+  onSubTabChange,
+}) => {
+  const [internalSubTab, setInternalSubTab] = useState<PromocionarSubTab>(controlledSubTab ?? 'compartir');
+  const activeSubTab = controlledSubTab ?? internalSubTab;
+  const setActiveSubTab = (tab: PromocionarSubTab) => {
+    setInternalSubTab(tab);
+    onSubTabChange?.(tab);
+  };
+  useEffect(() => {
+    if (controlledSubTab) setInternalSubTab(controlledSubTab);
+  }, [controlledSubTab]);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedBioLink, setCopiedBioLink] = useState(false);
 
@@ -264,7 +278,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
         <div className="space-y-6 text-xs text-slate-800">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Link de tu sitio */}
-            <div className="bg-[#eff7f3] border border-emerald-200/70 rounded-xl p-5 space-y-3">
+            <div className="bg-[#eff7f3] border border-emerald-200/70 rounded-2xl p-5 space-y-3">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-[#1b4d3e] shadow-2xs">
                   <IoShareSocialOutline className="w-4 h-4" />
@@ -278,7 +292,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
                 Compartir el link de tu sitio en tus redes sociales te ayudará a recibir más pedidos y potenciar tu canal de ventas.
               </p>
 
-              <div className="flex items-center justify-between p-3 bg-white rounded-lg border border-slate-200">
+              <div className="flex items-center justify-between p-3 bg-white rounded-xl border border-slate-200">
                 <span className="font-bold text-slate-800 text-xs truncate">
                   {storeUrl}
                 </span>

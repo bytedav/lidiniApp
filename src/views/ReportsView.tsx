@@ -450,8 +450,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         </h1>
       </div>
 
-      {/* Filter Bar (CSS selector 2) */}
-      <div className="bg-[#f8fafc] border border-slate-200/80 rounded-xl p-3.5 sm:p-4 relative z-30">
+      {/* Filter Bar */}
+      <div className="bg-[#f8fafc] border border-slate-200/90 rounded-2xl p-4 relative z-30">
         <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] gap-3 items-center">
           {/* Date Preset Buttons */}
           <div className="flex flex-wrap items-center gap-2">
@@ -468,7 +468,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   key={preset.id}
                   type="button"
                   onClick={() => applyPreset(preset.id)}
-                  className={`px-3 sm:px-3.5 py-1.5 rounded-md border text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`px-3 sm:px-3.5 py-1.5 rounded-xl border text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
                       ? 'bg-[#1b4d3e] border-[#1b4d3e] text-white'
                       : 'bg-white border-[#1b4d3e] text-[#1b4d3e] hover:bg-[#eff7f3]'
@@ -493,7 +493,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 setDatePreset('custom');
               }}
               aria-label="Desde"
-              className="bg-white border border-slate-200 focus:border-[#1b4d3e] rounded-md px-2 sm:px-3 py-1.5 text-slate-800 outline-none w-full sm:w-auto min-w-0 font-medium"
+              className="bg-white border border-slate-200 focus:border-[#1b4d3e] rounded-xl px-2.5 sm:px-3 py-1.5 text-slate-800 outline-none w-full sm:w-auto min-w-0 font-medium"
             />
             <span className="text-sm font-bold text-slate-800 shrink-0 sm:ml-1">
               Hasta
@@ -506,7 +506,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 setDatePreset('custom');
               }}
               aria-label="Hasta"
-              className="bg-white border border-slate-200 focus:border-[#1b4d3e] rounded-md px-2 sm:px-3 py-1.5 text-slate-800 outline-none w-full sm:w-auto min-w-0 font-medium"
+              className="bg-white border border-slate-200 focus:border-[#1b4d3e] rounded-xl px-2.5 sm:px-3 py-1.5 text-slate-800 outline-none w-full sm:w-auto min-w-0 font-medium"
             />
           </div>
 
@@ -515,7 +515,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <button
               type="button"
               onClick={() => setShowStatusPopover((v) => !v)}
-              className="w-full md:w-auto flex items-center justify-between gap-3 bg-white border border-slate-200 hover:border-slate-300 rounded-lg px-3.5 py-2 text-sm text-slate-800 cursor-pointer transition-colors whitespace-nowrap"
+              className="w-full md:w-auto flex items-center justify-between gap-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-800 cursor-pointer transition-colors whitespace-nowrap"
             >
               <span className="flex items-center gap-2 min-w-0">
                 <span className="text-slate-500 font-normal shrink-0">Estado del pedido</span>
@@ -533,7 +533,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </button>
 
             {showStatusPopover && (
-              <div className="absolute left-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-xl shadow-xl border border-slate-200 z-50 p-4 animate-scale-in">
+              <div className="absolute left-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-xl border border-slate-200 z-50 p-4 animate-scale-in">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
                   <span className="text-sm font-bold text-slate-900">
                     Estado del pedido
@@ -557,14 +557,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         key={status}
                         type="button"
                         onClick={() => toggleStatus(status)}
-                        className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer border ${
+                        className={`flex items-center gap-2 px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer border ${
                           isChecked
                             ? 'bg-[#eff7f3] border-[#c8e3d5] text-slate-900'
                             : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
                         }`}
                       >
                         <span
-                          className={`w-4 h-4 rounded flex items-center justify-center shrink-0 transition-colors ${
+                          className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 transition-colors ${
                             isChecked
                               ? 'bg-[#1b4d3e] text-white'
                               : 'border border-slate-300 bg-white'

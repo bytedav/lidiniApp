@@ -109,6 +109,8 @@ interface HomeViewProps {
   onUpdateSubscription?: (sub: any) => void;
   autoOpenPlanModal?: boolean;
   onClearAutoOpenPlanModal?: () => void;
+  subTab?: InicioSubTab;
+  onSubTabChange?: (tab: InicioSubTab) => void;
 }
 
 const STATUS_DESCRIPTIONS: Record<OrderStatus, string> = {
@@ -182,8 +184,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onUpdateSubscription,
   autoOpenPlanModal,
   onClearAutoOpenPlanModal,
+  subTab: controlledSubTab,
+  onSubTabChange,
 }) => {
-  const [subTab, setSubTab] = useState<InicioSubTab>('general');
+  const [internalSubTab, setInternalSubTab] = useState<InicioSubTab>(controlledSubTab ?? 'general');
+  const subTab = controlledSubTab ?? internalSubTab;
+  const setSubTab = (tab: InicioSubTab) => {
+    setInternalSubTab(tab);
+    onSubTabChange?.(tab);
+  };
+  useEffect(() => {
+    if (controlledSubTab) setInternalSubTab(controlledSubTab);
+  }, [controlledSubTab]);
   const [reportPeriod, setReportPeriod] = useState('Últimos 7 días');
   const [orderFilterStatus, setOrderFilterStatus] = useState<string>('Todos');
   const [orderSearchId, setOrderSearchId] = useState('');
@@ -2268,13 +2280,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* Left Column (Stats & Completion) */}
           <div className="lg:col-span-7 space-y-6">
             {/* Card: Reporte (matching image_95b55e11.png) */}
-            <div className="bg-[#f0fdf4]/50 border border-emerald-100 rounded-xl p-5">
+            <div className="bg-[#f0fdf4]/50 border border-emerald-100 rounded-2xl p-5">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-base font-bold text-slate-900">Reporte</h3>
                 <select
                   value={reportPeriod}
                   onChange={(e) => setReportPeriod(e.target.value)}
-                  className="md:text-xs bg-white border border-slate-200 rounded px-2.5 py-1 text-slate-700 outline-none cursor-pointer"
+                  className="md:text-xs bg-white border border-slate-200 rounded-xl px-3 py-1.5 font-medium text-slate-700 outline-none cursor-pointer"
                 >
                   <option value="Ayer">Ayer</option>
                   <option value="Hoy">Hoy</option>
@@ -2325,13 +2337,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
 
             {/* Card: Productos más vendidos (matching real orders data) */}
-            <div className="bg-[#f0fdf4]/50 border border-emerald-100 rounded-xl p-5">
+            <div className="bg-[#f0fdf4]/50 border border-emerald-100 rounded-2xl p-5">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-base font-bold text-slate-900">Productos más vendidos</h3>
                 <select
                   value={reportPeriod}
                   onChange={(e) => setReportPeriod(e.target.value)}
-                  className="md:text-xs bg-white border border-slate-200 rounded px-2.5 py-1 text-slate-700 outline-none cursor-pointer"
+                  className="md:text-xs bg-white border border-slate-200 rounded-xl px-3 py-1.5 font-medium text-slate-700 outline-none cursor-pointer"
                 >
                   <option value="Ayer">Ayer</option>
                   <option value="Hoy">Hoy</option>
@@ -2372,19 +2384,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   : planMaxProducts;
 
               return (
-                <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-xs">
+                <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs">
                   <div className="flex items-center justify-between gap-2.5 sm:gap-3 mb-2.5 flex-wrap">
                     <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                       <span className="text-xs font-bold text-slate-700 whitespace-nowrap">Tu plan:</span>
-                      <span className={`px-2 py-0.5 sm:px-2.5 sm:py-1 text-xs font-bold rounded whitespace-nowrap ${
+                      <span className={`px-2.5 py-1 text-xs font-bold rounded-full whitespace-nowrap ${
                         isStorePlanDeactivated
-                          ? 'bg-[#e55663] text-white sm:py-1 rounded tracking-wide uppercase text-center shadow-2xs'
+                          ? 'bg-[#e55663] text-white tracking-wide uppercase text-center shadow-2xs'
                           : currentPlan === 'PLAN INICIAL'
-                          ? 'bg-[#86efac] text-slate-800 sm:py-1.5 rounded-md tracking-wider uppercase text-center shadow-xs'
+                          ? 'bg-[#86efac] text-slate-800 tracking-wider uppercase text-center shadow-xs'
                           : currentPlan === 'PLAN COMERCIAL'
-                          ? 'bg-[#ff7b72] text-white sm:py-1.5 rounded-md tracking-wider uppercase text-center shadow-xs'
+                          ? 'bg-[#ff7b72] text-white tracking-wider uppercase text-center shadow-xs'
                           : currentPlan === 'PLAN PREMIUM'
-                          ? 'bg-[#a855f7] text-white sm:py-1.5 rounded-md tracking-wider uppercase text-center shadow-xs'
+                          ? 'bg-[#a855f7] text-white tracking-wider uppercase text-center shadow-xs'
                           : 'bg-emerald-100 text-emerald-800'
                       }`}>
                         {isStorePlanDeactivated ? 'NO PAGADO' : currentPlan}
@@ -2397,7 +2409,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         setPaymentSuccess(false);
                         setShowPlanModal(true);
                       }}
-                      className="shrink-0 px-2.5 py-1 sm:px-3.5 sm:py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded transition-colors cursor-pointer"
+                      className="shrink-0 px-3.5 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
                     >
                       Mejorar
                     </button>
@@ -2416,7 +2428,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <button
                           type="button"
                           disabled
-                          className="px-2.5 py-1 text-xs text-slate-400 bg-slate-50 border border-slate-200 font-medium rounded cursor-not-allowed"
+                          className="px-3 py-1.5 text-xs text-slate-400 bg-slate-50 border border-slate-200 font-medium rounded-xl cursor-not-allowed"
                         >
                           Dar de baja
                         </button>
@@ -2432,7 +2444,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <button 
                           type="button"
                           onClick={() => setShowCancelPlanModal(true)}
-                          className="px-2.5 py-1 text-xs text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 font-medium rounded transition-colors cursor-pointer mb-2"
+                          className="px-3 py-1.5 text-xs text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 font-medium rounded-xl transition-colors cursor-pointer mb-2"
                         >
                           Dar de baja
                         </button>
@@ -2447,12 +2459,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
             })()}
 
             {/* Card: Feedback */}
-            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs">
               <div className="flex items-center justify-between mb-2">
                 <h4 className="text-sm font-bold text-slate-900">Feedback</h4>
                 <button
                   onClick={() => setShowFeedbackModal(true)}
-                  className="px-3 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded transition-colors cursor-pointer"
+                  className="px-3.5 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
                 >
                   Comentar
                 </button>
@@ -2465,10 +2477,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {/* Promo Card: Conoce la nueva sección de reportes */}
             <div 
               onClick={() => onNavigateToTab('reportes')}
-              className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-emerald-300 transition-all cursor-pointer group"
+              className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:border-emerald-300 transition-all cursor-pointer group"
             >
               <div className="flex items-center gap-2 mb-1">
-                <span className="text-xs font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">
+                <span className="text-xs font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
                   NUEVO
                 </span>
                 <span className="text-xs font-bold text-slate-900">
@@ -2550,15 +2562,27 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          {/* Desktop Controls Bar (matching desktop view) */}
-          <div className="hidden md:flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3">
-              {/* Status Select matching image_6a665e72.png and 60ea9dd1.png */}
+          {/* Desktop Controls Bar (matching reference order filters layout) */}
+          <div className="hidden md:flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 flex-1">
+              {/* Search by ID */}
+              <div className="flex items-center bg-white border border-slate-200 rounded-xl px-3.5 py-2 focus-within:border-[#1b4d3e]/50 focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 flex-1 max-w-sm">
+                <IoSearchOutline className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
+                <input
+                  type="text"
+                  placeholder="Buscar por ID de pedido..."
+                  value={orderSearchId}
+                  onChange={(e) => setOrderSearchId(e.target.value)}
+                  className="md:text-xs bg-transparent text-slate-800 placeholder-slate-400 outline-none w-full"
+                />
+              </div>
+
+              {/* Status Select */}
               <div className="relative">
                 <select
                   value={orderFilterStatus}
                   onChange={(e) => setOrderFilterStatus(e.target.value)}
-                  className="px-3.5 py-2 bg-white border border-slate-300 rounded-md md:text-xs font-semibold text-slate-800 outline-none cursor-pointer pr-8 appearance-none shadow-2xs hover:border-slate-400"
+                  className="px-3.5 py-2 bg-white border border-slate-200 rounded-xl md:text-xs font-semibold text-slate-700 outline-none cursor-pointer pr-8 appearance-none hover:border-slate-300"
                 >
                   <option value="Todos">Todos</option>
                   <option value="Históricos">Históricos</option>
@@ -2573,34 +2597,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
 
-              {/* Search by ID */}
-              <div className="flex items-center bg-white border border-slate-300 rounded-md px-3 py-1.5 focus-within:border-slate-500 shadow-2xs">
-                <IoSearchOutline className="w-3.5 h-3.5 text-slate-400 mr-2" />
-                <input
-                  type="text"
-                  placeholder="Buscar por ID de pedido"
-                  value={orderSearchId}
-                  onChange={(e) => setOrderSearchId(e.target.value)}
-                  className="md:text-xs bg-transparent text-slate-800 outline-none w-44"
-                />
-              </div>
-
               <button
                 type="button"
-                className="px-4 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-md hover:bg-[#164034] transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                className="px-4 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-xl hover:bg-[#164034] transition-colors cursor-pointer flex items-center gap-1.5"
               >
                 <IoSearchOutline className="w-3.5 h-3.5" />
                 <span>Buscar</span>
               </button>
             </div>
 
-            {/* Download CSV button matching image_cae9de89.png */}
+            {/* Download CSV button */}
             <button
               type="button"
               disabled={isDownloadingCsv}
               onClick={handleExportCSV}
-              className={`flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 bg-white text-slate-700 rounded-md text-xs font-semibold transition-colors shadow-2xs ${
-                isDownloadingCsv ? 'opacity-80 cursor-wait' : 'hover:text-slate-900 cursor-pointer'
+              className={`flex items-center gap-1.5 px-3.5 py-2 border border-slate-200 bg-white text-slate-700 rounded-xl text-xs font-semibold transition-colors ${
+                isDownloadingCsv ? 'opacity-80 cursor-wait' : 'hover:bg-slate-50 hover:text-slate-900 cursor-pointer'
               }`}
             >
               {isDownloadingCsv ? (
@@ -2701,7 +2713,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
 
               {/* Desktop Table View */}
-              <div className="hidden md:block bg-white border border-slate-200 rounded-lg overflow-visible shadow-2xs">
+              <div className="hidden md:block bg-white border border-slate-200/90 rounded-2xl overflow-visible shadow-2xs">
                 <table className="w-full text-left text-xs text-slate-700">
                   <thead className="bg-[#f0f4f8] text-slate-800 font-bold border-b border-slate-200">
                     <tr>
@@ -2763,14 +2775,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleAcceptOrder(order.id)}
-                                className="px-3.5 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-md text-xs transition-colors cursor-pointer shadow-2xs"
+                                className="px-3.5 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-xl text-xs transition-colors cursor-pointer"
                               >
                                 Aceptar
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleRejectOrder(order.id)}
-                                className="px-3.5 py-1.5 border border-[#1b4d3e] text-[#1b4d3e] hover:bg-emerald-50 rounded-md text-xs font-semibold transition-colors cursor-pointer"
+                                className="px-3.5 py-1.5 border border-[#1b4d3e] text-[#1b4d3e] hover:bg-emerald-50 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
                               >
                                 Rechazar
                               </button>
@@ -2784,7 +2796,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                     activeTableStatusOrderId === order.id ? null : order.id
                                   )
                                 }
-                                className={`px-3 py-1.5 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${STATUS_BADGE_STYLES[order.status] || 'bg-[#edf2f7] hover:bg-slate-200 text-slate-800'}`}
+                                className={`px-3 py-1.5 rounded-xl font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${STATUS_BADGE_STYLES[order.status] || 'bg-[#edf2f7] hover:bg-slate-200 text-slate-800'}`}
                               >
                                 <span>{order.status}</span>
                                 <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-600 transition-transform ${activeTableStatusOrderId === order.id ? 'rotate-180' : ''}`} />
@@ -2792,7 +2804,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                               {/* Dropdown Options matching screenshot 60ea9dd1 */}
                               {activeTableStatusOrderId === order.id && (
-                                <div className="absolute left-0 top-full mt-1 w-40 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 text-xs animate-scale-in">
+                                <div className="absolute left-0 top-full mt-1.5 w-44 bg-white border border-slate-200 rounded-2xl shadow-2xl py-1.5 z-50 text-xs animate-scale-in">
                                   {ALL_STATUS_OPTIONS
                                     .filter((s) => s !== order.status)
                                     .map((opt) => (
@@ -2800,7 +2812,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                         key={opt}
                                         type="button"
                                         onClick={() => handleUpdateOrderStatus(order.id, opt)}
-                                        className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 cursor-pointer text-xs flex items-center gap-2"
+                                        className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 cursor-pointer text-xs flex items-center gap-2"
                                       >
                                         <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT_COLORS[opt]}`} />
                                         <span>{opt}</span>
@@ -2822,17 +2834,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                 activeMenuOrderId === order.id ? null : order.id
                               )
                             }
-                            className="text-slate-400 hover:text-slate-700 p-1.5 rounded-md hover:bg-slate-100 cursor-pointer"
+                            className="text-slate-400 hover:text-slate-700 p-1.5 rounded-xl hover:bg-slate-100 cursor-pointer"
                           >
                             <IoEllipsisHorizontal className="w-4 h-4" />
                           </button>
 
                           {activeMenuOrderId === order.id && (
-                            <div className="absolute right-4 top-10 w-36 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 text-left text-xs animate-scale-in">
+                            <div className="absolute right-4 top-10 w-40 bg-white border border-slate-200 rounded-2xl shadow-2xl py-1.5 z-50 text-left text-xs animate-scale-in">
                               <button
                                 type="button"
                                 onClick={() => openOrderModal(order)}
-                                className="w-full px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer font-medium"
+                                className="w-full px-3.5 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer font-medium"
                               >
                                 <IoEyeOutline className="w-3.5 h-3.5 text-slate-500" />
                                 <span>Ver detalles</span>
@@ -2843,7 +2855,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                   setActiveMenuOrderId(null);
                                   setOrderToDelete(order);
                                 }}
-                                className="w-full px-3 py-2 text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer font-medium"
+                                className="w-full px-3.5 py-2 text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer font-medium"
                               >
                                 <IoTrashOutline className="w-3.5 h-3.5 text-rose-500" />
                                 <span>Eliminar</span>
@@ -2862,7 +2874,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   disabled
-                  className="w-8 h-8 rounded bg-slate-300 text-slate-500 flex items-center justify-center text-xs opacity-60 cursor-not-allowed"
+                  className="w-8 h-8 rounded-xl bg-slate-200 text-slate-500 flex items-center justify-center text-xs opacity-60 cursor-not-allowed"
                 >
                   &lt;
                 </button>
@@ -2872,17 +2884,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   disabled
-                  className="w-8 h-8 rounded bg-slate-300 text-slate-500 flex items-center justify-center text-xs opacity-60 cursor-not-allowed"
+                  className="w-8 h-8 rounded-xl bg-slate-200 text-slate-500 flex items-center justify-center text-xs opacity-60 cursor-not-allowed"
                 >
                   &gt;
                 </button>
               </div>
             </div>
           ) : (
-            /* Empty Orders Box (matching screenshot 8/9) */
-            <div className="max-w-2xl mx-auto my-12 bg-[#eff7f3] border border-[#d6ebe0] rounded-xl p-8 flex flex-col md:flex-row items-center gap-6">
+            /* Empty Orders Box */
+            <div className="max-w-2xl mx-auto my-12 bg-[#eff7f3] border border-[#d6ebe0] rounded-2xl p-8 flex flex-col md:flex-row items-center gap-6">
               {/* Illustrated Browser box */}
-              <div className="w-28 h-20 bg-white border-2 border-slate-700 rounded-md p-1 shadow-sm shrink-0 flex flex-col">
+              <div className="w-28 h-20 bg-white border-2 border-slate-700 rounded-xl p-1 shadow-sm shrink-0 flex flex-col">
                 <div className="flex items-center gap-1 border-b border-slate-200 pb-1 mb-1">
                   <div className="w-2 h-2 rounded-full bg-slate-300" />
                   <div className="w-2 h-2 rounded-full bg-slate-300" />
@@ -2913,7 +2925,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setOrderFilterStatus('Todos')}
-                    className="px-6 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-md hover:bg-[#164034] transition-colors cursor-pointer"
+                    className="px-6 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-xl hover:bg-[#164034] transition-colors cursor-pointer"
                   >
                     Ver pedidos
                   </button>

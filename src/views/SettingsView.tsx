@@ -136,6 +136,7 @@ interface SettingsViewProps {
   settings: StoreSettings;
   onUpdateSettings: (newSettings: Partial<StoreSettings>) => Promise<{ success: boolean; error?: string; newUsername?: string }> | void;
   defaultSubTab?: ConfiguracionSubTab;
+  onActiveSubTabChange?: (tab: ConfiguracionSubTab) => void;
 }
 
 interface SettingsViewInnerProps extends SettingsViewProps {
@@ -154,9 +155,10 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
     <SettingsViewInner
       key={resetKey}
       {...props}
-      defaultSubTab={subTabRef.current}
+      defaultSubTab={props.defaultSubTab ?? subTabRef.current}
       onSubTabChange={(tab) => {
         subTabRef.current = tab;
+        props.onActiveSubTabChange?.(tab);
       }}
       onResetForm={() => setResetKey((k) => k + 1)}
     />
@@ -174,6 +176,12 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const { requestLeave } = useUnsavedChanges();
   const rootRef = useRef<HTMLDivElement>(null);
   const pendingTargetSubTabRef = useRef<ConfiguracionSubTab | null>(null);
+
+  useEffect(() => {
+    if (defaultSubTab && defaultSubTab !== activeSubTab) {
+      setActiveSubTab(defaultSubTab);
+    }
+  }, [defaultSubTab]);
 
   useEffect(() => {
     onSubTabChange(activeSubTab);
@@ -1032,7 +1040,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               type="button"
               onClick={() => triggerSaveNotification('info-general')}
               disabled={savingButtonId !== null}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-xl transition-colors shadow-2xs cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
             >
               {savingButtonId === 'info-general' ? (
                 <>
@@ -1061,7 +1069,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   type="text"
                   value={businessName}
                   onChange={(e) => setBusinessName(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm outline-none"
+                  className="w-full px-3.5 py-2.5 bg-[#edf2f7] rounded-xl border border-transparent focus:border-slate-300 focus:bg-white md:text-sm outline-none"
                 />
                 <p className="mt-1 text-xs text-slate-500">Solo el nombre, sin slogan</p>
               </div>
@@ -1071,7 +1079,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                 <label className="block font-bold mb-1.5">
                   Nombre de usuario <span className="text-emerald-600 font-bold">*</span>
                 </label>
-                <div className="flex rounded-md overflow-hidden bg-[#edf2f7] border border-transparent focus-within:border-slate-300 focus-within:bg-white">
+                <div className="flex rounded-xl overflow-hidden bg-[#edf2f7] border border-transparent focus-within:border-slate-300 focus-within:bg-white">
                   <span className="inline-flex items-center px-3 text-xs text-slate-600 bg-slate-200/70 border-r border-slate-200 font-medium">
                     https://lidini.com/
                   </span>
@@ -1079,7 +1087,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     type="text"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    className="w-full px-3 py-2 md:text-sm text-slate-900 bg-transparent outline-none"
+                    className="w-full px-3 py-2.5 md:text-sm text-slate-900 bg-transparent outline-none"
                   />
                 </div>
                 <p className="mt-1 text-xs text-slate-500">
@@ -1095,7 +1103,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   onChange={(e) => setDescription(e.target.value)}
                   rows={2}
                   maxLength={256}
-                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-xs outline-none"
+                  className="w-full px-3.5 py-2.5 bg-[#edf2f7] rounded-xl border border-transparent focus:border-slate-300 focus:bg-white md:text-xs outline-none"
                 />
                 <p className="mt-1 text-xs text-slate-500">Máximo 256 caracteres</p>
               </div>
@@ -1110,7 +1118,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     type="text"
                     value={whatsappNumber}
                     onChange={(e) => setWhatsappNumber(e.target.value)}
-                    className="flex-1 px-3 py-2 bg-[#edf2f7] rounded-md md:text-sm outline-none"
+                    className="flex-1 px-3.5 py-2.5 bg-[#edf2f7] rounded-xl md:text-sm outline-none"
                   />
                   <button
                     type="button"
@@ -1119,7 +1127,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       setIsWhatsappVerified(next);
                       onUpdateSettings({ whatsappNumber, isWhatsappVerified: next });
                     }}
-                    className={`px-4 py-2 text-xs font-semibold rounded transition-colors cursor-pointer ${
+                    className={`px-4 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer ${
                       isWhatsappVerified
                         ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                         : 'bg-[#1b4d3e] text-white hover:bg-[#164034]'
@@ -1143,7 +1151,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     type="text"
                     value={personalPhone}
                     onChange={(e) => setPersonalPhone(e.target.value)}
-                    className="flex-1 px-3 py-2 bg-[#edf2f7] rounded-md md:text-sm outline-none"
+                    className="flex-1 px-3.5 py-2.5 bg-[#edf2f7] rounded-xl md:text-sm outline-none"
                   />
                   <button
                     type="button"
