@@ -29,6 +29,7 @@ import {
   refreshBalanceData,
   updateOrderStatusInSupabase,
   deleteOrderFromSupabase,
+  createOrderInSupabase,
   getActiveSession,
   setActiveSession,
   clearActiveSession,
@@ -1169,13 +1170,16 @@ export default function App() {
             className={
               activeTab === 'chatbot'
                 ? 'flex-1 flex flex-col min-h-0 overflow-y-auto md:overflow-hidden pb-0'
-                : 'flex-1 pb-16'
+                : activeTab === 'inicio' && inicioSubTab === 'pedidos'
+                  ? 'flex-1 flex flex-col min-h-0 pb-2'
+                  : 'flex-1 pb-16'
             }
           >
             {activeTab === 'inicio' && (
               <HomeView
                 settings={settings}
                 subscription={subscription}
+                products={products}
                 subTab={inicioSubTab}
                 onSubTabChange={setInicioSubTab}
                 onNavigateToTab={handleNavigateToTab}
@@ -1188,6 +1192,22 @@ export default function App() {
                 onOpenBalanceModal={() => setIsBalanceModalOpen(true)}
                 orders={orders}
                 visits={visits}
+                onCreateOrder={async (newOrder) => {
+                  setOrders((prev) => [newOrder, ...prev]);
+                  const ok = await trackWrite(() => createOrderInSupabase(newOrder as any, settings.username));
+                  if (!ok) {
+                    setOrders((prev) => prev.filter((o) => o.id !== newOrder.id));
+                    notifyAction('No se pudo guardar el pedido en la base de datos', 'error');
+                    return false;
+                  }
+                  if (settings.username) {
+                    void loadStoreData(settings.username).then((refreshed) => {
+                      if (refreshed?.orders) setOrders(refreshed.orders);
+                    }).catch(() => {});
+                  }
+                  notifyAction(`Pedido #${newOrder.id} registrado`);
+                  return true;
+                }}
                 onUpdateOrderStatus={(orderId, newStatus) => {
                   const prevStatus = orders.find((o) => o.id === orderId)?.status;
                   setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o)));

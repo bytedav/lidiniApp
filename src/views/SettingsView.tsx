@@ -983,7 +983,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   };
 
   return (
-    <div ref={rootRef} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-1 pb-6 space-y-6">
+    <div ref={rootRef} className="w-full px-3 sm:px-5 pt-1 pb-6 space-y-6">
       {/* Horizontal Subtabs Scrollbar */}
       <SubTabsNav<ConfiguracionSubTab>
         activeTab={activeSubTab}

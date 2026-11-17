@@ -1442,10 +1442,10 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   return (
     <div
-      className={`w-full max-w-7xl mx-auto animate-fade-in ${
+      className={`w-full animate-fade-in ${
         showInbox
-          ? 'px-0 md:px-6 lg:px-8 pt-0 md:pt-3 pb-0 md:pb-5 flex-1 flex flex-col min-h-0 overflow-hidden'
-          : 'px-2.5 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-8 space-y-4 overflow-y-auto'
+          ? 'px-0 md:px-3 pt-0 md:pt-2 pb-0 md:pb-3 flex-1 flex flex-col min-h-0 overflow-hidden'
+          : 'px-3 sm:px-5 pt-3 sm:pt-4 pb-8 space-y-4 overflow-y-auto'
       }`}
     >
       {/* =================================================================

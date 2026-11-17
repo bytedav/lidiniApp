@@ -442,7 +442,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   ];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-10 space-y-5">
+    <div className="w-full px-3 sm:px-5 pt-3 pb-8 space-y-5">
       {/* Page Header (CSS selector 1) */}
       <div>
         <h1 className="text-2xl md:text-[28px] font-bold text-slate-900 tracking-tight">

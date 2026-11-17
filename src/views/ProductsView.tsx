@@ -1617,7 +1617,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6">
+    <div className="w-full px-3 sm:px-5 pt-2 pb-6">
 
       {/* Action Toolbar */}
       <div className={`${hasOrderChanges ? 'mb-3' : 'mb-5'}`}>

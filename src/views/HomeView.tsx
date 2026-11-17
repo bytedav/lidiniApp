@@ -4,6 +4,7 @@ import {
   StoreSettings,
   BalanceTransaction,
   StoreVisit,
+  Product,
   PLANS_CONFIG,
   PlanDefinition
 } from '../types';
@@ -20,6 +21,7 @@ import { useLiveSync } from '../hooks/useLiveSync';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { NEWS_BADGE_CONFIG, fetchPublicPlans } from '../services/saasPublicService';
 import { SubTabsNav } from '../components/SubTabsNav';
+import { notifyAction } from '../components/ActionToast';
 import { 
   IoNotificationsOutline, 
   IoHelpCircleOutline, 
@@ -33,6 +35,7 @@ import {
   IoSearchOutline, 
   IoDownloadOutline, 
   IoChevronForwardOutline, 
+  IoChevronBackOutline,
   IoCloseOutline, 
   IoSendOutline,
   IoChatbubbleOutline,
@@ -57,6 +60,11 @@ import {
   IoBusinessOutline,
   IoImageOutline,
   IoRefreshOutline,
+  IoCalendarOutline,
+  IoAddOutline,
+  IoStorefrontOutline,
+  IoLayersOutline,
+  MenuCajaIcon,
 } from '../components/Icons';
 
 export type OrderStatus = 
@@ -74,6 +82,8 @@ interface OrderItem {
   name: string;
   price: number;
   quantity: number;
+  productId?: string;
+  variantOptionIds?: string[];
 }
 
 interface Order {
@@ -96,6 +106,7 @@ interface Order {
 interface HomeViewProps {
   settings: StoreSettings;
   subscription?: any;
+  products?: Product[];
   onNavigateToTab: (tab: any, subtab?: string) => void;
   userBalance?: number;
   pendingRechargesCount?: number;
@@ -104,6 +115,7 @@ interface HomeViewProps {
   onOpenBalanceModal?: () => void;
   orders?: Order[];
   visits?: StoreVisit[];
+  onCreateOrder?: (order: Order) => Promise<boolean> | boolean | void;
   onUpdateOrderStatus?: (orderId: string, newStatus: OrderStatus) => void;
   onDeleteOrder?: (orderId: string) => void;
   onUpdateSubscription?: (sub: any) => void;
@@ -171,6 +183,7 @@ const STATUS_DOT_COLORS: Record<OrderStatus, string> = {
 export const HomeView: React.FC<HomeViewProps> = ({
   settings,
   subscription,
+  products = [],
   onNavigateToTab,
   userBalance = 15.00,
   pendingRechargesCount = 0,
@@ -179,6 +192,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenBalanceModal,
   orders: initialOrdersProp,
   visits = [],
+  onCreateOrder,
   onUpdateOrderStatus,
   onDeleteOrder,
   onUpdateSubscription,
@@ -198,7 +212,62 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, [controlledSubTab]);
   const [reportPeriod, setReportPeriod] = useState('Últimos 7 días');
   const [orderFilterStatus, setOrderFilterStatus] = useState<string>('Todos');
+  const [orderStageTab, setOrderStageTab] = useState<'por-confirmar' | 'en-curso' | 'terminados'>('por-confirmar');
   const [orderSearchId, setOrderSearchId] = useState('');
+  const [showPeriodPicker, setShowPeriodPicker] = useState(false);
+  const [periodAnchorMonth, setPeriodAnchorMonth] = useState<Date>(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+  const [periodStart, setPeriodStart] = useState<string | null>(null);
+  const [periodEnd, setPeriodEnd] = useState<string | null>(null);
+  const [showNewOrderMenu, setShowNewOrderMenu] = useState(false);
+  const [showManualOrderDrawer, setShowManualOrderDrawer] = useState(false);
+  const [manualCustomerName, setManualCustomerName] = useState('');
+  const [manualCustomerPhone, setManualCustomerPhone] = useState('');
+  const [manualChannel, setManualChannel] = useState('WhatsApp');
+  const [manualPaymentMethod, setManualPaymentMethod] = useState('');
+  const [manualPaymentCondition, setManualPaymentCondition] = useState<
+    'pendiente' | 'completo' | 'parcial' | 'contra_entrega'
+  >('pendiente');
+  const [manualDeliveryMethod, setManualDeliveryMethod] = useState('Retiro en tienda');
+  const [manualShippingAddress, setManualShippingAddress] = useState('');
+  const [manualNotes, setManualNotes] = useState('');
+  const [manualShippingOpen, setManualShippingOpen] = useState(false);
+  const [manualShowBilling, setManualShowBilling] = useState(false);
+  const [manualBillingDoc, setManualBillingDoc] = useState('');
+  const [manualBillingName, setManualBillingName] = useState('');
+  const [manualProductSearch, setManualProductSearch] = useState('');
+  const [manualShowCustomItem, setManualShowCustomItem] = useState(false);
+  const [manualCustomItemName, setManualCustomItemName] = useState('');
+  const [manualCustomItemPrice, setManualCustomItemPrice] = useState('');
+  const [manualCartItems, setManualCartItems] = useState<
+    Array<{
+      key: string;
+      productId?: string;
+      variantOptionIds?: string[];
+      name: string;
+      price: number;
+      quantity: number;
+    }>
+  >([]);
+  const [isSavingManualOrder, setIsSavingManualOrder] = useState(false);
+  const [activeFilterPopover, setActiveFilterPopover] = useState<
+    'estado' | 'pago' | 'envio' | 'canal' | 'productos' | 'exportar' | null
+  >(null);
+  const [filterPayment, setFilterPayment] = useState<'Todos' | 'Completo' | 'Pendiente'>('Todos');
+  const [filterDelivery, setFilterDelivery] = useState<string>('Todos');
+  const [filterChannel, setFilterChannel] = useState<string>('Todos');
+  const [filterProduct, setFilterProduct] = useState<string>('Todos');
+  const [showTestOrders, setShowTestOrders] = useState<boolean>(true);
+  const [activePaymentMenuOrderId, setActivePaymentMenuOrderId] = useState<string | null>(null);
+  const [drawerProductsExpanded, setDrawerProductsExpanded] = useState<boolean>(true);
+  const [drawerPaymentEditing, setDrawerPaymentEditing] = useState<boolean>(false);
+  const [drawerPrintMenuOpen, setDrawerPrintMenuOpen] = useState<boolean>(false);
+  const [drawerPaymentConditionMap, setDrawerPaymentConditionMap] = useState<
+    Record<string, 'completo' | 'parcial' | 'contra_entrega'>
+  >({});
+  const pedidosToolbarRef = useRef<HTMLDivElement>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
@@ -778,16 +847,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setSelectedOrder(order);
   };
 
-  const handleUpdateOrderStatus = (orderId: string, newStatus: OrderStatus) => {
+  const handleUpdateOrderStatus = (
+    orderId: string,
+    newStatus: OrderStatus,
+    closeDrawerOnSelect = false
+  ) => {
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
     );
     if (selectedOrder && selectedOrder.id === orderId) {
-      setSelectedOrder(null);
-      setShowModalTooltip(false);
-      setShowComandaDropdown(false);
-      setIsDownloadingPdf(false);
-      setIsDownloadingComanda(false);
+      if (closeDrawerOnSelect) {
+        setSelectedOrder(null);
+        setShowModalTooltip(false);
+        setShowComandaDropdown(false);
+        setIsDownloadingPdf(false);
+        setIsDownloadingComanda(false);
+      } else {
+        setSelectedOrder((prev) => (prev ? { ...prev, status: newStatus } : null));
+      }
     }
     setActiveTableStatusOrderId(null);
     setShowModalStatusDropdown(false);
@@ -833,14 +910,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
     );
   };
 
+  useEffect(() => {
+    const handleDocClick = (e: MouseEvent) => {
+      if (pedidosToolbarRef.current && !pedidosToolbarRef.current.contains(e.target as Node)) {
+        setShowPeriodPicker(false);
+        setShowNewOrderMenu(false);
+        setActiveFilterPopover(null);
+      }
+      setActivePaymentMenuOrderId(null);
+    };
+    document.addEventListener('mousedown', handleDocClick);
+    return () => document.removeEventListener('mousedown', handleDocClick);
+  }, []);
+
   // CSV Export matching image_cae9de89.png
-  const handleExportCSV = () => {
+  const handleExportCSV = (onlyFiltered = false) => {
     if (isDownloadingCsv) return;
     setIsDownloadingCsv(true);
     try {
+      const sourceOrders = onlyFiltered ? filteredOrders : orders;
       const csvRows = [
         'ID\tFecha\tMonto\tMoneda\tEstado',
-        ...orders.map((o) => {
+        ...sourceOrders.map((o) => {
           const formattedAmount = o.amount % 1 === 0 ? o.amount.toString() : o.amount.toFixed(2);
           const pluralStatus = PLURAL_STATUS_MAP[o.status] || o.status;
           return `${o.id}\t${o.dateStr}\t${formattedAmount}\t${o.currency}\t${pluralStatus}`;
@@ -858,19 +949,117 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
   };
 
+  const toOrderYMD = (raw?: string | Date): string => {
+    if (!raw) return '';
+    const d = raw instanceof Date ? raw : new Date(raw);
+    if (!isNaN(d.getTime())) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    const m = String(raw).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    return '';
+  };
+
+  const formatOrderTableDate = (o: Order): string => {
+    const ymd = toOrderYMD(o.createdAt || o.dateStr);
+    if (ymd) {
+      const [y, m, d] = ymd.split('-');
+      return `${d}-${m}-${y}`;
+    }
+    return o.dateStr || '-';
+  };
+
+  const getOrderChannelLabel = (o: Order): string => {
+    const raw =
+      o.additionalFieldValues?.['Canal'] ||
+      o.additionalFieldValues?.['Origen'] ||
+      o.notes ||
+      '';
+    const lower = String(raw).toLowerCase();
+    if (lower.includes('whatsapp')) return 'WhatsApp';
+    if (lower.includes('instagram')) return 'Instagram';
+    if (lower.includes('física') || lower.includes('fisica') || lower.includes('caja')) return 'Tienda física';
+    return 'Catálogo web';
+  };
+
+  const isOrderPaid = (o: Order): boolean => {
+    const cond = drawerPaymentConditionMap[o.id];
+    if (cond) return cond === 'completo';
+    return o.status === 'Cobrado' || o.status === 'Confirmado' || o.status === 'Enviado' || o.status === 'Entregado';
+  };
+
+  const getOrderStage = (status: OrderStatus): 'por-confirmar' | 'en-curso' | 'terminados' => {
+    if (status === 'Pendiente') return 'por-confirmar';
+    if (status === 'Confirmado' || status === 'Cobrado' || status === 'Enviado') return 'en-curso';
+    return 'terminados';
+  };
+
+  const distinctDeliveryMethods = Array.from(
+    new Set(orders.map((o) => (o.deliveryMethod || '').trim()).filter(Boolean))
+  );
+  const distinctChannels = Array.from(
+    new Set(orders.map((o) => getOrderChannelLabel(o)))
+  );
+  const distinctOrderedProducts = Array.from(
+    new Set(orders.flatMap((o) => (o.items || []).map((it) => it.name)).filter(Boolean))
+  );
+
+  const porConfirmarCount = orders.filter((o) => getOrderStage(o.status) === 'por-confirmar').length;
+  const enCursoCount = orders.filter((o) => getOrderStage(o.status) === 'en-curso').length;
+
   // Filtered orders
   const filteredOrders = orders.filter((o) => {
-    if (orderFilterStatus === 'Todos') {
-      // Matches all
-    } else {
+    if (orderFilterStatus !== 'Todos') {
       const expectedPlural = PLURAL_STATUS_MAP[o.status];
-      if (expectedPlural !== orderFilterStatus) {
-        return false;
-      }
+      if (expectedPlural !== orderFilterStatus) return false;
+    } else {
+      if (getOrderStage(o.status) !== orderStageTab) return false;
     }
+
     if (orderSearchId.trim()) {
-      return o.id.toLowerCase().includes(orderSearchId.toLowerCase().trim());
+      const q = orderSearchId.toLowerCase().trim();
+      const hay = [
+        o.id,
+        o.customerName,
+        o.customerPhone,
+        ...(o.items || []).map((i) => i.name),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
     }
+
+    if (periodStart) {
+      const ymd = toOrderYMD(o.createdAt || o.dateStr);
+      if (!ymd || ymd < periodStart) return false;
+      if (periodEnd && ymd > periodEnd) return false;
+      if (!periodEnd && ymd !== periodStart) return false;
+    }
+
+    if (filterPayment !== 'Todos') {
+      const paid = isOrderPaid(o);
+      if (filterPayment === 'Completo' && !paid) return false;
+      if (filterPayment === 'Pendiente' && paid) return false;
+    }
+
+    if (filterDelivery !== 'Todos' && (o.deliveryMethod || '') !== filterDelivery) {
+      return false;
+    }
+
+    if (filterChannel !== 'Todos' && getOrderChannelLabel(o) !== filterChannel) {
+      return false;
+    }
+
+    if (filterProduct !== 'Todos' && !(o.items || []).some((it) => it.name === filterProduct)) {
+      return false;
+    }
+
+    if (!showTestOrders) {
+      const txt = `${o.customerName || ''} ${o.notes || ''}`.toLowerCase();
+      if (txt.includes('prueba') || txt.includes('test') || txt.includes('demo')) return false;
+    }
+
     return true;
   });
 
@@ -1103,7 +1292,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
           : 'bg-[#bbf7d0] text-[#164e43]';
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10">
+    <div
+      className={
+        subTab === 'pedidos'
+          ? 'w-full pl-2 pr-3 sm:pl-4 sm:pr-5 pt-2 pb-2 flex-1 flex flex-col min-h-0'
+          : 'w-full pl-3 pr-4 sm:pl-5 sm:pr-6 pt-2 pb-10'
+      }
+    >
       {/* Plan Upgrade & Payment Modal (Right-side attached drawer) */}
       {showPlanModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex justify-end">
@@ -1909,259 +2104,1069 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       )}
 
-      {/* Order Detail Modal matching screenshots 34faacb4 and 09f549bd */}
-      {selectedOrder && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-xl shadow-2xl max-w-sm w-full p-6 relative border border-slate-200 animate-scale-in">
-            {/* Close button with soft box */}
-            <button
+      {/* Right Slide-Over Order Detail Drawer */}
+      {selectedOrder && (() => {
+        const drawerTotalUnits = (selectedOrder.items || []).reduce(
+          (acc, it) => acc + (it.quantity || 1),
+          0
+        );
+        const currentPayCondition: 'completo' | 'parcial' | 'contra_entrega' =
+          drawerPaymentConditionMap[selectedOrder.id] ||
+          (isOrderPaid(selectedOrder) ? 'completo' : 'contra_entrega');
+        const billingFields = activeOrderFields.filter((f) => {
+          const n = (f.name || '').toLowerCase();
+          return n.includes('ruc') || n.includes('razón') || n.includes('razon') || n.includes('factur') || n.includes('dni') || n.includes('boleta');
+        });
+        const filledBilling = billingFields
+          .map((f) => ({ label: f.name, value: getOrderFieldValue(f, selectedOrder) }))
+          .filter((entry) => entry.value && entry.value !== '-');
+        const extraShippingFields = activeOrderFields.filter((f) => {
+          const n = (f.name || '').toLowerCase();
+          return (
+            !n.includes('nombre') &&
+            !n.includes('ruc') &&
+            !n.includes('razón') &&
+            !n.includes('razon') &&
+            !n.includes('factur') &&
+            !n.includes('dni') &&
+            !n.includes('boleta')
+          );
+        });
+        const channelLabel = getOrderChannelLabel(selectedOrder);
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[1px] flex justify-end animate-fade-in">
+            <div
+              className="flex-1"
               onClick={() => {
                 setSelectedOrder(null);
                 setShowComandaDropdown(false);
-                setIsDownloadingPdf(false);
-                setIsDownloadingComanda(false);
+                setDrawerPrintMenuOpen(false);
+                setShowModalStatusDropdown(false);
+                setDrawerPaymentEditing(false);
               }}
-              className="absolute top-4 right-4 w-7 h-7 rounded border border-slate-300 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
-            >
-              <IoCloseOutline className="w-4 h-4" />
-            </button>
+            />
+            <aside className="bg-white w-full max-w-[460px] h-full shadow-2xl border-l border-slate-200 flex flex-col relative z-10">
+              {/* Top Bar */}
+              <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedOrder(null);
+                    setShowComandaDropdown(false);
+                    setDrawerPrintMenuOpen(false);
+                    setShowModalStatusDropdown(false);
+                    setDrawerPaymentEditing(false);
+                  }}
+                  className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
+                >
+                  <IoArrowBackOutline className="w-4 h-4" />
+                  <span>Cerrar</span>
+                </button>
 
-            {/* Modal Title */}
-            <h3 className="text-base font-bold text-slate-900 mb-4 pr-8">
-              Pedido {selectedOrder.id}
-            </h3>
-
-            {/* Status section matching screenshots 77ed41a9 and 9c77b467 */}
-            {selectedOrder.status === 'Pendiente' ? (
-              <div className="flex items-center gap-2 mb-4">
-                <button
-                  type="button"
-                  onClick={() => handleAcceptOrder(selectedOrder.id)}
-                  className="px-4 py-1.5 rounded-md text-xs font-bold bg-[#1b4d3e] hover:bg-[#164034] text-white transition-colors cursor-pointer"
-                >
-                  Aceptar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleRejectOrder(selectedOrder.id)}
-                  className="px-4 py-1.5 rounded-md text-xs font-semibold border border-[#1b4d3e] text-[#1b4d3e] hover:bg-emerald-50/50 transition-colors cursor-pointer"
-                >
-                  Rechazar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowModalTooltip(!showModalTooltip)}
-                  className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-                  title="Ayuda sobre pedidos"
-                >
-                  <IoHelpCircleOutline className="w-4 h-4" />
-                </button>
-              </div>
-            ) : (
-              <div className="relative mb-4">
-                <div className="flex items-center gap-2">
+                <div className="relative">
                   <button
                     type="button"
-                    onClick={() => setShowModalStatusDropdown(!showModalStatusDropdown)}
-                    className={`px-3 py-1.5 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${STATUS_BADGE_STYLES[selectedOrder.status] || 'bg-[#edf2f7] hover:bg-slate-200 text-slate-800'}`}
+                    onClick={() => setDrawerPrintMenuOpen((v) => !v)}
+                    disabled={isDownloadingPdf || isDownloadingComanda}
+                    className="w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
+                    title="Imprimir o descargar comprobante"
                   >
-                    <span>{selectedOrder.status}</span>
-                    <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-600 transition-transform ${showModalStatusDropdown ? 'rotate-180' : ''}`} />
+                    {isDownloadingPdf || isDownloadingComanda ? (
+                      <span className="w-4 h-4 border-2 border-[#164e43]/30 border-t-[#164e43] rounded-full animate-spin" />
+                    ) : (
+                      <IoPrintOutline className="w-4 h-4" />
+                    )}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowModalTooltip(!showModalTooltip)}
-                    className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-                    title="Ayuda sobre pedidos"
-                  >
-                    <IoHelpCircleOutline className="w-4 h-4" />
-                  </button>
-                </div>
 
-                {/* Tooltip bubble when clicking help icon */}
-                {showModalTooltip && STATUS_DESCRIPTIONS[selectedOrder.status] && (
-                  <div className="mt-1.5 p-2 bg-[#1e293b] text-white text-xs rounded-md shadow-md animate-fade-in leading-relaxed">
-                    {STATUS_DESCRIPTIONS[selectedOrder.status]}
-                  </div>
-                )}
-
-                {/* Status Dropdown Menu matching image_9c77b467.png */}
-                {showModalStatusDropdown && (
-                  <div className="absolute left-0 top-full mt-1 w-40 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 text-xs animate-scale-in">
-                    {ALL_STATUS_OPTIONS
-                      .filter((s) => s !== selectedOrder.status)
-                      .map((opt) => (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => handleUpdateOrderStatus(selectedOrder.id, opt)}
-                          className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 cursor-pointer text-xs flex items-center gap-2"
-                        >
-                          <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT_COLORS[opt]}`} />
-                          <span>{opt}</span>
-                        </button>
-                      ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-
-            {/* Items list */}
-            <div className="space-y-1.5 py-3 border-t border-slate-100 text-xs text-slate-800">
-              {selectedOrder.items.map((item) => (
-                <div key={item.id} className="flex justify-between items-center">
-                  <span>{item.name}:</span>
-                  <span className="font-medium">S/ {item.price.toFixed(2)}</span>
-                </div>
-              ))}
-            </div>
-
-            {/* Total */}
-            <div className="py-2.5 border-t border-slate-100 text-xs sm:text-sm font-bold text-slate-900">
-              Total: S/ {selectedOrder.amount.toFixed(2)} {selectedOrder.currency}
-            </div>
-
-            {/* Additional Fields filled by Customer (Matching Captura_de_pantalla_2026-11-06_082349_c26ea971.png) */}
-            {activeOrderFields.length > 0 && (
-              <div className="py-2 text-xs sm:text-sm text-slate-800 space-y-1 mb-2">
-                {activeOrderFields.map((field) => {
-                  const val = getOrderFieldValue(field, selectedOrder);
-                  if (!val) return null;
-                  return (
-                    <div key={field.id} className="leading-snug">
-                      <span className="text-slate-800 font-normal">{field.name}: </span>
-                      <span className="text-slate-900 font-normal">{val}</span>
+                  {drawerPrintMenuOpen && (
+                    <div className="absolute right-0 top-full mt-1.5 w-52 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-50 text-xs">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setDrawerPrintMenuOpen(false);
+                          setIsDownloadingPdf(true);
+                          try {
+                            await downloadOrderPdf(selectedOrder, settings);
+                          } finally {
+                            setIsDownloadingPdf(false);
+                          }
+                        }}
+                        className="w-full px-3.5 py-2 text-left hover:bg-slate-50 text-slate-800 flex items-center gap-2.5 cursor-pointer font-medium"
+                      >
+                        <IoDownloadOutline className="w-4 h-4 text-[#164e43]" />
+                        <span>Descargar PDF</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setDrawerPrintMenuOpen(false);
+                          setIsDownloadingComanda(true);
+                          try {
+                            await downloadComandaTicket(selectedOrder, settings);
+                          } finally {
+                            setIsDownloadingComanda(false);
+                          }
+                        }}
+                        className="w-full px-3.5 py-2 text-left hover:bg-slate-50 text-slate-800 flex items-center gap-2.5 cursor-pointer font-medium"
+                      >
+                        <IoPrintOutline className="w-4 h-4 text-slate-500" />
+                        <span>Comanda 80mm (ticket)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setDrawerPrintMenuOpen(false);
+                          setIsDownloadingComanda(true);
+                          try {
+                            await downloadComandaA4(selectedOrder, settings);
+                          } finally {
+                            setIsDownloadingComanda(false);
+                          }
+                        }}
+                        className="w-full px-3.5 py-2 text-left hover:bg-slate-50 text-slate-800 flex items-center gap-2.5 cursor-pointer font-medium"
+                      >
+                        <IoDocumentTextOutline className="w-4 h-4 text-slate-500" />
+                        <span>Comanda A4</span>
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Download Buttons matching screenshots */}
-            <div className="space-y-2.5">
-              <button
-                type="button"
-                disabled={isDownloadingPdf}
-                onClick={async () => {
-                  if (isDownloadingPdf) return;
-                  setIsDownloadingPdf(true);
-                  try {
-                    await Promise.all([
-                      downloadOrderPdf(selectedOrder, settings),
-                      new Promise((resolve) => setTimeout(resolve, 450)),
-                    ]);
-                  } catch (err) {
-                    console.error('Error al descargar PDF:', err);
-                  } finally {
-                    setIsDownloadingPdf(false);
-                  }
-                }}
-                className={`w-full py-2.5 bg-[#1b4d3e] text-white font-bold rounded-md text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 shadow-xs ${
-                  isDownloadingPdf ? 'opacity-80 cursor-wait' : 'hover:bg-[#164034] cursor-pointer'
-                }`}
-              >
-                {isDownloadingPdf ? (
-                  <>
-                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>Descargando...</span>
-                  </>
-                ) : (
-                  <>
-                    <IoDownloadOutline className="w-4 h-4 text-white" />
-                    <span>Descargar PDF</span>
-                  </>
-                )}
-              </button>
-
-              {/* Descargar Comanda dropdown */}
-              <div className={`relative ${showComandaDropdown ? 'z-50' : 'z-10'}`}>
-                <button
-                  type="button"
-                  disabled={isDownloadingComanda}
-                  onClick={() => !isDownloadingComanda && setShowComandaDropdown(!showComandaDropdown)}
-                  className={`w-full py-2.5 border border-[#1b4d3e] text-[#1b4d3e] font-semibold rounded-md text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 bg-white ${
-                    isDownloadingComanda ? 'opacity-80 cursor-wait bg-emerald-50/40' : 'hover:bg-emerald-50/50 cursor-pointer'
-                  }`}
-                >
-                  {isDownloadingComanda ? (
-                    <>
-                      <span className="w-4 h-4 border-2 border-[#1b4d3e]/30 border-t-[#1b4d3e] rounded-full animate-spin" />
-                      <span>Descargando...</span>
-                    </>
-                  ) : (
-                    <>
-                      <IoDownloadOutline className="w-4 h-4 text-[#1b4d3e]" />
-                      <span>Descargar Comanda</span>
-                      <IoChevronDownOutline className={`w-3.5 h-3.5 transition-transform ${showComandaDropdown ? 'rotate-180' : ''}`} />
-                    </>
                   )}
-                </button>
+                </div>
+              </div>
 
-                {showComandaDropdown && !isDownloadingComanda && (
-                  <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 animate-fade-in text-xs">
+              {/* Scrollable Content */}
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5 text-xs">
+                {/* Detalles del pedido */}
+                <section className="space-y-3 pb-4 border-b border-slate-100">
+                  <h3 className="text-sm font-bold text-slate-900">Detalles del pedido</h3>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-700 font-medium">Pedido</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-slate-900 tabular-nums">
+                        #{selectedOrder.id}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md border border-slate-200 bg-slate-50 text-[11px] font-medium text-slate-600">
+                        {channelLabel}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 relative">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-slate-700 font-medium">Estado</span>
+                      <button
+                        type="button"
+                        onClick={() => setShowModalTooltip((v) => !v)}
+                        className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                        title="Ayuda sobre el estado"
+                      >
+                        <IoHelpCircleOutline className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setShowModalStatusDropdown((v) => !v)}
+                        className={`px-2.5 py-1 rounded-lg font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors ${STATUS_BADGE_STYLES[selectedOrder.status] || 'bg-slate-100 text-slate-800'}`}
+                      >
+                        <span className={`w-2 h-2 rounded-full ${STATUS_DOT_COLORS[selectedOrder.status] || 'bg-slate-400'}`} />
+                        <span>{selectedOrder.status}</span>
+                        <IoChevronDownOutline className={`w-3 h-3 transition-transform ${showModalStatusDropdown ? 'rotate-180' : ''}`} />
+                      </button>
+
+                      {showModalStatusDropdown && (
+                        <div className="absolute right-0 top-full mt-1 w-44 bg-white border border-slate-200 rounded-xl shadow-2xl py-1 z-50 text-xs">
+                          {ALL_STATUS_OPTIONS.filter((s) => s !== selectedOrder.status).map((opt) => (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => handleUpdateOrderStatus(selectedOrder.id, opt, false)}
+                              className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 cursor-pointer flex items-center gap-2"
+                            >
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT_COLORS[opt]}`} />
+                              <span>{opt}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {showModalTooltip && STATUS_DESCRIPTIONS[selectedOrder.status] && (
+                    <div className="p-2.5 bg-slate-900 text-white text-[11px] rounded-lg leading-relaxed">
+                      {STATUS_DESCRIPTIONS[selectedOrder.status]}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-700 font-medium">Creado el</span>
+                    <span className="text-slate-800 font-medium tabular-nums">
+                      {formatOrderTableDate(selectedOrder).replace(/-/g, '/')}
+                    </span>
+                  </div>
+                </section>
+
+                {/* Informaciones del cliente */}
+                <section className="space-y-2.5 pb-4 border-b border-slate-100">
+                  <h3 className="text-sm font-bold text-slate-900">Informaciones del cliente</h3>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-slate-600 font-medium">Nombre</span>
+                    <span className="text-slate-900 font-medium text-right">
+                      {selectedOrder.customerName || 'Sin nombre'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-slate-600 font-medium">Teléfono</span>
+                    <span className="text-slate-900 font-medium text-right tabular-nums">
+                      {selectedOrder.customerPhone || '-'}
+                    </span>
+                  </div>
+                  {selectedOrder.deliveryMethod && (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-slate-600 font-medium">Envío</span>
+                      <span className="text-slate-900 font-medium text-right">
+                        {selectedOrder.deliveryMethod}
+                      </span>
+                    </div>
+                  )}
+                  {selectedOrder.shippingAddress && (
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="text-slate-600 font-medium shrink-0">Dirección</span>
+                      <span className="text-slate-900 font-medium text-right">
+                        {selectedOrder.shippingAddress}
+                      </span>
+                    </div>
+                  )}
+                  {extraShippingFields.map((field) => {
+                    const val = getOrderFieldValue(field, selectedOrder);
+                    if (!val || val === '-') return null;
+                    return (
+                      <div key={field.id} className="flex items-start justify-between gap-3">
+                        <span className="text-slate-600 font-medium shrink-0">{field.name}</span>
+                        <span className="text-slate-900 font-medium text-right">{val}</span>
+                      </div>
+                    );
+                  })}
+                </section>
+
+                {/* Datos de facturación */}
+                <section className="space-y-2 pb-4 border-b border-slate-100">
+                  <h3 className="text-sm font-bold text-slate-900">Datos de facturación</h3>
+                  {filledBilling.length > 0 ? (
+                    filledBilling.map((b, idx) => (
+                      <div key={idx} className="flex items-center justify-between gap-3">
+                        <span className="text-slate-600 font-medium">{b.label}</span>
+                        <span className="text-slate-900 font-medium text-right">{b.value}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-slate-400">Sin datos de facturación</p>
+                  )}
+                </section>
+
+                {/* Productos expandible */}
+                <section className="space-y-3 pb-4 border-b border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setDrawerProductsExpanded((v) => !v)}
+                    className="w-full flex items-center justify-between cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2">
+                      <IoChevronDownOutline
+                        className={`w-4 h-4 text-slate-500 transition-transform ${drawerProductsExpanded ? '' : '-rotate-90'}`}
+                      />
+                      <span className="text-sm font-bold text-slate-900">Productos</span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-[#d1fae5] text-[#164e43] text-[11px] font-bold tabular-nums">
+                        {drawerTotalUnits}
+                      </span>
+                    </div>
+                    <span className="text-sm font-bold text-slate-900 tabular-nums">
+                      Total S/ {selectedOrder.amount.toFixed(2)}
+                    </span>
+                  </button>
+
+                  {drawerProductsExpanded && (
+                    <div className="space-y-2">
+                      {(selectedOrder.items || []).map((item) => {
+                        const qty = item.quantity || 1;
+                        return (
+                          <div
+                            key={item.id}
+                            className="rounded-xl border border-slate-100 bg-white p-3 flex items-center justify-between gap-3 shadow-2xs"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-lg bg-[#f1f5f9] flex items-center justify-center shrink-0">
+                                <IoCubeOutline className="w-5 h-5 text-slate-500" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-semibold text-slate-900 truncate">{item.name}</p>
+                                <p className="text-[11px] text-slate-500 tabular-nums">
+                                  Cant.: {qty} × S/ {Number(item.price || 0).toFixed(2)}
+                                </p>
+                              </div>
+                            </div>
+                            <span className="font-semibold text-slate-900 shrink-0 tabular-nums">
+                              S/ {(Number(item.price || 0) * qty).toFixed(2)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                {/* Informaciones de pago */}
+                <section className="space-y-3 pb-4 border-b border-slate-100">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-slate-900">Informaciones de pago</h3>
+                    {selectedOrder.paymentMethod && (
+                      <span className="text-[11px] font-medium text-slate-500">
+                        {selectedOrder.paymentMethod}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="bg-[#f8fafc] border border-slate-100 rounded-xl p-3.5 space-y-2">
+                    <p className="font-bold text-slate-900 text-xs mb-2">
+                      Confirmar condición de pago
+                    </p>
+
+                    {(
+                      [
+                        { id: 'completo', label: 'Pago completado' },
+                        { id: 'parcial', label: 'Pago parcial' },
+                        { id: 'contra_entrega', label: 'Pago contra entrega' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = currentPayCondition === opt.id;
+                      const interactive = drawerPaymentEditing || active;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            if (!drawerPaymentEditing) {
+                              setDrawerPaymentEditing(true);
+                            }
+                            setDrawerPaymentConditionMap((prev) => ({
+                              ...prev,
+                              [selectedOrder.id]: opt.id,
+                            }));
+                            if (opt.id === 'completo' && selectedOrder.status === 'Pendiente') {
+                              handleUpdateOrderStatus(selectedOrder.id, 'Cobrado', false);
+                            }
+                          }}
+                          className={`w-full px-3 py-2.5 rounded-lg border text-left flex items-center gap-2.5 transition-colors cursor-pointer ${
+                            active
+                              ? 'border-[#164e43]/40 bg-white text-slate-900 font-semibold'
+                              : interactive
+                                ? 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                                : 'border-slate-100 bg-white/70 text-slate-400 hover:border-slate-200 hover:text-slate-700'
+                          }`}
+                        >
+                          <span
+                            className={`w-4 h-4 rounded flex items-center justify-center shrink-0 transition-colors ${
+                              active
+                                ? 'bg-[#164e43] text-white'
+                                : 'border border-slate-200 bg-slate-50'
+                            }`}
+                          >
+                            {active && <IoCheckmarkOutline className="w-3 h-3" />}
+                          </span>
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+
                     <button
                       type="button"
-                      onClick={async () => {
-                        setShowComandaDropdown(false);
-                        setIsDownloadingComanda(true);
-                        try {
-                          await Promise.all([
-                            downloadComandaTicket(selectedOrder, settings),
-                            new Promise((resolve) => setTimeout(resolve, 450)),
-                          ]);
-                        } catch (err) {
-                          console.error('Error al descargar comanda ticket:', err);
-                        } finally {
-                          setIsDownloadingComanda(false);
-                        }
-                      }}
-                      className="w-full px-3 py-2 text-left hover:bg-slate-100 text-slate-800 flex items-center gap-2.5 cursor-pointer font-medium"
+                      onClick={() => setDrawerPaymentEditing((v) => !v)}
+                      className="w-full mt-2 py-2 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
                     >
-                      <IoPrintOutline className="w-4 h-4 text-slate-500" />
-                      <span>Comanda 80mm (ticket)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        setShowComandaDropdown(false);
-                        setIsDownloadingComanda(true);
-                        try {
-                          await Promise.all([
-                            downloadComandaA4(selectedOrder, settings),
-                            new Promise((resolve) => setTimeout(resolve, 450)),
-                          ]);
-                        } catch (err) {
-                          console.error('Error al descargar comanda A4:', err);
-                        } finally {
-                          setIsDownloadingComanda(false);
-                        }
-                      }}
-                      className="w-full px-3 py-2 text-left hover:bg-slate-100 text-slate-800 flex items-center gap-2.5 cursor-pointer font-medium"
-                    >
-                      <IoDocumentTextOutline className="w-4 h-4 text-slate-500" />
-                      <span>Comanda A4</span>
+                      {drawerPaymentEditing ? 'Guardar condición de pago' : 'Editar condición de pago'}
                     </button>
                   </div>
+                </section>
+
+                {/* Historial */}
+                <section className="space-y-2 pb-2">
+                  <h3 className="text-sm font-bold text-slate-900">Historial</h3>
+                  {selectedOrder.notes ? (
+                    <p className="text-slate-600">{selectedOrder.notes}</p>
+                  ) : (
+                    <p className="text-slate-400">No hay eventos disponibles</p>
+                  )}
+
+                  <div className="pt-2 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setOrderToDelete(selectedOrder)}
+                      className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <IoTrashOutline className="w-3.5 h-3.5" />
+                      <span>Eliminar pedido</span>
+                    </button>
+
+                    {selectedOrder.status === 'Pendiente' && (
+                      <button
+                        type="button"
+                        onClick={() => handleRejectOrder(selectedOrder.id)}
+                        className="text-xs font-semibold text-slate-500 hover:text-rose-600 cursor-pointer"
+                      >
+                        Rechazar pedido
+                      </button>
+                    )}
+                  </div>
+                </section>
+              </div>
+
+              {/* Sticky Bottom CTA */}
+              <div className="p-4 border-t border-slate-200 bg-white shrink-0">
+                {selectedOrder.status === 'Pendiente' ? (
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateOrderStatus(selectedOrder.id, 'Confirmado', true)}
+                    className="w-full py-2.5 bg-[#164e43] hover:bg-[#123e35] text-white font-semibold text-sm rounded-lg transition-colors cursor-pointer shadow-xs"
+                  >
+                    Confirmar pedido
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedOrder(null);
+                      setShowComandaDropdown(false);
+                      setDrawerPrintMenuOpen(false);
+                      setShowModalStatusDropdown(false);
+                      setDrawerPaymentEditing(false);
+                    }}
+                    className="w-full py-2.5 bg-[#164e43] hover:bg-[#123e35] text-white font-semibold text-sm rounded-lg transition-colors cursor-pointer shadow-xs"
+                  >
+                    Finalizar
+                  </button>
                 )}
               </div>
-            </div>
+            </aside>
+          </div>
+        );
+      })()}
 
-            {/* Delete link matching screenshots */}
-            <div className="text-center pt-5">
-              <button
-                type="button"
-                onClick={() => {
-                  setOrderToDelete(selectedOrder);
-                }}
-                className="text-xs text-[#1b4d3e] hover:underline font-semibold cursor-pointer"
-              >
-                Eliminar
-              </button>
+      {/* Full-Width Bottom-Sheet Manual Order Modal (matching reference with LIDINI emerald palette) */}
+      {showManualOrderDrawer && (() => {
+        const manualTotal = manualCartItems.reduce(
+          (sum, it) => sum + Number(it.price || 0) * (it.quantity || 1),
+          0
+        );
+        const searchQ = manualProductSearch.trim().toLowerCase();
+        const visibleProducts = (products || [])
+          .filter((p) => !p.isArchived)
+          .filter((p) => !searchQ || p.name.toLowerCase().includes(searchQ) || (p.category || '').toLowerCase().includes(searchQ));
+
+        const resetManualOrderModal = () => {
+          setShowManualOrderDrawer(false);
+          setManualCustomerName('');
+          setManualCustomerPhone('');
+          setManualChannel('WhatsApp');
+          setManualPaymentMethod('');
+          setManualPaymentCondition('pendiente');
+          setManualDeliveryMethod('Retiro en tienda');
+          setManualShippingAddress('');
+          setManualNotes('');
+          setManualShippingOpen(false);
+          setManualShowBilling(false);
+          setManualBillingDoc('');
+          setManualBillingName('');
+          setManualProductSearch('');
+          setManualShowCustomItem(false);
+          setManualCustomItemName('');
+          setManualCustomItemPrice('');
+          setManualCartItems([]);
+        };
+
+        const addOrStepCartItem = (entry: {
+          key: string;
+          productId?: string;
+          variantOptionIds?: string[];
+          name: string;
+          price: number;
+        }, delta: number) => {
+          setManualCartItems((prev) => {
+            const idx = prev.findIndex((x) => x.key === entry.key);
+            if (idx === -1) {
+              if (delta <= 0) return prev;
+              return [...prev, { ...entry, quantity: delta }];
+            }
+            const nextQty = prev[idx].quantity + delta;
+            if (nextQty <= 0) {
+              return prev.filter((_, i) => i !== idx);
+            }
+            return prev.map((x, i) => (i === idx ? { ...x, quantity: nextQty } : x));
+          });
+        };
+
+        const handleCreateManualOrderSubmit = async (e: React.FormEvent) => {
+          e.preventDefault();
+          if (isSavingManualOrder || manualCartItems.length === 0) return;
+          const now = new Date();
+          const newOrderId = String(Math.floor(100000 + Math.random() * 900000));
+          const initialStatus: OrderStatus =
+            manualPaymentCondition === 'completo' ? 'Cobrado' : 'Pendiente';
+          const additionalFields: Record<string, string> = {
+            Canal: manualChannel,
+          };
+          if (manualBillingDoc.trim()) additionalFields['RUC / DNI'] = manualBillingDoc.trim();
+          if (manualBillingName.trim()) additionalFields['Razón social'] = manualBillingName.trim();
+
+          const newOrder: Order = {
+            id: newOrderId,
+            dateStr: `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`,
+            createdAt: now.toISOString(),
+            amount: Number(manualTotal.toFixed(2)),
+            currency: 'PEN',
+            status: initialStatus,
+            customerName: manualCustomerName.trim() || undefined,
+            customerPhone: manualCustomerPhone.trim() || undefined,
+            paymentMethod: manualPaymentMethod || undefined,
+            deliveryMethod: manualShippingOpen ? manualDeliveryMethod : undefined,
+            shippingAddress: manualShippingAddress.trim() || undefined,
+            notes: [
+              `Canal: ${manualChannel}`,
+              manualNotes.trim(),
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            additionalFieldValues: additionalFields,
+            items: manualCartItems.map((it, idx) => ({
+              id: `item_${Date.now()}_${idx}`,
+              productId: it.productId,
+              variantOptionIds: it.variantOptionIds,
+              name: it.name,
+              price: it.price,
+              quantity: it.quantity,
+            })),
+          };
+
+          setIsSavingManualOrder(true);
+          try {
+            if (onCreateOrder) {
+              const res = await Promise.resolve(onCreateOrder(newOrder));
+              if (res === false) return;
+            } else {
+              setOrders((prev) => [newOrder, ...prev]);
+            }
+            if (manualPaymentCondition === 'completo' || manualPaymentCondition === 'parcial' || manualPaymentCondition === 'contra_entrega') {
+              setDrawerPaymentConditionMap((prev) => ({
+                ...prev,
+                [newOrderId]: manualPaymentCondition,
+              }));
+            }
+            resetManualOrderModal();
+          } finally {
+            setIsSavingManualOrder(false);
+          }
+        };
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[1px] flex flex-col justify-end animate-fade-in">
+            <div
+              className="flex-1"
+              onClick={() => !isSavingManualOrder && resetManualOrderModal()}
+            />
+            <div className="bg-white w-full max-h-[90dvh] rounded-t-2xl shadow-2xl border-t border-slate-200 flex flex-col overflow-hidden">
+              {/* Top Handle Pill */}
+              <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
+
+              {/* Header */}
+              <div className="px-6 pt-2 pb-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
+                <h3 className="text-[15px] font-bold text-slate-900">Nuevo pedido</h3>
+                <button
+                  type="button"
+                  onClick={() => !isSavingManualOrder && resetManualOrderModal()}
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+                  title="Cerrar"
+                >
+                  <IoCloseOutline className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateManualOrderSubmit} className="flex-1 flex flex-col min-h-0">
+                {/* Scrollable Body */}
+                <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 text-xs sm:text-[13px]">
+                  {/* Teléfono & Cliente */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="block font-semibold text-slate-800">Teléfono</label>
+                      <input
+                        type="text"
+                        value={manualCustomerPhone}
+                        onChange={(e) => setManualCustomerPhone(e.target.value)}
+                        placeholder="Ej: +51 987 654 321"
+                        className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-white text-slate-800 placeholder-slate-400 outline-none focus:border-[#164e43]"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block font-semibold text-slate-800">
+                        Cliente <span className="font-normal text-slate-400">opcional</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={manualCustomerName}
+                        onChange={(e) => setManualCustomerName(e.target.value)}
+                        placeholder="Cliente"
+                        className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-white text-slate-800 placeholder-slate-400 outline-none focus:border-[#164e43]"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Envío y dirección opcional accordion */}
+                  <div className="border-b border-slate-100 pb-3">
+                    <button
+                      type="button"
+                      onClick={() => setManualShippingOpen((v) => !v)}
+                      className="w-full flex items-center justify-between py-1.5 text-left cursor-pointer"
+                    >
+                      <span className="font-bold text-slate-900">
+                        Envío y dirección{' '}
+                        <span className="font-normal text-slate-400">opcional</span>
+                      </span>
+                      <IoChevronDownOutline
+                        className={`w-4 h-4 text-slate-500 transition-transform ${
+                          manualShippingOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {manualShippingOpen && (
+                      <div className="pt-3 grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div className="space-y-1">
+                          <label className="block text-xs font-medium text-slate-600">
+                            Método de envío
+                          </label>
+                          <select
+                            value={manualDeliveryMethod}
+                            onChange={(e) => setManualDeliveryMethod(e.target.value)}
+                            className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white text-slate-800 outline-none focus:border-[#164e43]"
+                          >
+                            <option value="Retiro en tienda">Retiro en tienda</option>
+                            <option value="Delivery">Delivery</option>
+                            <option value="Shalom / Envío provincia">Shalom / Envío provincia</option>
+                          </select>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="block text-xs font-medium text-slate-600">
+                            Dirección
+                          </label>
+                          <input
+                            type="text"
+                            value={manualShippingAddress}
+                            onChange={(e) => setManualShippingAddress(e.target.value)}
+                            placeholder="Av. / Calle / Referencia"
+                            className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white text-slate-800 outline-none focus:border-[#164e43]"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="block text-xs font-medium text-slate-600">
+                            Canal de origen
+                          </label>
+                          <select
+                            value={manualChannel}
+                            onChange={(e) => setManualChannel(e.target.value)}
+                            className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white text-slate-800 outline-none focus:border-[#164e43]"
+                          >
+                            <option value="WhatsApp">WhatsApp</option>
+                            <option value="Instagram">Instagram</option>
+                            <option value="Teléfono">Teléfono</option>
+                            <option value="Tienda física">Tienda física</option>
+                          </select>
+                        </div>
+
+                        <div className="md:col-span-3 space-y-1">
+                          <label className="block text-xs font-medium text-slate-600">
+                            Notas del pedido
+                          </label>
+                          <input
+                            type="text"
+                            value={manualNotes}
+                            onChange={(e) => setManualNotes(e.target.value)}
+                            placeholder="Indicaciones especiales para la entrega..."
+                            className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white text-slate-800 outline-none focus:border-[#164e43]"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Productos Section */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <label className="font-bold text-slate-900">Productos</label>
+                      {manualCartItems.length > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[11px] font-bold">
+                          {manualCartItems.reduce((acc, it) => acc + it.quantity, 0)} seleccionado(s)
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Search Bar */}
+                    <div className="flex items-center bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 focus-within:border-[#164e43]">
+                      <IoSearchOutline className="w-4 h-4 text-slate-400 mr-2.5 shrink-0" />
+                      <input
+                        type="text"
+                        value={manualProductSearch}
+                        onChange={(e) => setManualProductSearch(e.target.value)}
+                        placeholder="Buscar producto..."
+                        className="w-full bg-transparent text-slate-800 placeholder-slate-400 outline-none text-xs sm:text-[13px]"
+                      />
+                    </div>
+
+                    {/* Product Cards List */}
+                    <div className="space-y-2.5 max-h-72 overflow-y-auto pr-0.5">
+                      {visibleProducts.map((product) => {
+                        const firstImage = product.imageUrl || (product.images && product.images[0]) || '';
+                        const variantOptions = (product.variants || []).flatMap((v) =>
+                          (v.options || [])
+                            .filter((o) => o.visible !== false)
+                            .map((o) => ({
+                              optionId: o.id,
+                              label: `${v.title}: ${o.name}`,
+                              price: Number(o.price ?? product.price ?? 0),
+                            }))
+                        );
+                        const rows =
+                          variantOptions.length > 0
+                            ? variantOptions
+                            : [
+                                {
+                                  optionId: undefined as string | undefined,
+                                  label: 'Producto único',
+                                  price: Number(product.price || 0),
+                                },
+                              ];
+
+                        return (
+                          <div
+                            key={product.id}
+                            className="rounded-xl border border-slate-200/90 px-4 py-3 bg-white space-y-2.5"
+                          >
+                            <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                              {product.name}
+                            </div>
+
+                            <div className="space-y-2">
+                              {rows.map((row) => {
+                                const cartKey = row.optionId
+                                  ? `${product.id}::${row.optionId}`
+                                  : product.id;
+                                const inCart = manualCartItems.find((x) => x.key === cartKey);
+                                const displayName = row.optionId
+                                  ? `${product.name} (${row.label})`
+                                  : product.name;
+                                return (
+                                  <div
+                                    key={cartKey}
+                                    className="flex items-center justify-between gap-3"
+                                  >
+                                    <div className="flex items-center gap-3 min-w-0">
+                                      <div className="w-10 h-10 rounded-lg bg-[#f4f4f5] border border-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
+                                        {firstImage ? (
+                                          <img
+                                            src={firstImage}
+                                            alt={product.name}
+                                            className="w-full h-full object-cover"
+                                          />
+                                        ) : (
+                                          <span className="w-full h-full bg-[#f4f4f5]" />
+                                        )}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-xs text-slate-600 truncate">
+                                          {row.label}
+                                        </p>
+                                        <p className="text-xs font-medium text-slate-800 tabular-nums">
+                                          S/ {row.price.toFixed(2)}
+                                        </p>
+                                      </div>
+                                    </div>
+
+                                    {inCart ? (
+                                      <div className="inline-flex items-center gap-2 px-2 py-1 rounded-xl bg-[#ecfdf5] border border-[#bbf7d0] text-[#164e43] font-bold text-xs shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            addOrStepCartItem(
+                                              {
+                                                key: cartKey,
+                                                productId: product.id,
+                                                variantOptionIds: row.optionId ? [row.optionId] : undefined,
+                                                name: displayName,
+                                                price: row.price,
+                                              },
+                                              -1
+                                            )
+                                          }
+                                          className="w-5 h-5 rounded-md hover:bg-white flex items-center justify-center cursor-pointer"
+                                        >
+                                          −
+                                        </button>
+                                        <span className="min-w-[16px] text-center tabular-nums">
+                                          {inCart.quantity}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            addOrStepCartItem(
+                                              {
+                                                key: cartKey,
+                                                productId: product.id,
+                                                variantOptionIds: row.optionId ? [row.optionId] : undefined,
+                                                name: displayName,
+                                                price: row.price,
+                                              },
+                                              1
+                                            )
+                                          }
+                                          className="w-5 h-5 rounded-md hover:bg-white flex items-center justify-center cursor-pointer"
+                                        >
+                                          +
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          addOrStepCartItem(
+                                            {
+                                              key: cartKey,
+                                              productId: product.id,
+                                              variantOptionIds: row.optionId ? [row.optionId] : undefined,
+                                              name: displayName,
+                                              price: row.price,
+                                            },
+                                            1
+                                          )
+                                        }
+                                        className="px-3.5 py-2 rounded-xl bg-[#1c1c1e] hover:bg-[#2c2c2f] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                                      >
+                                        <IoAddOutline className="w-3.5 h-3.5" />
+                                        <span>Agregar</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+
+                      {visibleProducts.length === 0 && (
+                        <div className="rounded-xl border border-dashed border-slate-200 px-4 py-5 text-center text-xs text-slate-500">
+                          No hay productos en el catálogo con ese nombre.
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Custom items already added */}
+                    {manualCartItems.some((c) => !c.productId) && (
+                      <div className="space-y-1.5">
+                        {manualCartItems
+                          .filter((c) => !c.productId)
+                          .map((c) => (
+                            <div
+                              key={c.key}
+                              className="rounded-xl border border-[#bbf7d0] bg-[#f0fdf4] px-3.5 py-2 flex items-center justify-between gap-2 text-xs"
+                            >
+                              <span className="font-semibold text-slate-800 truncate">
+                                {c.name} — S/ {c.price.toFixed(2)}
+                              </span>
+                              <div className="inline-flex items-center gap-2 text-[#164e43] font-bold">
+                                <button
+                                  type="button"
+                                  onClick={() => addOrStepCartItem(c, -1)}
+                                  className="px-1.5 cursor-pointer"
+                                >
+                                  −
+                                </button>
+                                <span>{c.quantity}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => addOrStepCartItem(c, 1)}
+                                  className="px-1.5 cursor-pointer"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+
+                    {/* Optional custom item */}
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setManualShowCustomItem((v) => !v)}
+                        className="text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
+                      >
+                        {manualShowCustomItem ? 'Ocultar ítem personalizado' : '+ Agregar producto personalizado'}
+                      </button>
+
+                      {manualShowCustomItem && (
+                        <div className="mt-2 grid grid-cols-1 sm:grid-cols-[1fr_110px_auto] gap-2">
+                          <input
+                            type="text"
+                            value={manualCustomItemName}
+                            onChange={(e) => setManualCustomItemName(e.target.value)}
+                            placeholder="Nombre del producto"
+                            className="px-3 py-2 border border-slate-200 rounded-xl bg-white outline-none focus:border-[#164e43]"
+                          />
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0.1"
+                            value={manualCustomItemPrice}
+                            onChange={(e) => setManualCustomItemPrice(e.target.value)}
+                            placeholder="S/ 0.00"
+                            className="px-3 py-2 border border-slate-200 rounded-xl bg-white outline-none focus:border-[#164e43]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const n = manualCustomItemName.trim();
+                              const p = Number(manualCustomItemPrice || 0);
+                              if (!n || isNaN(p) || p <= 0) {
+                                notifyAction('Ingresa nombre y precio válido', 'error');
+                                return;
+                              }
+                              addOrStepCartItem(
+                                { key: `custom::${Date.now()}`, name: n, price: p },
+                                1
+                              );
+                              setManualCustomItemName('');
+                              setManualCustomItemPrice('');
+                            }}
+                            className="px-3.5 py-2 rounded-xl bg-[#1c1c1e] hover:bg-[#2c2c2f] text-white text-xs font-semibold cursor-pointer"
+                          >
+                            + Agregar
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Método de pago & Condición de pago */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="block font-semibold text-slate-800">Método de pago</label>
+                      <select
+                        value={manualPaymentMethod}
+                        onChange={(e) => setManualPaymentMethod(e.target.value)}
+                        className={`w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-white outline-none focus:border-[#164e43] ${
+                          manualPaymentMethod ? 'text-slate-800' : 'text-slate-400'
+                        }`}
+                      >
+                        <option value="">Selecciona método</option>
+                        <option value="Efectivo">Efectivo</option>
+                        <option value="Yape / Plin">Yape / Plin</option>
+                        <option value="Transferencia">Transferencia</option>
+                        <option value="Tarjeta">Tarjeta</option>
+                        <option value="A coordinar">A coordinar</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block font-semibold text-slate-800">Condición de pago</label>
+                      <select
+                        value={manualPaymentCondition}
+                        onChange={(e) =>
+                          setManualPaymentCondition(
+                            e.target.value as 'pendiente' | 'completo' | 'parcial' | 'contra_entrega'
+                          )
+                        }
+                        className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-white text-slate-800 outline-none focus:border-[#164e43]"
+                      >
+                        <option value="pendiente">Pendiente</option>
+                        <option value="completo">Pago completado</option>
+                        <option value="parcial">Pago parcial</option>
+                        <option value="contra_entrega">Pago contra entrega</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Facturación row */}
+                  <div className="pt-1 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-bold text-slate-900">Facturación</span>
+                      <button
+                        type="button"
+                        onClick={() => setManualShowBilling((v) => !v)}
+                        className="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                      >
+                        {manualShowBilling ? 'Ocultar datos de facturación' : 'Agregar datos de facturación'}
+                      </button>
+                    </div>
+
+                    {manualShowBilling && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-[#f8fafc] border border-slate-200/80">
+                        <input
+                          type="text"
+                          value={manualBillingDoc}
+                          onChange={(e) => setManualBillingDoc(e.target.value)}
+                          placeholder="RUC o DNI"
+                          className="px-3 py-2 border border-slate-200 rounded-xl bg-white text-slate-800 outline-none focus:border-[#164e43]"
+                        />
+                        <input
+                          type="text"
+                          value={manualBillingName}
+                          onChange={(e) => setManualBillingName(e.target.value)}
+                          placeholder="Razón social o nombre"
+                          className="px-3 py-2 border border-slate-200 rounded-xl bg-white text-slate-800 outline-none focus:border-[#164e43]"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Sticky Bottom Footer */}
+                <div className="px-6 py-4 border-t border-slate-100 bg-white flex items-center justify-between shrink-0">
+                  <div>
+                    <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                      TOTAL
+                    </div>
+                    <div className="flex items-baseline gap-1 mt-0.5">
+                      <span className="text-[#164e43] font-bold text-base">S/</span>
+                      <span className="text-xl font-extrabold text-slate-900 tabular-nums">
+                        {manualTotal.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => !isSavingManualOrder && resetManualOrderModal()}
+                      className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-800 transition-colors cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSavingManualOrder || manualCartItems.length === 0}
+                      className="px-5 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:bg-[#164e43]/40 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                    >
+                      {isSavingManualOrder ? 'Creando...' : 'Crear pedido'}
+                    </button>
+                  </div>
+                </div>
+              </form>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Modal de confirmación para eliminar pedido matching image_7fef2fd6.png */}
       {orderToDelete && (
@@ -2222,50 +3227,52 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       )}
 
-      <SubTabsNav<InicioSubTab>
-        className="mb-6"
-        tabs={[
-          { id: 'general', label: 'General' },
-          {
-            id: 'pedidos',
-            label: 'Pedidos',
-            badge:
-              pendingCount > 0 ? (
-                <span className="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-200/80 leading-none tabular-nums">
-                  {pendingCount}
-                </span>
-              ) : undefined,
-          },
-        ]}
-        activeTab={subTab}
-        onChange={(t) => setSubTab(t)}
-        rightAction={
-          <button
-            type="button"
-            onClick={() => {
-              setShowNewsModal(true);
-              const now = new Date().toISOString();
-              setLastSeenNewsTime(now);
-              if (settings?.username) {
-                localStorage.setItem(`lidini_news_seen_${settings.username}`, now);
-              }
-            }}
-            className="relative inline-flex items-center gap-1.5 py-1.5 text-sm sm:text-base font-bold text-slate-900 hover:text-[#164e43] transition-colors cursor-pointer"
-          >
-            <span>Novedades</span>
-            <span className="relative inline-flex">
-              <IoNotificationsOutline className="w-[18px] h-[18px] text-[#164e43]" />
-              {hasUnreadNews && (
-                <span
-                  className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ${
-                    hasStoreSpecificUnread ? 'bg-amber-500 animate-pulse' : 'bg-[#10b981]'
-                  }`}
-                />
-              )}
-            </span>
-          </button>
-        }
-      />
+      {subTab !== 'pedidos' && (
+        <SubTabsNav<InicioSubTab>
+          className="mb-6"
+          tabs={[
+            { id: 'general', label: 'General' },
+            {
+              id: 'pedidos',
+              label: 'Pedidos',
+              badge:
+                pendingCount > 0 ? (
+                  <span className="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-200/80 leading-none tabular-nums">
+                    {pendingCount}
+                  </span>
+                ) : undefined,
+            },
+          ]}
+          activeTab={subTab}
+          onChange={(t) => setSubTab(t)}
+          rightAction={
+            <button
+              type="button"
+              onClick={() => {
+                setShowNewsModal(true);
+                const now = new Date().toISOString();
+                setLastSeenNewsTime(now);
+                if (settings?.username) {
+                  localStorage.setItem(`lidini_news_seen_${settings.username}`, now);
+                }
+              }}
+              className="relative inline-flex items-center gap-1.5 py-1.5 text-sm sm:text-base font-bold text-slate-900 hover:text-[#164e43] transition-colors cursor-pointer"
+            >
+              <span>Novedades</span>
+              <span className="relative inline-flex">
+                <IoNotificationsOutline className="w-[18px] h-[18px] text-[#164e43]" />
+                {hasUnreadNews && (
+                  <span
+                    className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ${
+                      hasStoreSpecificUnread ? 'bg-amber-500 animate-pulse' : 'bg-[#10b981]'
+                    }`}
+                  />
+                )}
+              </span>
+            </button>
+          }
+        />
+      )}
 
       {/* =========================================
           SUBTAB 1: GENERAL (Reporte, Productos más vendidos, Tu plan, Feedback, Reportes)
@@ -2508,450 +3515,967 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {/* =========================================
-          SUBTAB 2: PEDIDOS (matching image_d7e9919f.png on mobile and 09c5fc93 on desktop)
+          SUBTAB 2: PEDIDOS (Full-bleed workspace with emerald palette)
           ========================================= */}
       {subTab === 'pedidos' && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between gap-3 pb-2 border-b border-slate-100">
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                Pedidos
-              </h1>
-              {pendingCount > 0 && (
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200/80">
-                  {pendingCount} pendiente{pendingCount === 1 ? '' : 's'}
+        <div ref={pedidosToolbarRef} className="flex-1 flex flex-col min-h-0 space-y-3">
+          {/* Top Action Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+            {/* Search + Dual-Month Period Picker */}
+            <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
+              <div className="flex items-center bg-white border border-slate-200 rounded-xl px-3.5 py-2 flex-1 min-w-[200px] max-w-sm focus-within:border-[#164e43]/60 transition-colors">
+                <IoSearchOutline className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
+                <input
+                  type="text"
+                  placeholder="Buscar pedidos..."
+                  value={orderSearchId}
+                  onChange={(e) => setOrderSearchId(e.target.value)}
+                  className="text-xs sm:text-[13px] bg-transparent text-slate-800 placeholder-slate-400 outline-none w-full"
+                />
+                {orderSearchId && (
+                  <button
+                    type="button"
+                    onClick={() => setOrderSearchId('')}
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer ml-1"
+                  >
+                    <IoCloseOutline className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              {/* Período Button + Dual-Month Calendar Popover */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveFilterPopover(null);
+                    setShowNewOrderMenu(false);
+                    setShowPeriodPicker((v) => !v);
+                  }}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs sm:text-[13px] font-medium transition-colors cursor-pointer ${
+                    periodStart
+                      ? 'bg-[#ecfdf5] border-[#164e43]/40 text-[#164e43]'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <IoCalendarOutline className="w-4 h-4 shrink-0" />
+                  <span>
+                    {periodStart
+                      ? periodEnd && periodEnd !== periodStart
+                        ? `${periodStart.slice(5).split('-').reverse().join('/')} – ${periodEnd.slice(5).split('-').reverse().join('/')}`
+                        : periodStart.split('-').reverse().join('/')
+                      : 'Período'}
+                  </span>
+                  {periodStart && (
+                    <span
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPeriodStart(null);
+                        setPeriodEnd(null);
+                      }}
+                      className="ml-0.5 text-[#164e43]/70 hover:text-[#164e43]"
+                      title="Limpiar período"
+                    >
+                      ×
+                    </span>
+                  )}
+                </button>
+
+                {showPeriodPicker && (() => {
+                  const leftMonth = new Date(periodAnchorMonth.getFullYear(), periodAnchorMonth.getMonth(), 1);
+                  const rightMonth = new Date(periodAnchorMonth.getFullYear(), periodAnchorMonth.getMonth() + 1, 1);
+                  const monthNames = [
+                    'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+                    'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+                  ];
+                  const weekdays = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+
+                  const buildMonthGrid = (baseDate: Date) => {
+                    const year = baseDate.getFullYear();
+                    const month = baseDate.getMonth();
+                    const firstDay = new Date(year, month, 1).getDay();
+                    const daysInMonth = new Date(year, month + 1, 0).getDate();
+                    const prevMonthDays = new Date(year, month, 0).getDate();
+                    const cells: Array<{ day: number; ymd: string; inMonth: boolean }> = [];
+                    for (let i = firstDay - 1; i >= 0; i--) {
+                      const d = prevMonthDays - i;
+                      const pm = month === 0 ? 11 : month - 1;
+                      const py = month === 0 ? year - 1 : year;
+                      cells.push({
+                        day: d,
+                        ymd: `${py}-${String(pm + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+                        inMonth: false,
+                      });
+                    }
+                    for (let d = 1; d <= daysInMonth; d++) {
+                      cells.push({
+                        day: d,
+                        ymd: `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+                        inMonth: true,
+                      });
+                    }
+                    while (cells.length % 7 !== 0) {
+                      const d = cells.length - (firstDay + daysInMonth) + 1;
+                      const nm = month === 11 ? 0 : month + 1;
+                      const ny = month === 11 ? year + 1 : year;
+                      cells.push({
+                        day: d,
+                        ymd: `${ny}-${String(nm + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+                        inMonth: false,
+                      });
+                    }
+                    return cells;
+                  };
+
+                  const handleSelectDate = (ymd: string) => {
+                    if (!periodStart || (periodStart && periodEnd)) {
+                      setPeriodStart(ymd);
+                      setPeriodEnd(null);
+                    } else if (ymd < periodStart) {
+                      setPeriodEnd(periodStart);
+                      setPeriodStart(ymd);
+                    } else {
+                      setPeriodEnd(ymd);
+                    }
+                  };
+
+                  return (
+                    <div className="absolute left-0 top-full mt-2 bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 z-50 w-[310px] sm:w-[540px] max-w-[92vw]">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                        {[leftMonth, rightMonth].map((mDate, idx) => {
+                          const cells = buildMonthGrid(mDate);
+                          return (
+                            <div key={idx} className="space-y-2.5">
+                              <div className="flex items-center justify-between px-1">
+                                {idx === 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPeriodAnchorMonth(
+                                        new Date(periodAnchorMonth.getFullYear(), periodAnchorMonth.getMonth() - 1, 1)
+                                      )
+                                    }
+                                    className="w-7 h-7 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer"
+                                  >
+                                    <IoChevronBackOutline className="w-4 h-4" />
+                                  </button>
+                                ) : (
+                                  <span className="w-7" />
+                                )}
+                                <span className="text-xs font-bold text-slate-900">
+                                  {monthNames[mDate.getMonth()]} de {mDate.getFullYear()}
+                                </span>
+                                {idx === 1 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPeriodAnchorMonth(
+                                        new Date(periodAnchorMonth.getFullYear(), periodAnchorMonth.getMonth() + 1, 1)
+                                      )
+                                    }
+                                    className="w-7 h-7 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer"
+                                  >
+                                    <IoChevronForwardOutline className="w-4 h-4" />
+                                  </button>
+                                ) : (
+                                  <span className="w-7" />
+                                )}
+                              </div>
+
+                              <div className="grid grid-cols-7 text-center text-[11px] font-medium text-slate-400">
+                                {weekdays.map((wd) => (
+                                  <span key={wd} className="py-1">{wd}</span>
+                                ))}
+                              </div>
+
+                              <div className="grid grid-cols-7 gap-y-0.5 text-center text-xs">
+                                {cells.map((cell, ci) => {
+                                  const isStart = periodStart === cell.ymd;
+                                  const isEnd = periodEnd === cell.ymd;
+                                  const inRange =
+                                    Boolean(periodStart && periodEnd && cell.ymd > periodStart && cell.ymd < periodEnd);
+                                  return (
+                                    <button
+                                      key={ci}
+                                      type="button"
+                                      onClick={() => handleSelectDate(cell.ymd)}
+                                      className={`h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer tabular-nums ${
+                                        isStart || isEnd
+                                          ? 'bg-[#164e43] text-white font-bold'
+                                          : inRange
+                                            ? 'bg-[#d1fae5] text-[#164e43] font-semibold'
+                                            : cell.inMonth
+                                              ? 'text-slate-800 hover:bg-slate-100'
+                                              : 'text-slate-300 hover:bg-slate-50'
+                                      }`}
+                                    >
+                                      {cell.day}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {periodStart && (
+                        <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPeriodStart(null);
+                              setPeriodEnd(null);
+                            }}
+                            className="text-slate-500 hover:text-slate-800 font-medium cursor-pointer"
+                          >
+                            Limpiar fechas
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowPeriodPicker(false)}
+                            className="px-3 py-1 bg-[#164e43] text-white font-semibold rounded-lg cursor-pointer"
+                          >
+                            Aplicar
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+
+            {/* Right Quick Tools: Conectar Shalom (Pronto) + Caja (Pronto) + Tablero (Pronto) + Nuevo pedido */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => notifyAction('Conectar Shalom estará disponible pronto', 'pronto')}
+                className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#1c1c1e] hover:bg-[#2c2c2f] text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                title="Integración Shalom — Pronto"
+              >
+                <IoCubeOutline className="w-4 h-4 shrink-0" />
+                <span>Conectar Shalom</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-white/15 text-[10px] font-semibold leading-none">
+                  Pronto
                 </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => notifyAction('Caja (POS) estará disponible pronto', 'pronto')}
+                className="w-9 h-9 rounded-xl bg-[#ecfdf5] border border-[#bbf7d0] text-[#164e43] hover:bg-[#d1fae5] flex items-center justify-center transition-colors cursor-pointer"
+                title="Caja — Pronto"
+              >
+                <MenuCajaIcon className="w-[18px] h-[18px]" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => notifyAction('Vista Tablero estará disponible pronto', 'pronto')}
+                className="w-9 h-9 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 flex items-center justify-center transition-colors cursor-pointer"
+                title="Tablero — Pronto"
+              >
+                <IoLayersOutline className="w-[18px] h-[18px]" />
+              </button>
+
+              {/* + Nuevo pedido Dropdown */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPeriodPicker(false);
+                    setActiveFilterPopover(null);
+                    setShowNewOrderMenu((v) => !v);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#164e43] hover:bg-[#123e35] text-white rounded-xl text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer shadow-2xs"
+                >
+                  <IoAddOutline className="w-4 h-4 shrink-0" />
+                  <span>Nuevo pedido</span>
+                  <IoChevronDownOutline className={`w-3.5 h-3.5 transition-transform ${showNewOrderMenu ? 'rotate-180' : ''}`} />
+                </button>
+
+                {showNewOrderMenu && (
+                  <div className="absolute right-0 top-full mt-2 w-72 bg-white border border-slate-200 rounded-2xl shadow-2xl p-1.5 z-50 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowNewOrderMenu(false);
+                        notifyAction('Caja (POS) estará disponible pronto', 'pronto');
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl hover:bg-slate-50 flex items-start gap-3 text-left transition-colors cursor-pointer"
+                    >
+                      <div className="w-7 h-7 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0 mt-0.5">
+                        <IoStorefrontOutline className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-slate-900">Caja</span>
+                          <span className="px-1.5 py-0.5 rounded-full bg-[#ecfdf5] border border-[#bbf7d0] text-[#164e43] text-[10px] font-semibold leading-none">
+                            Pronto
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5">La clienta está en la tienda</p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowNewOrderMenu(false);
+                        setShowManualOrderDrawer(true);
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl hover:bg-slate-50 flex items-start gap-3 text-left transition-colors cursor-pointer"
+                    >
+                      <div className="w-7 h-7 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0 mt-0.5">
+                        <IoDocumentTextOutline className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <span className="text-xs font-bold text-slate-900 block">Pedido manual</span>
+                        <p className="text-[11px] text-slate-500 mt-0.5">WhatsApp, Instagram o teléfono</p>
+                      </div>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Underline Stage Tabs: Por confirmar / En curso / Terminados */}
+          <div className="flex items-center gap-6 border-b border-slate-200 shrink-0 overflow-x-auto">
+            {(
+              [
+                { id: 'por-confirmar', label: 'Por confirmar', count: porConfirmarCount },
+                { id: 'en-curso', label: 'En curso', count: enCursoCount },
+                { id: 'terminados', label: 'Terminados', count: null },
+              ] as const
+            ).map((stage) => {
+              const active = orderStageTab === stage.id && orderFilterStatus === 'Todos';
+              return (
+                <button
+                  key={stage.id}
+                  type="button"
+                  onClick={() => {
+                    setOrderStageTab(stage.id);
+                    setOrderFilterStatus('Todos');
+                  }}
+                  className={`py-2.5 text-xs sm:text-[13px] inline-flex items-center gap-2 border-b-2 transition-colors whitespace-nowrap cursor-pointer -mb-px ${
+                    active
+                      ? 'border-[#164e43] text-slate-900 font-semibold'
+                      : 'border-transparent text-slate-500 hover:text-slate-800 font-medium'
+                  }`}
+                >
+                  <span>{stage.label}</span>
+                  {stage.count !== null && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[11px] font-bold leading-none tabular-nums">
+                      {stage.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Horizontal Filter Pills Bar */}
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {/* Estado del pedido */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setActiveFilterPopover(activeFilterPopover === 'estado' ? null : 'estado')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                  orderFilterStatus !== 'Todos'
+                    ? 'bg-[#ecfdf5] text-[#164e43] border border-[#bbf7d0]'
+                    : 'bg-[#f1f5f9] hover:bg-slate-200/80 text-slate-700'
+                }`}
+              >
+                <span>
+                  {orderFilterStatus === 'Todos' ? 'Estado del pedido' : `Estado: ${orderFilterStatus}`}
+                </span>
+                <IoChevronDownOutline className="w-3 h-3" />
+              </button>
+              {activeFilterPopover === 'estado' && (
+                <div className="absolute left-0 top-full mt-1.5 w-44 bg-white border border-slate-200 rounded-xl shadow-xl py-1 z-50 text-xs">
+                  {[
+                    'Todos',
+                    'Pendientes',
+                    'Confirmados',
+                    'Cobrados',
+                    'Enviados',
+                    'Entregados',
+                    'Cancelados',
+                    'Rechazados',
+                    'Históricos',
+                  ].map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => {
+                        setOrderFilterStatus(st);
+                        setActiveFilterPopover(null);
+                      }}
+                      className={`w-full px-3 py-1.5 text-left hover:bg-slate-50 cursor-pointer flex items-center justify-between ${
+                        orderFilterStatus === st ? 'font-bold text-[#164e43]' : 'text-slate-700'
+                      }`}
+                    >
+                      <span>{st}</span>
+                      {orderFilterStatus === st && <IoCheckmarkOutline className="w-3.5 h-3.5" />}
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
-          </div>
 
-          {/* Mobile Controls (matching image_d7e9919f.png) */}
-          <div className="md:hidden space-y-3">
-            {/* Centered filter */}
-            <div className="flex justify-center">
-              <div className="relative inline-block">
-                <select
-                  value={orderFilterStatus}
-                  onChange={(e) => setOrderFilterStatus(e.target.value)}
-                  className="bg-transparent md:text-xs font-bold text-slate-800 outline-none cursor-pointer pr-5 appearance-none text-center"
-                >
-                  <option value="Todos">Todos</option>
-                  <option value="Históricos">Históricos</option>
-                  <option value="Pendientes">Pendientes</option>
-                  <option value="Confirmados">Confirmados</option>
-                  <option value="Cobrados">Cobrados</option>
-                  <option value="Enviados">Enviados</option>
-                  <option value="Entregados">Entregados</option>
-                  <option value="Cancelados">Cancelados</option>
-                  <option value="Rechazados">Rechazados</option>
-                </select>
-                <IoChevronDownOutline className="w-3 h-3 text-slate-500 absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
-            </div>
-
-            {/* Search row with Buscar button */}
-            <div className="flex items-center gap-2">
-              <div className="flex-1 flex items-center bg-white border border-slate-300 rounded-md px-3 py-2 shadow-2xs">
-                <IoSearchOutline className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
-                <input
-                  type="text"
-                  placeholder="Buscar por ID de pedido"
-                  value={orderSearchId}
-                  onChange={(e) => setOrderSearchId(e.target.value)}
-                  className="md:text-xs bg-transparent text-slate-800 outline-none w-full"
-                />
-              </div>
+            {/* Condición de pago */}
+            <div className="relative">
               <button
                 type="button"
-                className="px-4 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-md hover:bg-[#164034] transition-colors cursor-pointer flex items-center gap-1.5 shrink-0 shadow-2xs"
+                onClick={() => setActiveFilterPopover(activeFilterPopover === 'pago' ? null : 'pago')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                  filterPayment !== 'Todos'
+                    ? 'bg-[#ecfdf5] text-[#164e43] border border-[#bbf7d0]'
+                    : 'bg-[#f1f5f9] hover:bg-slate-200/80 text-slate-700'
+                }`}
               >
-                <IoSearchOutline className="w-3.5 h-3.5" />
-                <span>Buscar</span>
+                <span>{filterPayment === 'Todos' ? 'Condición de pago' : `Pago: ${filterPayment}`}</span>
+                <IoChevronDownOutline className="w-3 h-3" />
               </button>
+              {activeFilterPopover === 'pago' && (
+                <div className="absolute left-0 top-full mt-1.5 w-40 bg-white border border-slate-200 rounded-xl shadow-xl py-1 z-50 text-xs">
+                  {(['Todos', 'Completo', 'Pendiente'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        setFilterPayment(opt);
+                        setActiveFilterPopover(null);
+                      }}
+                      className={`w-full px-3 py-1.5 text-left hover:bg-slate-50 cursor-pointer flex items-center justify-between ${
+                        filterPayment === opt ? 'font-bold text-[#164e43]' : 'text-slate-700'
+                      }`}
+                    >
+                      <span>{opt}</span>
+                      {filterPayment === opt && <IoCheckmarkOutline className="w-3.5 h-3.5" />}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* Download icon button directly beneath search */}
-            <div>
+            {/* Envío */}
+            <div className="relative">
               <button
                 type="button"
-                onClick={handleExportCSV}
-                className="p-2 border border-slate-300 bg-white text-slate-700 hover:text-slate-900 rounded-md cursor-pointer transition-colors shadow-2xs inline-flex items-center justify-center"
-                title="Descargar CSV"
+                onClick={() => setActiveFilterPopover(activeFilterPopover === 'envio' ? null : 'envio')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                  filterDelivery !== 'Todos'
+                    ? 'bg-[#ecfdf5] text-[#164e43] border border-[#bbf7d0]'
+                    : 'bg-[#f1f5f9] hover:bg-slate-200/80 text-slate-700'
+                }`}
               >
-                <IoDownloadOutline className="w-4 h-4 text-slate-600" />
+                <span>{filterDelivery === 'Todos' ? 'Envío' : `Envío: ${filterDelivery}`}</span>
+                <IoChevronDownOutline className="w-3 h-3" />
               </button>
-            </div>
-          </div>
-
-          {/* Desktop Controls Bar (matching reference order filters layout) */}
-          <div className="hidden md:flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2.5 flex-1">
-              {/* Search by ID */}
-              <div className="flex items-center bg-white border border-slate-200 rounded-xl px-3.5 py-2 focus-within:border-[#1b4d3e]/50 focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 flex-1 max-w-sm">
-                <IoSearchOutline className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
-                <input
-                  type="text"
-                  placeholder="Buscar por ID de pedido..."
-                  value={orderSearchId}
-                  onChange={(e) => setOrderSearchId(e.target.value)}
-                  className="md:text-xs bg-transparent text-slate-800 placeholder-slate-400 outline-none w-full"
-                />
-              </div>
-
-              {/* Status Select */}
-              <div className="relative">
-                <select
-                  value={orderFilterStatus}
-                  onChange={(e) => setOrderFilterStatus(e.target.value)}
-                  className="px-3.5 py-2 bg-white border border-slate-200 rounded-xl md:text-xs font-semibold text-slate-700 outline-none cursor-pointer pr-8 appearance-none hover:border-slate-300"
-                >
-                  <option value="Todos">Todos</option>
-                  <option value="Históricos">Históricos</option>
-                  <option value="Pendientes">Pendientes</option>
-                  <option value="Confirmados">Confirmados</option>
-                  <option value="Cobrados">Cobrados</option>
-                  <option value="Enviados">Enviados</option>
-                  <option value="Entregados">Entregados</option>
-                  <option value="Cancelados">Cancelados</option>
-                  <option value="Rechazados">Rechazados</option>
-                </select>
-                <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
-
-              <button
-                type="button"
-                className="px-4 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-xl hover:bg-[#164034] transition-colors cursor-pointer flex items-center gap-1.5"
-              >
-                <IoSearchOutline className="w-3.5 h-3.5" />
-                <span>Buscar</span>
-              </button>
+              {activeFilterPopover === 'envio' && (
+                <div className="absolute left-0 top-full mt-1.5 w-48 bg-white border border-slate-200 rounded-xl shadow-xl py-1 z-50 text-xs max-h-60 overflow-y-auto">
+                  {['Todos', ...distinctDeliveryMethods].map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        setFilterDelivery(opt);
+                        setActiveFilterPopover(null);
+                      }}
+                      className={`w-full px-3 py-1.5 text-left hover:bg-slate-50 cursor-pointer flex items-center justify-between ${
+                        filterDelivery === opt ? 'font-bold text-[#164e43]' : 'text-slate-700'
+                      }`}
+                    >
+                      <span className="truncate">{opt}</span>
+                      {filterDelivery === opt && <IoCheckmarkOutline className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* Download CSV button */}
+            {/* Rastreo (Pronto) */}
             <button
               type="button"
-              disabled={isDownloadingCsv}
-              onClick={handleExportCSV}
-              className={`flex items-center gap-1.5 px-3.5 py-2 border border-slate-200 bg-white text-slate-700 rounded-xl text-xs font-semibold transition-colors ${
-                isDownloadingCsv ? 'opacity-80 cursor-wait' : 'hover:bg-slate-50 hover:text-slate-900 cursor-pointer'
-              }`}
+              onClick={() => notifyAction('Rastreo de envíos estará disponible pronto', 'pronto')}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 bg-[#f1f5f9] text-slate-400 hover:text-slate-600 cursor-pointer transition-colors"
+              title="Rastreo de envíos — Pronto"
             >
-              {isDownloadingCsv ? (
-                <>
-                  <span className="w-3.5 h-3.5 border-2 border-slate-300 border-t-slate-700 rounded-full animate-spin" />
-                  <span>Descargando...</span>
-                </>
-              ) : (
-                <>
-                  <IoDownloadOutline className="w-4 h-4 text-slate-600" />
-                  <span>Descargar CSV</span>
-                </>
-              )}
+              <span>Rastreo</span>
+              <span className="text-[10px] font-semibold text-[#164e43] bg-[#ecfdf5] px-1.5 py-0.5 rounded-full leading-none">
+                Pronto
+              </span>
             </button>
+
+            {/* Canal de venta */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setActiveFilterPopover(activeFilterPopover === 'canal' ? null : 'canal')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                  filterChannel !== 'Todos'
+                    ? 'bg-[#ecfdf5] text-[#164e43] border border-[#bbf7d0]'
+                    : 'bg-[#f1f5f9] hover:bg-slate-200/80 text-slate-700'
+                }`}
+              >
+                <span>{filterChannel === 'Todos' ? 'Canal de venta' : `Canal: ${filterChannel}`}</span>
+                <IoChevronDownOutline className="w-3 h-3" />
+              </button>
+              {activeFilterPopover === 'canal' && (
+                <div className="absolute left-0 top-full mt-1.5 w-44 bg-white border border-slate-200 rounded-xl shadow-xl py-1 z-50 text-xs">
+                  {['Todos', ...(distinctChannels.length ? distinctChannels : ['Catálogo web', 'WhatsApp', 'Tienda física'])].map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        setFilterChannel(opt);
+                        setActiveFilterPopover(null);
+                      }}
+                      className={`w-full px-3 py-1.5 text-left hover:bg-slate-50 cursor-pointer flex items-center justify-between ${
+                        filterChannel === opt ? 'font-bold text-[#164e43]' : 'text-slate-700'
+                      }`}
+                    >
+                      <span>{opt}</span>
+                      {filterChannel === opt && <IoCheckmarkOutline className="w-3.5 h-3.5" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Origen del pedido */}
+            <button
+              type="button"
+              onClick={() => setActiveFilterPopover(activeFilterPopover === 'canal' ? null : 'canal')}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 bg-[#f1f5f9] hover:bg-slate-200/80 text-slate-700 transition-colors cursor-pointer"
+            >
+              <span>Origen del pedido</span>
+              <IoChevronDownOutline className="w-3 h-3" />
+            </button>
+
+            {/* Productos del pedido */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setActiveFilterPopover(activeFilterPopover === 'productos' ? null : 'productos')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                  filterProduct !== 'Todos'
+                    ? 'bg-[#ecfdf5] text-[#164e43] border border-[#bbf7d0]'
+                    : 'bg-[#f1f5f9] hover:bg-slate-200/80 text-slate-700'
+                }`}
+              >
+                <span className="max-w-[140px] truncate">
+                  {filterProduct === 'Todos' ? 'Productos del pedido' : filterProduct}
+                </span>
+                <IoChevronDownOutline className="w-3 h-3 shrink-0" />
+              </button>
+              {activeFilterPopover === 'productos' && (
+                <div className="absolute left-0 top-full mt-1.5 w-52 bg-white border border-slate-200 rounded-xl shadow-xl py-1 z-50 text-xs max-h-60 overflow-y-auto">
+                  {['Todos', ...distinctOrderedProducts].map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        setFilterProduct(opt);
+                        setActiveFilterPopover(null);
+                      }}
+                      className={`w-full px-3 py-1.5 text-left hover:bg-slate-50 cursor-pointer flex items-center justify-between ${
+                        filterProduct === opt ? 'font-bold text-[#164e43]' : 'text-slate-700'
+                      }`}
+                    >
+                      <span className="truncate">{opt}</span>
+                      {filterProduct === opt && <IoCheckmarkOutline className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Mostrar pedidos de prueba switch */}
+            <label className="inline-flex items-center gap-2 ml-1 text-xs font-medium text-slate-700 cursor-pointer select-none">
+              <span>Mostrar pedidos de prueba</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showTestOrders}
+                onClick={() => setShowTestOrders((v) => !v)}
+                className={`relative w-8 h-[18px] rounded-full transition-colors cursor-pointer ${
+                  showTestOrders ? 'bg-[#164e43]' : 'bg-slate-200'
+                }`}
+              >
+                <span
+                  className={`absolute top-[2px] left-[2px] w-3.5 h-3.5 rounded-full bg-white shadow-xs transition-transform ${
+                    showTestOrders ? 'translate-x-[14px]' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </label>
           </div>
 
-          {/* Orders Table or Mobile Cards */}
-          {filteredOrders.length > 0 ? (
-            <div className="space-y-4">
-              {/* Mobile Card representation (matching image_d7e9919f.png) */}
-              <div className="md:hidden space-y-4">
-                {filteredOrders.map((order) => (
-                  <div
-                    key={order.id}
-                    onClick={() => openOrderModal(order)}
-                    className="py-3 border-b border-slate-100 space-y-2 cursor-pointer"
+          {/* Exportar pedidos button */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="relative">
+              <button
+                type="button"
+                disabled={isDownloadingCsv}
+                onClick={() => setActiveFilterPopover(activeFilterPopover === 'exportar' ? null : 'exportar')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#f1f5f9] hover:bg-slate-200/80 text-slate-800 text-xs font-medium transition-colors cursor-pointer"
+              >
+                <IoDownloadOutline className="w-3.5 h-3.5 text-slate-600" />
+                <span>{isDownloadingCsv ? 'Exportando...' : 'Exportar pedidos'}</span>
+                <IoChevronDownOutline className="w-3 h-3 text-slate-500" />
+              </button>
+
+              {activeFilterPopover === 'exportar' && (
+                <div className="absolute left-0 top-full mt-1.5 w-48 bg-white border border-slate-200 rounded-xl shadow-xl py-1 z-50 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveFilterPopover(null);
+                      handleExportCSV(true);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 cursor-pointer font-medium"
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <input
-                          type="checkbox"
-                          checked={selectedOrderIds.includes(order.id)}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={() => handleToggleSelectOrder(order.id)}
-                          className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
-                        />
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openOrderModal(order);
-                          }}
-                          className="font-bold text-xs text-slate-900 hover:text-[#1b4d3e] cursor-pointer"
-                        >
-                          {order.id}
-                        </button>
-                      </div>
-                      <span className="text-xs text-slate-600 font-medium">
-                        {order.dateStr}
-                      </span>
-                    </div>
+                    Exportar filtrados (CSV)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveFilterPopover(null);
+                      handleExportCSV(false);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 cursor-pointer font-medium"
+                  >
+                    Exportar todos (CSV)
+                  </button>
+                </div>
+              )}
+            </div>
 
-                    <div className="text-xs font-semibold text-slate-900 pl-7">
-                      S/ {order.amount.toFixed(2)} {order.currency}
-                    </div>
+            {(orderFilterStatus !== 'Todos' || filterPayment !== 'Todos' || filterDelivery !== 'Todos' || filterChannel !== 'Todos' || filterProduct !== 'Todos' || periodStart || orderSearchId) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOrderFilterStatus('Todos');
+                  setFilterPayment('Todos');
+                  setFilterDelivery('Todos');
+                  setFilterChannel('Todos');
+                  setFilterProduct('Todos');
+                  setPeriodStart(null);
+                  setPeriodEnd(null);
+                  setOrderSearchId('');
+                }}
+                className="text-xs font-semibold text-[#164e43] hover:underline cursor-pointer px-2"
+              >
+                Limpiar filtros
+              </button>
+            )}
+          </div>
 
+          {/* Full-bleed Orders Table Box (stretches right & bottom) */}
+          {filteredOrders.length > 0 ? (
+            <div className="flex-1 flex flex-col min-h-0">
+              {/* Mobile Cards */}
+              <div className="md:hidden space-y-2.5 overflow-y-auto">
+                {filteredOrders.map((order) => {
+                  const totalUnits = (order.items || []).reduce((acc, it) => acc + (it.quantity || 1), 0);
+                  const paid = isOrderPaid(order);
+                  return (
                     <div
-                      onClick={(e) => e.stopPropagation()}
-                      className="pl-7 cursor-default"
+                      key={order.id}
+                      onClick={() => openOrderModal(order)}
+                      className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2 cursor-pointer"
                     >
-                      <div
-                        className={`relative inline-block ${activeTableStatusOrderId === order.id ? 'z-50' : 'z-10'}`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setActiveTableStatusOrderId(
-                              activeTableStatusOrderId === order.id ? null : order.id
-                            )
-                          }
-                          className={`px-3 py-1 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${STATUS_BADGE_STYLES[order.status] || 'bg-[#edf2f7] hover:bg-slate-200 text-slate-800'}`}
-                        >
-                          <span>{order.status}</span>
-                          <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-600 transition-transform ${activeTableStatusOrderId === order.id ? 'rotate-180' : ''}`} />
-                        </button>
-
-                        {activeTableStatusOrderId === order.id && (
-                          <div className="absolute left-0 top-full mt-1 w-40 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 z-50 text-xs animate-scale-in">
-                            {ALL_STATUS_OPTIONS
-                              .filter((s) => s !== order.status)
-                              .map((opt) => (
-                                <button
-                                  key={opt}
-                                  type="button"
-                                  onClick={() => handleUpdateOrderStatus(order.id, opt)}
-                                  className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 cursor-pointer text-xs flex items-center gap-2"
-                                >
-                                  <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT_COLORS[opt]}`} />
-                                  <span>{opt}</span>
-                                </button>
-                              ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Desktop Table View */}
-              <div className="hidden md:block bg-white border border-slate-200/90 rounded-2xl overflow-visible shadow-2xs">
-                <table className="w-full text-left text-xs text-slate-700">
-                  <thead className="bg-[#f0f4f8] text-slate-800 font-bold border-b border-slate-200">
-                    <tr>
-                      <th className="py-3 px-4 w-10">
-                        <input
-                          type="checkbox"
-                          checked={selectedOrderIds.length > 0 && selectedOrderIds.length === filteredOrders.length}
-                          onChange={handleToggleSelectAll}
-                          className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
-                        />
-                      </th>
-                      <th className="py-3 px-4">Pedidos</th>
-                      <th className="py-3 px-4">Fecha y hora</th>
-                      <th className="py-3 px-4">Monto</th>
-                      <th className="py-3 px-4">Estado</th>
-                      <th className="py-3 px-4 w-12 text-center"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredOrders.map((order) => (
-                      <tr
-                        key={order.id}
-                        onClick={() => openOrderModal(order)}
-                        className="hover:bg-slate-50/80 transition-colors cursor-pointer"
-                      >
-                        <td className="py-4 px-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
                           <input
                             type="checkbox"
                             checked={selectedOrderIds.includes(order.id)}
                             onClick={(e) => e.stopPropagation()}
                             onChange={() => handleToggleSelectOrder(order.id)}
-                            className="rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
+                            className="rounded accent-[#164e43] cursor-pointer"
                           />
-                        </td>
-                        <td className="py-4 px-4 font-bold text-slate-900">
+                          <span className="font-bold text-xs text-slate-900">#{order.id}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-medium text-slate-600">
+                            {getOrderChannelLabel(order)}
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-slate-500 tabular-nums">
+                          {formatOrderTableDate(order)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between pl-6 text-xs">
+                        <span className="text-slate-700 font-medium truncate">
+                          {order.customerName || order.customerPhone || `${totalUnits} ${totalUnits === 1 ? 'unidad' : 'unidades'}`}
+                        </span>
+                        <span className="font-bold text-slate-900 tabular-nums">
+                          S/ {order.amount.toFixed(2)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between pl-6 pt-0.5" onClick={(e) => e.stopPropagation()}>
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                            paid ? 'bg-[#ecfdf5] text-[#164e43]' : 'bg-amber-50 text-amber-700'
+                          }`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${paid ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                          {paid ? 'Completo' : 'Pendiente'}
+                        </span>
+
+                        <div className={`relative ${activeTableStatusOrderId === order.id ? 'z-50' : 'z-10'}`}>
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openOrderModal(order);
-                            }}
-                            className="font-bold text-slate-900 hover:text-[#1b4d3e] hover:underline cursor-pointer text-left"
+                            onClick={() =>
+                              setActiveTableStatusOrderId(activeTableStatusOrderId === order.id ? null : order.id)
+                            }
+                            className={`px-2.5 py-1 rounded-lg font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer ${STATUS_BADGE_STYLES[order.status] || 'bg-slate-100 text-slate-800'}`}
                           >
-                            {order.id}
+                            <span className={`w-2 h-2 rounded-full ${STATUS_DOT_COLORS[order.status] || 'bg-slate-400'}`} />
+                            <span>{order.status}</span>
+                            <IoChevronDownOutline className="w-3 h-3" />
                           </button>
-                        </td>
-                        <td className="py-4 px-4 text-slate-700">
-                          {order.dateStr}
-                        </td>
-                        <td className="py-4 px-4 font-semibold text-slate-900">
-                          S/ {order.amount.toFixed(2)} {order.currency}
-                        </td>
-                        <td
-                          className="py-4 px-4 cursor-default"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {order.status === 'Pendiente' ? (
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => handleAcceptOrder(order.id)}
-                                className="px-3.5 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-xl text-xs transition-colors cursor-pointer"
-                              >
-                                Aceptar
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleRejectOrder(order.id)}
-                                className="px-3.5 py-1.5 border border-[#1b4d3e] text-[#1b4d3e] hover:bg-emerald-50 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-                              >
-                                Rechazar
-                              </button>
+
+                          {activeTableStatusOrderId === order.id && (
+                            <div className="absolute right-0 top-full mt-1 w-40 bg-white border border-slate-200 rounded-xl shadow-2xl py-1 z-50 text-xs">
+                              {ALL_STATUS_OPTIONS.filter((s) => s !== order.status).map((opt) => (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  onClick={() => handleUpdateOrderStatus(order.id, opt, true)}
+                                  className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 cursor-pointer flex items-center gap-2"
+                                >
+                                  <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT_COLORS[opt]}`} />
+                                  <span>{opt}</span>
+                                </button>
+                              ))}
                             </div>
-                          ) : (
-                            <div className={`relative inline-block ${activeTableStatusOrderId === order.id ? 'z-50' : 'z-10'}`}>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Edge-to-Edge Table */}
+              <div className="hidden md:flex flex-1 flex-col min-h-[420px] bg-white border border-slate-200 rounded-xl overflow-hidden">
+                <div className="flex-1 overflow-auto">
+                  <table className="w-full text-left text-xs text-slate-700 border-collapse">
+                    <thead className="bg-white text-slate-500 font-semibold border-b border-slate-200 sticky top-0 z-20">
+                      <tr>
+                        <th className="py-3 pl-4 pr-2 w-10">
+                          <input
+                            type="checkbox"
+                            checked={selectedOrderIds.length > 0 && selectedOrderIds.length === filteredOrders.length}
+                            onChange={handleToggleSelectAll}
+                            className="rounded accent-[#164e43] cursor-pointer"
+                          />
+                        </th>
+                        <th className="py-3 px-3 font-medium">ID</th>
+                        <th className="py-3 px-3 font-medium">Cliente</th>
+                        <th className="py-3 px-3 font-medium">Fecha</th>
+                        <th className="py-3 px-3 font-medium">Productos</th>
+                        <th className="py-3 px-3 font-medium">Total</th>
+                        <th className="py-3 px-3 font-medium">Pago</th>
+                        <th className="py-3 px-3 font-medium">Envío</th>
+                        <th className="py-3 px-4 font-medium bg-[#f4f4f5] border-l border-slate-200/80 w-44 sticky right-0">
+                          Estado
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredOrders.map((order) => {
+                        const totalUnits = (order.items || []).reduce(
+                          (acc, it) => acc + (it.quantity || 1),
+                          0
+                        );
+                        const paid = isOrderPaid(order);
+                        const channel = getOrderChannelLabel(order);
+                        return (
+                          <tr
+                            key={order.id}
+                            onClick={() => openOrderModal(order)}
+                            className="hover:bg-slate-50/70 transition-colors cursor-pointer group"
+                          >
+                            <td className="py-3.5 pl-4 pr-2" onClick={(e) => e.stopPropagation()}>
+                              <input
+                                type="checkbox"
+                                checked={selectedOrderIds.includes(order.id)}
+                                onChange={() => handleToggleSelectOrder(order.id)}
+                                className="rounded accent-[#164e43] cursor-pointer"
+                              />
+                            </td>
+
+                            <td className="py-3.5 px-3 font-bold text-slate-900 whitespace-nowrap tabular-nums">
+                              #{order.id}
+                            </td>
+
+                            <td className="py-3.5 px-3">
+                              <div className="space-y-0.5">
+                                {order.customerName && (
+                                  <p className="font-semibold text-slate-900 leading-tight">{order.customerName}</p>
+                                )}
+                                {order.customerPhone && (
+                                  <p className="text-[11px] text-slate-500 tabular-nums leading-tight">{order.customerPhone}</p>
+                                )}
+                                <span className="inline-block px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200/70 text-[10.5px] font-medium text-slate-600 mt-0.5">
+                                  {channel}
+                                </span>
+                              </div>
+                            </td>
+
+                            <td className="py-3.5 px-3 text-slate-700 font-medium whitespace-nowrap tabular-nums">
+                              {formatOrderTableDate(order)}
+                            </td>
+
+                            <td className="py-3.5 px-3 whitespace-nowrap">
+                              <div className="inline-flex items-center gap-2.5">
+                                <span className="w-8 h-8 rounded-lg bg-[#f1f5f9] flex items-center justify-center shrink-0">
+                                  <IoCubeOutline className="w-4 h-4 text-slate-500" />
+                                </span>
+                                <span className="text-slate-600 font-medium">
+                                  {totalUnits} {totalUnits === 1 ? 'unidad' : 'unidades'}
+                                </span>
+                              </div>
+                            </td>
+
+                            <td className="py-3.5 px-3 font-bold text-slate-900 whitespace-nowrap tabular-nums">
+                              S/ {order.amount.toFixed(2)}
+                            </td>
+
+                            <td
+                              className="py-3.5 px-3 relative whitespace-nowrap"
+                              onClick={(e) => e.stopPropagation()}
+                            >
                               <button
                                 type="button"
                                 onClick={() =>
-                                  setActiveTableStatusOrderId(
-                                    activeTableStatusOrderId === order.id ? null : order.id
+                                  setActivePaymentMenuOrderId(
+                                    activePaymentMenuOrderId === order.id ? null : order.id
                                   )
                                 }
-                                className={`px-3 py-1.5 rounded-xl font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${STATUS_BADGE_STYLES[order.status] || 'bg-[#edf2f7] hover:bg-slate-200 text-slate-800'}`}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer border transition-colors ${
+                                  paid
+                                    ? 'bg-[#ecfdf5] border-[#bbf7d0] text-[#164e43]'
+                                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                }`}
                               >
-                                <span>{order.status}</span>
-                                <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-600 transition-transform ${activeTableStatusOrderId === order.id ? 'rotate-180' : ''}`} />
+                                <span className={`w-1.5 h-1.5 rounded-full ${paid ? 'bg-emerald-600' : 'bg-amber-500'}`} />
+                                <span>{paid ? 'Completo' : 'Pendiente'}</span>
+                                <IoChevronDownOutline className="w-3 h-3 opacity-60" />
                               </button>
 
-                              {/* Dropdown Options matching screenshot 60ea9dd1 */}
-                              {activeTableStatusOrderId === order.id && (
-                                <div className="absolute left-0 top-full mt-1.5 w-44 bg-white border border-slate-200 rounded-2xl shadow-2xl py-1.5 z-50 text-xs animate-scale-in">
-                                  {ALL_STATUS_OPTIONS
-                                    .filter((s) => s !== order.status)
-                                    .map((opt) => (
+                              {activePaymentMenuOrderId === order.id && (
+                                <div className="absolute left-3 top-full mt-1 w-44 bg-white border border-slate-200 rounded-xl shadow-xl py-1 z-50 text-xs">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDrawerPaymentConditionMap((prev) => ({
+                                        ...prev,
+                                        [order.id]: 'completo',
+                                      }));
+                                      setActivePaymentMenuOrderId(null);
+                                      if (order.status === 'Pendiente') {
+                                        handleUpdateOrderStatus(order.id, 'Cobrado', true);
+                                      }
+                                    }}
+                                    className="w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                                    <span>Completo</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDrawerPaymentConditionMap((prev) => ({
+                                        ...prev,
+                                        [order.id]: 'contra_entrega',
+                                      }));
+                                      setActivePaymentMenuOrderId(null);
+                                    }}
+                                    className="w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <span className="w-2 h-2 rounded-full bg-amber-500" />
+                                    <span>Pendiente</span>
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+
+                            <td className="py-3.5 px-3 text-slate-600 max-w-[140px] truncate">
+                              {order.deliveryMethod || ''}
+                            </td>
+
+                            <td
+                              className={`py-3.5 px-4 bg-[#f4f4f5] border-l border-slate-200/80 sticky right-0 cursor-default ${
+                                activeTableStatusOrderId === order.id ? 'z-40' : 'z-10'
+                              }`}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="relative inline-block">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setActiveTableStatusOrderId(
+                                      activeTableStatusOrderId === order.id ? null : order.id
+                                    )
+                                  }
+                                  className={`px-2.5 py-1 rounded-lg font-medium text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                                    STATUS_BADGE_STYLES[order.status] || 'bg-white text-slate-800'
+                                  }`}
+                                >
+                                  <span className={`w-2 h-2 rounded-full ${STATUS_DOT_COLORS[order.status] || 'bg-slate-400'}`} />
+                                  <span>{order.status}</span>
+                                  <IoChevronDownOutline
+                                    className={`w-3 h-3 text-slate-600 transition-transform ${
+                                      activeTableStatusOrderId === order.id ? 'rotate-180' : ''
+                                    }`}
+                                  />
+                                </button>
+
+                                {activeTableStatusOrderId === order.id && (
+                                  <div className="absolute right-0 top-full mt-1 w-44 bg-white border border-slate-200 rounded-xl shadow-2xl py-1 z-50 text-xs">
+                                    {ALL_STATUS_OPTIONS.filter((s) => s !== order.status).map((opt) => (
                                       <button
                                         key={opt}
                                         type="button"
-                                        onClick={() => handleUpdateOrderStatus(order.id, opt)}
-                                        className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 cursor-pointer text-xs flex items-center gap-2"
+                                        onClick={() => handleUpdateOrderStatus(order.id, opt, true)}
+                                        className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 cursor-pointer flex items-center gap-2"
                                       >
                                         <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT_COLORS[opt]}`} />
                                         <span>{opt}</span>
                                       </button>
                                     ))}
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </td>
-                        <td
-                          onClick={(e) => e.stopPropagation()}
-                          className={`py-4 px-4 text-center relative cursor-default ${activeMenuOrderId === order.id ? 'z-50' : 'z-10'}`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setActiveMenuOrderId(
-                                activeMenuOrderId === order.id ? null : order.id
-                              )
-                            }
-                            className="text-slate-400 hover:text-slate-700 p-1.5 rounded-xl hover:bg-slate-100 cursor-pointer"
-                          >
-                            <IoEllipsisHorizontal className="w-4 h-4" />
-                          </button>
-
-                          {activeMenuOrderId === order.id && (
-                            <div className="absolute right-4 top-10 w-40 bg-white border border-slate-200 rounded-2xl shadow-2xl py-1.5 z-50 text-left text-xs animate-scale-in">
-                              <button
-                                type="button"
-                                onClick={() => openOrderModal(order)}
-                                className="w-full px-3.5 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer font-medium"
-                              >
-                                <IoEyeOutline className="w-3.5 h-3.5 text-slate-500" />
-                                <span>Ver detalles</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveMenuOrderId(null);
-                                  setOrderToDelete(order);
-                                }}
-                                className="w-full px-3.5 py-2 text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer font-medium"
-                              >
-                                <IoTrashOutline className="w-3.5 h-3.5 text-rose-500" />
-                                <span>Eliminar</span>
-                              </button>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Pagination matching screenshots */}
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  disabled
-                  className="w-8 h-8 rounded-xl bg-slate-200 text-slate-500 flex items-center justify-center text-xs opacity-60 cursor-not-allowed"
-                >
-                  &lt;
-                </button>
-                <span className="text-xs text-slate-700 px-2 font-medium">
-                  Pagina 1 de 1
-                </span>
-                <button
-                  type="button"
-                  disabled
-                  className="w-8 h-8 rounded-xl bg-slate-200 text-slate-500 flex items-center justify-center text-xs opacity-60 cursor-not-allowed"
-                >
-                  &gt;
-                </button>
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           ) : (
-            /* Empty Orders Box */
-            <div className="max-w-2xl mx-auto my-12 bg-[#eff7f3] border border-[#d6ebe0] rounded-2xl p-8 flex flex-col md:flex-row items-center gap-6">
-              {/* Illustrated Browser box */}
-              <div className="w-28 h-20 bg-white border-2 border-slate-700 rounded-xl p-1 shadow-sm shrink-0 flex flex-col">
-                <div className="flex items-center gap-1 border-b border-slate-200 pb-1 mb-1">
-                  <div className="w-2 h-2 rounded-full bg-slate-300" />
-                  <div className="w-2 h-2 rounded-full bg-slate-300" />
-                  <div className="w-2 h-2 rounded-full bg-slate-300" />
-                </div>
-                <div className="flex gap-1 flex-1">
-                  <div className="w-1/3 bg-blue-100 rounded-xs" />
-                  <div className="w-1/3 bg-amber-100 rounded-xs" />
-                  <div className="w-1/3 bg-emerald-100 rounded-xs" />
-                </div>
+            /* Empty State matching reference */
+            <div className="flex-1 min-h-[420px] bg-white border border-slate-200 rounded-xl flex flex-col items-center justify-center p-8 text-center">
+              <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-center mb-3">
+                <IoCubeOutline className="w-6 h-6 text-slate-500" />
               </div>
-
-              <div className="space-y-2 text-center md:text-left">
-                <h4 className="text-sm font-bold text-slate-900">
-                  {orderFilterStatus === 'Pendientes' 
-                    ? 'No tienes ningun pedido Pendiente.' 
-                    : `No tienes ningun pedido ${orderFilterStatus !== 'Todos' ? orderFilterStatus : ''}.`}
-                </h4>
-                {orderFilterStatus === 'Pendientes' && (
-                  <p className="text-xs text-slate-600">
-                    Pendiente: Requiere la aprobación del administrador del comercio.
-                  </p>
-                )}
-                <p className="text-xs text-slate-600">
-                  Ingresa a la categoría “Todos” para ver el resto de tus órdenes.
-                </p>
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setOrderFilterStatus('Todos')}
-                    className="px-6 py-2 bg-[#1b4d3e] text-white text-xs font-bold rounded-xl hover:bg-[#164034] transition-colors cursor-pointer"
-                  >
-                    Ver pedidos
-                  </button>
-                </div>
-              </div>
+              <h4 className="text-sm font-bold text-slate-900">
+                No se encontraron resultados
+              </h4>
+              <p className="text-xs text-slate-500 mt-1">
+                Intenta ajustar los filtros de búsqueda.
+              </p>
             </div>
           )}
         </div>
