@@ -102,7 +102,7 @@ interface HomeViewProps {
     }
   ) => Promise<{ success: boolean; orders?: Order[] }>;
   onRefreshStore?: () => void;
-  onDeleteOrder?: (orderId: string) => void;
+  onDeleteOrder?: (orderId: string) => Promise<{ success: boolean; error?: string }> | void;
   onUpdateSubscription?: (sub: any) => void;
   autoOpenPlanModal?: boolean;
   onClearAutoOpenPlanModal?: () => void;
@@ -681,12 +681,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }, 450);
   };
 
-  const handleDeleteOrder = (orderId: string) => {
-    setOrders((prev) => prev.filter((o) => o.id !== orderId));
+  const handleDeleteOrder = async (orderId: string) => {
+    const prevOrder = orders.find((o) => o.id === orderId);
+    if (prevOrder && getEffectiveWorkflowStage(prevOrder) === 'finalizado') {
+      notifyAction('Un pedido finalizado es de solo vista y no se puede eliminar.', 'error');
+      return;
+    }
     if (onDeleteOrder) {
-      onDeleteOrder(orderId);
+      const res = await onDeleteOrder(orderId);
+      if (!res || res.success !== false) {
+        setOrders((prev) => prev.filter((o) => o.id !== orderId));
+      }
+      return;
+    }
+    setOrders((prev) => prev.filter((o) => o.id !== orderId));
+    const res = await deleteOrderFromSupabase(orderId);
+    if (!res.success) {
+      if (prevOrder) {
+        setOrders((prev) => (prev.some((o) => o.id === orderId) ? prev : [prevOrder, ...prev]));
+      }
+      notifyAction(res.error || 'No se pudo eliminar el pedido', 'error');
     } else {
-      void deleteOrderFromSupabase(orderId);
+      notifyAction('Pedido eliminado');
     }
   };
 
@@ -2100,7 +2116,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
             if (onBulkUpdateOrderStatus) return onBulkUpdateOrderStatus(orderIds, payload);
             return { success: false };
           }}
-          onRequestDeleteOrder={(ord) => setOrderToDelete(ord)}
+          onRequestDeleteOrder={(ord) => {
+            if (getEffectiveWorkflowStage(ord) === 'finalizado') {
+              notifyAction('Un pedido finalizado es de solo vista y no se puede eliminar.', 'error');
+              return;
+            }
+            setOrderToDelete(ord);
+          }}
           onOrderSynced={(updated) => {
             setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
             onRefreshStore?.();

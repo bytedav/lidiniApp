@@ -180,11 +180,11 @@ export function getOrderDetailsList(
  * Genera el HTML exacto del comprobante con el diseño de la imagen subida
  */
 export function generateOrderReceiptHtml(order: Order, settings?: StoreSettings): string {
-  const storeName = (settings?.businessName || settings?.username || 'MI TIENDA').toUpperCase();
-  const orderId = getOrderDisplayNumber(order).toUpperCase();
-  const dateFormatted = formatOrderDate(order.dateStr || order.createdAt);
-  const status = STAGE_META[getEffectiveWorkflowStage(order)]?.label || order.status || 'Confirmado';
-  const currency = order.currency || 'PEN';
+  const storeName = escapeHtml((settings?.businessName || settings?.username || 'MI TIENDA').toUpperCase());
+  const orderId = escapeHtml(getOrderDisplayNumber(order).toUpperCase());
+  const dateFormatted = escapeHtml(formatOrderDate(order.dateStr || order.createdAt));
+  const status = escapeHtml(STAGE_META[getEffectiveWorkflowStage(order)]?.label || order.status || 'Confirmado');
+  const currency = escapeHtml(order.currency || 'PEN');
   const currencySymbol = 'S/';
   const detailsList = getOrderDetailsList(order, settings);
 
@@ -199,7 +199,7 @@ export function generateOrderReceiptHtml(order: Order, settings?: StoreSettings)
               ${qty}
             </td>
             <td style="padding: 12px 10px; font-size: 13.5px; color: #111827; text-align: left; vertical-align: middle; font-weight: 500;">
-              ${item.name}
+              ${escapeHtml(item.name)}
             </td>
             <td style="padding: 12px 10px; font-size: 13.5px; color: #111827; text-align: right; vertical-align: middle; white-space: nowrap;">
               ${currencySymbol} ${pUnit.toFixed(2)}
@@ -213,7 +213,7 @@ export function generateOrderReceiptHtml(order: Order, settings?: StoreSettings)
     : `
       <tr>
         <td style="padding: 12px 10px; font-size: 13px; color: #111827;">1</td>
-        <td style="padding: 12px 10px; font-size: 13px; color: #111827;">Pedido ${order.id}</td>
+        <td style="padding: 12px 10px; font-size: 13px; color: #111827;">Pedido ${orderId}</td>
         <td style="padding: 12px 10px; font-size: 13px; color: #111827; text-align: right;">${currencySymbol} ${Number(order.amount).toFixed(2)}</td>
         <td style="padding: 12px 10px; font-size: 13px; color: #111827; text-align: right;">${currencySymbol} ${Number(order.amount).toFixed(2)}</td>
       </tr>
@@ -222,10 +222,10 @@ export function generateOrderReceiptHtml(order: Order, settings?: StoreSettings)
   const detailsHtml = detailsList.map((item) => `
     <div style="display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px solid #e5e7eb;">
       <span style="font-size: 12px; font-weight: 700; color: #374151; letter-spacing: 0.01em;">
-        ${item.label}
+        ${escapeHtml(item.label)}
       </span>
       <span style="font-size: 13.5px; color: #111827; text-align: right; font-weight: 400; max-width: 65%;">
-        ${item.value}
+        ${escapeHtml(item.value)}
       </span>
     </div>
   `).join('');
@@ -452,13 +452,13 @@ export function printOrderPdf(order: Order, settings?: StoreSettings): void {
  * - TOTAL                         S/ 444.00 PEN
  */
 export function generateComanda80mmHtml(order: Order, settings?: StoreSettings): string {
-  const storeName = (settings?.businessName || settings?.username || 'MI TIENDA').toUpperCase();
-  const dateFormatted = formatOrderDate(order.dateStr || order.createdAt);
-  const status = STAGE_META[getEffectiveWorkflowStage(order)]?.label || order.status || 'Confirmado';
-  const currency = order.currency || 'PEN';
+  const storeName = escapeHtml((settings?.businessName || settings?.username || 'MI TIENDA').toUpperCase());
+  const dateFormatted = escapeHtml(formatOrderDate(order.dateStr || order.createdAt));
+  const status = escapeHtml(STAGE_META[getEffectiveWorkflowStage(order)]?.label || order.status || 'Confirmado');
+  const currency = escapeHtml(order.currency || 'PEN');
   const currencySymbol = 'S/';
   const details = getOrderDetailsList(order, settings);
-  const orderIdClean = getOrderDisplayNumber(order).toUpperCase();
+  const orderIdClean = escapeHtml(getOrderDisplayNumber(order).toUpperCase());
 
   const itemsHtml = (order.items && order.items.length > 0)
     ? order.items.map((item) => {
@@ -471,7 +471,7 @@ export function generateComanda80mmHtml(order: Order, settings?: StoreSettings):
               ${qty}
             </td>
             <td style="padding: 4px 6px; text-align: left; font-weight: 500; word-break: break-word; width: 50%;">
-              ${item.name}
+              ${escapeHtml(item.name)}
             </td>
             <td style="padding: 4px 0; text-align: right; white-space: nowrap; width: 20%;">
               ${currencySymbol} ${pUnit.toFixed(2)}
@@ -494,10 +494,10 @@ export function generateComanda80mmHtml(order: Order, settings?: StoreSettings):
   const detailsHtml = details.map((item) => `
     <div style="display: flex; justify-content: space-between; align-items: flex-start; padding: 4px 0;">
       <span style="font-size: 12px; font-weight: 700; color: #374151; letter-spacing: 0.01em;">
-        ${item.label}
+        ${escapeHtml(item.label)}
       </span>
       <span style="font-size: 13px; color: #111827; text-align: right; font-weight: 400; max-width: 62%;">
-        ${item.value}
+        ${escapeHtml(item.value)}
       </span>
     </div>
   `).join('');
@@ -651,13 +651,13 @@ export async function downloadComandaTicket(order: Order, settings?: StoreSettin
  * - TOTAL                         S/ 444.00 PEN
  */
 export function generateComandaA4Html(order: Order, settings?: StoreSettings): string {
-  const storeName = (settings?.businessName || settings?.username || 'MI TIENDA').toUpperCase();
-  const dateFormatted = formatOrderDate(order.dateStr || order.createdAt);
-  const status = STAGE_META[getEffectiveWorkflowStage(order)]?.label || order.status || 'Confirmado';
-  const currency = order.currency || 'PEN';
+  const storeName = escapeHtml((settings?.businessName || settings?.username || 'MI TIENDA').toUpperCase());
+  const dateFormatted = escapeHtml(formatOrderDate(order.dateStr || order.createdAt));
+  const status = escapeHtml(STAGE_META[getEffectiveWorkflowStage(order)]?.label || order.status || 'Confirmado');
+  const currency = escapeHtml(order.currency || 'PEN');
   const currencySymbol = 'S/';
   const details = getOrderDetailsList(order, settings);
-  const orderIdClean = getOrderDisplayNumber(order).toUpperCase();
+  const orderIdClean = escapeHtml(getOrderDisplayNumber(order).toUpperCase());
 
   const itemsHtml = (order.items && order.items.length > 0)
     ? order.items.map((item) => {
@@ -670,7 +670,7 @@ export function generateComandaA4Html(order: Order, settings?: StoreSettings): s
               ${qty}
             </td>
             <td style="padding: 8px 12px; text-align: left; font-weight: 500; word-break: break-word; width: 62%;">
-              ${item.name}
+              ${escapeHtml(item.name)}
             </td>
             <td style="padding: 8px 0; text-align: right; white-space: nowrap; width: 15%;">
               ${currencySymbol} ${pUnit.toFixed(2)}
@@ -693,10 +693,10 @@ export function generateComandaA4Html(order: Order, settings?: StoreSettings): s
   const detailsHtml = details.map((item) => `
     <div style="display: flex; justify-content: space-between; align-items: flex-start; padding: 7px 0;">
       <span style="font-size: 13px; font-weight: 700; color: #374151; letter-spacing: 0.01em;">
-        ${item.label}
+        ${escapeHtml(item.label)}
       </span>
       <span style="font-size: 14px; color: #111827; text-align: right; font-weight: 400; max-width: 65%;">
-        ${item.value}
+        ${escapeHtml(item.value)}
       </span>
     </div>
   `).join('');

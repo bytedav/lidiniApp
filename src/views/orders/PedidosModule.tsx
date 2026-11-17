@@ -521,14 +521,14 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
       setRowMenu(null);
       return;
     }
-    const parsedPending = Math.max(0, Number(partialPendingInput) || 0);
     const total = Number(order.amount || 0);
+    const parsedPending = Math.min(total, Math.max(0, +(Number(partialPendingInput) || 0).toFixed(2)));
     const paidAmount = Math.max(0, +(total - parsedPending).toFixed(2));
     setIsSavingPartial(true);
     try {
       const res = await onPatchOrder(order.id, {
         paymentCondition: 'parcial',
-        pendingPaymentAmount: +parsedPending.toFixed(2),
+        pendingPaymentAmount: parsedPending,
         paidAmount,
       });
       if (res.success) {
@@ -637,13 +637,27 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     );
   };
 
+  const allTableSelected =
+    tableOrders.length > 0 && tableOrders.every((o) => selectedIds.includes(o.id));
+
   const toggleSelectAllTable = () => {
-    if (tableOrders.length > 0 && selectedIds.length === tableOrders.length) {
-      setSelectedIds([]);
+    const visibleIds = new Set(tableOrders.map((o) => o.id));
+    if (allTableSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.has(id)));
     } else {
-      setSelectedIds(tableOrders.map((o) => o.id));
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...tableOrders.map((o) => o.id)])));
     }
   };
+
+  useEffect(() => {
+    const allowedSet = new Set(
+      (viewMode === 'table' ? tableOrders : baseFilteredOrders).map((o) => o.id)
+    );
+    setSelectedIds((prev) => {
+      const next = prev.filter((id) => allowedSet.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [viewMode, tableOrders, baseFilteredOrders]);
 
   // Board columns per tab
   const boardColumnsForTab: OrderWorkflowStage[] =
@@ -1537,10 +1551,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                         <th className="py-3 pl-4 pr-2 w-10">
                           <input
                             type="checkbox"
-                            checked={
-                              tableOrders.length > 0 &&
-                              selectedIds.length === tableOrders.length
-                            }
+                            checked={allTableSelected}
                             onChange={toggleSelectAllTable}
                             className="w-4 h-4 rounded border-slate-300 accent-[#164e43] cursor-pointer"
                           />
@@ -3027,6 +3038,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                 <input
                   type="number"
                   min="0"
+                  max={Number(targetOrder.amount || 0)}
                   step="0.01"
                   autoFocus
                   value={partialPendingInput}

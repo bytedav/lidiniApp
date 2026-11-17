@@ -3226,25 +3226,39 @@ export async function dispatchOrderWithShalom(
   }
 }
 
-export async function deleteOrderFromSupabase(orderId: string, _storeSlug?: string): Promise<void> {
-  // 1. Intento rápido vía API AJAX del backend
+export async function deleteOrderFromSupabase(
+  orderId: string,
+  _storeSlug?: string
+): Promise<{ success: boolean; error?: string }> {
+  // 1. Intento vía API AJAX del backend (valida autenticación, propietario e inmutabilidad de finalizados)
   try {
     const res = await fetchWithAuthRetry('/api/orders/delete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ orderId }),
     });
-    if (res.ok) {
-      const json = await res.json().catch(() => null);
-      if (json?.success) return;
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true };
+    }
+    if (res.status >= 400 && res.status < 500) {
+      return {
+        success: false,
+        error: json?.error || 'No se pudo eliminar el pedido',
+      };
     }
   } catch {}
 
-  // 2. Fallback directo a Supabase (orders tiene ON DELETE CASCADE sobre order_items)
+  // 2. Fallback directo a Supabase solo si el backend no respondió o devolvió 5xx
   try {
-    await supabase.from('orders').delete().eq('id', orderId);
-  } catch (err) {
+    const { error } = await supabase.from('orders').delete().eq('id', orderId);
+    if (error) {
+      return { success: false, error: error.message || 'No se pudo eliminar el pedido' };
+    }
+    return { success: true };
+  } catch (err: any) {
     console.warn('Error eliminando pedido de Supabase:', err);
+    return { success: false, error: err?.message || 'Error al eliminar el pedido' };
   }
 }
 

@@ -3306,6 +3306,21 @@ app.post('/api/orders/bulk-status', async (req, res) => {
       ? rawWorkflowStage
       : null;
 
+    let normalizedBulkStatus = '';
+    if (status !== undefined && status !== null && String(status).trim() !== '') {
+      const candidate =
+        status === 'Histórico' ? 'Historico' : status === 'Cobrados' ? 'Cobrado' : String(status).trim();
+      const validStatuses = new Set(['Pendiente', 'Confirmado', 'Cobrado', 'Enviado', 'Entregado', 'Cancelado', 'Rechazado', 'Historico']);
+      if (!validStatuses.has(candidate)) {
+        return res.status(400).json({ success: false, error: 'Estado de pedido inválido' });
+      }
+      normalizedBulkStatus = candidate;
+    }
+
+    if (!nextStage && !normalizedBulkStatus) {
+      return res.status(400).json({ success: false, error: 'Debes indicar un estado o etapa válida' });
+    }
+
     const editableOrders = targetOrders.filter((o) => o.workflowStage !== 'finalizado');
     if (editableOrders.length === 0) {
       return res.status(400).json({
@@ -3316,8 +3331,9 @@ app.post('/api/orders/bulk-status', async (req, res) => {
 
     const updatedOrders: any[] = [];
     for (const o of editableOrders) {
-      const resolvedStage: ServerWorkflowStage = nextStage || mapDbStatusToDefaultStage(String(status || o.status));
-      const resolvedStatus = status ? String(status).trim() : mapStageToDbStatus(resolvedStage, o.paymentCondition);
+      const resolvedStage: ServerWorkflowStage =
+        nextStage || mapDbStatusToDefaultStage(normalizedBulkStatus || o.status);
+      const resolvedStatus = normalizedBulkStatus || mapStageToDbStatus(resolvedStage, o.paymentCondition);
       const prevStage = (o.workflowStage as ServerWorkflowStage) || mapDbStatusToDefaultStage(o.status);
 
       const upd = await prisma.order.update({
@@ -3569,19 +3585,50 @@ app.patch('/api/orders/:id', async (req, res) => {
       updateData.amount = Number(body.amount);
     }
 
-    // Recalcular pendingPaymentAmount si aplica pago completo/parcial
-    if (updateData.paymentCondition === 'completo') {
-      const finalAmt = updateData.amount !== undefined ? Number(updateData.amount) : Number(existing.amount);
-      updateData.pendingPaymentAmount = 0;
-      updateData.paidAmount = finalAmt;
+    // Recalcular pendingPaymentAmount y paidAmount de manera coherente ante cambios de total o condición
+    const finalAmt = Math.max(0, Number(updateData.amount !== undefined ? updateData.amount : existing.amount) || 0);
+    const effectivePayCond = (updateData.paymentCondition ?? existing.paymentCondition) as ServerPaymentCondition;
+    const amountOrCondChanged =
+      updateData.amount !== undefined ||
+      updateData.paymentCondition !== undefined ||
+      updateData.pendingPaymentAmount !== undefined ||
+      updateData.paidAmount !== undefined;
+
+    if (amountOrCondChanged) {
+      if (effectivePayCond === 'completo') {
+        updateData.pendingPaymentAmount = 0;
+        updateData.paidAmount = finalAmt;
+      } else if (
+        effectivePayCond === 'pendiente' ||
+        effectivePayCond === 'contra_entrega' ||
+        effectivePayCond === 'por_validar'
+      ) {
+        updateData.pendingPaymentAmount = finalAmt;
+        updateData.paidAmount = 0;
+      } else if (effectivePayCond === 'parcial') {
+        const rawPending =
+          updateData.pendingPaymentAmount !== undefined
+            ? Number(updateData.pendingPaymentAmount)
+            : Number(existing.pendingPaymentAmount ?? 0);
+        const clampedPending = Math.min(finalAmt, Math.max(0, +(Number.isFinite(rawPending) ? rawPending : 0).toFixed(2)));
+        updateData.pendingPaymentAmount = clampedPending;
+        if (
+          updateData.paidAmount === undefined ||
+          updateData.pendingPaymentAmount !== undefined ||
+          updateData.amount !== undefined
+        ) {
+          updateData.paidAmount = Math.max(0, +(finalAmt - clampedPending).toFixed(2));
+        } else {
+          updateData.paidAmount = Math.min(finalAmt, Math.max(0, Number(updateData.paidAmount) || 0));
+        }
+      }
     }
 
-    // 4. Etapa de flujo opcional
+    // 4. Etapa de flujo opcional (y sincronización de status legado si cambió condición de pago)
     if (body.workflowStage && VALID_WORKFLOW_STAGES.has(body.workflowStage)) {
       const nextStage: ServerWorkflowStage = body.workflowStage;
-      const nextPayCond = updateData.paymentCondition ?? existing.paymentCondition;
       updateData.workflowStage = nextStage;
-      updateData.status = mapStageToDbStatus(nextStage, nextPayCond);
+      updateData.status = mapStageToDbStatus(nextStage, effectivePayCond);
       if (nextStage !== existing.workflowStage) {
         historyEvents.push({
           action: 'status_changed',
@@ -3591,6 +3638,11 @@ app.patch('/api/orders/:id', async (req, res) => {
           details: null,
         });
       }
+    } else if (
+      updateData.paymentCondition !== undefined &&
+      (existing.workflowStage === 'en_preparacion' || existing.workflowStage === 'listo_para_envio')
+    ) {
+      updateData.status = mapStageToDbStatus(existing.workflowStage as ServerWorkflowStage, effectivePayCond);
     }
 
     const updatedOrder = await prisma.$transaction(async (tx) => {
@@ -4315,6 +4367,22 @@ app.post('/api/orders', async (req, res) => {
         ? providedOrderOrigin.trim()
         : 'Catálogo web';
 
+    const normalizedPendingPayment =
+      resolvedPayCondition === 'completo'
+        ? 0
+        : pendingPaymentAmount != null
+          ? Math.min(calculatedAmount, Math.max(0, +(Number(pendingPaymentAmount) || 0).toFixed(2)))
+          : calculatedAmount;
+
+    const normalizedPaidAmount =
+      resolvedPayCondition === 'completo'
+        ? calculatedAmount
+        : resolvedPayCondition === 'parcial'
+          ? (paidAmount != null
+              ? Math.min(calculatedAmount, Math.max(0, +(Number(paidAmount) || 0).toFixed(2)))
+              : Math.max(0, +(calculatedAmount - normalizedPendingPayment).toFixed(2)))
+          : 0;
+
     const createdOrder = await prisma.order.create({
       data: {
         ...(cleanOrderId ? { id: cleanOrderId } : {}),
@@ -4325,18 +4393,8 @@ app.post('/api/orders', async (req, res) => {
         status: resolvedStatus as any,
         workflowStage: resolvedStage as any,
         paymentCondition: resolvedPayCondition as any,
-        pendingPaymentAmount:
-          resolvedPayCondition === 'completo'
-            ? 0
-            : pendingPaymentAmount != null
-              ? Math.max(0, Number(pendingPaymentAmount) || 0)
-              : null,
-        paidAmount:
-          resolvedPayCondition === 'completo'
-            ? calculatedAmount
-            : paidAmount != null
-              ? Math.max(0, Number(paidAmount) || 0)
-              : 0,
+        pendingPaymentAmount: normalizedPendingPayment,
+        paidAmount: normalizedPaidAmount,
         salesChannel: resolvedChannel,
         orderOrigin: resolvedOrigin,
         isTestOrder: isOwnerOrAdminCaller ? Boolean(isTestOrder) : false,

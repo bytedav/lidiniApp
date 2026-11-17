@@ -278,11 +278,9 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
 
       const isCaja = initialPreset === 'caja' || salesChannel === 'Tienda física';
       const now = new Date();
-      const shortOrderNum = String(Math.floor(100000 + Math.random() * 899999));
 
       const draftOrder: Order = {
         id: `ORD-${Date.now().toString().slice(-6)}`,
-        orderNumber: shortOrderNum,
         dateStr: `${String(now.getDate()).padStart(2, '0')} ${['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic'][now.getMonth()]} - ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}hs`,
         createdAt: now.toISOString(),
         amount: finalTotal,

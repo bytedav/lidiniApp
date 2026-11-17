@@ -151,55 +151,79 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   const [billingDocNumberDraft, setBillingDocNumberDraft] = useState('');
 
   useEffect(() => {
-    if (!order) return;
+    if (!order?.id) return;
     setStatusMenuOpen(false);
     setPrintMenuOpen(false);
     setProductsExpanded(true);
-    setPaymentDraftCond(getEffectivePaymentCondition(order));
-    setPaymentDraftPendingStr(
-      order.pendingPaymentAmount != null && Number(order.pendingPaymentAmount) > 0
-        ? String(Number(order.pendingPaymentAmount))
-        : ''
-    );
     setPartialModalOpen(false);
-    setPaymentDraftMethod(order.paymentMethod || '');
-    setCarrierDraft(getEffectiveCarrier(order));
-    setTrackingDraft(order.trackingCode || '');
-    setShalomAgencyDraft(shalomIntegration?.originAgency || SHALOM_AGENCIES[0]);
-
     setEditMode(false);
     setReviewChangesStep(false);
-    setEditItems(order.items || []);
-    setEditShippingCostStr(String(order.shippingCost ?? 0));
-    setEditPromoId(order.promotionId || '');
-    setEditManualDiscountStr(order.discountAmount && !order.promotionId ? String(order.discountAmount) : '');
     setEditPromoOpen(false);
     setPickerMode('none');
     setPickerSearch('');
-
     setEditingCustomer(false);
-    setCustNameDraft(order.customerName || '');
-    setCustPhoneDraft(order.customerPhone || '');
-    setCustDocTypeDraft((order.customerDocType as any) || 'DNI');
-    setCustDocNumDraft(order.customerDocNumber || '');
-    setAddrDraft(order.shippingAddress || '');
-    setDistrictDraft(order.shippingDistrict || '');
-    setInstructionsDraft(order.deliveryInstructions || '');
-    setNotesDraft(order.notes || '');
-
     setEditingBilling(false);
-    setBillingTypeDraft((order.billingType as any) || 'Boleta');
-    setBillingCountryDraft(order.billingCountry || settings.country || 'Perú');
-    setBillingNameDraft(order.billingName || '');
-    setBillingDocTypeDraft((order.billingDocType as any) || 'DNI');
-    setBillingDocNumberDraft(order.billingDocNumber || '');
 
     if (settings.username) {
       fetchPromotions(settings.username)
         .then(({ promotions: list }) => setPromotions((list || []).filter((p) => p.isActive)))
         .catch(() => setPromotions([]));
     }
-  }, [order?.id, order?.workflowStage, order?.status]);
+  }, [order?.id, settings.username]);
+
+  useEffect(() => {
+    if (!order) return;
+    setStatusMenuOpen(false);
+    setPaymentDraftCond(getEffectivePaymentCondition(order));
+    setPaymentDraftPendingStr(
+      order.pendingPaymentAmount != null && Number(order.pendingPaymentAmount) > 0
+        ? String(Number(order.pendingPaymentAmount))
+        : ''
+    );
+    setPaymentDraftMethod(order.paymentMethod || '');
+    setCarrierDraft(getEffectiveCarrier(order));
+    setTrackingDraft(order.trackingCode || '');
+    setShalomAgencyDraft(shalomIntegration?.originAgency || SHALOM_AGENCIES[0]);
+
+    if (!editMode) {
+      setEditItems(order.items || []);
+      setEditShippingCostStr(String(order.shippingCost ?? 0));
+      setEditPromoId(order.promotionId || '');
+      setEditManualDiscountStr(order.discountAmount && !order.promotionId ? String(order.discountAmount) : '');
+    }
+
+    if (!editingCustomer) {
+      setCustNameDraft(order.customerName || '');
+      setCustPhoneDraft(order.customerPhone || '');
+      setCustDocTypeDraft((order.customerDocType as any) || 'DNI');
+      setCustDocNumDraft(order.customerDocNumber || '');
+      setAddrDraft(order.shippingAddress || '');
+      setDistrictDraft(order.shippingDistrict || '');
+      setInstructionsDraft(order.deliveryInstructions || '');
+      setNotesDraft(order.notes || '');
+    }
+
+    if (!editingBilling) {
+      setBillingTypeDraft((order.billingType as any) || 'Boleta');
+      setBillingCountryDraft(order.billingCountry || settings.country || 'Perú');
+      setBillingNameDraft(order.billingName || '');
+      setBillingDocTypeDraft((order.billingDocType as any) || 'DNI');
+      setBillingDocNumberDraft(order.billingDocNumber || '');
+    }
+  }, [
+    order?.id,
+    order?.workflowStage,
+    order?.status,
+    order?.updatedAt,
+    order?.amount,
+    order?.paymentCondition,
+    order?.pendingPaymentAmount,
+    order?.paymentMethod,
+    order?.shippingCarrier,
+    order?.deliveryMethod,
+    order?.trackingCode,
+    shalomIntegration?.originAgency,
+  ]);
 
   const activePromo = useMemo(
     () => promotions.find((p) => p.id === editPromoId) || null,
@@ -267,9 +291,9 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
         paidAmount = 0;
         pendingPaymentAmount = total;
       } else if (targetCond === 'parcial') {
-        const parsedPending = Math.max(0, Number(paymentDraftPendingStr) || 0);
+        const parsedPending = Math.min(total, Math.max(0, Number(paymentDraftPendingStr) || 0));
         pendingPaymentAmount = +parsedPending.toFixed(2);
-        paidAmount = Math.max(0, +(total - parsedPending).toFixed(2));
+        paidAmount = Math.max(0, +(total - pendingPaymentAmount).toFixed(2));
       }
 
       const res = await onPatchOrder(order.id, {
@@ -1669,6 +1693,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
             <input
               type="number"
               min="0"
+              max={Number(order.amount || 0)}
               step="0.01"
               autoFocus
               value={paymentDraftPendingStr}

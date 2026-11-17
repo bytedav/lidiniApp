@@ -62,6 +62,7 @@ import { BalanceModal } from './components/BalanceModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { HomeView } from './views/HomeView';
+import { getEffectiveWorkflowStage } from './views/orders/orderHelpers';
 import { ProductsView } from './views/ProductsView';
 import { PromotionsView } from './views/PromotionsView';
 import { PlansView } from './views/PlansView';
@@ -1303,9 +1304,23 @@ export default function App() {
                   return { success: true, orders: res.orders };
                 }}
                 onRefreshStore={() => void syncCatalog()}
-                onDeleteOrder={(orderId) => {
+                onDeleteOrder={async (orderId) => {
+                  const prevOrder = orders.find((o) => o.id === orderId);
+                  if (prevOrder && getEffectiveWorkflowStage(prevOrder) === 'finalizado') {
+                    notifyAction('Un pedido finalizado es de solo vista y no se puede eliminar.', 'error');
+                    return { success: false, error: 'Un pedido finalizado es de solo vista y no se puede eliminar.' };
+                  }
                   setOrders((prev) => prev.filter((o) => o.id !== orderId));
-                  trackWrite(() => deleteOrderFromSupabase(orderId, settings.username));
+                  const res = await trackWrite(() => deleteOrderFromSupabase(orderId, settings.username));
+                  if (!res.success) {
+                    if (prevOrder) {
+                      setOrders((prev) => (prev.some((o) => o.id === orderId) ? prev : [prevOrder, ...prev]));
+                    }
+                    notifyAction(res.error || 'No se pudo eliminar el pedido', 'error');
+                    return { success: false, error: res.error };
+                  }
+                  notifyAction('Pedido eliminado');
+                  return { success: true };
                 }}
                 onUpdateSubscription={(newSub) => {
                   setSubscription(newSub);
