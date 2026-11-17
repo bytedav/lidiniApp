@@ -18,7 +18,7 @@ import {
   IoCalendarOutline,
   IoLogoWhatsapp,
 } from 'react-icons/io5';
-import { Header } from '../../components/Header';
+import { DashboardLayout } from '../../components/Header';
 import { useLiveSync } from '../../hooks/useLiveSync';
 import {
   isPrivateMediaUrl,
@@ -788,7 +788,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   ];
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-800 pb-12 overflow-x-clip">
+    <div className="min-h-screen flex flex-col bg-[#f8fafc] text-slate-800 overflow-x-clip">
       {/* Toast Notificación */}
       {toastMessage && (
         <div
@@ -807,8 +807,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         </div>
       )}
 
-      {/* Header Reutilizado */}
-      <Header
+      {/* Layout principal con sidebar en laptop */}
+      <DashboardLayout
         activeTab={activeTab as any}
         onTabChange={(tab) => setActiveTab(tab)}
         balance={0}
@@ -818,14 +818,13 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         isAdminMode={true}
         adminRole={adminRole}
         tabs={adminTabs}
-      />
-
-      {/* Contenedor Principal */}
-      <main
-        className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6 ${
-          activeTab === 'resumen' || activeTab === 'configuracion' ? 'pt-1' : 'pt-3'
-        }`}
       >
+        {/* Contenedor Principal */}
+        <main
+          className={`w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 ${
+            activeTab === 'resumen' || activeTab === 'configuracion' ? 'pt-1' : 'pt-3'
+          }`}
+        >
         {activeTab === 'resumen' && (
           <AdminResumen
             metrics={metrics}
@@ -944,6 +943,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
           <AdminChatbot onToast={showToast} />
         )}
       </main>
+      </DashboardLayout>
 
       {/* =========================================================================
           MODALES DE INTERACCIÓN ADMINISTRATIVA

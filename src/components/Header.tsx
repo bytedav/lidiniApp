@@ -1,16 +1,17 @@
-import React from 'react';
-import { 
-  IoHelpCircleOutline, 
-  IoLogOutOutline, 
-  IoOpenOutline, 
+import React, { useState } from 'react';
+import {
+  IoHelpCircleOutline,
+  IoLogOutOutline,
+  IoOpenOutline,
   IoWalletOutline,
   IoStorefrontOutline,
-  IoShieldCheckmarkOutline
+  IoChevronForwardOutline,
+  IoShieldCheckmarkOutline,
 } from 'react-icons/io5';
-import { MainTabsNav, MainTabItem } from './MainTabsNav';
+import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
 import { PWAInstallButton } from './PWAInstallButton';
 
-interface HeaderProps {
+export interface HeaderProps {
   activeTab: any;
   onTabChange: (tab: any) => void;
   storeSlug?: string;
@@ -24,40 +25,68 @@ interface HeaderProps {
   adminRole?: string;
   onNavigateToCatalog?: () => void;
   tabs?: MainTabItem[];
+  className?: string;
 }
 
-export const LidiniLogo: React.FC<{ className?: string; size?: number }> = ({ className = '', size = 26 }) => {
+export interface DashboardLayoutProps extends HeaderProps {
+  children: React.ReactNode;
+  banner?: React.ReactNode;
+}
+
+export const LidiniLogo: React.FC<{ className?: string; size?: number; showText?: boolean }> = ({
+  className = '',
+  size = 26,
+  showText = true,
+}) => {
   return (
     <div className={`flex items-center gap-2 font-black tracking-tight ${className}`}>
-      <svg 
-        width={size} 
-        height={size} 
-        viewBox="0 0 32 32" 
-        fill="none" 
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 32 32"
+        fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="text-[#10b981]"
+        className="text-[#10b981] shrink-0"
       >
-        <path 
-          d="M5 14V11C5 9.89543 5.89543 9 7 9H25C26.1046 9 27 9.89543 27 11V14C27 15.6569 25.6569 17 24 17C22.3431 17 21 15.6569 21 14C21 15.6569 19.6569 17 18 17C16.3431 17 15 15.6569 15 14C15 15.6569 13.6569 17 12 17C10.3431 17 9 15.6569 9 14C9 15.6569 7.65685 17 6 17C4.34315 17 5 15.6569 5 14Z" 
-          fill="#10b981" 
+        <path
+          d="M5 14V11C5 9.89543 5.89543 9 7 9H25C26.1046 9 27 9.89543 27 11V14C27 15.6569 25.6569 17 24 17C22.3431 17 21 15.6569 21 14C21 15.6569 19.6569 17 18 17C16.3431 17 15 15.6569 15 14C15 15.6569 13.6569 17 12 17C10.3431 17 9 15.6569 9 14C9 15.6569 7.65685 17 6 17C4.34315 17 5 15.6569 5 14Z"
+          fill="#10b981"
         />
-        <path 
-          d="M7 17V24C7 25.1046 7.89543 26 9 26H23C24.1046 26 25 25.1046 25 24V17" 
-          stroke="#10b981" 
-          strokeWidth="2.5" 
-          strokeLinecap="round" 
+        <path
+          d="M7 17V24C7 25.1046 7.89543 26 9 26H23C24.1046 26 25 25.1046 25 24V17"
+          stroke="#10b981"
+          strokeWidth="2.5"
+          strokeLinecap="round"
         />
-        <path 
-          d="M13 26V20H19V26" 
-          fill="#10b981" 
+        <path
+          d="M13 26V20H19V26"
+          fill="#10b981"
         />
       </svg>
-      <span className="text-xl sm:text-2xl font-black tracking-tight text-[#10b981]">
-        LIDINI
-      </span>
+      {showText && (
+        <span className="text-xl sm:text-2xl font-black tracking-tight text-[#10b981]">
+          LIDINI
+        </span>
+      )}
     </div>
   );
 };
+
+const SidebarToggleIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <line x1="9" y1="4" x2="9" y2="20" />
+  </svg>
+);
 
 export const Header: React.FC<HeaderProps> = ({
   activeTab,
@@ -73,14 +102,16 @@ export const Header: React.FC<HeaderProps> = ({
   adminRole,
   onNavigateToCatalog,
   tabs,
+  className = '',
 }) => {
+  void balance;
   return (
-    <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <header className={`bg-white border-b border-slate-200 sticky top-0 z-30 ${className}`}>
       {/* Top utility row */}
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between">
         <div className="flex items-center gap-2 sm:gap-4">
           <LidiniLogo size={24} />
-          
+
           {isAdminMode ? (
             <div className="flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md text-xs font-bold uppercase tracking-wider">
               <span>{adminRole ? adminRole.toUpperCase() : 'ADMIN'}</span>
@@ -118,7 +149,7 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={onOpenBalance}
               aria-label="Saldo"
               className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/90 font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-2xs group relative"
-              title={pendingCount > 0 ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación` : "Ver saldo y realizar recargas"}
+              title={pendingCount > 0 ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación` : 'Ver saldo y realizar recargas'}
             >
               <IoWalletOutline className="w-5 h-5 sm:w-4 sm:h-4 text-emerald-700 group-hover:scale-110 transition-transform shrink-0" />
               <span className="hidden sm:inline font-bold tracking-wider text-xs text-emerald-800">SALDO</span>
@@ -174,3 +205,373 @@ export const Header: React.FC<HeaderProps> = ({
     </header>
   );
 };
+
+export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
+  children,
+  banner,
+  activeTab,
+  onTabChange,
+  storeSlug,
+  onLogout,
+  onOpenHelp,
+  balance = 0,
+  pendingCount = 0,
+  onOpenBalance,
+  onNavigateToAdmin,
+  isAdminMode = false,
+  adminRole,
+  onNavigateToCatalog,
+  tabs,
+}) => {
+  void balance;
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('lidini_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('lidini_sidebar_collapsed', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const resolvedTabs = tabs || defaultMainTabs;
+  const activeTabItem = resolvedTabs.find((t) => t.id === activeTab);
+
+  // En modo tienda agrupamos las pestañas existentes exactamente como en la estructura lateral de referencia
+  const isDefaultStoreNav = !tabs;
+  const primaryTabOrder = ['inicio', 'productos', 'chatbot'];
+  const secondaryTabOrder = ['reportes', 'promocionar', 'configuracion'];
+
+  const primaryTabs = isDefaultStoreNav
+    ? primaryTabOrder
+        .map((id) => resolvedTabs.find((t) => t.id === id))
+        .filter((t): t is MainTabItem => Boolean(t))
+    : resolvedTabs;
+
+  const secondaryTabs = isDefaultStoreNav
+    ? secondaryTabOrder
+        .map((id) => resolvedTabs.find((t) => t.id === id))
+        .filter((t): t is MainTabItem => Boolean(t))
+    : [];
+
+  const renderSidebarNavItem = (tab: MainTabItem) => {
+    const isActive = activeTab === tab.id;
+    return (
+      <button
+        key={tab.id}
+        type="button"
+        onClick={() => onTabChange(tab.id)}
+        title={sidebarCollapsed ? tab.label : undefined}
+        className={`w-full flex items-center transition-colors cursor-pointer rounded-lg ${
+          sidebarCollapsed
+            ? 'justify-center w-10 h-10 mx-auto relative'
+            : 'justify-between gap-2.5 px-3 py-2 text-sm'
+        } ${
+          isActive
+            ? 'bg-[#f0fdf4] text-[#164e43] font-semibold border border-[#164e43]/15'
+            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium border border-transparent'
+        }`}
+      >
+        <span className={`flex items-center gap-2.5 min-w-0 ${sidebarCollapsed ? 'justify-center' : ''}`}>
+          <span className={`shrink-0 ${isActive ? 'text-[#164e43]' : 'text-slate-500'}`}>
+            {tab.icon}
+          </span>
+          {!sidebarCollapsed && <span className="truncate">{tab.label}</span>}
+        </span>
+
+        {!sidebarCollapsed && (
+          <span className="flex items-center gap-1.5 shrink-0">
+            {typeof tab.badge === 'number' && tab.badge > 0 && (
+              <span className="px-1.5 py-0.5 text-xs font-bold bg-amber-500 text-white rounded-full leading-none">
+                {tab.badge}
+              </span>
+            )}
+            <IoChevronForwardOutline
+              className={`w-3.5 h-3.5 ${isActive ? 'text-[#164e43]' : 'text-slate-400'}`}
+            />
+          </span>
+        )}
+
+        {sidebarCollapsed && typeof tab.badge === 'number' && tab.badge > 0 && (
+          <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none">
+            {tab.badge}
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  return (
+    <div className="flex-1 flex flex-col md:flex-row min-h-0">
+      {/* Mobile Header (< md): intacto */}
+      <Header
+        className="md:hidden"
+        activeTab={activeTab}
+        onTabChange={onTabChange}
+        storeSlug={storeSlug}
+        onLogout={onLogout}
+        onOpenHelp={onOpenHelp}
+        balance={balance}
+        pendingCount={pendingCount}
+        onOpenBalance={onOpenBalance}
+        onNavigateToAdmin={onNavigateToAdmin}
+        isAdminMode={isAdminMode}
+        adminRole={adminRole}
+        onNavigateToCatalog={onNavigateToCatalog}
+        tabs={tabs}
+      />
+
+      {/* Laptop / Desktop Left Sidebar (>= md) */}
+      <aside
+        className={`hidden md:flex flex-col shrink-0 bg-white border-r border-slate-200 sticky top-0 h-[100dvh] z-30 transition-all duration-200 ${
+          sidebarCollapsed ? 'w-[68px]' : 'w-[244px]'
+        }`}
+      >
+        {/* Top logo + help row */}
+        <div
+          className={`flex items-center pt-3.5 pb-2.5 shrink-0 ${
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3.5'
+          }`}
+        >
+          <LidiniLogo size={24} showText={!sidebarCollapsed} />
+
+          {!sidebarCollapsed && !isAdminMode && onOpenHelp && (
+            <button
+              type="button"
+              onClick={onOpenHelp}
+              className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+              title="Ayuda"
+              aria-label="Ayuda"
+            >
+              <IoHelpCircleOutline className="w-5 h-5" />
+            </button>
+          )}
+        </div>
+
+        {/* Store link / Admin context box below logo */}
+        <div className={`pb-3 shrink-0 ${sidebarCollapsed ? 'px-2' : 'px-3'}`}>
+          {isAdminMode ? (
+            sidebarCollapsed ? (
+              onNavigateToCatalog ? (
+                <button
+                  type="button"
+                  onClick={onNavigateToCatalog}
+                  title="Mi Catálogo"
+                  className="mx-auto flex items-center justify-center w-10 h-10 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[#164e43] transition-colors cursor-pointer"
+                >
+                  <IoStorefrontOutline className="w-4 h-4" />
+                </button>
+              ) : (
+                <div
+                  title={adminRole ? adminRole.toUpperCase() : 'ADMIN'}
+                  className="mx-auto flex items-center justify-center w-10 h-10 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800"
+                >
+                  <IoShieldCheckmarkOutline className="w-4 h-4" />
+                </div>
+              )
+            ) : (
+              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2 space-y-2">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                    {adminRole ? adminRole.toUpperCase() : 'ADMIN'}
+                  </span>
+                </div>
+                {onNavigateToCatalog && (
+                  <button
+                    type="button"
+                    onClick={onNavigateToCatalog}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-white hover:bg-slate-100 text-slate-700 font-semibold text-xs transition-colors cursor-pointer border border-slate-200"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <IoStorefrontOutline className="w-4 h-4 text-[#164e43]" />
+                      <span>Mi Catálogo</span>
+                    </span>
+                    <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
+                  </button>
+                )}
+              </div>
+            )
+          ) : sidebarCollapsed ? (
+            <a
+              href={`https://lidini.com/${storeSlug || ''}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`VER TIENDA (${storeSlug || 'lidini.com'})`}
+              className="mx-auto flex items-center justify-center w-10 h-10 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
+            >
+              <IoOpenOutline className="w-4 h-4 text-slate-600" />
+            </a>
+          ) : (
+            <a
+              href={`https://lidini.com/${storeSlug || ''}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Abrir tienda pública"
+              className="flex items-center justify-between gap-2 w-full px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
+            >
+              <span className="text-sm font-semibold text-slate-800 truncate">
+                {storeSlug || 'VER TIENDA'}
+              </span>
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 shrink-0">
+                {storeSlug && <span>VER TIENDA</span>}
+                <IoOpenOutline className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              </span>
+            </a>
+          )}
+        </div>
+
+        {/* Vertical menu links */}
+        <nav
+          aria-label="Menú principal"
+          className={`flex-1 overflow-y-auto py-1 space-y-1 ${sidebarCollapsed ? 'px-2' : 'px-2.5'}`}
+        >
+          {primaryTabs.map(renderSidebarNavItem)}
+
+          {secondaryTabs.length > 0 && (
+            <div className="pt-3 mt-2 border-t border-slate-100 space-y-1">
+              {!sidebarCollapsed && (
+                <div className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  MI NEGOCIO
+                </div>
+              )}
+              {secondaryTabs.map(renderSidebarNavItem)}
+            </div>
+          )}
+        </nav>
+
+        {/* Bottom sidebar footer */}
+        <div className={`mt-auto border-t border-slate-200 space-y-2 ${sidebarCollapsed ? 'p-2' : 'p-3'}`}>
+          {!isAdminMode && (
+            <button
+              type="button"
+              onClick={onOpenBalance}
+              aria-label="Saldo"
+              title={
+                pendingCount > 0
+                  ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación`
+                  : 'Ver saldo y realizar recargas'
+              }
+              className={`flex items-center rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/90 font-bold text-xs transition-colors cursor-pointer relative ${
+                sidebarCollapsed
+                  ? 'w-10 h-10 mx-auto justify-center'
+                  : 'w-full justify-between px-3 py-2'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <IoWalletOutline className="w-4 h-4 text-emerald-700 shrink-0" />
+                {!sidebarCollapsed && <span className="tracking-wider">SALDO</span>}
+              </span>
+              {pendingCount > 0 && (
+                <span
+                  className={`inline-flex items-center justify-center bg-amber-500 text-white text-[11px] font-bold min-w-4.5 h-4.5 px-1 rounded-full animate-pulse ${
+                    sidebarCollapsed ? 'absolute -top-1 -right-1' : ''
+                  }`}
+                >
+                  {pendingCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          {!isAdminMode && onNavigateToAdmin && (
+            <button
+              type="button"
+              onClick={onNavigateToAdmin}
+              title="Panel Administrativo Central (/admin)"
+              className={`flex items-center justify-center gap-1.5 rounded-lg bg-[#164e43] hover:bg-[#164034] text-white font-bold text-xs tracking-wider transition-colors cursor-pointer ${
+                sidebarCollapsed ? 'w-10 h-10 mx-auto' : 'w-full px-3 py-2'
+              }`}
+            >
+              {sidebarCollapsed ? <IoShieldCheckmarkOutline className="w-4 h-4" /> : <span>ADMIN</span>}
+            </button>
+          )}
+
+          {sidebarCollapsed && !isAdminMode && onOpenHelp && (
+            <button
+              type="button"
+              onClick={onOpenHelp}
+              title="Ayuda"
+              className="w-10 h-10 mx-auto flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <IoHelpCircleOutline className="w-5 h-5" />
+            </button>
+          )}
+
+          <div
+            className={`pt-1 border-t border-slate-100 flex items-center ${
+              sidebarCollapsed ? 'justify-center' : 'justify-between gap-2'
+            }`}
+          >
+            {!sidebarCollapsed && (
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0 uppercase">
+                  {(storeSlug?.[0] || (isAdminMode ? 'A' : 'L')).toUpperCase()}
+                </div>
+                <span className="text-xs font-semibold text-slate-700 truncate">
+                  {storeSlug || (isAdminMode ? adminRole || 'Admin' : 'Mi tienda')}
+                </span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Salir"
+              className={`flex items-center gap-1 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer shrink-0 ${
+                sidebarCollapsed ? 'w-10 h-10 justify-center' : 'px-2 py-1.5 text-xs font-semibold'
+              }`}
+            >
+              <IoLogOutOutline className="w-4 h-4 shrink-0" />
+              {!sidebarCollapsed && <span>Salir</span>}
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Right Main Area */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        {/* Desktop slim top bar with sidebar toggle */}
+        <div className="hidden md:flex items-center justify-between h-11 px-4 lg:px-6 bg-white border-b border-slate-200 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              title={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
+              aria-label={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
+              className="p-1.5 -ml-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <SidebarToggleIcon className="w-4 h-4" />
+            </button>
+            {activeTabItem && (
+              <>
+                <span className="h-4 w-px bg-slate-200 shrink-0" />
+                <span className="text-sm font-semibold text-slate-700 truncate">
+                  {activeTabItem.label}
+                </span>
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton variant="header" />
+          </div>
+        </div>
+
+        {banner}
+
+        {children}
+      </div>
+    </div>
+  );
+};
+
