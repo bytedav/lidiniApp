@@ -267,6 +267,47 @@ export type OrderStatus =
   | 'Rechazado' 
   | 'Histórico';
 
+export type OrderWorkflowStage =
+  | 'en_validacion'
+  | 'en_preparacion'
+  | 'listo_para_envio'
+  | 'enviado'
+  | 'entregado'
+  | 'finalizado'
+  | 'rechazado'
+  | 'cancelado';
+
+export type OrderPaymentCondition =
+  | 'pendiente'
+  | 'parcial'
+  | 'completo'
+  | 'por_validar'
+  | 'contra_entrega';
+
+export interface OrderHistoryEntry {
+  id: string;
+  orderId: string;
+  action: string;
+  fromStage?: string;
+  toStage?: string;
+  title: string;
+  details?: string;
+  actor: string;
+  createdAt: string | Date;
+}
+
+export interface StoreShippingIntegration {
+  id?: string;
+  provider: 'shalom' | string;
+  isConnected: boolean;
+  accountUser?: string | null;
+  accountCode?: string | null;
+  documentNumber?: string | null;
+  originAgency?: string | null;
+  config?: Record<string, any> | null;
+  connectedAt?: string | Date | null;
+}
+
 export interface OrderItem {
   id: string;
   orderId?: string;
@@ -274,25 +315,58 @@ export interface OrderItem {
   name: string;
   price: number;
   quantity: number;
+  imageUrl?: string | null;
   /** IDs de las opciones de variante elegidas (para descontar su stock por pedido) */
   variantOptionIds?: string[];
 }
 
 export interface Order {
   id: string;
+  orderNumber?: string;
   dateStr: string | Date;
   amount: number;
   currency: string;
   status: OrderStatus;
+  workflowStage?: OrderWorkflowStage;
+  paymentCondition?: OrderPaymentCondition;
+  pendingPaymentAmount?: number | null;
+  paidAmount?: number | null;
+  salesChannel?: string;
+  orderOrigin?: string;
+  isTestOrder?: boolean;
   items: OrderItem[];
+  history?: OrderHistoryEntry[];
   customerName?: string;
   customerPhone?: string;
+  customerEmail?: string;
+  customerDocType?: string;
+  customerDocNumber?: string;
   paymentMethod?: string;
   deliveryMethod?: string;
+  shippingCarrier?: string;
+  shippingCost?: number;
+  trackingCode?: string;
+  trackingStatus?: string;
+  trackingUrl?: string;
   shippingAddress?: string;
+  shippingDistrict?: string;
+  shippingCity?: string;
+  shippingRegion?: string;
+  deliveryInstructions?: string;
+  billingType?: string;
+  billingCountry?: string;
+  billingName?: string;
+  billingDocType?: string;
+  billingDocNumber?: string;
+  promotionId?: string;
+  promotionName?: string;
+  discountAmount?: number;
+  rejectionReason?: string;
+  rejectionComment?: string;
   notes?: string;
   additionalFieldValues?: Record<string, string>;
   createdAt?: string | Date;
+  updatedAt?: string | Date;
 }
 
 export interface StoreVisit {

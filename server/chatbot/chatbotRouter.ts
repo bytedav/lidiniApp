@@ -1823,13 +1823,21 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
       try {
         if (process.env.DATABASE_URL) {
+          const numericSuffix = String(Math.floor(177500 + (Date.now() % 80000)));
           const created = await prisma.order.create({
             data: {
               id: orderCode,
               storeId: ctx.storeId,
+              orderNumber: numericSuffix,
               amount: payload.amount,
               currency: payload.currency,
               status: 'Pendiente',
+              workflowStage: 'en_validacion',
+              paymentCondition: /yape|plin|transfer|tarjeta|mercado/i.test(String(payload.paymentMethod || ''))
+                ? 'por_validar'
+                : 'pendiente',
+              salesChannel: 'WhatsApp',
+              orderOrigin: 'Atención de IA',
               customerName: payload.customerName,
               customerPhone: payload.customerPhone,
               paymentMethod: payload.paymentMethod,
@@ -1846,6 +1854,16 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
                   productId: it.productId || null,
                   variantOptionIds: it.variantOptionIds || [],
                 })),
+              },
+              history: {
+                create: {
+                  action: 'created',
+                  fromStage: null,
+                  toStage: 'en_validacion',
+                  title: 'Pedido registrado por IA',
+                  details: `Pedido #${numericSuffix} generado automáticamente en WhatsApp.`,
+                  actor: 'Atención de IA',
+                },
               },
             },
           });

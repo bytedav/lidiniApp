@@ -10,7 +10,11 @@ import {
   DayScheduleMode, 
   BalanceTransaction, 
   Order, 
-  OrderStatus, 
+  OrderStatus,
+  OrderWorkflowStage,
+  OrderPaymentCondition,
+  OrderHistoryEntry,
+  StoreShippingIntegration,
   StoreVisit,
   PaymentMethodsConfig 
 } from '../types';
@@ -855,6 +859,95 @@ const sanitizeSlug = (v: string) => v.toLowerCase().trim().replace(/[^a-z0-9_-]/
 const orderStatusToDb = (s: OrderStatus): string => (s === 'Histórico' ? 'Historico' : s);
 const orderStatusFromDb = (s: string): OrderStatus => (s === 'Historico' ? 'Histórico' : (s as OrderStatus));
 
+function mapRawOrder(o: any): Order {
+  const numOrUndef = (v: any) => (v !== null && v !== undefined && v !== '' ? Number(v) : undefined);
+  const numOrNull = (v: any) => (v !== null && v !== undefined && v !== '' ? Number(v) : null);
+  const rawItems = Array.isArray(o.items) ? o.items : Array.isArray(o.order_items) ? o.order_items : [];
+  const rawHistory = Array.isArray(o.history) ? o.history : Array.isArray(o.order_history) ? o.order_history : [];
+
+  return {
+    id: o.id,
+    orderNumber: o.orderNumber || o.order_number || undefined,
+    dateStr: o.dateStr || (o.createdAt ? new Date(o.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE')),
+    createdAt: o.createdAt,
+    updatedAt: o.updatedAt || undefined,
+    amount: Number(o.amount || 0),
+    currency: o.currency || 'PEN',
+    status: orderStatusFromDb(o.status || 'Pendiente'),
+    workflowStage: (o.workflowStage || undefined) as OrderWorkflowStage | undefined,
+    paymentCondition: (o.paymentCondition || undefined) as OrderPaymentCondition | undefined,
+    pendingPaymentAmount: numOrNull(o.pendingPaymentAmount),
+    paidAmount: numOrNull(o.paidAmount),
+    salesChannel: o.salesChannel || undefined,
+    orderOrigin: o.orderOrigin || undefined,
+    isTestOrder: Boolean(o.isTestOrder),
+    customerName: o.customerName || undefined,
+    customerPhone: o.customerPhone || undefined,
+    customerEmail: o.customerEmail || undefined,
+    customerDocType: o.customerDocType || undefined,
+    customerDocNumber: o.customerDocNumber || undefined,
+    paymentMethod: o.paymentMethod || undefined,
+    deliveryMethod: o.deliveryMethod || undefined,
+    shippingCarrier: o.shippingCarrier || undefined,
+    shippingCost: numOrUndef(o.shippingCost),
+    trackingCode: o.trackingCode || undefined,
+    trackingStatus: o.trackingStatus || undefined,
+    trackingUrl: o.trackingUrl || undefined,
+    shippingAddress: o.shippingAddress || undefined,
+    shippingDistrict: o.shippingDistrict || undefined,
+    shippingCity: o.shippingCity || undefined,
+    shippingRegion: o.shippingRegion || undefined,
+    deliveryInstructions: o.deliveryInstructions || undefined,
+    billingType: o.billingType || undefined,
+    billingCountry: o.billingCountry || undefined,
+    billingName: o.billingName || undefined,
+    billingDocType: o.billingDocType || undefined,
+    billingDocNumber: o.billingDocNumber || undefined,
+    promotionId: o.promotionId || undefined,
+    promotionName: o.promotionName || undefined,
+    discountAmount: numOrUndef(o.discountAmount),
+    rejectionReason: o.rejectionReason || undefined,
+    rejectionComment: o.rejectionComment || undefined,
+    notes: o.notes || undefined,
+    additionalFieldValues: o.additionalFieldValues || undefined,
+    items: rawItems.map((it: any) => ({
+      id: it.id,
+      orderId: it.orderId || o.id,
+      name: it.name,
+      price: Number(it.price || 0),
+      quantity: it.quantity || 1,
+      imageUrl: it.imageUrl || it.image_url || null,
+      productId: it.productId || null,
+      variantOptionIds: it.variantOptionIds || [],
+    })),
+    history: rawHistory.map((h: any): OrderHistoryEntry => ({
+      id: h.id,
+      orderId: h.orderId || o.id,
+      action: h.action,
+      fromStage: h.fromStage || undefined,
+      toStage: h.toStage || undefined,
+      title: h.title,
+      details: h.details || undefined,
+      actor: h.actor || 'Sistema',
+      createdAt: h.createdAt,
+    })),
+  };
+}
+
+function mapRawShippingIntegrations(list: any[]): StoreShippingIntegration[] {
+  return (Array.isArray(list) ? list : []).map((s: any) => ({
+    id: s.id,
+    provider: s.provider || 'shalom',
+    isConnected: Boolean(s.isConnected),
+    accountUser: s.accountUser || null,
+    accountCode: s.accountCode || null,
+    documentNumber: s.documentNumber || null,
+    originAgency: s.originAgency || null,
+    config: s.config || null,
+    connectedAt: s.connectedAt || null,
+  }));
+}
+
 function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
   const baseSettings: StoreSettings = {
     id: storeRow.id,
@@ -1064,29 +1157,10 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     };
   });
 
-  const orders: Order[] = (storeRow.orders || []).map((o: any) => ({
-    id: o.id,
-    dateStr: o.dateStr || (o.createdAt ? new Date(o.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE')),
-    createdAt: o.createdAt,
-    amount: Number(o.amount),
-    currency: o.currency || 'PEN',
-    status: orderStatusFromDb(o.status),
-    customerName: o.customerName || undefined,
-    customerPhone: o.customerPhone || undefined,
-    paymentMethod: o.paymentMethod || undefined,
-    deliveryMethod: o.deliveryMethod || undefined,
-    shippingAddress: o.shippingAddress || undefined,
-    notes: o.notes || undefined,
-    additionalFieldValues: o.additionalFieldValues || undefined,
-    items: (o.items || []).map((it: any) => ({
-      id: it.id,
-      name: it.name,
-      price: Number(it.price),
-      quantity: it.quantity || 1,
-      productId: it.productId || null,
-      variantOptionIds: it.variantOptionIds || [],
-    })),
-  }));
+  const orders: Order[] = (storeRow.orders || []).map(mapRawOrder);
+  const shippingIntegrations: StoreShippingIntegration[] = mapRawShippingIntegrations(
+    storeRow.shippingIntegrations || []
+  );
 
   const visits: StoreVisit[] = (storeRow.visits || []).map((v: any) => ({
     id: v.id,
@@ -1126,6 +1200,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     balance: baseSettings.balance ?? 15.00,
     transactions,
     orders,
+    shippingIntegrations,
     visits,
     subscription,
   };
@@ -1138,6 +1213,7 @@ const inFlightStoreLoad = new Map<string, Promise<{
   balance: number;
   transactions: BalanceTransaction[];
   orders: Order[];
+  shippingIntegrations?: StoreShippingIntegration[];
   visits?: StoreVisit[];
   subscription?: any;
 } | null>>();
@@ -1149,6 +1225,7 @@ export async function loadStoreData(slug: string): Promise<{
   balance: number;
   transactions: BalanceTransaction[];
   orders: Order[];
+  shippingIntegrations?: StoreShippingIntegration[];
   visits?: StoreVisit[];
   subscription?: any;
 } | null> {
@@ -1177,6 +1254,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
   balance: number;
   transactions: BalanceTransaction[];
   orders: Order[];
+  shippingIntegrations?: StoreShippingIntegration[];
   visits?: StoreVisit[];
   subscription?: any;
 } | null> {
@@ -1579,35 +1657,23 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
 
       const { data: ordersData } = await supabase
         .from('orders')
-        .select('*, order_items(*)')
+        .select('*, order_items(*), order_history(*)')
         .eq('storeId', storeId)
         .order('createdAt', { ascending: false });
 
       if (ordersData && ordersData.length > 0) {
-        resolvedOrders = ordersData.map((o) => ({
-          id: o.id,
-          dateStr: o.dateStr || (o.createdAt ? new Date(o.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE')),
-          createdAt: o.createdAt,
-          amount: Number(o.amount),
-          currency: o.currency || 'PEN',
-          status: orderStatusFromDb(o.status),
-          customerName: o.customerName || undefined,
-          customerPhone: o.customerPhone || undefined,
-          paymentMethod: o.paymentMethod || undefined,
-          deliveryMethod: o.deliveryMethod || undefined,
-          shippingAddress: o.shippingAddress || undefined,
-          notes: o.notes || undefined,
-          additionalFieldValues: o.additionalFieldValues || undefined,
-          items: (o.order_items || []).map((it: any) => ({
-            id: it.id,
-            name: it.name,
-            price: Number(it.price),
-            quantity: it.quantity || 1,
-            productId: it.productId || null,
-            variantOptionIds: it.variantOptionIds || [],
-          })),
-        }));
+        resolvedOrders = ordersData.map(mapRawOrder);
       }
+
+      let resolvedShippingIntegrations: StoreShippingIntegration[] = [];
+      try {
+        const { data: shipData } = await supabase
+          .from('store_shipping_integrations')
+          .select('*')
+          .eq('storeId', storeId);
+        if (shipData) resolvedShippingIntegrations = mapRawShippingIntegrations(shipData);
+      } catch {}
+
       const { data: visitsData } = await supabase
         .from('store_visits')
         .select('id, visitedAt')
@@ -1621,27 +1687,39 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
           visitedAt: v.visitedAt,
         }));
       }
+
+      resolvedProducts = cleanLegacyMockProducts(resolvedProducts);
+      resolvedTransactions = cleanLegacyMockTransactions(resolvedTransactions);
+      resolvedOrders = cleanLegacyMockOrders(resolvedOrders);
+
+      if (!resolvedSettings.orderFields || resolvedSettings.orderFields.length === 0) {
+        resolvedSettings.orderFields = JSON.parse(JSON.stringify(initialOrderFields));
+      }
+      resolvedSettings.businessHoursSchedule = normalizeBusinessHoursSchedule(resolvedSettings.businessHoursSchedule);
+      if (!resolvedSettings.paymentMethods) {
+        resolvedSettings.paymentMethods = JSON.parse(JSON.stringify(initialPaymentMethods));
+      }
+      if (!resolvedSettings.coupons) {
+        resolvedSettings.coupons = JSON.parse(JSON.stringify(initialCoupons));
+      }
+      if (!resolvedSettings.minOrder) {
+        resolvedSettings.minOrder = JSON.parse(JSON.stringify(initialMinOrder));
+      }
+
+      return {
+        settings: resolvedSettings,
+        products: resolvedProducts,
+        categories: resolvedCategories,
+        balance: resolvedSettings.balance ?? 15.00,
+        transactions: resolvedTransactions,
+        orders: resolvedOrders,
+        shippingIntegrations: resolvedShippingIntegrations,
+        visits: resolvedVisits,
+        subscription: resolvedSubscription,
+      };
     }
   } catch (err) {
     console.warn('Error procesando datos desde Supabase:', err);
-  }
-
-  resolvedProducts = cleanLegacyMockProducts(resolvedProducts);
-  resolvedTransactions = cleanLegacyMockTransactions(resolvedTransactions);
-  resolvedOrders = cleanLegacyMockOrders(resolvedOrders);
-
-  if (!resolvedSettings.orderFields || resolvedSettings.orderFields.length === 0) {
-    resolvedSettings.orderFields = JSON.parse(JSON.stringify(initialOrderFields));
-  }
-  resolvedSettings.businessHoursSchedule = normalizeBusinessHoursSchedule(resolvedSettings.businessHoursSchedule);
-  if (!resolvedSettings.paymentMethods) {
-    resolvedSettings.paymentMethods = JSON.parse(JSON.stringify(initialPaymentMethods));
-  }
-  if (!resolvedSettings.coupons) {
-    resolvedSettings.coupons = JSON.parse(JSON.stringify(initialCoupons));
-  }
-  if (!resolvedSettings.minOrder) {
-    resolvedSettings.minOrder = JSON.parse(JSON.stringify(initialMinOrder));
   }
 
   return {
@@ -1651,6 +1729,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
     balance: resolvedSettings.balance ?? 15.00,
     transactions: resolvedTransactions,
     orders: resolvedOrders,
+    shippingIntegrations: [],
     visits: resolvedVisits,
     subscription: resolvedSubscription,
   };
@@ -2981,6 +3060,172 @@ export async function updateOrderStatusInSupabase(orderId: string, status: Order
   }
 }
 
+export async function updateOrderStatusInBackend(
+  orderId: string,
+  payload: {
+    status?: OrderStatus;
+    workflowStage?: OrderWorkflowStage;
+    rejectionReason?: string;
+    rejectionComment?: string;
+    actor?: string;
+  }
+): Promise<{ success: boolean; order?: Order; error?: string }> {
+  try {
+    const res = await fetchWithAuthRetry('/api/orders/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId, ...payload }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return {
+        success: true,
+        order: json.order ? mapRawOrder(json.order) : undefined,
+      };
+    }
+    return { success: false, error: json?.error || 'No se pudo actualizar el estado del pedido' };
+  } catch (err: any) {
+    if (payload.status) {
+      const ok = await updateOrderStatusInSupabase(orderId, payload.status);
+      if (ok) return { success: true };
+    }
+    return { success: false, error: err?.message || 'Error de conexión' };
+  }
+}
+
+export async function bulkUpdateOrderStatusInBackend(
+  orderIds: string[],
+  payload: {
+    status?: OrderStatus;
+    workflowStage?: OrderWorkflowStage;
+    rejectionReason?: string;
+    rejectionComment?: string;
+    actor?: string;
+  }
+): Promise<{ success: boolean; orders?: Order[]; error?: string }> {
+  try {
+    const res = await fetchWithAuthRetry('/api/orders/bulk-status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderIds, ...payload }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return {
+        success: true,
+        orders: Array.isArray(json.orders) ? json.orders.map(mapRawOrder) : undefined,
+      };
+    }
+    return { success: false, error: json?.error || 'No se pudieron actualizar los pedidos seleccionados' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de conexión' };
+  }
+}
+
+export async function patchOrderInBackend(
+  orderId: string,
+  payload: Record<string, any>
+): Promise<{ success: boolean; order?: Order; error?: string }> {
+  try {
+    const res = await fetchWithAuthRetry(`/api/orders/${encodeURIComponent(orderId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success && json.order) {
+      return { success: true, order: mapRawOrder(json.order) };
+    }
+    return { success: false, error: json?.error || 'No se pudo actualizar el pedido' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de conexión' };
+  }
+}
+
+export async function fetchShalomIntegration(
+  storeSlug: string
+): Promise<StoreShippingIntegration | null> {
+  const cleanSlug = (storeSlug || '').toLowerCase().trim();
+  if (!cleanSlug) return null;
+  try {
+    const res = await fetchWithAuthRetry(
+      `/api/integrations/shipping/shalom?storeSlug=${encodeURIComponent(cleanSlug)}`
+    );
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success && json.integration) {
+      return mapRawShippingIntegrations([json.integration])[0];
+    }
+  } catch {}
+  return null;
+}
+
+export async function saveShalomIntegration(payload: {
+  storeSlug: string;
+  accountUser?: string;
+  accountCode?: string;
+  documentNumber?: string;
+  originAgency?: string;
+  config?: Record<string, any>;
+}): Promise<{ success: boolean; integration?: StoreShippingIntegration; error?: string }> {
+  try {
+    const res = await fetchWithAuthRetry('/api/integrations/shipping/shalom', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success && json.integration) {
+      return {
+        success: true,
+        integration: mapRawShippingIntegrations([json.integration])[0],
+      };
+    }
+    return { success: false, error: json?.error || 'No se pudo conectar Shalom Pro' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de conexión' };
+  }
+}
+
+export async function disconnectShalomIntegration(
+  storeSlug: string
+): Promise<{ success: boolean; error?: string }> {
+  const cleanSlug = (storeSlug || '').toLowerCase().trim();
+  try {
+    const res = await fetchWithAuthRetry(
+      `/api/integrations/shipping/shalom?storeSlug=${encodeURIComponent(cleanSlug)}`,
+      { method: 'DELETE' }
+    );
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) return { success: true };
+    return { success: false, error: json?.error || 'No se pudo desconectar Shalom Pro' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de conexión' };
+  }
+}
+
+export async function dispatchOrderWithShalom(
+  orderId: string,
+  destinationAgency?: string
+): Promise<{ success: boolean; order?: Order; error?: string }> {
+  try {
+    const res = await fetchWithAuthRetry(
+      `/api/orders/${encodeURIComponent(orderId)}/shalom-dispatch`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ destinationAgency }),
+      }
+    );
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success && json.order) {
+      return { success: true, order: mapRawOrder(json.order) };
+    }
+    return { success: false, error: json?.error || 'No se pudo generar guía Shalom' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de conexión' };
+  }
+}
+
 export async function deleteOrderFromSupabase(orderId: string, _storeSlug?: string): Promise<void> {
   // 1. Intento rápido vía API AJAX del backend
   try {
@@ -3003,40 +3248,76 @@ export async function deleteOrderFromSupabase(orderId: string, _storeSlug?: stri
   }
 }
 
-export async function createOrderInSupabase(order: Order, storeSlug: string): Promise<boolean> {
+export async function createOrderInSupabase(
+  order: Order,
+  storeSlug: string
+): Promise<{ success: boolean; order?: Order; error?: string }> {
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
     try {
+      const authHeader = hasBrowserAuthHints() ? await getClientAuthHeader() : '';
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (authHeader) headers.Authorization = authHeader;
+
       const res = await fetch('/api/orders', {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           id: order.id,
+          orderNumber: order.orderNumber || undefined,
           storeSlug: cleanSlug,
           amount: order.amount,
           currency: order.currency || 'PEN',
+          status: order.status || 'Pendiente',
+          workflowStage: order.workflowStage || undefined,
+          paymentCondition: order.paymentCondition || undefined,
+          pendingPaymentAmount: order.pendingPaymentAmount ?? undefined,
+          paidAmount: order.paidAmount ?? undefined,
+          salesChannel: order.salesChannel || undefined,
+          orderOrigin: order.orderOrigin || undefined,
+          isTestOrder: Boolean(order.isTestOrder),
           customerName: order.customerName || null,
           customerPhone: order.customerPhone || null,
+          customerEmail: order.customerEmail || null,
+          customerDocType: order.customerDocType || null,
+          customerDocNumber: order.customerDocNumber || null,
           paymentMethod: order.paymentMethod || null,
           deliveryMethod: order.deliveryMethod || null,
+          shippingCarrier: order.shippingCarrier || null,
+          shippingCost: order.shippingCost ?? undefined,
           shippingAddress: order.shippingAddress || null,
+          shippingDistrict: order.shippingDistrict || null,
+          shippingCity: order.shippingCity || null,
+          shippingRegion: order.shippingRegion || null,
+          deliveryInstructions: order.deliveryInstructions || null,
+          billingType: order.billingType || null,
+          billingCountry: order.billingCountry || null,
+          billingName: order.billingName || null,
+          billingDocType: order.billingDocType || null,
+          billingDocNumber: order.billingDocNumber || null,
+          promotionId: order.promotionId || null,
+          promotionName: order.promotionName || null,
+          discountAmount: order.discountAmount ?? undefined,
           notes: order.notes || null,
           additionalFieldValues: order.additionalFieldValues || null,
           items: order.items || [],
         }),
       });
-      if (res.ok) {
-        const json = await res.json().catch(() => null);
-        if (json?.success) return true;
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        return {
+          success: true,
+          order: json.order ? mapRawOrder(json.order) : order,
+        };
       }
       if (res.status >= 400 && res.status < 500) {
-        return false;
+        return { success: false, error: json?.error || 'Error validando el pedido' };
       }
     } catch {}
 
     const store = await resolveStoreRecord(cleanSlug);
-    if (!store?.id) return false;
+    if (!store?.id) return { success: false, error: 'Tienda no encontrada' };
 
     await supabase.from('orders').insert({
       id: order.id,
@@ -3066,10 +3347,10 @@ export async function createOrderInSupabase(order: Order, storeSlug: string): Pr
         }))
       );
     }
-    return true;
-  } catch (err) {
+    return { success: true, order };
+  } catch (err: any) {
     console.warn('Error creando pedido en Supabase:', err);
-    return false;
+    return { success: false, error: err?.message || 'Error creando pedido' };
   }
 }
 

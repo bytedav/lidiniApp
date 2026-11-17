@@ -82,6 +82,7 @@ model Store {
   chatbotConfig           ChatbotConfig?
   chatbotConversations    ChatbotConversation[]
   chatbotPaymentRequests  ChatbotPaymentRequest[]
+  shippingIntegrations    StoreShippingIntegration[]
 
   @@index([userId])
   @@index([deletedAt])
@@ -305,49 +306,121 @@ model BalanceTransaction {
 
 /// TENANT (el cliente final puede crear; solo la empresa lee/edita)
 model Order {
-  id                    String      @id @default(dbgenerated("(gen_random_uuid())::text"))
+  id                    String                @id @default(dbgenerated("(gen_random_uuid())::text"))
   storeId               String
-  amount                Decimal     @db.Decimal(10, 2)
-  currency              String      @default("PEN")
-  status                OrderStatus @default(Pendiente)
+  orderNumber           String?
+  amount                Decimal               @db.Decimal(10, 2)
+  currency              String                @default("PEN")
+  status                OrderStatus           @default(Pendiente)
+  workflowStage         OrderWorkflowStage    @default(en_validacion)
+  paymentCondition      OrderPaymentCondition @default(pendiente)
+  pendingPaymentAmount  Decimal?              @db.Decimal(10, 2)
+  paidAmount            Decimal?              @db.Decimal(10, 2)
+  salesChannel          String                @default("Página web")
+  orderOrigin           String                @default("Catálogo web")
+  isTestOrder           Boolean               @default(false)
   customerName          String?
   customerPhone         String?
+  customerEmail         String?
+  customerDocType       String?
+  customerDocNumber     String?
   paymentMethod         String?
   deliveryMethod        String?
+  shippingCarrier       String?
+  shippingCost          Decimal               @default(0.00) @db.Decimal(10, 2)
+  trackingCode          String?
+  trackingStatus        String?
+  trackingUrl           String?
   shippingAddress       String?
+  shippingDistrict      String?
+  shippingCity          String?
+  shippingRegion        String?
+  deliveryInstructions  String?
+  billingType           String?
+  billingCountry        String?               @default("Perú")
+  billingName           String?
+  billingDocType        String?
+  billingDocNumber      String?
+  promotionId           String?
+  promotionName         String?
+  discountAmount        Decimal               @default(0.00) @db.Decimal(10, 2)
+  rejectionReason       String?
+  rejectionComment      String?
   notes                 String?
   additionalFieldValues Json?
   /// true = el pedido ya descontó stock (lo gestiona el trigger orders_after_status_stock)
-  stockCommitted        Boolean     @default(false)
+  stockCommitted        Boolean               @default(false)
   chatbotConversationId String?
-  createdAt             DateTime    @default(now())
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @default(now()) @updatedAt
   items                 OrderItem[]
-  store                 Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  history               OrderHistory[]
+  store                 Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, orderNumber])
   @@index([storeId, status])
+  @@index([storeId, workflowStage])
+  @@index([storeId, createdAt])
   @@index([chatbotConversationId])
   @@map("orders")
 }
 
 /// TENANT (vía Order)
 model OrderItem {
-  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
-  orderId   String
-  name      String
-  price     Decimal  @db.Decimal(10, 2)
-  quantity  Int      @default(1)
-  productId String?
+  id                  String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  orderId             String
+  name                String
+  price               Decimal  @db.Decimal(10, 2)
+  quantity            Int      @default(1)
+  productId           String?
+  imageUrl            String?
   /// Cantidad realmente descontada del stock (para devolver exactamente lo mismo)
-  stockDeducted Int  @default(0)
+  stockDeducted       Int      @default(0)
   /// Opciones de variante elegidas (las envía el checkout) y lo descontado de cada una
   variantOptionIds    String[] @default([])
   optionStockDeducted Json     @default("{}")
-  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  order               Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product             Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
 
   @@index([orderId])
   @@index([productId])
   @@map("order_items")
+}
+
+/// TENANT (vía Order): Bitácora persistente de cambios del pedido
+model OrderHistory {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  orderId   String
+  action    String
+  fromStage String?
+  toStage   String?
+  title     String
+  details   String?
+  actor     String   @default("Tienda")
+  createdAt DateTime @default(now())
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_history")
+}
+
+/// TENANT: Integraciones de envío (ej. Shalom Pro) por tienda
+model StoreShippingIntegration {
+  id             String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId        String
+  provider       String
+  isConnected    Boolean   @default(false)
+  accountUser    String?
+  accountCode    String?
+  documentNumber String?
+  originAgency   String?
+  config         Json?
+  connectedAt    DateTime?
+  updatedAt      DateTime  @default(now()) @updatedAt
+  store          Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, provider])
+  @@map("store_shipping_integrations")
 }
 
 /// TENANT (el catálogo público registra visitas; solo la empresa o admin leen)
@@ -608,6 +681,25 @@ enum OrderStatus {
   Cancelado
   Rechazado
   Historico
+}
+
+enum OrderWorkflowStage {
+  en_validacion
+  en_preparacion
+  listo_para_envio
+  enviado
+  entregado
+  finalizado
+  rechazado
+  cancelado
+}
+
+enum OrderPaymentCondition {
+  pendiente
+  parcial
+  completo
+  por_validar
+  contra_entrega
 }
 
 enum PlanName {

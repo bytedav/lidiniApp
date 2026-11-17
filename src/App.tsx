@@ -10,7 +10,11 @@ import {
   StoreSettings, 
   Product,
   BalanceTransaction,
-  StoreVisit
+  StoreVisit,
+  Order,
+  OrderStatus,
+  OrderWorkflowStage,
+  StoreShippingIntegration
 } from './types';
 import { 
   initialSettings,
@@ -27,7 +31,9 @@ import {
   addCategoryToSupabase,
   addBalanceTransactionToSupabase,
   refreshBalanceData,
-  updateOrderStatusInSupabase,
+  updateOrderStatusInBackend,
+  bulkUpdateOrderStatusInBackend,
+  patchOrderInBackend,
   deleteOrderFromSupabase,
   createOrderInSupabase,
   getActiveSession,
@@ -139,7 +145,8 @@ export default function App() {
   const [chatbotFilter, setChatbotFilter] = useState<'all' | 'unattended'>('all');
   const [balance, setBalance] = useState<number>(0);
   const [transactions, setTransactions] = useState<BalanceTransaction[]>([]);
-  const [orders, setOrders] = useState<any[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [shippingIntegrations, setShippingIntegrations] = useState<StoreShippingIntegration[]>([]);
   const [visits, setVisits] = useState<StoreVisit[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [subscription, setSubscription] = useState<any>(null);
@@ -175,6 +182,7 @@ export default function App() {
     setCategories([]);
     setTransactions([]);
     setOrders([]);
+    setShippingIntegrations([]);
     setVisits([]);
     setBalance(0);
     setSubscription(null);
@@ -196,6 +204,7 @@ export default function App() {
     setBalance(data.balance || 0);
     setTransactions(data.transactions || []);
     setOrders(data.orders || []);
+    setShippingIntegrations(data.shippingIntegrations || []);
     setVisits(data.visits || []);
     setSubscription(data.subscription || null);
     return true;
@@ -552,6 +561,9 @@ export default function App() {
       setProducts((prev) => (sameJson(prev, fresh.products || []) ? prev : fresh.products || []));
       setCategories((prev) => (sameJson(prev, fresh.categories || []) ? prev : fresh.categories || []));
       setOrders((prev) => (sameJson(prev, fresh.orders || []) ? prev : fresh.orders || []));
+      setShippingIntegrations((prev) =>
+        sameJson(prev, fresh.shippingIntegrations || []) ? prev : fresh.shippingIntegrations || []
+      );
       setVisits((prev) => (sameJson(prev, fresh.visits || []) ? prev : fresh.visits || []));
       setSubscription((prev: any) => (sameJson(prev, fresh.subscription || null) ? prev : fresh.subscription || null));
       if (typeof fresh.balance === 'number') setBalance((prev) => (prev === fresh.balance ? prev : fresh.balance));
@@ -572,6 +584,8 @@ export default function App() {
       { table: 'products', filter: `storeId=eq.${storeId}` },
       { table: 'orders', filter: `storeId=eq.${storeId}` },
       { table: 'order_items' },
+      { table: 'order_history' },
+      { table: 'store_shipping_integrations', filter: `storeId=eq.${storeId}` },
       { table: 'store_visits', filter: `storeId=eq.${storeId}` },
       { table: 'categories', filter: `storeId=eq.${storeId}` },
       { table: 'stores', filter: `id=eq.${storeId}` },
@@ -1106,7 +1120,7 @@ export default function App() {
           accountId={settings.id}
           balance={balance}
           pendingCount={pendingRechargesCount}
-          pendingOrdersCount={orders.filter((o) => o.status === 'Pendiente').length}
+          pendingOrdersCount={orders.filter((o) => o.workflowStage === 'en_validacion' || (!o.workflowStage && o.status === 'Pendiente')).length}
           onOpenBalance={() => setIsBalanceModalOpen(true)}
           onNavigateToAdmin={
             isUserAdmin
@@ -1180,8 +1194,6 @@ export default function App() {
                 settings={settings}
                 subscription={subscription}
                 products={products}
-                subTab={inicioSubTab}
-                onSubTabChange={setInicioSubTab}
                 onNavigateToTab={handleNavigateToTab}
                 userBalance={balance}
                 pendingRechargesCount={pendingRechargesCount}
@@ -1191,32 +1203,106 @@ export default function App() {
                 onDeductBalance={handleDeductBalance}
                 onOpenBalanceModal={() => setIsBalanceModalOpen(true)}
                 orders={orders}
+                shippingIntegrations={shippingIntegrations}
+                onShippingIntegrationsChange={setShippingIntegrations}
                 visits={visits}
+                subTab={inicioSubTab}
+                onSubTabChange={setInicioSubTab}
                 onCreateOrder={async (newOrder) => {
                   setOrders((prev) => [newOrder, ...prev]);
-                  const ok = await trackWrite(() => createOrderInSupabase(newOrder as any, settings.username));
-                  if (!ok) {
+                  const res = await trackWrite(() => createOrderInSupabase(newOrder, settings.username));
+                  if (!res.success) {
                     setOrders((prev) => prev.filter((o) => o.id !== newOrder.id));
-                    notifyAction('No se pudo guardar el pedido en la base de datos', 'error');
-                    return false;
+                    notifyAction(res.error || 'No se pudo guardar el pedido en la base de datos', 'error');
+                    return { success: false, error: res.error };
                   }
+                  const savedOrder = res.order || newOrder;
+                  setOrders((prev) => prev.map((o) => (o.id === newOrder.id ? savedOrder : o)));
                   if (settings.username) {
                     void loadStoreData(settings.username).then((refreshed) => {
                       if (refreshed?.orders) setOrders(refreshed.orders);
                     }).catch(() => {});
                   }
-                  notifyAction(`Pedido #${newOrder.id} registrado`);
-                  return true;
+                  notifyAction(`Pedido #${savedOrder.orderNumber || savedOrder.id} registrado`);
+                  return { success: true, order: savedOrder };
                 }}
-                onUpdateOrderStatus={(orderId, newStatus) => {
-                  const prevStatus = orders.find((o) => o.id === orderId)?.status;
-                  setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o)));
-                  void trackWrite(() => updateOrderStatusInSupabase(orderId, newStatus, settings.username)).then((ok) => {
-                    if (!ok && prevStatus) {
-                      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: prevStatus } : o)));
+                onUpdateOrderStatus={async (orderId, newStatusOrPayload) => {
+                  const prevOrder = orders.find((o) => o.id === orderId);
+                  const payload =
+                    typeof newStatusOrPayload === 'string'
+                      ? { status: newStatusOrPayload as OrderStatus }
+                      : newStatusOrPayload;
+                  setOrders((prev) =>
+                    prev.map((o) =>
+                      o.id === orderId
+                        ? {
+                            ...o,
+                            ...(payload.status ? { status: payload.status } : {}),
+                            ...(payload.workflowStage ? { workflowStage: payload.workflowStage } : {}),
+                            ...(payload.rejectionReason !== undefined ? { rejectionReason: payload.rejectionReason } : {}),
+                            ...(payload.rejectionComment !== undefined ? { rejectionComment: payload.rejectionComment } : {}),
+                          }
+                        : o
+                    )
+                  );
+                  const res = await trackWrite(() =>
+                    updateOrderStatusInBackend(orderId, {
+                      ...payload,
+                      actor: settings.businessName || settings.email || 'Admin',
+                    })
+                  );
+                  if (!res.success) {
+                    if (prevOrder) {
+                      setOrders((prev) => prev.map((o) => (o.id === orderId ? prevOrder : o)));
                     }
-                  });
+                    notifyAction(res.error || 'No se pudo actualizar el estado del pedido', 'error');
+                    return { success: false, error: res.error };
+                  }
+                  if (res.order) {
+                    setOrders((prev) => prev.map((o) => (o.id === orderId ? res.order! : o)));
+                  }
+                  return { success: true, order: res.order };
                 }}
+                onPatchOrder={async (orderId, payload) => {
+                  const prevOrder = orders.find((o) => o.id === orderId);
+                  const res = await trackWrite(() =>
+                    patchOrderInBackend(orderId, {
+                      ...payload,
+                      actor: settings.businessName || settings.email || 'Admin',
+                    })
+                  );
+                  if (!res.success) {
+                    if (prevOrder) {
+                      setOrders((prev) => prev.map((o) => (o.id === orderId ? prevOrder : o)));
+                    }
+                    notifyAction(res.error || 'No se pudo actualizar el pedido', 'error');
+                    return { success: false, error: res.error };
+                  }
+                  if (res.order) {
+                    setOrders((prev) => prev.map((o) => (o.id === orderId ? res.order! : o)));
+                  }
+                  return { success: true, order: res.order };
+                }}
+                onBulkUpdateOrderStatus={async (orderIds, payload) => {
+                  const prevOrders = orders;
+                  const res = await trackWrite(() =>
+                    bulkUpdateOrderStatusInBackend(orderIds, {
+                      ...payload,
+                      actor: settings.businessName || settings.email || 'Admin',
+                    })
+                  );
+                  if (!res.success) {
+                    setOrders(prevOrders);
+                    notifyAction(res.error || 'No se pudieron actualizar los pedidos seleccionados', 'error');
+                    return { success: false, error: res.error };
+                  }
+                  if (res.orders && res.orders.length > 0) {
+                    const updatedMap = new Map(res.orders.map((o) => [o.id, o]));
+                    setOrders((prev) => prev.map((o) => updatedMap.get(o.id) || o));
+                  }
+                  return { success: true, orders: res.orders };
+                }}
+                onRefreshStore={() => void syncCatalog()}
                 onDeleteOrder={(orderId) => {
                   setOrders((prev) => prev.filter((o) => o.id !== orderId));
                   trackWrite(() => deleteOrderFromSupabase(orderId, settings.username));

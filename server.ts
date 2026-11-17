@@ -2049,23 +2049,105 @@ const FULL_STORE_SUBQUERIES_SQL = `
       json_build_object(
         'id', o.id,
         'storeId', o."storeId",
+        'orderNumber', o."orderNumber",
         'amount', o.amount,
         'currency', o.currency,
-        'status', o.status,
+        'status', o.status::text,
+        'workflowStage', o."workflowStage"::text,
+        'paymentCondition', o."paymentCondition"::text,
+        'pendingPaymentAmount', o."pendingPaymentAmount",
+        'paidAmount', o."paidAmount",
+        'salesChannel', o."salesChannel",
+        'orderOrigin', o."orderOrigin",
+        'isTestOrder', o."isTestOrder",
         'customerName', o."customerName",
         'customerPhone', o."customerPhone",
+        'customerEmail', o."customerEmail",
+        'customerDocType', o."customerDocType",
+        'customerDocNumber', o."customerDocNumber",
         'paymentMethod', o."paymentMethod",
         'deliveryMethod', o."deliveryMethod",
+        'shippingCarrier', o."shippingCarrier",
+        'shippingCost', o."shippingCost",
+        'trackingCode', o."trackingCode",
+        'trackingStatus', o."trackingStatus",
+        'trackingUrl', o."trackingUrl",
         'shippingAddress', o."shippingAddress",
+        'shippingDistrict', o."shippingDistrict",
+        'shippingCity', o."shippingCity",
+        'shippingRegion', o."shippingRegion",
+        'deliveryInstructions', o."deliveryInstructions",
+        'billingType', o."billingType",
+        'billingCountry', o."billingCountry",
+        'billingName', o."billingName",
+        'billingDocType', o."billingDocType",
+        'billingDocNumber', o."billingDocNumber",
+        'promotionId', o."promotionId",
+        'promotionName', o."promotionName",
+        'discountAmount', o."discountAmount",
+        'rejectionReason', o."rejectionReason",
+        'rejectionComment', o."rejectionComment",
         'notes', o.notes,
         'additionalFieldValues', o."additionalFieldValues",
         'stockCommitted', o."stockCommitted",
+        'chatbotConversationId', o."chatbotConversationId",
         'createdAt', to_char(o."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-        'items', COALESCE((SELECT json_agg(row_to_json(oi)) FROM order_items oi WHERE oi."orderId" = o.id), '[]'::json)
+        'updatedAt', to_char(o."updatedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'items', COALESCE((
+          SELECT json_agg(
+            json_build_object(
+              'id', oi.id,
+              'orderId', oi."orderId",
+              'name', oi.name,
+              'price', oi.price,
+              'quantity', oi.quantity,
+              'productId', oi."productId",
+              'imageUrl', COALESCE(NULLIF(oi."imageUrl", ''), pr.images[1]),
+              'variantOptionIds', oi."variantOptionIds"
+            )
+          )
+          FROM order_items oi
+          LEFT JOIN products pr ON pr.id = oi."productId"
+          WHERE oi."orderId" = o.id
+        ), '[]'::json),
+        'history', COALESCE((
+          SELECT json_agg(
+            json_build_object(
+              'id', oh.id,
+              'orderId', oh."orderId",
+              'action', oh.action,
+              'fromStage', oh."fromStage",
+              'toStage', oh."toStage",
+              'title', oh.title,
+              'details', oh.details,
+              'actor', oh.actor,
+              'createdAt', to_char(oh."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+            ) ORDER BY oh."createdAt" DESC
+          )
+          FROM order_history oh
+          WHERE oh."orderId" = o.id
+        ), '[]'::json)
       ) ORDER BY o."createdAt" DESC
     )
-    FROM (SELECT * FROM orders WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 100) o
+    FROM (SELECT * FROM orders WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 200) o
   ), '[]'::json) AS orders,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', si.id,
+        'provider', si.provider,
+        'isConnected', si."isConnected",
+        'accountUser', si."accountUser",
+        'accountCode', si."accountCode",
+        'documentNumber', si."documentNumber",
+        'originAgency', si."originAgency",
+        'config', si.config,
+        'connectedAt', CASE WHEN si."connectedAt" IS NOT NULL THEN to_char(si."connectedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END
+      )
+    )
+    FROM store_shipping_integrations si
+    WHERE si."storeId" = s.id
+  ), '[]'::json) AS "shippingIntegrations",
   COALESCE((
     SELECT json_agg(
       json_build_object(
@@ -2110,6 +2192,7 @@ function mapSqlRowToFullStore(r: any) {
     subscription: r.subscription || null,
     transactions: r.transactions || [],
     orders: r.orders || [],
+    shippingIntegrations: r.shippingIntegrations || [],
     visits: r.visits || [],
   };
 }
@@ -2154,7 +2237,15 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
         coupons: true,
         subscription: { include: { planConfig: true } },
         transactions: { orderBy: { createdAt: 'desc' }, take: 50 },
-        orders: { orderBy: { createdAt: 'desc' }, take: 100, include: { items: true } },
+        orders: {
+          orderBy: { createdAt: 'desc' },
+          take: 200,
+          include: {
+            items: true,
+            history: { orderBy: { createdAt: 'desc' } },
+          },
+        },
+        shippingIntegrations: true,
         visits: { orderBy: { visitedAt: 'desc' }, take: 10000, select: { id: true, visitedAt: true } },
       },
     });
@@ -2304,6 +2395,7 @@ app.get('/api/store/:slug', async (req, res) => {
           coupons: activePublicCoupons,
           transactions: [],
           orders: [],
+          shippingIntegrations: [],
           visits: [],
         },
       });
@@ -2889,12 +2981,193 @@ app.post('/api/store/settings', async (req, res) => {
   }
 });
 
-// AJAX API: Cambio rápido de estado de pedido en 1 sola consulta SQL CTE con verificación
+// Helpers normalizados para etapas y condiciones de pago de Pedidos
+type ServerWorkflowStage =
+  | 'en_validacion'
+  | 'en_preparacion'
+  | 'listo_para_envio'
+  | 'enviado'
+  | 'entregado'
+  | 'finalizado'
+  | 'rechazado'
+  | 'cancelado';
+
+type ServerPaymentCondition = 'pendiente' | 'parcial' | 'completo' | 'por_validar' | 'contra_entrega';
+
+const VALID_WORKFLOW_STAGES = new Set<ServerWorkflowStage>([
+  'en_validacion',
+  'en_preparacion',
+  'listo_para_envio',
+  'enviado',
+  'entregado',
+  'finalizado',
+  'rechazado',
+  'cancelado',
+]);
+
+const VALID_PAYMENT_CONDITIONS = new Set<ServerPaymentCondition>([
+  'pendiente',
+  'parcial',
+  'completo',
+  'por_validar',
+  'contra_entrega',
+]);
+
+const STAGE_LABELS_ES: Record<ServerWorkflowStage, string> = {
+  en_validacion: 'En validación',
+  en_preparacion: 'En preparación',
+  listo_para_envio: 'Listo para envío',
+  enviado: 'Enviado',
+  entregado: 'Entregado',
+  finalizado: 'Finalizado',
+  rechazado: 'Rechazado',
+  cancelado: 'Cancelado',
+};
+
+function mapStageToDbStatus(stage: ServerWorkflowStage, paymentCondition?: string | null): string {
+  switch (stage) {
+    case 'en_validacion':
+      return 'Pendiente';
+    case 'en_preparacion':
+    case 'listo_para_envio':
+      return paymentCondition === 'completo' ? 'Cobrado' : 'Confirmado';
+    case 'enviado':
+      return 'Enviado';
+    case 'entregado':
+    case 'finalizado':
+      return 'Entregado';
+    case 'rechazado':
+      return 'Rechazado';
+    case 'cancelado':
+      return 'Cancelado';
+    default:
+      return 'Pendiente';
+  }
+}
+
+function mapDbStatusToDefaultStage(status: string): ServerWorkflowStage {
+  switch (status) {
+    case 'Pendiente':
+      return 'en_validacion';
+    case 'Confirmado':
+    case 'Cobrado':
+      return 'en_preparacion';
+    case 'Enviado':
+      return 'enviado';
+    case 'Entregado':
+      return 'entregado';
+    case 'Rechazado':
+      return 'rechazado';
+    case 'Cancelado':
+      return 'cancelado';
+    case 'Historico':
+    case 'Histórico':
+      return 'finalizado';
+    default:
+      return 'en_validacion';
+  }
+}
+
+async function generateNextStoreOrderNumber(storeId: string): Promise<string> {
+  try {
+    const rows = await prisma.$queryRawUnsafe<Array<{ maxnum: string | null }>>(
+      `SELECT COALESCE(MAX(CASE WHEN "orderNumber" ~ '^\\d+$' THEN "orderNumber"::bigint ELSE 0 END), 0)::text AS maxnum
+       FROM "orders" WHERE "storeId" = $1`,
+      storeId
+    );
+    const maxNum = Number(rows?.[0]?.maxnum || 0);
+    return String(Math.max(177500, maxNum) + 1);
+  } catch {
+    return String(Math.floor(177500 + Math.random() * 80000));
+  }
+}
+
+function serializeFullOrder(order: any) {
+  if (!order) return null;
+  return {
+    id: order.id,
+    storeId: order.storeId,
+    orderNumber: order.orderNumber || order.id,
+    amount: Number(order.amount || 0),
+    currency: order.currency || 'PEN',
+    status: order.status === 'Historico' ? 'Histórico' : order.status,
+    workflowStage: order.workflowStage || mapDbStatusToDefaultStage(order.status),
+    paymentCondition: order.paymentCondition || 'pendiente',
+    pendingPaymentAmount: order.pendingPaymentAmount != null ? Number(order.pendingPaymentAmount) : null,
+    paidAmount: order.paidAmount != null ? Number(order.paidAmount) : null,
+    salesChannel: order.salesChannel || 'Página web',
+    orderOrigin: order.orderOrigin || 'Catálogo web',
+    isTestOrder: Boolean(order.isTestOrder),
+    customerName: order.customerName || undefined,
+    customerPhone: order.customerPhone || undefined,
+    customerEmail: order.customerEmail || undefined,
+    customerDocType: order.customerDocType || undefined,
+    customerDocNumber: order.customerDocNumber || undefined,
+    paymentMethod: order.paymentMethod || undefined,
+    deliveryMethod: order.deliveryMethod || undefined,
+    shippingCarrier: order.shippingCarrier || undefined,
+    shippingCost: Number(order.shippingCost || 0),
+    trackingCode: order.trackingCode || undefined,
+    trackingStatus: order.trackingStatus || undefined,
+    trackingUrl: order.trackingUrl || undefined,
+    shippingAddress: order.shippingAddress || undefined,
+    shippingDistrict: order.shippingDistrict || undefined,
+    shippingCity: order.shippingCity || undefined,
+    shippingRegion: order.shippingRegion || undefined,
+    deliveryInstructions: order.deliveryInstructions || undefined,
+    billingType: order.billingType || undefined,
+    billingCountry: order.billingCountry || 'Perú',
+    billingName: order.billingName || undefined,
+    billingDocType: order.billingDocType || undefined,
+    billingDocNumber: order.billingDocNumber || undefined,
+    promotionId: order.promotionId || undefined,
+    promotionName: order.promotionName || undefined,
+    discountAmount: Number(order.discountAmount || 0),
+    rejectionReason: order.rejectionReason || undefined,
+    rejectionComment: order.rejectionComment || undefined,
+    notes: order.notes || undefined,
+    additionalFieldValues: order.additionalFieldValues || undefined,
+    stockCommitted: Boolean(order.stockCommitted),
+    chatbotConversationId: order.chatbotConversationId || undefined,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+    items: (order.items || []).map((it: any) => ({
+      id: it.id,
+      orderId: it.orderId,
+      name: it.name,
+      price: Number(it.price || 0),
+      quantity: it.quantity || 1,
+      productId: it.productId || null,
+      imageUrl: it.imageUrl || it.product?.images?.[0] || null,
+      variantOptionIds: it.variantOptionIds || [],
+    })),
+    history: (order.history || []).map((h: any) => ({
+      id: h.id,
+      orderId: h.orderId,
+      action: h.action,
+      fromStage: h.fromStage || undefined,
+      toStage: h.toStage || undefined,
+      title: h.title,
+      details: h.details || undefined,
+      actor: h.actor || 'Tienda',
+      createdAt: h.createdAt,
+    })),
+  };
+}
+
+// AJAX API: Cambio rápido de estado y/o etapa normalizada de pedido con bitácora persistente
 app.post('/api/orders/status', async (req, res) => {
   try {
-    const { orderId, status } = req.body;
-    if (!orderId || !status) {
-      return res.status(400).json({ success: false, error: 'Falta orderId o status' });
+    const {
+      orderId,
+      status,
+      workflowStage: rawWorkflowStage,
+      rejectionReason,
+      rejectionComment,
+      actor,
+    } = req.body;
+    if (!orderId || (!status && !rawWorkflowStage)) {
+      return res.status(400).json({ success: false, error: 'Falta orderId o status/workflowStage' });
     }
 
     const auth = await getVerifiedAuth(req, res);
@@ -2902,86 +3175,587 @@ app.post('/api/orders/status', async (req, res) => {
       return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
     }
 
-    const normalizedStatus = status === 'Histórico' ? 'Historico' : status === 'Cobrados' ? 'Cobrado' : String(status).trim();
-    const validStatuses = new Set(['Pendiente', 'Confirmado', 'Cobrado', 'Enviado', 'Entregado', 'Cancelado', 'Rechazado', 'Historico']);
-    const cleanStatus = validStatuses.has(normalizedStatus) ? normalizedStatus : '';
-    if (!cleanStatus) {
-      return res.status(400).json({ success: false, error: 'Estado de pedido inválido' });
-    }
-
-    if (process.env.DATABASE_URL) {
-      const rows = await prisma.$queryRawUnsafe<any[]>(
-        `WITH target AS (
-           SELECT o.id, s."userId", s."isDisabled", s."disabledReason"
-           FROM "orders" o
-           JOIN "stores" s ON s.id = o."storeId"
-           WHERE o.id = $1
-         ),
-         upd AS (
-           UPDATE "orders" o
-           SET "status" = $2::"OrderStatus"
-           FROM target t
-           WHERE o.id = t.id
-             AND ($3::boolean OR t."userId" = $4 OR t."userId" = $6)
-             AND ($3::boolean OR NOT (t."isDisabled" = true AND LOWER(COALESCE(t."disabledReason", '')) <> $5))
-           RETURNING o.id, o.status::text AS status
-         )
-         SELECT
-           (SELECT COUNT(*)::int FROM target) AS found,
-           (SELECT "userId" FROM target LIMIT 1) AS "userId",
-           (SELECT "isDisabled" FROM target LIMIT 1) AS "isDisabled",
-           (SELECT "disabledReason" FROM target LIMIT 1) AS "disabledReason",
-           (SELECT id FROM upd LIMIT 1) AS "updatedId",
-           (SELECT status FROM upd LIMIT 1) AS "updatedStatus"`,
-        orderId,
-        cleanStatus,
-        auth.isAdmin,
-        auth.user.id,
-        SELF_PAUSE_REASON.toLowerCase(),
-        auth.dbUser?.id || auth.user.id
-      );
-      const r = rows?.[0];
-      if (!r || !r.found) {
-        return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
-      }
-      if (!isStoreOwnerOrAdmin(auth, r.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
-      }
-      if (!auth.isAdmin && isStoreAdminSuspended({ isDisabled: r.isDisabled, disabledReason: r.disabledReason })) {
-        return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
-      }
-      if (!r.updatedId) {
-        return res.status(500).json({ success: false, error: 'No se pudo actualizar el estado del pedido' });
-      }
-      void chatbotModule.notifyOrderStatusChangeToWhatsapp(r.updatedId, r.updatedStatus || cleanStatus);
-      return res.json({ success: true, order: { id: r.updatedId, status: r.updatedStatus || cleanStatus } });
-    }
-
-    const order = await prisma.order.findUnique({
-      where: { id: orderId },
-      select: { id: true, store: { select: { userId: true, isDisabled: true, disabledReason: true } } },
+    const existing = await prisma.order.findUnique({
+      where: { id: String(orderId) },
+      include: {
+        store: { select: { userId: true, isDisabled: true, disabledReason: true } },
+      },
     });
-    if (!order) {
+    if (!existing) {
       return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
     }
-
-    if (!isStoreOwnerOrAdmin(auth, order.store.userId)) {
+    if (!isStoreOwnerOrAdmin(auth, existing.store.userId)) {
       return res.status(403).json({ success: false, error: 'Acceso denegado' });
     }
-    if (!auth.isAdmin && isStoreAdminSuspended(order.store)) {
+    if (!auth.isAdmin && isStoreAdminSuspended(existing.store)) {
       return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
     }
 
+    let nextStage: ServerWorkflowStage = VALID_WORKFLOW_STAGES.has(rawWorkflowStage)
+      ? rawWorkflowStage
+      : (existing.workflowStage as ServerWorkflowStage);
+
+    let cleanStatus = '';
+    if (status) {
+      const normalizedStatus = status === 'Histórico' ? 'Historico' : status === 'Cobrados' ? 'Cobrado' : String(status).trim();
+      const validStatuses = new Set(['Pendiente', 'Confirmado', 'Cobrado', 'Enviado', 'Entregado', 'Cancelado', 'Rechazado', 'Historico']);
+      cleanStatus = validStatuses.has(normalizedStatus) ? normalizedStatus : '';
+      if (!cleanStatus) {
+        return res.status(400).json({ success: false, error: 'Estado de pedido inválido' });
+      }
+      if (!VALID_WORKFLOW_STAGES.has(rawWorkflowStage)) {
+        if (cleanStatus === 'Pendiente') nextStage = 'en_validacion';
+        else if (cleanStatus === 'Confirmado' || cleanStatus === 'Cobrado') {
+          nextStage = existing.workflowStage === 'listo_para_envio' ? 'listo_para_envio' : 'en_preparacion';
+        } else if (cleanStatus === 'Enviado') nextStage = 'enviado';
+        else if (cleanStatus === 'Entregado') {
+          nextStage = existing.workflowStage === 'finalizado' ? 'finalizado' : 'entregado';
+        } else if (cleanStatus === 'Rechazado') nextStage = 'rechazado';
+        else if (cleanStatus === 'Cancelado') nextStage = 'cancelado';
+        else if (cleanStatus === 'Historico') nextStage = 'finalizado';
+      }
+    } else {
+      cleanStatus = mapStageToDbStatus(nextStage, existing.paymentCondition);
+    }
+
+    const prevStage = (existing.workflowStage as ServerWorkflowStage) || mapDbStatusToDefaultStage(existing.status);
+    const cleanReason = typeof rejectionReason === 'string' && rejectionReason.trim() ? rejectionReason.trim() : undefined;
+    const cleanComment = typeof rejectionComment === 'string' && rejectionComment.trim() ? rejectionComment.trim() : undefined;
+
+    const historyTitle =
+      nextStage === 'rechazado'
+        ? `Pedido rechazado${cleanReason ? `: ${cleanReason}` : ''}`
+        : nextStage === 'cancelado'
+          ? `Pedido cancelado${cleanReason ? `: ${cleanReason}` : ''}`
+          : `Estado actualizado a ${STAGE_LABELS_ES[nextStage] || cleanStatus}`;
+    const historyDetails =
+      cleanComment ||
+      (prevStage !== nextStage
+        ? `${STAGE_LABELS_ES[prevStage] || existing.status} → ${STAGE_LABELS_ES[nextStage] || cleanStatus}`
+        : `Estado: ${cleanStatus}`);
+
     const updated = await prisma.order.update({
-      where: { id: orderId },
-      data: { status: cleanStatus as any },
+      where: { id: existing.id },
+      data: {
+        status: cleanStatus as any,
+        workflowStage: nextStage as any,
+        ...(cleanReason ? { rejectionReason: cleanReason } : {}),
+        ...(cleanComment ? { rejectionComment: cleanComment } : {}),
+        history: {
+          create: {
+            action: nextStage === 'rechazado' ? 'rejected' : nextStage === 'cancelado' ? 'cancelled' : 'status_changed',
+            fromStage: prevStage,
+            toStage: nextStage,
+            title: historyTitle,
+            details: historyDetails,
+            actor: typeof actor === 'string' && actor.trim() ? actor.trim() : 'Tienda',
+          },
+        },
+      },
+      include: {
+        items: true,
+        history: { orderBy: { createdAt: 'desc' } },
+      },
     });
 
     void chatbotModule.notifyOrderStatusChangeToWhatsapp(updated.id, cleanStatus);
-    return res.json({ success: true, order: updated });
+    return res.json({ success: true, order: serializeFullOrder(updated) });
   } catch (err: any) {
     console.error('Error updating order status:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar pedido' });
+  }
+});
+
+// AJAX API: Actualización masiva de pedidos seleccionados (mover etapa, confirmar o rechazar varios)
+app.post('/api/orders/bulk-status', async (req, res) => {
+  try {
+    const { orderIds, status, workflowStage: rawWorkflowStage, rejectionReason, rejectionComment } = req.body || {};
+    if (!Array.isArray(orderIds) || orderIds.length === 0) {
+      return res.status(400).json({ success: false, error: 'Selecciona al menos un pedido' });
+    }
+    const cleanIds = Array.from(new Set(orderIds.map((id: any) => String(id).trim()).filter(Boolean))).slice(0, 100);
+
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+
+    const targetOrders = await prisma.order.findMany({
+      where: { id: { in: cleanIds } },
+      include: { store: { select: { userId: true, isDisabled: true, disabledReason: true } } },
+    });
+    if (targetOrders.length === 0) {
+      return res.status(404).json({ success: false, error: 'Pedidos no encontrados' });
+    }
+    for (const o of targetOrders) {
+      if (!isStoreOwnerOrAdmin(auth, o.store.userId)) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado a uno o más pedidos' });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended(o.store)) {
+        return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+      }
+    }
+
+    const nextStage: ServerWorkflowStage | null = VALID_WORKFLOW_STAGES.has(rawWorkflowStage)
+      ? rawWorkflowStage
+      : null;
+
+    const updatedOrders: any[] = [];
+    for (const o of targetOrders) {
+      const resolvedStage: ServerWorkflowStage = nextStage || mapDbStatusToDefaultStage(String(status || o.status));
+      const resolvedStatus = status ? String(status).trim() : mapStageToDbStatus(resolvedStage, o.paymentCondition);
+      const prevStage = (o.workflowStage as ServerWorkflowStage) || mapDbStatusToDefaultStage(o.status);
+
+      const upd = await prisma.order.update({
+        where: { id: o.id },
+        data: {
+          status: resolvedStatus as any,
+          workflowStage: resolvedStage as any,
+          ...(typeof rejectionReason === 'string' && rejectionReason.trim() ? { rejectionReason: rejectionReason.trim() } : {}),
+          ...(typeof rejectionComment === 'string' && rejectionComment.trim() ? { rejectionComment: rejectionComment.trim() } : {}),
+          history: {
+            create: {
+              action: resolvedStage === 'rechazado' ? 'rejected' : 'status_changed',
+              fromStage: prevStage,
+              toStage: resolvedStage,
+              title: `Actualización masiva: ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
+              details: `${STAGE_LABELS_ES[prevStage] || o.status} → ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
+              actor: 'Tienda',
+            },
+          },
+        },
+        include: {
+          items: true,
+          history: { orderBy: { createdAt: 'desc' } },
+        },
+      });
+      updatedOrders.push(serializeFullOrder(upd));
+      void chatbotModule.notifyOrderStatusChangeToWhatsapp(upd.id, resolvedStatus);
+    }
+
+    return res.json({ success: true, orders: updatedOrders });
+  } catch (err: any) {
+    console.error('Error in bulk status update:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error en actualización masiva' });
+  }
+});
+
+// AJAX API: Edición completa de pedido (pago, productos, envío, promoción, cliente/entrega, facturación)
+app.patch('/api/orders/:id', async (req, res) => {
+  try {
+    const orderId = String(req.params.id || '').trim();
+    if (!orderId) {
+      return res.status(400).json({ success: false, error: 'Falta ID de pedido' });
+    }
+
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+
+    const existing = await prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        items: true,
+        store: { select: { id: true, userId: true, isDisabled: true, disabledReason: true } },
+      },
+    });
+    if (!existing) {
+      return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
+    }
+    if (!isStoreOwnerOrAdmin(auth, existing.store.userId)) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    }
+    if (!auth.isAdmin && isStoreAdminSuspended(existing.store)) {
+      return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+    }
+
+    const body = req.body || {};
+    const updateData: Record<string, any> = {};
+    const historyEvents: Array<{
+      action: string;
+      fromStage?: string | null;
+      toStage?: string | null;
+      title: string;
+      details?: string | null;
+    }> = [];
+
+    // 1. Condición de pago y montos pagados / pendientes
+    if (body.paymentCondition !== undefined) {
+      if (!VALID_PAYMENT_CONDITIONS.has(body.paymentCondition)) {
+        return res.status(400).json({ success: false, error: 'Condición de pago inválida' });
+      }
+      updateData.paymentCondition = body.paymentCondition;
+      const condLabelMap: Record<string, string> = {
+        pendiente: 'Pendiente',
+        parcial: 'Pago parcial',
+        completo: 'Pago completo',
+        por_validar: 'Pago por validar',
+        contra_entrega: 'Contra entrega',
+      };
+      historyEvents.push({
+        action: 'payment_updated',
+        title: `Condición de pago: ${condLabelMap[body.paymentCondition] || body.paymentCondition}`,
+        details:
+          body.paymentCondition === 'parcial' && body.pendingPaymentAmount != null
+            ? `Saldo pendiente: S/ ${Number(body.pendingPaymentAmount).toFixed(2)}`
+            : null,
+      });
+    }
+    if (body.pendingPaymentAmount !== undefined) {
+      updateData.pendingPaymentAmount =
+        body.pendingPaymentAmount === null || body.pendingPaymentAmount === ''
+          ? null
+          : Math.max(0, Number(body.pendingPaymentAmount) || 0);
+    }
+    if (body.paidAmount !== undefined) {
+      updateData.paidAmount =
+        body.paidAmount === null || body.paidAmount === ''
+          ? null
+          : Math.max(0, Number(body.paidAmount) || 0);
+    }
+    if (body.paymentMethod !== undefined) {
+      updateData.paymentMethod = body.paymentMethod ? String(body.paymentMethod).trim() : null;
+    }
+
+    // 2. Campos simples de cliente, entrega, facturación, canal, prueba y notas
+    const strFields = [
+      'customerName',
+      'customerPhone',
+      'customerEmail',
+      'customerDocType',
+      'customerDocNumber',
+      'deliveryMethod',
+      'shippingCarrier',
+      'trackingCode',
+      'trackingStatus',
+      'trackingUrl',
+      'shippingAddress',
+      'shippingDistrict',
+      'shippingCity',
+      'shippingRegion',
+      'deliveryInstructions',
+      'billingType',
+      'billingCountry',
+      'billingName',
+      'billingDocType',
+      'billingDocNumber',
+      'salesChannel',
+      'orderOrigin',
+      'promotionId',
+      'promotionName',
+      'notes',
+    ] as const;
+
+    let customerOrDeliveryEdited = false;
+    let shippingCarrierEdited = false;
+    for (const f of strFields) {
+      if (body[f] !== undefined) {
+        updateData[f] = body[f] === null || String(body[f]).trim() === '' ? null : String(body[f]).trim();
+        if (['customerName', 'customerPhone', 'customerEmail', 'customerDocType', 'customerDocNumber', 'shippingAddress', 'shippingDistrict', 'shippingCity', 'shippingRegion', 'deliveryInstructions'].includes(f)) {
+          customerOrDeliveryEdited = true;
+        }
+        if (['deliveryMethod', 'shippingCarrier', 'trackingCode'].includes(f)) {
+          shippingCarrierEdited = true;
+        }
+      }
+    }
+    if (body.isTestOrder !== undefined) {
+      updateData.isTestOrder = Boolean(body.isTestOrder);
+    }
+    if (customerOrDeliveryEdited) {
+      historyEvents.push({
+        action: 'customer_updated',
+        title: 'Datos de cliente y entrega actualizados',
+        details: updateData.shippingAddress || updateData.customerName || null,
+      });
+    }
+    if (shippingCarrierEdited) {
+      historyEvents.push({
+        action: 'shipping_updated',
+        title: `Envío actualizado: ${updateData.shippingCarrier || updateData.deliveryMethod || 'Sin definir'}`,
+        details: updateData.trackingCode ? `Tracking: ${updateData.trackingCode}` : null,
+      });
+    }
+
+    // 3. Costo de envío, descuento de promoción y recálculo de items si se enviaron
+    const nextShippingCost =
+      body.shippingCost !== undefined ? Math.max(0, Number(body.shippingCost) || 0) : Number(existing.shippingCost || 0);
+    const nextDiscountAmount =
+      body.discountAmount !== undefined ? Math.max(0, Number(body.discountAmount) || 0) : Number(existing.discountAmount || 0);
+
+    if (body.shippingCost !== undefined) {
+      updateData.shippingCost = nextShippingCost;
+    }
+    if (body.discountAmount !== undefined) {
+      updateData.discountAmount = nextDiscountAmount;
+    }
+    if (body.promotionName !== undefined && body.promotionName) {
+      historyEvents.push({
+        action: 'promotion_applied',
+        title: `Promoción aplicada: ${String(body.promotionName)}`,
+        details: nextDiscountAmount > 0 ? `Descuento S/ ${nextDiscountAmount.toFixed(2)}` : null,
+      });
+    }
+
+    let replacementItems: Array<{
+      name: string;
+      price: number;
+      quantity: number;
+      productId: string | null;
+      imageUrl: string | null;
+      variantOptionIds: string[];
+    }> | null = null;
+
+    if (Array.isArray(body.items)) {
+      if (body.items.length === 0) {
+        return res.status(400).json({ success: false, error: 'Un pedido necesita al menos un producto.' });
+      }
+      const pIds: string[] = Array.from(
+        new Set<string>(body.items.map((it: any) => (typeof it?.productId === 'string' ? it.productId.trim() : '')).filter(Boolean))
+      );
+      const dbProds = pIds.length
+        ? await prisma.product.findMany({ where: { id: { in: pIds }, storeId: existing.storeId }, select: { id: true, images: true } })
+        : [];
+      const imgMap = new Map<string, string | null>();
+      for (const p of dbProds) {
+        imgMap.set(p.id, Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null);
+      }
+
+      const builtItems = body.items.map((it: any) => {
+        const pid = it.productId ? String(it.productId).trim() : null;
+        return {
+          name: String(it.name || 'Producto').trim(),
+          price: Math.max(0, Number(it.price) || 0),
+          quantity: Math.min(1000, Math.max(1, parseInt(it.quantity, 10) || 1)),
+          productId: pid,
+          imageUrl: it.imageUrl ? String(it.imageUrl) : (pid ? imgMap.get(pid) || null : null),
+          variantOptionIds: Array.isArray(it.variantOptionIds) ? it.variantOptionIds.map(String) : [],
+        };
+      });
+      replacementItems = builtItems;
+
+      const itemsSubtotal = builtItems.reduce((sum: number, it: { price: number; quantity: number }) => sum + it.price * it.quantity, 0);
+      updateData.amount = Math.max(0, Number((itemsSubtotal - nextDiscountAmount + nextShippingCost).toFixed(2)));
+      historyEvents.push({
+        action: 'items_updated',
+        title: 'Productos y envío editados',
+        details: `${builtItems.reduce((s: number, i: { quantity: number }) => s + i.quantity, 0)} unidad(es) · Total S/ ${updateData.amount.toFixed(2)}`,
+      });
+    } else if (body.shippingCost !== undefined || body.discountAmount !== undefined) {
+      const currentItemsSubtotal = existing.items.reduce((sum, it) => sum + Number(it.price) * it.quantity, 0);
+      updateData.amount = Math.max(0, Number((currentItemsSubtotal - nextDiscountAmount + nextShippingCost).toFixed(2)));
+    } else if (body.amount !== undefined && Number.isFinite(Number(body.amount)) && Number(body.amount) >= 0) {
+      updateData.amount = Number(body.amount);
+    }
+
+    // Recalcular pendingPaymentAmount si aplica pago completo/parcial
+    if (updateData.paymentCondition === 'completo') {
+      const finalAmt = updateData.amount !== undefined ? Number(updateData.amount) : Number(existing.amount);
+      updateData.pendingPaymentAmount = 0;
+      updateData.paidAmount = finalAmt;
+    }
+
+    // 4. Etapa de flujo opcional
+    if (body.workflowStage && VALID_WORKFLOW_STAGES.has(body.workflowStage)) {
+      const nextStage: ServerWorkflowStage = body.workflowStage;
+      const nextPayCond = updateData.paymentCondition ?? existing.paymentCondition;
+      updateData.workflowStage = nextStage;
+      updateData.status = mapStageToDbStatus(nextStage, nextPayCond);
+      if (nextStage !== existing.workflowStage) {
+        historyEvents.push({
+          action: 'status_changed',
+          fromStage: existing.workflowStage,
+          toStage: nextStage,
+          title: `Estado actualizado a ${STAGE_LABELS_ES[nextStage]}`,
+          details: null,
+        });
+      }
+    }
+
+    const updatedOrder = await prisma.$transaction(async (tx) => {
+      if (replacementItems) {
+        // Trigger order_items_before_delete_stock devuelve el stock previo si stockCommitted = true,
+        // y order_items_after_insert_stock descuenta los nuevos items automáticamente.
+        await tx.orderItem.deleteMany({ where: { orderId } });
+      }
+      return tx.order.update({
+        where: { id: orderId },
+        data: {
+          ...updateData,
+          ...(replacementItems ? { items: { create: replacementItems } } : {}),
+          ...(historyEvents.length > 0
+            ? {
+                history: {
+                  create: historyEvents.map((ev) => ({
+                    action: ev.action,
+                    fromStage: ev.fromStage || null,
+                    toStage: ev.toStage || null,
+                    title: ev.title,
+                    details: ev.details || null,
+                    actor: 'Tienda',
+                  })),
+                },
+              }
+            : {}),
+        },
+        include: {
+          items: true,
+          history: { orderBy: { createdAt: 'desc' } },
+        },
+      });
+    });
+
+    return res.json({ success: true, order: serializeFullOrder(updatedOrder) });
+  } catch (err: any) {
+    console.error('Error updating order via PATCH:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar pedido' });
+  }
+});
+
+// AJAX API: Integración persistente con Shalom Pro por tienda
+app.get('/api/integrations/shipping/shalom', async (req, res) => {
+  try {
+    const storeSlug = String(req.query.storeSlug || '').trim().toLowerCase();
+    if (!storeSlug) return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) return res.status(401).json({ success: false, error: 'No autenticado' });
+    const store = await prisma.store.findFirst({
+      where: { OR: [{ username: storeSlug }, { id: storeSlug }], deletedAt: null },
+      select: { id: true, userId: true },
+    });
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+
+    const integration = await prisma.storeShippingIntegration.findUnique({
+      where: { storeId_provider: { storeId: store.id, provider: 'shalom' } },
+    });
+    return res.json({ success: true, integration: integration || { provider: 'shalom', isConnected: false } });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Error obteniendo Shalom' });
+  }
+});
+
+app.post('/api/integrations/shipping/shalom', async (req, res) => {
+  try {
+    const { storeSlug, accountUser, accountCode, documentNumber, originAgency, defaultService } = req.body || {};
+    if (!storeSlug) return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) return res.status(401).json({ success: false, error: 'No autenticado' });
+    const cleanStoreSlug = String(storeSlug).trim().toLowerCase();
+    const store = await prisma.store.findFirst({
+      where: { OR: [{ username: cleanStoreSlug }, { id: cleanStoreSlug }], deletedAt: null },
+      select: { id: true, userId: true },
+    });
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+
+    const cleanDoc = String(documentNumber || '').trim();
+    const cleanUser = String(accountUser || '').trim();
+    if (!cleanDoc && !cleanUser) {
+      return res.status(400).json({ success: false, error: 'Ingresa tu RUC/DNI o usuario de Shalom Pro.' });
+    }
+
+    const saved = await prisma.storeShippingIntegration.upsert({
+      where: { storeId_provider: { storeId: store.id, provider: 'shalom' } },
+      create: {
+        storeId: store.id,
+        provider: 'shalom',
+        isConnected: true,
+        accountUser: cleanUser || null,
+        accountCode: accountCode ? String(accountCode).trim() : null,
+        documentNumber: cleanDoc || null,
+        originAgency: originAgency ? String(originAgency).trim() : 'Lima - Agencia Principal',
+        config: { defaultService: defaultService || 'Agencia a Agencia' },
+        connectedAt: new Date(),
+      },
+      update: {
+        isConnected: true,
+        accountUser: cleanUser || null,
+        accountCode: accountCode ? String(accountCode).trim() : null,
+        documentNumber: cleanDoc || null,
+        originAgency: originAgency ? String(originAgency).trim() : 'Lima - Agencia Principal',
+        config: { defaultService: defaultService || 'Agencia a Agencia' },
+        connectedAt: new Date(),
+      },
+    });
+    return res.json({ success: true, integration: saved });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Error conectando Shalom' });
+  }
+});
+
+app.delete('/api/integrations/shipping/shalom', async (req, res) => {
+  try {
+    const storeSlug = String(req.query.storeSlug || req.body?.storeSlug || '').trim().toLowerCase();
+    if (!storeSlug) return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) return res.status(401).json({ success: false, error: 'No autenticado' });
+    const store = await prisma.store.findFirst({
+      where: { OR: [{ username: storeSlug }, { id: storeSlug }], deletedAt: null },
+      select: { id: true, userId: true },
+    });
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+
+    await prisma.storeShippingIntegration.updateMany({
+      where: { storeId: store.id, provider: 'shalom' },
+      data: { isConnected: false },
+    });
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Error desconectando Shalom' });
+  }
+});
+
+app.post('/api/orders/:id/shalom-dispatch', async (req, res) => {
+  try {
+    const orderId = String(req.params.id || '').trim();
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) return res.status(401).json({ success: false, error: 'No autenticado' });
+
+    const existing = await prisma.order.findUnique({
+      where: { id: orderId },
+      include: { store: { select: { id: true, userId: true } } },
+    });
+    if (!existing) return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
+    if (!isStoreOwnerOrAdmin(auth, existing.store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+
+    const shalom = await prisma.storeShippingIntegration.findUnique({
+      where: { storeId_provider: { storeId: existing.storeId, provider: 'shalom' } },
+    });
+    if (!shalom?.isConnected) {
+      return res.status(400).json({ success: false, error: 'Primero conecta tu cuenta de Shalom Pro.' });
+    }
+
+    const destinationAgency = String(req.body?.destinationAgency || existing.shippingDistrict || existing.shippingAddress || 'Por confirmar').trim();
+    const trackingCode = existing.trackingCode || `SHL-${Date.now().toString().slice(-6)}`;
+    const trackingUrl = `https://rastreo.shalom.pe/?codigo=${encodeURIComponent(trackingCode)}`;
+    const updated = await prisma.order.update({
+      where: { id: orderId },
+      data: {
+        shippingCarrier: 'Shalom',
+        deliveryMethod: existing.deliveryMethod || 'Shalom',
+        trackingCode,
+        trackingStatus: 'Orden generada en Shalom Pro',
+        trackingUrl,
+        history: {
+          create: {
+            action: 'shipping_updated',
+            title: `Guía Shalom generada (${trackingCode})`,
+            details: `Origen: ${shalom.originAgency || 'Principal'} → Destino: ${destinationAgency}`,
+            actor: 'Shalom Pro',
+          },
+        },
+      },
+      include: {
+        items: true,
+        history: { orderBy: { createdAt: 'desc' } },
+      },
+    });
+    return res.json({ success: true, order: serializeFullOrder(updated) });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Error generando envío Shalom' });
   }
 });
 
@@ -3180,15 +3954,41 @@ app.post('/api/orders', async (req, res) => {
   try {
     const {
       id: providedOrderId,
+      orderNumber: providedOrderNumber,
       storeSlug,
       storeId: providedStoreId,
       amount,
       currency = 'PEN',
+      status: providedStatus,
+      workflowStage: providedWorkflowStage,
+      paymentCondition: providedPaymentCondition,
+      pendingPaymentAmount,
+      paidAmount,
+      salesChannel: providedSalesChannel,
+      orderOrigin: providedOrderOrigin,
+      isTestOrder,
       customerName,
       customerPhone,
+      customerEmail,
+      customerDocType,
+      customerDocNumber,
       paymentMethod,
       deliveryMethod,
+      shippingCarrier,
+      shippingCost: providedShippingCost,
       shippingAddress,
+      shippingDistrict,
+      shippingCity,
+      shippingRegion,
+      deliveryInstructions,
+      billingType,
+      billingCountry,
+      billingName,
+      billingDocType,
+      billingDocNumber,
+      promotionId,
+      promotionName,
+      discountAmount: providedDiscountAmount,
       notes,
       additionalFieldValues,
       couponCode,
@@ -3248,9 +4048,12 @@ app.post('/api/orders', async (req, res) => {
       price: number;
       quantity: number;
       productId: string | null;
+      imageUrl: string | null;
       variantOptionIds: string[];
     }> = [];
     let calculatedAmount = 0;
+    let resolvedShippingCost = Math.max(0, Number(providedShippingCost) || 0);
+    let resolvedDiscountAmount = Math.max(0, Number(providedDiscountAmount) || 0);
 
     if (process.env.DATABASE_URL && !isOwnerOrAdminCaller) {
       const productIds = Array.from(
@@ -3317,6 +4120,7 @@ app.post('/api/orders', async (req, res) => {
           price: unitPrice,
           quantity: qty,
           productId: dbProduct.id,
+          imageUrl: Array.isArray(dbProduct.images) && dbProduct.images.length > 0 ? dbProduct.images[0] : null,
           variantOptionIds: requestedOptionIds,
         });
       }
@@ -3346,7 +4150,7 @@ app.post('/api/orders', async (req, res) => {
           }
         }
       }
-
+      resolvedDiscountAmount = discountAmount;
       const discountedSubtotal = Math.max(0, itemsSubtotal - discountAmount);
 
       let shippingCost = 0;
@@ -3367,6 +4171,7 @@ app.post('/api/orders', async (req, res) => {
           shippingCost = Math.max(0, Number(deliveryField.fixedShippingCost));
         }
       }
+      resolvedShippingCost = shippingCost;
 
       let paymentAdjustment = 0;
       if (paymentMethod) {
@@ -3391,16 +4196,34 @@ app.post('/api/orders', async (req, res) => {
 
       calculatedAmount = Math.max(0, Number((discountedSubtotal + shippingCost + paymentAdjustment).toFixed(2)));
     } else {
-      normalizedItems = items.map((it: any) => ({
-        name: String(it.name || 'Producto').trim(),
-        price: Math.max(0, Number(it.price) || 0),
-        quantity: Math.min(1000, Math.max(1, parseInt(it.quantity, 10) || 1)),
-        productId: it.productId || null,
-        variantOptionIds: Array.isArray(it.variantOptionIds) ? it.variantOptionIds : [],
-      }));
+      const pIds = Array.from(
+        new Set(items.map((it: any) => (typeof it?.productId === 'string' ? it.productId.trim() : '')).filter(Boolean))
+      );
+      const dbProds = pIds.length
+        ? await prisma.product.findMany({ where: { id: { in: pIds }, storeId: targetStoreId }, select: { id: true, images: true } })
+        : [];
+      const imgMap = new Map<string, string | null>();
+      for (const p of dbProds) {
+        imgMap.set(p.id, Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null);
+      }
+
+      normalizedItems = items.map((it: any) => {
+        const pid = it.productId ? String(it.productId).trim() : null;
+        return {
+          name: String(it.name || 'Producto').trim(),
+          price: Math.max(0, Number(it.price) || 0),
+          quantity: Math.min(1000, Math.max(1, parseInt(it.quantity, 10) || 1)),
+          productId: pid,
+          imageUrl: it.imageUrl ? String(it.imageUrl) : (pid ? imgMap.get(pid) || null : null),
+          variantOptionIds: Array.isArray(it.variantOptionIds) ? it.variantOptionIds : [],
+        };
+      });
       const itemsSum = normalizedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
       const parsedAmount = Number(amount);
-      calculatedAmount = Number.isFinite(parsedAmount) && parsedAmount >= 0 ? parsedAmount : itemsSum;
+      calculatedAmount =
+        Number.isFinite(parsedAmount) && parsedAmount >= 0
+          ? parsedAmount
+          : Math.max(0, Number((itemsSum - resolvedDiscountAmount + resolvedShippingCost).toFixed(2)));
     }
 
     const cleanOrderId =
@@ -3408,38 +4231,118 @@ app.post('/api/orders', async (req, res) => {
         ? providedOrderId.trim()
         : undefined;
 
+    const orderNumber =
+      typeof providedOrderNumber === 'string' && providedOrderNumber.trim()
+        ? providedOrderNumber.trim()
+        : await generateNextStoreOrderNumber(targetStoreId);
+
+    const payMethodLower = String(paymentMethod || '').toLowerCase();
+    const defaultPayCondition: ServerPaymentCondition =
+      /yape|plin|transfer|tarjeta|mercado/.test(payMethodLower)
+        ? 'por_validar'
+        : /efectivo|contra/.test(payMethodLower)
+          ? 'contra_entrega'
+          : 'pendiente';
+
+    const resolvedPayCondition: ServerPaymentCondition =
+      isOwnerOrAdminCaller && VALID_PAYMENT_CONDITIONS.has(providedPaymentCondition)
+        ? providedPaymentCondition
+        : defaultPayCondition;
+
+    const resolvedStage: ServerWorkflowStage =
+      isOwnerOrAdminCaller && VALID_WORKFLOW_STAGES.has(providedWorkflowStage)
+        ? providedWorkflowStage
+        : isOwnerOrAdminCaller && providedStatus && ['Confirmado', 'Cobrado', 'Enviado', 'Entregado'].includes(String(providedStatus))
+          ? mapDbStatusToDefaultStage(String(providedStatus))
+          : 'en_validacion';
+
+    const resolvedStatus = isOwnerOrAdminCaller
+      ? (providedStatus && ['Pendiente', 'Confirmado', 'Cobrado', 'Enviado', 'Entregado'].includes(String(providedStatus))
+          ? String(providedStatus)
+          : mapStageToDbStatus(resolvedStage, resolvedPayCondition))
+      : 'Pendiente';
+
+    const resolvedChannel =
+      isOwnerOrAdminCaller && typeof providedSalesChannel === 'string' && providedSalesChannel.trim()
+        ? providedSalesChannel.trim()
+        : 'Página web';
+    const resolvedOrigin =
+      isOwnerOrAdminCaller && typeof providedOrderOrigin === 'string' && providedOrderOrigin.trim()
+        ? providedOrderOrigin.trim()
+        : 'Catálogo web';
+
     const createdOrder = await prisma.order.create({
       data: {
         ...(cleanOrderId ? { id: cleanOrderId } : {}),
         storeId: targetStoreId,
+        orderNumber,
         amount: calculatedAmount,
         currency: currency || 'PEN',
-        status: 'Pendiente',
+        status: resolvedStatus as any,
+        workflowStage: resolvedStage as any,
+        paymentCondition: resolvedPayCondition as any,
+        pendingPaymentAmount:
+          resolvedPayCondition === 'completo'
+            ? 0
+            : pendingPaymentAmount != null
+              ? Math.max(0, Number(pendingPaymentAmount) || 0)
+              : null,
+        paidAmount:
+          resolvedPayCondition === 'completo'
+            ? calculatedAmount
+            : paidAmount != null
+              ? Math.max(0, Number(paidAmount) || 0)
+              : 0,
+        salesChannel: resolvedChannel,
+        orderOrigin: resolvedOrigin,
+        isTestOrder: isOwnerOrAdminCaller ? Boolean(isTestOrder) : false,
         customerName: customerName ? String(customerName).trim() : null,
         customerPhone: customerPhone ? String(customerPhone).trim() : null,
+        customerEmail: customerEmail ? String(customerEmail).trim() : null,
+        customerDocType: customerDocType ? String(customerDocType).trim() : null,
+        customerDocNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
         paymentMethod: paymentMethod ? String(paymentMethod).trim() : null,
         deliveryMethod: deliveryMethod ? String(deliveryMethod).trim() : null,
+        shippingCarrier: shippingCarrier ? String(shippingCarrier).trim() : null,
+        shippingCost: resolvedShippingCost,
         shippingAddress: shippingAddress ? String(shippingAddress).trim() : null,
+        shippingDistrict: shippingDistrict ? String(shippingDistrict).trim() : null,
+        shippingCity: shippingCity ? String(shippingCity).trim() : null,
+        shippingRegion: shippingRegion ? String(shippingRegion).trim() : null,
+        deliveryInstructions: deliveryInstructions ? String(deliveryInstructions).trim() : null,
+        billingType: billingType ? String(billingType).trim() : null,
+        billingCountry: billingCountry ? String(billingCountry).trim() : 'Perú',
+        billingName: billingName ? String(billingName).trim() : null,
+        billingDocType: billingDocType ? String(billingDocType).trim() : null,
+        billingDocNumber: billingDocNumber ? String(billingDocNumber).trim() : null,
+        promotionId: promotionId ? String(promotionId).trim() : null,
+        promotionName: promotionName ? String(promotionName).trim() : null,
+        discountAmount: resolvedDiscountAmount,
         notes: notes ? String(notes).trim() : null,
         additionalFieldValues: additionalFieldValues || null,
         items: {
           create: normalizedItems,
         },
+        history: {
+          create: {
+            action: 'created',
+            fromStage: null,
+            toStage: resolvedStage,
+            title: 'Pedido registrado',
+            details: `Pedido #${orderNumber} registrado vía ${resolvedChannel} (${resolvedOrigin}).`,
+            actor: resolvedOrigin,
+          },
+        },
       },
       include: {
         items: true,
+        history: { orderBy: { createdAt: 'desc' } },
       },
     });
 
     return res.status(201).json({
       success: true,
-      order: {
-        id: createdOrder.id,
-        amount: Number(createdOrder.amount),
-        currency: createdOrder.currency,
-        status: createdOrder.status,
-        createdAt: createdOrder.createdAt,
-      },
+      order: serializeFullOrder(createdOrder),
     });
   } catch (err: any) {
     console.error('Error creating order via API:', err);

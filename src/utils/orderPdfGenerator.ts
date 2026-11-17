@@ -1,6 +1,15 @@
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
-import { Order, StoreSettings } from '../types';
+import { Order, Product, StoreSettings } from '../types';
+import {
+  getEffectiveCarrier,
+  getEffectivePaymentCondition,
+  getEffectiveWorkflowStage,
+  getItemImage,
+  getOrderDisplayNumber,
+  PAYMENT_CONDITION_META,
+  STAGE_META,
+} from '../views/orders/orderHelpers';
 
 /**
  * Formatea la fecha y hora exactamente como en el comprobante:
@@ -131,7 +140,28 @@ export function getOrderDetailsList(
     }
   }
 
-  // 8. Notas / Aclaraciones
+  // 8. Carrier / Tracking / Facturación si existen
+  const carrier = order.shippingCarrier || order.deliveryMethod;
+  if (carrier && !addedLabels.has('envío / courier')) {
+    list.push({ label: 'ENVÍO / COURIER', value: String(carrier) });
+  }
+  if (order.trackingCode) {
+    list.push({ label: 'CÓDIGO DE RASTREO', value: String(order.trackingCode) });
+  }
+  if (order.customerDocNumber) {
+    list.push({
+      label: 'DOCUMENTO CLIENTE',
+      value: `${order.customerDocType || 'DOC'} ${order.customerDocNumber}`,
+    });
+  }
+  if (order.billingType) {
+    list.push({
+      label: 'COMPROBANTE',
+      value: `${order.billingType}${order.billingName ? ` — ${order.billingName}` : ''}${order.billingDocNumber ? ` (${order.billingDocType || 'DOC'} ${order.billingDocNumber})` : ''}`,
+    });
+  }
+
+  // 9. Notas / Aclaraciones
   if (order.notes && !addedLabels.has('aclaraciones del pedido')) {
     list.push({ label: 'ACLARACIONES DEL PEDIDO', value: String(order.notes) });
   }
@@ -151,9 +181,9 @@ export function getOrderDetailsList(
  */
 export function generateOrderReceiptHtml(order: Order, settings?: StoreSettings): string {
   const storeName = (settings?.businessName || settings?.username || 'MI TIENDA').toUpperCase();
-  const orderId = order.id.toUpperCase();
+  const orderId = getOrderDisplayNumber(order).toUpperCase();
   const dateFormatted = formatOrderDate(order.dateStr || order.createdAt);
-  const status = order.status || 'Confirmado';
+  const status = STAGE_META[getEffectiveWorkflowStage(order)]?.label || order.status || 'Confirmado';
   const currency = order.currency || 'PEN';
   const currencySymbol = 'S/';
   const detailsList = getOrderDetailsList(order, settings);
@@ -424,11 +454,11 @@ export function printOrderPdf(order: Order, settings?: StoreSettings): void {
 export function generateComanda80mmHtml(order: Order, settings?: StoreSettings): string {
   const storeName = (settings?.businessName || settings?.username || 'MI TIENDA').toUpperCase();
   const dateFormatted = formatOrderDate(order.dateStr || order.createdAt);
-  const status = order.status || 'Confirmado';
+  const status = STAGE_META[getEffectiveWorkflowStage(order)]?.label || order.status || 'Confirmado';
   const currency = order.currency || 'PEN';
   const currencySymbol = 'S/';
   const details = getOrderDetailsList(order, settings);
-  const orderIdClean = order.id.toUpperCase().replace(/^#/, '');
+  const orderIdClean = getOrderDisplayNumber(order).toUpperCase();
 
   const itemsHtml = (order.items && order.items.length > 0)
     ? order.items.map((item) => {
@@ -623,11 +653,11 @@ export async function downloadComandaTicket(order: Order, settings?: StoreSettin
 export function generateComandaA4Html(order: Order, settings?: StoreSettings): string {
   const storeName = (settings?.businessName || settings?.username || 'MI TIENDA').toUpperCase();
   const dateFormatted = formatOrderDate(order.dateStr || order.createdAt);
-  const status = order.status || 'Confirmado';
+  const status = STAGE_META[getEffectiveWorkflowStage(order)]?.label || order.status || 'Confirmado';
   const currency = order.currency || 'PEN';
   const currencySymbol = 'S/';
   const details = getOrderDetailsList(order, settings);
-  const orderIdClean = order.id.toUpperCase().replace(/^#/, '');
+  const orderIdClean = getOrderDisplayNumber(order).toUpperCase();
 
   const itemsHtml = (order.items && order.items.length > 0)
     ? order.items.map((item) => {
@@ -847,3 +877,269 @@ function printDirectHtml(htmlContent: string, title: string): void {
     }
   }, 60000);
 }
+
+function escapeHtml(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+async function renderMultiPageHtmlPdf(htmlContent: string, filename: string, title: string): Promise<void> {
+  const tempDiv = document.createElement('div');
+  tempDiv.style.position = 'fixed';
+  tempDiv.style.left = '-9999px';
+  tempDiv.style.top = '0';
+  tempDiv.style.width = '780px';
+  tempDiv.style.background = '#ffffff';
+  tempDiv.innerHTML = htmlContent;
+  document.body.appendChild(tempDiv);
+
+  try {
+    const targetElement = (tempDiv.firstElementChild as HTMLElement) || tempDiv;
+    const canvas = await html2canvas(targetElement, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      logging: false,
+      backgroundColor: '#ffffff',
+    });
+
+    const imgData = canvas.toDataURL('image/png');
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4',
+    });
+
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const margin = 8;
+    const usableWidth = pageWidth - margin * 2;
+    const imgTotalHeightMm = (canvas.height * usableWidth) / canvas.width;
+
+    let heightLeft = imgTotalHeightMm;
+    let position = margin;
+
+    pdf.addImage(imgData, 'PNG', margin, position, usableWidth, imgTotalHeightMm);
+    heightLeft -= pageHeight - margin * 2;
+
+    while (heightLeft > 2) {
+      pdf.addPage();
+      position = margin - (imgTotalHeightMm - heightLeft);
+      pdf.addImage(imgData, 'PNG', margin, position, usableWidth, imgTotalHeightMm);
+      heightLeft -= pageHeight - margin * 2;
+    }
+
+    pdf.save(filename);
+  } catch (err) {
+    console.error('Error generando PDF múltiple:', err);
+    printDirectHtml(htmlContent, title);
+  } finally {
+    if (document.body.contains(tempDiv)) {
+      document.body.removeChild(tempDiv);
+    }
+  }
+}
+
+/**
+ * PDF "Para despachar": Cliente, teléfono, documento, dirección, courier/tracking, saldo por cobrar.
+ */
+export async function downloadOrdersDispatchPdf(
+  orders: Order[],
+  settings?: StoreSettings
+): Promise<void> {
+  if (!orders || orders.length === 0) return;
+  const storeName = escapeHtml(settings?.businessName || settings?.username || 'Mi Tienda');
+  const todayStr = new Date().toLocaleDateString('es-PE');
+
+  const cardsHtml = orders
+    .map((order) => {
+      const displayId = escapeHtml(getOrderDisplayNumber(order));
+      const dateStr = escapeHtml(formatOrderDate(order.dateStr || order.createdAt));
+      const payMeta = PAYMENT_CONDITION_META[getEffectivePaymentCondition(order)];
+      const pending = Number(order.pendingPaymentAmount ?? 0);
+      const carrier = escapeHtml(getEffectiveCarrier(order) || 'Por asignar');
+      const tracking = order.trackingCode ? ` · Guía: ${escapeHtml(order.trackingCode)}` : '';
+      const addressLine = [
+        order.shippingAddress,
+        order.shippingDistrict,
+        order.shippingCity,
+        order.shippingRegion,
+      ]
+        .filter(Boolean)
+        .join(', ');
+      const docLine = order.customerDocNumber
+        ? `${order.customerDocType || 'DOC'}: ${order.customerDocNumber}`
+        : 'Sin documento';
+      const itemsCount = (order.items || []).reduce((acc, it) => acc + (it.quantity || 1), 0);
+
+      return `
+        <div style="border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; background: #ffffff; page-break-inside: avoid;">
+          <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed #cbd5e1; padding-bottom: 10px; margin-bottom: 12px;">
+            <div>
+              <div style="font-size: 16px; font-weight: 800; color: #0f172a;">PEDIDO #${displayId}</div>
+              <div style="font-size: 11px; color: #64748b; margin-top: 2px;">${dateStr} · ${itemsCount} ${itemsCount === 1 ? 'unidad' : 'unidades'}</div>
+            </div>
+            <div style="text-align: right;">
+              <div style="display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #ecfdf5; color: #164e43; border: 1px solid #a7f3d0;">
+                ${carrier}${tracking}
+              </div>
+              <div style="font-size: 12px; font-weight: 700; color: #0f172a; margin-top: 4px;">
+                Total: S/ ${Number(order.amount || 0).toFixed(2)}
+                ${pending > 0 ? `<span style="color: #b45309;"> · Por cobrar: S/ ${pending.toFixed(2)}</span>` : ` · <span style="color: #164e43;">${escapeHtml(payMeta.label)}</span>`}
+              </div>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; font-size: 12.5px;">
+            <div>
+              <div style="font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase;">Destinatario</div>
+              <div style="font-weight: 700; color: #0f172a; margin-top: 2px;">${escapeHtml(order.customerName || 'Cliente')}</div>
+              <div style="color: #334155; margin-top: 2px;">Tel: ${escapeHtml(order.customerPhone || '-')}</div>
+              <div style="color: #475569; margin-top: 2px;">${escapeHtml(docLine)}</div>
+            </div>
+            <div>
+              <div style="font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase;">Destino / Dirección</div>
+              <div style="font-weight: 600; color: #0f172a; margin-top: 2px;">${escapeHtml(addressLine || 'Retiro / Agencia por confirmar')}</div>
+              ${order.deliveryInstructions ? `<div style="color: #475569; margin-top: 3px;">Ref: ${escapeHtml(order.deliveryInstructions)}</div>` : ''}
+              ${order.notes ? `<div style="color: #64748b; margin-top: 3px;">Nota: ${escapeHtml(order.notes)}</div>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  const html = `
+    <div style="width: 780px; padding: 26px 28px; background: #ffffff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; box-sizing: border-box;">
+      <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #164e43; padding-bottom: 10px; margin-bottom: 18px;">
+        <div>
+          <div style="font-size: 11px; font-weight: 700; color: #164e43; text-transform: uppercase; letter-spacing: 0.06em;">GUÍA DE DESPACHO</div>
+          <h1 style="margin: 2px 0 0 0; font-size: 22px; font-weight: 800; color: #0f172a;">${storeName} — Para despachar</h1>
+        </div>
+        <div style="text-align: right; font-size: 12px; color: #475569;">
+          <div><strong>${orders.length}</strong> ${orders.length === 1 ? 'pedido' : 'pedidos'}</div>
+          <div>Generado: ${todayStr}</div>
+        </div>
+      </div>
+      ${cardsHtml}
+    </div>
+  `;
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  await renderMultiPageHtmlPdf(html, `Para_despachar_${stamp}.pdf`, 'Pedidos para despachar');
+}
+
+/**
+ * PDF "Para separar" (Picking list con fotos, checkboxes y totales consolidados)
+ */
+export async function downloadOrdersPickingPdf(
+  orders: Order[],
+  settings?: StoreSettings,
+  products: Product[] = []
+): Promise<void> {
+  if (!orders || orders.length === 0) return;
+  const storeName = escapeHtml(settings?.businessName || settings?.username || 'Mi Tienda');
+  const todayStr = new Date().toLocaleDateString('es-PE');
+
+  const summaryMap = new Map<string, { name: string; qty: number; image: string | null }>();
+  for (const order of orders) {
+    for (const it of order.items || []) {
+      const key = `${it.productId || ''}_${it.name}`.toLowerCase();
+      const existing = summaryMap.get(key);
+      const img = getItemImage(it, products);
+      if (existing) {
+        existing.qty += Number(it.quantity) || 1;
+        if (!existing.image && img) existing.image = img;
+      } else {
+        summaryMap.set(key, {
+          name: it.name,
+          qty: Number(it.quantity) || 1,
+          image: img,
+        });
+      }
+    }
+  }
+
+  const orderSectionsHtml = orders
+    .map((order) => {
+      const displayId = escapeHtml(getOrderDisplayNumber(order));
+      const rows = (order.items || [])
+        .map((it) => {
+          const img = getItemImage(it, products);
+          const thumbHtml = img
+            ? `<img src="${escapeHtml(img)}" alt="" crossorigin="anonymous" style="width: 36px; height: 36px; border-radius: 6px; object-fit: cover; border: 1px solid #e2e8f0;" />`
+            : `<div style="width: 36px; height: 36px; border-radius: 6px; background: #f1f5f9; border: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #64748b;">ITEM</div>`;
+          return `
+            <tr style="border-bottom: 1px solid #f1f5f9;">
+              <td style="padding: 8px 6px; width: 28px;"><div style="width: 15px; height: 15px; border: 1.5px solid #64748b; border-radius: 4px;"></div></td>
+              <td style="padding: 8px 6px; width: 46px;">${thumbHtml}</td>
+              <td style="padding: 8px 8px; font-size: 13px; font-weight: 600; color: #0f172a;">${escapeHtml(it.name)}</td>
+              <td style="padding: 8px 8px; font-size: 14px; font-weight: 800; color: #164e43; text-align: right; white-space: nowrap;">× ${Number(it.quantity) || 1}</td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      return `
+        <div style="border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; page-break-inside: avoid;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <div style="font-size: 14px; font-weight: 800; color: #0f172a;">
+              PEDIDO #${displayId} <span style="font-weight: 500; color: #64748b;">— ${escapeHtml(order.customerName || order.customerPhone || 'Cliente')}</span>
+            </div>
+            <div style="font-size: 11.5px; font-weight: 600; color: #164e43;">
+              ${escapeHtml(getEffectiveCarrier(order) || 'Sin envío')}
+            </div>
+          </div>
+          <table style="width: 100%; border-collapse: collapse;">
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `;
+    })
+    .join('');
+
+  const summaryRows = Array.from(summaryMap.values())
+    .sort((a, b) => b.qty - a.qty)
+    .map(
+      (item) => `
+      <tr style="border-bottom: 1px solid #e2e8f0;">
+        <td style="padding: 7px 8px; font-size: 12.5px; font-weight: 600; color: #0f172a;">${escapeHtml(item.name)}</td>
+        <td style="padding: 7px 8px; font-size: 13px; font-weight: 800; color: #164e43; text-align: right;">${item.qty} uds.</td>
+      </tr>
+    `
+    )
+    .join('');
+
+  const html = `
+    <div style="width: 780px; padding: 26px 28px; background: #ffffff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; box-sizing: border-box;">
+      <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #164e43; padding-bottom: 10px; margin-bottom: 18px;">
+        <div>
+          <div style="font-size: 11px; font-weight: 700; color: #164e43; text-transform: uppercase; letter-spacing: 0.06em;">LISTA DE SEPARACIÓN (PICKING)</div>
+          <h1 style="margin: 2px 0 0 0; font-size: 22px; font-weight: 800; color: #0f172a;">${storeName} — Para separar</h1>
+        </div>
+        <div style="text-align: right; font-size: 12px; color: #475569;">
+          <div><strong>${orders.length}</strong> ${orders.length === 1 ? 'pedido' : 'pedidos'}</div>
+          <div>Generado: ${todayStr}</div>
+        </div>
+      </div>
+
+      ${orderSectionsHtml}
+
+      <div style="margin-top: 18px; border: 1.5px solid #a7f3d0; background: #f0fdf4; border-radius: 12px; padding: 14px 16px; page-break-inside: avoid;">
+        <div style="font-size: 12px; font-weight: 800; color: #164e43; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 8px;">
+          Resumen total de unidades a separar
+        </div>
+        <table style="width: 100%; border-collapse: collapse;">
+          <tbody>${summaryRows}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  await renderMultiPageHtmlPdf(html, `Para_separar_${stamp}.pdf`, 'Lista para separar pedidos');
+}
+
