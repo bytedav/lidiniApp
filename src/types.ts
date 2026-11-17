@@ -1,5 +1,6 @@
 export type MainTab = 
   | 'inicio' 
+  | 'caja'
   | 'productos' 
   | 'promociones'
   | 'planes'
@@ -44,6 +45,8 @@ export interface ProductVariantOption {
   hasStock: boolean;
   stockQuantity?: number;
   visible: boolean;
+  sku?: string;
+  barcode?: string;
 }
 
 export interface ProductVariant {
@@ -79,6 +82,8 @@ export interface Product {
   depth?: string;
   height?: string;
   width?: string;
+  sku?: string;
+  barcode?: string;
   sortOrder?: number;
 }
 
@@ -236,6 +241,31 @@ export interface StoreSettings {
   disabledReason?: string;
   isWhatsappVerified?: boolean;
   isPersonalPhoneVerified?: boolean;
+  cajaAskName?: boolean;
+  cajaAskEmail?: boolean;
+  cajaAskNote?: boolean;
+}
+
+export interface CajaOrderFieldsConfig {
+  nombre: boolean;
+  correo: boolean;
+  observacion: boolean;
+}
+
+export interface StoreCustomer {
+  id: string;
+  storeId?: string;
+  name: string;
+  phone: string;
+  countryCode: string;
+  email?: string;
+  docType?: string;
+  docNumber?: string;
+  notes?: string;
+  ordersCount: number;
+  totalSpent?: number;
+  lastOrderAt?: string | Date | null;
+  createdAt?: string | Date;
 }
 
 export interface BalanceTransaction {
@@ -336,6 +366,7 @@ export interface Order {
   isTestOrder?: boolean;
   items: OrderItem[];
   history?: OrderHistoryEntry[];
+  customerId?: string;
   customerName?: string;
   customerPhone?: string;
   customerEmail?: string;

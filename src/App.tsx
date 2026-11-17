@@ -14,7 +14,9 @@ import {
   Order,
   OrderStatus,
   OrderWorkflowStage,
-  StoreShippingIntegration
+  StoreShippingIntegration,
+  StoreCustomer,
+  CajaOrderFieldsConfig
 } from './types';
 import { 
   initialSettings,
@@ -46,7 +48,8 @@ import {
   primeStoreDataCache,
   primeClientAccessToken,
   clearClientAccessToken,
-  submitFeedbackToSupabase
+  submitFeedbackToSupabase,
+  saveCajaFieldsToDB
 } from './services/storeService';
 import { deleteImageFromR2 } from './services/r2Service';
 import { supabase } from './utils/supabase';
@@ -62,7 +65,8 @@ import { BalanceModal } from './components/BalanceModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { HomeView } from './views/HomeView';
-import { getEffectiveWorkflowStage } from './views/orders/orderHelpers';
+import { CajaView } from './views/CajaView';
+import { getEffectiveWorkflowStage, OrderTableTab } from './views/orders/orderHelpers';
 import { ProductsView } from './views/ProductsView';
 import { PromotionsView } from './views/PromotionsView';
 import { PlansView } from './views/PlansView';
@@ -141,12 +145,15 @@ export default function App() {
   const [settings, setSettings] = useState<StoreSettings>(() => ({ ...initialSettings }));
   const [products, setProducts] = useState<Product[]>([]);
   const [inicioSubTab, setInicioSubTab] = useState<InicioSubTab>('general');
+  const [ordersInitialTab, setOrdersInitialTab] = useState<OrderTableTab>('por-confirmar');
+  const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
   const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
   const [promoteSubTab, setPromoteSubTab] = useState<PromocionarSubTab>('compartir');
   const [chatbotFilter, setChatbotFilter] = useState<'all' | 'unattended'>('all');
   const [balance, setBalance] = useState<number>(0);
   const [transactions, setTransactions] = useState<BalanceTransaction[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [customers, setCustomers] = useState<StoreCustomer[]>([]);
   const [shippingIntegrations, setShippingIntegrations] = useState<StoreShippingIntegration[]>([]);
   const [visits, setVisits] = useState<StoreVisit[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
@@ -183,6 +190,7 @@ export default function App() {
     setCategories([]);
     setTransactions([]);
     setOrders([]);
+    setCustomers([]);
     setShippingIntegrations([]);
     setVisits([]);
     setBalance(0);
@@ -205,6 +213,7 @@ export default function App() {
     setBalance(data.balance || 0);
     setTransactions(data.transactions || []);
     setOrders(data.orders || []);
+    setCustomers(data.customers || []);
     setShippingIntegrations(data.shippingIntegrations || []);
     setVisits(data.visits || []);
     setSubscription(data.subscription || null);
@@ -562,6 +571,7 @@ export default function App() {
       setProducts((prev) => (sameJson(prev, fresh.products || []) ? prev : fresh.products || []));
       setCategories((prev) => (sameJson(prev, fresh.categories || []) ? prev : fresh.categories || []));
       setOrders((prev) => (sameJson(prev, fresh.orders || []) ? prev : fresh.orders || []));
+      setCustomers((prev) => (sameJson(prev, fresh.customers || []) ? prev : fresh.customers || []));
       setShippingIntegrations((prev) =>
         sameJson(prev, fresh.shippingIntegrations || []) ? prev : fresh.shippingIntegrations || []
       );
@@ -586,6 +596,7 @@ export default function App() {
       { table: 'orders', filter: `storeId=eq.${storeId}` },
       { table: 'order_items' },
       { table: 'order_history' },
+      { table: 'store_customers', filter: `storeId=eq.${storeId}` },
       { table: 'store_shipping_integrations', filter: `storeId=eq.${storeId}` },
       { table: 'store_visits', filter: `storeId=eq.${storeId}` },
       { table: 'categories', filter: `storeId=eq.${storeId}` },
@@ -918,6 +929,86 @@ export default function App() {
     handleNavigateToTab(tab as MainTab, subTab);
   };
 
+  const handleLocalStockDeduct = (
+    deductItems: Array<{ productId?: string | null; quantity: number; variantOptionIds?: string[] }>
+  ) => {
+    if (!deductItems || deductItems.length === 0) return;
+    setProducts((prev) =>
+      prev.map((prod) => {
+        const matching = deductItems.filter((it) => it.productId && it.productId === prod.id);
+        if (matching.length === 0) return prod;
+
+        let nextProd = prod;
+        const totalQty = matching.reduce((sum, it) => sum + Math.max(0, Number(it.quantity || 0)), 0);
+
+        if (prod.manageStock && typeof prod.stockQuantity === 'number') {
+          const nextStock = Math.max(0, prod.stockQuantity - totalQty);
+          nextProd = {
+            ...nextProd,
+            stockQuantity: nextStock,
+            hasStock: nextStock > 0,
+          };
+        }
+
+        const optionQtyMap = new Map<string, number>();
+        matching.forEach((it) => {
+          (it.variantOptionIds || []).forEach((optId) => {
+            optionQtyMap.set(optId, (optionQtyMap.get(optId) || 0) + Math.max(0, Number(it.quantity || 0)));
+          });
+        });
+
+        if (optionQtyMap.size > 0 && Array.isArray(nextProd.variants) && nextProd.variants.length > 0) {
+          nextProd = {
+            ...nextProd,
+            variants: nextProd.variants.map((variant) => ({
+              ...variant,
+              options: variant.options.map((opt) => {
+                const sub = optionQtyMap.get(opt.id);
+                if (!sub || typeof opt.stockQuantity !== 'number') return opt;
+                const nextOptStock = Math.max(0, opt.stockQuantity - sub);
+                return {
+                  ...opt,
+                  stockQuantity: nextOptStock,
+                  hasStock: nextOptStock > 0,
+                };
+              }),
+            })),
+          };
+        }
+
+        return nextProd;
+      })
+    );
+  };
+
+  const handleCreateOrder = async (
+    newOrder: Order,
+    opts?: { silentToast?: boolean }
+  ): Promise<{ success: boolean; order?: Order; error?: string }> => {
+    setOrders((prev) => [newOrder, ...prev]);
+    const res = await trackWrite(() => createOrderInSupabase(newOrder, settings.username));
+    if (!res.success) {
+      setOrders((prev) => prev.filter((o) => o.id !== newOrder.id));
+      notifyAction(res.error || 'No se pudo guardar el pedido en la base de datos', 'error');
+      return { success: false, error: res.error };
+    }
+    const savedOrder = res.order || newOrder;
+    setOrders((prev) => prev.map((o) => (o.id === newOrder.id ? savedOrder : o)));
+    if (settings.username) {
+      void loadStoreData(settings.username)
+        .then((refreshed) => {
+          if (refreshed?.orders) setOrders(refreshed.orders);
+          if (refreshed?.products) setProducts(refreshed.products);
+          if (refreshed?.customers) setCustomers(refreshed.customers);
+        })
+        .catch(() => {});
+    }
+    if (!opts?.silentToast) {
+      notifyAction(`Pedido #${savedOrder.orderNumber || savedOrder.id} registrado`);
+    }
+    return { success: true, order: savedOrder };
+  };
+
   const effectiveProductLimit: number | null = (() => {
     if (subscription && 'productLimit' in subscription && subscription.productLimit !== undefined) {
       return subscription.productLimit;
@@ -1098,7 +1189,66 @@ export default function App() {
         </div>
       )}
 
-      {screen === 'dashboard' && !isSystemSuspended && (
+      {screen === 'dashboard' && !isSystemSuspended && activeTab === 'caja' && (
+        <CajaView
+          settings={settings}
+          products={products}
+          orders={orders}
+          customers={customers}
+          pendingOrdersCount={
+            orders.filter(
+              (o) => o.workflowStage === 'en_validacion' || (!o.workflowStage && o.status === 'Pendiente')
+            ).length
+          }
+          onClose={() => {
+            setInicioSubTab('pedidos');
+            setActiveTab('inicio');
+          }}
+          onEditPaymentMethods={() => {
+            setSettingsSubTab('metodos-pago');
+            setActiveTab('configuracion');
+          }}
+          onOpenPlans={() => handleOpenUpgradePlanFromBanner()}
+          onOpenHelp={() => setIsHelpModalOpen(true)}
+          onOpenYago={() => setActiveTab('chatbot')}
+          onOpenPendingOrders={() => {
+            setOrdersInitialTab('por-confirmar');
+            setInicioSubTab('pedidos');
+            setActiveTab('inicio');
+          }}
+          onCreateOrder={(newOrder) => handleCreateOrder(newOrder, { silentToast: true })}
+          onLocalStockDeduct={handleLocalStockDeduct}
+          onCustomerSaved={(savedCust) => {
+            setCustomers((prev) => {
+              const idx = prev.findIndex((c) => c.id === savedCust.id);
+              if (idx >= 0) return prev.map((c, i) => (i === idx ? savedCust : c));
+              return [savedCust, ...prev];
+            });
+          }}
+          onSaveFieldsConfig={async (nextFields: CajaOrderFieldsConfig) => {
+            const targetSlug = settings.username || getActiveSession()?.slug || '';
+            setSettings((prev) => ({
+              ...prev,
+              cajaAskName: nextFields.nombre,
+              cajaAskEmail: nextFields.correo,
+              cajaAskNote: nextFields.observacion,
+            }));
+            const res = await trackWrite(() => saveCajaFieldsToDB(targetSlug, nextFields));
+            if (!res.success) {
+              notifyAction(res.error || 'No se pudo guardar la configuración de Caja', 'error');
+            }
+            return res;
+          }}
+          onOpenOrderInTerminados={(ord) => {
+            setOrdersInitialTab('terminados');
+            setFocusOrderId(ord.id);
+            setInicioSubTab('pedidos');
+            setActiveTab('inicio');
+          }}
+        />
+      )}
+
+      {screen === 'dashboard' && !isSystemSuspended && activeTab !== 'caja' && (
         <DashboardLayout
           activeTab={activeTab}
           activeSubTab={
@@ -1209,24 +1359,11 @@ export default function App() {
                 visits={visits}
                 subTab={inicioSubTab}
                 onSubTabChange={setInicioSubTab}
-                onCreateOrder={async (newOrder) => {
-                  setOrders((prev) => [newOrder, ...prev]);
-                  const res = await trackWrite(() => createOrderInSupabase(newOrder, settings.username));
-                  if (!res.success) {
-                    setOrders((prev) => prev.filter((o) => o.id !== newOrder.id));
-                    notifyAction(res.error || 'No se pudo guardar el pedido en la base de datos', 'error');
-                    return { success: false, error: res.error };
-                  }
-                  const savedOrder = res.order || newOrder;
-                  setOrders((prev) => prev.map((o) => (o.id === newOrder.id ? savedOrder : o)));
-                  if (settings.username) {
-                    void loadStoreData(settings.username).then((refreshed) => {
-                      if (refreshed?.orders) setOrders(refreshed.orders);
-                    }).catch(() => {});
-                  }
-                  notifyAction(`Pedido #${savedOrder.orderNumber || savedOrder.id} registrado`);
-                  return { success: true, order: savedOrder };
-                }}
+                onOpenCaja={() => setActiveTab('caja')}
+                ordersInitialTab={ordersInitialTab}
+                focusOrderId={focusOrderId}
+                onClearFocusOrder={() => setFocusOrderId(null)}
+                onCreateOrder={(newOrder) => handleCreateOrder(newOrder)}
                 onUpdateOrderStatus={async (orderId, newStatusOrPayload) => {
                   const prevOrder = orders.find((o) => o.id === orderId);
                   const payload =

@@ -102,6 +102,10 @@ interface PedidosModuleProps {
   ) => Promise<{ success: boolean; orders?: Order[] }>;
   onRequestDeleteOrder: (order: Order) => void;
   onOrderSynced?: (order: Order) => void;
+  onOpenCaja?: () => void;
+  initialTableTab?: OrderTableTab;
+  focusOrderId?: string | null;
+  onClearFocusOrder?: () => void;
 }
 
 const MONTH_NAMES_ES = [
@@ -139,9 +143,13 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
   onBulkUpdateOrderStatus,
   onRequestDeleteOrder,
   onOrderSynced,
+  onOpenCaja,
+  initialTableTab,
+  focusOrderId,
+  onClearFocusOrder,
 }) => {
   const [viewMode, setViewMode] = useState<'table' | 'board'>('table');
-  const [tableTab, setTableTab] = useState<OrderTableTab>('por-confirmar');
+  const [tableTab, setTableTab] = useState<OrderTableTab>(initialTableTab || 'por-confirmar');
   const [boardTab, setBoardTab] = useState<OrderBoardTab>('por-confirmar');
 
   // Filters
@@ -207,6 +215,14 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
 
   // Modals / Drawers
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!focusOrderId) return;
+    if (initialTableTab) setTableTab(initialTableTab);
+    setViewMode('table');
+    setSelectedOrderId(focusOrderId);
+    onClearFocusOrder?.();
+  }, [focusOrderId, initialTableTab, onClearFocusOrder]);
   const [manualModalState, setManualModalState] = useState<{
     open: boolean;
     preset: 'manual' | 'caja';
@@ -935,7 +951,11 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                     type="button"
                     onClick={() => {
                       setActivePopover(null);
-                      setManualModalState({ open: true, preset: 'caja' });
+                      if (onOpenCaja) {
+                        onOpenCaja();
+                      } else {
+                        setManualModalState({ open: true, preset: 'caja' });
+                      }
                     }}
                     className="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
                   >
@@ -2542,7 +2562,11 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
               type="button"
               onClick={() => {
                 setMobileNewSheetOpen(false);
-                setManualModalState({ open: true, preset: 'caja' });
+                if (onOpenCaja) {
+                  onOpenCaja();
+                } else {
+                  setManualModalState({ open: true, preset: 'caja' });
+                }
               }}
               className="w-full p-3.5 rounded-2xl border border-slate-200 flex items-center gap-3 text-left"
             >

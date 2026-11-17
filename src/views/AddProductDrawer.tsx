@@ -54,12 +54,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     initialProduct ? (initialProduct.badges || []) : ['Nuevo']
   );
   const [showDimensions, setShowDimensions] = useState(false);
+  const [showCodes, setShowCodes] = useState(false);
 
   // Dimensions state
   const [weight, setWeight] = useState('');
   const [depth, setDepth] = useState('');
   const [height, setHeight] = useState('');
   const [width, setWidth] = useState('');
+
+  // Barcode / SKU state (Caja POS)
+  const [sku, setSku] = useState('');
+  const [barcode, setBarcode] = useState('');
 
   // Multi-image state
   const [images, setImages] = useState<string[]>([]);
@@ -127,6 +132,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setHeight(initialProduct.height || '');
       setWidth(initialProduct.width || '');
       setShowDimensions(Boolean(initialProduct.weight || initialProduct.depth || initialProduct.height || initialProduct.width));
+      setSku(initialProduct.sku || '');
+      setBarcode(initialProduct.barcode || '');
+      setShowCodes(Boolean(initialProduct.sku || initialProduct.barcode));
       const rawImgs = Array.isArray(initialProduct.images) ? initialProduct.images : [];
       const cleanImgs = rawImgs.filter(
         (img) => typeof img === 'string' && img.trim() && !img.startsWith('blob:') && !img.startsWith('data:')
@@ -184,6 +192,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setDepth('');
       setHeight('');
       setWidth('');
+      setShowCodes(false);
+      setSku('');
+      setBarcode('');
       setImages([]);
       setVariants([]);
       setCollapsedVariants({});
@@ -371,6 +382,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       depth,
       height,
       width,
+      sku: sku.trim() || undefined,
+      barcode: barcode.trim() || undefined,
     };
 
     setIsSaving(true);
@@ -764,6 +777,53 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       </div>
                       <span className="text-xs text-slate-400 block pt-0.5">Ej: 20 cm</span>
                     </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 6b. Código de barras y SKU (para Caja POS) */}
+            <div className="border border-slate-200 rounded-xl p-4 bg-[#fbfdfc] space-y-3.5">
+              <button
+                type="button"
+                onClick={() => setShowCodes(!showCodes)}
+                className="w-full flex items-center justify-between font-bold text-slate-800 hover:text-slate-900 cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5 text-sm">
+                  Código de barras y SKU <span className="text-[11px] font-medium text-slate-400">(Caja)</span>
+                </span>
+                <span className="p-1 rounded-md border border-slate-200 bg-white">
+                  {showCodes ? <IoChevronUpOutline className="w-3.5 h-3.5 text-slate-600" /> : <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-600" />}
+                </span>
+              </button>
+
+              {showCodes && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 animate-fade-in">
+                  <div className="space-y-1">
+                    <label className="block font-bold text-slate-700 text-xs">Código de barras</label>
+                    <input
+                      type="text"
+                      value={barcode}
+                      onChange={(e) => {
+                        setBarcode(e.target.value);
+                        setIsDirty(true);
+                      }}
+                      placeholder="Ej: 7751234567890"
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:bg-white focus:border-slate-300 text-slate-900 outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block font-bold text-slate-700 text-xs">SKU</label>
+                    <input
+                      type="text"
+                      value={sku}
+                      onChange={(e) => {
+                        setSku(e.target.value);
+                        setIsDirty(true);
+                      }}
+                      placeholder="Ej: POLO-NEG-M"
+                      className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:bg-white focus:border-slate-300 text-slate-900 outline-none"
+                    />
                   </div>
                 </div>
               )}

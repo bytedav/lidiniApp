@@ -22,7 +22,7 @@ import {
 } from '../services/storeService';
 import { formatOrderDate } from '../utils/orderPdfGenerator';
 import { PedidosModule } from './orders/PedidosModule';
-import { getEffectiveWorkflowStage, getOrderDisplayNumber } from './orders/orderHelpers';
+import { getEffectiveWorkflowStage, getOrderDisplayNumber, OrderTableTab } from './orders/orderHelpers';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { NEWS_BADGE_CONFIG, fetchPublicPlans } from '../services/saasPublicService';
@@ -108,6 +108,10 @@ interface HomeViewProps {
   onClearAutoOpenPlanModal?: () => void;
   subTab?: InicioSubTab;
   onSubTabChange?: (tab: InicioSubTab) => void;
+  onOpenCaja?: () => void;
+  ordersInitialTab?: OrderTableTab;
+  focusOrderId?: string | null;
+  onClearFocusOrder?: () => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -135,6 +139,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onClearAutoOpenPlanModal,
   subTab: controlledSubTab,
   onSubTabChange,
+  onOpenCaja,
+  ordersInitialTab,
+  focusOrderId,
+  onClearFocusOrder,
 }) => {
   const [internalSubTab, setInternalSubTab] = useState<InicioSubTab>(controlledSubTab ?? 'general');
   const subTab = controlledSubTab ?? internalSubTab;
@@ -2100,6 +2108,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
           orders={orders}
           shippingIntegrations={shippingIntegrations}
           onShippingIntegrationsChange={onShippingIntegrationsChange}
+          onOpenCaja={onOpenCaja}
+          initialTableTab={ordersInitialTab}
+          focusOrderId={focusOrderId}
+          onClearFocusOrder={onClearFocusOrder}
           onCreateOrder={async (newOrder) => {
             if (onCreateOrder) return onCreateOrder(newOrder);
             return { success: false, error: 'Operación no disponible' };

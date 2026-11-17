@@ -1,0 +1,2460 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CajaOrderFieldsConfig,
+  Order,
+  OrderItem,
+  Product,
+  StoreCustomer,
+  StoreSettings,
+} from '../types';
+import { saveCajaCustomerToDB } from '../services/storeService';
+import { printOrderPdf } from '../utils/orderPdfGenerator';
+import { getOrderDisplayNumber, PAYMENT_METHODS_LIST } from './orders/orderHelpers';
+import { notifyAction } from '../components/ActionToast';
+import {
+  IoAddOutline,
+  IoBagHandleOutline,
+  IoCardOutline,
+  IoCheckmarkOutline,
+  IoChevronBackOutline,
+  IoChevronDownOutline,
+  IoChevronForwardOutline,
+  IoCloseOutline,
+  IoEllipsisHorizontal,
+  IoHelpCircleOutline,
+  IoInformationCircleOutline,
+  IoNotificationsOutline,
+  IoOpenOutline,
+  IoPersonAddOutline,
+  IoPersonOutline,
+  IoPrintOutline,
+  IoSearchOutline,
+  IoSettingsOutline,
+  IoSparklesOutline,
+  IoTrashOutline,
+  IoWalletOutline,
+} from '../components/Icons';
+
+export type CajaCustomer = StoreCustomer;
+
+interface CajaCartItem {
+  key: string;
+  productId: string;
+  name: string;
+  baseName: string;
+  price: number;
+  quantity: number;
+  imageUrl?: string | null;
+  variantOptionIds: string[];
+  variantLabel?: string;
+}
+
+interface CajaViewProps {
+  settings: StoreSettings;
+  products: Product[];
+  orders: Order[];
+  customers?: StoreCustomer[];
+  pendingOrdersCount?: number;
+  onClose: () => void;
+  onEditPaymentMethods: () => void;
+  onOpenPlans?: () => void;
+  onOpenHelp?: () => void;
+  onOpenYago?: () => void;
+  onOpenPendingOrders?: () => void;
+  onCreateOrder: (
+    order: Order
+  ) => Promise<{ success: boolean; order?: Order; error?: string }>;
+  onOpenOrderInTerminados?: (order: Order) => void;
+  onLocalStockDeduct?: (items: Array<{ productId?: string | null; quantity: number; variantOptionIds?: string[] }>) => void;
+  onCustomerSaved?: (customer: StoreCustomer) => void;
+  onSaveFieldsConfig?: (fields: CajaOrderFieldsConfig) => Promise<{ success: boolean; error?: string }> | void;
+}
+
+const COUNTRY_CODES = [
+  { code: 'PE', dial: '+51', placeholder: '912 345 678' },
+  { code: 'AR', dial: '+54', placeholder: '11 2345 6789' },
+  { code: 'CL', dial: '+56', placeholder: '9 1234 5678' },
+  { code: 'CO', dial: '+57', placeholder: '300 123 4567' },
+  { code: 'EC', dial: '+593', placeholder: '99 123 4567' },
+  { code: 'MX', dial: '+52', placeholder: '55 1234 5678' },
+  { code: 'BO', dial: '+591', placeholder: '71234567' },
+  { code: 'ES', dial: '+34', placeholder: '612 34 56 78' },
+  { code: 'US', dial: '+1', placeholder: '555 123 4567' },
+];
+
+const HangerIcon: React.FC<{ className?: string }> = ({ className = 'w-8 h-8' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M12 7a2 2 0 1 0-2-2c0 .6.3 1.1.8 1.5L12 7.5v1.3" />
+    <path d="M12 8.8 3.6 15.1A1.5 1.5 0 0 0 4.5 17.8h15a1.5 1.5 0 0 0 .9-2.7L12 8.8Z" />
+  </svg>
+);
+
+const BarcodeScanIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M4 7V5a1 1 0 0 1 1-1h2" />
+    <path d="M17 4h2a1 1 0 0 1 1 1v2" />
+    <path d="M20 17v2a1 1 0 0 1-1 1h-2" />
+    <path d="M7 20H5a1 1 0 0 1-1-1v-2" />
+    <line x1="8" y1="8" x2="8" y2="16" />
+    <line x1="11" y1="8" x2="11" y2="16" />
+    <line x1="14" y1="8" x2="14" y2="16" />
+    <line x1="16.5" y1="8" x2="16.5" y2="16" />
+  </svg>
+);
+
+function formatCajaMoney(amount: number): string {
+  const num = Number(amount || 0);
+  if (!Number.isFinite(num)) return '0';
+  if (Math.abs(num - Math.round(num)) < 0.005) {
+    return String(Math.round(num));
+  }
+  return num.toFixed(2);
+}
+
+function formatPhoneDisplay(raw: string): string {
+  const clean = String(raw || '').trim();
+  const digits = clean.replace(/\D/g, '');
+  if (digits.length === 9) {
+    return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+  }
+  return clean;
+}
+
+function normalizePhoneDigits(raw: string): string {
+  return String(raw || '').replace(/\D/g, '');
+}
+
+export const CajaView: React.FC<CajaViewProps> = ({
+  settings,
+  products,
+  orders,
+  customers: dbCustomers = [],
+  pendingOrdersCount = 0,
+  onClose,
+  onEditPaymentMethods,
+  onOpenPlans,
+  onOpenHelp,
+  onOpenYago,
+  onOpenPendingOrders,
+  onCreateOrder,
+  onOpenOrderInTerminados,
+  onLocalStockDeduct,
+  onCustomerSaved,
+  onSaveFieldsConfig,
+}) => {
+  const storeKey = settings.username || settings.id || 'default';
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [cartItems, setCartItems] = useState<CajaCartItem[]>([]);
+  const [selectedCustomer, setSelectedCustomer] = useState<CajaCustomer | null>(null);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string>('');
+  const [mobileStep, setMobileStep] = useState<'catalog' | 'checkout'>('catalog');
+  const [showMobileMoreMenu, setShowMobileMoreMenu] = useState(false);
+  const [showMobileNotifications, setShowMobileNotifications] = useState(false);
+  const [mobileUndoNotice, setMobileUndoNotice] = useState<{
+    productName: string;
+    addedQty: number;
+    prevCart: CajaCartItem[];
+  } | null>(null);
+  const [showMobileManualScanInput, setShowMobileManualScanInput] = useState(false);
+  const [isSavingCustomer, setIsSavingCustomer] = useState(false);
+  const [extraCustomers, setExtraCustomers] = useState<CajaCustomer[]>([]);
+
+  // Order fields config backed by PostgreSQL (`stores.cajaAskName`, `cajaAskEmail`, `cajaAskNote`)
+  const [fieldsConfig, setFieldsConfig] = useState<CajaOrderFieldsConfig>(() => ({
+    nombre: settings.cajaAskName !== undefined ? Boolean(settings.cajaAskName) : true,
+    correo: Boolean(settings.cajaAskEmail),
+    observacion: Boolean(settings.cajaAskNote),
+  }));
+
+  useEffect(() => {
+    setFieldsConfig({
+      nombre: settings.cajaAskName !== undefined ? Boolean(settings.cajaAskName) : true,
+      correo: Boolean(settings.cajaAskEmail),
+      observacion: Boolean(settings.cajaAskNote),
+    });
+  }, [settings.cajaAskName, settings.cajaAskEmail, settings.cajaAskNote]);
+
+  const updateFieldsConfig = (patch: Partial<CajaOrderFieldsConfig>) => {
+    const next: CajaOrderFieldsConfig = {
+      ...fieldsConfig,
+      ...patch,
+    };
+    setFieldsConfig(next);
+    void onSaveFieldsConfig?.(next);
+  };
+
+  // Active right-pane anchored popover ('customer' | 'payment' | null)
+  const [activePopover, setActivePopover] = useState<'customer' | 'payment' | null>(null);
+  const [customerPopoverMode, setCustomerPopoverMode] = useState<'search' | 'create'>('search');
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [newCustomerName, setNewCustomerName] = useState('');
+  const [newCustomerDial, setNewCustomerDial] = useState('+51');
+  const [newCustomerPhone, setNewCustomerPhone] = useState('');
+  const [paymentInfoOpen, setPaymentInfoOpen] = useState(false);
+
+  // Modals
+  const [productModalState, setProductModalState] = useState<{
+    product: Product;
+    editingKey?: string;
+  } | null>(null);
+  const [modalQty, setModalQty] = useState<number>(1);
+  const [selectedVariantOptions, setSelectedVariantOptions] = useState<Record<string, string[]>>({});
+
+  const [showFieldsModal, setShowFieldsModal] = useState(false);
+  const [showHelpModal, setShowHelpModal] = useState(false);
+  const [discardModalMode, setDiscardModalMode] = useState<'clear' | 'exit' | null>(null);
+
+  // Optional checkout extra fields modal (when Correo or Observación is toggled ON, or Nombre is ON without a customer)
+  const [showCloseOrderFieldsModal, setShowCloseOrderFieldsModal] = useState(false);
+  const [checkoutName, setCheckoutName] = useState('');
+  const [checkoutEmail, setCheckoutEmail] = useState('');
+  const [checkoutNotes, setCheckoutNotes] = useState('');
+
+  // Scan modal
+  const [showScanModal, setShowScanModal] = useState(false);
+  const [scanCodeInput, setScanCodeInput] = useState('');
+  const [cameraScanActive, setCameraScanActive] = useState(false);
+  const [cameraScanError, setCameraScanError] = useState('');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const scanInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Sale registration state + toast
+  const [isSubmittingSale, setIsSubmittingSale] = useState(false);
+  const [completedSale, setCompletedSale] = useState<{
+    order: Order;
+    total: number;
+    units: number;
+    paymentMethod: string;
+    customerName?: string;
+  } | null>(null);
+  const [saleToast, setSaleToast] = useState<{
+    order: Order;
+    amount: number;
+    customerName?: string;
+  } | null>(null);
+
+  const popoverContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Close anchored popovers on outside click / Escape
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActivePopover(null);
+        setPaymentInfoOpen(false);
+      }
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      if (
+        activePopover &&
+        popoverContainerRef.current &&
+        !popoverContainerRef.current.contains(e.target as Node)
+      ) {
+        setActivePopover(null);
+        setPaymentInfoOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onMouseDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onMouseDown);
+    };
+  }, [activePopover]);
+
+  // Auto-dismiss sale toast & mobile undo notice
+  useEffect(() => {
+    if (!saleToast) return;
+    const id = window.setTimeout(() => setSaleToast(null), 6500);
+    return () => window.clearTimeout(id);
+  }, [saleToast]);
+
+  useEffect(() => {
+    if (!mobileUndoNotice) return;
+    const id = window.setTimeout(() => setMobileUndoNotice(null), 4500);
+    return () => window.clearTimeout(id);
+  }, [mobileUndoNotice]);
+
+  // Auto-return to mobile catalog if cart becomes empty while in checkout
+  useEffect(() => {
+    if (cartItems.length === 0 && mobileStep === 'checkout') {
+      setMobileStep('catalog');
+      setActivePopover(null);
+    }
+  }, [cartItems.length, mobileStep]);
+
+  // Stop camera when scan modal closes & auto-start camera on scanner open
+  useEffect(() => {
+    if (showScanModal) {
+      const id = window.setTimeout(() => {
+        void handleStartCameraScan();
+      }, 40);
+      return () => window.clearTimeout(id);
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    setCameraScanActive(false);
+    setCameraScanError('');
+    setShowMobileManualScanInput(false);
+  }, [showScanModal]);
+
+  // Aggregate customers from PostgreSQL store_customers + fallback legacy orders not yet in store_customers
+  const allCustomers = useMemo<CajaCustomer[]>(() => {
+    const map = new Map<string, CajaCustomer>();
+    const dbIds = new Set<string>();
+
+    const upsertEntry = (c: CajaCustomer) => {
+      const phoneKey = normalizePhoneDigits(c.phone);
+      const nameKey = c.name.trim().toLowerCase();
+      const key = phoneKey || (nameKey ? `name:${nameKey}` : `id:${c.id}`);
+      if (c.id && !c.id.startsWith('legacy_')) {
+        dbIds.add(c.id);
+      }
+      const existing = map.get(key);
+      if (existing) {
+        map.set(key, {
+          ...existing,
+          ...c,
+          name: c.name || existing.name,
+          phone: c.phone || existing.phone,
+          email: c.email || existing.email,
+          ordersCount: Math.max(Number(existing.ordersCount || 0), Number(c.ordersCount || 0)),
+        });
+      } else {
+        map.set(key, { ...c });
+      }
+    };
+
+    for (const c of dbCustomers) {
+      upsertEntry(c);
+    }
+    for (const c of extraCustomers) {
+      upsertEntry(c);
+    }
+
+    for (const ord of orders) {
+      if (ord.status === 'Cancelado' || ord.status === 'Rechazado') continue;
+      if (ord.customerId && dbIds.has(ord.customerId)) continue;
+      const phone = String(ord.customerPhone || '').trim();
+      const name = String(ord.customerName || '').trim();
+      if (!phone && (!name || name === 'Cliente mostrador')) continue;
+      const phoneKey = normalizePhoneDigits(phone);
+      const key = phoneKey || `name:${name.toLowerCase()}`;
+      const existing = map.get(key);
+      if (existing) {
+        if (!existing.name && name) existing.name = name;
+        if (!existing.email && ord.customerEmail) existing.email = ord.customerEmail;
+        if (existing.id.startsWith('legacy_')) {
+          existing.ordersCount += 1;
+        }
+      } else {
+        map.set(key, {
+          id: `legacy_${key}`,
+          name: name || '',
+          phone,
+          countryCode: '+51',
+          email: ord.customerEmail || undefined,
+          ordersCount: 1,
+        });
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => b.ordersCount - a.ordersCount);
+  }, [dbCustomers, extraCustomers, orders]);
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerSearch.trim().toLowerCase();
+    const qDigits = normalizePhoneDigits(customerSearch);
+    if (!q) return allCustomers;
+    return allCustomers.filter((c) => {
+      if (c.name.toLowerCase().includes(q)) return true;
+      if (c.phone.toLowerCase().includes(q)) return true;
+      if (qDigits && normalizePhoneDigits(c.phone).includes(qDigits)) return true;
+      return false;
+    });
+  }, [allCustomers, customerSearch]);
+
+  // Payment methods: combine core list with store's active paymentMethods
+  const paymentMethods = useMemo(() => {
+    const list: string[] = [...PAYMENT_METHODS_LIST];
+    if (settings.paymentMethods?.yapePlin?.isActive) {
+      if (!list.includes('Yape')) list.unshift('Yape');
+      if (!list.includes('Plin')) list.splice(1, 0, 'Plin');
+    }
+    return list;
+  }, [settings.paymentMethods]);
+
+  // Available catalog products filtered by search (name, category, id, sku, barcode, variant option sku/barcode)
+  const visibleProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return products
+      .filter((p) => p.isAvailable !== false && !p.isArchived && p.productType !== 'Oculto:')
+      .filter((p) => {
+        if (!q) return true;
+        if (
+          p.name.toLowerCase().includes(q) ||
+          (p.category || '').toLowerCase().includes(q) ||
+          p.id.toLowerCase().includes(q) ||
+          (p.sku || '').toLowerCase().includes(q) ||
+          (p.barcode || '').toLowerCase().includes(q)
+        ) {
+          return true;
+        }
+        return (p.variants || []).some((v) =>
+          (v.options || []).some(
+            (o) =>
+              (o.sku || '').toLowerCase().includes(q) ||
+              (o.barcode || '').toLowerCase().includes(q)
+          )
+        );
+      });
+  }, [products, searchQuery]);
+
+  // Count total units per productId in current cart
+  const cartQtyByProductId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of cartItems) {
+      map.set(item.productId, (map.get(item.productId) || 0) + item.quantity);
+    }
+    return map;
+  }, [cartItems]);
+
+  const distinctModelCount = useMemo(() => {
+    const ids = new Set(cartItems.map((it) => it.productId));
+    return ids.size;
+  }, [cartItems]);
+
+  const totalUnits = useMemo(
+    () => cartItems.reduce((sum, it) => sum + it.quantity, 0),
+    [cartItems]
+  );
+
+  const totalAmount = useMemo(
+    () => +cartItems.reduce((sum, it) => sum + it.price * it.quantity, 0).toFixed(2),
+    [cartItems]
+  );
+
+  const openProductQuantityModal = (
+    product: Product,
+    existingItem?: CajaCartItem,
+    preselectedOptionIds?: string[]
+  ) => {
+    const initVariants: Record<string, string[]> = {};
+    if (product.variants && product.variants.length > 0) {
+      for (const v of product.variants) {
+        if (existingItem) {
+          const matchedIds = v.options
+            .filter((o) => existingItem.variantOptionIds.includes(o.id))
+            .map((o) => o.id);
+          if (matchedIds.length > 0) {
+            initVariants[v.id] = matchedIds;
+            continue;
+          }
+        }
+        if (preselectedOptionIds && preselectedOptionIds.length > 0) {
+          const preIds = v.options
+            .filter((o) => preselectedOptionIds.includes(o.id))
+            .map((o) => o.id);
+          if (preIds.length > 0) {
+            initVariants[v.id] = preIds;
+            continue;
+          }
+        }
+        const firstVisible = v.options.find((o) => o.visible !== false && o.hasStock !== false) || v.options[0];
+        if (v.isRequired && firstVisible) {
+          initVariants[v.id] = [firstVisible.id];
+        } else {
+          initVariants[v.id] = [];
+        }
+      }
+    }
+    setSelectedVariantOptions(initVariants);
+    setModalQty(existingItem ? existingItem.quantity : 1);
+    setProductModalState({ product, editingKey: existingItem?.key });
+  };
+
+  const modalComputedPrice = useMemo(() => {
+    if (!productModalState) return 0;
+    const base = Number(productModalState.product.price || 0);
+    let extra = 0;
+    for (const v of productModalState.product.variants || []) {
+      const chosenIds = selectedVariantOptions[v.id] || [];
+      for (const opt of v.options || []) {
+        if (chosenIds.includes(opt.id)) {
+          extra += Number(opt.price || 0);
+        }
+      }
+    }
+    return +(base + extra).toFixed(2);
+  }, [productModalState, selectedVariantOptions]);
+
+  const toggleModalVariantOption = (
+    variantId: string,
+    optionId: string,
+    selectionType: 'una' | 'ilimitadas' | 'definir',
+    maxSelections?: number
+  ) => {
+    setSelectedVariantOptions((prev) => {
+      const curr = prev[variantId] || [];
+      if (selectionType === 'una') {
+        return { ...prev, [variantId]: curr.includes(optionId) ? [] : [optionId] };
+      }
+      if (curr.includes(optionId)) {
+        return { ...prev, [variantId]: curr.filter((id) => id !== optionId) };
+      }
+      if (selectionType === 'definir' && maxSelections && curr.length >= maxSelections) {
+        return prev;
+      }
+      return { ...prev, [variantId]: [...curr, optionId] };
+    });
+  };
+
+  const handleConfirmProductModal = () => {
+    if (!productModalState) return;
+    const { product, editingKey } = productModalState;
+    if (modalQty <= 0) {
+      if (editingKey) {
+        setCartItems((prev) => prev.filter((it) => it.key !== editingKey));
+      }
+      setProductModalState(null);
+      return;
+    }
+
+    // Check required variants
+    for (const v of product.variants || []) {
+      const chosen = selectedVariantOptions[v.id] || [];
+      if (v.isRequired && chosen.length === 0 && v.options.length > 0) {
+        notifyAction(`Selecciona una opción en "${v.title}"`, 'error');
+        return;
+      }
+    }
+
+    const optionIds: string[] = [];
+    const optionLabels: string[] = [];
+    for (const v of product.variants || []) {
+      const chosen = selectedVariantOptions[v.id] || [];
+      for (const opt of v.options || []) {
+        if (chosen.includes(opt.id)) {
+          optionIds.push(opt.id);
+          optionLabels.push(opt.name);
+        }
+      }
+    }
+
+    const variantLabel = optionLabels.length > 0 ? optionLabels.join(', ') : undefined;
+    const displayName = variantLabel ? `${product.name} (${variantLabel})` : product.name;
+    const key = `${product.id}_${optionIds.slice().sort().join('-')}`;
+    const img = product.imageUrl || product.images?.[0] || null;
+
+    setCartItems((prev) => {
+      const prevSnapshot = [...prev];
+      let next = [...prev];
+      if (editingKey) {
+        if (editingKey === key) {
+          return next.map((it) =>
+            it.key === editingKey
+              ? {
+                  ...it,
+                  quantity: modalQty,
+                  price: modalComputedPrice,
+                  name: displayName,
+                  variantOptionIds: optionIds,
+                  variantLabel,
+                }
+              : it
+          );
+        }
+        next = next.filter((it) => it.key !== editingKey);
+      }
+
+      const existingIdx = next.findIndex((it) => it.key === key);
+      if (existingIdx >= 0) {
+        next = next.map((it, idx) =>
+          idx === existingIdx
+            ? { ...it, quantity: it.quantity + modalQty, price: modalComputedPrice }
+            : it
+        );
+      } else {
+        next = [
+          ...next,
+          {
+            key,
+            productId: product.id,
+            name: displayName,
+            baseName: product.name,
+            price: modalComputedPrice,
+            quantity: modalQty,
+            imageUrl: img,
+            variantOptionIds: optionIds,
+            variantLabel,
+          },
+        ];
+      }
+
+      if (!editingKey) {
+        setMobileUndoNotice({
+          productName: product.name,
+          addedQty: modalQty,
+          prevCart: prevSnapshot,
+        });
+      }
+      return next;
+    });
+
+    setProductModalState(null);
+  };
+
+  const handleSaveNewCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanPhone = newCustomerPhone.trim();
+    const cleanName = newCustomerName.trim();
+    if ((!cleanPhone && !cleanName) || isSavingCustomer) return;
+
+    setIsSavingCustomer(true);
+    try {
+      const res = await saveCajaCustomerToDB(storeKey, {
+        name: cleanName,
+        phone: cleanPhone,
+        countryCode: newCustomerDial,
+      });
+
+      if (!res.success || !res.customer) {
+        notifyAction(res.error || 'No se pudo guardar la clienta en la base de datos', 'error');
+        return;
+      }
+
+      const saved = res.customer;
+      setExtraCustomers((prev) => {
+        const idx = prev.findIndex((c) => c.id === saved.id);
+        if (idx >= 0) return prev.map((c, i) => (i === idx ? saved : c));
+        return [saved, ...prev];
+      });
+      onCustomerSaved?.(saved);
+      setSelectedCustomer(saved);
+      setNewCustomerName('');
+      setNewCustomerPhone('');
+      setCustomerPopoverMode('search');
+      setActivePopover(null);
+      notifyAction('Clienta guardada');
+    } finally {
+      setIsSavingCustomer(false);
+    }
+  };
+
+  const executeSale = async (extra?: {
+    customerName?: string;
+    customerEmail?: string;
+    notes?: string;
+  }) => {
+    if (cartItems.length === 0 || !selectedPaymentMethod || isSubmittingSale) return;
+    setIsSubmittingSale(true);
+
+    const now = new Date();
+    const genNumber = String(Math.floor(100000 + Math.random() * 899999));
+    const finalName = (extra?.customerName ?? selectedCustomer?.name ?? '').trim();
+    const finalPhone = (selectedCustomer?.phone ?? '').trim();
+    const finalEmail = (extra?.customerEmail ?? selectedCustomer?.email ?? '').trim();
+    const finalNotes = (extra?.notes ?? '').trim();
+
+    const orderItems: OrderItem[] = cartItems.map((it, idx) => ({
+      id: `ci_${Date.now()}_${idx}`,
+      productId: it.productId,
+      name: it.name,
+      price: it.price,
+      quantity: it.quantity,
+      imageUrl: it.imageUrl || null,
+      variantOptionIds: it.variantOptionIds,
+    }));
+
+    const resolvedCustomerId =
+      selectedCustomer?.id && !selectedCustomer.id.startsWith('legacy_')
+        ? selectedCustomer.id
+        : undefined;
+
+    const newOrder: Order = {
+      id: `caja_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      orderNumber: genNumber,
+      dateStr: now.toISOString(),
+      createdAt: now.toISOString(),
+      amount: totalAmount,
+      currency: 'PEN',
+      status: 'Entregado',
+      workflowStage: 'finalizado',
+      paymentCondition: 'completo',
+      pendingPaymentAmount: 0,
+      paidAmount: totalAmount,
+      salesChannel: 'Tienda física',
+      orderOrigin: 'Caja',
+      customerId: resolvedCustomerId,
+      customerName: finalName || 'Cliente mostrador',
+      customerPhone: finalPhone || undefined,
+      customerEmail: finalEmail || undefined,
+      paymentMethod: selectedPaymentMethod,
+      deliveryMethod: 'Retiro en tienda',
+      shippingCarrier: 'Retiro en tienda',
+      notes: finalNotes || undefined,
+      items: orderItems,
+    };
+
+    try {
+      const res = await onCreateOrder(newOrder);
+      if (!res.success) {
+        setIsSubmittingSale(false);
+        return;
+      }
+      const savedOrder = res.order || newOrder;
+      onLocalStockDeduct?.(
+        orderItems.map((it) => ({
+          productId: it.productId,
+          quantity: it.quantity,
+          variantOptionIds: it.variantOptionIds,
+        }))
+      );
+
+      if (selectedCustomer) {
+        const incremented: CajaCustomer = {
+          ...selectedCustomer,
+          id: savedOrder.customerId || selectedCustomer.id,
+          ordersCount: Number(selectedCustomer.ordersCount || 0) + 1,
+        };
+        setExtraCustomers((prev) =>
+          prev.some((c) => c.id === incremented.id)
+            ? prev.map((c) => (c.id === incremented.id ? incremented : c))
+            : prev
+        );
+        onCustomerSaved?.(incremented);
+      }
+
+      const displayCustomer =
+        finalName && finalName !== 'Cliente mostrador'
+          ? finalName
+          : finalPhone || undefined;
+
+      setShowCloseOrderFieldsModal(false);
+      setCompletedSale({
+        order: savedOrder,
+        total: Number(savedOrder.amount ?? totalAmount),
+        units: totalUnits,
+        paymentMethod: selectedPaymentMethod,
+        customerName: displayCustomer,
+      });
+      setSaleToast({
+        order: savedOrder,
+        amount: Number(savedOrder.amount ?? totalAmount),
+        customerName: displayCustomer,
+      });
+
+      // Reset cart for next sale
+      setCartItems([]);
+      setSelectedCustomer(null);
+      setSelectedPaymentMethod('');
+      setCheckoutName('');
+      setCheckoutEmail('');
+      setCheckoutNotes('');
+      setMobileStep('catalog');
+      setMobileUndoNotice(null);
+    } finally {
+      setIsSubmittingSale(false);
+    }
+  };
+
+  const handleChargeClick = () => {
+    if (!selectedPaymentMethod || cartItems.length === 0 || isSubmittingSale) return;
+    const needsName = fieldsConfig.nombre && !selectedCustomer;
+    const needsExtra = fieldsConfig.correo || fieldsConfig.observacion || needsName;
+    if (needsExtra) {
+      setCheckoutName(selectedCustomer?.name || '');
+      setCheckoutEmail(selectedCustomer?.email || '');
+      setCheckoutNotes('');
+      setShowCloseOrderFieldsModal(true);
+      return;
+    }
+    void executeSale();
+  };
+
+  const handleScanLookup = (codeRaw: string) => {
+    const clean = codeRaw.trim().toLowerCase();
+    if (!clean) return;
+    const activeProds = products.filter(
+      (p) => p.isAvailable !== false && !p.isArchived && p.productType !== 'Oculto:'
+    );
+
+    let matchedOptionIds: string[] | undefined;
+    let match = activeProds.find(
+      (p) =>
+        (p.barcode || '').trim().toLowerCase() === clean ||
+        (p.sku || '').trim().toLowerCase() === clean ||
+        p.id.toLowerCase() === clean
+    );
+
+    if (!match) {
+      for (const p of activeProds) {
+        for (const v of p.variants || []) {
+          const matchedOpt = (v.options || []).find(
+            (o) =>
+              (o.barcode || '').trim().toLowerCase() === clean ||
+              (o.sku || '').trim().toLowerCase() === clean
+          );
+          if (matchedOpt) {
+            match = p;
+            matchedOptionIds = [matchedOpt.id];
+            break;
+          }
+        }
+        if (match) break;
+      }
+    }
+
+    if (!match) {
+      match =
+        activeProds.find((p) => p.name.toLowerCase() === clean) ||
+        activeProds.find((p) => p.name.toLowerCase().includes(clean));
+    }
+
+    if (!match) {
+      notifyAction(`No se encontró ningún modelo con "${codeRaw.trim()}"`, 'error');
+      return;
+    }
+    setShowScanModal(false);
+    setScanCodeInput('');
+    if (match.variants && match.variants.length > 0) {
+      openProductQuantityModal(match, undefined, matchedOptionIds);
+      return;
+    }
+    const img = match.imageUrl || match.images?.[0] || null;
+    const key = `${match.id}_`;
+    setCartItems((prev) => {
+      const idx = prev.findIndex((it) => it.key === key);
+      if (idx >= 0) {
+        return prev.map((it, i) => (i === idx ? { ...it, quantity: it.quantity + 1 } : it));
+      }
+      return [
+        ...prev,
+        {
+          key,
+          productId: match.id,
+          name: match.name,
+          baseName: match.name,
+          price: Number(match.price || 0),
+          quantity: 1,
+          imageUrl: img,
+          variantOptionIds: [],
+        },
+      ];
+    });
+    notifyAction(`+1 ${match.name} agregado a la venta`);
+  };
+
+  const handleStartCameraScan = async () => {
+    setCameraScanError('');
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setCameraScanError('No pudimos abrir la cámara en este dispositivo.');
+      return;
+    }
+    try {
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      }
+      mediaStreamRef.current = stream;
+      setCameraScanActive(true);
+      window.setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play().catch(() => {});
+        }
+      }, 60);
+
+      const BarcodeDetectorCtor = (window as any).BarcodeDetector;
+      if (BarcodeDetectorCtor) {
+        const detector = new BarcodeDetectorCtor({
+          formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'qr_code', 'upc_a'],
+        });
+        const tick = async () => {
+          if (!mediaStreamRef.current || !videoRef.current) return;
+          try {
+            const codes = await detector.detect(videoRef.current);
+            if (codes && codes.length > 0 && codes[0]?.rawValue) {
+              handleScanLookup(String(codes[0].rawValue));
+              return;
+            }
+          } catch {
+            // ignore frame error
+          }
+          if (mediaStreamRef.current) {
+            window.setTimeout(tick, 350);
+          }
+        };
+        window.setTimeout(tick, 400);
+      } else {
+        setCameraScanError('Cámara activa. Toca el botón verde si deseas buscar por código.');
+      }
+    } catch {
+      setCameraScanError('No pudimos abrir la cámara en este dispositivo.');
+    }
+  };
+
+  const handleCloseClick = () => {
+    if (cartItems.length > 0) {
+      setDiscardModalMode('exit');
+    } else {
+      onClose();
+    }
+  };
+
+  const handleConfirmDiscard = () => {
+    const mode = discardModalMode;
+    setCartItems([]);
+    setDiscardModalMode(null);
+    if (mode === 'exit') {
+      onClose();
+    }
+  };
+
+  const canCharge = Boolean(selectedPaymentMethod) && cartItems.length > 0 && !isSubmittingSale;
+
+  return (
+    <div className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden flex flex-col lg:flex-row bg-[#fcfcfd] text-slate-900 select-none">
+      {/* LEFT MAIN PANE: Header + Search/Scan + Product Grid (hidden on mobile when step === 'checkout') */}
+      <div
+        className={`${
+          mobileStep === 'checkout' ? 'hidden lg:flex' : 'flex'
+        } flex-1 flex-col min-w-0 min-h-0 bg-white lg:bg-[#fcfcfd]`}
+      >
+        {/* Top Bar */}
+        <header className="px-4 sm:px-7 pt-3.5 sm:pt-5 pb-3 sm:pb-3.5 flex items-center justify-between gap-4 shrink-0 relative">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={handleCloseClick}
+              aria-label="Cerrar Caja"
+              title="Volver al panel"
+              className="lg:hidden w-8 h-8 rounded-lg text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <IoChevronBackOutline className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleCloseClick}
+              aria-label="Cerrar Caja"
+              title="Volver al panel"
+              className="hidden lg:flex w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 items-center justify-center transition-colors cursor-pointer shadow-2xs shrink-0"
+            >
+              <IoCloseOutline className="w-5 h-5" />
+            </button>
+            <h1 className="text-[19px] sm:text-[22px] font-bold tracking-tight text-slate-950 whitespace-nowrap">
+              Caja
+            </h1>
+            <span className="px-2 py-0.5 rounded-md bg-[#f1f2f3] text-[10.5px] font-semibold tracking-wide text-slate-500 uppercase shrink-0">
+              BETA
+            </span>
+          </div>
+
+          {/* Mobile Top-Right Actions: Bell, conditional Trash, and More (...) */}
+          <div className="flex lg:hidden items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowMobileNotifications((v) => !v)}
+              aria-label="Notificaciones"
+              className="relative w-9 h-9 rounded-xl text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <IoNotificationsOutline className="w-[20px] h-[20px]" />
+              {pendingOrdersCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500" />
+              )}
+            </button>
+
+            {totalUnits > 0 && (
+              <button
+                type="button"
+                onClick={() => setDiscardModalMode('clear')}
+                aria-label="Descartar venta"
+                className="w-9 h-9 rounded-xl text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <IoTrashOutline className="w-[19px] h-[19px]" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobileNotifications(false);
+                setShowMobileMoreMenu(true);
+              }}
+              aria-label="Más opciones"
+              className="w-9 h-9 rounded-xl text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <IoEllipsisHorizontal className="w-[20px] h-[20px]" />
+            </button>
+          </div>
+
+          {/* Mobile Bell Popover */}
+          {showMobileNotifications && (
+            <div className="lg:hidden absolute top-14 right-4 z-40 w-72 bg-white rounded-2xl border border-slate-200 shadow-xl p-3.5 animate-scale-in">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                <span className="text-[13.5px] font-bold text-slate-900">Notificaciones</span>
+                <button
+                  type="button"
+                  onClick={() => setShowMobileNotifications(false)}
+                  className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <IoCloseOutline className="w-4 h-4" />
+                </button>
+              </div>
+              {pendingOrdersCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMobileNotifications(false);
+                    onOpenPendingOrders?.();
+                  }}
+                  className="mt-2.5 w-full px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-between text-left text-xs font-semibold text-slate-800 cursor-pointer"
+                >
+                  <span>
+                    {pendingOrdersCount}{' '}
+                    {pendingOrdersCount === 1 ? 'pedido pendiente' : 'pedidos pendientes'}
+                  </span>
+                  <IoChevronForwardOutline className="w-4 h-4 text-amber-700" />
+                </button>
+              ) : (
+                <p className="py-4 text-center text-xs text-slate-400">
+                  No tienes notificaciones
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Desktop Top-Right Actions: ? and Gear */}
+          <div className="hidden lg:flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowHelpModal(true)}
+              aria-label="Cómo funciona Caja"
+              title="Así vendes en el mostrador"
+              className="w-9 h-9 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <IoHelpCircleOutline className="w-[21px] h-[21px]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowFieldsModal(true)}
+              aria-label="Campos del pedido"
+              title="Campos del pedido"
+              className="w-9 h-9 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <IoSettingsOutline className="w-[20px] h-[20px]" />
+            </button>
+          </div>
+        </header>
+
+        {/* Search + Scan Bar */}
+        <div className="px-4 sm:px-7 pb-4 flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <div className="flex-1 flex items-center gap-2.5 px-3.5 py-2.5 bg-white border border-slate-200/95 rounded-xl focus-within:border-[#164e43] focus-within:ring-2 focus-within:ring-[#164e43]/15 transition-all">
+            <IoSearchOutline className="w-[18px] h-[18px] text-slate-400 shrink-0" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar"
+              className="lg:hidden flex-1 min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar modelo"
+              className="hidden lg:block flex-1 min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Limpiar búsqueda"
+                className="text-slate-700 hover:text-slate-950 cursor-pointer shrink-0"
+              >
+                <IoCloseOutline className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowScanModal(true)}
+            className="px-3.5 sm:px-4 py-2.5 rounded-xl bg-[#ecfdf5] hover:bg-[#d1fae5] border border-[#a7f3d0] text-[#164e43] font-semibold text-sm flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <BarcodeScanIcon className="w-[18px] h-[18px]" />
+            <span>Escanear</span>
+          </button>
+        </div>
+
+        {/* Product Grid */}
+        <div className="flex-1 overflow-y-auto px-4 sm:px-7 pb-28 lg:pb-6">
+          {visibleProducts.length === 0 ? (
+            searchQuery.trim() ? (
+              <>
+                <p className="lg:hidden pt-6 text-center text-sm text-slate-500">
+                  Ninguna prenda con ese nombre o código.
+                </p>
+                <div className="hidden lg:flex h-full min-h-[240px] flex-col items-center justify-center text-center px-6 py-12">
+                  <div className="w-14 h-14 rounded-2xl bg-[#f1f2f3] text-slate-400 flex items-center justify-center mb-3">
+                    <HangerIcon className="w-7 h-7" />
+                  </div>
+                  <p className="text-sm font-semibold text-slate-800">
+                    No encontramos modelos para "{searchQuery.trim()}"
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1 max-w-xs">
+                    Prueba con otro nombre o limpia la búsqueda.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="mt-4 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                  >
+                    Limpiar búsqueda
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center px-6 py-12">
+                <div className="w-14 h-14 rounded-2xl bg-[#f1f2f3] text-slate-400 flex items-center justify-center mb-3">
+                  <HangerIcon className="w-7 h-7" />
+                </div>
+                <p className="text-sm font-semibold text-slate-800">
+                  No hay modelos disponibles en tu catálogo
+                </p>
+                <p className="text-xs text-slate-500 mt-1 max-w-xs">
+                  Agrega productos activos en la sección Productos para venderlos desde Caja.
+                </p>
+              </div>
+            )
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-3.5">
+              {visibleProducts.map((product) => {
+                const countInSale = cartQtyByProductId.get(product.id) || 0;
+                const imgSrc = product.imageUrl || product.images?.[0] || '';
+                const isOutOfStock =
+                  Boolean(product.manageStock) &&
+                  typeof product.stockQuantity === 'number' &&
+                  product.stockQuantity <= 0;
+
+                return (
+                  <button
+                    key={product.id}
+                    type="button"
+                    onClick={() => openProductQuantityModal(product)}
+                    className={`group text-left bg-white rounded-2xl border transition-all overflow-hidden cursor-pointer flex flex-col focus-visible:outline-2 focus-visible:outline-[#164e43] ${
+                      countInSale > 0
+                        ? 'border-[#164e43]/55 ring-1 ring-[#164e43]/20'
+                        : 'border-slate-200/90 hover:border-slate-300 hover:shadow-xs'
+                    }`}
+                  >
+                    <div className="aspect-[4/3] w-full bg-[#f1f2f3] relative flex items-center justify-center overflow-hidden">
+                      {imgSrc ? (
+                        <img
+                          src={imgSrc}
+                          alt={product.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
+                        />
+                      ) : (
+                        <HangerIcon className="w-8 h-8 text-slate-400" />
+                      )}
+
+                      {countInSale > 0 && (
+                        <span className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-[#164e43] text-white text-[11px] font-semibold shadow-xs tabular-nums">
+                          {countInSale} en la venta
+                        </span>
+                      )}
+
+                      {isOutOfStock && countInSale === 0 && (
+                        <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-white/90 text-[10px] font-semibold text-rose-600 border border-rose-200">
+                          Sin stock
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="px-3.5 py-2.5 bg-white">
+                      <div className="text-[13.5px] font-semibold text-slate-900 truncate leading-snug">
+                        {product.name}
+                      </div>
+                      <div className="text-[12.5px] text-slate-500 mt-0.5 tabular-nums">
+                        S/ {formatCajaMoney(product.price)}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* MOBILE FLOATING UNDO SNACKBAR (matching 154537) */}
+      {mobileStep === 'catalog' && mobileUndoNotice && !productModalState && !showScanModal && (
+        <div className="lg:hidden fixed bottom-[82px] left-3 right-3 z-30 bg-[#0b0b0c] text-white rounded-xl px-4 py-3 flex items-center justify-between gap-3 shadow-xl animate-fade-in">
+          <span className="text-[13px] font-medium truncate">
+            {mobileUndoNotice.productName} · {mobileUndoNotice.addedQty}{' '}
+            {mobileUndoNotice.addedQty === 1 ? 'prenda' : 'prendas'} en la venta
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setCartItems(mobileUndoNotice.prevCart);
+              setMobileUndoNotice(null);
+            }}
+            className="text-[13px] font-bold text-white hover:text-[#6ee7b7] shrink-0 cursor-pointer"
+          >
+            Deshacer
+          </button>
+        </div>
+      )}
+
+      {/* MOBILE STICKY BOTTOM CHECKOUT BAR (matching 154411 & 154537) */}
+      {mobileStep === 'catalog' && !completedSale && (
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-slate-200/95 px-4 py-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs text-slate-500 tabular-nums">
+              {distinctModelCount} {distinctModelCount === 1 ? 'modelo' : 'modelos'} · {totalUnits}{' '}
+              {totalUnits === 1 ? 'prenda' : 'prendas'}
+            </div>
+            <div className="text-[20px] font-bold text-slate-950 leading-tight tabular-nums">
+              S/ {formatCajaMoney(totalAmount)}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={totalUnits === 0}
+            onClick={() => {
+              setActivePopover(null);
+              setMobileStep('checkout');
+            }}
+            className={`px-6 py-3 rounded-xl text-[14px] font-semibold transition-colors shrink-0 ${
+              totalUnits > 0
+                ? 'bg-[#164e43] hover:bg-[#123e35] text-white cursor-pointer shadow-xs'
+                : 'bg-[#9ebdb6] text-white cursor-not-allowed'
+            }`}
+          >
+            Cerrar venta
+          </button>
+        </div>
+      )}
+
+      {/* RIGHT PANE (Desktop Venta Sidebar) / MOBILE STEP 2 (Cerrar venta screen) */}
+      <aside
+        ref={popoverContainerRef}
+        className={`${
+          mobileStep === 'checkout' ? 'flex flex-1 min-h-[100dvh]' : 'hidden lg:flex'
+        } w-full lg:w-[370px] xl:w-[390px] shrink-0 bg-white lg:border-l border-slate-200 flex-col relative lg:min-h-0`}
+      >
+        {/* Mobile Cerrar venta Header */}
+        <div className="lg:hidden px-4 pt-3.5 pb-3 flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setActivePopover(null);
+              setMobileStep('catalog');
+            }}
+            aria-label="Volver al catálogo"
+            className="w-8 h-8 rounded-lg text-slate-700 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+          >
+            <IoChevronBackOutline className="w-5 h-5" />
+          </button>
+          <h2 className="text-[19px] font-bold text-slate-950">Cerrar venta</h2>
+        </div>
+
+        {/* Desktop Venta Header */}
+        <div className="hidden lg:flex px-5 pt-5 pb-3 items-center justify-between gap-3 shrink-0">
+          <h2 className="text-[17px] font-bold text-slate-950">Venta</h2>
+          <div className="flex items-center gap-2.5 text-xs text-slate-500 tabular-nums">
+            <span>
+              {distinctModelCount} {distinctModelCount === 1 ? 'modelo' : 'modelos'} · {totalUnits}{' '}
+              {totalUnits === 1 ? 'prenda' : 'prendas'}
+            </span>
+            {totalUnits > 0 && (
+              <button
+                type="button"
+                onClick={() => setDiscardModalMode('clear')}
+                aria-label="Descartar venta"
+                title="Descartar venta"
+                className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+              >
+                <IoTrashOutline className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Cart Items List */}
+        <div className="lg:flex-1 overflow-y-auto px-4 lg:px-5 py-2 space-y-5 max-h-[42dvh] lg:max-h-none">
+          {cartItems.length === 0 ? (
+            <p className="text-sm text-slate-500">Toca un modelo para empezar</p>
+          ) : (
+            cartItems.map((item) => (
+              <div key={item.key} className="space-y-2.5">
+                <div className="flex items-start justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const prod = products.find((p) => p.id === item.productId);
+                      if (prod) openProductQuantityModal(prod, item);
+                    }}
+                    className="text-left min-w-0 flex-1 cursor-pointer group"
+                  >
+                    <div className="text-[14px] font-bold text-slate-950 group-hover:text-[#164e43] transition-colors truncate">
+                      {item.name}
+                    </div>
+                  </button>
+                  <div className="text-right shrink-0">
+                    <div className="text-[14px] font-bold text-slate-950 tabular-nums leading-tight">
+                      S/ {formatCajaMoney(item.price * item.quantity)}
+                    </div>
+                    <div className="text-[11.5px] text-slate-500 tabular-nums mt-0.5">
+                      {item.quantity} × S/ {formatCajaMoney(item.price)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const prod = products.find((p) => p.id === item.productId);
+                      if (prod) openProductQuantityModal(prod, item);
+                    }}
+                    title="Editar cantidad"
+                    className="relative w-11 h-11 rounded-xl bg-[#f1f2f3] flex items-center justify-center cursor-pointer hover:ring-2 hover:ring-[#164e43]/30 transition-all"
+                  >
+                    {item.imageUrl ? (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover rounded-xl"
+                      />
+                    ) : (
+                      <HangerIcon className="w-5 h-5 text-slate-400" />
+                    )}
+                    <span className="absolute -bottom-1 -right-1.5 px-1.5 py-0.5 rounded-full bg-black text-white text-[10px] font-bold leading-none tabular-nums">
+                      ×{item.quantity}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCartItems((prev) => prev.filter((x) => x.key !== item.key))
+                    }
+                    aria-label={`Quitar ${item.name}`}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                  >
+                    <IoTrashOutline className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Bottom Checkout Footer (Anchored to bottom on Desktop, flows right after items on Mobile) */}
+        <div className="border-t border-slate-100 lg:border-slate-200 p-4 space-y-2.5 bg-white shrink-0">
+          {/* Customer Row */}
+          <button
+            type="button"
+            onClick={() => {
+              setCustomerPopoverMode('search');
+              setActivePopover((prev) => (prev === 'customer' ? null : 'customer'));
+            }}
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200/95 bg-white hover:bg-slate-50/70 flex items-center justify-between gap-3 transition-colors cursor-pointer text-left"
+          >
+            {selectedCustomer ? (
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-full bg-[#ecfdf5] text-[#164e43] text-xs font-bold flex items-center justify-center shrink-0 uppercase">
+                  {selectedCustomer.name && selectedCustomer.name !== selectedCustomer.phone ? (
+                    selectedCustomer.name[0].toUpperCase()
+                  ) : (
+                    <IoPersonOutline className="w-4 h-4" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[13.5px] font-bold text-slate-950 truncate leading-tight tabular-nums">
+                    {selectedCustomer.name && selectedCustomer.name !== selectedCustomer.phone
+                      ? selectedCustomer.name
+                      : formatPhoneDisplay(selectedCustomer.phone)}
+                  </div>
+                  {selectedCustomer.phone &&
+                    selectedCustomer.name &&
+                    selectedCustomer.name !== selectedCustomer.phone && (
+                      <div className="text-[11.5px] text-slate-500 tabular-nums mt-0.5">
+                        {formatPhoneDisplay(selectedCustomer.phone)}
+                      </div>
+                    )}
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2.5 min-w-0">
+                <IoPersonOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                <span className="text-[13.5px] font-semibold text-slate-900 truncate">
+                  Sin cliente
+                </span>
+              </div>
+            )}
+
+            <span className="text-[13px] font-semibold text-[#164e43] shrink-0">
+              {selectedCustomer ? 'Cambiar' : 'Elegir'}
+            </span>
+          </button>
+
+          {/* POPOVER: Cliente (Right below Customer row on Mobile, above footer on Desktop) */}
+          {activePopover === 'customer' && (
+            <div className="lg:absolute lg:bottom-[174px] lg:left-3 lg:right-3 z-30 bg-white rounded-2xl border border-slate-200/95 shadow-[0_14px_40px_rgba(15,23,42,0.14)] p-4 animate-scale-in">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-[15px] font-bold text-slate-950">Cliente</h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePopover(null);
+                    setCustomerPopoverMode('search');
+                  }}
+                  aria-label="Cerrar selector de cliente"
+                  className="p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                >
+                  <IoCloseOutline className="w-4 h-4" />
+                </button>
+              </div>
+
+              {customerPopoverMode === 'search' ? (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white border-2 border-[#164e43]/60 focus-within:border-[#164e43]">
+                    <IoSearchOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                    <input
+                      type="text"
+                      autoFocus
+                      value={customerSearch}
+                      onChange={(e) => setCustomerSearch(e.target.value)}
+                      placeholder="Nombre o WhatsApp"
+                      className="flex-1 min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+                    />
+                  </div>
+
+                  <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 -mx-1 px-1">
+                    {filteredCustomers.length === 0 ? (
+                      <div className="py-3 text-xs text-slate-400 text-center">
+                        No se encontraron clientas
+                      </div>
+                    ) : (
+                      filteredCustomers.map((cust) => {
+                        const label = cust.name
+                          ? cust.phone
+                            ? `${cust.name} · ${formatPhoneDisplay(cust.phone)}`
+                            : cust.name
+                          : formatPhoneDisplay(cust.phone);
+                        return (
+                          <button
+                            key={cust.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedCustomer(cust);
+                              setActivePopover(null);
+                            }}
+                            className="w-full py-2.5 px-2 rounded-xl hover:bg-slate-50 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+                          >
+                            <span className="text-[13.5px] font-bold text-slate-900 truncate">
+                              {cust.phone && (!cust.name || cust.name === cust.phone)
+                                ? formatPhoneDisplay(cust.phone)
+                                : label}
+                            </span>
+                            <span className="text-xs text-slate-500 shrink-0 tabular-nums">
+                              {cust.ordersCount}{' '}
+                              {cust.ordersCount === 1 ? 'compra' : 'compras'}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <div className="pt-1 border-t border-slate-100 space-y-1">
+                    {selectedCustomer && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedCustomer(null);
+                          setActivePopover(null);
+                        }}
+                        className="w-full py-2 px-1 rounded-xl hover:bg-slate-50 flex items-center gap-2.5 text-[13.5px] font-medium text-slate-700 cursor-pointer text-left"
+                      >
+                        <IoPersonOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                        <span>Sin cliente</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setCustomerPopoverMode('create')}
+                      className="inline-flex items-center gap-2.5 py-1.5 px-1 text-[13.5px] font-semibold text-[#164e43] hover:text-[#123e35] cursor-pointer"
+                    >
+                      <IoPersonAddOutline className="w-4 h-4" />
+                      <span>Nueva clienta</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={handleSaveNewCustomer} className="space-y-3.5">
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-[13px] font-semibold text-slate-900">
+                        Nombre
+                      </label>
+                      <span className="text-xs text-slate-400">Opcional</span>
+                    </div>
+                    <input
+                      type="text"
+                      autoFocus
+                      value={newCustomerName}
+                      onChange={(e) => setNewCustomerName(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#164e43]/60 focus:border-[#164e43] text-sm text-slate-900 outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[13px] font-semibold text-slate-900 mb-1.5">
+                      WhatsApp
+                    </label>
+                    <div className="flex items-stretch rounded-xl border border-slate-200 overflow-hidden bg-slate-50/60 focus-within:border-[#164e43]">
+                      <div className="relative flex items-center border-r border-slate-200 bg-white">
+                        <select
+                          value={newCustomerDial}
+                          onChange={(e) => setNewCustomerDial(e.target.value)}
+                          aria-label="Código de país"
+                          className="appearance-none bg-transparent pl-3 pr-7 py-2.5 text-xs font-semibold text-slate-800 outline-none cursor-pointer"
+                        >
+                          {COUNTRY_CODES.map((cc) => (
+                            <option key={cc.code} value={cc.dial}>
+                              {cc.code} {cc.dial}
+                            </option>
+                          ))}
+                        </select>
+                        <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500 absolute right-2 pointer-events-none" />
+                      </div>
+                      <input
+                        type="tel"
+                        value={newCustomerPhone}
+                        onChange={(e) => setNewCustomerPhone(e.target.value)}
+                        placeholder={
+                          COUNTRY_CODES.find((c) => c.dial === newCustomerDial)?.placeholder ||
+                          '912 345 678'
+                        }
+                        className="flex-1 min-w-0 px-3 py-2.5 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setCustomerPopoverMode('search')}
+                      className="py-2.5 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13.5px] font-semibold text-slate-800 cursor-pointer transition-colors"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSavingCustomer || (!newCustomerPhone.trim() && !newCustomerName.trim())}
+                      className="py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:bg-[#9ebdb6] text-white text-[13.5px] font-semibold cursor-pointer disabled:cursor-not-allowed transition-colors"
+                    >
+                      {isSavingCustomer ? 'Guardando...' : 'Guardar clienta'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+
+          {/* Payment Method Row */}
+          <button
+            type="button"
+            onClick={() => {
+              setActivePopover((prev) => (prev === 'payment' ? null : 'payment'));
+            }}
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200/95 bg-white hover:bg-slate-50/70 flex items-center justify-between gap-3 transition-colors cursor-pointer text-left"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <IoWalletOutline className="w-[18px] h-[18px] text-[#164e43] shrink-0" />
+              <span className="text-[13.5px] font-semibold text-slate-900 truncate">
+                {selectedPaymentMethod || 'Cómo pagó'}
+              </span>
+            </div>
+            <span className="text-[13px] font-semibold text-[#164e43] shrink-0">
+              Cambiar
+            </span>
+          </button>
+
+          {/* POPOVER: Cómo pagó (Right below Payment row on Mobile, above footer on Desktop) */}
+          {activePopover === 'payment' && (
+            <div className="lg:absolute lg:bottom-[114px] lg:left-3 lg:right-3 z-30 bg-white rounded-2xl border border-slate-200/95 shadow-[0_14px_40px_rgba(15,23,42,0.14)] p-4 animate-scale-in">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-1.5 relative">
+                  <h3 className="text-[15px] font-bold text-slate-950">Cómo pagó</h3>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentInfoOpen((v) => !v)}
+                    aria-label="Información de métodos de pago"
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <IoInformationCircleOutline className="w-4 h-4" />
+                  </button>
+                  {paymentInfoOpen && (
+                    <div className="absolute left-0 top-6 z-40 w-56 p-2.5 rounded-xl bg-slate-900 text-white text-[11.5px] leading-snug shadow-lg">
+                      Elige el medio de pago recibido en mostrador para registrarlo en el pedido.
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePopover(null);
+                    setPaymentInfoOpen(false);
+                  }}
+                  aria-label="Cerrar selector de método de pago"
+                  className="p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                >
+                  <IoCloseOutline className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="max-h-56 overflow-y-auto pr-1 space-y-0.5">
+                {paymentMethods.map((method) => {
+                  const isSelected = selectedPaymentMethod === method;
+                  return (
+                    <button
+                      key={method}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPaymentMethod(method);
+                        setActivePopover(null);
+                        setPaymentInfoOpen(false);
+                      }}
+                      className={`w-full px-2.5 py-2 rounded-xl text-left text-[13.5px] flex items-center justify-between cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                          : 'text-slate-900 hover:bg-slate-50 font-medium'
+                      }`}
+                    >
+                      <span>{method}</span>
+                      {isSelected && <IoCheckmarkOutline className="w-4 h-4 text-[#164e43]" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-2 pt-2.5 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePopover(null);
+                    onEditPaymentMethods();
+                  }}
+                  className="text-[13.5px] font-semibold text-[#164e43] hover:text-[#123e35] cursor-pointer"
+                >
+                  Editar mis métodos de pago
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Primary Charge CTA */}
+          <button
+            type="button"
+            disabled={!canCharge}
+            onClick={handleChargeClick}
+            className={`w-full py-3 px-4 rounded-xl text-[14px] font-semibold transition-colors flex items-center justify-center gap-2 tabular-nums ${
+              canCharge
+                ? 'bg-[#164e43] hover:bg-[#123e35] text-white cursor-pointer shadow-xs'
+                : 'bg-[#f1f2f3] text-slate-400 cursor-not-allowed'
+            }`}
+          >
+            {isSubmittingSale ? (
+              <>
+                <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                <span>Registrando...</span>
+              </>
+            ) : !selectedPaymentMethod ? (
+              <span>Elige cómo pagó</span>
+            ) : (
+              <span>Cobrar S/ {formatCajaMoney(totalAmount)}</span>
+            )}
+          </button>
+        </div>
+      </aside>
+
+      {/* FLOATING TOP-RIGHT / MOBILE TOP ORDER TOAST (matching 151545 & 154738) */}
+      {saleToast && (
+        <div className="fixed top-3 left-3 right-3 lg:left-auto lg:top-4 lg:right-4 z-[85] lg:w-80 bg-white rounded-2xl border border-slate-200 shadow-xl p-3.5 flex items-start gap-3 animate-fade-in">
+          <div className="w-9 h-9 rounded-full bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+            <IoBagHandleOutline className="w-4 h-4" />
+          </div>
+          <div className="flex-1 min-w-0 text-left">
+            <div className="text-[13px] font-bold text-slate-950 tabular-nums">
+              Nuevo pedido · S/ {Number(saleToast.amount || 0).toFixed(2)}
+            </div>
+            <div className="hidden lg:block text-xs text-slate-500 truncate mt-0.5">
+              {saleToast.customerName ? `de ${saleToast.customerName}` : 'Venta en Caja'}
+            </div>
+            {onOpenOrderInTerminados && (
+              <button
+                type="button"
+                onClick={() => {
+                  const ord = saleToast.order;
+                  setSaleToast(null);
+                  setCompletedSale(null);
+                  onOpenOrderInTerminados(ord);
+                }}
+                className="mt-1 lg:mt-1.5 text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
+              >
+                Ver pedido
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setSaleToast(null)}
+            aria-label="Cerrar notificación"
+            className="text-slate-400 hover:text-slate-700 cursor-pointer"
+          >
+            <IoCloseOutline className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* MODAL 1: Product Quantity / Variant (Bottom sheet on mobile, Centered modal on desktop) */}
+      {productModalState && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/45 flex items-end lg:items-center justify-center p-0 lg:p-4 animate-fade-in"
+          onClick={() => setProductModalState(null)}
+        >
+          <div
+            className="bg-white rounded-t-3xl lg:rounded-2xl max-w-[500px] w-full shadow-2xl border border-slate-200/80 overflow-hidden animate-scale-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="lg:hidden pt-2.5 pb-1 flex justify-center">
+              <span className="w-10 h-1 rounded-full bg-slate-200" />
+            </div>
+            <div className="px-5 lg:px-6 pt-3 lg:pt-5 pb-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#f1f2f3] flex items-center justify-center shrink-0 overflow-hidden">
+                  {productModalState.product.imageUrl || productModalState.product.images?.[0] ? (
+                    <img
+                      src={
+                        productModalState.product.imageUrl ||
+                        productModalState.product.images?.[0]
+                      }
+                      alt={productModalState.product.name}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <HangerIcon className="w-5 h-5 text-slate-400" />
+                  )}
+                </div>
+                <h3 className="text-base font-bold text-slate-950 truncate">
+                  {productModalState.product.name}
+                </h3>
+              </div>
+
+              <div className="flex items-center gap-3 shrink-0">
+                <span className="text-sm font-medium text-slate-500 tabular-nums">
+                  S/ {formatCajaMoney(modalComputedPrice)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setProductModalState(null)}
+                  aria-label="Cerrar"
+                  className="p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                >
+                  <IoCloseOutline className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="px-6 pb-5 space-y-4">
+              {/* Optional Variants if product defines them */}
+              {productModalState.product.variants &&
+                productModalState.product.variants.length > 0 && (
+                  <div className="space-y-3 pt-1">
+                    {productModalState.product.variants.map((variant) => {
+                      const chosenIds = selectedVariantOptions[variant.id] || [];
+                      return (
+                        <div key={variant.id} className="space-y-1.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-semibold text-slate-800">
+                              {variant.title}
+                            </span>
+                            {variant.isRequired && (
+                              <span className="text-[11px] text-slate-400">Obligatorio</span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {variant.options
+                              .filter((o) => o.visible !== false)
+                              .map((opt) => {
+                                const active = chosenIds.includes(opt.id);
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    disabled={opt.hasStock === false}
+                                    onClick={() =>
+                                      toggleModalVariantOption(
+                                        variant.id,
+                                        opt.id,
+                                        variant.selectionType,
+                                        variant.maxSelections
+                                      )
+                                    }
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                      active
+                                        ? 'bg-[#ecfdf5] border-[#164e43] text-[#164e43] font-semibold'
+                                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                    }`}
+                                  >
+                                    {opt.name}
+                                    {opt.price > 0 ? ` (+S/ ${formatCajaMoney(opt.price)})` : ''}
+                                  </button>
+                                );
+                              })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+              {/* Quantity Stepper Row */}
+              <div className="flex items-center justify-between pt-2">
+                <span className="text-[14px] font-semibold text-slate-900">Cantidad</span>
+                <div className="flex items-center gap-3.5">
+                  <button
+                    type="button"
+                    onClick={() => setModalQty((q) => Math.max(0, q - 1))}
+                    aria-label="Disminuir cantidad"
+                    className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center text-lg cursor-pointer transition-colors"
+                  >
+                    −
+                  </button>
+                  <span className="w-6 text-center text-[15px] font-bold text-slate-950 tabular-nums">
+                    {modalQty}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setModalQty((q) => q + 1)}
+                    aria-label="Aumentar cantidad"
+                    className={`w-10 h-10 rounded-xl border bg-white hover:bg-[#ecfdf5]/50 text-slate-800 flex items-center justify-center text-lg cursor-pointer transition-colors ${
+                      modalQty === 0
+                        ? 'border-[#164e43] ring-1 ring-[#164e43]/25'
+                        : 'border-slate-200 hover:border-[#164e43]'
+                    }`}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 lg:px-6 pt-2 pb-5 lg:py-4 lg:border-t lg:border-slate-100 flex justify-end">
+              <button
+                type="button"
+                disabled={modalQty <= 0 && !productModalState.editingKey}
+                onClick={handleConfirmProductModal}
+                className={`w-full lg:w-auto px-5 py-3 lg:py-2.5 rounded-xl text-[13.5px] font-semibold transition-colors tabular-nums ${
+                  modalQty > 0
+                    ? 'bg-[#164e43] hover:bg-[#123e35] text-white cursor-pointer shadow-xs'
+                    : productModalState.editingKey
+                      ? 'bg-[#c54136] hover:bg-[#b0352b] text-white cursor-pointer'
+                      : 'bg-[#f1f2f3] text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                {modalQty > 0
+                  ? `${productModalState.editingKey ? 'Actualizar' : 'Agregar'} ${modalQty} ${
+                      modalQty === 1 ? 'prenda' : 'prendas'
+                    } · S/ ${formatCajaMoney(modalComputedPrice * modalQty)}`
+                  : productModalState.editingKey
+                    ? 'Quitar de la venta'
+                    : 'Elige las prendas'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: Campos del pedido (151356) */}
+      {showFieldsModal && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setShowFieldsModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-[440px] w-full p-6 shadow-2xl border border-slate-200/80 animate-scale-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-[17px] font-bold text-slate-950">Campos del pedido</h3>
+                <p className="text-[13px] text-slate-500 mt-1.5 leading-relaxed">
+                  Elige qué pide Cerrar pedido. Vale para todos en esta tienda.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFieldsModal(false)}
+                aria-label="Cerrar"
+                className="p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer shrink-0"
+              >
+                <IoCloseOutline className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="mt-5 rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+              {(
+                [
+                  { key: 'nombre', label: 'Nombre' },
+                  { key: 'correo', label: 'Correo' },
+                  { key: 'observacion', label: 'Observación' },
+                ] as const
+              ).map((field) => {
+                const enabled = fieldsConfig[field.key];
+                return (
+                  <div
+                    key={field.key}
+                    className="px-4 py-3.5 flex items-center justify-between gap-3 bg-white"
+                  >
+                    <span className="text-[14px] font-semibold text-slate-900">
+                      {field.label}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={enabled}
+                      aria-label={field.label}
+                      onClick={() => updateFieldsConfig({ [field.key]: !enabled })}
+                      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer flex items-center ${
+                        enabled ? 'bg-[#164e43]' : 'bg-slate-200'
+                      }`}
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                          enabled ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: Optional Close Order Extra Fields (when Correo / Observación / missing Nombre are enabled) */}
+      {showCloseOrderFieldsModal && (
+        <div
+          className="fixed inset-0 z-[75] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => !isSubmittingSale && setShowCloseOrderFieldsModal(false)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void executeSale({
+                customerName: checkoutName,
+                customerEmail: checkoutEmail,
+                notes: checkoutNotes,
+              });
+            }}
+            className="bg-white rounded-2xl max-w-[440px] w-full p-6 shadow-2xl border border-slate-200/80 space-y-4 animate-scale-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-[17px] font-bold text-slate-950">Cerrar pedido</h3>
+              <button
+                type="button"
+                onClick={() => setShowCloseOrderFieldsModal(false)}
+                className="p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+              >
+                <IoCloseOutline className="w-4 h-4" />
+              </button>
+            </div>
+
+            {fieldsConfig.nombre && (
+              <div>
+                <label className="block text-[13px] font-semibold text-slate-800 mb-1">
+                  Nombre
+                </label>
+                <input
+                  type="text"
+                  value={checkoutName}
+                  onChange={(e) => setCheckoutName(e.target.value)}
+                  placeholder="Nombre del cliente"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm outline-none"
+                />
+              </div>
+            )}
+
+            {fieldsConfig.correo && (
+              <div>
+                <label className="block text-[13px] font-semibold text-slate-800 mb-1">
+                  Correo
+                </label>
+                <input
+                  type="email"
+                  value={checkoutEmail}
+                  onChange={(e) => setCheckoutEmail(e.target.value)}
+                  placeholder="cliente@correo.com"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm outline-none"
+                />
+              </div>
+            )}
+
+            {fieldsConfig.observacion && (
+              <div>
+                <label className="block text-[13px] font-semibold text-slate-800 mb-1">
+                  Observación
+                </label>
+                <textarea
+                  rows={3}
+                  value={checkoutNotes}
+                  onChange={(e) => setCheckoutNotes(e.target.value)}
+                  placeholder="Notas sobre la venta en mostrador..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm outline-none resize-none"
+                />
+              </div>
+            )}
+
+            <div className="pt-2 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowCloseOrderFieldsModal(false)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13.5px] font-semibold text-slate-800 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmittingSale}
+                className="px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold cursor-pointer tabular-nums"
+              >
+                {isSubmittingSale ? 'Registrando...' : `Cobrar S/ ${formatCajaMoney(totalAmount)}`}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 4: Así vendes en el mostrador (151517) */}
+      {showHelpModal && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setShowHelpModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-[440px] w-full p-6 shadow-2xl border border-slate-200/80 animate-scale-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-[17px] font-bold text-slate-950">
+                Así vendes en el mostrador
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowHelpModal(false)}
+                aria-label="Cerrar"
+                className="p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+              >
+                <IoCloseOutline className="w-4 h-4" />
+              </button>
+            </div>
+
+            <ol className="space-y-3.5 text-[13.5px] text-slate-700">
+              {[
+                'Busca la prenda por nombre o código.',
+                'Revisa las prendas y las cantidades.',
+                'Toca Confirmar venta, indica cómo pagó la clienta y regístrala.',
+                'La venta entra en Pedidos y descuenta el stock.',
+              ].map((step, idx) => (
+                <li key={idx} className="flex items-start gap-3">
+                  <span className="w-6 h-6 rounded-full bg-[#ecfdf5] text-[#164e43] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    {idx + 1}
+                  </span>
+                  <span className="leading-snug">{step}</span>
+                </li>
+              ))}
+            </ol>
+
+            <div className="mt-6 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowHelpModal(false)}
+                className="px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold cursor-pointer transition-colors"
+              >
+                Empezar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 5: ¿Descartar esta venta? (151445) */}
+      {discardModalMode && (
+        <div
+          className="fixed inset-0 z-[75] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setDiscardModalMode(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-[440px] w-full p-6 shadow-2xl border border-slate-200/80 animate-scale-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-[17px] font-bold text-slate-950">
+              ¿Descartar esta venta?
+            </h3>
+            <p className="text-[13.5px] text-slate-500 mt-1.5">
+              Quitas {totalUnits} {totalUnits === 1 ? 'prenda' : 'prendas'} y la venta empieza de cero.
+            </p>
+
+            <div className="mt-6 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setDiscardModalMode(null)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13.5px] font-semibold text-slate-800 cursor-pointer transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDiscard}
+                className="px-5 py-2.5 rounded-xl bg-[#c54136] hover:bg-[#b0352b] text-white text-[13.5px] font-semibold cursor-pointer transition-colors"
+              >
+                Descartar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 6: Venta registrada (Full-screen on mobile 154738/154746, modal on desktop 151545) */}
+      {completedSale && (
+        <div className="fixed inset-0 z-[80] bg-white lg:bg-black/45 flex flex-col lg:items-center lg:justify-center p-5 lg:p-4 animate-fade-in">
+          <div className="flex-1 lg:flex-none flex flex-col justify-between lg:justify-start bg-white lg:rounded-2xl max-w-[440px] w-full mx-auto lg:p-6 lg:shadow-2xl lg:border lg:border-slate-200/80 relative text-center animate-scale-in">
+            <button
+              type="button"
+              onClick={() => setCompletedSale(null)}
+              aria-label="Cerrar"
+              className="hidden lg:flex absolute top-4 right-4 p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+            >
+              <IoCloseOutline className="w-4 h-4" />
+            </button>
+
+            <div className="pt-14 lg:pt-0">
+              <div className="w-12 h-12 mx-auto rounded-full bg-[#ecfdf5] text-[#16a34a] flex items-center justify-center">
+                <IoCheckmarkOutline className="w-6 h-6" />
+              </div>
+
+              <h3 className="text-[22px] lg:text-xl font-bold text-slate-950 mt-4 lg:mt-3.5">
+                Venta registrada
+              </h3>
+              <p className="text-[13.5px] text-slate-500 mt-1 tabular-nums">
+                S/ {formatCajaMoney(completedSale.total)} · {completedSale.units}{' '}
+                {completedSale.units === 1 ? 'prenda' : 'prendas'} · {completedSale.paymentMethod}
+              </p>
+
+              <div className="mt-6 lg:mt-5 rounded-2xl border border-slate-200 divide-y divide-slate-100 text-left overflow-hidden">
+                <div className="px-4 py-3.5 lg:py-3 flex items-center gap-3 text-[13.5px] font-medium text-slate-900">
+                  <IoCheckmarkOutline className="w-4 h-4 text-[#16a34a] shrink-0" />
+                  <span>Stock actualizado</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ord = completedSale.order;
+                    setCompletedSale(null);
+                    if (onOpenOrderInTerminados) {
+                      onOpenOrderInTerminados(ord);
+                    } else {
+                      onClose();
+                    }
+                  }}
+                  className="w-full px-4 py-3.5 lg:py-3 flex items-center justify-between gap-3 text-[13.5px] font-medium text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <IoCheckmarkOutline className="w-4 h-4 text-[#16a34a] shrink-0" />
+                    <span className="truncate tabular-nums">
+                      Pedido #{getOrderDisplayNumber(completedSale.order)} en «Terminados»
+                    </span>
+                  </span>
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+
+                <div className="px-4 py-3.5 lg:py-3 flex items-center gap-3 text-[13.5px] font-medium text-slate-900">
+                  <IoCheckmarkOutline className="w-4 h-4 text-[#16a34a] shrink-0" />
+                  <span className="truncate">
+                    {completedSale.customerName
+                      ? `Compra guardada en ${completedSale.customerName}`
+                      : 'Venta registrada en mostrador'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-6 lg:mt-5 flex flex-col-reverse lg:grid lg:grid-cols-2 gap-2.5 pb-2 lg:pb-0">
+              <button
+                type="button"
+                onClick={() => printOrderPdf(completedSale.order, settings)}
+                className="py-3 lg:py-2.5 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13.5px] font-semibold text-slate-900 cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5"
+              >
+                <IoPrintOutline className="hidden lg:inline w-4 h-4 text-slate-600 shrink-0" />
+                <span>Imprimir comprobante</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCompletedSale(null)}
+                className="py-3 lg:py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold cursor-pointer transition-colors"
+              >
+                Nueva venta
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 7: Escanear etiquetas (Unified full-screen dark camera UI for Laptop & Mobile) */}
+      {showScanModal && (
+        <div className="fixed inset-0 z-[75] bg-[#0b0b0d] text-white flex flex-col justify-between p-4 sm:p-5 pb-6 animate-fade-in">
+          <div>
+            <div className="relative flex items-center justify-center h-10">
+              <button
+                type="button"
+                onClick={() => setShowScanModal(false)}
+                aria-label="Cerrar escáner"
+                className="absolute left-0 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <IoCloseOutline className="w-5 h-5" />
+              </button>
+              <h3 className="text-[15px] font-bold">Escanear etiquetas</h3>
+            </div>
+
+            <div className="mt-3 flex justify-center">
+              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/15 text-xs font-semibold tabular-nums">
+                <IoBagHandleOutline className="w-4 h-4 text-white/90" />
+                <span>
+                  {totalUnits} {totalUnits === 1 ? 'prenda' : 'prendas'} · S/{' '}
+                  {totalAmount.toFixed(2)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="my-auto w-full max-w-[340px] mx-auto">
+            <div className="aspect-[4/3] w-full rounded-2xl border-2 border-white/60 overflow-hidden bg-black relative flex items-center justify-center">
+              {cameraScanActive && (
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  className="w-full h-full object-cover"
+                />
+              )}
+            </div>
+
+            {showMobileManualScanInput && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleScanLookup(scanCodeInput);
+                }}
+                className="mt-3 flex gap-2"
+              >
+                <input
+                  ref={scanInputRef}
+                  type="text"
+                  autoFocus
+                  value={scanCodeInput}
+                  onChange={(e) => setScanCodeInput(e.target.value)}
+                  placeholder="Código o nombre del modelo..."
+                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm outline-none"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold cursor-pointer"
+                >
+                  Agregar
+                </button>
+              </form>
+            )}
+          </div>
+
+          <div className="space-y-4 w-full">
+            {cameraScanError && (
+              <div className="px-4 py-3 rounded-xl bg-[#fdf0f0] text-[#b42318] text-xs sm:text-[13px] font-medium text-center">
+                {cameraScanError}
+              </div>
+            )}
+
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowMobileManualScanInput((v) => !v)}
+                aria-label="Ingresar código manualmente o escanear"
+                title="Ingresar código o nombre manualmente"
+                className="w-14 h-14 rounded-full bg-[#164e43] hover:bg-[#123e35] border-2 border-white/35 text-white flex items-center justify-center shadow-lg cursor-pointer transition-colors"
+              >
+                <BarcodeScanIcon className="w-6 h-6" />
+              </button>
+            </div>
+
+            {totalUnits > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowScanModal(false);
+                  setMobileStep('checkout');
+                }}
+                className="w-full max-w-md mx-auto block py-3.5 rounded-xl bg-white hover:bg-slate-100 text-slate-950 text-sm font-semibold cursor-pointer transition-colors"
+              >
+                Ir al pedido
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MOBILE BOTTOM SHEET: Más opciones (154420) */}
+      {showMobileMoreMenu && (
+        <div
+          className="lg:hidden fixed inset-0 z-[75] bg-black/45 flex items-end justify-center animate-fade-in"
+          onClick={() => setShowMobileMoreMenu(false)}
+        >
+          <div
+            className="bg-white rounded-t-3xl w-full px-5 pt-3 pb-7 shadow-2xl space-y-4 animate-scale-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-center">
+              <span className="w-10 h-1 rounded-full bg-slate-200" />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <h3 className="text-[16px] font-bold text-slate-950">Más opciones</h3>
+              <button
+                type="button"
+                onClick={() => setShowMobileMoreMenu(false)}
+                aria-label="Cerrar"
+                className="w-8 h-8 rounded-xl border border-slate-200 bg-white text-slate-600 flex items-center justify-center cursor-pointer"
+              >
+                <IoCloseOutline className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMoreMenu(false);
+                  setShowFieldsModal(true);
+                }}
+                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+              >
+                <IoSettingsOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                <span>Configurar campos del pedido</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMoreMenu(false);
+                  setShowHelpModal(true);
+                }}
+                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+              >
+                <IoHelpCircleOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                <span>Cómo funciona</span>
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMoreMenu(false);
+                  if (onOpenYago) {
+                    onOpenYago();
+                  } else {
+                    onClose();
+                  }
+                }}
+                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+              >
+                <IoSparklesOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                <span>Yago</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMoreMenu(false);
+                  if (onOpenPlans) {
+                    onOpenPlans();
+                  } else {
+                    onClose();
+                  }
+                }}
+                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+              >
+                <IoCardOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                <span>Planes y precios</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMoreMenu(false);
+                  if (onOpenHelp) {
+                    onOpenHelp();
+                  } else {
+                    setShowHelpModal(true);
+                  }
+                }}
+                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+              >
+                <IoOpenOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                <span>Soporte</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

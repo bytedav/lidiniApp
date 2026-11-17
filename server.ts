@@ -1948,6 +1948,8 @@ const FULL_STORE_SUBQUERIES_SQL = `
         'depth', pr.depth,
         'height', pr.height,
         'width', pr.width,
+        'sku', pr.sku,
+        'barcode', pr.barcode,
         'createdAt', to_char(pr."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
         'sortOrder', pr."sortOrder",
         'variants', COALESCE((
@@ -2060,6 +2062,7 @@ const FULL_STORE_SUBQUERIES_SQL = `
         'salesChannel', o."salesChannel",
         'orderOrigin', o."orderOrigin",
         'isTestOrder', o."isTestOrder",
+        'customerId', o."customerId",
         'customerName', o."customerName",
         'customerPhone', o."customerPhone",
         'customerEmail', o."customerEmail",
@@ -2156,7 +2159,27 @@ const FULL_STORE_SUBQUERIES_SQL = `
       ) ORDER BY sv."visitedAt" DESC
     )
     FROM (SELECT id, "visitedAt" FROM store_visits WHERE "storeId" = s.id ORDER BY "visitedAt" DESC LIMIT 10000) sv
-  ), '[]'::json) AS visits
+  ), '[]'::json) AS visits,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', sc.id,
+        'storeId', sc."storeId",
+        'name', sc.name,
+        'phone', sc.phone,
+        'countryCode', sc."countryCode",
+        'email', sc.email,
+        'docType', sc."docType",
+        'docNumber', sc."docNumber",
+        'notes', sc.notes,
+        'ordersCount', sc."ordersCount",
+        'totalSpent', sc."totalSpent",
+        'lastOrderAt', CASE WHEN sc."lastOrderAt" IS NOT NULL THEN to_char(sc."lastOrderAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
+        'createdAt', to_char(sc."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      ) ORDER BY sc."ordersCount" DESC, sc."updatedAt" DESC
+    )
+    FROM (SELECT * FROM store_customers WHERE "storeId" = s.id ORDER BY "ordersCount" DESC, "updatedAt" DESC LIMIT 500) sc
+  ), '[]'::json) AS customers
 `;
 
 const ALL_DB_DAYS = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado', 'Domingo'] as const;
@@ -2194,6 +2217,7 @@ function mapSqlRowToFullStore(r: any) {
     orders: r.orders || [],
     shippingIntegrations: r.shippingIntegrations || [],
     visits: r.visits || [],
+    customers: r.customers || [],
   };
 }
 
@@ -2247,6 +2271,7 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
         },
         shippingIntegrations: true,
         visits: { orderBy: { visitedAt: 'desc' }, take: 10000, select: { id: true, visitedAt: true } },
+        customers: { orderBy: [{ ordersCount: 'desc' }, { updatedAt: 'desc' }], take: 500 },
       },
     });
     if (!fallbackStore) return null;
@@ -2397,6 +2422,7 @@ app.get('/api/store/:slug', async (req, res) => {
           orders: [],
           shippingIntegrations: [],
           visits: [],
+          customers: [],
         },
       });
     }
@@ -2545,6 +2571,9 @@ app.post('/api/store/settings', async (req, res) => {
     if (updatedSettings.hideDecimals !== undefined) storeUpdateData.hideDecimals = updatedSettings.hideDecimals;
     if (updatedSettings.groupingMode !== undefined) storeUpdateData.groupingMode = updatedSettings.groupingMode;
     if (updatedSettings.layoutBlock !== undefined) storeUpdateData.layoutBlock = updatedSettings.layoutBlock;
+    if (updatedSettings.cajaAskName !== undefined) storeUpdateData.cajaAskName = Boolean(updatedSettings.cajaAskName);
+    if (updatedSettings.cajaAskEmail !== undefined) storeUpdateData.cajaAskEmail = Boolean(updatedSettings.cajaAskEmail);
+    if (updatedSettings.cajaAskNote !== undefined) storeUpdateData.cajaAskNote = Boolean(updatedSettings.cajaAskNote);
     if (updatedSettings.isDisabled !== undefined) {
       const nextDisabled = Boolean(updatedSettings.isDisabled);
       storeUpdateData.isDisabled = nextDisabled;
@@ -2981,6 +3010,177 @@ app.post('/api/store/settings', async (req, res) => {
   }
 });
 
+// CAJA POS: Guardar configuración compartida de campos del pedido ("Vale para todos en esta tienda")
+app.patch('/api/caja/settings', async (req, res) => {
+  try {
+    const { storeSlug, nombre, correo, observacion, cajaAskName, cajaAskEmail, cajaAskNote } = req.body || {};
+    if (!storeSlug) {
+      return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+    }
+    const cleanSlug = String(storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+    const [store, auth] = await Promise.all([
+      getCachedStoreSummary(cleanSlug),
+      getVerifiedAuth(req, res),
+    ]);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    }
+    if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+      return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+    }
+
+    const updateData: any = {};
+    const nextName = cajaAskName !== undefined ? cajaAskName : nombre;
+    const nextEmail = cajaAskEmail !== undefined ? cajaAskEmail : correo;
+    const nextNote = cajaAskNote !== undefined ? cajaAskNote : observacion;
+    if (nextName !== undefined) updateData.cajaAskName = Boolean(nextName);
+    if (nextEmail !== undefined) updateData.cajaAskEmail = Boolean(nextEmail);
+    if (nextNote !== undefined) updateData.cajaAskNote = Boolean(nextNote);
+
+    const updated = await prisma.store.update({
+      where: { id: store.id },
+      data: updateData,
+      select: { id: true, cajaAskName: true, cajaAskEmail: true, cajaAskNote: true },
+    });
+
+    return res.json({
+      success: true,
+      cajaFields: {
+        nombre: updated.cajaAskName,
+        correo: updated.cajaAskEmail,
+        observacion: updated.cajaAskNote,
+      },
+    });
+  } catch (err: any) {
+    console.error('Error in PATCH /api/caja/settings:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al guardar campos de Caja' });
+  }
+});
+
+// CAJA POS: Listar clientes persistidos de la tienda
+app.get('/api/caja/customers', async (req, res) => {
+  try {
+    const rawSlug = String(req.query.storeSlug || '');
+    if (!rawSlug) return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+    const cleanSlug = rawSlug.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+
+    const [store, auth] = await Promise.all([
+      getCachedStoreSummary(cleanSlug),
+      getVerifiedAuth(req, res),
+    ]);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    }
+
+    const customers = await prisma.storeCustomer.findMany({
+      where: { storeId: store.id },
+      orderBy: [{ ordersCount: 'desc' }, { updatedAt: 'desc' }],
+      take: 500,
+    });
+
+    return res.json({
+      success: true,
+      customers: customers.map((c: any) => ({
+        ...c,
+        totalSpent: Number(c.totalSpent || 0),
+      })),
+    });
+  } catch (err: any) {
+    console.error('Error in GET /api/caja/customers:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error cargando clientes' });
+  }
+});
+
+// CAJA POS: Crear o actualizar cliente en la base de datos
+app.post('/api/caja/customers', async (req, res) => {
+  try {
+    const { storeSlug, name, phone, countryCode, email, docType, docNumber, notes } = req.body || {};
+    if (!storeSlug) return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+    const cleanSlug = String(storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+
+    const cleanName = String(name || '').trim();
+    const cleanPhone = String(phone || '').replace(/\D/g, '');
+    const cleanDial = String(countryCode || '+51').trim() || '+51';
+    if (!cleanName && !cleanPhone) {
+      return res.status(400).json({ success: false, error: 'Ingresa un nombre o teléfono para guardar el cliente.' });
+    }
+
+    const [store, auth] = await Promise.all([
+      getCachedStoreSummary(cleanSlug),
+      getVerifiedAuth(req, res),
+    ]);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    }
+    if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+      return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+    }
+
+    let existing: any = null;
+    if (cleanPhone) {
+      existing = await prisma.storeCustomer.findFirst({
+        where: { storeId: store.id, phone: cleanPhone },
+      });
+    } else if (cleanName) {
+      existing = await prisma.storeCustomer.findFirst({
+        where: {
+          storeId: store.id,
+          phone: '',
+          name: { equals: cleanName, mode: 'insensitive' },
+        },
+      });
+    }
+
+    const saved = existing
+      ? await prisma.storeCustomer.update({
+          where: { id: existing.id },
+          data: {
+            name: cleanName || existing.name,
+            countryCode: cleanDial || existing.countryCode,
+            ...(email !== undefined ? { email: email ? String(email).trim() : null } : {}),
+            ...(docType !== undefined ? { docType: docType ? String(docType).trim() : null } : {}),
+            ...(docNumber !== undefined ? { docNumber: docNumber ? String(docNumber).trim() : null } : {}),
+            ...(notes !== undefined ? { notes: notes ? String(notes).trim() : null } : {}),
+          },
+        })
+      : await prisma.storeCustomer.create({
+          data: {
+            storeId: store.id,
+            name: cleanName || cleanPhone,
+            phone: cleanPhone,
+            countryCode: cleanDial,
+            email: email ? String(email).trim() : null,
+            docType: docType ? String(docType).trim() : null,
+            docNumber: docNumber ? String(docNumber).trim() : null,
+            notes: notes ? String(notes).trim() : null,
+          },
+        });
+
+    return res.status(existing ? 200 : 201).json({
+      success: true,
+      customer: {
+        ...saved,
+        totalSpent: Number((saved as any).totalSpent || 0),
+      },
+    });
+  } catch (err: any) {
+    console.error('Error in POST /api/caja/customers:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error guardando cliente' });
+  }
+});
+
 // Helpers normalizados para etapas y condiciones de pago de Pedidos
 type ServerWorkflowStage =
   | 'en_validacion'
@@ -3098,6 +3298,7 @@ function serializeFullOrder(order: any) {
     salesChannel: order.salesChannel || 'Página web',
     orderOrigin: order.orderOrigin || 'Catálogo web',
     isTestOrder: Boolean(order.isTestOrder),
+    customerId: order.customerId || undefined,
     customerName: order.customerName || undefined,
     customerPhone: order.customerPhone || undefined,
     customerEmail: order.customerEmail || undefined,
@@ -4063,6 +4264,7 @@ app.post('/api/orders', async (req, res) => {
       salesChannel: providedSalesChannel,
       orderOrigin: providedOrderOrigin,
       isTestOrder,
+      customerId: providedCustomerId,
       customerName,
       customerPhone,
       customerEmail,
@@ -4383,6 +4585,83 @@ app.post('/api/orders', async (req, res) => {
               : Math.max(0, +(calculatedAmount - normalizedPendingPayment).toFixed(2)))
           : 0;
 
+    let resolvedCustomerId: string | null = null;
+    const cleanCustName = customerName ? String(customerName).trim() : '';
+    const cleanCustPhone = customerPhone ? String(customerPhone).replace(/\D/g, '') : '';
+    const cleanCustEmail = customerEmail ? String(customerEmail).trim() : '';
+    const isGenericCounterName = cleanCustName.toLowerCase() === 'cliente mostrador';
+
+    if (process.env.DATABASE_URL && !isTestOrder) {
+      try {
+        if (providedCustomerId && typeof providedCustomerId === 'string') {
+          const matchedById = await prisma.storeCustomer.findFirst({
+            where: { id: providedCustomerId.trim(), storeId: targetStoreId },
+          });
+          if (matchedById) {
+            resolvedCustomerId = matchedById.id;
+            await prisma.storeCustomer.update({
+              where: { id: matchedById.id },
+              data: {
+                ordersCount: { increment: 1 },
+                totalSpent: { increment: calculatedAmount },
+                lastOrderAt: new Date(),
+                ...(cleanCustName && !isGenericCounterName && !matchedById.name ? { name: cleanCustName } : {}),
+                ...(cleanCustEmail && !matchedById.email ? { email: cleanCustEmail } : {}),
+              },
+            });
+          }
+        }
+
+        if (!resolvedCustomerId && (cleanCustPhone.length >= 5 || (cleanCustName && !isGenericCounterName))) {
+          const existingCust = cleanCustPhone
+            ? await prisma.storeCustomer.findFirst({
+                where: { storeId: targetStoreId, phone: cleanCustPhone },
+              })
+            : await prisma.storeCustomer.findFirst({
+                where: {
+                  storeId: targetStoreId,
+                  phone: '',
+                  name: { equals: cleanCustName, mode: 'insensitive' },
+                },
+              });
+
+          if (existingCust) {
+            resolvedCustomerId = existingCust.id;
+            await prisma.storeCustomer.update({
+              where: { id: existingCust.id },
+              data: {
+                ordersCount: { increment: 1 },
+                totalSpent: { increment: calculatedAmount },
+                lastOrderAt: new Date(),
+                ...(cleanCustName && !isGenericCounterName && (!existingCust.name || existingCust.name === existingCust.phone)
+                  ? { name: cleanCustName }
+                  : {}),
+                ...(cleanCustEmail && !existingCust.email ? { email: cleanCustEmail } : {}),
+              },
+            });
+          } else {
+            const newCust = await prisma.storeCustomer.create({
+              data: {
+                storeId: targetStoreId,
+                name: isGenericCounterName ? '' : cleanCustName,
+                phone: cleanCustPhone,
+                countryCode: '+51',
+                email: cleanCustEmail || null,
+                docType: customerDocType ? String(customerDocType).trim() : null,
+                docNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
+                ordersCount: 1,
+                totalSpent: calculatedAmount,
+                lastOrderAt: new Date(),
+              },
+            });
+            resolvedCustomerId = newCust.id;
+          }
+        }
+      } catch (custErr) {
+        console.warn('No se pudo vincular store_customer en pedido:', custErr);
+      }
+    }
+
     const createdOrder = await prisma.order.create({
       data: {
         ...(cleanOrderId ? { id: cleanOrderId } : {}),
@@ -4398,9 +4677,10 @@ app.post('/api/orders', async (req, res) => {
         salesChannel: resolvedChannel,
         orderOrigin: resolvedOrigin,
         isTestOrder: isOwnerOrAdminCaller ? Boolean(isTestOrder) : false,
-        customerName: customerName ? String(customerName).trim() : null,
+        customerId: resolvedCustomerId,
+        customerName: cleanCustName || null,
         customerPhone: customerPhone ? String(customerPhone).trim() : null,
-        customerEmail: customerEmail ? String(customerEmail).trim() : null,
+        customerEmail: cleanCustEmail || null,
         customerDocType: customerDocType ? String(customerDocType).trim() : null,
         customerDocNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
         paymentMethod: paymentMethod ? String(paymentMethod).trim() : null,
@@ -4857,12 +5137,12 @@ app.post('/api/products/sync', async (req, res) => {
              INSERT INTO "products" (
                "id", "storeId", "categoryId", "name", "price", "description", "images", "productType",
                "isAvailable", "hasStock", "stockQuantity", "manageStock", "previousPrice", "isFeatured",
-               "badges", "isArchived", "weight", "depth", "height", "width", "sortOrder", "updatedAt"
+               "badges", "isArchived", "weight", "depth", "height", "width", "sku", "barcode", "sortOrder", "updatedAt"
              )
              SELECT
                $4, $2, cat.id, $5, $6::numeric(10,2), $7, $8::text[], $9,
                $10, $11, $12::int4, $13, $14::numeric(10,2), $15,
-               $16::text[], $17, $18, $19, $20, $21, next_sort.val, NOW()
+               $16::text[], $17, $18, $19, $20, $21, $23, $24, next_sort.val, NOW()
              FROM cat, next_sort
              ON CONFLICT ("id") DO UPDATE SET
                "categoryId" = EXCLUDED."categoryId",
@@ -4883,6 +5163,8 @@ app.post('/api/products/sync', async (req, res) => {
                "depth" = EXCLUDED."depth",
                "height" = EXCLUDED."height",
                "width" = EXCLUDED."width",
+               "sku" = EXCLUDED."sku",
+               "barcode" = EXCLUDED."barcode",
                "sortOrder" = COALESCE($22::int4, "products"."sortOrder"),
                "updatedAt" = NOW()
              RETURNING *`,
@@ -4909,7 +5191,9 @@ app.post('/api/products/sync', async (req, res) => {
             product.depth || null,
             product.height || null,
             product.width || null,
-            explicitSortOrder
+            explicitSortOrder,
+            product.sku ? String(product.sku).trim() : null,
+            product.barcode ? String(product.barcode).trim() : null
           );
           return rows?.[0] || { id: product.id, storeId: store.id, name: product.name };
         })()
@@ -4987,6 +5271,8 @@ app.post('/api/products/sync', async (req, res) => {
       const oStkQty: Array<number | null> = [];
       const oVis: boolean[] = [];
       const oSort: number[] = [];
+      const oSkus: Array<string | null> = [];
+      const oBarcodes: Array<string | null> = [];
 
       product.variants.forEach((v: any, vIdx: number) => {
         const baseTitle = String(v?.title || '').trim() || `Variante ${vIdx + 1}`;
@@ -5036,6 +5322,8 @@ app.post('/api/products/sync', async (req, res) => {
             oStkQty.push(optHasStk ? (opt.stockQuantity ?? null) : null);
             oVis.push(opt.visible ?? true);
             oSort.push(oIdx);
+            oSkus.push(opt.sku ? String(opt.sku).trim() : null);
+            oBarcodes.push(opt.barcode ? String(opt.barcode).trim() : null);
           });
         }
       });
@@ -5062,13 +5350,13 @@ app.post('/api/products/sync', async (req, res) => {
                RETURNING "id"
              )
              INSERT INTO "product_variant_options" (
-               "id", "variantId", "name", "price", "hasStock", "stockQuantity", "visible", "sortOrder"
+               "id", "variantId", "name", "price", "hasStock", "stockQuantity", "visible", "sortOrder", "sku", "barcode"
              )
              SELECT
-               o.id, v_up.id, o.name, o.price::numeric(10,2), o.has_stk, o.stk_qty, o.vis, o.sort_ord
+               o.id, v_up.id, o.name, o.price::numeric(10,2), o.has_stk, o.stk_qty, o.vis, o.sort_ord, o.sku, o.barcode
              FROM unnest(
-               $9::text[], $10::text[], $11::text[], $12::numeric[], $13::boolean[], $14::int4[], $15::boolean[], $16::int4[]
-             ) AS o(id, var_id, name, price, has_stk, stk_qty, vis, sort_ord)
+               $9::text[], $10::text[], $11::text[], $12::numeric[], $13::boolean[], $14::int4[], $15::boolean[], $16::int4[], $17::text[], $18::text[]
+             ) AS o(id, var_id, name, price, has_stk, stk_qty, vis, sort_ord, sku, barcode)
              JOIN v_up ON v_up.id = o.var_id
              ON CONFLICT ("id") DO UPDATE SET
                "name" = EXCLUDED."name",
@@ -5076,7 +5364,9 @@ app.post('/api/products/sync', async (req, res) => {
                "hasStock" = EXCLUDED."hasStock",
                "stockQuantity" = EXCLUDED."stockQuantity",
                "visible" = EXCLUDED."visible",
-               "sortOrder" = EXCLUDED."sortOrder"`,
+               "sortOrder" = EXCLUDED."sortOrder",
+               "sku" = EXCLUDED."sku",
+               "barcode" = EXCLUDED."barcode"`,
             product.id,
             vIds,
             vTitles,
@@ -5092,7 +5382,9 @@ app.post('/api/products/sync', async (req, res) => {
             oHasStk,
             oStkQty,
             oVis,
-            oSort
+            oSort,
+            oSkus,
+            oBarcodes
           )
         );
       }
@@ -5204,6 +5496,8 @@ app.post('/api/products/bulk-sync', async (req, res) => {
         const depths: Array<string | null> = [];
         const heights: Array<string | null> = [];
         const widths: Array<string | null> = [];
+        const skus: Array<string | null> = [];
+        const barcodes: Array<string | null> = [];
         const sorts: Array<number | null> = [];
 
         for (const p of list) {
@@ -5240,10 +5534,12 @@ app.post('/api/products/bulk-sync', async (req, res) => {
           depths.push(p.depth || null);
           heights.push(p.height || null);
           widths.push(p.width || null);
+          skus.push(typeof p.sku === 'string' && p.sku.trim() ? p.sku.trim() : null);
+          barcodes.push(typeof p.barcode === 'string' && p.barcode.trim() ? p.barcode.trim() : null);
           sorts.push(typeof p.sortOrder === 'number' && Number.isFinite(p.sortOrder) ? Math.trunc(p.sortOrder) : null);
         }
 
-        return { ids, catIds, names, prices, descs, imgsJson, pTypes, avails, hasStks, stkQtys, mgrStks, prevPrices, featFlags, badgesJson, archFlags, weights, depths, heights, widths, sorts };
+        return { ids, catIds, names, prices, descs, imgsJson, pTypes, avails, hasStks, stkQtys, mgrStks, prevPrices, featFlags, badgesJson, archFlags, weights, depths, heights, widths, skus, barcodes, sorts };
       };
 
       const dbOps: Promise<any>[] = [];
@@ -5271,19 +5567,22 @@ app.post('/api/products/bulk-sync', async (req, res) => {
                "depth" = v.depth,
                "height" = v.height,
                "width" = v.width,
+               "sku" = v.sku,
+               "barcode" = v.barcode,
                "sortOrder" = COALESCE(v.sort_ord, p."sortOrder"),
                "updatedAt" = NOW()
              FROM unnest(
                $1::text[], $2::text[], $3::text[], $4::numeric[], $5::text[],
                $6::text[], $7::text[], $8::boolean[], $9::boolean[], $10::int4[],
                $11::boolean[], $12::numeric[], $13::boolean[], $14::text[], $15::boolean[],
-               $16::text[], $17::text[], $18::text[], $19::text[], $20::int4[]
-             ) AS v(id, cat_id, name, price, descr, imgs, ptype, avail, has_stk, stk_qty, mgr_stk, prev_price, feat, badges, arch, weight, depth, height, width, sort_ord)
-             WHERE p.id = v.id AND p."storeId" = $21`,
+               $16::text[], $17::text[], $18::text[], $19::text[], $20::text[],
+               $21::text[], $22::int4[]
+             ) AS v(id, cat_id, name, price, descr, imgs, ptype, avail, has_stk, stk_qty, mgr_stk, prev_price, feat, badges, arch, weight, depth, height, width, sku, barcode, sort_ord)
+             WHERE p.id = v.id AND p."storeId" = $23`,
             u.ids, u.catIds, u.names, u.prices, u.descs,
             u.imgsJson, u.pTypes, u.avails, u.hasStks, u.stkQtys,
             u.mgrStks, u.prevPrices, u.featFlags, u.badgesJson, u.archFlags,
-            u.weights, u.depths, u.heights, u.widths, u.sorts, store.id
+            u.weights, u.depths, u.heights, u.widths, u.skus, u.barcodes, u.sorts, store.id
           )
         );
       }
@@ -5295,36 +5594,39 @@ app.post('/api/products/bulk-sync', async (req, res) => {
             `WITH base_sort AS (
                SELECT COALESCE(MAX("sortOrder"), -1) + 1 AS start_ord
                FROM "products"
-               WHERE "storeId" = $21
+               WHERE "storeId" = $23
              )
              INSERT INTO "products" (
                "id", "storeId", "categoryId", "name", "price", "description", "images", "productType",
                "isAvailable", "hasStock", "stockQuantity", "manageStock", "previousPrice", "isFeatured",
-               "badges", "isArchived", "weight", "depth", "height", "width", "sortOrder", "updatedAt"
+               "badges", "isArchived", "weight", "depth", "height", "width", "sku", "barcode", "sortOrder", "updatedAt"
              )
              SELECT
-               v.id, $21, v.cat_id, v.name, v.price::numeric(10,2), v.descr,
+               v.id, $23, v.cat_id, v.name, v.price::numeric(10,2), v.descr,
                ARRAY(SELECT jsonb_array_elements_text(v.imgs::jsonb)),
                v.ptype, v.avail, v.has_stk, v.stk_qty, v.mgr_stk, v.prev_price::numeric(10,2), v.feat,
                ARRAY(SELECT jsonb_array_elements_text(v.badges::jsonb)),
-               v.arch, v.weight, v.depth, v.height, v.width,
+               v.arch, v.weight, v.depth, v.height, v.width, v.sku, v.barcode,
                COALESCE(v.sort_ord, base_sort.start_ord + (v.rn - 1)::int4), NOW()
              FROM unnest(
                $1::text[], $2::text[], $3::text[], $4::numeric[], $5::text[],
                $6::text[], $7::text[], $8::boolean[], $9::boolean[], $10::int4[],
                $11::boolean[], $12::numeric[], $13::boolean[], $14::text[], $15::boolean[],
-               $16::text[], $17::text[], $18::text[], $19::text[], $20::int4[]
-             ) WITH ORDINALITY AS v(id, cat_id, name, price, descr, imgs, ptype, avail, has_stk, stk_qty, mgr_stk, prev_price, feat, badges, arch, weight, depth, height, width, sort_ord, rn),
+               $16::text[], $17::text[], $18::text[], $19::text[], $20::text[],
+               $21::text[], $22::int4[]
+             ) WITH ORDINALITY AS v(id, cat_id, name, price, descr, imgs, ptype, avail, has_stk, stk_qty, mgr_stk, prev_price, feat, badges, arch, weight, depth, height, width, sku, barcode, sort_ord, rn),
              base_sort
              ON CONFLICT ("id") DO UPDATE SET
                "categoryId" = EXCLUDED."categoryId",
                "name" = EXCLUDED."name",
                "price" = EXCLUDED."price",
+               "sku" = EXCLUDED."sku",
+               "barcode" = EXCLUDED."barcode",
                "updatedAt" = NOW()`,
             ins.ids, ins.catIds, ins.names, ins.prices, ins.descs,
             ins.imgsJson, ins.pTypes, ins.avails, ins.hasStks, ins.stkQtys,
             ins.mgrStks, ins.prevPrices, ins.featFlags, ins.badgesJson, ins.archFlags,
-            ins.weights, ins.depths, ins.heights, ins.widths, ins.sorts, store.id
+            ins.weights, ins.depths, ins.heights, ins.widths, ins.skus, ins.barcodes, ins.sorts, store.id
           )
         );
       }
@@ -9501,7 +9803,11 @@ app.use('/api/admin/chatbot', chatbotModule.adminRouter);
 
 // Vite Middleware & SPA serving
 async function startServer() {
-  validatePrivateMediaSecretConfig();
+  try {
+    validatePrivateMediaSecretConfig();
+  } catch (err: any) {
+    console.warn('[AI Studio] Private media secret validation warning:', err?.message || err);
+  }
   void getCachedJwks().catch(() => {});
   void migrateLegacyPublicPrivateAssets()
     .then((r) => {

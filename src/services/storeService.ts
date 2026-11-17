@@ -16,7 +16,9 @@ import {
   OrderHistoryEntry,
   StoreShippingIntegration,
   StoreVisit,
-  PaymentMethodsConfig 
+  PaymentMethodsConfig,
+  StoreCustomer,
+  CajaOrderFieldsConfig
 } from '../types';
 import { 
   getStoreDataBySlug, 
@@ -56,6 +58,8 @@ export function purgeLegacyLocalStorageCache(): void {
         k.startsWith('lidini_all_stores') ||
         k.startsWith('lidini_deleted_product_ids') ||
         k.startsWith('lidini_feedbacks_') ||
+        k.startsWith('lidini_caja_customers_') ||
+        k.startsWith('lidini_caja_fields_') ||
         k.startsWith('lidini_session')
       )) {
         keysToRemove.push(k);
@@ -881,6 +885,7 @@ function mapRawOrder(o: any): Order {
     salesChannel: o.salesChannel || undefined,
     orderOrigin: o.orderOrigin || undefined,
     isTestOrder: Boolean(o.isTestOrder),
+    customerId: o.customerId || undefined,
     customerName: o.customerName || undefined,
     customerPhone: o.customerPhone || undefined,
     customerEmail: o.customerEmail || undefined,
@@ -966,6 +971,9 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     highlightMessage: storeRow.highlightMessage ?? '',
     isDisabled: storeRow.isDisabled ?? false,
     disabledReason: storeRow.disabledReason ?? '',
+    cajaAskName: storeRow.cajaAskName !== undefined ? Boolean(storeRow.cajaAskName) : true,
+    cajaAskEmail: Boolean(storeRow.cajaAskEmail),
+    cajaAskNote: Boolean(storeRow.cajaAskNote),
     hasBusinessHours: storeRow.hasBusinessHours ?? false,
     businessHoursTimezone: storeRow.businessHoursTimezone ?? 'America/Lima',
     businessHoursSchedule: [],
@@ -1123,12 +1131,16 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
         hasStock: opt.hasStock ?? false,
         stockQuantity: opt.stockQuantity ?? undefined,
         visible: opt.visible ?? true,
+        sku: opt.sku || undefined,
+        barcode: opt.barcode || undefined,
       })),
     })),
     weight: p.weight || undefined,
     depth: p.depth || undefined,
     height: p.height || undefined,
     width: p.width || undefined,
+    sku: p.sku || undefined,
+    barcode: p.barcode || undefined,
     sortOrder: typeof p.sortOrder === 'number' ? p.sortOrder : undefined,
   }));
 
@@ -1167,6 +1179,24 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     visitedAt: v.visitedAt ? (v.visitedAt instanceof Date ? v.visitedAt.toISOString() : String(v.visitedAt)) : new Date().toISOString(),
   }));
 
+  const customers: StoreCustomer[] = Array.isArray(storeRow.customers)
+    ? storeRow.customers.map((c: any) => ({
+        id: String(c.id),
+        storeId: c.storeId || storeRow.id,
+        name: c.name || '',
+        phone: c.phone || '',
+        countryCode: c.countryCode || '+51',
+        email: c.email || undefined,
+        docType: c.docType || undefined,
+        docNumber: c.docNumber || undefined,
+        notes: c.notes || undefined,
+        ordersCount: Number(c.ordersCount || 0),
+        totalSpent: c.totalSpent != null ? Number(c.totalSpent) : 0,
+        lastOrderAt: c.lastOrderAt || null,
+        createdAt: c.createdAt || undefined,
+      }))
+    : [];
+
   let subscription: any = storeRow.subscription ? { ...storeRow.subscription } : null;
   if (subscription) {
     const rawName = String(subscription.planName || '').toUpperCase();
@@ -1200,6 +1230,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     balance: baseSettings.balance ?? 15.00,
     transactions,
     orders,
+    customers,
     shippingIntegrations,
     visits,
     subscription,
@@ -1213,6 +1244,7 @@ const inFlightStoreLoad = new Map<string, Promise<{
   balance: number;
   transactions: BalanceTransaction[];
   orders: Order[];
+  customers?: StoreCustomer[];
   shippingIntegrations?: StoreShippingIntegration[];
   visits?: StoreVisit[];
   subscription?: any;
@@ -1225,6 +1257,7 @@ export async function loadStoreData(slug: string): Promise<{
   balance: number;
   transactions: BalanceTransaction[];
   orders: Order[];
+  customers?: StoreCustomer[];
   shippingIntegrations?: StoreShippingIntegration[];
   visits?: StoreVisit[];
   subscription?: any;
@@ -1254,6 +1287,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
   balance: number;
   transactions: BalanceTransaction[];
   orders: Order[];
+  customers?: StoreCustomer[];
   shippingIntegrations?: StoreShippingIntegration[];
   visits?: StoreVisit[];
   subscription?: any;
@@ -1341,6 +1375,9 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
     highlightMessage: storeRow.highlightMessage ?? '',
     isDisabled: storeRow.isDisabled ?? false,
     disabledReason: storeRow.disabledReason ?? '',
+    cajaAskName: storeRow.cajaAskName !== undefined ? Boolean(storeRow.cajaAskName) : true,
+    cajaAskEmail: Boolean(storeRow.cajaAskEmail),
+    cajaAskNote: Boolean(storeRow.cajaAskNote),
     hasBusinessHours: storeRow.hasBusinessHours ?? false,
     businessHoursTimezone: storeRow.businessHoursTimezone ?? 'America/Lima',
     businessHoursSchedule: [],
@@ -1420,12 +1457,16 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
               hasStock: opt.hasStock ?? false,
               stockQuantity: opt.stockQuantity ?? undefined,
               visible: opt.visible ?? true,
+              sku: opt.sku || undefined,
+              barcode: opt.barcode || undefined,
             })),
           })),
           weight: p.weight || undefined,
           depth: p.depth || undefined,
           height: p.height || undefined,
           width: p.width || undefined,
+          sku: p.sku || undefined,
+          barcode: p.barcode || undefined,
           sortOrder: typeof p.sortOrder === 'number' ? p.sortOrder : undefined,
         }));
       }
@@ -1706,6 +1747,34 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
         resolvedSettings.minOrder = JSON.parse(JSON.stringify(initialMinOrder));
       }
 
+      let resolvedCustomers: StoreCustomer[] = [];
+      try {
+        const { data: custData } = await supabase
+          .from('store_customers')
+          .select('*')
+          .eq('storeId', storeId)
+          .order('ordersCount', { ascending: false })
+          .order('updatedAt', { ascending: false })
+          .limit(500);
+        if (custData && custData.length > 0) {
+          resolvedCustomers = custData.map((c: any) => ({
+            id: String(c.id),
+            storeId: c.storeId || storeId,
+            name: c.name || '',
+            phone: c.phone || '',
+            countryCode: c.countryCode || '+51',
+            email: c.email || undefined,
+            docType: c.docType || undefined,
+            docNumber: c.docNumber || undefined,
+            notes: c.notes || undefined,
+            ordersCount: Number(c.ordersCount || 0),
+            totalSpent: c.totalSpent != null ? Number(c.totalSpent) : 0,
+            lastOrderAt: c.lastOrderAt || null,
+            createdAt: c.createdAt || undefined,
+          }));
+        }
+      } catch {}
+
       return {
         settings: resolvedSettings,
         products: resolvedProducts,
@@ -1713,6 +1782,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
         balance: resolvedSettings.balance ?? 15.00,
         transactions: resolvedTransactions,
         orders: resolvedOrders,
+        customers: resolvedCustomers,
         shippingIntegrations: resolvedShippingIntegrations,
         visits: resolvedVisits,
         subscription: resolvedSubscription,
@@ -1729,6 +1799,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
     balance: resolvedSettings.balance ?? 15.00,
     transactions: resolvedTransactions,
     orders: resolvedOrders,
+    customers: [],
     shippingIntegrations: [],
     visits: resolvedVisits,
     subscription: resolvedSubscription,
@@ -1843,6 +1914,9 @@ export async function syncStoreSettingsToSupabase(
     if (updatedSettings.hideDecimals !== undefined) payload.hideDecimals = updatedSettings.hideDecimals;
     if (updatedSettings.groupingMode !== undefined) payload.groupingMode = updatedSettings.groupingMode;
     if (updatedSettings.layoutBlock !== undefined) payload.layoutBlock = updatedSettings.layoutBlock;
+    if (updatedSettings.cajaAskName !== undefined) payload.cajaAskName = Boolean(updatedSettings.cajaAskName);
+    if (updatedSettings.cajaAskEmail !== undefined) payload.cajaAskEmail = Boolean(updatedSettings.cajaAskEmail);
+    if (updatedSettings.cajaAskNote !== undefined) payload.cajaAskNote = Boolean(updatedSettings.cajaAskNote);
     if (updatedSettings.logoUrl !== undefined) {
       const clean = (updatedSettings.logoUrl || '').trim();
       payload.logoUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
@@ -2560,6 +2634,8 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
     depth: product.depth || null,
     height: product.height || null,
     width: product.width || null,
+    sku: typeof product.sku === 'string' && product.sku.trim() ? product.sku.trim() : null,
+    barcode: typeof product.barcode === 'string' && product.barcode.trim() ? product.barcode.trim() : null,
     updatedAt: new Date().toISOString(),
   };
 
@@ -2626,6 +2702,8 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
                 hasStock: optHasStk,
                 stockQuantity: optHasStk ? (opt.stockQuantity ?? null) : null,
                 visible: opt.visible ?? true,
+                sku: typeof opt.sku === 'string' && opt.sku.trim() ? opt.sku.trim() : null,
+                barcode: typeof opt.barcode === 'string' && opt.barcode.trim() ? opt.barcode.trim() : null,
                 sortOrder: oIdx,
               });
             })
@@ -3291,6 +3369,7 @@ export async function createOrderInSupabase(
           salesChannel: order.salesChannel || undefined,
           orderOrigin: order.orderOrigin || undefined,
           isTestOrder: Boolean(order.isTestOrder),
+          customerId: order.customerId || undefined,
           customerName: order.customerName || null,
           customerPhone: order.customerPhone || null,
           customerEmail: order.customerEmail || null,
@@ -3339,8 +3418,16 @@ export async function createOrderInSupabase(
       amount: order.amount,
       currency: order.currency || 'PEN',
       status: orderStatusToDb(order.status || 'Pendiente'),
+      workflowStage: order.workflowStage || undefined,
+      paymentCondition: order.paymentCondition || undefined,
+      pendingPaymentAmount: order.pendingPaymentAmount ?? undefined,
+      paidAmount: order.paidAmount ?? undefined,
+      salesChannel: order.salesChannel || null,
+      orderOrigin: order.orderOrigin || null,
+      customerId: order.customerId || null,
       customerName: order.customerName || null,
       customerPhone: order.customerPhone || null,
+      customerEmail: order.customerEmail || null,
       paymentMethod: order.paymentMethod || null,
       deliveryMethod: order.deliveryMethod || null,
       shippingAddress: order.shippingAddress || null,
@@ -4089,5 +4176,231 @@ export async function loadBusinessCategories(forceFresh: boolean = false): Promi
     return await run;
   } finally {
     if (rubrosInFlight === run) rubrosInFlight = null;
+  }
+}
+
+// ----------------------------------------------------------------------------
+// CAJA (POS): CAMPOS DEL PEDIDO & CLIENTES EN BASE DE DATOS
+// ----------------------------------------------------------------------------
+
+export async function saveCajaFieldsToDB(
+  storeSlug: string,
+  fields: CajaOrderFieldsConfig
+): Promise<{ success: boolean; cajaFields?: CajaOrderFieldsConfig; error?: string }> {
+  let cleanSlug = sanitizeSlug(storeSlug || '');
+  if (!cleanSlug) {
+    const sess = getActiveSession();
+    if (sess?.slug) cleanSlug = sanitizeSlug(sess.slug);
+  }
+  if (!cleanSlug) {
+    return { success: false, error: 'No se encontró la tienda activa.' };
+  }
+
+  try {
+    const res = await fetchWithAuthRetry('/api/caja/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        storeSlug: cleanSlug,
+        nombre: Boolean(fields.nombre),
+        correo: Boolean(fields.correo),
+        observacion: Boolean(fields.observacion),
+      }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return {
+        success: true,
+        cajaFields: json.cajaFields || fields,
+      };
+    }
+    if (res.status >= 400 && res.status < 500 && res.status !== 404 && json?.error) {
+      return { success: false, error: json.error };
+    }
+  } catch (err) {
+    console.warn('API PATCH /api/caja/settings fallback a Supabase:', err);
+  }
+
+  try {
+    const store = await resolveStoreRecord(cleanSlug);
+    if (!store?.id) {
+      return { success: false, error: 'Tienda no encontrada.' };
+    }
+    const { error } = await supabase
+      .from('stores')
+      .update({
+        cajaAskName: Boolean(fields.nombre),
+        cajaAskEmail: Boolean(fields.correo),
+        cajaAskNote: Boolean(fields.observacion),
+      })
+      .eq('id', store.id);
+    if (error) {
+      return { success: false, error: error.message || 'No se pudo actualizar la configuración de Caja.' };
+    }
+    return { success: true, cajaFields: fields };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error guardando configuración de Caja.' };
+  }
+}
+
+export async function saveCajaCustomerToDB(
+  storeSlug: string,
+  input: {
+    name?: string;
+    phone?: string;
+    countryCode?: string;
+    email?: string;
+    docType?: string;
+    docNumber?: string;
+    notes?: string;
+  }
+): Promise<{ success: boolean; customer?: StoreCustomer; error?: string }> {
+  let cleanSlug = sanitizeSlug(storeSlug || '');
+  if (!cleanSlug) {
+    const sess = getActiveSession();
+    if (sess?.slug) cleanSlug = sanitizeSlug(sess.slug);
+  }
+  if (!cleanSlug) {
+    return { success: false, error: 'No se encontró la tienda activa.' };
+  }
+
+  const cleanName = String(input.name || '').trim();
+  const cleanPhone = String(input.phone || '').trim();
+  const cleanCountry = String(input.countryCode || '+51').trim() || '+51';
+  if (!cleanName && !cleanPhone) {
+    return { success: false, error: 'Ingresa un nombre o teléfono de WhatsApp.' };
+  }
+
+  try {
+    const res = await fetchWithAuthRetry('/api/caja/customers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        storeSlug: cleanSlug,
+        name: cleanName,
+        phone: cleanPhone,
+        countryCode: cleanCountry,
+        email: input.email?.trim() || undefined,
+        docType: input.docType?.trim() || undefined,
+        docNumber: input.docNumber?.trim() || undefined,
+        notes: input.notes?.trim() || undefined,
+      }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success && json.customer) {
+      const c = json.customer;
+      return {
+        success: true,
+        customer: {
+          id: String(c.id),
+          storeId: c.storeId,
+          name: c.name || '',
+          phone: c.phone || '',
+          countryCode: c.countryCode || '+51',
+          email: c.email || undefined,
+          docType: c.docType || undefined,
+          docNumber: c.docNumber || undefined,
+          notes: c.notes || undefined,
+          ordersCount: Number(c.ordersCount || 0),
+          totalSpent: c.totalSpent != null ? Number(c.totalSpent) : 0,
+          lastOrderAt: c.lastOrderAt || null,
+          createdAt: c.createdAt || undefined,
+        },
+      };
+    }
+    if (res.status >= 400 && res.status < 500 && res.status !== 404 && json?.error) {
+      return { success: false, error: json.error };
+    }
+  } catch (err) {
+    console.warn('API POST /api/caja/customers fallback a Supabase:', err);
+  }
+
+  try {
+    const store = await resolveStoreRecord(cleanSlug);
+    if (!store?.id) {
+      return { success: false, error: 'Tienda no encontrada.' };
+    }
+
+    if (cleanPhone) {
+      const { data: existing } = await supabase
+        .from('store_customers')
+        .select('*')
+        .eq('storeId', store.id)
+        .eq('phone', cleanPhone)
+        .maybeSingle();
+
+      if (existing) {
+        const { data: updated, error: updErr } = await supabase
+          .from('store_customers')
+          .update({
+            name: cleanName || existing.name || '',
+            countryCode: cleanCountry,
+            ...(input.email?.trim() ? { email: input.email.trim() } : {}),
+            updatedAt: new Date().toISOString(),
+          })
+          .eq('id', existing.id)
+          .select('*')
+          .single();
+        if (updErr) {
+          return { success: false, error: updErr.message || 'No se pudo actualizar la clienta.' };
+        }
+        return {
+          success: true,
+          customer: {
+            id: String(updated.id),
+            storeId: updated.storeId,
+            name: updated.name || '',
+            phone: updated.phone || '',
+            countryCode: updated.countryCode || '+51',
+            email: updated.email || undefined,
+            ordersCount: Number(updated.ordersCount || 0),
+            totalSpent: updated.totalSpent != null ? Number(updated.totalSpent) : 0,
+            lastOrderAt: updated.lastOrderAt || null,
+            createdAt: updated.createdAt || undefined,
+          },
+        };
+      }
+    }
+
+    const newId = `cust_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const { data: inserted, error: insErr } = await supabase
+      .from('store_customers')
+      .insert({
+        id: newId,
+        storeId: store.id,
+        name: cleanName || cleanPhone,
+        phone: cleanPhone,
+        countryCode: cleanCountry,
+        email: input.email?.trim() || null,
+        docType: input.docType?.trim() || null,
+        docNumber: input.docNumber?.trim() || null,
+        notes: input.notes?.trim() || null,
+        ordersCount: 0,
+        totalSpent: 0,
+      })
+      .select('*')
+      .single();
+
+    if (insErr) {
+      return { success: false, error: insErr.message || 'No se pudo guardar la clienta.' };
+    }
+
+    return {
+      success: true,
+      customer: {
+        id: String(inserted.id),
+        storeId: inserted.storeId,
+        name: inserted.name || '',
+        phone: inserted.phone || '',
+        countryCode: inserted.countryCode || '+51',
+        email: inserted.email || undefined,
+        ordersCount: Number(inserted.ordersCount || 0),
+        totalSpent: inserted.totalSpent != null ? Number(inserted.totalSpent) : 0,
+        lastOrderAt: inserted.lastOrderAt || null,
+        createdAt: inserted.createdAt || undefined,
+      },
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error guardando clienta en la base de datos.' };
   }
 }
