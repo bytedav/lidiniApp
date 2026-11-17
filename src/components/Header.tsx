@@ -44,12 +44,16 @@ import {
   IoHelpBuoyOutline,
   IoGiftOutline,
   IoFlaskOutline,
-  IoPersonCircleOutline,
   IoAddOutline,
   IoNotificationsOutline,
   IoNotificationsOffOutline,
   IoSearchOutline,
   IoVolumeHighOutline,
+  IoMoonOutline,
+  IoSunnyOutline,
+  IoSwapHorizontalOutline,
+  IoCookieOutline,
+  IoGlobeOutline,
 } from './Icons';
 import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -59,6 +63,9 @@ export interface HeaderProps {
   activeTab: any;
   onTabChange: (tab: any) => void;
   storeSlug?: string;
+  storeName?: string;
+  userEmail?: string;
+  accountId?: string;
   onLogout: () => void;
   onOpenHelp?: () => void;
   balance?: number;
@@ -289,6 +296,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   onOpenPlans,
   onOpenFeedback,
   storeSlug,
+  storeName,
+  userEmail,
+  accountId,
   onLogout,
   onOpenHelp,
   balance = 0,
@@ -1586,11 +1596,19 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 }
               }}
               aria-label="Planes y precios"
-              className={`flex items-center rounded-xl text-slate-700 hover:text-slate-950 hover:bg-white/85 font-medium text-[13.5px] transition-colors cursor-pointer ${
+              className={`flex items-center rounded-xl text-[13.5px] transition-colors cursor-pointer ${
                 sidebarCollapsed ? 'w-10 h-10 mx-auto justify-center' : 'w-full gap-2.5 px-2.5 py-1.5'
+              } ${
+                activeTab === 'planes'
+                  ? 'bg-white text-slate-950 font-semibold shadow-2xs ring-1 ring-slate-200/70'
+                  : 'text-slate-700 hover:text-slate-950 hover:bg-white/85 font-medium'
               }`}
             >
-              <MenuPromocionesIcon className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+              <MenuPromocionesIcon
+                className={`w-[18px] h-[18px] shrink-0 ${
+                  activeTab === 'planes' ? 'text-[#164e43]' : 'text-slate-500'
+                }`}
+              />
               {!sidebarCollapsed && <span className="truncate">Planes y precios</span>}
             </button>
           )}
@@ -1702,32 +1720,118 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </div>
             )}
 
-            {/* Account Dropdown Menu (works in both expanded & collapsed mode) */}
-            {isAccountMenuOpen && (
-              <div
-                className={`bg-white rounded-2xl border border-slate-200/90 shadow-xl p-1.5 z-50 animate-scale-in ${
-                  sidebarCollapsed
-                    ? 'fixed left-[76px] bottom-2.5 w-56'
-                    : 'absolute left-0 right-0 bottom-full mb-2'
-                }`}
-              >
-                {sidebarCollapsed && (
-                  <div className="px-3 py-2 mb-1 border-b border-slate-100">
-                    <div className="text-[13px] font-bold text-slate-800 truncate">
-                      {storeSlug || (isAdminMode ? adminRole || 'Admin' : 'Mi tienda')}
+            {/* Account Dropdown Menu (matching reference screenshot) */}
+            {isAccountMenuOpen && (() => {
+              const displayTitle =
+                storeName?.trim() ||
+                storeSlug?.trim() ||
+                (isAdminMode ? adminRole || 'Admin' : 'Mi tienda');
+              const cleanAccId = accountId
+                ? accountId.replace(/[^a-zA-Z0-9]/g, '').slice(-5).toUpperCase()
+                : '';
+
+              return (
+                <div
+                  className={`bg-white rounded-2xl border border-slate-200/90 shadow-2xl z-50 animate-scale-in overflow-hidden w-72 ${
+                    sidebarCollapsed
+                      ? 'fixed left-[76px] bottom-2.5'
+                      : 'absolute left-0 bottom-full mb-2'
+                  }`}
+                >
+                  {/* Header: Account Name + ID + Email */}
+                  <div className="px-4 py-3.5 border-b border-slate-100">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[15px] font-bold text-slate-900 truncate">
+                        {displayTitle}
+                      </span>
+                      {cleanAccId && (
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[11px] font-medium tabular-nums shrink-0">
+                          ID:{cleanAccId}
+                        </span>
+                      )}
                     </div>
+                    {userEmail && (
+                      <div className="text-[13px] text-slate-500 truncate mt-0.5">
+                        {userEmail}
+                      </div>
+                    )}
                   </div>
-                )}
-                {!isAdminMode && (
-                  <>
-                    {sidebarCollapsed && onOpenBalance && (
+
+                  {/* Appearance & Language (Pronto) */}
+                  <div className="py-1.5 px-2 border-b border-slate-100 space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => triggerComingSoon('Cambiar tema')}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className="truncate">Cambiar tema</span>
+                        {renderProntoBadge()}
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100 border border-slate-200/80 shrink-0">
+                        <span className="w-6 h-6 rounded-full flex items-center justify-center text-slate-400">
+                          <IoMoonOutline className="w-3.5 h-3.5" />
+                        </span>
+                        <span className="w-6 h-6 rounded-full bg-white shadow-2xs flex items-center justify-center text-slate-700">
+                          <IoSunnyOutline className="w-3.5 h-3.5" />
+                        </span>
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => triggerComingSoon('Idioma')}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <IoGlobeOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                        <span className="truncate">Idioma</span>
+                        {renderProntoBadge()}
+                      </span>
+                      <span className="flex items-center gap-1 text-[12.5px] font-semibold text-slate-500 shrink-0">
+                        <span>ES</span>
+                        <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Organization & Cookies (Pronto) */}
+                  <div className="py-1.5 px-2 border-b border-slate-100 space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => triggerComingSoon('Cambiar organización')}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <IoSwapHorizontalOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                        <span className="truncate">Cambiar organización</span>
+                      </span>
+                      {renderProntoBadge()}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => triggerComingSoon('Preferencias de cookies')}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <IoCookieOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                        <span className="truncate">Preferencias de cookies</span>
+                      </span>
+                      {renderProntoBadge()}
+                    </button>
+                  </div>
+
+                  {/* Collapsed balance shortcut when sidebar is collapsed */}
+                  {sidebarCollapsed && !isAdminMode && onOpenBalance && (
+                    <div className="py-1.5 px-2 border-b border-slate-100">
                       <button
                         type="button"
                         onClick={() => {
                           setIsAccountMenuOpen(false);
                           onOpenBalance();
                         }}
-                        className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                        className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
                       >
                         <span className="flex items-center gap-2.5">
                           <IoWalletOutline className="w-4 h-4 text-[#164e43] shrink-0" />
@@ -1737,54 +1841,26 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                           S/ {balance.toFixed(2)}
                         </span>
                       </button>
-                    )}
+                    </div>
+                  )}
+
+                  {/* Logout */}
+                  <div className="py-1.5 px-2">
                     <button
                       type="button"
-                      onClick={() => navigateTo('configuracion', 'cuenta')}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                      onClick={() => {
+                        setIsAccountMenuOpen(false);
+                        onLogout();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-rose-600 hover:bg-rose-50 cursor-pointer text-left transition-colors"
                     >
-                      <IoPersonCircleOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Mi cuenta</span>
+                      <IoLogOutOutline className="w-4 h-4 shrink-0" />
+                      <span>Cerrar sesión</span>
                     </button>
-                    <a
-                      href={`https://lidini.com/${storeSlug || ''}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => setIsAccountMenuOpen(false)}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
-                    >
-                      <IoOpenOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Abrir tienda</span>
-                    </a>
-                    {sidebarCollapsed && onOpenHelp && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsAccountMenuOpen(false);
-                          onOpenHelp();
-                        }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
-                      >
-                        <IoHelpCircleOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                        <span>Ayuda</span>
-                      </button>
-                    )}
-                    <div className="my-1 border-t border-slate-100" />
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsAccountMenuOpen(false);
-                    onLogout();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-rose-600 hover:bg-rose-50 cursor-pointer text-left"
-                >
-                  <IoLogOutOutline className="w-4 h-4 shrink-0" />
-                  <span>Cerrar sesión</span>
-                </button>
-              </div>
-            )}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       </aside>

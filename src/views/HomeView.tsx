@@ -482,13 +482,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   useEffect(() => {
     if (autoOpenPlanModal) {
-      fetchPlansConfig();
-      setCheckoutPlan(null);
-      setPaymentSuccess(false);
-      setShowPlanModal(true);
       if (onClearAutoOpenPlanModal) {
         onClearAutoOpenPlanModal();
       }
+      onNavigateToTab('planes');
     }
   }, [autoOpenPlanModal]);
 
@@ -2396,19 +2393,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           : currentPlan === 'PLAN COMERCIAL'
                           ? 'bg-[#ff7b72] text-white tracking-wider uppercase text-center shadow-xs'
                           : currentPlan === 'PLAN PREMIUM'
-                          ? 'bg-[#a855f7] text-white tracking-wider uppercase text-center shadow-xs'
+                          ? 'bg-[#062019] text-white tracking-wider uppercase text-center shadow-xs'
                           : 'bg-emerald-100 text-emerald-800'
                       }`}>
                         {isStorePlanDeactivated ? 'NO PAGADO' : currentPlan}
                       </span>
                     </div>
                     <button
-                      onClick={() => {
-                        void fetchPlansConfig(true);
-                        setCheckoutPlan(null);
-                        setPaymentSuccess(false);
-                        setShowPlanModal(true);
-                      }}
+                      onClick={() => onNavigateToTab('planes')}
                       className="shrink-0 px-3.5 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
                     >
                       Mejorar

@@ -910,3 +910,40 @@ export const IoWarningOutline: React.FC<IconProps> = (props) => (
     <path d="M12 9v4M12 17h.01" />
   </SvgIcon>
 );
+
+export const IoMoonOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props}>
+    <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z" />
+  </SvgIcon>
+);
+
+export const IoSunnyOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+  </SvgIcon>
+);
+
+export const IoSwapHorizontalOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props}>
+    <path d="M16 3l4 4-4 4M20 7H7M8 21l-4-4 4-4M4 17h13" />
+  </SvgIcon>
+);
+
+export const IoCookieOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props}>
+    <path d="M12 2a10 10 0 1 0 10 10 4 4 0 0 1-5-5 4 4 0 0 1-5-5Z" />
+    <circle cx="8.5" cy="10.5" r="0.9" fill="currentColor" stroke="none" />
+    <circle cx="10.5" cy="15.5" r="0.9" fill="currentColor" stroke="none" />
+    <circle cx="15.5" cy="14" r="0.9" fill="currentColor" stroke="none" />
+    <circle cx="12.5" cy="11" r="0.7" fill="currentColor" stroke="none" />
+  </SvgIcon>
+);
+
+export const IoInformationCircleOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 16v-4M12 8h.01" />
+  </SvgIcon>
+);
+

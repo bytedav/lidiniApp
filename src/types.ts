@@ -2,6 +2,7 @@ export type MainTab =
   | 'inicio' 
   | 'productos' 
   | 'promociones'
+  | 'planes'
   | 'reportes' 
   | 'configuracion' 
   | 'promocionar'
@@ -445,7 +446,7 @@ export const PLANS_CONFIG: Record<'inicial' | 'comercial' | 'premium', PlanDefin
     name: 'PLAN PREMIUM',
     maxProducts: 'Sin límite.',
     productLimit: null,
-    badgeBg: 'bg-[#a855f7]',
+    badgeBg: 'bg-[#062019]',
     badgeText: 'text-white',
     features: DEFAULT_SAAS_FEATURES,
     pricing: {

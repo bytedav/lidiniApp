@@ -57,6 +57,7 @@ import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { HomeView } from './views/HomeView';
 import { ProductsView } from './views/ProductsView';
 import { PromotionsView } from './views/PromotionsView';
+import { PlansView } from './views/PlansView';
 import { ReportsView } from './views/ReportsView';
 import { SettingsView } from './views/SettingsView';
 import { PromoteView } from './views/PromoteView';
@@ -957,9 +958,7 @@ export default function App() {
 
   const handleOpenUpgradePlanFromBanner = () => {
     requestLeave(() => {
-      setAutoOpenPlanModal(true);
-      setActiveTab('inicio');
-      setInicioSubTab('general');
+      setActiveTab('planes');
     });
   };
 
@@ -1101,6 +1100,9 @@ export default function App() {
           onChatbotFilterChange={setChatbotFilter}
           onOpenPlans={handleOpenUpgradePlanFromBanner}
           storeSlug={settings.username}
+          storeName={settings.businessName}
+          userEmail={settings.email}
+          accountId={settings.id}
           balance={balance}
           pendingCount={pendingRechargesCount}
           pendingOrdersCount={orders.filter((o) => o.status === 'Pendiente').length}
@@ -1259,6 +1261,36 @@ export default function App() {
                 settings={settings}
                 products={products}
                 categories={categories}
+              />
+            )}
+            {activeTab === 'planes' && (
+              <PlansView
+                settings={settings}
+                subscription={subscription}
+                products={products}
+                userBalance={balance}
+                onAddTransaction={handleAddTransaction}
+                onDeductBalance={handleDeductBalance}
+                onOpenBalanceModal={() => setIsBalanceModalOpen(true)}
+                onOpenHelp={() => setIsHelpModalOpen(true)}
+                onUpdateSubscription={(newSub) => {
+                  setSubscription(newSub);
+                  if (settings.username) {
+                    void loadStoreData(settings.username)
+                      .then((refreshed) => {
+                        if (!refreshed) return;
+                        setProducts(refreshed.products || []);
+                        setSubscription(refreshed.subscription || newSub);
+                        if (typeof refreshed.balance === 'number') {
+                          setBalance(refreshed.balance);
+                        }
+                        if (refreshed.transactions) {
+                          setTransactions(refreshed.transactions);
+                        }
+                      })
+                      .catch(() => {});
+                  }
+                }}
               />
             )}
             {activeTab === 'chatbot' && (
