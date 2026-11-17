@@ -1402,7 +1402,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           onNavigateToCatalog={onNavigateToCatalog}
           tabs={tabs}
         />
-      ) : (
+      ) : activeTab === 'inicio' && activeSubTab !== 'pedidos' ? (
         <header className="md:hidden sticky top-0 z-30 bg-[#f8fafc]/95 backdrop-blur-xs border-b border-slate-200/70 px-3.5 h-12 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <LidiniLogo size={22} />
@@ -1444,7 +1444,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             </button>
           </div>
         </header>
-      )}
+      ) : null}
 
       {/* Laptop / Desktop Left Sidebar (>= md) */}
       <aside
