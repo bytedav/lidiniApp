@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Order,
   OrderItem,
@@ -59,6 +59,7 @@ import {
   IoTrashOutline,
 } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
+import { AnchoredPopover } from '../../components/AnchoredPopover';
 
 interface OrderDetailModalProps {
   order: Order | null;
@@ -92,6 +93,8 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
 }) => {
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [printMenuOpen, setPrintMenuOpen] = useState(false);
+  const printBtnRef = useRef<HTMLButtonElement | null>(null);
+  const statusBtnRef = useRef<HTMLButtonElement | null>(null);
   const [productsExpanded, setProductsExpanded] = useState(true);
 
   // Payment validation / editing
@@ -479,6 +482,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
 
             <div className="relative">
               <button
+                ref={printBtnRef}
                 type="button"
                 onClick={() => setPrintMenuOpen((v) => !v)}
                 aria-label="Imprimir"
@@ -486,50 +490,55 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               >
                 <IoPrintOutline className="w-4 h-4" />
               </button>
-              {printMenuOpen && (
-                <div className="absolute right-0 mt-1.5 w-48 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-30">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPrintMenuOpen(false);
-                      void downloadComandaTicket(order, settings);
-                    }}
-                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    Ticket térmico 80mm
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPrintMenuOpen(false);
-                      void downloadComandaA4(order, settings);
-                    }}
-                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    Comanda A4
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPrintMenuOpen(false);
-                      void downloadOrderPdf(order, settings);
-                    }}
-                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    Comprobante PDF
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPrintMenuOpen(false);
-                      void downloadOrdersDispatchPdf([order], settings);
-                    }}
-                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    Guía para despachar PDF
-                  </button>
-                </div>
-              )}
+              <AnchoredPopover
+                open={printMenuOpen}
+                anchorRef={printBtnRef}
+                onClose={() => setPrintMenuOpen(false)}
+                placement="bottom-end"
+                zIndex={10010}
+                className="w-52 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrintMenuOpen(false);
+                    void downloadComandaTicket(order, settings);
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Ticket térmico 80mm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrintMenuOpen(false);
+                    void downloadComandaA4(order, settings);
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Comanda A4
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrintMenuOpen(false);
+                    void downloadOrderPdf(order, settings);
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Comprobante PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrintMenuOpen(false);
+                    void downloadOrdersDispatchPdf([order], settings);
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Guía para despachar PDF
+                </button>
+              </AnchoredPopover>
             </div>
 
             <button
@@ -579,6 +588,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 ) : (
                   <>
                     <button
+                      ref={statusBtnRef}
                       type="button"
                       onClick={() => setStatusMenuOpen((v) => !v)}
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold cursor-pointer ${stageMeta.badgeClass}`}
@@ -588,15 +598,20 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                       <IoChevronDownOutline className="w-3.5 h-3.5 opacity-75" />
                     </button>
 
-                    {statusMenuOpen && (
+                    <AnchoredPopover
+                      open={statusMenuOpen}
+                      anchorRef={statusBtnRef}
+                      onClose={() => setStatusMenuOpen(false)}
+                      placement="bottom-end"
+                      zIndex={10010}
+                    >
                       <StageStatusMenu
                         currentStage={stage}
                         onSelectStage={(stKey) => {
                           void handleStageSelect(stKey);
                         }}
-                        className="absolute right-0 mt-1.5"
                       />
-                    )}
+                    </AnchoredPopover>
                   </>
                 )}
               </div>

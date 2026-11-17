@@ -14,6 +14,22 @@ export type ChatbotChannelType =
   | 'telegram'
   | 'webchat';
 export type ChatbotLeadTemperatureType = 'frio' | 'tibio' | 'caliente';
+export type ChatbotPauseReasonType = 'manual' | 'handoff' | 'sale' | 'cell_reply' | 'history';
+
+export interface ChatbotTemplateDTO {
+  id: string;
+  name: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface ChatbotAnalysisResult {
+  summary: string;
+  intent: string;
+  suggestedReply: string;
+  recommendedTemp: ChatbotLeadTemperatureType;
+  nextSteps: string[];
+}
 
 export interface SellerChannelsDTO {
   whatsapp: boolean;
@@ -86,8 +102,16 @@ export interface ChatbotConversationDTO {
   adTitle?: string | null;
   autoResumeAt?: string | null;
   tagIds?: string[];
+  createdAt?: string;
   lastMessageAt: string;
   lastMessagePreview: string;
+  isSale?: boolean;
+  pauseReason?: ChatbotPauseReasonType | null;
+  unsubscribed?: boolean;
+  contactEmail?: string | null;
+  contactCountry?: string | null;
+  contactLanguage?: string | null;
+  contactPermission?: boolean;
   messages: ChatbotMessageDTO[];
 }
 
@@ -300,9 +324,17 @@ export async function updateConversationTagsApi(
 export async function updateConversationMetadataApi(
   conversationId: string,
   patch: {
+    customerName?: string | null;
     leadTemperature?: ChatbotLeadTemperatureType | null;
     adSource?: string | null;
     adTitle?: string | null;
+    isSale?: boolean;
+    pauseReason?: ChatbotPauseReasonType | null;
+    unsubscribed?: boolean;
+    contactEmail?: string | null;
+    contactCountry?: string | null;
+    contactLanguage?: string | null;
+    contactPermission?: boolean;
   },
   storeSlug?: string,
   storeId?: string
@@ -469,6 +501,90 @@ export async function markConversationRead(
   const res = await fetchWithAuthRetry(
     `/api/chatbot/conversations/${encodeURIComponent(conversationId)}/read${storeParam(storeSlug, storeId)}`,
     { method: 'POST' }
+  );
+  return res.json();
+}
+
+export async function markConversationUnread(
+  conversationId: string,
+  storeSlug?: string,
+  storeId?: string
+): Promise<{
+  success: boolean;
+  conversationPatch?: Partial<ChatbotConversationDTO> & { id: string };
+  error?: string;
+}> {
+  const res = await fetchWithAuthRetry(
+    `/api/chatbot/conversations/${encodeURIComponent(conversationId)}/unread${storeParam(storeSlug, storeId)}`,
+    { method: 'POST' }
+  );
+  return res.json();
+}
+
+export async function fetchChatbotTemplates(
+  storeSlug?: string,
+  storeId?: string
+): Promise<{ success: boolean; templates?: ChatbotTemplateDTO[]; error?: string }> {
+  try {
+    const res = await fetchWithAuthRetry(`/api/chatbot/templates${storeParam(storeSlug, storeId)}`);
+    return await res.json();
+  } catch {
+    return { success: false, templates: [] };
+  }
+}
+
+export async function createChatbotTemplateApi(
+  name: string,
+  content: string,
+  storeSlug?: string,
+  storeId?: string
+): Promise<{
+  success: boolean;
+  template?: ChatbotTemplateDTO;
+  templates?: ChatbotTemplateDTO[];
+  error?: string;
+}> {
+  const res = await fetchWithAuthRetry('/api/chatbot/templates', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, content, storeSlug, storeId }),
+  });
+  return res.json();
+}
+
+export async function deleteChatbotTemplateApi(
+  templateId: string,
+  storeSlug?: string,
+  storeId?: string
+): Promise<{
+  success: boolean;
+  deleted?: boolean;
+  templates?: ChatbotTemplateDTO[];
+  error?: string;
+}> {
+  const res = await fetchWithAuthRetry(
+    `/api/chatbot/templates/${encodeURIComponent(templateId)}${storeParam(storeSlug, storeId)}`,
+    { method: 'DELETE' }
+  );
+  return res.json();
+}
+
+export async function analyzeConversationApi(
+  conversationId: string,
+  storeSlug?: string,
+  storeId?: string
+): Promise<{
+  success: boolean;
+  analysis?: ChatbotAnalysisResult;
+  error?: string;
+}> {
+  const res = await fetchWithAuthRetry(
+    `/api/chatbot/conversations/${encodeURIComponent(conversationId)}/analyze`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ storeSlug, storeId }),
+    }
   );
   return res.json();
 }

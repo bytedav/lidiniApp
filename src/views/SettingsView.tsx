@@ -14,6 +14,7 @@ import {
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { notifyAction } from '../components/ActionToast';
+import { AnchoredPopover } from '../components/AnchoredPopover';
 import { OrderFieldsEditor, sanitizeOrderFields } from './OrderFieldsEditor';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { useLiveSync } from '../hooks/useLiveSync';
@@ -58,36 +59,12 @@ interface PaymentOptionDropdownProps {
 
 const PaymentOptionDropdown: React.FC<PaymentOptionDropdownProps> = ({ value, onChange }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [openUpward, setOpenUpward] = useState(false);
   const dropdownRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  React.useEffect(() => {
-    if (isOpen && dropdownRef.current) {
-      const rect = dropdownRef.current.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      // Si hay menos de 150px de espacio inferior, desplegar hacia arriba para no cortarse
-      if (spaceBelow < 150) {
-        setOpenUpward(true);
-      } else {
-        setOpenUpward(false);
-      }
-    }
-  }, [isOpen]);
 
   const options: PaymentAdjustmentOption[] = ['Ninguna opción', 'Descuento', 'Recargo'];
 
   return (
-    <div className={`relative w-48 text-left ${isOpen ? 'z-50' : 'z-10'}`} ref={dropdownRef}>
+    <div className="relative w-44 sm:w-48 max-w-full text-left" ref={dropdownRef}>
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
@@ -97,38 +74,40 @@ const PaymentOptionDropdown: React.FC<PaymentOptionDropdownProps> = ({ value, on
             : 'border border-slate-300 hover:border-slate-400'
         }`}
       >
-        <span className="text-slate-900 font-normal">{value}</span>
-        <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-700 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        <span className="text-slate-900 font-normal truncate">{value}</span>
+        <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-700 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
-      {isOpen && (
-        <div 
-          className={`absolute right-0 w-full bg-white border border-slate-200 rounded-md shadow-2xl py-1 z-50 animate-fade-in ${
-            openUpward ? 'bottom-full mb-1' : 'top-full mt-1'
-          }`}
-        >
-          {options.map((opt) => {
-            const isSelected = value === opt;
-            return (
-              <button
-                key={opt}
-                type="button"
-                onClick={() => {
-                  onChange(opt);
-                  setIsOpen(false);
-                }}
-                className={`w-full text-left px-3 py-2 text-xs transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'bg-[#1877f2] text-white font-medium'
-                    : 'text-slate-800 hover:bg-slate-100'
-                }`}
-              >
-                {opt}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <AnchoredPopover
+        open={isOpen}
+        anchorRef={dropdownRef}
+        onClose={() => setIsOpen(false)}
+        placement="bottom-end"
+        matchAnchorWidth
+        zIndex={130}
+        className="bg-white border border-slate-200 rounded-md shadow-2xl py-1 animate-fade-in"
+      >
+        {options.map((opt) => {
+          const isSelected = value === opt;
+          return (
+            <button
+              key={opt}
+              type="button"
+              onClick={() => {
+                onChange(opt);
+                setIsOpen(false);
+              }}
+              className={`w-full text-left px-3 py-2 text-xs transition-colors cursor-pointer ${
+                isSelected
+                  ? 'bg-[#1877f2] text-white font-medium'
+                  : 'text-slate-800 hover:bg-slate-100'
+              }`}
+            >
+              {opt}
+            </button>
+          );
+        })}
+      </AnchoredPopover>
     </div>
   );
 };
@@ -1283,11 +1262,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                               </span>
 
                               {/* Segmented control matching image.png */}
-                              <div className="inline-flex rounded-md border border-slate-200 overflow-hidden bg-white text-xs sm:text-sm font-semibold shrink-0">
+                              <div className="inline-flex max-w-full overflow-x-auto no-scrollbar rounded-md border border-slate-200 bg-white text-xs sm:text-sm font-semibold shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => handleDayModeChange(dayItem.day, 'con-horarios')}
-                                  className={`px-3 py-1.5 transition-colors cursor-pointer border-r border-slate-200 ${
+                                  className={`px-3 py-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer border-r border-slate-200 ${
                                     isConHorarios
                                       ? 'bg-[#1b4d3e] text-white'
                                       : 'text-slate-800 hover:bg-slate-50'
@@ -1298,7 +1277,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleDayModeChange(dayItem.day, 'abierto-24h')}
-                                  className={`px-3 py-1.5 transition-colors cursor-pointer border-r border-slate-200 ${
+                                  className={`px-3 py-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer border-r border-slate-200 ${
                                     isAbierto24h
                                       ? 'bg-[#1b4d3e] text-white'
                                       : 'text-slate-800 hover:bg-slate-50'
@@ -1309,7 +1288,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleDayModeChange(dayItem.day, 'cerrado')}
-                                  className={`px-3 py-1.5 transition-colors cursor-pointer ${
+                                  className={`px-3 py-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                                     isCerrado
                                       ? 'bg-[#1b4d3e] text-white'
                                       : 'text-slate-800 hover:bg-slate-50'
@@ -2508,7 +2487,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       {/* Section 1: Efectivo */}
                       {cashActive && (
                         <div className="space-y-2.5 first:pt-0 pt-5">
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
                             <span className="text-sm text-slate-800 font-normal">Efectivo</span>
                             <PaymentOptionDropdown
                               value={cashOption}

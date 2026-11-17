@@ -148,7 +148,23 @@ export default function App() {
   const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
   const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
   const [promoteSubTab, setPromoteSubTab] = useState<PromocionarSubTab>('compartir');
-  const [chatbotFilter, setChatbotFilter] = useState<'all' | 'unattended'>('all');
+  const [chatbotSubTab, setChatbotSubTab] = useState<'inbox' | 'canal-whatsapp'>('inbox');
+  const [chatbotFilter, setChatbotFilter] = useState<'all' | 'unattended' | 'sales'>('all');
+  const [hideMobileBottomNav, setHideMobileBottomNav] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('chat')) {
+      setActiveTab('chatbot');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'chatbot') {
+      setHideMobileBottomNav(false);
+    }
+  }, [activeTab]);
   const [balance, setBalance] = useState<number>(0);
   const [transactions, setTransactions] = useState<BalanceTransaction[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -912,6 +928,8 @@ export default function App() {
         setSettingsSubTab(subtab);
       } else if (tab === 'promocionar' && (subtab === 'compartir' || subtab === 'disenos-impresos')) {
         setPromoteSubTab(subtab);
+      } else if (tab === 'chatbot') {
+        setChatbotSubTab(subtab === 'canal-whatsapp' ? 'canal-whatsapp' : 'inbox');
       }
       setScreen('dashboard');
     });
@@ -1255,12 +1273,17 @@ export default function App() {
                 ? settingsSubTab
                 : activeTab === 'promocionar'
                   ? promoteSubTab
-                  : undefined
+                  : activeTab === 'chatbot'
+                    ? chatbotSubTab
+                    : undefined
           }
           onTabChange={handleTabChange}
           onSubTabChange={handleSidebarSubTabChange}
           chatbotFilter={chatbotFilter}
           onChatbotFilterChange={setChatbotFilter}
+          hideMobileBottomNav={
+            activeTab === 'chatbot' && chatbotSubTab !== 'canal-whatsapp' && hideMobileBottomNav
+          }
           onOpenPlans={handleOpenUpgradePlanFromBanner}
           storeSlug={settings.username}
           storeName={settings.businessName}
@@ -1330,11 +1353,13 @@ export default function App() {
         >
           <main
             className={
-              activeTab === 'chatbot'
+              activeTab === 'chatbot' && chatbotSubTab !== 'canal-whatsapp'
                 ? 'flex-1 flex flex-col min-h-0 overflow-y-auto md:overflow-hidden pb-0'
-                : activeTab === 'inicio' && inicioSubTab === 'pedidos'
-                  ? 'flex-1 flex flex-col min-h-0 overflow-hidden pb-0 md:pb-2'
-                  : 'flex-1 pb-16'
+                : activeTab === 'chatbot' && chatbotSubTab === 'canal-whatsapp'
+                  ? 'flex-1 flex flex-col min-h-0 overflow-y-auto pb-0'
+                  : activeTab === 'inicio' && inicioSubTab === 'pedidos'
+                    ? 'flex-1 flex flex-col min-h-0 overflow-hidden pb-0 md:pb-2'
+                    : 'flex-1 pb-16'
             }
           >
             {activeTab === 'inicio' && (
@@ -1549,8 +1574,15 @@ export default function App() {
             {activeTab === 'chatbot' && (
               <ChatbotView
                 settings={settings}
+                products={products}
+                orders={orders}
+                customers={customers}
+                onCreateOrder={handleCreateOrder}
+                viewMode={chatbotSubTab}
+                onViewModeChange={setChatbotSubTab}
                 inboxFilter={chatbotFilter}
                 onInboxFilterChange={setChatbotFilter}
+                onMobileThreadOpenChange={setHideMobileBottomNav}
                 onOrderCreated={() => void syncCatalog()}
                 onNavigateToProducts={() => handleNavigateToTab('productos')}
               />
@@ -1603,7 +1635,7 @@ export default function App() {
       {authNotice && (
         <div
           role={authNotice.type === 'error' ? 'alert' : 'status'}
-          className="fixed top-4 left-1/2 -translate-x-1/2 z-[125] w-auto max-w-[calc(100vw-2rem)] sm:max-w-md animate-fade-in"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-[10050] w-auto max-w-[calc(100vw-2rem)] sm:max-w-md animate-fade-in"
         >
           <div className="bg-[#062019] text-white px-4 py-3 rounded-2xl shadow-[0_14px_34px_rgba(6,32,25,0.34)] border border-emerald-500/25 flex items-center gap-3">
             {authNotice.type === 'error' ? (

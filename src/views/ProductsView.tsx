@@ -3,6 +3,7 @@ import { Product } from '../types';
 import { AddProductDrawer } from './AddProductDrawer';
 import { getActiveSession } from '../services/storeService';
 import { notifyAction } from '../components/ActionToast';
+import { AnchoredPopover } from '../components/AnchoredPopover';
 import { useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { generateProductsPlanillaXlsx, parseProductsPlanillaXlsx } from '../utils/planillaExcel';
 import { 
@@ -213,23 +214,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   // Dropdown states
   const [isEditMenuOpen, setIsEditMenuOpen] = useState(false);
+  const [editMenuAnchorEl, setEditMenuAnchorEl] = useState<HTMLElement | null>(null);
   const [isMoreActionsOpen, setIsMoreActionsOpen] = useState(false);
-  const editMenuRef = useRef<HTMLDivElement>(null);
   const moreActionsRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleOutsideClick = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (editMenuRef.current && !editMenuRef.current.contains(target)) {
-        setIsEditMenuOpen(false);
-      }
-      if (moreActionsRef.current && !moreActionsRef.current.contains(target)) {
-        setIsMoreActionsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
 
   // Modals state
   const [showPriceModal, setShowPriceModal] = useState(false);
@@ -1678,10 +1665,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <SquarePenIcon className="w-4 h-4 text-slate-800" />
             </button>
 
-            <div className={`flex flex-col gap-1 relative ${isEditMenuOpen ? 'z-50' : 'z-20'}`}>
+            <div className="flex flex-col gap-1 relative">
               <button
                 type="button"
-                onClick={() => setIsEditMenuOpen(!isEditMenuOpen)}
+                onClick={(e) => {
+                  setEditMenuAnchorEl(e.currentTarget);
+                  setIsMoreActionsOpen(false);
+                  setIsEditMenuOpen((v) => !v);
+                }}
                 className={`w-8 h-8 rounded-lg border-[1.5px] border-[#2e5b4f] bg-white text-[#1b4d3e] hover:bg-emerald-50/50 flex items-center justify-center cursor-pointer transition-colors ${
                   isEditMenuOpen ? 'ring-2 ring-[#2e5b4f]/30' : ''
                 }`}
@@ -1689,28 +1680,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               >
                 <SquarePenIcon className="w-4 h-4 text-[#1b4d3e]" />
               </button>
-
-              {isEditMenuOpen && (
-                <div className="absolute right-0 top-full mt-1.5 w-44 bg-white border border-slate-200 rounded-xl shadow-2xl z-50 p-1.5 text-base animate-scale-in">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsEditMenuOpen(false);
-                      setShowPriceModal(true);
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-lg text-slate-700 font-medium hover:bg-slate-50 cursor-pointer text-sm"
-                  >
-                    Editar precios
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleOpenStockModal}
-                    className="w-full text-left px-3 py-2 rounded-lg text-slate-700 font-medium hover:bg-slate-50 cursor-pointer text-sm"
-                  >
-                    Editar stocks
-                  </button>
-                </div>
-              )}
 
               <button
                 type="button"
@@ -1756,7 +1725,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
         {/* Desktop Header & Filters (matching reference architecture with LIDINI palette) */}
         <div className="hidden md:block space-y-4">
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start justify-between gap-4 flex-wrap">
             <div>
               <div className="flex items-center gap-2.5">
                 <h1 className="text-2xl font-bold tracking-tight text-slate-900">
@@ -1772,12 +1741,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
 
             {/* Right Action Group: Editar dropdown + More (...) overflow + Primary Agregar CTA */}
-            <div className="flex items-center gap-2 shrink-0 pt-0.5">
+            <div className="flex items-center flex-wrap gap-2 shrink-0 pt-0.5">
               {/* Editar dropdown */}
-              <div ref={editMenuRef} className={`relative ${isEditMenuOpen ? 'z-50' : 'z-20'}`}>
+              <div className="relative">
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={(e) => {
+                    setEditMenuAnchorEl(e.currentTarget);
                     setIsMoreActionsOpen(false);
                     setIsEditMenuOpen((v) => !v);
                   }}
@@ -1788,36 +1758,41 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isEditMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
 
-                {isEditMenuOpen && (
-                  <div className="absolute right-0 top-full mt-1.5 w-48 bg-white border border-slate-200/90 rounded-2xl shadow-xl z-50 p-1.5 animate-scale-in">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsEditMenuOpen(false);
-                        setShowPriceModal(true);
-                      }}
-                      className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
-                    >
-                      <IoPencilOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Editar precios</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsEditMenuOpen(false);
-                        handleOpenStockModal();
-                      }}
-                      className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
-                    >
-                      <IoCubeOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Editar stocks</span>
-                    </button>
-                  </div>
-                )}
+                <AnchoredPopover
+                  open={isEditMenuOpen}
+                  anchorEl={editMenuAnchorEl}
+                  onClose={() => setIsEditMenuOpen(false)}
+                  placement="bottom-end"
+                  zIndex={130}
+                  className="w-48 bg-white border border-slate-200/90 rounded-2xl shadow-xl p-1.5 animate-scale-in"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditMenuOpen(false);
+                      setShowPriceModal(true);
+                    }}
+                    className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
+                  >
+                    <IoPencilOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>Editar precios</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditMenuOpen(false);
+                      handleOpenStockModal();
+                    }}
+                    className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
+                  >
+                    <IoCubeOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>Editar stocks</span>
+                  </button>
+                </AnchoredPopover>
               </div>
 
               {/* Overflow (...) menu */}
-              <div ref={moreActionsRef} className={`relative ${isMoreActionsOpen ? 'z-50' : 'z-20'}`}>
+              <div ref={moreActionsRef} className="relative">
                 <button
                   type="button"
                   onClick={() => {
@@ -1831,55 +1806,60 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   <MoreDotsIcon className="w-4 h-4" />
                 </button>
 
-                {isMoreActionsOpen && (
-                  <div className="absolute right-0 top-full mt-1.5 w-56 bg-white border border-slate-200/90 rounded-2xl shadow-xl z-50 p-1.5 animate-scale-in">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMoreActionsOpen(false);
-                        setShowImportCatalogModal(true);
-                      }}
-                      className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
-                    >
-                      <TrayUploadIcon className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Carga inicial</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMoreActionsOpen(false);
-                        setShowPlanillaModal(true);
-                      }}
-                      className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
-                    >
-                      <IoDocumentTextOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Editar por planilla</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMoreActionsOpen(false);
-                        setShowDimensionsModal(true);
-                      }}
-                      className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
-                    >
-                      <SquarePenIcon className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Carga de dimensiones</span>
-                    </button>
-                    <div className="my-1 border-t border-slate-100" />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMoreActionsOpen(false);
-                        handleSortAlphabetically();
-                      }}
-                      className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
-                    >
-                      <SortDescendingIcon className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Ordenar alfabéticamente</span>
-                    </button>
-                  </div>
-                )}
+                <AnchoredPopover
+                  open={isMoreActionsOpen}
+                  anchorRef={moreActionsRef}
+                  onClose={() => setIsMoreActionsOpen(false)}
+                  placement="bottom-end"
+                  zIndex={130}
+                  className="w-56 bg-white border border-slate-200/90 rounded-2xl shadow-xl p-1.5 animate-scale-in"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMoreActionsOpen(false);
+                      setShowImportCatalogModal(true);
+                    }}
+                    className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
+                  >
+                    <TrayUploadIcon className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>Carga inicial</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMoreActionsOpen(false);
+                      setShowPlanillaModal(true);
+                    }}
+                    className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
+                  >
+                    <IoDocumentTextOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>Editar por planilla</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMoreActionsOpen(false);
+                      setShowDimensionsModal(true);
+                    }}
+                    className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
+                  >
+                    <SquarePenIcon className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>Carga de dimensiones</span>
+                  </button>
+                  <div className="my-1 border-t border-slate-100" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMoreActionsOpen(false);
+                      handleSortAlphabetically();
+                    }}
+                    className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
+                  >
+                    <SortDescendingIcon className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>Ordenar alfabéticamente</span>
+                  </button>
+                </AnchoredPopover>
               </div>
 
               {/* Primary CTA */}

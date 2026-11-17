@@ -58,6 +58,7 @@ import {
   IoDownloadOutline,
 } from './Icons';
 import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
+import { AnchoredPopover } from './AnchoredPopover';
 import { PWAInstallButton } from './PWAInstallButton';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { notifyAction } from './ActionToast';
@@ -88,8 +89,9 @@ export interface DashboardLayoutProps extends HeaderProps {
   banner?: React.ReactNode;
   activeSubTab?: string;
   onSubTabChange?: (tab: string, subTab: string) => void;
-  chatbotFilter?: 'all' | 'unattended';
-  onChatbotFilterChange?: (filter: 'all' | 'unattended') => void;
+  chatbotFilter?: 'all' | 'unattended' | 'sales';
+  onChatbotFilterChange?: (filter: 'all' | 'unattended' | 'sales') => void;
+  hideMobileBottomNav?: boolean;
   onOpenPlans?: () => void;
   onOpenFeedback?: () => void;
 }
@@ -296,6 +298,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   onSubTabChange,
   chatbotFilter = 'all',
   onChatbotFilterChange,
+  hideMobileBottomNav = false,
   onOpenPlans,
   onOpenFeedback,
   storeSlug,
@@ -428,6 +431,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
       const target = e.target as Node;
+      if ((target as HTMLElement | null)?.closest?.('[data-popover-portal="true"]')) {
+        return;
+      }
       if (
         morePopoverRef.current &&
         !morePopoverRef.current.contains(target) &&
@@ -467,9 +473,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         !asideRef.current.contains(target)
       ) {
         setCollapsedFlyout(null);
-      }
-      if (accountMenuRef.current && !accountMenuRef.current.contains(target)) {
-        setIsAccountMenuOpen(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -581,35 +584,45 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         id: 'conversaciones',
         label: 'Conversaciones',
         icon: <MenuConversacionesIcon className="w-[21px] h-[21px]" />,
-        isActive: activeTab === 'chatbot',
+        isActive: activeTab === 'chatbot' && activeSubTab !== 'canal-whatsapp',
         onClick: () => {
           onChatbotFilterChange?.('all');
-          navigateTo('chatbot');
+          navigateTo('chatbot', 'inbox');
         },
         subItems: [
           {
             id: 'conv-todas',
             label: 'Todas',
-            isActive: activeTab === 'chatbot' && chatbotFilter === 'all',
+            isActive:
+              activeTab === 'chatbot' && activeSubTab !== 'canal-whatsapp' && chatbotFilter === 'all',
             onClick: () => {
               onChatbotFilterChange?.('all');
-              navigateTo('chatbot');
+              navigateTo('chatbot', 'inbox');
             },
           },
           {
             id: 'conv-no-atendidas',
             label: 'No atendidas',
-            isActive: activeTab === 'chatbot' && chatbotFilter === 'unattended',
+            isActive:
+              activeTab === 'chatbot' &&
+              activeSubTab !== 'canal-whatsapp' &&
+              chatbotFilter === 'unattended',
             onClick: () => {
               onChatbotFilterChange?.('unattended');
-              navigateTo('chatbot');
+              navigateTo('chatbot', 'inbox');
             },
           },
           {
             id: 'conv-ventas',
             label: 'Ventas',
-            badgeText: 'Pronto',
-            comingSoon: true,
+            isActive:
+              activeTab === 'chatbot' &&
+              activeSubTab !== 'canal-whatsapp' &&
+              chatbotFilter === 'sales',
+            onClick: () => {
+              onChatbotFilterChange?.('sales');
+              navigateTo('chatbot', 'inbox');
+            },
           },
           {
             id: 'conv-recordatorios',
@@ -782,6 +795,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         id: 'canales',
         label: 'Canales',
         icon: <MenuCanalesIcon className="w-[21px] h-[21px]" />,
+        isActive: activeTab === 'chatbot' && activeSubTab === 'canal-whatsapp',
         rightIcon: <IoLogoWhatsapp className="w-4 h-4 text-[#16a34a]" />,
         subItems: [
           {
@@ -789,10 +803,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             label: 'WhatsApp',
             icon: <IoLogoWhatsapp className="w-4 h-4 text-[#16a34a]" />,
             rightDotColor: 'bg-[#10b981]',
-            isActive: activeTab === 'chatbot',
+            isActive: activeTab === 'chatbot' && activeSubTab === 'canal-whatsapp',
             onClick: () => {
-              onChatbotFilterChange?.('all');
-              navigateTo('chatbot');
+              navigateTo('chatbot', 'canal-whatsapp');
             },
           },
           {
@@ -911,8 +924,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         ? () => navigateTo('configuracion', 'informacion-general')
         : entry.id === 'canales'
           ? () => {
-              onChatbotFilterChange?.('all');
-              navigateTo('chatbot');
+              navigateTo('chatbot', 'canal-whatsapp');
             }
           : undefined;
 
@@ -1136,12 +1148,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       return;
     }
     const rect = el.getBoundingClientRect();
+    const clampedLeft = Math.max(12, Math.min(rect.right + 10, window.innerWidth - 276));
     setCollapsedFlyout((prev) =>
       prev && prev.entryId === entry.id
         ? null
         : {
             entryId: entry.id,
-            left: rect.right + 10,
+            left: clampedLeft,
           }
     );
   };
@@ -1156,9 +1169,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     const rect = el.getBoundingClientRect();
     const estimatedHeight = 520;
     const top = Math.max(12, Math.min(rect.bottom - estimatedHeight, window.innerHeight - estimatedHeight - 12));
+    const left = Math.max(12, Math.min(rect.right + 10, window.innerWidth - 268));
     setMorePopover({
       top,
-      left: rect.right + 10,
+      left,
     });
   };
 
@@ -1675,7 +1689,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                         }
                         const rect = e.currentTarget.getBoundingClientRect();
                         const top = Math.max(12, Math.min(rect.top - 10, window.innerHeight - 200));
-                        setTeamPopover({ top, left: rect.right + 12 });
+                        const left = Math.max(12, Math.min(rect.right + 12, window.innerWidth - 316));
+                        setTeamPopover({ top, left });
                       }}
                       title="Tu equipo"
                       aria-label="Tu equipo"
@@ -1877,8 +1892,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </div>
             )}
 
-            {/* Account Dropdown Menu (matching reference screenshot) */}
-            {isAccountMenuOpen && (() => {
+            {/* Account Dropdown Menu (portaled & viewport-clamped above sidebar stacking context) */}
+            {(() => {
               const displayTitle =
                 storeName?.trim() ||
                 storeSlug?.trim() ||
@@ -1888,12 +1903,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 : '';
 
               return (
-                <div
-                  className={`bg-white rounded-2xl border border-slate-200/90 shadow-2xl z-50 animate-scale-in overflow-hidden w-72 ${
-                    sidebarCollapsed
-                      ? 'fixed left-[76px] bottom-2.5'
-                      : 'absolute left-0 bottom-full mb-2'
-                  }`}
+                <AnchoredPopover
+                  open={isAccountMenuOpen}
+                  anchorRef={accountMenuRef}
+                  onClose={() => setIsAccountMenuOpen(false)}
+                  placement="top-start"
+                  offset={8}
+                  zIndex={110}
+                  className="hidden md:block w-72 bg-white rounded-2xl border border-slate-200/90 shadow-2xl overflow-hidden animate-scale-in"
                 >
                   {/* Header: Account Name + ID + Email */}
                   <div className="px-4 py-3.5 border-b border-slate-100">
@@ -2015,7 +2032,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                       <span>Cerrar sesión</span>
                     </button>
                   </div>
-                </div>
+                </AnchoredPopover>
               );
             })()}
           </div>
@@ -2027,7 +2044,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         <div
           ref={teamPopoverRef}
           style={{ top: `${teamPopover.top}px`, left: `${teamPopover.left}px` }}
-          className="hidden md:block fixed z-50 w-76 max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3.5 animate-scale-in"
+          className="hidden md:block fixed z-50 w-76 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3.5 animate-scale-in"
         >
           <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-3">
             TU EQUIPO
@@ -2106,9 +2123,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           ref={notificationsPopoverRef}
           style={{
             top: sidebarCollapsed ? '48px' : '16px',
-            left: sidebarCollapsed ? '76px' : '256px',
+            left: `${Math.max(12, Math.min(sidebarCollapsed ? 76 : 256, typeof window !== 'undefined' ? window.innerWidth - 332 : 256))}px`,
           }}
-          className="hidden md:flex flex-col fixed z-50 w-80 bg-white rounded-2xl border border-slate-200/90 shadow-2xl overflow-hidden animate-scale-in"
+          className="hidden md:flex flex-col fixed z-50 w-80 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl animate-scale-in"
         >
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
             <span className="text-[14px] font-bold text-slate-900">Notificaciones</span>
@@ -2381,7 +2398,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         <div
           ref={collapsedFlyoutRef}
           style={{ left: `${collapsedFlyout!.left}px` }}
-          className="hidden md:flex flex-col fixed top-2 bottom-2 z-50 w-[264px] bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3 overflow-y-auto animate-scale-in"
+          className="hidden md:flex flex-col fixed top-2 bottom-2 z-50 w-[264px] max-w-[calc(100vw-24px)] bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3 overflow-y-auto animate-scale-in"
         >
           <div className="flex items-center gap-2.5 px-2 py-2 mb-2 text-[14.5px] font-bold text-slate-900 shrink-0">
             <span className="text-[#164e43] shrink-0">{activeCollapsedFlyoutEntry.icon}</span>
@@ -2482,7 +2499,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         <div
           ref={morePopoverRef}
           style={{ top: `${morePopover.top}px`, left: `${morePopover.left}px` }}
-          className="hidden md:block fixed z-50 w-64 max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2 animate-scale-in"
+          className="hidden md:block fixed z-50 w-64 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2 animate-scale-in"
         >
           <div className="space-y-0.5">
             <button
@@ -2667,7 +2684,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       </div>
 
       {/* Fixed Floating Mobile Bottom Navigation Capsule (< md) */}
-      {isDefaultStoreNav && (
+      {isDefaultStoreNav && !hideMobileBottomNav && (
         <nav
           aria-label="Navegación móvil"
           className="md:hidden fixed bottom-3 inset-x-3 z-40 bg-white/95 backdrop-blur-md border border-slate-200/85 rounded-full shadow-[0_8px_30px_rgba(15,23,42,0.13)] px-2 py-1.5 grid grid-cols-5 items-center gap-1"
@@ -2689,10 +2706,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             type="button"
             onClick={() => {
               onChatbotFilterChange?.('all');
-              navigateTo('chatbot');
+              navigateTo('chatbot', 'inbox');
             }}
             className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-colors cursor-pointer ${
-              activeTab === 'chatbot'
+              activeTab === 'chatbot' && activeSubTab !== 'canal-whatsapp'
                 ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
                 : 'text-slate-600 hover:text-slate-900'
             }`}

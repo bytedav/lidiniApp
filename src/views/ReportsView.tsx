@@ -5,6 +5,7 @@ import {
   IoCheckmarkSharp,
   IoHelpCircleOutline,
 } from '../components/Icons';
+import { AnchoredPopover } from '../components/AnchoredPopover';
 
 const ALL_REPORT_STATUSES = [
   'Histórico',
@@ -96,11 +97,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([...ALL_REPORT_STATUSES]);
 
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (statusPopoverRef.current && !statusPopoverRef.current.contains(event.target as Node)) {
-        setShowStatusPopover(false);
-      }
-    };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setShowStatusPopover(false);
@@ -108,15 +104,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       }
     };
 
-    if (showStatusPopover || activeTooltip) {
-      document.addEventListener('mousedown', handleClickOutside);
+    if (activeTooltip) {
       document.addEventListener('keydown', handleKeyDown);
     }
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [showStatusPopover, activeTooltip]);
+  }, [activeTooltip]);
 
   const toggleStatus = (status: string) => {
     setSelectedStatuses((prev) =>
@@ -532,62 +526,67 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               />
             </button>
 
-            {showStatusPopover && (
-              <div className="absolute left-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-xl border border-slate-200 z-50 p-4 animate-scale-in">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-                  <span className="text-sm font-bold text-slate-900">
-                    Estado del pedido
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleSelectAllStatuses}
-                    className="text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
-                  >
-                    {selectedStatuses.length === ALL_REPORT_STATUSES.length
-                      ? 'Desmarcar todos'
-                      : 'Seleccionar todos'}
-                  </button>
-                </div>
+            <AnchoredPopover
+              open={showStatusPopover}
+              anchorRef={statusPopoverRef}
+              onClose={() => setShowStatusPopover(false)}
+              placement="bottom-start"
+              zIndex={130}
+              className="w-80 bg-white rounded-2xl shadow-xl border border-slate-200 p-4 animate-scale-in"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
+                <span className="text-sm font-bold text-slate-900">
+                  Estado del pedido
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSelectAllStatuses}
+                  className="text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
+                >
+                  {selectedStatuses.length === ALL_REPORT_STATUSES.length
+                    ? 'Desmarcar todos'
+                    : 'Seleccionar todos'}
+                </button>
+              </div>
 
-                <div className="grid grid-cols-2 gap-1.5">
-                  {ALL_REPORT_STATUSES.map((status) => {
-                    const isChecked = selectedStatuses.includes(status);
-                    return (
-                      <button
-                        key={status}
-                        type="button"
-                        onClick={() => toggleStatus(status)}
-                        className={`flex items-center gap-2 px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer border ${
+              <div className="grid grid-cols-2 gap-1.5">
+                {ALL_REPORT_STATUSES.map((status) => {
+                  const isChecked = selectedStatuses.includes(status);
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() => toggleStatus(status)}
+                      className={`flex items-center gap-2 px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer border ${
+                        isChecked
+                          ? 'bg-[#eff7f3] border-[#c8e3d5] text-slate-900'
+                          : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 transition-colors ${
                           isChecked
-                            ? 'bg-[#eff7f3] border-[#c8e3d5] text-slate-900'
-                            : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                            ? 'bg-[#1b4d3e] text-white'
+                            : 'border border-slate-300 bg-white'
                         }`}
                       >
-                        <span
-                          className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 transition-colors ${
-                            isChecked
-                              ? 'bg-[#1b4d3e] text-white'
-                              : 'border border-slate-300 bg-white'
-                          }`}
-                        >
-                          {isChecked && <IoCheckmarkSharp className="w-3 h-3" />}
-                        </span>
-                        <span className="min-w-0 text-sm font-medium truncate">
-                          {status}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium tabular-nums">
-                  <span>
-                    {selectedStatuses.length} de {ALL_REPORT_STATUSES.length} estados
-                  </span>
-                  <span>{filteredOrders.length} pedidos</span>
-                </div>
+                        {isChecked && <IoCheckmarkSharp className="w-3 h-3" />}
+                      </span>
+                      <span className="min-w-0 text-sm font-medium truncate">
+                        {status}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-            )}
+
+              <div className="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium tabular-nums">
+                <span>
+                  {selectedStatuses.length} de {ALL_REPORT_STATUSES.length} estados
+                </span>
+                <span>{filteredOrders.length} pedidos</span>
+              </div>
+            </AnchoredPopover>
           </div>
         </div>
       </div>

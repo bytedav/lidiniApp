@@ -66,6 +66,7 @@ import {
   MenuCajaIcon,
 } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
+import { AnchoredPopover } from '../../components/AnchoredPopover';
 
 interface PedidosModuleProps {
   settings: StoreSettings;
@@ -179,6 +180,14 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     | 'boardFilters'
     | 'bulkMove'
   >(null);
+  const [popoverAnchorEl, setPopoverAnchorEl] = useState<HTMLElement | null>(null);
+  const toggleAnchoredPopover = (
+    key: NonNullable<typeof activePopover>,
+    el: HTMLElement
+  ) => {
+    setPopoverAnchorEl(el);
+    setActivePopover((p) => (p === key ? null : key));
+  };
   const [rowMenu, setRowMenu] = useState<{
     kind: 'payment' | 'partial' | 'carrier' | 'stage';
     orderId: string;
@@ -192,6 +201,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     Record<string, 'recent' | 'oldest' | 'highest' | 'lowest'>
   >({});
   const [boardColMenuId, setBoardColMenuId] = useState<string | null>(null);
+  const [boardColAnchorEl, setBoardColAnchorEl] = useState<HTMLElement | null>(null);
   const [draggedOrderId, setDraggedOrderId] = useState<string | null>(null);
   const [dragOverColId, setDragOverColId] = useState<string | null>(null);
 
@@ -239,7 +249,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
   useEffect(() => {
     const onDocDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target?.closest?.('[data-orders-portal="true"]')) return;
+      if (target?.closest?.('[data-orders-portal="true"], [data-popover-portal="true"]')) return;
       if (rootRef.current && !rootRef.current.contains(target as Node)) {
         setActivePopover(null);
         setBoardColMenuId(null);
@@ -715,156 +725,159 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             </div>
 
             {/* Period Picker */}
-            <div className="relative">
+            <div className="relative shrink-0">
               <button
                 type="button"
-                onClick={() =>
-                  setActivePopover((p) => (p === 'period' ? null : 'period'))
-                }
-                className={`inline-flex items-center gap-2 h-10 px-3.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                onClick={(e) => toggleAnchoredPopover('period', e.currentTarget)}
+                className={`inline-flex items-center gap-2 h-10 px-3.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   periodStart
                     ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
                     : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
                 }`}
               >
-                <IoCalendarOutline className="w-4 h-4" />
+                <IoCalendarOutline className="w-4 h-4 shrink-0" />
                 <span className="tabular-nums">{periodLabel}</span>
               </button>
 
-              {activePopover === 'period' && (
-                <div className="absolute left-0 mt-2 w-[540px] bg-white rounded-2xl border border-slate-200 shadow-xl p-4 z-40">
-                  <div className="flex items-center justify-between mb-3">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPeriodAnchorMonth(
-                          (d) => new Date(d.getFullYear(), d.getMonth() - 1, 1)
-                        )
-                      }
-                      className="w-7 h-7 rounded-lg hover:bg-slate-100 flex items-center justify-center cursor-pointer"
-                    >
-                      <IoChevronBackOutline className="w-4 h-4" />
-                    </button>
-                    <div className="text-xs font-bold text-slate-800">
-                      Selecciona fecha o rango
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPeriodAnchorMonth(
-                          (d) => new Date(d.getFullYear(), d.getMonth() + 1, 1)
-                        )
-                      }
-                      className="w-7 h-7 rounded-lg hover:bg-slate-100 flex items-center justify-center cursor-pointer"
-                    >
-                      <IoChevronForwardOutline className="w-4 h-4" />
-                    </button>
+              <AnchoredPopover
+                open={activePopover === 'period'}
+                anchorEl={popoverAnchorEl}
+                onClose={() => setActivePopover(null)}
+                placement="bottom-start"
+                zIndex={130}
+                className="w-[min(540px,calc(100vw-1.25rem))] bg-white rounded-2xl border border-slate-200 shadow-xl p-4"
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPeriodAnchorMonth(
+                        (d) => new Date(d.getFullYear(), d.getMonth() - 1, 1)
+                      )
+                    }
+                    className="w-7 h-7 rounded-lg hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                  >
+                    <IoChevronBackOutline className="w-4 h-4" />
+                  </button>
+                  <div className="text-xs font-bold text-slate-800">
+                    Selecciona fecha o rango
                   </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    {[0, 1].map((offset) => {
-                      const mDate = new Date(
-                        periodAnchorMonth.getFullYear(),
-                        periodAnchorMonth.getMonth() + offset,
-                        1
-                      );
-                      const cells = buildMonthGrid(mDate);
-                      return (
-                        <div key={offset}>
-                          <div className="text-center text-xs font-bold text-slate-800 mb-2">
-                            {MONTH_NAMES_ES[mDate.getMonth()]} {mDate.getFullYear()}
-                          </div>
-                          <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400 mb-1">
-                            {WEEK_DAYS_ES.map((wd) => (
-                              <div key={wd}>{wd}</div>
-                            ))}
-                          </div>
-                          <div className="grid grid-cols-7 gap-1">
-                            {cells.map((ymd, idx) => {
-                              if (!ymd) return <div key={idx} className="h-7" />;
-                              const isStart = periodStart === ymd;
-                              const isEnd = periodEnd === ymd;
-                              const inRange =
-                                periodStart &&
-                                periodEnd &&
-                                ymd > periodStart &&
-                                ymd < periodEnd;
-                              return (
-                                <button
-                                  key={ymd}
-                                  type="button"
-                                  onClick={() => {
-                                    if (!periodStart || (periodStart && periodEnd)) {
-                                      setPeriodStart(ymd);
-                                      setPeriodEnd(null);
-                                    } else if (ymd < periodStart) {
-                                      setPeriodEnd(periodStart);
-                                      setPeriodStart(ymd);
-                                    } else {
-                                      setPeriodEnd(ymd);
-                                    }
-                                  }}
-                                  className={`h-7 rounded-lg text-xs tabular-nums cursor-pointer transition-colors ${
-                                    isStart || isEnd
-                                      ? 'bg-[#164e43] text-white font-bold'
-                                      : inRange
-                                        ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                                        : 'hover:bg-slate-100 text-slate-700'
-                                  }`}
-                                >
-                                  {Number(ymd.slice(8))}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex items-center justify-between pt-3 mt-3 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPeriodStart(null);
-                        setPeriodEnd(null);
-                        setActivePopover(null);
-                      }}
-                      className="text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
-                    >
-                      Limpiar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActivePopover(null)}
-                      className="px-3.5 py-1.5 rounded-lg bg-[#164e43] text-white text-xs font-bold cursor-pointer"
-                    >
-                      Aplicar
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPeriodAnchorMonth(
+                        (d) => new Date(d.getFullYear(), d.getMonth() + 1, 1)
+                      )
+                    }
+                    className="w-7 h-7 rounded-lg hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                  >
+                    <IoChevronForwardOutline className="w-4 h-4" />
+                  </button>
                 </div>
-              )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {[0, 1].map((offset) => {
+                    const mDate = new Date(
+                      periodAnchorMonth.getFullYear(),
+                      periodAnchorMonth.getMonth() + offset,
+                      1
+                    );
+                    const cells = buildMonthGrid(mDate);
+                    return (
+                      <div key={offset}>
+                        <div className="text-center text-xs font-bold text-slate-800 mb-2">
+                          {MONTH_NAMES_ES[mDate.getMonth()]} {mDate.getFullYear()}
+                        </div>
+                        <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400 mb-1">
+                          {WEEK_DAYS_ES.map((wd) => (
+                            <div key={wd}>{wd}</div>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-7 gap-1">
+                          {cells.map((ymd, idx) => {
+                            if (!ymd) return <div key={idx} className="h-7" />;
+                            const isStart = periodStart === ymd;
+                            const isEnd = periodEnd === ymd;
+                            const inRange =
+                              periodStart &&
+                              periodEnd &&
+                              ymd > periodStart &&
+                              ymd < periodEnd;
+                            return (
+                              <button
+                                key={ymd}
+                                type="button"
+                                onClick={() => {
+                                  if (!periodStart || (periodStart && periodEnd)) {
+                                    setPeriodStart(ymd);
+                                    setPeriodEnd(null);
+                                  } else if (ymd < periodStart) {
+                                    setPeriodEnd(periodStart);
+                                    setPeriodStart(ymd);
+                                  } else {
+                                    setPeriodEnd(ymd);
+                                  }
+                                }}
+                                className={`h-7 rounded-lg text-xs tabular-nums cursor-pointer transition-colors ${
+                                  isStart || isEnd
+                                    ? 'bg-[#164e43] text-white font-bold'
+                                    : inRange
+                                      ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                                      : 'hover:bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                {Number(ymd.slice(8))}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between pt-3 mt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPeriodStart(null);
+                      setPeriodEnd(null);
+                      setActivePopover(null);
+                    }}
+                    className="text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                  >
+                    Limpiar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActivePopover(null)}
+                    className="px-3.5 py-1.5 rounded-lg bg-[#164e43] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Aplicar
+                  </button>
+                </div>
+              </AnchoredPopover>
             </div>
           </div>
 
           {/* Right Toolbar Actions */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
             <button
               type="button"
               aria-disabled="true"
               onClick={() =>
                 notifyAction('"Conectar Shalom" estará disponible pronto', 'pronto')
               }
-              className="inline-flex items-center gap-2 h-10 px-3.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 hover:bg-slate-100/70 text-slate-500 text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 h-10 px-3.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 hover:bg-slate-100/70 text-slate-500 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              <IoCubeOutline className="w-4 h-4 text-[#164e43]/70" />
+              <IoCubeOutline className="w-4 h-4 text-[#164e43]/70 shrink-0" />
               <span>Conectar Shalom</span>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 leading-none shrink-0">
                 Pronto
               </span>
             </button>
 
-            <div className="inline-flex items-center p-1 rounded-xl border border-slate-200 bg-white gap-1">
+            <div className="inline-flex items-center p-1 rounded-xl border border-slate-200 bg-white gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setViewMode('table')}
@@ -891,84 +904,127 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
               </button>
             </div>
 
-            <div className="relative">
+            <div className="relative shrink-0">
               <button
                 type="button"
-                onClick={() =>
-                  setActivePopover((p) => (p === 'newOrder' ? null : 'newOrder'))
-                }
-                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold transition-colors cursor-pointer"
+                onClick={(e) => toggleAnchoredPopover('newOrder', e.currentTarget)}
+                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
               >
-                <IoAddOutline className="w-4 h-4" />
+                <IoAddOutline className="w-4 h-4 shrink-0" />
                 <span>Nuevo pedido</span>
-                <IoChevronDownOutline className="w-3.5 h-3.5" />
+                <IoChevronDownOutline className="w-3.5 h-3.5 shrink-0" />
               </button>
 
-              {activePopover === 'newOrder' && (
-                <div className="absolute right-0 mt-1.5 w-52 bg-white rounded-2xl border border-slate-200 shadow-xl py-1.5 z-40">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActivePopover(null);
-                      setManualModalState({ open: true, preset: 'manual' });
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <IoAddOutline className="w-4 h-4 text-[#164e43]" />
-                    <div>
-                      <div className="text-xs font-bold text-slate-900">Pedido manual</div>
-                      <div className="text-[11px] text-slate-500">WhatsApp, web o teléfono</div>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActivePopover(null);
-                      if (onOpenCaja) {
-                        onOpenCaja();
-                      } else {
-                        setManualModalState({ open: true, preset: 'caja' });
-                      }
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <MenuCajaIcon className="w-4 h-4 text-[#164e43]" />
-                    <div>
-                      <div className="text-xs font-bold text-slate-900">Caja / Tienda física</div>
-                      <div className="text-[11px] text-slate-500">Venta presencial directa</div>
-                    </div>
-                  </button>
-                </div>
-              )}
+              <AnchoredPopover
+                open={activePopover === 'newOrder'}
+                anchorEl={popoverAnchorEl}
+                onClose={() => setActivePopover(null)}
+                placement="bottom-end"
+                zIndex={130}
+                className="w-52 bg-white rounded-2xl border border-slate-200 shadow-xl py-1.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePopover(null);
+                    setManualModalState({ open: true, preset: 'manual' });
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
+                >
+                  <IoAddOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">Pedido manual</div>
+                    <div className="text-[11px] text-slate-500">WhatsApp, web o teléfono</div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePopover(null);
+                    if (onOpenCaja) {
+                      onOpenCaja();
+                    } else {
+                      setManualModalState({ open: true, preset: 'caja' });
+                    }
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
+                >
+                  <MenuCajaIcon className="w-4 h-4 text-[#164e43] shrink-0" />
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">Caja / Tienda física</div>
+                    <div className="text-[11px] text-slate-500">Venta presencial directa</div>
+                  </div>
+                </button>
+              </AnchoredPopover>
             </div>
           </div>
         </div>
 
         {/* Stage Tabs Bar (Table vs Board) */}
-        <div className="flex items-end justify-between border-b border-slate-200 gap-4 shrink-0 relative z-20 flex-wrap">
+        <div className="flex items-end justify-between border-b border-slate-200 gap-3 shrink-0 relative z-20 flex-wrap">
           {viewMode === 'table' ? (
-            <div className="flex items-center gap-6 -mb-px">
-              {(
-                [
-                  { id: 'por-confirmar', label: 'Por confirmar', count: porConfirmarOrders.length },
-                  { id: 'en-curso', label: 'En curso', count: enCursoOrders.length },
-                  { id: 'terminados', label: 'Terminados', count: null },
-                ] as const
-              ).map((tab) => {
-                const active = tableTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setTableTab(tab.id)}
-                    className={`pb-3 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 cursor-pointer ${
-                      active
-                        ? 'border-[#164e43] text-slate-900'
-                        : 'border-transparent text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    {tab.count !== null && (
+            <div className="min-w-0 max-w-full overflow-x-auto no-scrollbar">
+              <div className="flex items-center gap-4 lg:gap-6 -mb-px min-w-max">
+                {(
+                  [
+                    { id: 'por-confirmar', label: 'Por confirmar', count: porConfirmarOrders.length },
+                    { id: 'en-curso', label: 'En curso', count: enCursoOrders.length },
+                    { id: 'terminados', label: 'Terminados', count: null },
+                  ] as const
+                ).map((tab) => {
+                  const active = tableTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setTableTab(tab.id)}
+                      className={`pb-3 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'border-[#164e43] text-slate-900'
+                          : 'border-transparent text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      {tab.count !== null && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-xs font-bold tabular-nums ${
+                            active
+                              ? 'bg-[#ecfdf5] text-[#164e43]'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {tab.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="min-w-0 max-w-full overflow-x-auto no-scrollbar">
+              <div className="flex items-center gap-4 lg:gap-6 -mb-px min-w-max">
+                {(
+                  [
+                    { id: 'por-confirmar', label: 'Por confirmar', count: porConfirmarOrders.length },
+                    { id: 'en-curso', label: 'En curso', count: enCursoOrders.length },
+                    { id: 'completados', label: 'Completados', count: completadosBoardCount },
+                    { id: 'cancelados', label: 'Cancelados', count: canceladosBoardCount },
+                  ] as const
+                ).map((tab) => {
+                  const active = boardTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setBoardTab(tab.id)}
+                      className={`pb-3 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'border-[#164e43] text-slate-900'
+                          : 'border-transparent text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
                       <span
                         className={`px-2 py-0.5 rounded-full text-xs font-bold tabular-nums ${
                           active
@@ -978,160 +1034,127 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                       >
                         {tab.count}
                       </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="flex items-center gap-6 -mb-px">
-              {(
-                [
-                  { id: 'por-confirmar', label: 'Por confirmar', count: porConfirmarOrders.length },
-                  { id: 'en-curso', label: 'En curso', count: enCursoOrders.length },
-                  { id: 'completados', label: 'Completados', count: completadosBoardCount },
-                  { id: 'cancelados', label: 'Cancelados', count: canceladosBoardCount },
-                ] as const
-              ).map((tab) => {
-                const active = boardTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setBoardTab(tab.id)}
-                    className={`pb-3 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 cursor-pointer ${
-                      active
-                        ? 'border-[#164e43] text-slate-900'
-                        : 'border-transparent text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-xs font-bold tabular-nums ${
-                        active
-                          ? 'bg-[#ecfdf5] text-[#164e43]'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
           {(viewMode === 'board' || porConfirmarOrders.length > 0) && (
-            <div className="flex items-center gap-2 pb-2 shrink-0">
+            <div className="flex items-center gap-2 pb-2 shrink-0 flex-wrap">
               {viewMode === 'board' && (
                 <>
                   <div className="relative">
                     <button
                       type="button"
-                      onClick={() =>
-                        setActivePopover((p) => (p === 'boardFilters' ? null : 'boardFilters'))
-                      }
-                      className={`inline-flex items-center gap-2 h-8 px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
+                      onClick={(e) => toggleAnchoredPopover('boardFilters', e.currentTarget)}
+                      className={`inline-flex items-center gap-2 h-8 px-3 rounded-xl border text-xs font-semibold cursor-pointer whitespace-nowrap ${
                         activeFiltersCount > 0
                           ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
                           : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
                       }`}
                     >
-                      <IoFunnelOutline className="w-3.5 h-3.5" />
+                      <IoFunnelOutline className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         Filtros{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}
                       </span>
                     </button>
 
-                    {activePopover === 'boardFilters' && (
-                      <div className="absolute right-0 mt-1.5 w-72 bg-white rounded-2xl border border-slate-200 shadow-xl p-4 z-40 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-slate-900">
-                            Filtros del tablero
-                          </span>
-                          <button
-                            type="button"
-                            onClick={clearAllFilters}
-                            className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
-                          >
-                            Limpiar
-                          </button>
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                            Condición de pago
-                          </label>
-                          <select
-                            value={filterPayment}
-                            onChange={(e) => setFilterPayment(e.target.value as any)}
-                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
-                          >
-                            <option value="Todos">Todos</option>
-                            {(Object.keys(PAYMENT_CONDITION_META) as OrderPaymentCondition[]).map(
-                              (pk) => (
-                                <option key={pk} value={pk}>
-                                  {PAYMENT_CONDITION_META[pk].label}
-                                </option>
-                              )
-                            )}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                            Canal de venta
-                          </label>
-                          <select
-                            value={filterChannel}
-                            onChange={(e) => setFilterChannel(e.target.value)}
-                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
-                          >
-                            <option value="Todos">Todos</option>
-                            {SALES_CHANNELS.map((ch) => (
-                              <option key={ch} value={ch}>
-                                {ch}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                            Envío
-                          </label>
-                          <select
-                            value={filterCarrier}
-                            onChange={(e) => setFilterCarrier(e.target.value)}
-                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
-                          >
-                            <option value="Todos">Todos</option>
-                            {distinctCarriers.map((c) => (
-                              <option key={c} value={c}>
-                                {c}
-                              </option>
-                            ))}
-                            <option value="Otro">Otro</option>
-                          </select>
-                        </div>
-                        <label className="flex items-center justify-between pt-1 cursor-pointer">
-                          <span className="text-xs font-medium text-slate-700">
-                            Mostrar pedidos de prueba
-                          </span>
-                          <input
-                            type="checkbox"
-                            checked={showTestOrders}
-                            onChange={(e) => setShowTestOrders(e.target.checked)}
-                            className="w-4 h-4 accent-[#164e43]"
-                          />
-                        </label>
+                    <AnchoredPopover
+                      open={activePopover === 'boardFilters'}
+                      anchorEl={popoverAnchorEl}
+                      onClose={() => setActivePopover(null)}
+                      placement="bottom-end"
+                      zIndex={130}
+                      className="w-[min(18rem,calc(100vw-1.25rem))] bg-white rounded-2xl border border-slate-200 shadow-xl p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-900">
+                          Filtros del tablero
+                        </span>
+                        <button
+                          type="button"
+                          onClick={clearAllFilters}
+                          className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                        >
+                          Limpiar
+                        </button>
                       </div>
-                    )}
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Condición de pago
+                        </label>
+                        <select
+                          value={filterPayment}
+                          onChange={(e) => setFilterPayment(e.target.value as any)}
+                          className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+                        >
+                          <option value="Todos">Todos</option>
+                          {(Object.keys(PAYMENT_CONDITION_META) as OrderPaymentCondition[]).map(
+                            (pk) => (
+                              <option key={pk} value={pk}>
+                                {PAYMENT_CONDITION_META[pk].label}
+                              </option>
+                            )
+                          )}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Canal de venta
+                        </label>
+                        <select
+                          value={filterChannel}
+                          onChange={(e) => setFilterChannel(e.target.value)}
+                          className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+                        >
+                          <option value="Todos">Todos</option>
+                          {SALES_CHANNELS.map((ch) => (
+                            <option key={ch} value={ch}>
+                              {ch}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Envío
+                        </label>
+                        <select
+                          value={filterCarrier}
+                          onChange={(e) => setFilterCarrier(e.target.value)}
+                          className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+                        >
+                          <option value="Todos">Todos</option>
+                          {distinctCarriers.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                          <option value="Otro">Otro</option>
+                        </select>
+                      </div>
+                      <label className="flex items-center justify-between pt-1 cursor-pointer">
+                        <span className="text-xs font-medium text-slate-700">
+                          Mostrar pedidos de prueba
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={showTestOrders}
+                          onChange={(e) => setShowTestOrders(e.target.checked)}
+                          className="w-4 h-4 accent-[#164e43]"
+                        />
+                      </label>
+                    </AnchoredPopover>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => void exportOrdersToExcel(baseFilteredOrders, settings)}
-                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
                   >
-                    <IoDownloadOutline className="w-3.5 h-3.5" />
+                    <IoDownloadOutline className="w-3.5 h-3.5 shrink-0" />
                     <span>Excel</span>
                   </button>
                 </>
@@ -1141,9 +1164,9 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setReviewModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold transition-colors cursor-pointer shrink-0 tabular-nums"
+                  className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold transition-colors cursor-pointer shrink-0 tabular-nums whitespace-nowrap"
                 >
-                  <IoCheckmarkCircle className="w-4 h-4" />
+                  <IoCheckmarkCircle className="w-4 h-4 shrink-0" />
                   <span>
                     Revisar {porConfirmarOrders.length}{' '}
                     {porConfirmarOrders.length === 1 ? 'pedido' : 'pedidos'}
@@ -1170,10 +1193,8 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                 <div className="relative">
                   <button
                     type="button"
-                    onClick={() =>
-                      setActivePopover((p) => (p === 'estado' ? null : 'estado'))
-                    }
-                    className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                    onClick={(e) => toggleAnchoredPopover('estado', e.currentTarget)}
+                    className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                       filterStage !== 'Todos'
                         ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
                         : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
@@ -1183,45 +1204,50 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                       Estado del pedido
                       {filterStage !== 'Todos' ? `: ${STAGE_META[filterStage].label}` : ''}
                     </span>
-                    <IoChevronDownOutline className="w-3.5 h-3.5" />
+                    <IoChevronDownOutline className="w-3.5 h-3.5 shrink-0" />
                   </button>
-                  {activePopover === 'estado' && (
-                    <div className="absolute left-0 mt-1.5 w-52 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-30">
+                  <AnchoredPopover
+                    open={activePopover === 'estado'}
+                    anchorEl={popoverAnchorEl}
+                    onClose={() => setActivePopover(null)}
+                    placement="bottom-start"
+                    zIndex={130}
+                    className="w-52 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFilterStage('Todos');
+                        setActivePopover(null);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                    >
+                      <IoCheckmarkOutline
+                        className={`w-3.5 h-3.5 ${
+                          filterStage === 'Todos' ? 'text-[#164e43]' : 'opacity-0'
+                        }`}
+                      />
+                      <span>Todos</span>
+                    </button>
+                    {tabStageFilterOptions.map((stKey) => (
                       <button
+                        key={stKey}
                         type="button"
                         onClick={() => {
-                          setFilterStage('Todos');
+                          setFilterStage(stKey);
                           setActivePopover(null);
                         }}
                         className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
                       >
                         <IoCheckmarkOutline
                           className={`w-3.5 h-3.5 ${
-                            filterStage === 'Todos' ? 'text-[#164e43]' : 'opacity-0'
+                            filterStage === stKey ? 'text-[#164e43]' : 'opacity-0'
                           }`}
                         />
-                        <span>Todos</span>
+                        <span>{STAGE_META[stKey].label}</span>
                       </button>
-                      {tabStageFilterOptions.map((stKey) => (
-                        <button
-                          key={stKey}
-                          type="button"
-                          onClick={() => {
-                            setFilterStage(stKey);
-                            setActivePopover(null);
-                          }}
-                          className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                        >
-                          <IoCheckmarkOutline
-                            className={`w-3.5 h-3.5 ${
-                              filterStage === stKey ? 'text-[#164e43]' : 'opacity-0'
-                            }`}
-                          />
-                          <span>{STAGE_META[stKey].label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                    ))}
+                  </AnchoredPopover>
                 </div>
               )}
 
@@ -1229,8 +1255,8 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setActivePopover((p) => (p === 'pago' ? null : 'pago'))}
-                  className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  onClick={(e) => toggleAnchoredPopover('pago', e.currentTarget)}
+                  className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                     filterPayment !== 'Todos'
                       ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
                       : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
@@ -1240,243 +1266,271 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                     Condición de pago
                     {filterPayment !== 'Todos' ? `: ${PAYMENT_CONDITION_META[filterPayment].label}` : ''}
                   </span>
-                  <IoChevronDownOutline className="w-3.5 h-3.5" />
+                  <IoChevronDownOutline className="w-3.5 h-3.5 shrink-0" />
                 </button>
-                {activePopover === 'pago' && (
-                  <div className="absolute left-0 mt-1.5 w-48 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-30">
+                <AnchoredPopover
+                  open={activePopover === 'pago'}
+                  anchorEl={popoverAnchorEl}
+                  onClose={() => setActivePopover(null)}
+                  placement="bottom-start"
+                  zIndex={130}
+                  className="w-48 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterPayment('Todos');
+                      setActivePopover(null);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                  >
+                    <IoCheckmarkOutline
+                      className={`w-3.5 h-3.5 ${
+                        filterPayment === 'Todos' ? 'text-[#164e43]' : 'opacity-0'
+                      }`}
+                    />
+                    <span>Todos</span>
+                  </button>
+                  {(Object.keys(PAYMENT_CONDITION_META) as OrderPaymentCondition[]).map((pk) => (
                     <button
+                      key={pk}
                       type="button"
                       onClick={() => {
-                        setFilterPayment('Todos');
+                        setFilterPayment(pk);
                         setActivePopover(null);
                       }}
                       className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
                     >
                       <IoCheckmarkOutline
                         className={`w-3.5 h-3.5 ${
-                          filterPayment === 'Todos' ? 'text-[#164e43]' : 'opacity-0'
+                          filterPayment === pk ? 'text-[#164e43]' : 'opacity-0'
                         }`}
                       />
-                      <span>Todos</span>
+                      <span>{PAYMENT_CONDITION_META[pk].label}</span>
                     </button>
-                    {(Object.keys(PAYMENT_CONDITION_META) as OrderPaymentCondition[]).map((pk) => (
-                      <button
-                        key={pk}
-                        type="button"
-                        onClick={() => {
-                          setFilterPayment(pk);
-                          setActivePopover(null);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                      >
-                        <IoCheckmarkOutline
-                          className={`w-3.5 h-3.5 ${
-                            filterPayment === pk ? 'text-[#164e43]' : 'opacity-0'
-                          }`}
-                        />
-                        <span>{PAYMENT_CONDITION_META[pk].label}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                  ))}
+                </AnchoredPopover>
               </div>
 
               {/* Envío */}
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setActivePopover((p) => (p === 'envio' ? null : 'envio'))}
-                  className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  onClick={(e) => toggleAnchoredPopover('envio', e.currentTarget)}
+                  className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                     filterCarrier !== 'Todos'
                       ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
                       : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
                   }`}
                 >
                   <span>Envío{filterCarrier !== 'Todos' ? `: ${filterCarrier}` : ''}</span>
-                  <IoChevronDownOutline className="w-3.5 h-3.5" />
+                  <IoChevronDownOutline className="w-3.5 h-3.5 shrink-0" />
                 </button>
-                {activePopover === 'envio' && (
-                  <div className="absolute left-0 mt-1.5 w-44 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-30">
-                    {['Todos', ...distinctCarriers, 'Otro'].map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => {
-                          setFilterCarrier(c);
-                          setActivePopover(null);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                      >
-                        <IoCheckmarkOutline
-                          className={`w-3.5 h-3.5 ${
-                            filterCarrier === c ? 'text-[#164e43]' : 'opacity-0'
-                          }`}
-                        />
-                        <span>{c}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <AnchoredPopover
+                  open={activePopover === 'envio'}
+                  anchorEl={popoverAnchorEl}
+                  onClose={() => setActivePopover(null)}
+                  placement="bottom-start"
+                  zIndex={130}
+                  className="w-44 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5"
+                >
+                  {['Todos', ...distinctCarriers, 'Otro'].map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => {
+                        setFilterCarrier(c);
+                        setActivePopover(null);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                    >
+                      <IoCheckmarkOutline
+                        className={`w-3.5 h-3.5 ${
+                          filterCarrier === c ? 'text-[#164e43]' : 'opacity-0'
+                        }`}
+                      />
+                      <span>{c}</span>
+                    </button>
+                  ))}
+                </AnchoredPopover>
               </div>
 
               {/* Rastreo */}
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setActivePopover((p) => (p === 'rastreo' ? null : 'rastreo'))}
-                  className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  onClick={(e) => toggleAnchoredPopover('rastreo', e.currentTarget)}
+                  className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                     filterTracking !== 'Todos'
                       ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
                       : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
                   }`}
                 >
                   <span>Rastreo</span>
-                  <IoChevronDownOutline className="w-3.5 h-3.5" />
+                  <IoChevronDownOutline className="w-3.5 h-3.5 shrink-0" />
                 </button>
-                {activePopover === 'rastreo' && (
-                  <div className="absolute left-0 mt-1.5 w-44 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-30">
-                    {(
-                      [
-                        { id: 'Todos', label: 'Todos' },
-                        { id: 'con', label: 'Con código' },
-                        { id: 'sin', label: 'Sin código' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          setFilterTracking(opt.id);
-                          setActivePopover(null);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                      >
-                        <IoCheckmarkOutline
-                          className={`w-3.5 h-3.5 ${
-                            filterTracking === opt.id ? 'text-[#164e43]' : 'opacity-0'
-                          }`}
-                        />
-                        <span>{opt.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <AnchoredPopover
+                  open={activePopover === 'rastreo'}
+                  anchorEl={popoverAnchorEl}
+                  onClose={() => setActivePopover(null)}
+                  placement="bottom-start"
+                  zIndex={130}
+                  className="w-44 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5"
+                >
+                  {(
+                    [
+                      { id: 'Todos', label: 'Todos' },
+                      { id: 'con', label: 'Con código' },
+                      { id: 'sin', label: 'Sin código' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setFilterTracking(opt.id);
+                        setActivePopover(null);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                    >
+                      <IoCheckmarkOutline
+                        className={`w-3.5 h-3.5 ${
+                          filterTracking === opt.id ? 'text-[#164e43]' : 'opacity-0'
+                        }`}
+                      />
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </AnchoredPopover>
               </div>
 
               {/* Canal de venta */}
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setActivePopover((p) => (p === 'canal' ? null : 'canal'))}
-                  className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  onClick={(e) => toggleAnchoredPopover('canal', e.currentTarget)}
+                  className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                     filterChannel !== 'Todos'
                       ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
                       : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
                   }`}
                 >
                   <span>Canal de venta{filterChannel !== 'Todos' ? `: ${filterChannel}` : ''}</span>
-                  <IoChevronDownOutline className="w-3.5 h-3.5" />
+                  <IoChevronDownOutline className="w-3.5 h-3.5 shrink-0" />
                 </button>
-                {activePopover === 'canal' && (
-                  <div className="absolute left-0 mt-1.5 w-44 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-30">
-                    {['Todos', ...SALES_CHANNELS].map((ch) => (
-                      <button
-                        key={ch}
-                        type="button"
-                        onClick={() => {
-                          setFilterChannel(ch);
-                          setActivePopover(null);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                      >
-                        <IoCheckmarkOutline
-                          className={`w-3.5 h-3.5 ${
-                            filterChannel === ch ? 'text-[#164e43]' : 'opacity-0'
-                          }`}
-                        />
-                        <span>{ch}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <AnchoredPopover
+                  open={activePopover === 'canal'}
+                  anchorEl={popoverAnchorEl}
+                  onClose={() => setActivePopover(null)}
+                  placement="bottom-start"
+                  zIndex={130}
+                  className="w-44 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5"
+                >
+                  {['Todos', ...SALES_CHANNELS].map((ch) => (
+                    <button
+                      key={ch}
+                      type="button"
+                      onClick={() => {
+                        setFilterChannel(ch);
+                        setActivePopover(null);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                    >
+                      <IoCheckmarkOutline
+                        className={`w-3.5 h-3.5 ${
+                          filterChannel === ch ? 'text-[#164e43]' : 'opacity-0'
+                        }`}
+                      />
+                      <span>{ch}</span>
+                    </button>
+                  ))}
+                </AnchoredPopover>
               </div>
 
               {/* Origen del pedido */}
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setActivePopover((p) => (p === 'origen' ? null : 'origen'))}
-                  className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  onClick={(e) => toggleAnchoredPopover('origen', e.currentTarget)}
+                  className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                     filterOrigin !== 'Todos'
                       ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
                       : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
                   }`}
                 >
                   <span>Origen del pedido</span>
-                  <IoChevronDownOutline className="w-3.5 h-3.5" />
+                  <IoChevronDownOutline className="w-3.5 h-3.5 shrink-0" />
                 </button>
-                {activePopover === 'origen' && (
-                  <div className="absolute left-0 mt-1.5 w-44 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-30">
-                    {['Todos', ...ORDER_ORIGINS].map((or) => (
-                      <button
-                        key={or}
-                        type="button"
-                        onClick={() => {
-                          setFilterOrigin(or);
-                          setActivePopover(null);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                      >
-                        <IoCheckmarkOutline
-                          className={`w-3.5 h-3.5 ${
-                            filterOrigin === or ? 'text-[#164e43]' : 'opacity-0'
-                          }`}
-                        />
-                        <span>{or}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <AnchoredPopover
+                  open={activePopover === 'origen'}
+                  anchorEl={popoverAnchorEl}
+                  onClose={() => setActivePopover(null)}
+                  placement="bottom-start"
+                  zIndex={130}
+                  className="w-44 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5"
+                >
+                  {['Todos', ...ORDER_ORIGINS].map((or) => (
+                    <button
+                      key={or}
+                      type="button"
+                      onClick={() => {
+                        setFilterOrigin(or);
+                        setActivePopover(null);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                    >
+                      <IoCheckmarkOutline
+                        className={`w-3.5 h-3.5 ${
+                          filterOrigin === or ? 'text-[#164e43]' : 'opacity-0'
+                        }`}
+                      />
+                      <span>{or}</span>
+                    </button>
+                  ))}
+                </AnchoredPopover>
               </div>
 
               {/* Productos del pedido */}
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() =>
-                    setActivePopover((p) => (p === 'productos' ? null : 'productos'))
-                  }
-                  className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  onClick={(e) => toggleAnchoredPopover('productos', e.currentTarget)}
+                  className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                     filterProduct !== 'Todos'
                       ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
                       : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
                   }`}
                 >
                   <span>Productos del pedido</span>
-                  <IoChevronDownOutline className="w-3.5 h-3.5" />
+                  <IoChevronDownOutline className="w-3.5 h-3.5 shrink-0" />
                 </button>
-                {activePopover === 'productos' && (
-                  <div className="absolute left-0 mt-1.5 w-56 max-h-64 overflow-y-auto bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-30">
-                    {['Todos', 'Sin productos', ...distinctProducts].map((pn) => (
-                      <button
-                        key={pn}
-                        type="button"
-                        onClick={() => {
-                          setFilterProduct(pn);
-                          setActivePopover(null);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                      >
-                        <IoCheckmarkOutline
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            filterProduct === pn ? 'text-[#164e43]' : 'opacity-0'
-                          }`}
-                        />
-                        <span className="truncate">{pn}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <AnchoredPopover
+                  open={activePopover === 'productos'}
+                  anchorEl={popoverAnchorEl}
+                  onClose={() => setActivePopover(null)}
+                  placement="bottom-start"
+                  zIndex={130}
+                  className="w-56 max-h-64 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5"
+                >
+                  {['Todos', 'Sin productos', ...distinctProducts].map((pn) => (
+                    <button
+                      key={pn}
+                      type="button"
+                      onClick={() => {
+                        setFilterProduct(pn);
+                        setActivePopover(null);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                    >
+                      <IoCheckmarkOutline
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          filterProduct === pn ? 'text-[#164e43]' : 'opacity-0'
+                        }`}
+                      />
+                      <span className="truncate">{pn}</span>
+                    </button>
+                  ))}
+                </AnchoredPopover>
               </div>
 
               {activeFiltersCount > 0 && (
@@ -1517,59 +1571,62 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                 <div className="relative">
                   <button
                     type="button"
-                    onClick={() =>
-                      setActivePopover((p) => (p === 'exportar' ? null : 'exportar'))
-                    }
-                    className="inline-flex items-center gap-2 h-9 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer"
+                    onClick={(e) => toggleAnchoredPopover('exportar', e.currentTarget)}
+                    className="inline-flex items-center gap-2 h-9 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer whitespace-nowrap"
                   >
-                    <IoDownloadOutline className="w-4 h-4" />
+                    <IoDownloadOutline className="w-4 h-4 shrink-0" />
                     <span>Exportar pedidos</span>
-                    <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
+                    <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   </button>
 
-                  {activePopover === 'exportar' && (
-                    <div className="absolute left-0 mt-1.5 w-52 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-30">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActivePopover(null);
-                          void exportOrdersToExcel(tableOrders, settings);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        Exportar Excel (.xlsx)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActivePopover(null);
-                          exportOrdersToCsv(tableOrders, settings);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        Exportar CSV
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActivePopover(null);
-                          setPdfExportModalState({
-                            open: true,
-                            preselectedIds: selectedIds.length > 0 ? selectedIds : undefined,
-                          });
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        Pedidos en PDF...
-                      </button>
-                    </div>
-                  )}
+                  <AnchoredPopover
+                    open={activePopover === 'exportar'}
+                    anchorEl={popoverAnchorEl}
+                    onClose={() => setActivePopover(null)}
+                    placement="bottom-start"
+                    zIndex={130}
+                    className="w-52 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActivePopover(null);
+                        void exportOrdersToExcel(tableOrders, settings);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Exportar Excel (.xlsx)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActivePopover(null);
+                        exportOrdersToCsv(tableOrders, settings);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Exportar CSV
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActivePopover(null);
+                        setPdfExportModalState({
+                          open: true,
+                          preselectedIds: selectedIds.length > 0 ? selectedIds : undefined,
+                        });
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Pedidos en PDF...
+                    </button>
+                  </AnchoredPopover>
                 </div>
               </div>
 
               {/* Bulk Selection Bar */}
               {selectedIds.length > 0 && (
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#ecfdf5] border border-emerald-200">
+                <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-[#ecfdf5] border border-emerald-200">
                   <span className="text-xs font-bold text-[#164e43] tabular-nums">
                     {selectedIds.length} seleccionado(s)
                   </span>
@@ -1577,31 +1634,34 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                   <div className="relative">
                     <button
                       type="button"
-                      onClick={() =>
-                        setActivePopover((p) => (p === 'bulkMove' ? null : 'bulkMove'))
-                      }
-                      className="px-2.5 py-1 rounded-lg bg-[#164e43] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                      onClick={(e) => toggleAnchoredPopover('bulkMove', e.currentTarget)}
+                      className="px-2.5 py-1 rounded-lg bg-[#164e43] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                     >
                       <span>Mover a</span>
-                      <IoChevronDownOutline className="w-3 h-3" />
+                      <IoChevronDownOutline className="w-3 h-3 shrink-0" />
                     </button>
-                    {activePopover === 'bulkMove' && (
-                      <div className="absolute right-0 mt-1.5 w-48 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-40">
-                        {WORKFLOW_STAGE_ORDER.map((stKey) => (
-                          <button
-                            key={stKey}
-                            type="button"
-                            onClick={() => void handleBulkMoveStage(stKey)}
-                            className="w-full px-3 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                          >
-                            <span className={`w-2 h-2 rounded-full ${STAGE_META[stKey].dotClass}`} />
-                            <span className="font-medium text-slate-800">
-                              {STAGE_META[stKey].label}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                    <AnchoredPopover
+                      open={activePopover === 'bulkMove'}
+                      anchorEl={popoverAnchorEl}
+                      onClose={() => setActivePopover(null)}
+                      placement="bottom-end"
+                      zIndex={130}
+                      className="w-48 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5"
+                    >
+                      {WORKFLOW_STAGE_ORDER.map((stKey) => (
+                        <button
+                          key={stKey}
+                          type="button"
+                          onClick={() => void handleBulkMoveStage(stKey)}
+                          className="w-full px-3 py-2 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                        >
+                          <span className={`w-2 h-2 rounded-full ${STAGE_META[stKey].dotClass}`} />
+                          <span className="font-medium text-slate-800">
+                            {STAGE_META[stKey].label}
+                          </span>
+                        </button>
+                      ))}
+                    </AnchoredPopover>
                   </div>
 
                   <button
@@ -1612,7 +1672,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                         settings
                       )
                     }
-                    className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-xs font-semibold text-[#164e43] hover:bg-emerald-50 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-xs font-semibold text-[#164e43] hover:bg-emerald-50 cursor-pointer whitespace-nowrap"
                   >
                     Para despachar PDF
                   </button>
@@ -1625,7 +1685,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                         products
                       )
                     }
-                    className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-xs font-semibold text-[#164e43] hover:bg-emerald-50 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-xs font-semibold text-[#164e43] hover:bg-emerald-50 cursor-pointer whitespace-nowrap"
                   >
                     Para separar PDF
                   </button>
@@ -1918,44 +1978,50 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                       <div className="relative">
                         <button
                           type="button"
-                          onClick={() =>
-                            setBoardColMenuId((id) => (id === colStage ? null : colStage))
-                          }
+                          onClick={(e) => {
+                            setBoardColAnchorEl(e.currentTarget);
+                            setBoardColMenuId((id) => (id === colStage ? null : colStage));
+                          }}
                           className="w-7 h-7 rounded-lg hover:bg-white text-slate-500 flex items-center justify-center cursor-pointer"
                         >
                           <IoEllipsisHorizontal className="w-4 h-4" />
                         </button>
-                        {boardColMenuId === colStage && (
-                          <div className="absolute right-0 mt-1 w-48 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-30">
-                            <div className="px-3 py-1 text-[10px] font-bold uppercase text-slate-400">
-                              Ordenar por
-                            </div>
-                            {(
-                              [
-                                { id: 'recent', label: 'Más recientes' },
-                                { id: 'oldest', label: 'Más antiguos' },
-                                { id: 'highest', label: 'Mayor monto' },
-                                { id: 'lowest', label: 'Menor monto' },
-                              ] as const
-                            ).map((srt) => (
-                              <button
-                                key={srt.id}
-                                type="button"
-                                onClick={() => {
-                                  setBoardColSortMap((prev) => ({
-                                    ...prev,
-                                    [colStage]: srt.id,
-                                  }));
-                                  setBoardColMenuId(null);
-                                }}
-                                className="w-full px-3 py-1.5 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                              >
-                                <IoSwapVerticalOutline className="w-3.5 h-3.5 text-slate-400" />
-                                <span>{srt.label}</span>
-                              </button>
-                            ))}
+                        <AnchoredPopover
+                          open={boardColMenuId === colStage}
+                          anchorEl={boardColAnchorEl}
+                          onClose={() => setBoardColMenuId(null)}
+                          placement="bottom-end"
+                          zIndex={130}
+                          className="w-48 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5"
+                        >
+                          <div className="px-3 py-1 text-[10px] font-bold uppercase text-slate-400">
+                            Ordenar por
                           </div>
-                        )}
+                          {(
+                            [
+                              { id: 'recent', label: 'Más recientes' },
+                              { id: 'oldest', label: 'Más antiguos' },
+                              { id: 'highest', label: 'Mayor monto' },
+                              { id: 'lowest', label: 'Menor monto' },
+                            ] as const
+                          ).map((srt) => (
+                            <button
+                              key={srt.id}
+                              type="button"
+                              onClick={() => {
+                                setBoardColSortMap((prev) => ({
+                                  ...prev,
+                                  [colStage]: srt.id,
+                                }));
+                                setBoardColMenuId(null);
+                              }}
+                              className="w-full px-3 py-1.5 text-left text-xs hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                            >
+                              <IoSwapVerticalOutline className="w-3.5 h-3.5 text-slate-400" />
+                              <span>{srt.label}</span>
+                            </button>
+                          ))}
+                        </AnchoredPopover>
                       </div>
                     </div>
 

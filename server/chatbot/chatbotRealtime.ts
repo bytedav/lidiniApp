@@ -27,6 +27,13 @@ export type ChatbotRealtimeEvent =
         adTitle?: string | null;
         autoResumeAt?: string | null;
         tagIds?: string[];
+        isSale?: boolean;
+        pauseReason?: 'manual' | 'handoff' | 'sale' | 'cell_reply' | 'history' | null;
+        unsubscribed?: boolean;
+        contactEmail?: string | null;
+        contactCountry?: string | null;
+        contactLanguage?: string | null;
+        contactPermission?: boolean;
         lastMessageAt?: string;
         lastMessagePreview?: string;
       };
@@ -56,6 +63,13 @@ export type ChatbotRealtimeEvent =
         adTitle?: string | null;
         autoResumeAt?: string | null;
         tagIds?: string[];
+        isSale?: boolean;
+        pauseReason?: 'manual' | 'handoff' | 'sale' | 'cell_reply' | 'history' | null;
+        unsubscribed?: boolean;
+        contactEmail?: string | null;
+        contactCountry?: string | null;
+        contactLanguage?: string | null;
+        contactPermission?: boolean;
       };
     }
   | {

@@ -27,6 +27,7 @@ import {
   MenuPromocionesIcon,
 } from '../components/Icons';
 import { notifyAction } from '../components/ActionToast';
+import { AnchoredPopover } from '../components/AnchoredPopover';
 import {
   deletePromotion,
   fetchPromotions,
@@ -206,6 +207,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   const [isTypeDropdownOpen, setIsTypeDropdownOpen] = useState<boolean>(false);
   const [isSortDropdownOpen, setIsSortDropdownOpen] = useState<boolean>(false);
   const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
+  const [rowMenuAnchorEl, setRowMenuAnchorEl] = useState<HTMLElement | null>(null);
 
   // Step 2 collapsible states (all collapsed by default, matching screenshot)
   const [showTagsSection, setShowTagsSection] = useState<boolean>(false);
@@ -215,7 +217,6 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
   const typeDropdownRef = useRef<HTMLDivElement>(null);
   const sortDropdownRef = useRef<HTMLDivElement>(null);
-  const rowMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -233,23 +234,6 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       active = false;
     };
   }, [storeSlug]);
-
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (typeDropdownRef.current && !typeDropdownRef.current.contains(target)) {
-        setIsTypeDropdownOpen(false);
-      }
-      if (sortDropdownRef.current && !sortDropdownRef.current.contains(target)) {
-        setIsSortDropdownOpen(false);
-      }
-      if (rowMenuRef.current && !rowMenuRef.current.contains(target)) {
-        setOpenRowMenuId(null);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, []);
 
   const computedAutoName = useMemo(() => {
     if (draft.type === 'descuento') {
@@ -1846,40 +1830,45 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 <span>{typeFilter === 'todos' ? 'Tipo' : TYPE_LABELS[typeFilter]}</span>
               </button>
 
-              {isTypeDropdownOpen && (
-                <div className="absolute right-0 mt-1.5 w-48 bg-white rounded-2xl border border-slate-200/90 shadow-xl p-1.5 z-30 animate-scale-in">
-                  {(
-                    [
-                      { id: 'todos', label: 'Todos los tipos' },
-                      { id: 'descuento', label: 'Descuento' },
-                      { id: 'por_cantidad', label: 'Por cantidad' },
-                      { id: 'regalo_compra', label: 'Regalo con compra' },
-                      { id: 'pack', label: 'Pack' },
-                      { id: 'envio_gratis', label: 'Envío gratis' },
-                    ] as const
-                  ).map((opt) => {
-                    const selected = typeFilter === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          setTypeFilter(opt.id);
-                          setIsTypeDropdownOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] text-left transition-colors cursor-pointer ${
-                          selected
-                            ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
-                            : 'text-slate-700 hover:bg-slate-50 font-medium'
-                        }`}
-                      >
-                        <span>{opt.label}</span>
-                        {selected && <IoCheckmarkOutline className="w-4 h-4 text-[#164e43]" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              <AnchoredPopover
+                open={isTypeDropdownOpen}
+                anchorRef={typeDropdownRef}
+                onClose={() => setIsTypeDropdownOpen(false)}
+                placement="bottom-end"
+                zIndex={130}
+                className="w-48 bg-white rounded-2xl border border-slate-200/90 shadow-xl p-1.5 animate-scale-in"
+              >
+                {(
+                  [
+                    { id: 'todos', label: 'Todos los tipos' },
+                    { id: 'descuento', label: 'Descuento' },
+                    { id: 'por_cantidad', label: 'Por cantidad' },
+                    { id: 'regalo_compra', label: 'Regalo con compra' },
+                    { id: 'pack', label: 'Pack' },
+                    { id: 'envio_gratis', label: 'Envío gratis' },
+                  ] as const
+                ).map((opt) => {
+                  const selected = typeFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setTypeFilter(opt.id);
+                        setIsTypeDropdownOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] text-left transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+                          : 'text-slate-700 hover:bg-slate-50 font-medium'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {selected && <IoCheckmarkOutline className="w-4 h-4 text-[#164e43]" />}
+                    </button>
+                  );
+                })}
+              </AnchoredPopover>
             </div>
 
             {/* Ordenar dropdown */}
@@ -1903,37 +1892,42 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
               </button>
 
-              {isSortDropdownOpen && (
-                <div className="absolute right-0 mt-1.5 w-48 bg-white rounded-2xl border border-slate-200/90 shadow-xl p-1.5 z-30 animate-scale-in">
-                  {(
-                    [
-                      { id: 'recent', label: 'Más recientes' },
-                      { id: 'name_asc', label: 'Nombre: A a Z' },
-                      { id: 'name_desc', label: 'Nombre: Z a A' },
-                    ] as const
-                  ).map((opt) => {
-                    const selected = sortMode === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          setSortMode(opt.id);
-                          setIsSortDropdownOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] text-left transition-colors cursor-pointer ${
-                          selected
-                            ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
-                            : 'text-slate-700 hover:bg-slate-50 font-medium'
-                        }`}
-                      >
-                        <span>{opt.label}</span>
-                        {selected && <IoCheckmarkOutline className="w-4 h-4 text-[#164e43]" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              <AnchoredPopover
+                open={isSortDropdownOpen}
+                anchorRef={sortDropdownRef}
+                onClose={() => setIsSortDropdownOpen(false)}
+                placement="bottom-end"
+                zIndex={130}
+                className="w-48 bg-white rounded-2xl border border-slate-200/90 shadow-xl p-1.5 animate-scale-in"
+              >
+                {(
+                  [
+                    { id: 'recent', label: 'Más recientes' },
+                    { id: 'name_asc', label: 'Nombre: A a Z' },
+                    { id: 'name_desc', label: 'Nombre: Z a A' },
+                  ] as const
+                ).map((opt) => {
+                  const selected = sortMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setSortMode(opt.id);
+                        setIsSortDropdownOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] text-left transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+                          : 'text-slate-700 hover:bg-slate-50 font-medium'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {selected && <IoCheckmarkOutline className="w-4 h-4 text-[#164e43]" />}
+                    </button>
+                  );
+                })}
+              </AnchoredPopover>
             </div>
           </div>
 
@@ -2000,54 +1994,67 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                         ariaLabel={`Activar o pausar ${promo.name}`}
                       />
 
-                      <div
-                        ref={openRowMenuId === promo.id ? rowMenuRef : undefined}
-                        className="relative"
-                      >
+                      <div className="relative">
                         <button
                           type="button"
-                          onClick={() =>
-                            setOpenRowMenuId((prev) => (prev === promo.id ? null : promo.id))
-                          }
+                          onClick={(e) => {
+                            setRowMenuAnchorEl(e.currentTarget);
+                            setOpenRowMenuId((prev) => (prev === promo.id ? null : promo.id));
+                          }}
                           aria-label="Más acciones"
                           className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                         >
                           <VerticalDotsIcon className="w-4 h-4" />
                         </button>
-
-                        {openRowMenuId === promo.id && (
-                          <div className="absolute right-0 mt-1.5 w-40 bg-white rounded-2xl border border-slate-200/90 shadow-xl p-1.5 z-30 animate-scale-in">
-                            <button
-                              type="button"
-                              onClick={() => openEditPromotion(promo)}
-                              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
-                            >
-                              <IoPencilOutline className="w-3.5 h-3.5 text-slate-500" />
-                              <span>Editar</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDuplicate(promo)}
-                              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
-                            >
-                              <IoCopyOutline className="w-3.5 h-3.5 text-slate-500" />
-                              <span>Duplicar</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(promo)}
-                              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 cursor-pointer text-left"
-                            >
-                              <IoTrashOutline className="w-3.5 h-3.5" />
-                              <span>Eliminar</span>
-                            </button>
-                          </div>
-                        )}
                       </div>
                     </div>
                   </div>
                 );
               })}
+              {(() => {
+                const activeRowPromo = openRowMenuId
+                  ? filteredPromotions.find((p) => p.id === openRowMenuId) || null
+                  : null;
+                return (
+                  <AnchoredPopover
+                    open={Boolean(activeRowPromo)}
+                    anchorEl={rowMenuAnchorEl}
+                    onClose={() => setOpenRowMenuId(null)}
+                    placement="bottom-end"
+                    zIndex={130}
+                    className="w-40 bg-white rounded-2xl border border-slate-200/90 shadow-xl p-1.5 animate-scale-in"
+                  >
+                    {activeRowPromo && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditPromotion(activeRowPromo)}
+                          className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                        >
+                          <IoPencilOutline className="w-3.5 h-3.5 text-slate-500" />
+                          <span>Editar</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDuplicate(activeRowPromo)}
+                          className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                        >
+                          <IoCopyOutline className="w-3.5 h-3.5 text-slate-500" />
+                          <span>Duplicar</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(activeRowPromo)}
+                          className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 cursor-pointer text-left"
+                        >
+                          <IoTrashOutline className="w-3.5 h-3.5" />
+                          <span>Eliminar</span>
+                        </button>
+                      </>
+                    )}
+                  </AnchoredPopover>
+                );
+              })()}
             </div>
           )}
 

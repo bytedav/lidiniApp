@@ -22,6 +22,7 @@ import {
   IoTrashOutline,
   MenuMessengerIcon,
 } from '../../components/Icons';
+import { AnchoredPopover } from '../../components/AnchoredPopover';
 
 export type InboxChannelId =
   | 'all'
@@ -123,8 +124,9 @@ interface InboxFiltersBarProps {
   onSelectChannel: (channel: InboxChannelId) => void;
   searchQuery: string;
   onSearchChange: (value: string) => void;
-  inboxFilter?: 'all' | 'unattended';
-  onInboxFilterChange?: (filter: 'all' | 'unattended') => void;
+  inboxFilter?: 'all' | 'unattended' | 'sales';
+  onInboxFilterChange?: (filter: 'all' | 'unattended' | 'sales') => void;
+  unattendedCount?: number;
   onOpenSalesPronto?: () => void;
   tags: InboxTagItem[];
   selectedTagIds: string[];
@@ -228,6 +230,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   onSearchChange,
   inboxFilter = 'all',
   onInboxFilterChange,
+  unattendedCount = 0,
   onOpenSalesPronto,
   tags,
   selectedTagIds,
@@ -250,6 +253,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   onSelectAdSource,
 }) => {
   const [openPopover, setOpenPopover] = useState<'tags' | 'calendar' | 'filters' | null>(null);
+  const [popoverAnchorEl, setPopoverAnchorEl] = useState<HTMLElement | null>(null);
   const [mobileSheet, setMobileSheet] = useState<'filters' | 'tags' | null>(null);
 
   // Shared tag search & editor state (for both Desktop popover and Mobile bottom sheet)
@@ -286,25 +290,17 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   }, [appliedDateRange]);
 
   useEffect(() => {
-    if (!openPopover && !mobileSheet) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (openPopover && containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpenPopover(null);
-      }
-    };
+    if (!mobileSheet) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setOpenPopover(null);
         setMobileSheet(null);
       }
     };
-    document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleKey);
     return () => {
-      document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleKey);
     };
-  }, [openPopover, mobileSheet]);
+  }, [mobileSheet]);
 
   const calendarCells = useMemo(
     () => buildCalendarCells(calendarYear, calendarMonth),
@@ -638,7 +634,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                 <IoRefreshOutline className={`w-4 h-4 ${syncSpinning ? 'animate-spin' : ''}`} />
               </button>
               {showSyncTooltip && !isMobileVariant && (
-                <span className="absolute right-0 bottom-full mb-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 shadow-md text-[11px] font-medium text-slate-700 whitespace-nowrap pointer-events-none">
+                <span className="absolute right-0 top-full mt-1.5 z-20 px-2.5 py-1 rounded-lg bg-white border border-slate-200 shadow-md text-[11px] font-medium text-slate-700 whitespace-nowrap pointer-events-none">
                   Sincronizar etiquetas
                 </span>
               )}
@@ -860,21 +856,36 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onOpenSalesPronto?.()}
-            className="h-9 px-4 rounded-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors cursor-pointer shrink-0"
+            onClick={() => onInboxFilterChange?.(inboxFilter === 'sales' ? 'all' : 'sales')}
+            className={`h-9 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+              inboxFilter === 'sales'
+                ? 'bg-[#164e43] text-white shadow-2xs'
+                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+            }`}
           >
             Ventas
           </button>
           <button
             type="button"
             onClick={() => onInboxFilterChange?.(inboxFilter === 'unattended' ? 'all' : 'unattended')}
-            className={`h-9 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+            className={`h-9 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1.5 ${
               inboxFilter === 'unattended'
                 ? 'bg-[#164e43] text-white shadow-2xs'
                 : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
             }`}
           >
-            No atendidas
+            <span>No atendidas</span>
+            {(unattendedCount ?? 0) > 0 && (
+              <span
+                className={`min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-bold inline-flex items-center justify-center tabular-nums ${
+                  inboxFilter === 'unattended'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-rose-700 text-white'
+                }`}
+              >
+                {unattendedCount}
+              </span>
+            )}
           </button>
         </div>
 
@@ -984,7 +995,8 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
           {/* Botón Etiquetas */}
           <button
             type="button"
-            onClick={() => {
+            onClick={(e) => {
+              setPopoverAnchorEl(e.currentTarget);
               setTagEditorMode(null);
               setEditingTagId(null);
               setOpenPopover((p) => (p === 'tags' ? null : 'tags'));
@@ -1007,7 +1019,10 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
           {/* Botón Calendario */}
           <button
             type="button"
-            onClick={() => setOpenPopover((p) => (p === 'calendar' ? null : 'calendar'))}
+            onClick={(e) => {
+              setPopoverAnchorEl(e.currentTarget);
+              setOpenPopover((p) => (p === 'calendar' ? null : 'calendar'));
+            }}
             className={`h-8 px-2 rounded-xl border text-[11.5px] font-medium inline-flex items-center justify-between gap-1 transition-colors cursor-pointer min-w-0 ${
               openPopover === 'calendar' || hasDateFilter
                 ? 'bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-semibold'
@@ -1024,7 +1039,10 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
           {/* Botón Filtros */}
           <button
             type="button"
-            onClick={() => setOpenPopover((p) => (p === 'filters' ? null : 'filters'))}
+            onClick={(e) => {
+              setPopoverAnchorEl(e.currentTarget);
+              setOpenPopover((p) => (p === 'filters' ? null : 'filters'));
+            }}
             className={`h-8 px-2 rounded-xl border text-[11.5px] font-medium inline-flex items-center justify-between gap-1 transition-colors cursor-pointer min-w-0 ${
               openPopover === 'filters' || hasPriorityFilter
                 ? 'bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-semibold'
@@ -1041,217 +1059,232 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
           </button>
 
           {/* POPOVER: ETIQUETAS (Desktop) */}
-          {openPopover === 'tags' && (
-            <div className="absolute left-0 top-full mt-2 w-[285px] sm:w-[300px] bg-white rounded-2xl border border-slate-200 shadow-xl p-3.5 z-50 animate-scale-in">
-              {renderTagsPanelContent(false)}
-            </div>
-          )}
+          <AnchoredPopover
+            open={openPopover === 'tags'}
+            anchorEl={popoverAnchorEl}
+            onClose={() => setOpenPopover(null)}
+            placement="bottom-start"
+            zIndex={130}
+            className="w-[292px] sm:w-[300px] bg-white rounded-2xl border border-slate-200 shadow-xl p-3.5 animate-scale-in"
+          >
+            {renderTagsPanelContent(false)}
+          </AnchoredPopover>
 
           {/* POPOVER: SELECCIONAR FECHAS (Calendario Desktop) */}
-          {openPopover === 'calendar' && (
-            <div className="absolute left-0 sm:left-4 top-full mt-2 w-[276px] sm:w-[292px] bg-white rounded-2xl border border-slate-200 shadow-xl p-4 z-50 animate-scale-in">
-              <h3 className="text-sm font-bold text-slate-900">Seleccionar fechas</h3>
-              <p className="text-[11px] text-slate-500 mt-0.5 mb-3">
-                Puedes seleccionar desde hace 2 años hasta hoy
-              </p>
+          <AnchoredPopover
+            open={openPopover === 'calendar'}
+            anchorEl={popoverAnchorEl}
+            onClose={() => setOpenPopover(null)}
+            placement="bottom-start"
+            zIndex={130}
+            className="w-[284px] sm:w-[292px] bg-white rounded-2xl border border-slate-200 shadow-xl p-4 animate-scale-in"
+          >
+            <h3 className="text-sm font-bold text-slate-900">Seleccionar fechas</h3>
+            <p className="text-[11px] text-slate-500 mt-0.5 mb-3">
+              Puedes seleccionar desde hace 2 años hasta hoy
+            </p>
 
-              {/* Navegación mes / año */}
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <button
-                  type="button"
-                  onClick={handlePrevMonth}
-                  disabled={currentYearMonth <= minYearMonth}
-                  aria-label="Mes anterior"
-                  className="w-7 h-7 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
-                >
-                  <IoChevronBackOutline className="w-4 h-4" />
-                </button>
-                <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
-                  {MONTH_NAMES_ES[calendarMonth]} {calendarYear}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleNextMonth}
-                  disabled={currentYearMonth >= maxYearMonth}
-                  aria-label="Mes siguiente"
-                  className="w-7 h-7 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
-                >
-                  <IoChevronForwardOutline className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Cabecera días de la semana */}
-              <div className="grid grid-cols-7 gap-1 text-center mb-1">
-                {WEEKDAYS_ES.map((wd) => (
-                  <span key={wd} className="text-[11px] font-bold text-slate-700 py-1">
-                    {wd}
-                  </span>
-                ))}
-              </div>
-
-              {/* Grilla de días */}
-              <div className="grid grid-cols-7 gap-y-1 text-center mb-3">
-                {calendarCells.map((cell) => {
-                  const isDisabled = cell.dateIso > todayIso || cell.dateIso < twoYearsAgoIso;
-                  const isStart = draftDateRange.start === cell.dateIso;
-                  const isEnd = draftDateRange.end === cell.dateIso;
-                  const isSelectedEdge = isStart || isEnd;
-                  const isInRange =
-                    Boolean(draftDateRange.start && draftDateRange.end) &&
-                    cell.dateIso > draftDateRange.start! &&
-                    cell.dateIso < draftDateRange.end!;
-                  const isToday = cell.dateIso === todayIso;
-
-                  return (
-                    <button
-                      key={cell.dateIso}
-                      type="button"
-                      disabled={isDisabled}
-                      onClick={() => handleSelectDay(cell.dateIso)}
-                      className={`h-8 w-8 mx-auto rounded-full text-xs tabular-nums flex items-center justify-center transition-colors ${
-                        isDisabled
-                          ? 'text-slate-300 cursor-not-allowed'
-                          : isSelectedEdge
-                            ? 'bg-[#164e43] text-white font-semibold cursor-pointer'
-                            : isInRange
-                              ? 'bg-[#ecfdf5] text-[#164e43] font-medium cursor-pointer'
-                              : isToday
-                                ? 'border border-[#164e43] text-[#164e43] font-semibold hover:bg-[#ecfdf5] cursor-pointer'
-                                : cell.inCurrentMonth
-                                  ? 'text-slate-800 hover:bg-slate-100 cursor-pointer'
-                                  : 'text-slate-400 hover:bg-slate-50 cursor-pointer'
-                      }`}
-                    >
-                      {cell.day}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Leyenda en verde */}
-              <div className="flex items-center gap-4 text-[11px] text-slate-600 mb-3.5 px-0.5">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#164e43] inline-block" />
-                  <span>Seleccionado</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#d1fae5] border border-emerald-300 inline-block" />
-                  <span>Rango</span>
-                </span>
-              </div>
-
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onApplyDateRange(draftDateRange);
-                    setOpenPopover(null);
-                  }}
-                  className="w-full py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  Aplicar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const empty = { start: null, end: null };
-                    setDraftDateRange(empty);
-                    onApplyDateRange(empty);
-                    setOpenPopover(null);
-                  }}
-                  className="w-full py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  Reiniciar
-                </button>
-              </div>
+            {/* Navegación mes / año */}
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <button
+                type="button"
+                onClick={handlePrevMonth}
+                disabled={currentYearMonth <= minYearMonth}
+                aria-label="Mes anterior"
+                className="w-7 h-7 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
+              >
+                <IoChevronBackOutline className="w-4 h-4" />
+              </button>
+              <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
+                {MONTH_NAMES_ES[calendarMonth]} {calendarYear}
+              </span>
+              <button
+                type="button"
+                onClick={handleNextMonth}
+                disabled={currentYearMonth >= maxYearMonth}
+                aria-label="Mes siguiente"
+                className="w-7 h-7 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
+              >
+                <IoChevronForwardOutline className="w-4 h-4" />
+              </button>
             </div>
-          )}
+
+            {/* Cabecera días de la semana */}
+            <div className="grid grid-cols-7 gap-1 text-center mb-1">
+              {WEEKDAYS_ES.map((wd) => (
+                <span key={wd} className="text-[11px] font-bold text-slate-700 py-1">
+                  {wd}
+                </span>
+              ))}
+            </div>
+
+            {/* Grilla de días */}
+            <div className="grid grid-cols-7 gap-y-1 text-center mb-3">
+              {calendarCells.map((cell) => {
+                const isDisabled = cell.dateIso > todayIso || cell.dateIso < twoYearsAgoIso;
+                const isStart = draftDateRange.start === cell.dateIso;
+                const isEnd = draftDateRange.end === cell.dateIso;
+                const isSelectedEdge = isStart || isEnd;
+                const isInRange =
+                  Boolean(draftDateRange.start && draftDateRange.end) &&
+                  cell.dateIso > draftDateRange.start! &&
+                  cell.dateIso < draftDateRange.end!;
+                const isToday = cell.dateIso === todayIso;
+
+                return (
+                  <button
+                    key={cell.dateIso}
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() => handleSelectDay(cell.dateIso)}
+                    className={`h-8 w-8 mx-auto rounded-full text-xs tabular-nums flex items-center justify-center transition-colors ${
+                      isDisabled
+                        ? 'text-slate-300 cursor-not-allowed'
+                        : isSelectedEdge
+                          ? 'bg-[#164e43] text-white font-semibold cursor-pointer'
+                          : isInRange
+                            ? 'bg-[#ecfdf5] text-[#164e43] font-medium cursor-pointer'
+                            : isToday
+                              ? 'border border-[#164e43] text-[#164e43] font-semibold hover:bg-[#ecfdf5] cursor-pointer'
+                              : cell.inCurrentMonth
+                                ? 'text-slate-800 hover:bg-slate-100 cursor-pointer'
+                                : 'text-slate-400 hover:bg-slate-50 cursor-pointer'
+                    }`}
+                  >
+                    {cell.day}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Leyenda en verde */}
+            <div className="flex items-center gap-4 text-[11px] text-slate-600 mb-3.5 px-0.5">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#164e43] inline-block" />
+                <span>Seleccionado</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#d1fae5] border border-emerald-300 inline-block" />
+                <span>Rango</span>
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onApplyDateRange(draftDateRange);
+                  setOpenPopover(null);
+                }}
+                className="w-full py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Aplicar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const empty = { start: null, end: null };
+                  setDraftDateRange(empty);
+                  onApplyDateRange(empty);
+                  setOpenPopover(null);
+                }}
+                className="w-full py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Reiniciar
+              </button>
+            </div>
+          </AnchoredPopover>
 
           {/* POPOVER: FILTROS (Desktop) */}
-          {openPopover === 'filters' && (
-            <div className="absolute right-0 md:left-16 md:right-auto top-full mt-2 w-[275px] sm:w-[300px] bg-white rounded-2xl border border-slate-200 shadow-xl p-4 z-50 animate-scale-in">
-              <h3 className="text-xs font-bold text-slate-900 mb-3">Prioridad</h3>
+          <AnchoredPopover
+            open={openPopover === 'filters'}
+            anchorEl={popoverAnchorEl}
+            onClose={() => setOpenPopover(null)}
+            placement="bottom-start"
+            zIndex={130}
+            className="w-[285px] sm:w-[300px] bg-white rounded-2xl border border-slate-200 shadow-xl p-4 animate-scale-in"
+          >
+            <h3 className="text-xs font-bold text-slate-900 mb-3">Prioridad</h3>
 
-              <div className="space-y-2.5 mb-3.5">
-                {PRIORITY_ITEMS.map((item) => {
-                  const isChecked =
-                    item.id === 'todos'
-                      ? selectedPriorities.length === 0 || selectedPriorities.includes('todos')
-                      : selectedPriorities.includes(item.id);
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => onTogglePriority(item.id)}
-                      className="w-full flex items-center gap-2.5 text-left group cursor-pointer"
+            <div className="space-y-2.5 mb-3.5">
+              {PRIORITY_ITEMS.map((item) => {
+                const isChecked =
+                  item.id === 'todos'
+                    ? selectedPriorities.length === 0 || selectedPriorities.includes('todos')
+                    : selectedPriorities.includes(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onTogglePriority(item.id)}
+                    className="w-full flex items-center gap-2.5 text-left group cursor-pointer"
+                  >
+                    <span
+                      className={`w-[17px] h-[17px] rounded-[5px] border flex items-center justify-center transition-colors shrink-0 ${
+                        isChecked
+                          ? 'bg-[#164e43] border-[#164e43] text-white'
+                          : 'bg-white border-emerald-700/45 group-hover:border-[#164e43]'
+                      }`}
                     >
-                      <span
-                        className={`w-[17px] h-[17px] rounded-[5px] border flex items-center justify-center transition-colors shrink-0 ${
-                          isChecked
-                            ? 'bg-[#164e43] border-[#164e43] text-white'
-                            : 'bg-white border-emerald-700/45 group-hover:border-[#164e43]'
-                        }`}
-                      >
-                        {isChecked && <IoCheckmarkSharp className="w-3 h-3" />}
-                      </span>
-                      <span className="text-xs sm:text-[13px] text-slate-800 font-medium">
-                        {item.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="border-t border-slate-100 pt-3 mb-3.5">
-                <h3 className="text-xs font-bold text-slate-900 mb-1.5">Anuncios</h3>
-                {adSources.length === 0 ? (
-                  <p className="text-[11.5px] text-slate-500 leading-relaxed">
-                    Aquí podrás filtrar las conversaciones que lleguen por tus anuncios.
-                  </p>
-                ) : (
-                  <div className="space-y-1.5 max-h-32 overflow-y-auto">
-                    {adSources.map((src) => {
-                      const checked = selectedAdSource === src;
-                      return (
-                        <button
-                          key={src}
-                          type="button"
-                          onClick={() => onSelectAdSource?.(checked ? null : src)}
-                          className="w-full flex items-center gap-2.5 text-left group cursor-pointer"
-                        >
-                          <span
-                            className={`w-[17px] h-[17px] rounded-[5px] border flex items-center justify-center transition-colors shrink-0 ${
-                              checked
-                                ? 'bg-[#164e43] border-[#164e43] text-white'
-                                : 'bg-white border-emerald-700/45 group-hover:border-[#164e43]'
-                            }`}
-                          >
-                            {checked && <IoCheckmarkSharp className="w-3 h-3" />}
-                          </span>
-                          <span className="text-xs sm:text-[13px] text-slate-800 font-medium truncate">
-                            {src}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onResetAllFilters();
-                    setOpenPopover(null);
-                  }}
-                  className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
-                >
-                  Reiniciar filtros
-                </button>
-              </div>
+                      {isChecked && <IoCheckmarkSharp className="w-3 h-3" />}
+                    </span>
+                    <span className="text-xs sm:text-[13px] text-slate-800 font-medium">
+                      {item.label}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          )}
+
+            <div className="border-t border-slate-100 pt-3 mb-3.5">
+              <h3 className="text-xs font-bold text-slate-900 mb-1.5">Anuncios</h3>
+              {adSources.length === 0 ? (
+                <p className="text-[11.5px] text-slate-500 leading-relaxed">
+                  Aquí podrás filtrar las conversaciones que lleguen por tus anuncios.
+                </p>
+              ) : (
+                <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                  {adSources.map((src) => {
+                    const checked = selectedAdSource === src;
+                    return (
+                      <button
+                        key={src}
+                        type="button"
+                        onClick={() => onSelectAdSource?.(checked ? null : src)}
+                        className="w-full flex items-center gap-2.5 text-left group cursor-pointer"
+                      >
+                        <span
+                          className={`w-[17px] h-[17px] rounded-[5px] border flex items-center justify-center transition-colors shrink-0 ${
+                            checked
+                              ? 'bg-[#164e43] border-[#164e43] text-white'
+                              : 'bg-white border-emerald-700/45 group-hover:border-[#164e43]'
+                          }`}
+                        >
+                          {checked && <IoCheckmarkSharp className="w-3 h-3" />}
+                        </span>
+                        <span className="text-xs sm:text-[13px] text-slate-800 font-medium truncate">
+                          {src}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  onResetAllFilters();
+                  setOpenPopover(null);
+                }}
+                className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+              >
+                Reiniciar filtros
+              </button>
+            </div>
+          </AnchoredPopover>
         </div>
 
         {/* Buscador */}

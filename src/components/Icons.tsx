@@ -1002,3 +1002,11 @@ export const IoBookOutline: React.FC<IconProps> = (props) => (
     <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H12v16h7.5A2.5 2.5 0 0 1 22 21V5.5Z" />
   </SvgIcon>
 );
+
+export const IoEllipsisVerticalOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props} fill="currentColor" stroke="none">
+    <circle cx="12" cy="5.5" r="1.6" />
+    <circle cx="12" cy="12" r="1.6" />
+    <circle cx="12" cy="18.5" r="1.6" />
+  </SvgIcon>
+);

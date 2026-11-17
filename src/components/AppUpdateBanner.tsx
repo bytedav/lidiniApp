@@ -145,7 +145,7 @@ export const AppUpdateBanner: React.FC = () => {
     return (
       <div
         role="status"
-        className="fixed bottom-4 right-4 z-[110] flex items-center gap-2.5 rounded-xl bg-[#1b4d3e] text-white px-4 py-2.5 text-xs font-semibold shadow-xl border border-emerald-700"
+        className="fixed bottom-22 md:bottom-4 right-3 md:right-4 z-[10040] max-w-[calc(100vw-1.5rem)] flex items-center gap-2.5 rounded-xl bg-[#1b4d3e] text-white px-4 py-2.5 text-xs font-semibold shadow-xl border border-emerald-700"
       >
         <span className="h-3.5 w-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin shrink-0" />
         <span>Actualizando a la última versión...</span>
@@ -156,7 +156,7 @@ export const AppUpdateBanner: React.FC = () => {
   return (
     <div
       role="status"
-      className="fixed bottom-4 right-4 z-[110] max-w-sm rounded-xl bg-white text-slate-900 px-4 py-3 text-xs shadow-2xl border border-emerald-200 flex items-center gap-3"
+      className="fixed bottom-22 md:bottom-4 left-3 right-3 sm:left-auto sm:right-4 z-[10040] max-w-[calc(100vw-1.5rem)] sm:max-w-sm rounded-xl bg-white text-slate-900 px-4 py-3 text-xs shadow-2xl border border-emerald-200 flex items-center gap-3"
     >
       <div className="flex-1 min-w-0">
         <p className="font-bold text-slate-900">Nueva mejora disponible</p>

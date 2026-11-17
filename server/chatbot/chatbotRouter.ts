@@ -46,11 +46,15 @@ import {
   ChatbotConversationRecord,
   ChatbotLeadTemperatureType,
   ChatbotMediaType,
+  ChatbotPauseReasonType,
   appendChatMessage,
   autoResumeExpiredConversations,
   computeAutoResumeAt,
   createStoreTag,
+  createStoreTemplate,
   deleteStoreTag,
+  deleteStoreTemplate,
+  extractCrmMeta,
   findMessageByExternalId,
   formatChatbotMessagePreview,
   getConversationById,
@@ -60,7 +64,10 @@ import {
   isPhoneExcludedFromBot,
   listConversationsForStore,
   listTagsForStore,
+  listTemplatesForStore,
+  mergeCartCrmMeta,
   normalizeExcludedPhonesList,
+  preserveCartCrmMeta,
   purgeExpiredChatbotData,
   purgeInMemoryChatbotStore,
   reactivatePausedConversations,
@@ -1318,7 +1325,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       conv.completed = false;
       conv.mode = reopenedMode;
       conv.autoResumeAt = null;
-      conv.cartData = createEmptyCartState();
+      conv.cartData = preserveCartCrmMeta(conv.cartData, createEmptyCartState());
       conv.cartUpdatedAt = null;
       convPatch.completed = false;
       convPatch.mode = reopenedMode;
@@ -1832,11 +1839,15 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         ? computeAutoResumeAt(cfg.rules.handoffResumeMode)
         : null;
       const targetMode: 'IA' | 'PERSONAL' = shouldPauseOnHandoff ? 'PERSONAL' : conv.mode;
+      const nextCartData = shouldPauseOnHandoff
+        ? mergeCartCrmMeta(preserveCartCrmMeta(currentCartData, turn.nextState), { pauseReason: 'handoff' })
+        : preserveCartCrmMeta(currentCartData, turn.nextState);
       conv.mode = targetMode;
+      conv.cartData = nextCartData;
       await updateConversationFields(prisma, conv.id, {
         mode: targetMode,
         autoResumeAt: handoffResumeAt,
-        cartData: turn.nextState,
+        cartData: nextCartData,
       });
       publishStoreEvent({
         type: 'conversation:updated',
@@ -1845,6 +1856,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         patch: {
           mode: targetMode,
           autoResumeAt: handoffResumeAt ? handoffResumeAt.toISOString() : null,
+          ...(shouldPauseOnHandoff ? { pauseReason: 'handoff' } : {}),
         },
       });
       const hasReply = Boolean(turn.replyText && turn.replyText.trim());
@@ -1922,20 +1934,31 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
         const shouldPauseOnSale = cfg.rules.saleWhenOccurs === 'El vendedor se pausa';
         const nextSaleMode: 'IA' | 'PERSONAL' = shouldPauseOnSale ? 'PERSONAL' : conv.mode;
+        const saleCartData = mergeCartCrmMeta(preserveCartCrmMeta(currentCartData, createEmptyCartState()), {
+          isSale: true,
+          ...(shouldPauseOnSale ? { pauseReason: 'sale' } : {}),
+        });
         conv.completed = true;
         conv.mode = nextSaleMode;
+        conv.cartData = saleCartData;
         await updateConversationFields(prisma, conv.id, {
           completed: true,
           mode: nextSaleMode,
           unreadCount: 0,
-          cartData: createEmptyCartState(),
+          cartData: saleCartData,
           cartUpdatedAt: null,
         });
         publishStoreEvent({
           type: 'conversation:updated',
           storeId,
           conversationId: conv.id,
-          patch: { completed: true, mode: nextSaleMode, unreadCount: 0 },
+          patch: {
+            completed: true,
+            mode: nextSaleMode,
+            unreadCount: 0,
+            isSale: true,
+            ...(shouldPauseOnSale ? { pauseReason: 'sale' } : {}),
+          },
         });
         await dispatchBotReply(confirmMsg);
 
@@ -1967,7 +1990,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       Boolean(turn.nextState.pendingProduct) ||
       (turn.nextState.pendingQueue?.length || 0) > 0;
     await updateConversationFields(prisma, conv.id, {
-      cartData: turn.nextState,
+      cartData: preserveCartCrmMeta(currentCartData, turn.nextState),
       cartUpdatedAt: hasCartActivity ? new Date() : null,
     });
     await dispatchBotReply(turn.replyText);
@@ -2781,15 +2804,19 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.status(404).json({ success: false, error: 'Conversación no encontrada' });
       }
 
+      const body = req.body || {};
       const updateData: {
+        customerName?: string | null;
         leadTemperature?: ChatbotLeadTemperatureType | null;
         adSource?: string | null;
         adTitle?: string | null;
+        cartData?: any;
       } = {};
       const eventPatch: Record<string, any> = {};
+      const crmPatch: Record<string, any> = {};
 
-      if ('leadTemperature' in (req.body || {})) {
-        const rawTemp = req.body.leadTemperature;
+      if ('leadTemperature' in body) {
+        const rawTemp = body.leadTemperature;
         if (rawTemp === null || rawTemp === '') {
           updateData.leadTemperature = null;
           eventPatch.leadTemperature = null;
@@ -2801,20 +2828,81 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         }
       }
 
-      if ('adSource' in (req.body || {})) {
+      if ('adSource' in body) {
         updateData.adSource =
-          typeof req.body.adSource === 'string' && req.body.adSource.trim()
-            ? req.body.adSource.trim().slice(0, 120)
+          typeof body.adSource === 'string' && body.adSource.trim()
+            ? body.adSource.trim().slice(0, 120)
             : null;
         eventPatch.adSource = updateData.adSource;
       }
 
-      if ('adTitle' in (req.body || {})) {
+      if ('adTitle' in body) {
         updateData.adTitle =
-          typeof req.body.adTitle === 'string' && req.body.adTitle.trim()
-            ? req.body.adTitle.trim().slice(0, 200)
+          typeof body.adTitle === 'string' && body.adTitle.trim()
+            ? body.adTitle.trim().slice(0, 200)
             : null;
         eventPatch.adTitle = updateData.adTitle;
+      }
+
+      if ('customerName' in body) {
+        updateData.customerName =
+          typeof body.customerName === 'string' && body.customerName.trim()
+            ? body.customerName.trim().slice(0, 120)
+            : null;
+        eventPatch.customerName = updateData.customerName;
+      }
+
+      if ('isSale' in body) {
+        crmPatch.isSale = Boolean(body.isSale);
+        eventPatch.isSale = Boolean(body.isSale);
+      }
+
+      if ('pauseReason' in body) {
+        const pr = body.pauseReason;
+        const validPr: ChatbotPauseReasonType | null =
+          pr === 'manual' || pr === 'handoff' || pr === 'sale' || pr === 'cell_reply' || pr === 'history'
+            ? pr
+            : null;
+        crmPatch.pauseReason = validPr;
+        eventPatch.pauseReason = validPr;
+      }
+
+      if ('unsubscribed' in body) {
+        crmPatch.unsubscribed = Boolean(body.unsubscribed);
+        eventPatch.unsubscribed = Boolean(body.unsubscribed);
+      }
+
+      if ('contactEmail' in body) {
+        crmPatch.contactEmail =
+          typeof body.contactEmail === 'string' && body.contactEmail.trim()
+            ? body.contactEmail.trim().slice(0, 160)
+            : null;
+        eventPatch.contactEmail = crmPatch.contactEmail;
+      }
+
+      if ('contactCountry' in body) {
+        crmPatch.contactCountry =
+          typeof body.contactCountry === 'string' && body.contactCountry.trim()
+            ? body.contactCountry.trim().slice(0, 100)
+            : null;
+        eventPatch.contactCountry = crmPatch.contactCountry;
+      }
+
+      if ('contactLanguage' in body) {
+        crmPatch.contactLanguage =
+          typeof body.contactLanguage === 'string' && body.contactLanguage.trim()
+            ? body.contactLanguage.trim().slice(0, 80)
+            : null;
+        eventPatch.contactLanguage = crmPatch.contactLanguage;
+      }
+
+      if ('contactPermission' in body) {
+        crmPatch.contactPermission = Boolean(body.contactPermission);
+        eventPatch.contactPermission = crmPatch.contactPermission;
+      }
+
+      if (Object.keys(crmPatch).length > 0) {
+        updateData.cartData = mergeCartCrmMeta(conv.cartData, crmPatch);
       }
 
       if (Object.keys(updateData).length > 0) {
@@ -2825,6 +2913,54 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           conversationId: conv.id,
           patch: eventPatch,
         });
+      }
+
+      // Sync edited name/email to StoreCustomer if phone is known
+      if (
+        ('customerName' in body || 'contactEmail' in body) &&
+        process.env.DATABASE_URL &&
+        typeof (prisma as any)?.storeCustomer?.findFirst === 'function'
+      ) {
+        const phoneDigits = String(conv.realPhone || conv.customerPhone || '')
+          .split('@')[0]
+          .replace(/\D/g, '');
+        if (phoneDigits.length >= 6) {
+          const nextName =
+            'customerName' in body
+              ? updateData.customerName || phoneDigits
+              : conv.customerName || phoneDigits;
+          const existingMeta = extractCrmMeta(updateData.cartData || conv.cartData);
+          const existingCust = await prisma.storeCustomer
+            .findFirst({
+              where: { storeId: store.id, phone: phoneDigits },
+              select: { id: true },
+            })
+            .catch(() => null);
+          if (existingCust?.id) {
+            await prisma.storeCustomer
+              .update({
+                where: { id: existingCust.id },
+                data: {
+                  ...('customerName' in body && updateData.customerName
+                    ? { name: updateData.customerName }
+                    : {}),
+                  ...('contactEmail' in body ? { email: existingMeta.contactEmail } : {}),
+                },
+              })
+              .catch(() => {});
+          } else {
+            await prisma.storeCustomer
+              .create({
+                data: {
+                  storeId: store.id,
+                  phone: phoneDigits,
+                  name: nextName,
+                  email: existingMeta.contactEmail,
+                },
+              })
+              .catch(() => {});
+          }
+        }
       }
 
       return res.json({
@@ -2898,6 +3034,181 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     }
   });
 
+  router.post('/conversations/:id/unread', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const conv = await getConversationMetaById(prisma, req.params.id);
+      if (!conv || conv.storeId !== authCtx.store.id) {
+        return res.status(404).json({ success: false, error: 'Conversación no encontrada' });
+      }
+      const nextUnread = Math.max(1, conv.unreadCount || 0);
+      await updateConversationFields(prisma, conv.id, { unreadCount: nextUnread });
+      publishStoreEvent({
+        type: 'conversation:updated',
+        storeId: authCtx.store.id,
+        conversationId: conv.id,
+        patch: { unreadCount: nextUnread },
+      });
+      return res.json({ success: true, conversationPatch: { id: conv.id, unreadCount: nextUnread } });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Error marcando como no atendido' });
+    }
+  });
+
+  router.get('/templates', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const templates = await listTemplatesForStore(prisma, authCtx.store.id);
+      return res.json({ success: true, templates });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Error cargando plantillas' });
+    }
+  });
+
+  router.post('/templates', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const name = String(req.body?.name || '').trim();
+      const content = String(req.body?.content || '').trim();
+      if (!name || !content) {
+        return res.status(400).json({ success: false, error: 'Nombre y contenido son requeridos' });
+      }
+      const result = await createStoreTemplate(prisma, authCtx.store.id, name, content);
+      return res.json({ success: true, template: result.template, templates: result.templates });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Error creando plantilla' });
+    }
+  });
+
+  router.delete('/templates/:templateId', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const result = await deleteStoreTemplate(prisma, authCtx.store.id, req.params.templateId);
+      return res.json({ success: true, deleted: result.deleted, templates: result.templates });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Error eliminando plantilla' });
+    }
+  });
+
+  router.post('/conversations/:id/analyze', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const conv = await getConversationById(prisma, req.params.id);
+      if (!conv || conv.storeId !== authCtx.store.id) {
+        return res.status(404).json({ success: false, error: 'Conversación no encontrada' });
+      }
+
+      const recentMsgs = conv.messages.slice(-25);
+      const clientName = conv.customerName || conv.realPhone || conv.customerPhone;
+      const transcript = recentMsgs
+        .map((m) => {
+          const who = m.sender === 'client' ? 'Cliente' : m.sender === 'bot' ? 'Bot IA' : 'Tienda';
+          const body = m.text?.trim() || (m.mediaType ? `[${m.mediaType}]` : '');
+          return `${who}: ${body}`;
+        })
+        .filter(Boolean)
+        .join('\n');
+
+      const aiProvider = getAiProvider();
+      if (aiProvider && transcript) {
+        try {
+          const rawJson = await aiProvider.completeJson(
+            {
+              system:
+                'Eres Yago, asistente estratégico de ventas de LIDINI. Analiza esta conversación de WhatsApp/chat con un cliente y devuelve ÚNICAMENTE JSON válido en español, conciso y accionable para ayudar al dueño a cerrar la venta.',
+              user: `Cliente: ${clientName}\nEstado actual: ${conv.completed ? 'Completado' : conv.mode}\nMarca de venta: ${conv.isSale ? 'Sí' : 'No'}\n\nMensajes:\n${transcript}`,
+              jsonSchema: {
+                type: 'object',
+                properties: {
+                  summary: { type: 'string' },
+                  intent: { type: 'string' },
+                  suggestedReply: { type: 'string' },
+                  recommendedTemp: { type: 'string', enum: ['frio', 'tibio', 'caliente'] },
+                  nextSteps: { type: 'array', items: { type: 'string' } },
+                },
+                required: ['summary', 'intent', 'suggestedReply', 'recommendedTemp', 'nextSteps'],
+              },
+            },
+            { timeoutMs: 12000, temperature: 0.2 }
+          );
+          const cleaned = rawJson.replace(/```json\s*|\s*```/g, '').trim();
+          const parsed = JSON.parse(cleaned);
+          return res.json({
+            success: true,
+            analysis: {
+              summary: String(parsed.summary || '').trim(),
+              intent: String(parsed.intent || '').trim(),
+              suggestedReply: String(parsed.suggestedReply || '').trim(),
+              recommendedTemp:
+                parsed.recommendedTemp === 'caliente' || parsed.recommendedTemp === 'tibio'
+                  ? parsed.recommendedTemp
+                  : 'frio',
+              nextSteps: Array.isArray(parsed.nextSteps)
+                ? parsed.nextSteps.map((s: any) => String(s)).slice(0, 4)
+                : [],
+            },
+          });
+        } catch (aiErr) {
+          console.warn('[Chatbot /analyze] AI fallback:', aiErr);
+        }
+      }
+
+      // Deterministic intelligent analysis fallback when no LLM API key or on error
+      const lastClientMsg = [...recentMsgs].reverse().find((m) => m.sender === 'client');
+      const clientText = (lastClientMsg?.text || '').toLowerCase();
+      const clientMsgCount = recentMsgs.filter((m) => m.sender === 'client').length;
+      const hasOrderSignal =
+        conv.isSale ||
+        /pedido|orden|pag|yape|plin|precio|env[ií]o|quiero|compro|talla|stock/.test(clientText);
+      const recommendedTemp: ChatbotLeadTemperatureType =
+        conv.leadTemperature ||
+        (hasOrderSignal ? 'caliente' : clientMsgCount >= 2 ? 'tibio' : 'frio');
+
+      const summary =
+        recentMsgs.length === 0
+          ? `Aún no hay mensajes recientes en esta conversación con ${clientName}.`
+          : `Conversación con ${clientName} (${recentMsgs.length} mensajes recientes). ${
+              lastClientMsg?.text
+                ? `Último mensaje del cliente: "${lastClientMsg.text.slice(0, 120)}".`
+                : 'El cliente envió contenido multimedia reciente.'
+            }`;
+      const intent = conv.isSale
+        ? 'Venta en curso / pedido registrado'
+        : hasOrderSignal
+          ? 'Alta intención de compra o consulta de producto'
+          : 'Consulta general / seguimiento inicial';
+      const suggestedReply = lastClientMsg?.text
+        ? `¡Hola ${conv.customerName || ''}! Con gusto te ayudo con tu consulta. ¿Te gustaría que te confirmemos disponibilidad y coordinemos tu pedido por aquí?`
+            .replace(/\s+!/g, '!')
+        : `¡Hola! ¿Cómo estás? Seguimos atentos por aquí para ayudarte con cualquier producto de la tienda.`;
+
+      return res.json({
+        success: true,
+        analysis: {
+          summary,
+          intent,
+          suggestedReply,
+          recommendedTemp,
+          nextSteps: [
+            hasOrderSignal
+              ? 'Confirmar disponibilidad, variantes y método de entrega.'
+              : 'Responder brevemente ofreciendo opciones del catálogo.',
+            conv.isSale
+              ? 'Verificar estado de pago y envío del pedido.'
+              : 'Si confirma compra, registrar pedido con el botón +.',
+          ],
+        },
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Error analizando conversación' });
+    }
+  });
+
   router.post('/conversations/:id/mode', async (req, res) => {
     try {
       const authCtx = await resolveAuthorizedStoreLite(req, res);
@@ -2924,6 +3235,9 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       const cfg = await getOrCreateChatbotConfig(prisma, store.id);
       let updatedConfig: ChatbotConfigRecord | undefined;
       let nextAutoResumeAt: Date | null = null;
+      const nextPauseReason: ChatbotPauseReasonType | null =
+        nextMode === 'PERSONAL' ? 'manual' : null;
+      const nextCartData = mergeCartCrmMeta(conv.cartData, { pauseReason: nextPauseReason });
 
       if (nextMode === 'PERSONAL') {
         cancelPendingDebounce(store.id, conv.customerPhone, conv.realPhone);
@@ -2946,13 +3260,19 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         mode: nextMode,
         unreadCount: 0,
         autoResumeAt: nextAutoResumeAt,
+        cartData: nextCartData,
       });
       const autoResumeAtIso = nextAutoResumeAt ? nextAutoResumeAt.toISOString() : null;
       publishStoreEvent({
         type: 'conversation:updated',
         storeId: store.id,
         conversationId: conv.id,
-        patch: { mode: nextMode, unreadCount: 0, autoResumeAt: autoResumeAtIso },
+        patch: {
+          mode: nextMode,
+          unreadCount: 0,
+          autoResumeAt: autoResumeAtIso,
+          pauseReason: nextPauseReason,
+        },
       });
       return res.json({
         success: true,
@@ -2962,6 +3282,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           mode: nextMode,
           unreadCount: 0,
           autoResumeAt: autoResumeAtIso,
+          pauseReason: nextPauseReason,
         },
       });
     } catch (err: any) {

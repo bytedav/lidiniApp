@@ -14,6 +14,7 @@ import {
 } from '../components/Icons';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
+import { AnchoredPopover } from '../components/AnchoredPopover';
 
 interface AddProductDrawerProps {
   isOpen: boolean;
@@ -46,6 +47,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     initialProduct?.category || (existingCategories.length > 0 ? existingCategories[0] : '')
   );
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
+  const categoryPickerRef = useRef<HTMLDivElement>(null);
   const [isAvailable, setIsAvailable] = useState('Disponible:');
   const [hasStock, setHasStock] = useState(false);
   const [stockQuantity, setStockQuantity] = useState('');
@@ -842,12 +844,15 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             </div>
 
             {/* 7. Categoría con Input + 'Elegir' Dropdown */}
-            <div className={`relative ${isCategoryDropdownOpen ? 'z-50' : 'z-20'}`}>
+            <div className="relative">
               <label className="block font-bold text-slate-800 mb-1.5">
                 Categoría <span className="text-emerald-600 font-bold">*</span>
               </label>
               <div className="relative">
-                <div className="flex rounded-lg border border-emerald-600/70 overflow-hidden bg-white shadow-2xs">
+                <div
+                  ref={categoryPickerRef}
+                  className="flex rounded-lg border border-emerald-600/70 overflow-hidden bg-white shadow-2xs"
+                >
                   <input
                     type="text"
                     value={category}
@@ -861,7 +866,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   />
                   <button
                     type="button"
-                    onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
+                    onClick={() => setIsCategoryDropdownOpen((v) => !v)}
                     className="bg-[#edf2f7] hover:bg-slate-200 text-slate-700 px-3 py-2 font-semibold text-xs border-l border-slate-200 flex items-center gap-1.5 cursor-pointer shrink-0"
                   >
                     <span>Elegir</span>
@@ -869,27 +874,32 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   </button>
                 </div>
 
-                {isCategoryDropdownOpen && (
-                  <div className="absolute top-full mt-1 right-0 w-48 bg-white border border-slate-200 rounded-lg shadow-2xl z-50 py-1 max-h-48 overflow-y-auto animate-scale-in">
-                    <div className="px-3 py-1.5 text-xs font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
-                      Categorías
-                    </div>
-                    {existingCategories.map((catItem) => (
-                      <button
-                        key={catItem}
-                        type="button"
-                        onClick={() => {
-                          setCategory(catItem);
-                          setIsCategoryDropdownOpen(false);
-                          setIsDirty(true);
-                        }}
-                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 font-medium cursor-pointer"
-                      >
-                        {catItem}
-                      </button>
-                    ))}
+                <AnchoredPopover
+                  open={isCategoryDropdownOpen}
+                  anchorRef={categoryPickerRef}
+                  onClose={() => setIsCategoryDropdownOpen(false)}
+                  placement="bottom-end"
+                  zIndex={10010}
+                  className="w-52 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 animate-scale-in"
+                >
+                  <div className="px-3 py-1.5 text-xs font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
+                    Categorías
                   </div>
-                )}
+                  {existingCategories.map((catItem) => (
+                    <button
+                      key={catItem}
+                      type="button"
+                      onClick={() => {
+                        setCategory(catItem);
+                        setIsCategoryDropdownOpen(false);
+                        setIsDirty(true);
+                      }}
+                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 font-medium cursor-pointer"
+                    >
+                      {catItem}
+                    </button>
+                  ))}
+                </AnchoredPopover>
               </div>
 
               <p className="mt-1 text-xs text-slate-500">

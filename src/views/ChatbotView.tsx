@@ -31,11 +31,16 @@ import {
   IoCubeOutline,
   IoSettingsOutline,
   IoPricetagOutline,
+  IoEllipsisVerticalOutline,
+  IoChevronDownOutline,
 } from '../components/Icons';
-import { StoreSettings } from '../types';
+import { Order, Product, StoreCustomer, StoreSettings } from '../types';
 import { notifyAction } from '../components/ActionToast';
+import { AnchoredPopover } from '../components/AnchoredPopover';
 import { useLiveSync } from '../hooks/useLiveSync';
 import {
+  analyzeConversationApi,
+  ChatbotAnalysisResult,
   ChatbotConfigDTO,
   ChatbotConversationDTO,
   ChatbotLeadTemperatureType,
@@ -43,13 +48,19 @@ import {
   ChatbotMessageDTO,
   ChatbotRealtimeEvent,
   ChatbotTagDTO,
+  ChatbotTemplateDTO,
   changeConversationMode,
   completeConversation,
   connectChatbotWhatsapp,
   createChatbotTagApi,
+  createChatbotTemplateApi,
   deleteChatbotTagApi,
+  deleteChatbotTemplateApi,
+  disconnectChatbotWhatsapp,
   fetchChatbotStatus,
+  fetchChatbotTemplates,
   markConversationRead,
+  markConversationUnread,
   pollChatbotQr,
   reactivatePausedConversationsApi,
   reopenConversation,
@@ -81,24 +92,116 @@ import {
   SellerConfigModal,
   SellerConfigState,
 } from './chatbot/SellerConfigModal';
+import { AudioWaveformPlayer } from './chatbot/AudioWaveformPlayer';
+import { EmojiPickerPopover } from './chatbot/EmojiPickerPopover';
+import { TemplatesDrawer } from './chatbot/TemplatesDrawer';
+import { ContactDetailsDrawer } from './chatbot/ContactDetailsDrawer';
+import { ConversationOrderDrawer } from './chatbot/ConversationOrderDrawer';
+import {
+  AnalyzeChatModal,
+  DesktopThreadMoreMenu,
+  MobileThreadMoreSheet,
+  PauseStatusSheet,
+  Window24hInfoModal,
+} from './chatbot/ThreadActionMenus';
+import { WhatsAppChannelView } from './chatbot/WhatsAppChannelView';
 
 interface ChatbotViewProps {
   settings: StoreSettings;
+  products?: Product[];
+  orders?: Order[];
+  customers?: StoreCustomer[];
+  onCreateOrder?: (
+    order: Order,
+    opts?: { silentToast?: boolean }
+  ) => Promise<{ success: boolean; order?: Order; error?: string }>;
   onOrderCreated?: () => void;
-  inboxFilter?: 'all' | 'unattended';
-  onInboxFilterChange?: (filter: 'all' | 'unattended') => void;
+  viewMode?: 'inbox' | 'canal-whatsapp';
+  onViewModeChange?: (mode: 'inbox' | 'canal-whatsapp') => void;
+  inboxFilter?: 'all' | 'unattended' | 'sales';
+  onInboxFilterChange?: (filter: 'all' | 'unattended' | 'sales') => void;
+  onMobileThreadOpenChange?: (isOpen: boolean) => void;
   onNavigateToProducts?: () => void;
 }
 
-function formatShortDate(iso: string): string {
+function formatTime12h(iso: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
+  let hours = d.getHours();
+  const mins = String(d.getMinutes()).padStart(2, '0');
+  const suffix = hours >= 12 ? 'pm' : 'am';
+  hours = hours % 12 || 12;
+  return `${String(hours).padStart(2, '0')}:${mins} ${suffix}`;
+}
+
+function toLocalYmdKey(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function formatDateSeparatorLabel(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const today = new Date();
+  const startOfMsg = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const diffDays = Math.round((startOfToday - startOfMsg) / (1000 * 60 * 60 * 24));
+  if (diffDays === 0) return 'HOY';
+  if (diffDays === 1) return 'AYER';
+  if (diffDays >= 2 && diffDays < 7) {
+    const days = ['DOMINGO', 'LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO'];
+    return days[d.getDay()];
+  }
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const min = String(d.getMinutes()).padStart(2, '0');
-  return `${dd}/${mm} ${hh}:${min}`;
+  return `${dd}/${mm}/${d.getFullYear()}`;
 }
+
+function renderChannelGlyph(channel?: string | null, sizeClass = 'w-4 h-4'): React.ReactNode {
+  switch (channel) {
+    case 'instagram':
+      return <IoLogoInstagram className={`${sizeClass} text-[#e1306c] shrink-0`} />;
+    case 'messenger':
+      return <MenuMessengerIcon className={`${sizeClass} text-[#0084ff] shrink-0`} />;
+    case 'tiktok':
+      return <IoLogoTiktok className={`${sizeClass} text-slate-900 shrink-0`} />;
+    case 'telegram':
+      return <IoPaperPlaneOutline className={`${sizeClass} text-[#0ea5e9] shrink-0`} />;
+    case 'webchat':
+      return <IoChatbubbleEllipsesOutline className={`${sizeClass} text-[#164e43] shrink-0`} />;
+    default:
+      return <IoLogoWhatsapp className={`${sizeClass} text-[#16a34a] shrink-0`} />;
+  }
+}
+
+const UnavailableHistoryMediaCard: React.FC<{ isDarkBubble: boolean; hasText?: boolean }> = ({
+  isDarkBubble,
+  hasText = false,
+}) => (
+  <div
+    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs leading-snug max-w-[260px] ${
+      hasText ? 'mb-1.5' : ''
+    } ${
+      isDarkBubble
+        ? 'bg-white/95 border-white/60 text-slate-700'
+        : 'bg-slate-50 border-slate-200/80 text-slate-500'
+    }`}
+  >
+    <svg
+      viewBox="0 0 24 24"
+      className="w-5 h-5 text-slate-500 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+    >
+      <path d="M3 3l18 18" strokeLinecap="round" />
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M7 15l3.5-3.5 2.5 2.5 2-2 3 3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+    <span>WhatsApp no envió este archivo del historial. Míralo en tu celular.</span>
+  </div>
+);
 
 const ChatbotMessageMedia: React.FC<{
   msg: ChatbotMessageDTO;
@@ -107,15 +210,20 @@ const ChatbotMessageMedia: React.FC<{
 }> = ({ msg, isDarkBubble, onOpenLightbox }) => {
   const { url: resolvedUrl, status: mediaStatus } = usePrivateMediaStatus(msg.mediaUrl);
 
-  if (!msg.mediaUrl || !msg.mediaType) return null;
+  if (!msg.mediaType) return null;
+
+  if (!msg.mediaUrl || mediaStatus === 'expired') {
+    return (
+      <UnavailableHistoryMediaCard
+        isDarkBubble={isDarkBubble}
+        hasText={Boolean(msg.text && msg.text.trim())}
+      />
+    );
+  }
 
   if (!resolvedUrl) {
     const fallbackLabel =
-      mediaStatus === 'expired'
-        ? 'Archivo expirado, consúltalo en tu WhatsApp'
-        : mediaStatus === 'error'
-          ? 'No se pudo cargar el archivo'
-          : 'Cargando archivo...';
+      mediaStatus === 'error' ? 'No se pudo cargar el archivo' : 'Cargando archivo...';
     return (
       <div
         className={`text-xs py-2 px-3 rounded-lg ${msg.text ? 'mb-2' : ''} ${
@@ -175,12 +283,7 @@ const ChatbotMessageMedia: React.FC<{
   if (msg.mediaType === 'audio') {
     return (
       <div className={msg.text ? 'mb-1.5' : ''}>
-        <audio
-          controls
-          preload="metadata"
-          src={resolvedUrl}
-          className="w-[215px] sm:w-[260px] max-w-full h-9"
-        />
+        <AudioWaveformPlayer src={resolvedUrl} isDarkBubble={isDarkBubble} seedKey={msg.id} />
       </div>
     );
   }
@@ -220,14 +323,17 @@ function formatListDate(iso: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
   const now = new Date();
-  const sameDay =
-    d.getDate() === now.getDate() &&
-    d.getMonth() === now.getMonth() &&
-    d.getFullYear() === now.getFullYear();
-  if (sameDay) {
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const startOfMsg = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const diffDays = Math.round((startOfToday - startOfMsg) / (1000 * 60 * 60 * 24));
+  if (diffDays === 0) {
+    return formatTime12h(iso);
   }
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+  if (diffDays >= 1 && diffDays < 7) {
+    const days = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    return days[d.getDay()];
+  }
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 }
 
 function isLidJid(phoneOrJid: string): boolean {
@@ -316,8 +422,16 @@ function StatusTag({ mode, completed }: { mode: 'IA' | 'PERSONAL'; completed: bo
 
 export const ChatbotView: React.FC<ChatbotViewProps> = ({
   settings,
+  products = [],
+  orders = [],
+  customers = [],
+  onCreateOrder,
+  onOrderCreated,
+  viewMode = 'inbox',
+  onViewModeChange,
   inboxFilter = 'all',
   onInboxFilterChange,
+  onMobileThreadOpenChange,
   onNavigateToProducts,
 }) => {
   const storeSlug = settings.username?.trim() || '';
@@ -327,7 +441,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const [evolutionConfigured, setEvolutionConfigured] = useState(false);
   const [config, setConfig] = useState<ChatbotConfigDTO | null>(null);
   const [conversations, setConversations] = useState<ChatbotConversationDTO[]>([]);
-  const [localInboxFilter, setLocalInboxFilter] = useState<'all' | 'unattended'>(inboxFilter);
+  const [localInboxFilter, setLocalInboxFilter] = useState<'all' | 'unattended' | 'sales'>(
+    inboxFilter
+  );
 
   // Filtros y vista de la bandeja
   const [selectedChannel, setSelectedChannel] = useState<InboxChannelId>('whatsapp');
@@ -376,10 +492,42 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     setLocalInboxFilter(inboxFilter);
   }, [inboxFilter]);
 
-  const handleChangeInboxFilter = (next: 'all' | 'unattended') => {
+  const handleChangeInboxFilter = (next: 'all' | 'unattended' | 'sales') => {
     setLocalInboxFilter(next);
     onInboxFilterChange?.(next);
   };
+
+  const unattendedCount = useMemo(
+    () =>
+      conversations.filter(
+        (c) => !c.completed && ((c.unreadCount || 0) > 0 || c.mode === 'PERSONAL')
+      ).length,
+    [conversations]
+  );
+
+  const orderPhoneSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const o of orders) {
+      const digits = String(o.customerPhone || '').replace(/\D/g, '');
+      if (digits.length >= 7) set.add(digits.slice(-9));
+    }
+    return set;
+  }, [orders]);
+
+  const isConvSale = useCallback(
+    (conv: ChatbotConversationDTO): boolean => {
+      if (conv.isSale) return true;
+      const digits = String(conv.realPhone || conv.customerPhone || '')
+        .split('@')[0]
+        .split(':')[0]
+        .replace(/\D/g, '');
+      if (digits.length >= 7 && orderPhoneSet.has(digits.slice(-9))) {
+        return true;
+      }
+      return false;
+    },
+    [orderPhoneSet]
+  );
 
   const displayedConversations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -396,6 +544,10 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
       if (localInboxFilter === 'unattended') {
         if (conv.completed || (conv.mode !== 'PERSONAL' && (conv.unreadCount || 0) <= 0)) {
+          return false;
+        }
+      } else if (localInboxFilter === 'sales') {
+        if (!isConvSale(conv)) {
           return false;
         }
       }
@@ -464,6 +616,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     conversations,
     selectedChannel,
     localInboxFilter,
+    isConvSale,
     searchQuery,
     selectedTagIds,
     selectedAdSource,
@@ -478,7 +631,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const [qrImageUrl, setQrImageUrl] = useState<string>('');
   const [connectingNow, setConnectingNow] = useState(false);
 
-  // Modals & media viewer
+  // Modals, drawers, menus & media viewer
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [isDisconnectGuideOpen, setIsDisconnectGuideOpen] = useState(false);
   const [isTermsOpen, setIsTermsOpen] = useState(false);
@@ -493,6 +646,31 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const [savingExcludedPhones, setSavingExcludedPhones] = useState(false);
   const [termsReadOnly, setTermsReadOnly] = useState(false);
   const [termsCheckbox, setTermsCheckbox] = useState(false);
+
+  // New conversation view drawers, popovers & sheets
+  const [isDesktopMoreOpen, setIsDesktopMoreOpen] = useState(false);
+  const [isMobileMoreOpen, setIsMobileMoreOpen] = useState(false);
+  const [isContactDrawerOpen, setIsContactDrawerOpen] = useState(false);
+  const [isOrderDrawerOpen, setIsOrderDrawerOpen] = useState(false);
+  const [isPauseSheetOpen, setIsPauseSheetOpen] = useState(false);
+  const [isTemplatesDrawerOpen, setIsTemplatesDrawerOpen] = useState(false);
+  const [templatesList, setTemplatesList] = useState<ChatbotTemplateDTO[]>([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
+  const [isAttachMenuOpen, setIsAttachMenuOpen] = useState(false);
+  const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
+  const [rowMenuConvId, setRowMenuConvId] = useState<string | null>(null);
+  const [rowMenuAnchorEl, setRowMenuAnchorEl] = useState<HTMLElement | null>(null);
+  const desktopMoreBtnRef = useRef<HTMLButtonElement | null>(null);
+  const attachBtnRef = useRef<HTMLButtonElement | null>(null);
+  const emojiBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [showScrollDownBtn, setShowScrollDownBtn] = useState(false);
+  const [is24hModalOpen, setIs24hModalOpen] = useState(false);
+  const [override24hByConv, setOverride24hByConv] = useState<Record<string, boolean>>({});
+  const [isAnalyzeModalOpen, setIsAnalyzeModalOpen] = useState(false);
+  const [analyzingChat, setAnalyzingChat] = useState(false);
+  const [analysisResult, setAnalysisResult] = useState<ChatbotAnalysisResult | null>(null);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
 
   // Composer media & audio recording state
   const [pendingAttachment, setPendingAttachment] = useState<{
@@ -672,6 +850,48 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   useEffect(() => {
     void loadStatus(false);
   }, [loadStatus]);
+
+  // Deep-link ?chat=<convId> auto-selection
+  const deepLinkedChatDoneRef = useRef(false);
+  useEffect(() => {
+    if (deepLinkedChatDoneRef.current || conversations.length === 0) return;
+    if (typeof window === 'undefined') return;
+    const chatParam = new URLSearchParams(window.location.search).get('chat');
+    if (chatParam) {
+      const match = conversations.find((c) => c.id === chatParam);
+      if (match) {
+        deepLinkedChatDoneRef.current = true;
+        setSelectedConvId(match.id);
+      }
+    }
+  }, [conversations]);
+
+  // Keep relative elapsed timer ("Sin respuesta hace Xmin" & 24h countdown) updated every minute
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowTick(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Load templates when templates drawer opens
+  useEffect(() => {
+    if (!isTemplatesDrawerOpen || !storeId && !storeSlug) return;
+    let cancelled = false;
+    setLoadingTemplates(true);
+    void fetchChatbotTemplates(storeSlug, storeId)
+      .then((res) => {
+        if (!cancelled && res.success) {
+          setTemplatesList(res.templates || []);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingTemplates(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isTemplatesDrawerOpen, storeSlug, storeId]);
+
+  // Global click-outside dismissal handled by AnchoredPopover for inline composer / header / row popovers
 
   // Real-time Server-Sent Events stream for instant incoming/outgoing messages (<10ms)
   useEffect(() => {
@@ -902,6 +1122,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     isPinnedToBottomRef.current = distanceFromBottom <= 100;
+    setShowScrollDownBtn(distanceFromBottom > 140);
     if (distanceFromBottom > 120) {
       initialPinUntilRef.current = 0;
     }
@@ -1004,6 +1225,44 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     }
     setIsTermsOpen(false);
     void handleConnectWhatsapp();
+  };
+
+  const handleDisconnectWhatsapp = async (): Promise<boolean> => {
+    try {
+      const res = await disconnectChatbotWhatsapp(storeSlug, storeId);
+      if (res.success && res.config) {
+        statusSyncSeqRef.current += 1;
+        setConfig(res.config);
+        setShowConnectionFlow(false);
+        showToast('WhatsApp desconectado');
+        return true;
+      }
+      if (res.success) {
+        statusSyncSeqRef.current += 1;
+        setConfig((prev) =>
+          prev
+            ? {
+                ...prev,
+                connectionStatus: 'disconnected',
+                connectedPhone: null,
+                lastQrCode: null,
+              }
+            : prev
+        );
+        setShowConnectionFlow(false);
+        showToast('WhatsApp desconectado');
+        return true;
+      }
+      showToast(res.error || 'No se pudo desconectar WhatsApp', 'error');
+      return false;
+    } catch {
+      showToast('No se pudo desconectar WhatsApp', 'error');
+      return false;
+    }
+  };
+
+  const handleCancelQrFlow = () => {
+    void handleDisconnectWhatsapp();
   };
 
   const handleSelectConversation = async (conv: ChatbotConversationDTO) => {
@@ -1618,6 +1877,26 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     return `${mins}:${String(rem).padStart(2, '0')}`;
   };
 
+  const effectiveConnectionStatus = connectingNow
+    ? 'connecting'
+    : config?.connectionStatus || 'disconnected';
+
+  const isLinkingScreen = effectiveConnectionStatus !== 'connected';
+  const showInbox = effectiveConnectionStatus === 'connected';
+  const isQrMode = effectiveConnectionStatus === 'qr';
+  const showRightConnectionView = isLinkingScreen && (showConnectionFlow || isQrMode);
+  const mobileShowRightPane =
+    !loading &&
+    viewMode !== 'canal-whatsapp' &&
+    (Boolean(selectedConversation) || showRightConnectionView);
+
+  useEffect(() => {
+    onMobileThreadOpenChange?.(mobileShowRightPane);
+    return () => {
+      onMobileThreadOpenChange?.(false);
+    };
+  }, [mobileShowRightPane, onMobileThreadOpenChange]);
+
   if (loading) {
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
@@ -1630,13 +1909,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     );
   }
 
-  const effectiveConnectionStatus = connectingNow
-    ? 'connecting'
-    : config?.connectionStatus || 'disconnected';
-
-  const isLinkingScreen = effectiveConnectionStatus !== 'connected';
-  const showInbox = effectiveConnectionStatus === 'connected';
-  const isQrMode = effectiveConnectionStatus === 'qr';
   const pausedConversations = conversations.filter((c) => !c.completed && c.mode === 'PERSONAL');
 
   const handleSelectChannel = (ch: InboxChannelId) => {
@@ -1910,14 +2182,182 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     }
   };
 
-  const showRightConnectionView = isLinkingScreen && (showConnectionFlow || isQrMode);
-  const mobileShowRightPane = Boolean(selectedConversation) || showRightConnectionView;
+  const handleToggleSale = async (conv: ChatbotConversationDTO) => {
+    const nextSale = !conv.isSale;
+    applyConversationPatch(conv.id, { isSale: nextSale });
+    try {
+      const res = await updateConversationMetadataApi(
+        conv.id,
+        { isSale: nextSale },
+        storeSlug,
+        storeId
+      );
+      if (res.success) {
+        if (res.conversationPatch) applyConversationPatch(conv.id, res.conversationPatch);
+        showToast(nextSale ? 'Conversación marcada como venta' : 'Marca de venta quitada');
+      } else {
+        applyConversationPatch(conv.id, { isSale: conv.isSale });
+        showToast(res.error || 'No se pudo actualizar el estado de venta', 'error');
+      }
+    } catch {
+      applyConversationPatch(conv.id, { isSale: conv.isSale });
+      showToast('No se pudo actualizar el estado de venta', 'error');
+    }
+  };
+
+  const handleMarkAsUnattended = async (conv: ChatbotConversationDTO) => {
+    const prevUnread = conv.unreadCount || 0;
+    applyConversationPatch(conv.id, { unreadCount: Math.max(1, prevUnread) });
+    if (selectedConvId === conv.id) {
+      setSelectedConvId(null);
+    }
+    try {
+      const res = await markConversationUnread(conv.id, storeSlug, storeId);
+      if (res.success) {
+        if (res.conversationPatch) applyConversationPatch(conv.id, res.conversationPatch);
+        showToast('Conversación marcada como no atendida');
+      } else {
+        applyConversationPatch(conv.id, { unreadCount: prevUnread });
+        showToast(res.error || 'No se pudo marcar como no atendida', 'error');
+      }
+    } catch {
+      applyConversationPatch(conv.id, { unreadCount: prevUnread });
+      showToast('No se pudo marcar como no atendida', 'error');
+    }
+  };
+
+  const handleCopyConversationLink = async (conv: ChatbotConversationDTO) => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('chat', conv.id);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url.toString());
+      }
+      showToast('Enlace de la conversación copiado');
+    } catch {
+      showToast('No se pudo copiar el enlace', 'error');
+    }
+  };
+
+  const handleAnalyzeWithYago = async (conv: ChatbotConversationDTO) => {
+    setIsAnalyzeModalOpen(true);
+    setAnalyzingChat(true);
+    setAnalysisResult(null);
+    setAnalysisError(null);
+    const res = await analyzeConversationApi(conv.id, storeSlug, storeId);
+    setAnalyzingChat(false);
+    if (res.success && res.analysis) {
+      setAnalysisResult(res.analysis);
+    } else {
+      setAnalysisError(res.error || 'No se pudo analizar la conversación.');
+    }
+  };
+
+  const handleCreateTemplate = async (name: string, content: string): Promise<boolean> => {
+    const res = await createChatbotTemplateApi(name, content, storeSlug, storeId);
+    if (res.success && res.templates) {
+      setTemplatesList(res.templates);
+      showToast('Plantilla creada');
+      return true;
+    }
+    showToast(res.error || 'No se pudo crear la plantilla', 'error');
+    return false;
+  };
+
+  const handleDeleteTemplate = async (templateId: string) => {
+    const prev = templatesList;
+    setTemplatesList((curr) => curr.filter((t) => t.id !== templateId));
+    const res = await deleteChatbotTemplateApi(templateId, storeSlug, storeId);
+    if (res.success) {
+      if (res.templates) setTemplatesList(res.templates);
+      showToast('Plantilla eliminada');
+    } else {
+      setTemplatesList(prev);
+      showToast(res.error || 'No se pudo eliminar la plantilla', 'error');
+    }
+  };
+
+  const handleSaveContactFields = async (
+    convId: string,
+    patch: {
+      customerName?: string | null;
+      contactEmail?: string | null;
+      contactCountry?: string | null;
+      contactLanguage?: string | null;
+      contactPermission?: boolean;
+      unsubscribed?: boolean;
+      leadTemperature?: ChatbotLeadTemperatureType | null;
+    }
+  ): Promise<boolean> => {
+    const res = await updateConversationMetadataApi(convId, patch, storeSlug, storeId);
+    if (res.success) {
+      if (res.conversationPatch) applyConversationPatch(convId, res.conversationPatch);
+      else applyConversationPatch(convId, patch);
+      showToast('Ficha del contacto actualizada');
+      return true;
+    }
+    showToast(res.error || 'No se pudo actualizar la ficha', 'error');
+    return false;
+  };
+
+  const handleCreateAndAttachTag = async (convId: string, label: string) => {
+    const clean = label.trim();
+    if (!clean) return;
+    const existing = storeTags.find((t) => t.name.toLowerCase() === clean.toLowerCase());
+    if (existing) {
+      await handleToggleConversationTag(convId, existing.id);
+      return;
+    }
+    const res = await createChatbotTagApi(clean, '#d1fae5', storeSlug, storeId);
+    if (res.success) {
+      const nextTags = res.tags || (res.tag ? [...storeTags, res.tag] : storeTags);
+      setStoreTags(nextTags);
+      const created =
+        res.tag || nextTags.find((t) => t.name.toLowerCase() === clean.toLowerCase());
+      if (created) {
+        const conv = conversations.find((c) => c.id === convId);
+        const currentIds = conv?.tagIds || [];
+        if (!currentIds.includes(created.id)) {
+          await updateConversationTagsApi(convId, [...currentIds, created.id], storeSlug, storeId);
+          applyConversationPatch(convId, { tagIds: [...currentIds, created.id] });
+        }
+      }
+      showToast(`Etiqueta "${clean}" agregada`);
+    } else {
+      showToast(res.error || 'No se pudo crear la etiqueta', 'error');
+    }
+  };
 
   return (
     <div className="w-full animate-fade-in px-0 md:px-3 pt-0 md:pt-2 pb-0 md:pb-3 flex-1 flex flex-col min-h-0 overflow-visible">
-      {/* =================================================================
+      {viewMode === 'canal-whatsapp' ? (
+        <WhatsAppChannelView
+          connectionStatus={effectiveConnectionStatus}
+          connectedPhone={config?.connectedPhone}
+          sellerActive={sellerConfigState.sellerActive}
+          connectingNow={connectingNow}
+          qrImageUrl={qrImageUrl}
+          onStartCoexistence={handleRequestLinkWhatsapp}
+          onCancelQr={handleCancelQrFlow}
+          onOpenConversations={() => onViewModeChange?.('inbox')}
+          onToggleSellerActive={() =>
+            void handleUpdateSellerConfig((prev) => ({
+              ...prev,
+              sellerActive: !prev.sellerActive,
+            }))
+          }
+          onDisconnectWhatsapp={handleDisconnectWhatsapp}
+          onOpenDisconnectGuide={() => setIsDisconnectGuideOpen(true)}
+          onOpenChatbotGuide={() => setIsGuideOpen(true)}
+          onOpenTerms={() => {
+            setTermsReadOnly(true);
+            setIsTermsOpen(true);
+          }}
+        />
+      ) : (
+      /* =================================================================
           WORKSPACE SPLIT DE CONVERSACIONES (2 COLUMNAS)
-         ================================================================= */}
+         ================================================================= */
       <div className="flex-1 min-h-0 bg-white border-t md:border border-slate-200/90 rounded-none md:rounded-2xl flex flex-col md:flex-row relative shadow-2xs">
         {/* COLUMNA IZQUIERDA: Filtros + Buscador + Estado WhatsApp / Lista */}
         <aside
@@ -1933,7 +2373,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             onSearchChange={setSearchQuery}
             inboxFilter={localInboxFilter}
             onInboxFilterChange={handleChangeInboxFilter}
-            onOpenSalesPronto={() => notifyAction('"Ventas" estará disponible pronto', 'pronto')}
+            unattendedCount={unattendedCount}
             tags={inboxTags}
             selectedTagIds={selectedTagIds}
             onToggleTagFilter={handleToggleTagFilter}
@@ -1958,10 +2398,10 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             onToggleListCompact={() => setSelectedConvId(null)}
           />
 
-          {localInboxFilter === 'unattended' && (
+          {(localInboxFilter === 'unattended' || localInboxFilter === 'sales') && (
             <div className="hidden md:flex px-3.5 py-1.5 bg-[#f0fdf4] border-b border-emerald-100 items-center justify-between gap-2 shrink-0">
               <span className="text-[11px] font-semibold text-[#164e43]">
-                Filtro activo: No atendidas
+                Filtro activo: {localInboxFilter === 'sales' ? 'Ventas' : 'No atendidas'}
               </span>
               <button
                 type="button"
@@ -1974,7 +2414,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           )}
 
           {/* Cuerpo de la columna izquierda */}
-          <div className="flex-1 min-h-0 overflow-y-auto md:rounded-bl-2xl">
+          <div className="flex-1 min-h-0 overflow-y-auto md:rounded-bl-2xl pb-20 md:pb-0">
             {selectedChannel !== 'all' &&
             selectedChannel !== 'whatsapp' &&
             !conversations.some((c) => (c.channel || 'whatsapp') === selectedChannel) ? (
@@ -2093,59 +2533,178 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
               displayedConversations.map((conv) => {
                 const isSelected = selectedConversation?.id === conv.id;
                 const unreadCount = !conv.completed ? conv.unreadCount || 0 : 0;
+                const isPaused = !conv.completed && conv.mode === 'PERSONAL';
                 const assignedTags = (conv.tagIds || [])
                   .map((tid) => inboxTags.find((t) => t.id === tid))
                   .filter((t): t is InboxTagItem => Boolean(t));
+                const isRowMenuOpen = rowMenuConvId === conv.id;
 
                 return (
-                  <button
+                  <div
                     key={conv.id}
-                    type="button"
-                    onClick={() => {
-                      setIsTagMenuOpen(false);
-                      setIsTempMenuOpen(false);
-                      void handleSelectConversation(conv);
-                    }}
-                    className={`w-full text-left px-4 py-3 border-b border-slate-100 transition-colors cursor-pointer ${
-                      isSelected ? 'bg-[#ecfdf5]' : 'bg-white hover:bg-slate-50/70'
+                    className={`relative border-b border-slate-100 transition-colors ${
+                      isSelected ? 'bg-[#f0fdf4]' : 'bg-white hover:bg-slate-50/70'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-sm font-semibold text-slate-900 tabular-nums truncate">
-                        {formatCustomerDisplayTitle(conv)}
-                      </span>
-                      <span className="text-xs text-slate-400 tabular-nums shrink-0">
-                        {formatListDate(conv.lastMessageAt)}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs text-slate-500 truncate flex-1">
-                        {conv.lastMessagePreview || 'Sin mensajes'}
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <StatusTag mode={conv.mode} completed={conv.completed} />
-                        {unreadCount > 0 && (
-                          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#164e43] text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
-                            {unreadCount}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {assignedTags.length > 0 && (
-                      <div className="flex flex-wrap gap-1 mt-1.5">
-                        {assignedTags.map((t) => (
+                    <div className="flex items-stretch">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsTagMenuOpen(false);
+                          setIsTempMenuOpen(false);
+                          setRowMenuConvId(null);
+                          void handleSelectConversation(conv);
+                        }}
+                        className="flex-1 min-w-0 text-left px-4 py-3 cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                            <span className="md:hidden shrink-0">
+                              {renderChannelGlyph(conv.channel, 'w-4 h-4')}
+                            </span>
+                            <span className="text-sm font-semibold text-slate-900 tabular-nums truncate">
+                              {formatCustomerDisplayTitle(conv)}
+                            </span>
+                          </div>
                           <span
-                            key={t.id}
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold ${resolveTagBadgeClass(t.color)}`}
+                            className={`text-xs tabular-nums shrink-0 ${
+                              unreadCount > 0 || isSelected
+                                ? 'text-[#164e43] font-semibold'
+                                : 'text-slate-400'
+                            }`}
                           >
-                            {t.label}
+                            {formatListDate(conv.lastMessageAt)}
                           </span>
-                        ))}
-                      </div>
-                    )}
-                  </button>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs text-slate-500 truncate flex-1">
+                            {conv.lastMessagePreview || 'Sin mensajes'}
+                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {unreadCount > 0 && (
+                              <span className="min-w-[20px] h-[20px] px-1 rounded-full bg-[#164e43] text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
+                                {unreadCount}
+                              </span>
+                            )}
+                            {isPaused && (
+                              <span
+                                title="Vendedor IA pausado"
+                                className="w-[20px] h-[20px] rounded-full bg-[#164e43] text-white inline-flex items-center justify-center shrink-0"
+                              >
+                                <svg viewBox="0 0 24 24" className="w-2.5 h-2.5 fill-current">
+                                  <rect x="7" y="6" width="3.5" height="12" rx="1" />
+                                  <rect x="13.5" y="6" width="3.5" height="12" rx="1" />
+                                </svg>
+                              </span>
+                            )}
+                            <span className="hidden md:inline-flex">
+                              {renderChannelGlyph(conv.channel, 'w-[18px] h-[18px]')}
+                            </span>
+                          </div>
+                        </div>
+
+                        {assignedTags.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1.5">
+                            {assignedTags.map((t) => (
+                              <span
+                                key={t.id}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold ${resolveTagBadgeClass(t.color)}`}
+                              >
+                                {t.label}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const btn = e.currentTarget;
+                          setRowMenuAnchorEl(btn);
+                          setRowMenuConvId((curr) => (curr === conv.id ? null : conv.id));
+                        }}
+                        aria-label="Opciones de conversación"
+                        className="px-2.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100/70 flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                      >
+                        <IoEllipsisVerticalOutline className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <AnchoredPopover
+                      open={isRowMenuOpen}
+                      anchorEl={rowMenuAnchorEl}
+                      onClose={() => setRowMenuConvId(null)}
+                      placement="bottom-end"
+                      zIndex={130}
+                      className="w-52 bg-white rounded-2xl border border-slate-200/90 shadow-xl py-1.5 animate-scale-in"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRowMenuConvId(null);
+                          setSelectedConvId(conv.id);
+                          setIsContactDrawerOpen(true);
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+                      >
+                        Ver ficha del contacto
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRowMenuConvId(null);
+                          void handleMarkAsUnattended(conv);
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+                      >
+                        Marcar como no atendido
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRowMenuConvId(null);
+                          void handleToggleSale(conv);
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+                      >
+                        {isConvSale(conv) ? 'Quitar marca de venta' : 'Marcar como venta'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRowMenuConvId(null);
+                          void handleSwitchMode(conv, conv.mode === 'IA' ? 'PERSONAL' : 'IA');
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+                      >
+                        {conv.mode === 'IA' ? 'Pausar vendedor IA' : 'Activar vendedor IA'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRowMenuConvId(null);
+                          void handleCopyConversationLink(conv);
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+                      >
+                        Copiar enlace
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRowMenuConvId(null);
+                          if (conv.completed) void handleReopen(conv);
+                          else void handleComplete(conv);
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer border-t border-slate-100 mt-1 pt-2"
+                      >
+                        {conv.completed ? 'Reabrir chat' : 'Marcar como completado'}
+                      </button>
+                    </AnchoredPopover>
+                  </div>
                 );
               })
             )}
@@ -2154,313 +2713,468 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
         {/* COLUMNA DERECHA: Estado vacío / Flujo conexión / Hilo de conversación */}
         <section
-          className={`flex-1 flex flex-col bg-white min-w-0 min-h-0 h-full overflow-hidden md:rounded-r-2xl ${
+          className={`flex-1 flex flex-col bg-white min-w-0 min-h-0 h-full overflow-hidden md:rounded-r-2xl relative ${
             !mobileShowRightPane ? 'hidden md:flex' : 'flex'
           }`}
         >
           {selectedConversation ? (
-            <>
-              {/* Cabecera del hilo */}
-              <div className="sticky top-0 z-10 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedConvId(null)}
-                    className="md:hidden p-1.5 -ml-1 rounded-md text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0"
-                    title="Volver a conversaciones"
-                  >
-                    <IoArrowBackOutline className="w-4 h-4" />
-                  </button>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm sm:text-[15px] font-bold text-slate-900 leading-tight tabular-nums truncate">
-                      {formatCustomerDisplayTitle(selectedConversation)}
-                    </div>
-                    <div className="flex items-center gap-1.5 sm:gap-2 mt-0.5 tabular-nums flex-wrap">
-                      <span className="text-xs text-slate-400 truncate max-w-full">
-                        {formatCustomerSubtitle(selectedConversation)}
-                      </span>
-                      <StatusTag
-                        mode={selectedConversation.mode}
-                        completed={selectedConversation.completed}
-                      />
-                      {selectedConversation.leadTemperature && (
-                        <span
-                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide shrink-0 ${
-                            selectedConversation.leadTemperature === 'caliente'
-                              ? 'bg-rose-50 text-rose-700'
-                              : selectedConversation.leadTemperature === 'tibio'
-                                ? 'bg-amber-50 text-amber-700'
-                                : 'bg-sky-50 text-sky-700'
-                          }`}
-                        >
-                          {selectedConversation.leadTemperature === 'caliente'
-                            ? 'Caliente'
-                            : selectedConversation.leadTemperature === 'tibio'
-                              ? 'Tibio'
-                              : 'Frío'}
-                        </span>
-                      )}
-                      {selectedConversation.adSource && (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#ecfdf5] text-[#164e43] text-[10px] font-semibold shrink-0">
-                          {selectedConversation.adSource}
-                        </span>
-                      )}
-                      {isSelectedConvExcluded && (
-                        <button
-                          type="button"
-                          onClick={() => setIsExcludedModalOpen(true)}
-                          title="Número excluido de respuestas automáticas del bot"
-                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold uppercase tracking-wide shrink-0 cursor-pointer transition-colors"
-                        >
-                          <IoBanOutline className="w-2.5 h-2.5" />
-                          <span>Sin bot</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
+            (() => {
+              const titleText = formatCustomerDisplayTitle(selectedConversation);
+              const initialChar = titleText.trim().charAt(0).toUpperCase() || '#';
+              const rawPhoneDigits = String(
+                selectedConversation.realPhone || selectedConversation.customerPhone || ''
+              )
+                .split('@')[0]
+                .split(':')[0]
+                .replace(/\D/g, '');
+              const subtitleHandle = selectedConversation.customerName
+                ? `@${selectedConversation.customerName.toLowerCase().replace(/\s+/g, '')}...`
+                : formatCustomerSubtitle(selectedConversation);
+              const isAiActive = !selectedConversation.completed && selectedConversation.mode === 'IA';
+              const isPaused = !selectedConversation.completed && selectedConversation.mode === 'PERSONAL';
+              const isSaleActive = isConvSale(selectedConversation);
+              const matchedOrdersCount = orders.filter((o) => {
+                const od = String(o.customerPhone || '').replace(/\D/g, '');
+                return od.length >= 7 && rawPhoneDigits.length >= 7 && od.slice(-9) === rawPhoneDigits.slice(-9);
+              }).length;
 
-                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 relative">
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsTagMenuOpen(false);
-                        setIsTempMenuOpen((v) => !v);
-                      }}
-                      title="Prioridad / temperatura del cliente"
-                      className={`px-2 py-1.5 rounded-md border text-[11px] font-semibold cursor-pointer transition-colors ${
-                        selectedConversation.leadTemperature === 'caliente'
-                          ? 'border-rose-200 bg-rose-50 text-rose-700'
-                          : selectedConversation.leadTemperature === 'tibio'
-                            ? 'border-amber-200 bg-amber-50 text-amber-700'
-                            : selectedConversation.leadTemperature === 'frio'
-                              ? 'border-sky-200 bg-sky-50 text-sky-700'
-                              : 'border-slate-200 bg-white hover:bg-[#f0fdf4] text-slate-600 hover:text-[#164e43]'
-                      }`}
-                    >
-                      {selectedConversation.leadTemperature === 'caliente'
-                        ? 'Caliente'
-                        : selectedConversation.leadTemperature === 'tibio'
-                          ? 'Tibio'
-                          : selectedConversation.leadTemperature === 'frio'
-                            ? 'Frío'
-                            : 'Prioridad'}
-                    </button>
-                    {isTempMenuOpen && (
-                      <div className="absolute right-0 top-full mt-1.5 w-40 bg-white rounded-xl border border-slate-200 shadow-lg p-1.5 z-30">
-                        {(
-                          [
-                            { id: 'caliente', label: 'Caliente' },
-                            { id: 'tibio', label: 'Tibio' },
-                            { id: 'frio', label: 'Frío' },
-                            { id: null, label: 'Automático' },
-                          ] as Array<{ id: ChatbotLeadTemperatureType | null; label: string }>
-                        ).map((opt) => {
-                          const active = (selectedConversation.leadTemperature ?? null) === opt.id;
-                          return (
-                            <button
-                              key={opt.label}
-                              type="button"
-                              onClick={() =>
-                                void handleSetConversationTemperature(selectedConversation.id, opt.id)
-                              }
-                              className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
-                                active
-                                  ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                                  : 'text-slate-700 hover:bg-slate-50'
-                              }`}
-                            >
-                              <span>{opt.label}</span>
-                              {active && <IoCheckmarkOutline className="w-3.5 h-3.5 shrink-0" />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
+              const clientMsgs = selectedConversation.messages.filter((m) => m.sender === 'client');
+              const lastClientMsg = clientMsgs.length > 0 ? clientMsgs[clientMsgs.length - 1] : null;
+              const lastMsg =
+                selectedConversation.messages.length > 0
+                  ? selectedConversation.messages[selectedConversation.messages.length - 1]
+                  : null;
+              const lastClientMs = lastClientMsg
+                ? new Date(lastClientMsg.createdAt).getTime()
+                : NaN;
+              const hoursSinceClient = Number.isFinite(lastClientMs)
+                ? (nowTick - lastClientMs) / (1000 * 60 * 60)
+                : 0;
+              const hoursLeft24 = Number.isFinite(lastClientMs)
+                ? Math.max(0, Math.ceil(24 - hoursSinceClient))
+                : 24;
+              const isOutside24hWindow =
+                Boolean(lastClientMsg) &&
+                hoursSinceClient > 24 &&
+                !override24hByConv[selectedConversation.id];
 
-                  {inboxTags.length > 0 && (
-                    <div className="relative">
+              const lastUnansweredMs = lastMsg
+                ? new Date(lastMsg.createdAt).getTime()
+                : new Date(selectedConversation.lastMessageAt).getTime();
+              const minsSinceLast = Number.isFinite(lastUnansweredMs)
+                ? Math.max(1, Math.floor((nowTick - lastUnansweredMs) / 60000))
+                : 1;
+              const unansweredElapsedLabel =
+                minsSinceLast < 60
+                  ? `${minsSinceLast}min`
+                  : minsSinceLast < 1440
+                    ? `${Math.floor(minsSinceLast / 60)}h`
+                    : `${Math.floor(minsSinceLast / 1440)}d`;
+
+              return (
+                <>
+                  {/* CABECERA MÓVIL (< md) — Referencia image_a6251d2f / image_22e34d94 */}
+                  <div className="md:hidden sticky top-0 z-10 px-3 py-2.5 border-b border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
                       <button
                         type="button"
-                        onClick={() => {
-                          setIsTempMenuOpen(false);
-                          setIsTagMenuOpen((v) => !v);
-                        }}
-                        title="Asignar etiqueta"
-                        className="p-1.5 rounded-md border border-slate-200 bg-white hover:bg-[#f0fdf4] text-slate-600 hover:text-[#164e43] cursor-pointer transition-colors"
+                        onClick={() => setSelectedConvId(null)}
+                        className="p-1.5 -ml-1 rounded-full text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+                        title="Volver a conversaciones"
                       >
-                        <IoPricetagOutline className="w-4 h-4" />
+                        <IoArrowBackOutline className="w-5 h-5" />
                       </button>
-                      {isTagMenuOpen && (
-                        <div className="absolute right-0 top-full mt-1.5 w-48 bg-white rounded-xl border border-slate-200 shadow-lg p-2 z-30">
-                          <p className="text-[11px] font-bold text-slate-700 px-1.5 pb-1.5 border-b border-slate-100">
-                            Etiquetas del chat
-                          </p>
-                          <div className="mt-1 space-y-0.5 max-h-40 overflow-y-auto">
-                            {inboxTags.map((t) => {
-                              const active = (selectedConversation.tagIds || []).includes(t.id);
-                              return (
-                                <button
-                                  key={t.id}
-                                  type="button"
-                                  onClick={() =>
-                                    void handleToggleConversationTag(selectedConversation.id, t.id)
-                                  }
-                                  className={`w-full text-left px-2 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
-                                    active
-                                      ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                                      : 'text-slate-700 hover:bg-slate-50'
-                                  }`}
-                                >
-                                  <span
-                                    className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-semibold truncate ${resolveTagBadgeClass(t.color)}`}
-                                  >
-                                    {t.label}
-                                  </span>
-                                  {active && <IoCheckmarkOutline className="w-3.5 h-3.5 shrink-0" />}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {selectedConversation.completed ? (
-                    <button
-                      type="button"
-                      onClick={() => handleReopen(selectedConversation)}
-                      className="bg-[#d96218] hover:bg-[#c25412] text-white text-xs font-semibold px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
-                    >
-                      Reabrir (Personal)
-                    </button>
-                  ) : (
-                    <>
-                      {selectedConversation.mode === 'IA' ? (
+                      <button
+                        type="button"
+                        onClick={() => setIsContactDrawerOpen(true)}
+                        className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 text-sm font-bold flex items-center justify-center shrink-0 cursor-pointer"
+                      >
+                        {initialChar}
+                      </button>
+                      <div className="min-w-0 flex-1">
                         <button
                           type="button"
-                          onClick={() => handleSwitchMode(selectedConversation, 'PERSONAL')}
-                          className="bg-[#d96218] hover:bg-[#c25412] text-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                          onClick={() => setIsContactDrawerOpen(true)}
+                          className="flex items-center gap-1 text-left max-w-full cursor-pointer"
                         >
-                          Atender yo
+                          <span className="text-sm font-bold text-slate-900 truncate">
+                            {titleText}
+                          </span>
+                          <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isPaused) setIsPauseSheetOpen(true);
+                            else setIsContactDrawerOpen(true);
+                          }}
+                          className="flex items-center gap-1.5 text-[11px] font-medium cursor-pointer"
+                        >
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              selectedConversation.completed
+                                ? 'bg-slate-400'
+                                : isAiActive
+                                  ? 'bg-[#10b981]'
+                                  : 'bg-amber-600'
+                            }`}
+                          />
+                          <span className={isAiActive ? 'text-[#164e43]' : 'text-amber-700'}>
+                            {selectedConversation.completed
+                              ? 'Completado'
+                              : isAiActive
+                                ? 'Vendedor IA activo'
+                                : 'Vendedor IA pausado'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {rawPhoneDigits && (
+                        <a
+                          href={`https://wa.me/${rawPhoneDigits}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Abrir chat en WhatsApp"
+                          className="relative w-8 h-8 rounded-full bg-[#ecfdf5] text-[#16a34a] flex items-center justify-center shrink-0"
+                        >
+                          <IoLogoWhatsapp className="w-5 h-5" />
+                        </a>
+                      )}
+                      {selectedConversation.completed ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleReopen(selectedConversation)}
+                          className="px-2.5 py-1 rounded-full bg-[#164e43] text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          Reabrir
                         </button>
                       ) : (
                         <button
                           type="button"
-                          onClick={() => handleSwitchMode(selectedConversation, 'IA')}
-                          className="bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                          role="switch"
+                          aria-checked={isAiActive}
+                          aria-label={isAiActive ? 'Pausar vendedor IA' : 'Activar vendedor IA'}
+                          onClick={() =>
+                            void handleSwitchMode(
+                              selectedConversation,
+                              isAiActive ? 'PERSONAL' : 'IA'
+                            )
+                          }
+                          className={`w-10 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 flex items-center ${
+                            isAiActive ? 'bg-[#164e43] justify-end' : 'bg-slate-200 justify-start'
+                          }`}
                         >
-                          Devolver a la IA
+                          <span className="w-5 h-5 rounded-full bg-white shadow-2xs block" />
                         </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setIsMobileMoreOpen(true)}
+                        aria-label="Más opciones"
+                        className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-full cursor-pointer"
+                      >
+                        <IoEllipsisVerticalOutline className="w-5 h-5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* CABECERA DESKTOP (>= md) — Referencia image_55b79d9d */}
+                  <div className="hidden md:flex flex-wrap sticky top-0 z-10 px-4 py-2.5 border-b border-slate-200 bg-white items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2.5 min-w-[140px] flex-1">
+                      <button
+                        type="button"
+                        onClick={() => setIsContactDrawerOpen(true)}
+                        className="w-9 h-9 rounded-full bg-slate-100 hover:bg-[#ecfdf5] text-slate-700 hover:text-[#164e43] text-sm font-bold flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                      >
+                        {initialChar}
+                      </button>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => setIsContactDrawerOpen(true)}
+                            className="text-sm font-bold text-slate-900 hover:text-[#164e43] truncate cursor-pointer text-left"
+                          >
+                            {titleText}
+                          </button>
+                          {isPaused && (
+                            <button
+                              type="button"
+                              onClick={() => setIsPauseSheetOpen(true)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-rose-200 bg-rose-50/80 text-rose-700 text-[11px] font-semibold cursor-pointer hover:bg-rose-100/80 transition-colors"
+                            >
+                              <span>⏸ Pausado</span>
+                            </button>
+                          )}
+                          {selectedConversation.completed && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-[#164e43] border border-emerald-200 text-[11px] font-semibold">
+                              Completado
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11.5px] text-slate-400 truncate tabular-nums">
+                          {subtitleHandle}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center flex-wrap gap-1.5 max-w-full relative">
+                      {rawPhoneDigits && (
+                        <a
+                          href={`https://wa.me/${rawPhoneDigits}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Abrir en WhatsApp"
+                          className="w-8 h-8 rounded-full bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#16a34a] inline-flex items-center justify-center transition-colors shrink-0"
+                        >
+                          <IoLogoWhatsapp className="w-4 h-4" />
+                        </a>
                       )}
 
                       <button
                         type="button"
-                        onClick={() => handleComplete(selectedConversation)}
-                        className="border border-emerald-600/70 text-[#15803d] hover:bg-emerald-50 bg-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                        onClick={() => void handleToggleSale(selectedConversation)}
+                        className={`h-8 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                          isSaleActive
+                            ? 'bg-[#ecfdf5] border-[#164e43] text-[#164e43]'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
                       >
-                        Completar
+                        Venta
                       </button>
-                    </>
-                  )}
-                </div>
-              </div>
 
-                  {/* Mensajes */}
-                  <div
-                    ref={messagesContainerRef}
-                    onScroll={handleMessagesScroll}
-                    onLoadCapture={() => {
-                      if (isPinnedToBottomRef.current || Date.now() < initialPinUntilRef.current) {
-                        scrollContainerToBottom(false);
-                      }
-                    }}
-                    className="flex-1 min-h-0 w-full overflow-y-auto px-3 sm:px-5 py-3 sm:py-4 space-y-3 bg-white"
-                  >
-                    {selectedConversation.messages.map((msg) => {
-                      const hasText = Boolean(msg.text && msg.text.trim());
-                      if (msg.sender === 'client') {
-                        return (
-                          <div key={msg.id} className="flex justify-start">
-                            <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 shadow-2xs max-w-[85%] sm:max-w-[75%]">
-                              {renderMessageMedia(msg, false)}
-                              {hasText && (
-                                <p
-                                  className={`whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed ${
-                                    msg.mediaType === 'audio' && msg.mediaUrl
-                                      ? 'text-xs text-slate-600 italic'
-                                      : 'text-sm text-slate-800'
-                                  }`}
-                                >
-                                  {msg.text}
-                                </p>
-                              )}
-                              <div className="text-[11px] text-slate-400 text-right mt-1 tabular-nums">
-                                {formatShortDate(msg.createdAt)}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      }
+                      <button
+                        type="button"
+                        onClick={() => void handleMarkAsUnattended(selectedConversation)}
+                        className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer transition-colors whitespace-nowrap"
+                      >
+                        No atendido
+                      </button>
 
-                      if (msg.sender === 'bot') {
-                        return (
-                          <div key={msg.id} className="flex justify-end">
-                            <div className="bg-[#e9edf2] text-slate-800 rounded-xl px-3.5 py-2.5 max-w-[85%] sm:max-w-[75%]">
-                              <div className="text-xs font-semibold text-slate-600 flex items-center gap-1 mb-1">
-                                <span aria-hidden="true">🤖</span>
-                                <span>Bot</span>
-                              </div>
-                              {renderMessageMedia(msg, false)}
-                              {hasText && (
-                                <p className="text-sm text-slate-800 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
-                                  {msg.text}
-                                </p>
-                              )}
-                              <div className="text-[11px] text-slate-500 text-right mt-1 flex items-center justify-end gap-1 tabular-nums">
-                                <span>{formatShortDate(msg.createdAt)}</span>
-                                {renderDeliveryTick(msg.deliveryStatus)}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      }
+                      <button
+                        type="button"
+                        onClick={() => setIsOrderDrawerOpen(true)}
+                        title="Crear pedido desde esta conversación"
+                        aria-label="Crear pedido"
+                        className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-emerald-300 text-slate-700 hover:text-[#164e43] inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                      >
+                        <IoAddOutline className="w-4 h-4" />
+                      </button>
 
-                      return (
-                        <div key={msg.id} className="flex justify-end">
-                          <div className="bg-[#1e5144] text-white rounded-xl px-3.5 py-2.5 max-w-[85%] sm:max-w-[75%]">
-                            <div className="text-xs font-semibold text-emerald-100/90 mb-0.5">
-                              Tienda
-                            </div>
-                            {renderMessageMedia(msg, true)}
-                            {hasText && (
-                              <p className="text-sm text-white whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
-                                {msg.text}
-                              </p>
-                            )}
-                            <div className="text-[11px] text-emerald-100/80 text-right mt-1 flex items-center justify-end gap-1 tabular-nums">
-                              <span>{formatShortDate(msg.createdAt)}</span>
-                              {renderDeliveryTick(msg.deliveryStatus)}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                    <div ref={messagesEndRef} />
+                      {selectedConversation.completed ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleReopen(selectedConversation)}
+                          className="h-8 px-3 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap"
+                        >
+                          Reabrir
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleSwitchMode(
+                              selectedConversation,
+                              isAiActive ? 'PERSONAL' : 'IA'
+                            )
+                          }
+                          className={`h-8 pl-2.5 pr-2 rounded-lg border inline-flex items-center gap-2 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                            isAiActive
+                              ? 'bg-[#ecfdf5] border-emerald-300 text-[#164e43]'
+                              : 'bg-amber-50/70 border-amber-200 text-amber-800'
+                          }`}
+                        >
+                          <span>{isAiActive ? 'Vendedor IA activo' : 'Vendedor IA pausado'}</span>
+                          <span
+                            className={`w-8 h-[18px] rounded-full p-0.5 flex items-center transition-colors ${
+                              isAiActive ? 'bg-[#164e43] justify-end' : 'bg-slate-300 justify-start'
+                            }`}
+                          >
+                            <span className="w-3.5 h-3.5 rounded-full bg-white block shadow-2xs" />
+                          </span>
+                        </button>
+                      )}
+
+                      <div className="relative">
+                        <button
+                          ref={desktopMoreBtnRef}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIsDesktopMoreOpen((v) => !v);
+                          }}
+                          aria-label="Más opciones"
+                          className="w-8 h-8 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer transition-colors"
+                        >
+                          <IoEllipsisVerticalOutline className="w-4 h-4" />
+                        </button>
+
+                        <DesktopThreadMoreMenu
+                          isOpen={isDesktopMoreOpen}
+                          anchorRef={desktopMoreBtnRef}
+                          onClose={() => setIsDesktopMoreOpen(false)}
+                          conversation={selectedConversation}
+                          allTags={inboxTags}
+                          isExcluded={isSelectedConvExcluded}
+                          onToggleTag={(convId, tagId) =>
+                            void handleToggleConversationTag(convId, tagId)
+                          }
+                          onCopyLink={() =>
+                            void handleCopyConversationLink(selectedConversation)
+                          }
+                          onAnalyzeWithYago={() =>
+                            void handleAnalyzeWithYago(selectedConversation)
+                          }
+                          onOpenContactDrawer={() => setIsContactDrawerOpen(true)}
+                          onToggleNeverReply={() => {
+                            if (isSelectedConvExcluded && selectedConvExcludablePhone) {
+                              void handleRemoveExcludedPhone(selectedConvExcludablePhone);
+                            } else if (selectedConvExcludablePhone) {
+                              void handleAddExcludedPhone(selectedConvExcludablePhone);
+                            } else {
+                              setIsExcludedModalOpen(true);
+                            }
+                          }}
+                          onToggleComplete={() => {
+                            if (selectedConversation.completed) {
+                              void handleReopen(selectedConversation);
+                            } else {
+                              void handleComplete(selectedConversation);
+                            }
+                          }}
+                        />
+                      </div>
+                    </div>
                   </div>
 
-                  {/* Barra inferior */}
+                  {/* MENSAJES (Canvas beige cálido #f5f4f1) */}
+                  <div className="flex-1 min-h-0 relative bg-[#f5f4f1] flex flex-col">
+                    <div
+                      ref={messagesContainerRef}
+                      onScroll={handleMessagesScroll}
+                      onLoadCapture={() => {
+                        if (isPinnedToBottomRef.current || Date.now() < initialPinUntilRef.current) {
+                          scrollContainerToBottom(false);
+                        }
+                      }}
+                      className="flex-1 min-h-0 w-full overflow-y-auto px-3 sm:px-5 py-3 sm:py-4 space-y-2.5"
+                    >
+                      {selectedConversation.messages.map((msg, idx) => {
+                        const prevMsg = idx > 0 ? selectedConversation.messages[idx - 1] : null;
+                        const currDay = toLocalYmdKey(msg.createdAt);
+                        const prevDay = prevMsg ? toLocalYmdKey(prevMsg.createdAt) : '';
+                        const showDateSep = Boolean(currDay && currDay !== prevDay);
+                        const hasText = Boolean(msg.text && msg.text.trim());
+
+                        return (
+                          <React.Fragment key={msg.id}>
+                            {showDateSep && (
+                              <div className="flex justify-center py-1.5">
+                                <span className="px-3 py-0.5 rounded-full bg-slate-200/80 text-slate-600 text-[11px] font-semibold uppercase tracking-wide">
+                                  {formatDateSeparatorLabel(msg.createdAt)}
+                                </span>
+                              </div>
+                            )}
+
+                            {msg.sender === 'client' ? (
+                              <div className="flex justify-start">
+                                <div className="bg-white border border-slate-200/80 rounded-2xl px-3.5 py-2 shadow-2xs max-w-[85%] sm:max-w-[72%]">
+                                  {renderMessageMedia(msg, false)}
+                                  {hasText && (
+                                    <p
+                                      className={`whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed ${
+                                        msg.mediaType === 'audio' && msg.mediaUrl
+                                          ? 'text-xs text-slate-500 italic'
+                                          : 'text-sm text-slate-900'
+                                      }`}
+                                    >
+                                      {msg.text}
+                                    </p>
+                                  )}
+                                  <div className="text-[10.5px] text-slate-400 text-right mt-0.5 tabular-nums">
+                                    {formatTime12h(msg.createdAt)}
+                                  </div>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex flex-col items-end">
+                                <div className="text-[11px] font-medium text-slate-500 flex items-center gap-1 mb-0.5 px-1">
+                                  <span aria-hidden="true">
+                                    {msg.sender === 'bot' ? '🤖' : '🏪'}
+                                  </span>
+                                  <span>{msg.sender === 'bot' ? 'Bot' : 'Tú'}</span>
+                                </div>
+                                <div className="bg-[#164e43] text-white rounded-2xl px-3.5 py-2 shadow-2xs max-w-[85%] sm:max-w-[72%]">
+                                  {renderMessageMedia(msg, true)}
+                                  {hasText && (
+                                    <p className="text-sm text-white whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
+                                      {msg.text}
+                                    </p>
+                                  )}
+                                  <div className="text-[10.5px] text-emerald-100/80 text-right mt-0.5 flex items-center justify-end gap-1 tabular-nums">
+                                    <span>{formatTime12h(msg.createdAt)}</span>
+                                    {renderDeliveryTick(msg.deliveryStatus)}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                      <div ref={messagesEndRef} />
+                    </div>
+
+                    {showScrollDownBtn && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          isPinnedToBottomRef.current = true;
+                          setShowScrollDownBtn(false);
+                          scrollContainerToBottom(true);
+                        }}
+                        aria-label="Ir al final del chat"
+                        className="absolute right-4 bottom-4 z-20 w-10 h-10 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white shadow-lg flex items-center justify-center cursor-pointer transition-all"
+                      >
+                        <IoChevronDownOutline className="w-5 h-5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* BARRA INFERIOR: Aviso sin respuesta + Composer */}
                   {selectedConversation.completed ? (
-                    <div className="px-4 py-3.5 border-t border-slate-200 bg-white text-xs sm:text-sm text-slate-500 shrink-0">
-                      Este chat está completado. Reábrelo para volver a responder.
+                    <div className="px-4 py-3.5 border-t border-slate-200 bg-white flex items-center justify-between gap-2 text-xs sm:text-sm text-slate-500 shrink-0">
+                      <span>Este chat está completado. Reábrelo para volver a responder.</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleReopen(selectedConversation)}
+                        className="px-3 py-1.5 rounded-lg bg-[#164e43] text-white text-xs font-semibold cursor-pointer shrink-0"
+                      >
+                        Reabrir
+                      </button>
                     </div>
                   ) : (
-                    <div className="border-t border-slate-200 bg-white shrink-0">
+                    <div className="bg-white border-t border-slate-200 shrink-0 relative">
+                      {/* Barra "Sin respuesta hace Xmin" + "Activar IA y responder" (matching image_55b79d9d) */}
+                      {isPaused && (
+                        <div className="px-3.5 py-2 bg-[#f5f4f1]/90 border-b border-slate-200/80 flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-slate-600 truncate">
+                            Sin respuesta hace {unansweredElapsedLabel}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleSwitchMode(selectedConversation, 'IA')}
+                            className="px-3.5 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold cursor-pointer transition-colors shrink-0 shadow-2xs"
+                          >
+                            Activar IA y responder
+                          </button>
+                        </div>
+                      )}
+
                       {pendingAttachment && (
-                        <div className="px-3 pt-2.5 pb-1 flex items-center justify-between gap-2.5 border-b border-slate-100 bg-slate-50/70">
+                        <div className="px-3 pt-2.5 pb-1.5 flex items-center justify-between gap-2.5 border-b border-slate-100 bg-slate-50/70">
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             {pendingAttachment.mediaType === 'image' && pendingAttachment.previewUrl ? (
                               <img
@@ -2492,7 +3206,24 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                         </div>
                       )}
 
-                      {isRecordingAudio ? (
+                      {isOutside24hWindow ? (
+                        <div className="px-4 py-3.5 text-center space-y-0.5 bg-white">
+                          <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-900">
+                            <span aria-hidden="true">🕒</span>
+                            <span>No puedes escribirle aún</span>
+                          </div>
+                          <p className="text-xs text-slate-500">
+                            Podrás cuando el cliente te vuelva a escribir.{' '}
+                            <button
+                              type="button"
+                              onClick={() => setIs24hModalOpen(true)}
+                              className="text-[#164e43] font-semibold hover:underline cursor-pointer"
+                            >
+                              ¿Por qué?
+                            </button>
+                          </p>
+                        </div>
+                      ) : isRecordingAudio ? (
                         <div className="p-2.5 sm:p-3 flex items-center justify-between gap-2.5">
                           <div className="flex items-center gap-2.5 px-2 min-w-0">
                             <span className="w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse shrink-0" />
@@ -2512,7 +3243,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                             <button
                               type="button"
                               onClick={() => handleStopVoiceRecording(true)}
-                              className="px-3.5 py-2 rounded-md bg-[#1e5144] hover:bg-[#163d33] text-white font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                              className="px-3.5 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                             >
                               <IoSend className="w-3.5 h-3.5" />
                               <span>Enviar audio</span>
@@ -2520,10 +3251,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           </div>
                         </div>
                       ) : (
-                        <form
-                          onSubmit={handleSendReply}
-                          className="p-2.5 sm:p-3 flex items-center gap-1.5 sm:gap-2"
-                        >
+                        <form onSubmit={handleSendReply} className="p-2 sm:p-2.5 relative">
                           <input
                             ref={fileInputRef}
                             type="file"
@@ -2531,55 +3259,183 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                             onChange={handleSelectAttachment}
                             className="hidden"
                           />
-                          <button
-                            type="button"
-                            onClick={() => fileInputRef.current?.click()}
-                            title="Adjuntar foto, video, audio o documento"
-                            aria-label="Adjuntar archivo"
-                            className="p-2 rounded-md text-slate-500 hover:text-[#1e5144] hover:bg-slate-100 cursor-pointer transition-colors shrink-0"
-                          >
-                            <IoAttachOutline className="w-5 h-5" />
-                          </button>
 
-                          {!pendingAttachment && (
+                          {/* Popover "+" ("Fotos y videos" / "Documentos") */}
+                          <AnchoredPopover
+                            open={isAttachMenuOpen}
+                            anchorRef={attachBtnRef}
+                            onClose={() => setIsAttachMenuOpen(false)}
+                            placement="top-start"
+                            zIndex={130}
+                            className="w-52 bg-white rounded-2xl border border-slate-200/90 shadow-xl py-1.5 animate-scale-in"
+                          >
                             <button
                               type="button"
-                              onClick={() => void handleStartVoiceRecording()}
-                              title="Grabar nota de voz"
-                              aria-label="Grabar nota de voz"
-                              className="p-2 rounded-md text-slate-500 hover:text-[#1e5144] hover:bg-slate-100 cursor-pointer transition-colors shrink-0"
+                              onClick={() => {
+                                setIsAttachMenuOpen(false);
+                                if (fileInputRef.current) {
+                                  fileInputRef.current.accept = 'image/*,video/*';
+                                  fileInputRef.current.click();
+                                }
+                              }}
+                              className="w-full px-3.5 py-2.5 text-left text-xs sm:text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
                             >
-                              <IoMicOutline className="w-5 h-5" />
+                              <span aria-hidden="true">🖼️</span>
+                              <span>Fotos y videos</span>
                             </button>
-                          )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsAttachMenuOpen(false);
+                                if (fileInputRef.current) {
+                                  fileInputRef.current.accept =
+                                    '.pdf,.doc,.docx,.xls,.xlsx,.txt,application/pdf';
+                                  fileInputRef.current.click();
+                                }
+                              }}
+                              className="w-full px-3.5 py-2.5 text-left text-xs sm:text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
+                            >
+                              <IoDocumentOutline className="w-4 h-4 text-slate-600" />
+                              <span>Documentos</span>
+                            </button>
+                          </AnchoredPopover>
 
-                          <input
-                            type="text"
-                            value={replyDraft}
-                            onChange={(e) => setReplyDraft(e.target.value)}
-                            placeholder={
-                              pendingAttachment
-                                ? 'Agrega un texto opcional...'
-                                : 'Escribe una respuesta como la tienda...'
-                            }
-                            className="flex-1 min-w-0 border border-slate-200 rounded-md px-3 sm:px-3.5 py-2 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#1e5144] transition-colors"
-                          />
-                          <button
-                            type="submit"
-                            disabled={!replyDraft.trim() && !pendingAttachment}
-                            className={`px-3.5 sm:px-4 py-2 rounded-md font-semibold text-xs sm:text-sm text-white transition-colors shrink-0 whitespace-nowrap ${
-                              replyDraft.trim() || pendingAttachment
-                                ? 'bg-[#1e5144] hover:bg-[#163d33] cursor-pointer'
-                                : 'bg-[#9db2ac] cursor-not-allowed'
-                            }`}
+                          {/* Popover Emoji Picker */}
+                          <AnchoredPopover
+                            open={isEmojiPickerOpen}
+                            anchorRef={emojiBtnRef}
+                            onClose={() => setIsEmojiPickerOpen(false)}
+                            placement="top-start"
+                            zIndex={130}
                           >
-                            Enviar
-                          </button>
+                            <EmojiPickerPopover
+                              onSelectEmoji={(emoji) =>
+                                setReplyDraft((prev) => `${prev}${emoji}`)
+                              }
+                            />
+                          </AnchoredPopover>
+
+                          <div className="flex items-center gap-1.5 sm:gap-2 md:border-2 md:border-[#164e43]/25 md:focus-within:border-[#164e43] md:rounded-2xl md:px-2.5 md:py-1.5 bg-white transition-colors">
+                            <button
+                              ref={attachBtnRef}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setIsEmojiPickerOpen(false);
+                                setIsAttachMenuOpen((v) => !v);
+                              }}
+                              title="Adjuntar"
+                              aria-label="Adjuntar archivo"
+                              className="w-8 h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                            >
+                              <IoAddOutline className="w-5 h-5" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsAttachMenuOpen(false);
+                                setIsEmojiPickerOpen(false);
+                                setIsTemplatesDrawerOpen(true);
+                              }}
+                              title="Gestionar plantillas"
+                              aria-label="Plantillas"
+                              className="w-8 h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                            >
+                              <svg
+                                viewBox="0 0 24 24"
+                                className="w-[18px] h-[18px]"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                              >
+                                <rect x="3" y="4" width="18" height="16" rx="2" />
+                                <path d="M9 4v16M9 11h12" />
+                              </svg>
+                            </button>
+
+                            <button
+                              ref={emojiBtnRef}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setIsAttachMenuOpen(false);
+                                setIsEmojiPickerOpen((v) => !v);
+                              }}
+                              title="Emojis"
+                              aria-label="Insertar emoji"
+                              className="w-8 h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                            >
+                              <svg
+                                viewBox="0 0 24 24"
+                                className="w-[18px] h-[18px]"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                              >
+                                <circle cx="12" cy="12" r="9" />
+                                <path d="M8.5 14.5a4 4 0 0 0 7 0" strokeLinecap="round" />
+                                <circle cx="9.2" cy="10" r="1" fill="currentColor" stroke="none" />
+                                <circle cx="14.8" cy="10" r="1" fill="currentColor" stroke="none" />
+                              </svg>
+                            </button>
+
+                            <input
+                              type="text"
+                              value={replyDraft}
+                              onChange={(e) => setReplyDraft(e.target.value)}
+                              placeholder={
+                                pendingAttachment
+                                  ? 'Agrega un texto opcional...'
+                                  : 'Escribe un mensaje...'
+                              }
+                              className="flex-1 min-w-0 h-10 md:h-9 px-3 md:px-1.5 rounded-full md:rounded-none bg-slate-100/80 md:bg-transparent text-sm text-slate-900 placeholder-slate-400 outline-none"
+                            />
+
+                            {lastClientMsg && (
+                              <button
+                                type="button"
+                                onClick={() => setIs24hModalOpen(true)}
+                                title={`Quedan ${hoursLeft24} horas de ventana activa`}
+                                className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-xs font-semibold text-[#164e43] hover:bg-[#ecfdf5] tabular-nums shrink-0 cursor-pointer"
+                              >
+                                <span aria-hidden="true">🕒</span>
+                                <span>{hoursLeft24}h</span>
+                              </button>
+                            )}
+
+                            {!pendingAttachment && (
+                              <button
+                                type="button"
+                                onClick={() => void handleStartVoiceRecording()}
+                                title="Grabar nota de voz"
+                                aria-label="Grabar nota de voz"
+                                className="w-8 h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                              >
+                                <IoMicOutline className="w-5 h-5" />
+                              </button>
+                            )}
+
+                            <button
+                              type="submit"
+                              disabled={!replyDraft.trim() && !pendingAttachment}
+                              aria-label="Enviar mensaje"
+                              className={`w-9 h-9 rounded-full text-white flex items-center justify-center transition-colors shrink-0 ${
+                                replyDraft.trim() || pendingAttachment
+                                  ? 'bg-[#164e43] hover:bg-[#123e35] cursor-pointer shadow-2xs'
+                                  : 'bg-[#9db2ac] cursor-not-allowed'
+                              }`}
+                            >
+                              <IoSend className="w-4 h-4 ml-0.5" />
+                            </button>
+                          </div>
                         </form>
                       )}
                     </div>
-              )}
-            </>
+                  )}
+                </>
+              );
+            })()
           ) : showRightConnectionView ? (
             <div className="flex-1 flex flex-col items-center justify-center px-4 py-8 sm:px-8 overflow-y-auto">
               {isQrMode ? (
@@ -2763,8 +3619,47 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                 </div>
               )}
             </div>
+          ) : showInbox ? (
+            /* Estado vacío derecho conectado: Ilustración verde + "Seleccionar una conversación" (matching image_e4b7c74c) */
+            <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-10 text-center overflow-y-auto">
+              <SellerAdvisorSvg className="w-44 h-44 sm:w-48 sm:h-48 mb-1" />
+
+              <h1 className="text-xl sm:text-[23px] font-bold text-slate-950 tracking-tight">
+                Seleccionar una conversación
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-500 mt-1.5 max-w-[340px] leading-relaxed">
+                Elige un chat de la lista para ver los mensajes y responder a tus clientes
+              </p>
+
+              <div className="mt-7 inline-flex items-center gap-2 text-xs text-slate-500">
+                <IoChatbubbleEllipsesOutline className="w-4 h-4 text-[#164e43]" />
+                <span>Los mensajes del chat aparecerán aquí</span>
+              </div>
+
+              {conversations.length === 0 && (
+                <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 mt-7">
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToProducts?.()}
+                    className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-emerald-200 text-slate-800 text-xs sm:text-[13px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-2xs"
+                  >
+                    <IoCubeOutline className="w-4 h-4 text-slate-700" />
+                    <span>Añadir productos</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsSellerConfigOpen(true)}
+                    className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-emerald-200 text-slate-800 text-xs sm:text-[13px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-2xs"
+                  >
+                    <IoSettingsOutline className="w-4 h-4 text-slate-700" />
+                    <span>Configurar vendedor</span>
+                  </button>
+                </div>
+              )}
+            </div>
           ) : (
-            /* Estado vacío derecho: Ilustración verde + Conversaciones + 2 botones */
+            /* Estado vacío derecho sin conectar: Ilustración verde + Conversaciones + 2 botones */
             <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-10 text-center overflow-y-auto">
               <SellerAdvisorSvg className="w-44 h-44 sm:w-48 sm:h-48 mb-1" />
 
@@ -2802,6 +3697,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           )}
         </section>
       </div>
+      )}
 
       {/* =================================================================
           MODAL: CONFIGURACIÓN DEL VENDEDOR
@@ -3292,6 +4188,143 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           </div>,
           document.body
         )}
+
+      {/* =================================================================
+          DRAWERS, SHEETS & MODALES DE CONVERSACIÓN
+         ================================================================= */}
+      <TemplatesDrawer
+        isOpen={isTemplatesDrawerOpen}
+        onClose={() => setIsTemplatesDrawerOpen(false)}
+        templates={templatesList}
+        loading={loadingTemplates}
+        onCreateTemplate={handleCreateTemplate}
+        onDeleteTemplate={handleDeleteTemplate}
+        onSelectTemplate={(content) =>
+          setReplyDraft((prev) => (prev ? `${prev}\n${content}` : content))
+        }
+      />
+
+      <ContactDetailsDrawer
+        isOpen={isContactDrawerOpen}
+        onClose={() => setIsContactDrawerOpen(false)}
+        conversation={selectedConversation}
+        orders={orders}
+        customers={customers}
+        allTags={inboxTags}
+        onToggleTag={(convId, tagId) => handleToggleConversationTag(convId, tagId)}
+        onCreateAndAttachTag={(convId, label) => handleCreateAndAttachTag(convId, label)}
+        onSaveContactFields={handleSaveContactFields}
+      />
+
+      <ConversationOrderDrawer
+        isOpen={isOrderDrawerOpen}
+        onClose={() => setIsOrderDrawerOpen(false)}
+        conversation={selectedConversation}
+        settings={settings}
+        products={products}
+        onCreateOrder={onCreateOrder}
+        onOrderCreatedSuccess={async () => {
+          if (selectedConversation) {
+            applyConversationPatch(selectedConversation.id, { isSale: true });
+            await updateConversationMetadataApi(
+              selectedConversation.id,
+              { isSale: true },
+              storeSlug,
+              storeId
+            );
+          }
+          onOrderCreated?.();
+        }}
+      />
+
+      {selectedConversation && (
+        <>
+          <MobileThreadMoreSheet
+            isOpen={isMobileMoreOpen}
+            onClose={() => setIsMobileMoreOpen(false)}
+            conversation={selectedConversation}
+            title={formatCustomerDisplayTitle(selectedConversation)}
+            subtitle={
+              selectedConversation.customerName
+                ? `@${selectedConversation.customerName.toLowerCase().replace(/\s+/g, '')}`
+                : formatCustomerSubtitle(selectedConversation)
+            }
+            allTags={inboxTags}
+            isExcluded={isSelectedConvExcluded}
+            onToggleSale={() => void handleToggleSale(selectedConversation)}
+            onMarkUnattended={() => void handleMarkAsUnattended(selectedConversation)}
+            onToggleNeverReply={() => {
+              if (isSelectedConvExcluded && selectedConvExcludablePhone) {
+                void handleRemoveExcludedPhone(selectedConvExcludablePhone);
+              } else if (selectedConvExcludablePhone) {
+                void handleAddExcludedPhone(selectedConvExcludablePhone);
+              } else {
+                setIsExcludedModalOpen(true);
+              }
+            }}
+            onOpenNewOrder={() => setIsOrderDrawerOpen(true)}
+            onToggleTag={(convId, tagId) => void handleToggleConversationTag(convId, tagId)}
+            onCopyLink={() => void handleCopyConversationLink(selectedConversation)}
+            onAnalyzeWithYago={() => void handleAnalyzeWithYago(selectedConversation)}
+            onOpenContactDrawer={() => setIsContactDrawerOpen(true)}
+            onToggleComplete={() => {
+              if (selectedConversation.completed) void handleReopen(selectedConversation);
+              else void handleComplete(selectedConversation);
+            }}
+          />
+
+          <PauseStatusSheet
+            isOpen={isPauseSheetOpen}
+            onClose={() => setIsPauseSheetOpen(false)}
+            conversation={selectedConversation}
+            title={formatCustomerDisplayTitle(selectedConversation)}
+            subtitle={
+              selectedConversation.customerName
+                ? `@${selectedConversation.customerName.toLowerCase().replace(/\s+/g, '')}`
+                : formatCustomerSubtitle(selectedConversation)
+            }
+            phoneDigits={String(
+              selectedConversation.realPhone || selectedConversation.customerPhone || ''
+            )
+              .split('@')[0]
+              .split(':')[0]
+              .replace(/\D/g, '')}
+            ordersCount={
+              orders.filter((o) => {
+                const od = String(o.customerPhone || '').replace(/\D/g, '');
+                const cd = String(
+                  selectedConversation.realPhone || selectedConversation.customerPhone || ''
+                )
+                  .split('@')[0]
+                  .split(':')[0]
+                  .replace(/\D/g, '');
+                return od.length >= 7 && cd.length >= 7 && od.slice(-9) === cd.slice(-9);
+              }).length
+            }
+            onReactivate={() => void handleSwitchMode(selectedConversation, 'IA')}
+            onOpenContactDrawer={() => setIsContactDrawerOpen(true)}
+          />
+        </>
+      )}
+
+      <AnalyzeChatModal
+        isOpen={isAnalyzeModalOpen}
+        onClose={() => setIsAnalyzeModalOpen(false)}
+        loading={analyzingChat}
+        result={analysisResult}
+        error={analysisError}
+        onUseSuggestedReply={(reply) => setReplyDraft(reply)}
+      />
+
+      <Window24hInfoModal
+        isOpen={is24hModalOpen}
+        onClose={() => setIs24hModalOpen(false)}
+        onEnableQrOverride={() => {
+          if (selectedConversation) {
+            setOverride24hByConv((prev) => ({ ...prev, [selectedConversation.id]: true }));
+          }
+        }}
+      />
     </div>
   );
 };

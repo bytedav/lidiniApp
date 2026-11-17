@@ -101,7 +101,7 @@ export const ActionToastHost: React.FC = () => {
       key={toast.id}
       role={isError ? 'alert' : 'status'}
       aria-live="polite"
-      className="fixed top-4 left-1/2 -translate-x-1/2 z-[120] w-auto max-w-[calc(100vw-2rem)] sm:max-w-md pointer-events-auto animate-fade-in"
+      className="fixed top-4 left-1/2 -translate-x-1/2 z-[10050] w-auto max-w-[calc(100vw-2rem)] sm:max-w-md pointer-events-auto animate-fade-in"
     >
       <div className="bg-[#062019] text-white px-4 py-3 rounded-2xl shadow-[0_14px_34px_rgba(6,32,25,0.34)] border border-emerald-500/25 flex items-center gap-3">
         {isError ? (

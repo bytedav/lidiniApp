@@ -1942,7 +1942,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
                     <IoInformationCircleOutline className="w-4 h-4" />
                   </button>
                   {paymentInfoOpen && (
-                    <div className="absolute left-0 top-6 z-40 w-56 p-2.5 rounded-xl bg-slate-900 text-white text-[11.5px] leading-snug shadow-lg">
+                    <div className="absolute left-0 top-6 z-40 w-56 max-w-[calc(100vw-3rem)] p-2.5 rounded-xl bg-slate-900 text-white text-[11.5px] leading-snug shadow-lg">
                       Elige el medio de pago recibido en mostrador para registrarlo en el pedido.
                     </div>
                   )}

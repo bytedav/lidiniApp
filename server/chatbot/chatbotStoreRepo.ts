@@ -182,6 +182,30 @@ export function formatChatbotMessagePreview(
   return `${icon} ${label}`.slice(0, 140);
 }
 
+export type ChatbotPauseReasonType =
+  | 'manual'
+  | 'handoff'
+  | 'sale'
+  | 'cell_reply'
+  | 'history';
+
+export interface ChatbotConversationCrmMeta {
+  isSale?: boolean;
+  pauseReason?: ChatbotPauseReasonType | null;
+  unsubscribed?: boolean;
+  contactEmail?: string | null;
+  contactCountry?: string | null;
+  contactLanguage?: string | null;
+  contactPermission?: boolean;
+}
+
+export interface ChatbotTemplateRecord {
+  id: string;
+  name: string;
+  content: string;
+  createdAt: string;
+}
+
 export interface ChatbotConversationRecord {
   id: string;
   storeId: string;
@@ -202,8 +226,16 @@ export interface ChatbotConversationRecord {
   rateLimitWindowStart: string | null;
   rateLimitCount: number;
   rateLimitBlockedUntil: string | null;
+  createdAt: string;
   lastMessageAt: string;
   lastMessagePreview: string;
+  isSale: boolean;
+  pauseReason: ChatbotPauseReasonType | null;
+  unsubscribed: boolean;
+  contactEmail: string | null;
+  contactCountry: string | null;
+  contactLanguage: string | null;
+  contactPermission: boolean;
   messages: ChatbotMessageRecord[];
 }
 
@@ -223,10 +255,86 @@ const memTagsByStore = new Map<string, ChatbotTagRecord[]>();
 const memConvTags = new Map<string, string[]>();
 const memConversations = new Map<string, ChatbotConversationRecord>();
 const memMessages = new Map<string, ChatbotMessageRecord[]>();
+const memTemplatesByStore = new Map<string, ChatbotTemplateRecord[]>();
+
+export function extractCrmMeta(cartData: any): {
+  isSale: boolean;
+  pauseReason: ChatbotPauseReasonType | null;
+  unsubscribed: boolean;
+  contactEmail: string | null;
+  contactCountry: string | null;
+  contactLanguage: string | null;
+  contactPermission: boolean;
+} {
+  const raw =
+    cartData && typeof cartData === 'object' && cartData.crmMeta && typeof cartData.crmMeta === 'object'
+      ? (cartData.crmMeta as ChatbotConversationCrmMeta)
+      : {};
+  const validPause =
+    raw.pauseReason === 'manual' ||
+    raw.pauseReason === 'handoff' ||
+    raw.pauseReason === 'sale' ||
+    raw.pauseReason === 'cell_reply' ||
+    raw.pauseReason === 'history'
+      ? raw.pauseReason
+      : null;
+  return {
+    isSale: Boolean(raw.isSale),
+    pauseReason: validPause,
+    unsubscribed: Boolean(raw.unsubscribed),
+    contactEmail: typeof raw.contactEmail === 'string' && raw.contactEmail.trim() ? raw.contactEmail.trim() : null,
+    contactCountry:
+      typeof raw.contactCountry === 'string' && raw.contactCountry.trim() ? raw.contactCountry.trim() : null,
+    contactLanguage:
+      typeof raw.contactLanguage === 'string' && raw.contactLanguage.trim() ? raw.contactLanguage.trim() : null,
+    contactPermission: raw.contactPermission !== undefined ? Boolean(raw.contactPermission) : true,
+  };
+}
+
+export function mergeCartCrmMeta(
+  existingCartData: any,
+  crmPatch: Partial<ChatbotConversationCrmMeta>
+): any {
+  const baseCart =
+    existingCartData && typeof existingCartData === 'object'
+      ? { ...existingCartData }
+      : createEmptyCartState();
+  const prevMeta = extractCrmMeta(baseCart);
+  return {
+    ...baseCart,
+    crmMeta: {
+      ...prevMeta,
+      ...crmPatch,
+    },
+  };
+}
+
+export function preserveCartCrmMeta(existingCartData: any, nextCartData: any): any {
+  const nextBase =
+    nextCartData && typeof nextCartData === 'object'
+      ? { ...nextCartData }
+      : createEmptyCartState();
+  if (nextBase.crmMeta && typeof nextBase.crmMeta === 'object') {
+    return nextBase;
+  }
+  const existingMeta =
+    existingCartData &&
+    typeof existingCartData === 'object' &&
+    existingCartData.crmMeta &&
+    typeof existingCartData.crmMeta === 'object'
+      ? existingCartData.crmMeta
+      : null;
+  if (!existingMeta) return nextBase;
+  return {
+    ...nextBase,
+    crmMeta: { ...existingMeta },
+  };
+}
 
 export function purgeInMemoryChatbotStore(storeId: string): void {
   memConfigs.delete(storeId);
   memTagsByStore.delete(storeId);
+  memTemplatesByStore.delete(storeId);
   for (const [convId, conv] of memConversations.entries()) {
     if (conv.storeId === storeId) {
       memConversations.delete(convId);
@@ -974,8 +1082,11 @@ export async function listConversationsForStore(
         );
         const allExpired =
           recentMessages.length === 0 && new Date(c.lastMessageAt).getTime() < cutoffMs;
+        const crm = extractCrmMeta(c.cartData);
         return {
           ...c,
+          ...crm,
+          createdAt: c.createdAt || c.lastMessageAt,
           channel: c.channel || 'whatsapp',
           leadTemperature: c.leadTemperature ?? null,
           adSource: c.adSource ?? null,
@@ -987,7 +1098,7 @@ export async function listConversationsForStore(
                 completed: false,
                 unreadCount: 0,
                 autoResumeAt: null,
-                cartData: createEmptyCartState(),
+                cartData: preserveCartCrmMeta(c.cartData, createEmptyCartState()),
                 cartUpdatedAt: null,
                 lastMessagePreview: '',
               }
@@ -1014,6 +1125,10 @@ export async function listConversationsForStore(
 
   return rows.map((r) => {
     const allExpired = r.messages.length === 0 && r.lastMessageAt.getTime() < cutoffMs;
+    const effectiveCartData = allExpired
+      ? preserveCartCrmMeta(r.cartData, createEmptyCartState())
+      : r.cartData;
+    const crm = extractCrmMeta(effectiveCartData);
     return {
       id: r.id,
       storeId: r.storeId,
@@ -1029,13 +1144,15 @@ export async function listConversationsForStore(
       adTitle: (r as any).adTitle ?? null,
       autoResumeAt: allExpired ? null : toIso((r as any).autoResumeAt),
       tagIds: Array.isArray((r as any).tags) ? (r as any).tags.map((t: any) => t.tagId) : [],
-      cartData: allExpired ? createEmptyCartState() : r.cartData,
+      cartData: effectiveCartData,
       cartUpdatedAt: allExpired ? null : toIso(r.cartUpdatedAt),
       rateLimitWindowStart: allExpired ? null : toIso(r.rateLimitWindowStart),
       rateLimitCount: allExpired ? 0 : r.rateLimitCount,
       rateLimitBlockedUntil: allExpired ? null : toIso(r.rateLimitBlockedUntil),
+      createdAt: (r.createdAt || r.lastMessageAt).toISOString(),
       lastMessageAt: r.lastMessageAt.toISOString(),
       lastMessagePreview: allExpired ? '' : r.lastMessagePreview,
+      ...crm,
       messages: [...r.messages].reverse().map((m) => ({
         id: m.id,
         conversationId: m.conversationId,
@@ -1130,11 +1247,13 @@ export async function getOrCreateConversation(
       return {
         conversation: {
           ...existing,
+          ...extractCrmMeta(existing.cartData),
+          createdAt: existing.createdAt || existing.lastMessageAt,
           ...(allExpired
             ? {
                 completed: false,
                 unreadCount: 0,
-                cartData: createEmptyCartState(),
+                cartData: preserveCartCrmMeta(existing.cartData, createEmptyCartState()),
                 cartUpdatedAt: null,
                 lastMessagePreview: '',
               }
@@ -1145,6 +1264,7 @@ export async function getOrCreateConversation(
       };
     }
     const id = genId('conv');
+    const nowIso = new Date().toISOString();
     const created: ChatbotConversationRecord = {
       id,
       storeId,
@@ -1165,8 +1285,16 @@ export async function getOrCreateConversation(
       rateLimitWindowStart: null,
       rateLimitCount: 0,
       rateLimitBlockedUntil: null,
-      lastMessageAt: new Date().toISOString(),
+      createdAt: nowIso,
+      lastMessageAt: nowIso,
       lastMessagePreview: '',
+      isSale: false,
+      pauseReason: null,
+      unsubscribed: false,
+      contactEmail: null,
+      contactCountry: null,
+      contactLanguage: null,
+      contactPermission: true,
       messages: [],
     };
     memConversations.set(id, created);
@@ -1248,6 +1376,10 @@ export async function getOrCreateConversation(
     });
   }
   const allExpired = row.messages.length === 0 && row.lastMessageAt.getTime() < cutoffMs;
+  const effectiveCartData = allExpired
+    ? preserveCartCrmMeta(row.cartData, createEmptyCartState())
+    : row.cartData;
+  const crm = extractCrmMeta(effectiveCartData);
   return {
     isNew,
     conversation: {
@@ -1265,13 +1397,15 @@ export async function getOrCreateConversation(
       adTitle: (row as any).adTitle ?? null,
       autoResumeAt: allExpired ? null : toIso((row as any).autoResumeAt),
       tagIds: Array.isArray((row as any).tags) ? (row as any).tags.map((t: any) => t.tagId) : [],
-      cartData: allExpired ? createEmptyCartState() : row.cartData,
+      cartData: effectiveCartData,
       cartUpdatedAt: allExpired ? null : toIso(row.cartUpdatedAt),
       rateLimitWindowStart: allExpired ? null : toIso(row.rateLimitWindowStart),
       rateLimitCount: allExpired ? 0 : row.rateLimitCount,
       rateLimitBlockedUntil: allExpired ? null : toIso(row.rateLimitBlockedUntil),
+      createdAt: (row.createdAt || row.lastMessageAt).toISOString(),
       lastMessageAt: row.lastMessageAt.toISOString(),
       lastMessagePreview: allExpired ? '' : row.lastMessagePreview,
+      ...crm,
       messages: [...row.messages].reverse().map((m) => ({
         id: m.id,
         conversationId: m.conversationId,
@@ -1306,6 +1440,7 @@ export async function getConversationMetaById(
   adSource: string | null;
   adTitle: string | null;
   autoResumeAt: string | null;
+  cartData: any;
 } | null> {
   if (!useDb()) {
     const c = memConversations.get(conversationId);
@@ -1324,6 +1459,7 @@ export async function getConversationMetaById(
       adSource: c.adSource ?? null,
       adTitle: c.adTitle ?? null,
       autoResumeAt: c.autoResumeAt ?? null,
+      cartData: c.cartData ?? createEmptyCartState(),
     };
   }
   const r = await prisma.chatbotConversation.findUnique({
@@ -1342,6 +1478,7 @@ export async function getConversationMetaById(
       adSource: true,
       adTitle: true,
       autoResumeAt: true,
+      cartData: true,
     },
   });
   if (!r) return null;
@@ -1359,6 +1496,7 @@ export async function getConversationMetaById(
     adSource: r.adSource ?? null,
     adTitle: r.adTitle ?? null,
     autoResumeAt: toIso(r.autoResumeAt),
+    cartData: r.cartData ?? createEmptyCartState(),
   };
 }
 
@@ -1377,8 +1515,13 @@ export async function getConversationById(
     );
     const allExpired =
       recentMessages.length === 0 && new Date(c.lastMessageAt).getTime() < cutoffMs;
+    const effectiveCartData = allExpired
+      ? preserveCartCrmMeta(c.cartData, createEmptyCartState())
+      : c.cartData;
     return {
       ...c,
+      ...extractCrmMeta(effectiveCartData),
+      createdAt: c.createdAt || c.lastMessageAt,
       channel: c.channel || 'whatsapp',
       leadTemperature: c.leadTemperature ?? null,
       adSource: c.adSource ?? null,
@@ -1390,7 +1533,7 @@ export async function getConversationById(
             completed: false,
             unreadCount: 0,
             autoResumeAt: null,
-            cartData: createEmptyCartState(),
+            cartData: effectiveCartData,
             cartUpdatedAt: null,
             lastMessagePreview: '',
           }
@@ -1411,6 +1554,10 @@ export async function getConversationById(
   });
   if (!r) return null;
   const allExpired = r.messages.length === 0 && r.lastMessageAt.getTime() < cutoffMs;
+  const effectiveCartData = allExpired
+    ? preserveCartCrmMeta(r.cartData, createEmptyCartState())
+    : r.cartData;
+  const crm = extractCrmMeta(effectiveCartData);
   return {
     id: r.id,
     storeId: r.storeId,
@@ -1426,13 +1573,15 @@ export async function getConversationById(
     adTitle: (r as any).adTitle ?? null,
     autoResumeAt: allExpired ? null : toIso((r as any).autoResumeAt),
     tagIds: Array.isArray((r as any).tags) ? (r as any).tags.map((t: any) => t.tagId) : [],
-    cartData: allExpired ? createEmptyCartState() : r.cartData,
+    cartData: effectiveCartData,
     cartUpdatedAt: allExpired ? null : toIso(r.cartUpdatedAt),
     rateLimitWindowStart: allExpired ? null : toIso(r.rateLimitWindowStart),
     rateLimitCount: allExpired ? 0 : r.rateLimitCount,
     rateLimitBlockedUntil: allExpired ? null : toIso(r.rateLimitBlockedUntil),
+    createdAt: (r.createdAt || r.lastMessageAt).toISOString(),
     lastMessageAt: r.lastMessageAt.toISOString(),
     lastMessagePreview: allExpired ? '' : r.lastMessagePreview,
+    ...crm,
     messages: [...r.messages].reverse().map((m) => ({
       id: m.id,
       conversationId: m.conversationId,
@@ -1900,7 +2049,7 @@ export async function purgeExpiredChatbotData(
           conv.mode = targetMode;
           conv.completed = false;
           conv.unreadCount = 0;
-          conv.cartData = createEmptyCartState();
+          conv.cartData = preserveCartCrmMeta(conv.cartData, createEmptyCartState());
           conv.cartUpdatedAt = null;
           conv.rateLimitWindowStart = null;
           conv.rateLimitCount = 0;
@@ -2115,7 +2264,7 @@ export async function purgeExpiredChatbotData(
             mode: targetMode,
             completed: false,
             unreadCount: 0,
-            cartData: createEmptyCartState() as any,
+            cartData: preserveCartCrmMeta(conv.cartData, createEmptyCartState()) as any,
             cartUpdatedAt: null,
             rateLimitWindowStart: null,
             rateLimitCount: 0,
@@ -2130,3 +2279,136 @@ export async function purgeExpiredChatbotData(
 
   return { deletedMessages, deletedMediaFiles, sanitizedConversations, promotedReceipts };
 }
+
+const CHATBOT_TEMPLATES_PROVIDER_KEY = 'chatbot_templates_v1';
+
+function normalizeTemplatesArray(raw: unknown): ChatbotTemplateRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ChatbotTemplateRecord[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const id = String((item as any).id || '').trim();
+    const name = String((item as any).name || '').trim();
+    const content = String((item as any).content || '').trim();
+    if (!id || !name || !content) continue;
+    out.push({
+      id,
+      name: name.slice(0, 80),
+      content: content.slice(0, 2000),
+      createdAt:
+        typeof (item as any).createdAt === 'string' && (item as any).createdAt
+          ? (item as any).createdAt
+          : new Date().toISOString(),
+    });
+  }
+  return out;
+}
+
+export async function listTemplatesForStore(
+  prisma: PrismaClient,
+  storeId: string
+): Promise<ChatbotTemplateRecord[]> {
+  if (!useDb() || typeof (prisma as any)?.storeShippingIntegration?.findUnique !== 'function') {
+    return [...(memTemplatesByStore.get(storeId) || [])];
+  }
+  try {
+    const row = await prisma.storeShippingIntegration.findUnique({
+      where: {
+        storeId_provider: {
+          storeId,
+          provider: CHATBOT_TEMPLATES_PROVIDER_KEY,
+        },
+      },
+      select: { config: true },
+    });
+    const list = normalizeTemplatesArray((row?.config as any)?.templates);
+    memTemplatesByStore.set(storeId, list);
+    return list;
+  } catch {
+    return [...(memTemplatesByStore.get(storeId) || [])];
+  }
+}
+
+export async function createStoreTemplate(
+  prisma: PrismaClient,
+  storeId: string,
+  name: string,
+  content: string
+): Promise<{ template: ChatbotTemplateRecord; templates: ChatbotTemplateRecord[] }> {
+  const existing = await listTemplatesForStore(prisma, storeId);
+  const template: ChatbotTemplateRecord = {
+    id: genId('tpl'),
+    name: name.trim().slice(0, 80),
+    content: content.trim().slice(0, 2000),
+    createdAt: new Date().toISOString(),
+  };
+  const templates = [template, ...existing].slice(0, 100);
+  memTemplatesByStore.set(storeId, templates);
+
+  if (useDb() && typeof (prisma as any)?.storeShippingIntegration?.upsert === 'function') {
+    try {
+      await prisma.storeShippingIntegration.upsert({
+        where: {
+          storeId_provider: {
+            storeId,
+            provider: CHATBOT_TEMPLATES_PROVIDER_KEY,
+          },
+        },
+        update: {
+          config: { templates } as any,
+        },
+        create: {
+          storeId,
+          provider: CHATBOT_TEMPLATES_PROVIDER_KEY,
+          isConnected: false,
+          config: { templates } as any,
+        },
+      });
+    } catch {
+      /* fallback in memTemplatesByStore */
+    }
+  }
+
+  return { template, templates };
+}
+
+export async function deleteStoreTemplate(
+  prisma: PrismaClient,
+  storeId: string,
+  templateId: string
+): Promise<{ deleted: boolean; templates: ChatbotTemplateRecord[] }> {
+  const existing = await listTemplatesForStore(prisma, storeId);
+  const templates = existing.filter((t) => t.id !== templateId);
+  const deleted = templates.length !== existing.length;
+  if (!deleted) {
+    return { deleted: false, templates: existing };
+  }
+
+  memTemplatesByStore.set(storeId, templates);
+  if (useDb() && typeof (prisma as any)?.storeShippingIntegration?.upsert === 'function') {
+    try {
+      await prisma.storeShippingIntegration.upsert({
+        where: {
+          storeId_provider: {
+            storeId,
+            provider: CHATBOT_TEMPLATES_PROVIDER_KEY,
+          },
+        },
+        update: {
+          config: { templates } as any,
+        },
+        create: {
+          storeId,
+          provider: CHATBOT_TEMPLATES_PROVIDER_KEY,
+          isConnected: false,
+          config: { templates } as any,
+        },
+      });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return { deleted: true, templates };
+}
+
