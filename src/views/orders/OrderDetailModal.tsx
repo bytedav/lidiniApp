@@ -645,13 +645,6 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               })}
             </div>
 
-            {isFinalized && (
-              <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
-                <IoLockClosedOutline className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                <span>Pedido finalizado · Solo vista, la edición está desactivada.</span>
-              </div>
-            )}
-
             {order.rejectionReason && (stage === 'rechazado' || stage === 'cancelado') && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-0.5">
                 <div className="font-bold">Motivo: {order.rejectionReason}</div>
