@@ -54,6 +54,7 @@ import {
   IoSwapHorizontalOutline,
   IoCookieOutline,
   IoGlobeOutline,
+  IoCloseOutline,
 } from './Icons';
 import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -362,9 +363,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [menuSearchQuery, setMenuSearchQuery] = useState('');
+  const [activeCommandIndex, setActiveCommandIndex] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const collapsedSearchPopoverRef = useRef<HTMLDivElement>(null);
+  const commandListRef = useRef<HTMLDivElement>(null);
 
   const [teamPopover, setTeamPopover] = useState<{ top: number; left: number } | null>(null);
   const teamPopoverRef = useRef<HTMLDivElement>(null);
@@ -385,14 +388,28 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   useEffect(() => {
     if (isSearchOpen) {
+      setActiveCommandIndex(0);
       const id = window.setTimeout(() => {
         searchInputRef.current?.focus();
       }, 20);
       return () => window.clearTimeout(id);
     } else {
       setMenuSearchQuery('');
+      setActiveCommandIndex(0);
     }
   }, [isSearchOpen]);
+
+  useEffect(() => {
+    setActiveCommandIndex(0);
+  }, [menuSearchQuery]);
+
+  useEffect(() => {
+    if (!sidebarCollapsed || !isSearchOpen || !commandListRef.current) return;
+    const activeEl = commandListRef.current.querySelector<HTMLElement>(
+      `[data-cmd-index="${activeCommandIndex}"]`
+    );
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [activeCommandIndex, sidebarCollapsed, isSearchOpen]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -866,120 +883,142 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   const normalizedQuery = menuSearchQuery.trim().toLowerCase();
   const searchableItems: SearchMenuResult[] = [];
-  if (normalizedQuery) {
-    allSidebarEntries.forEach((entry) => {
+  const topCommandNavItems: SearchMenuResult[] = [];
+
+  allSidebarEntries.forEach((entry) => {
+    const defaultSubAction =
+      entry.id === 'vendedor'
+        ? () => navigateTo('configuracion', 'informacion-general')
+        : entry.id === 'canales'
+          ? () => {
+              onChatbotFilterChange?.('all');
+              navigateTo('chatbot');
+            }
+          : undefined;
+
+    if (entry.onClick || entry.comingSoon || defaultSubAction) {
+      const entryItem: SearchMenuResult = {
+        id: entry.id,
+        label: entry.label,
+        icon: entry.icon,
+        comingSoon: entry.comingSoon,
+        badgeText: entry.badgeText,
+        onSelect: () => {
+          if (entry.comingSoon) {
+            triggerComingSoon(entry.label);
+            return;
+          }
+          if (entry.onClick) {
+            entry.onClick();
+          } else {
+            defaultSubAction?.();
+          }
+          setIsSearchOpen(false);
+        },
+      };
+      topCommandNavItems.push(entryItem);
       if (entry.onClick || entry.comingSoon) {
+        searchableItems.push(entryItem);
+      }
+    }
+
+    entry.subItems?.forEach((sub) => {
+      if (sub.subItems && sub.subItems.length > 0) {
+        sub.subItems.forEach((nested) => {
+          searchableItems.push({
+            id: nested.id,
+            label: nested.label,
+            group: `${entry.label} · ${sub.label}`,
+            icon: sub.icon,
+            comingSoon: nested.comingSoon,
+            badgeText: nested.badgeText,
+            onSelect: () => {
+              if (nested.comingSoon || !nested.onClick) {
+                triggerComingSoon(nested.label);
+                return;
+              }
+              nested.onClick();
+              setIsSearchOpen(false);
+            },
+          });
+        });
+      } else {
         searchableItems.push({
-          id: entry.id,
-          label: entry.label,
-          icon: entry.icon,
-          comingSoon: entry.comingSoon,
-          badgeText: entry.badgeText,
+          id: sub.id,
+          label: sub.label,
+          group: entry.label,
+          icon: sub.icon || entry.icon,
+          comingSoon: sub.comingSoon,
+          badgeText: sub.badgeText,
           onSelect: () => {
-            if (entry.comingSoon) {
-              triggerComingSoon(entry.label);
+            if (sub.comingSoon || !sub.onClick) {
+              triggerComingSoon(sub.label);
               return;
             }
-            entry.onClick?.();
+            sub.onClick();
             setIsSearchOpen(false);
           },
         });
       }
-      entry.subItems?.forEach((sub) => {
-        if (sub.subItems && sub.subItems.length > 0) {
-          sub.subItems.forEach((nested) => {
-            searchableItems.push({
-              id: nested.id,
-              label: nested.label,
-              group: `${entry.label} · ${sub.label}`,
-              icon: sub.icon,
-              comingSoon: nested.comingSoon,
-              badgeText: nested.badgeText,
-              onSelect: () => {
-                if (nested.comingSoon || !nested.onClick) {
-                  triggerComingSoon(nested.label);
-                  return;
-                }
-                nested.onClick();
-                setIsSearchOpen(false);
-              },
-            });
-          });
-        } else {
-          searchableItems.push({
-            id: sub.id,
-            label: sub.label,
-            group: entry.label,
-            icon: sub.icon || entry.icon,
-            comingSoon: sub.comingSoon,
-            badgeText: sub.badgeText,
-            onSelect: () => {
-              if (sub.comingSoon || !sub.onClick) {
-                triggerComingSoon(sub.label);
-                return;
-              }
-              sub.onClick();
-              setIsSearchOpen(false);
-            },
-          });
-        }
-      });
     });
-    if (isDefaultStoreNav) {
-      searchableItems.push(
-        {
-          id: 'search-configuracion',
-          label: 'Configuración',
-          group: 'Más',
-          icon: <IoSettingsOutline className="w-4 h-4" />,
-          onSelect: () => {
-            navigateTo('configuracion', 'informacion-general');
-            setIsSearchOpen(false);
-          },
+  });
+
+  if (isDefaultStoreNav) {
+    const extraNavItems: SearchMenuResult[] = [
+      {
+        id: 'search-configuracion',
+        label: 'Configuración',
+        group: 'Más',
+        icon: <IoSettingsOutline className="w-[18px] h-[18px]" />,
+        onSelect: () => {
+          navigateTo('configuracion', 'informacion-general');
+          setIsSearchOpen(false);
         },
-        ...(onOpenHelp
-          ? [
-              {
-                id: 'search-centro-ayuda',
-                label: 'Centro de ayuda',
-                group: 'Más',
-                icon: <IoHeadsetOutline className="w-4 h-4" />,
-                onSelect: () => {
-                  setIsSearchOpen(false);
-                  onOpenHelp();
-                },
+      },
+      ...(onOpenHelp
+        ? [
+            {
+              id: 'search-centro-ayuda',
+              label: 'Centro de ayuda',
+              group: 'Más',
+              icon: <IoHeadsetOutline className="w-[18px] h-[18px]" />,
+              onSelect: () => {
+                setIsSearchOpen(false);
+                onOpenHelp();
               },
-            ]
-          : []),
-        ...(onOpenFeedback
-          ? [
-              {
-                id: 'search-opinion',
-                label: 'Danos tu opinión',
-                group: 'Más',
-                icon: <MenuOpinionIcon className="w-4 h-4" />,
-                onSelect: () => {
-                  setIsSearchOpen(false);
-                  onOpenFeedback();
-                },
+            },
+          ]
+        : []),
+      ...(onOpenFeedback
+        ? [
+            {
+              id: 'search-opinion',
+              label: 'Danos tu opinión',
+              group: 'Más',
+              icon: <MenuOpinionIcon className="w-[18px] h-[18px]" />,
+              onSelect: () => {
+                setIsSearchOpen(false);
+                onOpenFeedback();
               },
-            ]
-          : []),
-        {
-          id: 'search-planes',
-          label: 'Planes y precios',
-          icon: <MenuPromocionesIcon className="w-4 h-4" />,
-          onSelect: () => {
-            setIsSearchOpen(false);
-            if (onOpenPlans) {
-              onOpenPlans();
-            } else {
-              navigateTo('inicio', 'general');
-            }
-          },
-        }
-      );
-    }
+            },
+          ]
+        : []),
+      {
+        id: 'search-planes',
+        label: 'Planes y precios',
+        icon: <MenuPromocionesIcon className="w-[18px] h-[18px]" />,
+        onSelect: () => {
+          setIsSearchOpen(false);
+          if (onOpenPlans) {
+            onOpenPlans();
+          } else {
+            navigateTo('inicio', 'general');
+          }
+        },
+      },
+    ];
+    searchableItems.push(...extraNavItems);
+    topCommandNavItems.push(...extraNavItems);
   }
 
   const filteredSearchResults = normalizedQuery
@@ -989,6 +1028,69 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           (item.group && item.group.toLowerCase().includes(normalizedQuery))
       )
     : [];
+
+  const quickActionsAll: SearchMenuResult[] = isDefaultStoreNav
+    ? [
+        {
+          id: 'quick-nueva-campana',
+          label: 'Nueva campaña',
+          comingSoon: true,
+          badgeText: 'Pronto',
+          onSelect: () => triggerComingSoon('Nueva campaña'),
+        },
+        {
+          id: 'quick-nueva-automatizacion',
+          label: 'Nueva automatización',
+          comingSoon: true,
+          badgeText: 'Pronto',
+          onSelect: () => triggerComingSoon('Nueva automatización'),
+        },
+        {
+          id: 'quick-importar-csv',
+          label: 'Importar CSV',
+          comingSoon: true,
+          badgeText: 'Pronto',
+          onSelect: () => triggerComingSoon('Importar CSV'),
+        },
+        {
+          id: 'quick-sincronizar-meta',
+          label: 'Sincronizar con Meta',
+          comingSoon: true,
+          badgeText: 'Pronto',
+          onSelect: () => triggerComingSoon('Sincronizar con Meta'),
+        },
+      ]
+    : [];
+
+  const commandQuickActions = normalizedQuery
+    ? quickActionsAll.filter((item) => item.label.toLowerCase().includes(normalizedQuery))
+    : quickActionsAll;
+
+  const commandNavItems = normalizedQuery ? filteredSearchResults : topCommandNavItems;
+  const visibleCommandItems = [...commandQuickActions, ...commandNavItems];
+
+  const handleCommandInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (visibleCommandItems.length === 0) return;
+      setActiveCommandIndex((prev) => (prev + 1) % visibleCommandItems.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (visibleCommandItems.length === 0) return;
+      setActiveCommandIndex(
+        (prev) => (prev - 1 + visibleCommandItems.length) % visibleCommandItems.length
+      );
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const targetItem = visibleCommandItems[activeCommandIndex];
+      if (targetItem) {
+        targetItem.onSelect();
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setIsSearchOpen(false);
+    }
+  };
 
   const totalNotifCount = pendingOrdersCount + pendingCount;
 
@@ -1283,7 +1385,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {/* Laptop / Desktop Left Sidebar (>= md) */}
       <aside
         ref={asideRef}
-        className={`hidden md:flex flex-col shrink-0 self-start bg-[#f8fafc] sticky top-0 h-[100dvh] z-30 transition-all duration-200 ${
+        className={`hidden md:flex flex-col shrink-0 self-start bg-[#f8fafc] md:border-r md:border-slate-200/75 sticky top-0 h-[100dvh] z-30 transition-all duration-200 ${
           sidebarCollapsed ? 'w-[68px]' : 'w-[248px]'
         }`}
       >
@@ -1355,83 +1457,71 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
         </div>
 
-        {/* Store / Admin selector pill */}
-        <div className={`pb-2.5 shrink-0 ${sidebarCollapsed ? 'px-2' : 'px-3'}`}>
-          {isAdminMode ? (
-            sidebarCollapsed ? (
-              onNavigateToCatalog ? (
-                <button
-                  type="button"
-                  onClick={onNavigateToCatalog}
-                  onMouseEnter={(e) => showCollapsedTooltip('Mi Catálogo', e.currentTarget)}
-                  onMouseLeave={hideCollapsedTooltip}
-                  aria-label="Mi Catálogo"
-                  className="mx-auto flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#164e43] transition-colors cursor-pointer"
-                >
-                  <IoStorefrontOutline className="w-4 h-4" />
-                </button>
-              ) : (
-                <div
-                  title={adminRole ? adminRole.toUpperCase() : 'ADMIN'}
-                  className="mx-auto flex items-center justify-center w-10 h-10 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800"
-                >
-                  <IoShieldCheckmarkOutline className="w-4 h-4" />
-                </div>
-              )
-            ) : (
-              <div className="rounded-xl border border-slate-200 bg-white p-2 space-y-2">
-                <div className="flex items-center justify-between gap-2 px-1">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg">
-                    {adminRole ? adminRole.toUpperCase() : 'ADMIN'}
-                  </span>
-                </div>
-                {onNavigateToCatalog && (
+        {/* Store / Admin selector pill (hidden when collapsed in store mode) */}
+        {(!sidebarCollapsed || isAdminMode) && (
+          <div className={`pb-2.5 shrink-0 ${sidebarCollapsed ? 'px-2' : 'px-3'}`}>
+            {isAdminMode ? (
+              sidebarCollapsed ? (
+                onNavigateToCatalog ? (
                   <button
                     type="button"
                     onClick={onNavigateToCatalog}
-                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold text-xs transition-colors cursor-pointer border border-slate-200"
+                    onMouseEnter={(e) => showCollapsedTooltip('Mi Catálogo', e.currentTarget)}
+                    onMouseLeave={hideCollapsedTooltip}
+                    aria-label="Mi Catálogo"
+                    className="mx-auto flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#164e43] transition-colors cursor-pointer"
                   >
-                    <span className="flex items-center gap-1.5">
-                      <IoStorefrontOutline className="w-4 h-4 text-[#164e43]" />
-                      <span>Mi Catálogo</span>
-                    </span>
-                    <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
+                    <IoStorefrontOutline className="w-4 h-4" />
                   </button>
-                )}
-              </div>
-            )
-          ) : sidebarCollapsed ? (
-            <a
-              href={`https://lidini.com/${storeSlug || ''}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              onMouseEnter={(e) =>
-                showCollapsedTooltip(`VER TIENDA (${storeSlug || 'lidini.com'})`, e.currentTarget)
-              }
-              onMouseLeave={hideCollapsedTooltip}
-              aria-label="Ver tienda"
-              className="mx-auto flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
-            >
-              <IoOpenOutline className="w-4 h-4 text-slate-600" />
-            </a>
-          ) : (
-            <a
-              href={`https://lidini.com/${storeSlug || ''}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Abrir tienda pública"
-              className="flex items-center justify-between gap-2 w-full px-3 py-2 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer shadow-2xs"
-            >
-              <span className="text-[13px] font-semibold text-slate-800 truncate">
-                {storeSlug || 'Mi tienda'}
-              </span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 shrink-0">
-                <span>VER TIENDA</span>
-                <IoOpenOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              </span>
-            </a>
-          )}
-        </div>
+                ) : (
+                  <div
+                    title={adminRole ? adminRole.toUpperCase() : 'ADMIN'}
+                    className="mx-auto flex items-center justify-center w-10 h-10 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800"
+                  >
+                    <IoShieldCheckmarkOutline className="w-4 h-4" />
+                  </div>
+                )
+              ) : (
+                <div className="rounded-xl border border-slate-200 bg-white p-2 space-y-2">
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg">
+                      {adminRole ? adminRole.toUpperCase() : 'ADMIN'}
+                    </span>
+                  </div>
+                  {onNavigateToCatalog && (
+                    <button
+                      type="button"
+                      onClick={onNavigateToCatalog}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold text-xs transition-colors cursor-pointer border border-slate-200"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <IoStorefrontOutline className="w-4 h-4 text-[#164e43]" />
+                        <span>Mi Catálogo</span>
+                      </span>
+                      <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
+                    </button>
+                  )}
+                </div>
+              )
+            ) : (
+              <a
+                href={`https://lidini.com/${storeSlug || ''}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Abrir tienda pública"
+                className="flex items-center justify-between gap-2 w-full px-3 py-2 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer shadow-2xs"
+              >
+                <span className="text-[13px] font-semibold text-slate-800 truncate">
+                  {storeSlug || 'Mi tienda'}
+                </span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 shrink-0">
+                  <span>VER TIENDA</span>
+                  <IoOpenOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                </span>
+              </a>
+            )}
+          </div>
+        )}
 
         {/* Inline Menu Search Input (when expanded & search active) */}
         {!sidebarCollapsed && isSearchOpen && (
@@ -1453,10 +1543,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
         )}
 
-        {/* Scrollable Vertical Menu */}
+        {/* Vertical Menu (non-scrollable in collapsed mode: only shows items fitting viewport height) */}
         <nav
           aria-label="Menú principal"
-          className={`flex-1 min-h-0 overflow-y-auto py-1 space-y-0.5 ${sidebarCollapsed ? 'px-2' : 'px-2.5'}`}
+          className={`flex-1 min-h-0 py-1 space-y-0.5 ${
+            sidebarCollapsed ? 'overflow-hidden px-2' : 'overflow-y-auto px-2.5'
+          }`}
         >
           {!sidebarCollapsed && isSearchOpen && normalizedQuery ? (
             filteredSearchResults.length > 0 ? (
@@ -2055,63 +2147,153 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
       )}
 
-      {/* Floating Menu Search Popover when Sidebar is Collapsed */}
+      {/* Centered Command Palette Search Modal when Sidebar is Collapsed */}
       {sidebarCollapsed && isSearchOpen && (
         <div
-          ref={collapsedSearchPopoverRef}
-          style={{ top: '88px', left: '76px' }}
-          className="hidden md:flex flex-col fixed z-50 w-72 max-h-[calc(100dvh-104px)] bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2.5 animate-scale-in"
+          onClick={() => setIsSearchOpen(false)}
+          className="hidden md:flex fixed inset-0 z-50 bg-slate-950/45 items-start justify-center pt-16 sm:pt-20 px-4 animate-fade-in"
         >
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white border-2 border-[#10b981]">
-            <IoSearchOutline className="w-4 h-4 text-slate-400 shrink-0" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={menuSearchQuery}
-              onChange={(e) => setMenuSearchQuery(e.target.value)}
-              placeholder="Buscar en el menú..."
-              className="flex-1 min-w-0 bg-transparent text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none"
-            />
-            <kbd className="px-1.5 py-0.5 text-[10px] font-medium text-slate-400 bg-slate-50 border border-slate-200 rounded-md shrink-0">
-              Ctrl+K
-            </kbd>
-          </div>
+          <div
+            ref={collapsedSearchPopoverRef}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Buscar en el menú"
+            className="w-full max-w-[540px] bg-white rounded-2xl border border-slate-200/90 shadow-2xl overflow-hidden flex flex-col animate-scale-in"
+          >
+            {/* Top Search Input Bar */}
+            <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-100">
+              <IoSearchOutline className="w-[18px] h-[18px] text-slate-400 shrink-0" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={menuSearchQuery}
+                onChange={(e) => setMenuSearchQuery(e.target.value)}
+                onKeyDown={handleCommandInputKeyDown}
+                placeholder="Buscar en el menú..."
+                className="flex-1 min-w-0 bg-transparent text-[15px] text-slate-800 placeholder:text-slate-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setIsSearchOpen(false)}
+                aria-label="Cerrar buscador"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+              >
+                <IoCloseOutline className="w-4 h-4" />
+              </button>
+            </div>
 
-          {normalizedQuery && (
-            <div className="mt-2 overflow-y-auto space-y-0.5 max-h-72">
-              {filteredSearchResults.length > 0 ? (
-                filteredSearchResults.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={item.onSelect}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
-                      item.comingSoon
-                        ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 font-medium'
-                        : 'text-slate-700 hover:text-slate-950 hover:bg-slate-50 font-medium'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      {item.icon && <span className="shrink-0 text-slate-400">{item.icon}</span>}
-                      <span className="min-w-0">
-                        <span className="block truncate">{item.label}</span>
-                        {item.group && (
-                          <span className="block text-[11px] text-slate-400 truncate">
-                            {item.group}
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                    {item.badgeText && renderProntoBadge(item.badgeText)}
-                  </button>
-                ))
-              ) : (
-                <div className="px-3 py-4 text-center text-xs text-slate-400">
+            {/* Scrollable Sections */}
+            <div
+              ref={commandListRef}
+              className="max-h-[360px] overflow-y-auto px-2.5 py-2.5"
+            >
+              {visibleCommandItems.length === 0 ? (
+                <div className="py-10 text-center text-[13px] text-slate-400">
                   Sin resultados en el menú
                 </div>
+              ) : (
+                <>
+                  {commandQuickActions.length > 0 && (
+                    <div>
+                      <div className="px-3 pb-1.5 text-[12px] font-semibold text-slate-400">
+                        Acciones rápidas
+                      </div>
+                      <div className="space-y-0.5">
+                        {commandQuickActions.map((item, idx) => {
+                          const isSelected = activeCommandIndex === idx;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              data-cmd-index={idx}
+                              onMouseEnter={() => setActiveCommandIndex(idx)}
+                              onClick={item.onSelect}
+                              className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] transition-colors cursor-pointer text-left ${
+                                isSelected
+                                  ? 'bg-[#f0fdf4] text-[#164e43] font-medium'
+                                  : 'text-slate-700 hover:bg-slate-50 font-medium'
+                              }`}
+                            >
+                              <span className="truncate">{item.label}</span>
+                              {item.badgeText && renderProntoBadge(item.badgeText)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {commandNavItems.length > 0 && (
+                    <div
+                      className={
+                        commandQuickActions.length > 0
+                          ? 'mt-2 pt-2.5 border-t border-slate-100'
+                          : ''
+                      }
+                    >
+                      <div className="px-3 pb-1.5 text-[12px] font-semibold text-slate-400">
+                        Navegación
+                      </div>
+                      <div className="space-y-0.5">
+                        {commandNavItems.map((item, idx) => {
+                          const globalIdx = commandQuickActions.length + idx;
+                          const isSelected = activeCommandIndex === globalIdx;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              data-cmd-index={globalIdx}
+                              onMouseEnter={() => setActiveCommandIndex(globalIdx)}
+                              onClick={item.onSelect}
+                              className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] transition-colors cursor-pointer text-left ${
+                                isSelected
+                                  ? 'bg-[#f0fdf4] text-[#164e43] font-medium'
+                                  : item.comingSoon
+                                    ? 'text-slate-400 hover:bg-slate-50 font-medium'
+                                    : 'text-slate-700 hover:bg-slate-50 font-medium'
+                              }`}
+                            >
+                              <span className="flex items-center gap-3 min-w-0">
+                                {item.icon && (
+                                  <span
+                                    className={`shrink-0 ${
+                                      isSelected
+                                        ? 'text-[#164e43]'
+                                        : item.comingSoon
+                                          ? 'text-slate-400'
+                                          : 'text-slate-600'
+                                    }`}
+                                  >
+                                    {item.icon}
+                                  </span>
+                                )}
+                                <span className="min-w-0 truncate">
+                                  {item.label}
+                                  {normalizedQuery && item.group && (
+                                    <span className="ml-2 text-[12px] text-slate-400 font-normal">
+                                      · {item.group}
+                                    </span>
+                                  )}
+                                </span>
+                              </span>
+                              {item.badgeText && renderProntoBadge(item.badgeText)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
-          )}
+
+            {/* Bottom Keyboard Hints Footer */}
+            <div className="px-4 py-2.5 border-t border-slate-100 bg-white flex items-center gap-4 text-[12px] text-slate-400">
+              <span>↑↓ navegar</span>
+              <span>↵ abrir</span>
+            </div>
+          </div>
         </div>
       )}
 
@@ -2378,14 +2560,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
       )}
 
-      {/* Right Main Area: unified rounded panel on desktop */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0 md:p-2 md:pl-0">
+      {/* Right Main Area: flat white workspace without rounded box borders */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-white">
         <div
-          className={`flex-1 flex flex-col min-w-0 min-h-0 md:bg-white md:rounded-2xl md:border md:border-slate-200/90 md:shadow-2xs ${
+          className={`flex-1 flex flex-col min-w-0 min-h-0 bg-white ${
             activeTab === 'chatbot' ? 'md:overflow-hidden' : 'md:overflow-x-clip'
           }`}
         >
-          {/* Desktop top strip integrated inside the rounded panel */}
+          {/* Desktop top strip */}
           <div className="hidden md:flex items-center justify-between px-4 lg:px-6 pt-3 pb-1 shrink-0">
             <button
               type="button"
