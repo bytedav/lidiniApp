@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import { PromocionarSubTab, StoreSettings } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { 
@@ -27,6 +28,25 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
   const [printedSlideIndex, setPrintedSlideIndex] = useState(0);
 
   const storeUrl = `https://lidini.com/${settings.username || ''}`;
+  const [qrCodeUrl, setQrCodeUrl] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    QRCode.toDataURL(storeUrl, {
+      width: 300,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+    })
+      .then((dataUrl) => {
+        if (active) setQrCodeUrl(dataUrl);
+      })
+      .catch(() => {
+        if (active) setQrCodeUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [storeUrl]);
 
   const handleCopy = (text: string, type: 'store' | 'bio') => {
     navigator.clipboard?.writeText(text);
@@ -38,8 +58,6 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
       setTimeout(() => setCopiedBioLink(false), 2000);
     }
   };
-
-  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(storeUrl)}`;
 
   const handleDownloadPrintDesign = () => {
     const isVertical = printedSlideIndex === 1;
@@ -444,14 +462,13 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
 
                     <div className="flex items-center gap-3 bg-white/85 p-2.5 rounded-lg border border-emerald-200">
                       <div className="w-16 h-16 bg-white p-1 rounded border border-slate-300 flex items-center justify-center shrink-0 overflow-hidden">
-                        <img
-                          src={qrCodeUrl}
-                          alt="QR Code"
-                          className="w-full h-full object-contain"
-                          onError={(e) => {
-                            (e.target as HTMLElement).style.display = 'none';
-                          }}
-                        />
+                        {qrCodeUrl && (
+                          <img
+                            src={qrCodeUrl}
+                            alt="QR Code"
+                            className="w-full h-full object-contain"
+                          />
+                        )}
                       </div>
                       <div className="space-y-1 text-xs text-slate-700">
                         <div className="font-bold text-xs text-emerald-950">
@@ -489,14 +506,13 @@ export const PromoteView: React.FC<PromoteViewProps> = ({ settings }) => {
 
                     <div className="flex flex-col items-center gap-3 bg-white/85 p-3.5 rounded-lg border border-emerald-200">
                       <div className="w-24 h-24 bg-white p-1.5 rounded-lg border border-slate-300 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
-                        <img
-                          src={qrCodeUrl}
-                          alt="QR Code"
-                          className="w-full h-full object-contain"
-                          onError={(e) => {
-                            (e.target as HTMLElement).style.display = 'none';
-                          }}
-                        />
+                        {qrCodeUrl && (
+                          <img
+                            src={qrCodeUrl}
+                            alt="QR Code"
+                            className="w-full h-full object-contain"
+                          />
+                        )}
                       </div>
 
                       <div className="w-full space-y-1.5 text-xs text-slate-700">

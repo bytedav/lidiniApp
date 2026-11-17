@@ -568,21 +568,63 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
   }, [config?.lastQrCode]);
 
   // Poll Evolution API for QR refresh & scan detection while status === 'qr'
+  const lastQrAtRef = useRef<string | null | undefined>(null);
+  const hasLastQrRef = useRef<boolean>(false);
+  lastQrAtRef.current = config?.lastQrAt;
+  hasLastQrRef.current = Boolean(config?.lastQrCode);
+
   useEffect(() => {
     if (config?.connectionStatus !== 'qr' || !evolutionConfigured) return;
-    const timer = window.setInterval(async () => {
-      const res = await pollChatbotQr(storeSlug, storeId);
-      if (!res?.success) return;
-      if (res.connected || res.config?.connectionStatus === 'connected') {
-        showToast('WhatsApp vinculado correctamente');
-        void loadStatus(true);
-      } else if (res.qrBase64 || res.qrCode) {
-        const nextQr = res.qrBase64 || res.qrCode || null;
-        setConfig((prev) => (prev ? { ...prev, lastQrCode: nextQr } : prev));
+
+    let cancelled = false;
+    let inFlight = false;
+
+    const runPoll = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      try {
+        const res = await pollChatbotQr(storeSlug, storeId);
+        if (cancelled || !res?.success) return;
+
+        if (res.connected || res.config?.connectionStatus === 'connected') {
+          showToast('WhatsApp vinculado correctamente');
+          void loadStatus(true);
+          return;
+        }
+
+        if (res.config?.connectionStatus === 'disconnected') {
+          setConfig(res.config);
+          return;
+        }
+
+        const nextQr = res.qrBase64 || res.qrCode || res.config?.lastQrCode || null;
+        setConfig((prev) => {
+          if (res.config) {
+            return { ...res.config, lastQrCode: nextQr };
+          }
+          return prev ? { ...prev, lastQrCode: nextQr } : prev;
+        });
+      } finally {
+        inFlight = false;
       }
-    }, 4500);
-    return () => window.clearInterval(timer);
-  }, [config?.connectionStatus, evolutionConfigured, storeSlug, storeId, loadStatus]);
+    };
+
+    const lastQrAtMs = lastQrAtRef.current ? new Date(lastQrAtRef.current).getTime() : 0;
+    const isMissingOrStale =
+      !hasLastQrRef.current || !Number.isFinite(lastQrAtMs) || Date.now() - lastQrAtMs > 15_000;
+    if (isMissingOrStale) {
+      void runPoll();
+    }
+
+    const timer = window.setInterval(() => {
+      void runPoll();
+    }, 3500);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [config?.connectionStatus, evolutionConfigured, storeSlug, storeId, loadStatus, showToast]);
 
   const selectedConversation = useMemo(
     () => conversations.find((c) => c.id === selectedConvId) || null,

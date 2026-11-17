@@ -11,6 +11,7 @@ import {
   normalizeWhatsappTarget,
   createOrFetchEvolutionInstance,
   connectEvolutionInstance,
+  fetchEvolutionQrCode,
   getEvolutionConnectionState,
   findEvolutionGoInstance,
   listAllEvolutionGoInstances,
@@ -65,6 +66,7 @@ import {
 } from './chatbotStoreRepo';
 import {
   disconnectStoreSubscribers,
+  hasActiveStoreSubscribers,
   publishStoreEvent,
   subscribeStoreEvents,
 } from './chatbotRealtime';
@@ -1001,6 +1003,136 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         }
       });
     incomingQueueByKey.set(key, next);
+  }
+
+  const QR_STALE_RENEW_MS = 45_000;
+  const QR_RENEW_COOLDOWN_MS = 12_000;
+  const lastQrResetAttemptAtByStore = new Map<string, number>();
+  const qrRenewInFlightByStore = new Map<
+    string,
+    Promise<{
+      config: ChatbotConfigRecord;
+      qrBase64: string | null;
+      qrCode: string | null;
+      connected?: boolean;
+    }>
+  >();
+
+  function isSameQrPayload(
+    existingQr: string | null | undefined,
+    nextBase64?: string | null,
+    nextCode?: string | null
+  ): boolean {
+    const current = String(existingQr || '').trim();
+    if (!current) return false;
+    const candB64 = String(nextBase64 || '').trim();
+    const candCode = String(nextCode || '').trim();
+    return Boolean((candB64 && candB64 === current) || (candCode && candCode === current));
+  }
+
+  async function renewStoreQrSession(params: {
+    storeId: string;
+    storeUsername?: string | null;
+    cfg: ChatbotConfigRecord;
+    webhookUrl: string;
+    forceRecreate?: boolean;
+  }): Promise<{
+    config: ChatbotConfigRecord;
+    qrBase64: string | null;
+    qrCode: string | null;
+    connected?: boolean;
+  }> {
+    const { storeId, storeUsername, cfg, webhookUrl, forceRecreate = false } = params;
+    const existingPromise = qrRenewInFlightByStore.get(storeId);
+    if (existingPromise) {
+      return existingPromise;
+    }
+
+    const task = (async () => {
+      lastQrResetAttemptAtByStore.set(storeId, Date.now());
+      const instanceName =
+        cfg.evolutionInstanceName || normalizeEvolutionInstanceName(storeUsername || storeId);
+      const previousQr = cfg.lastQrCode;
+
+      const markConnected = async (phone?: string | null) => {
+        const connectedCfg = await updateChatbotConfig(prisma, storeId, {
+          evolutionInstanceName: instanceName,
+          connectionStatus: 'connected',
+          hasConnectedBefore: true,
+          connectedPhone: phone || cfg.connectedPhone || null,
+          lastQrCode: null,
+          disconnectNotifiedAt: null,
+        });
+        publishStoreEvent({ type: 'config:updated', storeId, config: connectedCfg });
+        return {
+          config: connectedCfg,
+          qrBase64: null,
+          qrCode: null,
+          connected: true,
+        };
+      };
+
+      let evoQrBase64: string | null = null;
+      let evoQrCode: string | null = null;
+
+      if (!forceRecreate && cfg.evolutionInstanceName) {
+        const liveState = await getEvolutionConnectionState(instanceName);
+        if (liveState.ok && liveState.state === 'open') {
+          return markConnected(liveState.phone);
+        }
+        if (!liveState.notFound) {
+          const connRes = await connectEvolutionInstance(instanceName, webhookUrl);
+          if (connRes.ok && connRes.state === 'open') {
+            return markConnected(connRes.phone);
+          }
+          if (
+            connRes.ok &&
+            (connRes.qrBase64 || connRes.qrCode) &&
+            !isSameQrPayload(previousQr, connRes.qrBase64, connRes.qrCode)
+          ) {
+            evoQrBase64 = connRes.qrBase64 || null;
+            evoQrCode = connRes.qrCode || null;
+          }
+        }
+      }
+
+      // If reconnecting the existing instance didn't produce a fresh QR, cleanly recreate the unlinked instance
+      if (!evoQrBase64 && !evoQrCode) {
+        const recreated = await createOrFetchEvolutionInstance(instanceName, webhookUrl);
+        if (!recreated.ok) {
+          const resetCfg = await clearDisconnectedInstanceConfig(storeId);
+          return { config: resetCfg, qrBase64: null, qrCode: null };
+        }
+        if (recreated.state === 'open') {
+          return markConnected(recreated.phone);
+        }
+        evoQrBase64 = recreated.qrBase64 || null;
+        evoQrCode = recreated.qrCode || null;
+      }
+
+      const nextPayload = evoQrBase64 || evoQrCode || null;
+      const nextCfg = await updateChatbotConfig(prisma, storeId, {
+        evolutionInstanceName: instanceName,
+        connectionStatus: 'qr',
+        connectedPhone: null,
+        lastQrCode: nextPayload,
+        lastQrAt: nextPayload ? new Date() : null,
+      });
+      publishStoreEvent({ type: 'config:updated', storeId, config: nextCfg });
+
+      return {
+        config: nextCfg,
+        qrBase64: evoQrBase64,
+        qrCode: evoQrCode,
+      };
+    })().finally(() => {
+      if (qrRenewInFlightByStore.get(storeId) === task) {
+        qrRenewInFlightByStore.delete(storeId);
+      }
+    });
+
+    qrRenewInFlightByStore.set(storeId, task);
+    return task;
   }
 
   async function clearDisconnectedInstanceConfig(storeId: string): Promise<ChatbotConfigRecord> {
@@ -2114,6 +2246,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       }
 
       // Create/fetch clean instance in Evolution Go BEFORE saving evolutionInstanceName in DB
+      lastQrResetAttemptAtByStore.set(store.id, Date.now());
       const evoRes = await createOrFetchEvolutionInstance(instanceName, webhookUrl);
 
       if (!evoRes.ok) {
@@ -2143,7 +2276,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         connectionStatus: 'qr',
         connectedPhone: null,
         lastQrCode: qrPayload,
-        lastQrAt: new Date(),
+        lastQrAt: qrPayload ? new Date() : null,
       });
       publishStoreEvent({ type: 'config:updated', storeId: store.id, config: cfg });
 
@@ -2167,8 +2300,20 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
       let cfg = await getOrCreateChatbotConfig(prisma, store.id);
       const evoCfg = getEvolutionConfig();
-      if (!evoCfg.isConfigured || !cfg.evolutionInstanceName) {
+      if (!evoCfg.isConfigured) {
         return res.json({ success: true, config: cfg, qrBase64: null, qrCode: null });
+      }
+      if (!cfg.evolutionInstanceName) {
+        if (cfg.connectionStatus === 'qr' || cfg.connectionStatus === 'connecting') {
+          cfg = await clearDisconnectedInstanceConfig(store.id);
+        }
+        return res.json({ success: true, config: cfg, qrBase64: null, qrCode: null });
+      }
+
+      const inFlight = qrRenewInFlightByStore.get(store.id);
+      if (inFlight) {
+        const renewed = await inFlight;
+        return res.json({ success: true, ...renewed });
       }
 
       const stateRes = await getEvolutionConnectionState(cfg.evolutionInstanceName);
@@ -2188,21 +2333,68 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.json({ success: true, config: cfg, connected: true });
       }
 
-      const { webhookUrl } = buildWebhookUrl(store.id, req);
-      const qrRes = await connectEvolutionInstance(cfg.evolutionInstanceName, webhookUrl);
-      if (qrRes.ok) {
-        const qrPayload = qrRes.qrBase64 || qrRes.qrCode || cfg.lastQrCode;
+      // Read-only poll to GET /instance/qr so we never interrupt an active WhatsApp pairing handshake
+      const qrRes = await fetchEvolutionQrCode(cfg.evolutionInstanceName);
+      if (qrRes.notFound) {
+        const resetCfg = await clearDisconnectedInstanceConfig(store.id);
+        return res.json({ success: true, config: resetCfg, qrBase64: null, qrCode: null });
+      }
+
+      const fetchedPayload = qrRes.qrBase64 || qrRes.qrCode || null;
+      const lastQrAtMs = cfg.lastQrAt ? new Date(cfg.lastQrAt).getTime() : 0;
+      const qrAgeMs = Number.isFinite(lastQrAtMs) && lastQrAtMs > 0 ? Date.now() - lastQrAtMs : Infinity;
+      const sameAsExisting = isSameQrPayload(cfg.lastQrCode, qrRes.qrBase64, qrRes.qrCode);
+
+      // 1. Evolution Go rotated to a genuinely new QR code
+      if (fetchedPayload && !sameAsExisting) {
         cfg = await updateChatbotConfig(prisma, store.id, {
           connectionStatus: 'qr',
-          lastQrCode: qrPayload,
+          lastQrCode: fetchedPayload,
           lastQrAt: new Date(),
         });
+        publishStoreEvent({ type: 'config:updated', storeId: store.id, config: cfg });
         return res.json({
           success: true,
           config: cfg,
           qrBase64: qrRes.qrBase64 || null,
           qrCode: qrRes.qrCode || null,
         });
+      }
+
+      // 2. Current QR code is unchanged and still within WhatsApp's active rotation window (<45s)
+      if (fetchedPayload && sameAsExisting && qrAgeMs < QR_STALE_RENEW_MS) {
+        if (cfg.connectionStatus !== 'qr') {
+          cfg = await updateChatbotConfig(prisma, store.id, { connectionStatus: 'qr' });
+        }
+        return res.json({
+          success: true,
+          config: cfg,
+          qrBase64: qrRes.qrBase64 || null,
+          qrCode: qrRes.qrCode || null,
+        });
+      }
+
+      // 3. Pairing session expired/timed out or QR remained stuck >= 45s without rotating -> renew automatically
+      const lastResetMs = lastQrResetAttemptAtByStore.get(store.id) || 0;
+      if (Date.now() - lastResetMs >= QR_RENEW_COOLDOWN_MS) {
+        const { webhookUrl } = buildWebhookUrl(store.id, req);
+        const renewed = await renewStoreQrSession({
+          storeId: store.id,
+          storeUsername: store.username,
+          cfg,
+          webhookUrl,
+        });
+        return res.json({ success: true, ...renewed });
+      }
+
+      // Within short cooldown after a renewal attempt: clear expired QR so UI waits with spinner
+      if (cfg.lastQrCode && (!fetchedPayload || qrAgeMs >= QR_STALE_RENEW_MS)) {
+        cfg = await updateChatbotConfig(prisma, store.id, {
+          connectionStatus: 'qr',
+          lastQrCode: null,
+          lastQrAt: null,
+        });
+        publishStoreEvent({ type: 'config:updated', storeId: store.id, config: cfg });
       }
 
       return res.json({ success: true, config: cfg, qrBase64: null, qrCode: null });
@@ -2826,21 +3018,50 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.status(200).json({ received: true, ignored: 'store_not_found' });
       }
 
-      // 1. QRCode (official Evolution Go event; QRTimeout / QRSuccess are acknowledged cleanly)
+      // 1. QRCode (official Evolution Go event; QRTimeout clears/renews stale QR; QRSuccess acknowledged cleanly)
       if (event === 'QRCODE') {
         const qr = extractQrFromPayload(body.data || body);
         const qrPayload = qr.base64 || qr.code;
         if (qrPayload) {
-          const nextCfg = await updateChatbotConfig(prisma, store.id, {
-            connectionStatus: 'qr',
-            lastQrCode: qrPayload,
-            lastQrAt: new Date(),
-          });
-          publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+          const cfg = await getOrCreateChatbotConfig(prisma, store.id);
+          if (!isSameQrPayload(cfg.lastQrCode, qr.base64, qr.code)) {
+            const nextCfg = await updateChatbotConfig(prisma, store.id, {
+              connectionStatus: 'qr',
+              lastQrCode: qrPayload,
+              lastQrAt: new Date(),
+            });
+            publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+          }
         }
         return res.status(200).json({ received: true });
       }
-      if (event === 'QRTIMEOUT' || event === 'QR_TIMEOUT' || event === 'QRSUCCESS' || event === 'QR_SUCCESS') {
+      if (event === 'QRTIMEOUT' || event === 'QR_TIMEOUT') {
+        const cfg = await getOrCreateChatbotConfig(prisma, store.id);
+        if (cfg.connectionStatus === 'qr' && cfg.evolutionInstanceName) {
+          const clearedCfg = await updateChatbotConfig(prisma, store.id, {
+            connectionStatus: 'qr',
+            lastQrCode: null,
+            lastQrAt: null,
+          });
+          publishStoreEvent({ type: 'config:updated', storeId: store.id, config: clearedCfg });
+
+          const lastResetMs = lastQrResetAttemptAtByStore.get(store.id) || 0;
+          if (
+            hasActiveStoreSubscribers(store.id) &&
+            Date.now() - lastResetMs >= QR_RENEW_COOLDOWN_MS
+          ) {
+            const { webhookUrl } = buildWebhookUrl(store.id, req);
+            void renewStoreQrSession({
+              storeId: store.id,
+              storeUsername: store.username,
+              cfg: clearedCfg,
+              webhookUrl,
+            }).catch(() => {});
+          }
+        }
+        return res.status(200).json({ received: true });
+      }
+      if (event === 'QRSUCCESS' || event === 'QR_SUCCESS') {
         return res.status(200).json({ received: true });
       }
 

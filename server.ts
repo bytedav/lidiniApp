@@ -663,6 +663,55 @@ app.use('/uploads', (_req, res) => {
   return res.status(403).json({ success: false, error: 'Acceso denegado' });
 });
 
+function getClientIp(req: express.Request): string {
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return forwarded || req.socket?.remoteAddress || 'unknown';
+}
+
+function enforceIpRateLimit(
+  limiter: SlidingWindowRateLimiter,
+  req: express.Request,
+  res: express.Response,
+  prefix: string,
+  errorMessage: string
+): boolean {
+  const clientIp = getClientIp(req);
+  const check = limiter.check(`${prefix}:${clientIp}`);
+  if (!check.allowed) {
+    res.setHeader('Retry-After', String(check.retryAfterSeconds));
+    res.status(429).json({
+      success: false,
+      error: errorMessage,
+    });
+    return false;
+  }
+  return true;
+}
+
+function maskPersonName(name: string | null | undefined): string | null {
+  const clean = String(name || '').trim();
+  if (!clean) return null;
+  return clean
+    .split(/\s+/)
+    .map((part) => (part.length <= 1 ? '*' : `${part[0]}${'*'.repeat(Math.min(3, part.length - 1))}`))
+    .join(' ');
+}
+
+function maskPhoneNumber(phone: string | null | undefined): string | null {
+  const clean = String(phone || '').trim();
+  if (!clean) return null;
+  const digits = clean.replace(/\D/g, '');
+  if (digits.length <= 4) return '****';
+  return `***${digits.slice(-4)}`;
+}
+
+function maskShippingAddress(address: string | null | undefined): string | null {
+  const clean = String(address || '').trim();
+  if (!clean) return null;
+  if (clean.length <= 8) return `${clean.slice(0, 2)}***`;
+  return `${clean.slice(0, 6)}***${clean.slice(-4)}`;
+}
+
 // Per-IP and per-user rate limiters for /api/media/private decryption & streaming
 const privateMediaIpRateLimiter = new SlidingWindowRateLimiter({
   windowMs: 60_000,
@@ -671,6 +720,26 @@ const privateMediaIpRateLimiter = new SlidingWindowRateLimiter({
 const privateMediaUserRateLimiter = new SlidingWindowRateLimiter({
   windowMs: 60_000,
   maxHits: 120,
+});
+const authLoginRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 60_000,
+  maxHits: 20,
+});
+const authRegisterRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 60_000,
+  maxHits: 10,
+});
+const publicOrderCreateRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 60_000,
+  maxHits: 20,
+});
+const publicOrderTrackRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 60_000,
+  maxHits: 30,
+});
+const publicVisitRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 60_000,
+  maxHits: 60,
 });
 
 // In-memory ownership tracker for freshly uploaded private files before DB transaction linkage (30 min TTL)
@@ -2218,12 +2287,21 @@ app.get('/api/store/:slug', async (req, res) => {
         userId: _omitUserId,
         email: _omitEmail,
         balance: _omitBalance,
+        personalPhone: _omitPersonalPhone,
+        adminNotes: _omitAdminNotes,
+        isPersonalPhoneVerified: _omitPersonalVerified,
+        isWhatsappVerified: _omitWhatsappVerified,
+        coupons: rawCoupons,
         ...publicStoreFields
       } = store as any;
+      const activePublicCoupons = Array.isArray(rawCoupons)
+        ? rawCoupons.filter((c: any) => c && c.isActive !== false)
+        : [];
       return res.json({
         success: true,
         store: {
           ...publicStoreFields,
+          coupons: activePublicCoupons,
           transactions: [],
           orders: [],
           visits: [],
@@ -2991,6 +3069,17 @@ app.post('/api/orders/delete', async (req, res) => {
  * sin requerir autenticación de comerciante.
  */
 app.get('/api/orders/track/:orderId', async (req, res) => {
+  if (
+    !enforceIpRateLimit(
+      publicOrderTrackRateLimiter,
+      req,
+      res,
+      'track',
+      'Demasiadas consultas de seguimiento. Intenta nuevamente en unos segundos.'
+    )
+  ) {
+    return;
+  }
   try {
     const rawOrderId = req.params.orderId;
     if (!rawOrderId) {
@@ -3047,13 +3136,13 @@ app.get('/api/orders/track/:orderId', async (req, res) => {
         isCancelled: order.status === 'Cancelado' || order.status === 'Rechazado',
         amount: Number(order.amount),
         currency: order.currency || 'PEN',
-        customerName: order.customerName,
-        customerPhone: order.customerPhone,
+        customerName: maskPersonName(order.customerName),
+        customerPhone: maskPhoneNumber(order.customerPhone),
         paymentMethod: order.paymentMethod,
         deliveryMethod: order.deliveryMethod,
-        shippingAddress: order.shippingAddress,
+        shippingAddress: maskShippingAddress(order.shippingAddress),
         notes: order.notes,
-        additionalFieldValues: order.additionalFieldValues,
+        additionalFieldValues: null,
         createdAt: order.createdAt,
         items: order.items.map((it) => ({
           id: it.id,
@@ -3077,6 +3166,17 @@ app.get('/api/orders/track/:orderId', async (req, res) => {
  * Permite registrar pedidos en la base de datos sin requerir autenticación
  */
 app.post('/api/orders', async (req, res) => {
+  if (
+    !enforceIpRateLimit(
+      publicOrderCreateRateLimiter,
+      req,
+      res,
+      'orders',
+      'Demasiados pedidos enviados en poco tiempo. Espera unos segundos e intenta de nuevo.'
+    )
+  ) {
+    return;
+  }
   try {
     const {
       id: providedOrderId,
@@ -3091,26 +3191,28 @@ app.post('/api/orders', async (req, res) => {
       shippingAddress,
       notes,
       additionalFieldValues,
+      couponCode,
       items,
     } = req.body;
 
-    let targetStore: { id: string; isDisabled: boolean } | null = null;
+    let targetStore: { id: string; userId: string; isDisabled: boolean } | null = null;
     if (providedStoreId) {
       targetStore = await prisma.store.findUnique({
         where: { id: String(providedStoreId) },
-        select: { id: true, isDisabled: true },
+        select: { id: true, userId: true, isDisabled: true },
       });
     } else if (storeSlug) {
       const cleanSlug = String(storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
       targetStore = await prisma.store.findFirst({
         where: {
+          deletedAt: null,
           OR: [
             { username: cleanSlug },
             { id: cleanSlug },
             { businessName: { equals: cleanSlug, mode: 'insensitive' } },
           ],
         },
-        select: { id: true, isDisabled: true },
+        select: { id: true, userId: true, isDisabled: true },
       });
     }
 
@@ -3126,7 +3228,181 @@ app.post('/api/orders', async (req, res) => {
       return res.status(400).json({ success: false, error: 'El pedido debe contener al menos un producto (items)' });
     }
 
-    const calculatedAmount = Number(amount) || items.reduce((sum: number, it: any) => sum + (Number(it.price) * (Number(it.quantity) || 1)), 0);
+    let isOwnerOrAdminCaller = false;
+    const hasAuthHints = Boolean(
+      req.headers.authorization ||
+      Object.keys(req.cookies || {}).some((k) => k.startsWith('sb-'))
+    );
+    if (hasAuthHints) {
+      const auth = await getVerifiedAuth(req, res).catch(() => ({
+        authenticated: false,
+        user: null,
+        dbUser: null,
+        isAdmin: false,
+      }));
+      isOwnerOrAdminCaller = auth.authenticated && isStoreOwnerOrAdmin(auth, targetStore.userId);
+    }
+
+    let normalizedItems: Array<{
+      name: string;
+      price: number;
+      quantity: number;
+      productId: string | null;
+      variantOptionIds: string[];
+    }> = [];
+    let calculatedAmount = 0;
+
+    if (process.env.DATABASE_URL && !isOwnerOrAdminCaller) {
+      const productIds = Array.from(
+        new Set(
+          items
+            .map((it: any) => (typeof it?.productId === 'string' ? it.productId.trim() : ''))
+            .filter(Boolean)
+        )
+      );
+      if (productIds.length === 0 || items.some((it: any) => !it?.productId || typeof it.productId !== 'string')) {
+        return res.status(400).json({
+          success: false,
+          error: 'Cada producto del pedido debe incluir un productId válido de la tienda.',
+        });
+      }
+
+      const dbProducts = await prisma.product.findMany({
+        where: {
+          id: { in: productIds },
+          storeId: targetStoreId,
+          isArchived: false,
+        },
+        include: {
+          variants: {
+            include: {
+              options: true,
+            },
+          },
+        },
+      });
+      const productMap = new Map<string, (typeof dbProducts)[number]>();
+      for (const p of dbProducts) {
+        productMap.set(p.id, p);
+      }
+
+      let itemsSubtotal = 0;
+      for (const it of items) {
+        const pid = String(it.productId).trim();
+        const dbProduct = productMap.get(pid);
+        if (!dbProduct || !dbProduct.isAvailable) {
+          return res.status(400).json({
+            success: false,
+            error: `El producto "${String(it.name || pid)}" no está disponible en esta tienda.`,
+          });
+        }
+        const qty = Math.min(1000, Math.max(1, parseInt(it.quantity, 10) || 1));
+        const optionMap = new Map<string, number>();
+        for (const variant of dbProduct.variants || []) {
+          for (const opt of variant.options || []) {
+            if (opt.visible !== false) {
+              optionMap.set(opt.id, Number(opt.price) || 0);
+            }
+          }
+        }
+        const requestedOptionIds = Array.isArray(it.variantOptionIds)
+          ? it.variantOptionIds.map((id: any) => String(id).trim()).filter((id: string) => optionMap.has(id))
+          : [];
+        const optionsDelta = requestedOptionIds.reduce((sum: number, id: string) => sum + (optionMap.get(id) || 0), 0);
+        const unitPrice = Math.max(0, Number(dbProduct.price) + optionsDelta);
+
+        itemsSubtotal += unitPrice * qty;
+        normalizedItems.push({
+          name: String(it.name || dbProduct.name).trim(),
+          price: unitPrice,
+          quantity: qty,
+          productId: dbProduct.id,
+          variantOptionIds: requestedOptionIds,
+        });
+      }
+
+      let discountAmount = 0;
+      const cleanCouponCode = typeof couponCode === 'string' ? couponCode.trim() : '';
+      if (cleanCouponCode) {
+        const coupon = await prisma.coupon.findFirst({
+          where: {
+            storeId: targetStoreId,
+            code: { equals: cleanCouponCode, mode: 'insensitive' },
+            isActive: true,
+          },
+        });
+        if (coupon) {
+          const minPurchase = Number(coupon.minPurchase || 0);
+          const isExpired =
+            coupon.expirationDate &&
+            !isNaN(Date.parse(coupon.expirationDate)) &&
+            Date.parse(coupon.expirationDate) < Date.now();
+          if (!isExpired && itemsSubtotal >= minPurchase) {
+            const val = Number(coupon.value || 0);
+            discountAmount =
+              coupon.type === 'percentage'
+                ? Math.min(itemsSubtotal, (itemsSubtotal * val) / 100)
+                : Math.min(itemsSubtotal, val);
+          }
+        }
+      }
+
+      const discountedSubtotal = Math.max(0, itemsSubtotal - discountAmount);
+
+      let shippingCost = 0;
+      const normalizedDelivery = String(deliveryMethod || '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+      if (normalizedDelivery.includes('envio') || normalizedDelivery.includes('domicilio')) {
+        const deliveryField = await prisma.orderField.findFirst({
+          where: {
+            storeId: targetStoreId,
+            isActive: true,
+            OR: [{ systemKey: 'entrega' }, { id: 'f3' }],
+          },
+        });
+        if (deliveryField?.shippingService === 'costo-fijo' && deliveryField.fixedShippingCost != null) {
+          shippingCost = Math.max(0, Number(deliveryField.fixedShippingCost));
+        }
+      }
+
+      let paymentAdjustment = 0;
+      if (paymentMethod) {
+        const cleanPayMethod = String(paymentMethod).trim();
+        const pm = await prisma.storePaymentMethod.findFirst({
+          where: {
+            storeId: targetStoreId,
+            isActive: true,
+            OR: [
+              { methodKey: { equals: cleanPayMethod, mode: 'insensitive' } },
+              { name: { equals: cleanPayMethod, mode: 'insensitive' } },
+            ],
+          },
+        });
+        if (pm && pm.adjustmentOption !== 'ninguna_opcion' && pm.adjustmentAmount != null) {
+          const rawAdj = Number(pm.adjustmentAmount) || 0;
+          const adjValue =
+            pm.adjustmentUnit === 'porcentaje' ? (discountedSubtotal * rawAdj) / 100 : rawAdj;
+          paymentAdjustment = pm.adjustmentOption === 'descuento' ? -adjValue : adjValue;
+        }
+      }
+
+      calculatedAmount = Math.max(0, Number((discountedSubtotal + shippingCost + paymentAdjustment).toFixed(2)));
+    } else {
+      normalizedItems = items.map((it: any) => ({
+        name: String(it.name || 'Producto').trim(),
+        price: Math.max(0, Number(it.price) || 0),
+        quantity: Math.min(1000, Math.max(1, parseInt(it.quantity, 10) || 1)),
+        productId: it.productId || null,
+        variantOptionIds: Array.isArray(it.variantOptionIds) ? it.variantOptionIds : [],
+      }));
+      const itemsSum = normalizedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
+      const parsedAmount = Number(amount);
+      calculatedAmount = Number.isFinite(parsedAmount) && parsedAmount >= 0 ? parsedAmount : itemsSum;
+    }
+
     const cleanOrderId =
       typeof providedOrderId === 'string' && /^[A-Za-z0-9_-]{3,80}$/.test(providedOrderId.trim())
         ? providedOrderId.trim()
@@ -3147,13 +3423,7 @@ app.post('/api/orders', async (req, res) => {
         notes: notes ? String(notes).trim() : null,
         additionalFieldValues: additionalFieldValues || null,
         items: {
-          create: items.map((it: any) => ({
-            name: String(it.name || 'Producto').trim(),
-            price: Number(it.price) || 0,
-            quantity: Math.max(1, parseInt(it.quantity, 10) || 1),
-            productId: it.productId || null,
-            variantOptionIds: Array.isArray(it.variantOptionIds) ? it.variantOptionIds : [],
-          })),
+          create: normalizedItems,
         },
       },
       include: {
@@ -3182,6 +3452,17 @@ app.post('/api/orders', async (req, res) => {
  * Evita inflar visitas por recargas en la misma sesión y excluye pruebas del dueño autenticado.
  */
 app.post('/api/visits', async (req, res) => {
+  if (
+    !enforceIpRateLimit(
+      publicVisitRateLimiter,
+      req,
+      res,
+      'visits',
+      'Demasiadas solicitudes de visita.'
+    )
+  ) {
+    return;
+  }
   try {
     let body = req.body;
     if (typeof body === 'string') {
@@ -4314,6 +4595,32 @@ app.post('/api/balance/transactions', async (req, res) => {
       });
     }
 
+    const cleanOpCode =
+      typeof transaction.operationCode === 'string' && transaction.operationCode.trim()
+        ? transaction.operationCode.trim()
+        : null;
+
+    if (
+      cleanOpCode &&
+      (transaction.type === 'recarga_yape' || transaction.type === 'recarga_transferencia') &&
+      process.env.DATABASE_URL
+    ) {
+      const duplicateTx = await prisma.balanceTransaction.findFirst({
+        where: {
+          storeId: store.id,
+          operationCode: { equals: cleanOpCode, mode: 'insensitive' },
+          status: { in: ['pendiente_verificacion', 'completado'] },
+        },
+        select: { id: true, status: true },
+      });
+      if (duplicateTx) {
+        return res.status(409).json({
+          success: false,
+          error: 'Ya existe una recarga registrada con este código de operación.',
+        });
+      }
+    }
+
     const created = await prisma.balanceTransaction.create({
       data: {
         id: String(transaction.id),
@@ -4325,7 +4632,7 @@ app.post('/api/balance/transactions', async (req, res) => {
         status: auth.isAdmin && transaction.status ? transaction.status : 'pendiente_verificacion',
         receiptUrl: rawReceiptUrl,
         receiptName: transaction.receiptName || null,
-        operationCode: transaction.operationCode || null,
+        operationCode: cleanOpCode,
         planName: transaction.planName || null,
         approvedAt: auth.isAdmin && transaction.approvedAt ? transaction.approvedAt : null,
       },
@@ -4342,7 +4649,7 @@ app.post('/api/plans/pay-balance', async (req, res) => {
     const auth = await getVerifiedAuth(req, res);
     if (!auth.authenticated || !auth.user) return res.status(401).json({ success: false, error: 'No autenticado' });
 
-    const { storeSlug, amountPEN, planName, billingCycle, expiryDateIso, txId } = req.body || {};
+    const { storeSlug, amountPEN, planName, billingCycle, txId } = req.body || {};
     const cleanSlug = String(storeSlug || '').toLowerCase().trim();
     if (!cleanSlug || !planName || !billingCycle) {
       return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
@@ -4353,22 +4660,56 @@ app.post('/api/plans/pay-balance', async (req, res) => {
     if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
     if (!auth.isAdmin && isStoreAdminSuspended(store)) return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
 
-    const targetDate = new Date();
-    const monthsToAdd = billingCycle === 'anual' ? 12 : billingCycle === 'trimestral' ? 3 : 1;
-    targetDate.setMonth(targetDate.getMonth() + monthsToAdd);
-    const resolvedExpiry = expiryDateIso || targetDate.toISOString();
-    const resolvedTxId = txId || `TX-${Date.now()}`;
+    const normalizedPlan = String(planName).toLowerCase();
+    const planKey = normalizedPlan.includes('premium')
+      ? 'premium'
+      : normalizedPlan.includes('comercial')
+      ? 'comercial'
+      : normalizedPlan.includes('inicial')
+      ? 'inicial'
+      : 'gratuito';
+    const normalizedCycle =
+      billingCycle === 'anual' ? 'anual' : billingCycle === 'trimestral' ? 'trimestral' : 'mensual';
 
-    const rows = await prisma.$queryRawUnsafe<Array<{ result: any }>>(
-      `SELECT public.pay_plan_with_balance($1::text, $2::numeric, $3::text, $4::text, $5::text, $6::text, $7::text) AS result`,
-      store.username || cleanSlug,
-      Number(amountPEN) || 0,
-      resolvedTxId,
-      `Pago ${planName} (Saldo)`,
-      planName,
-      billingCycle,
-      resolvedExpiry
-    );
+    let authoritativeAmount = Number(amountPEN) || 0;
+    if (process.env.DATABASE_URL) {
+      const dbPlan = await prisma.planConfig.findFirst({
+        where: { planKey: { equals: planKey, mode: 'insensitive' }, isActive: true },
+      });
+      if (!dbPlan) {
+        return res.status(400).json({ success: false, error: 'El plan seleccionado no existe o no está activo.' });
+      }
+      authoritativeAmount =
+        planKey === 'gratuito'
+          ? 0
+          : normalizedCycle === 'anual'
+          ? Number(dbPlan.anualTotalPricePEN || 0)
+          : normalizedCycle === 'trimestral'
+          ? Number(dbPlan.trimestralTotalPricePEN || 0)
+          : Number(dbPlan.monthlyRatePEN || 0);
+    }
+
+    const targetDate = new Date();
+    const monthsToAdd = normalizedCycle === 'anual' ? 12 : normalizedCycle === 'trimestral' ? 3 : 1;
+    targetDate.setMonth(targetDate.getMonth() + monthsToAdd);
+    const resolvedExpiry = planKey === 'gratuito' ? null : targetDate.toISOString();
+    const resolvedTxId =
+      typeof txId === 'string' && /^[A-Za-z0-9_-]{3,80}$/.test(txId.trim()) ? txId.trim() : `TX-${Date.now()}`;
+    const verifiedCallerId = auth.dbUser?.id || auth.user.id;
+
+    const rows = await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`SELECT set_config('request.jwt.claim.sub', $1, true)`, verifiedCallerId);
+      return tx.$queryRawUnsafe<Array<{ result: any }>>(
+        `SELECT public.pay_plan_with_balance($1::text, $2::numeric, $3::text, $4::text, $5::text, $6::text, $7::timestamptz) AS result`,
+        store.username || cleanSlug,
+        authoritativeAmount,
+        resolvedTxId,
+        `Pago ${planName} (Saldo)`,
+        planName,
+        normalizedCycle,
+        resolvedExpiry
+      );
+    });
     const rpcRes = rows?.[0]?.result;
     if (!rpcRes?.success) {
       return res.status(400).json({ success: false, error: rpcRes?.error || 'Saldo insuficiente o error al procesar pago.' });
@@ -4398,10 +4739,14 @@ app.post('/api/plans/cancel', async (req, res) => {
     if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
     if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
 
-    const rows = await prisma.$queryRawUnsafe<Array<{ result: any }>>(
-      `SELECT public.cancel_and_downgrade_to_free_plan($1::text) AS result`,
-      store.id
-    );
+    const verifiedCallerId = auth.dbUser?.id || auth.user.id;
+    const rows = await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`SELECT set_config('request.jwt.claim.sub', $1, true)`, verifiedCallerId);
+      return tx.$queryRawUnsafe<Array<{ result: any }>>(
+        `SELECT public.cancel_and_downgrade_to_free_plan($1::text) AS result`,
+        store.id
+      );
+    });
     return res.json({ success: true, subscription: rows?.[0]?.result || null });
   } catch (err: any) {
     console.error('Error in POST /api/plans/cancel:', err);
@@ -4586,6 +4931,17 @@ app.post('/api/auth/complete-store', async (req, res) => {
 
 // Auth API: Registro atómico de usuario y tienda con verificación y auto-activación
 app.post('/api/auth/register', async (req, res) => {
+  if (
+    !enforceIpRateLimit(
+      authRegisterRateLimiter,
+      req,
+      res,
+      'register',
+      'Demasiados intentos de registro desde esta IP. Intenta nuevamente en un minuto.'
+    )
+  ) {
+    return;
+  }
   try {
     const {
       businessName,
@@ -5141,6 +5497,17 @@ app.post('/api/auth/register', async (req, res) => {
 
 // Auth API: Iniciar sesión en el servidor con verificación en PostgreSQL (y carga completa de tienda en 1 paso)
 app.post('/api/auth/login', async (req, res) => {
+  if (
+    !enforceIpRateLimit(
+      authLoginRateLimiter,
+      req,
+      res,
+      'login',
+      'Demasiados intentos de inicio de sesión. Espera un minuto e intenta nuevamente.'
+    )
+  ) {
+    return;
+  }
   try {
     const { email, password } = req.body;
     if (!email || !password) {

@@ -110,6 +110,11 @@ export function publishStoreEvent(event: ChatbotRealtimeEvent): void {
   }
 }
 
+export function hasActiveStoreSubscribers(storeId: string): boolean {
+  const subs = subscribersByStore.get(storeId);
+  return Boolean(subs && subs.size > 0);
+}
+
 export function disconnectStoreSubscribers(storeId: string): void {
   const subs = subscribersByStore.get(storeId);
   if (!subs) return;

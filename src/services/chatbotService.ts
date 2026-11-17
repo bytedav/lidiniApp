@@ -105,8 +105,12 @@ export async function pollChatbotQr(
   qrCode?: string | null;
   connected?: boolean;
 }> {
-  const res = await fetchWithAuthRetry(`/api/chatbot/qr${storeParam(storeSlug, storeId)}`);
-  return res.json();
+  try {
+    const res = await fetchWithAuthRetry(`/api/chatbot/qr${storeParam(storeSlug, storeId)}`);
+    return await res.json();
+  } catch {
+    return { success: false };
+  }
 }
 
 export async function disconnectChatbotWhatsapp(

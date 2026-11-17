@@ -407,6 +407,36 @@ export async function createOrFetchEvolutionInstance(
   return connectEvolutionInstance(instanceName, webhookUrl);
 }
 
+export async function fetchEvolutionQrCode(instanceName: string): Promise<{
+  ok: boolean;
+  status: number;
+  notFound?: boolean;
+  qrBase64?: string | null;
+  qrCode?: string | null;
+  error?: string;
+}> {
+  const qrRes = await evoInstanceFetch<any>(instanceName, '/instance/qr', {
+    method: 'GET',
+  });
+  if (!qrRes.ok) {
+    return {
+      ok: false,
+      status: qrRes.status,
+      notFound: qrRes.status === 404,
+      qrBase64: null,
+      qrCode: null,
+      error: qrRes.error,
+    };
+  }
+  const qr = extractQrFromPayload(qrRes.data);
+  return {
+    ok: true,
+    status: qrRes.status,
+    qrBase64: qr.base64,
+    qrCode: qr.code,
+  };
+}
+
 export async function connectEvolutionInstance(
   instanceName: string,
   webhookUrl?: string
@@ -415,6 +445,7 @@ export async function connectEvolutionInstance(
   qrBase64?: string | null;
   qrCode?: string | null;
   state?: 'open' | 'connecting' | 'close';
+  phone?: string | null;
   error?: string;
 }> {
   const connectBody: Record<string, any> = {
@@ -433,7 +464,7 @@ export async function connectEvolutionInstance(
   // Also check live status (already connected?)
   const statusRes = await getEvolutionConnectionState(instanceName);
   if (statusRes.ok && statusRes.state === 'open') {
-    return { ok: true, state: 'open' };
+    return { ok: true, state: 'open', phone: statusRes.phone || null };
   }
 
   const inlineQr = extractQrFromPayload(connectRes.data);
@@ -447,20 +478,25 @@ export async function connectEvolutionInstance(
   }
 
   // Evolution Go exposes GET /instance/qr using the instance token
-  const qrRes = await evoInstanceFetch<any>(instanceName, '/instance/qr', {
-    method: 'GET',
-  });
+  let qrRes = await fetchEvolutionQrCode(instanceName);
 
-  if (qrRes.ok) {
-    const qr = extractQrFromPayload(qrRes.data);
-    if (qr.base64 || qr.code) {
-      return {
-        ok: true,
-        qrBase64: qr.base64,
-        qrCode: qr.code,
-        state: 'connecting',
-      };
+  // whatsmeow may take ~300-700ms after POST /instance/connect to receive the first QR from WhatsApp
+  if (connectRes.ok && (!qrRes.ok || (!qrRes.qrBase64 && !qrRes.qrCode))) {
+    await sleep(650);
+    const lateStatus = await getEvolutionConnectionState(instanceName);
+    if (lateStatus.ok && lateStatus.state === 'open') {
+      return { ok: true, state: 'open', phone: lateStatus.phone || null };
     }
+    qrRes = await fetchEvolutionQrCode(instanceName);
+  }
+
+  if (qrRes.ok && (qrRes.qrBase64 || qrRes.qrCode)) {
+    return {
+      ok: true,
+      qrBase64: qrRes.qrBase64,
+      qrCode: qrRes.qrCode,
+      state: 'connecting',
+    };
   }
 
   if (!connectRes.ok && !qrRes.ok) {
