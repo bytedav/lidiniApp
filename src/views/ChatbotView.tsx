@@ -18,6 +18,11 @@ import {
   IoDocumentOutline,
   IoDownloadOutline,
   IoSend,
+  IoPhonePortraitOutline,
+  IoAddCircleOutline,
+  IoChevronForwardOutline,
+  IoBookOutline,
+  IoOpenOutline,
 } from '../components/Icons';
 import { StoreSettings } from '../types';
 import { notifyAction } from '../components/ActionToast';
@@ -31,6 +36,7 @@ import {
   changeConversationMode,
   completeConversation,
   connectChatbotWhatsapp,
+  disconnectChatbotWhatsapp,
   fetchChatbotStatus,
   markConversationRead,
   pollChatbotQr,
@@ -315,9 +321,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   const [qrImageUrl, setQrImageUrl] = useState<string>('');
   const [connectingNow, setConnectingNow] = useState(false);
+  const [cancellingQr, setCancellingQr] = useState(false);
 
   // Modals & media viewer
   const [isGuideOpen, setIsGuideOpen] = useState(false);
+  const [isDisconnectGuideOpen, setIsDisconnectGuideOpen] = useState(false);
+  const [isNewNumberApiOpen, setIsNewNumberApiOpen] = useState(false);
   const [isTermsOpen, setIsTermsOpen] = useState(false);
   const [isExcludedModalOpen, setIsExcludedModalOpen] = useState(false);
   const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
@@ -568,10 +577,21 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   });
 
   useEffect(() => {
-    if (!isGuideOpen && !isTermsOpen && !isExcludedModalOpen && !lightboxImageUrl) return;
+    if (
+      !isGuideOpen &&
+      !isDisconnectGuideOpen &&
+      !isNewNumberApiOpen &&
+      !isTermsOpen &&
+      !isExcludedModalOpen &&
+      !lightboxImageUrl
+    ) {
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsGuideOpen(false);
+        setIsDisconnectGuideOpen(false);
+        setIsNewNumberApiOpen(false);
         setIsTermsOpen(false);
         setIsExcludedModalOpen(false);
         setLightboxImageUrl(null);
@@ -579,7 +599,14 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isGuideOpen, isTermsOpen, isExcludedModalOpen, lightboxImageUrl]);
+  }, [
+    isGuideOpen,
+    isDisconnectGuideOpen,
+    isNewNumberApiOpen,
+    isTermsOpen,
+    isExcludedModalOpen,
+    lightboxImageUrl,
+  ]);
 
   // Render QR from base64 or QR string whenever config.lastQrCode updates
   useEffect(() => {
@@ -807,6 +834,33 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     }
     setIsTermsOpen(false);
     void handleConnectWhatsapp();
+  };
+
+  const handleCancelQrAndReset = async () => {
+    if (cancellingQr) return;
+    setCancellingQr(true);
+    try {
+      const res = await disconnectChatbotWhatsapp(storeSlug, storeId);
+      statusSyncSeqRef.current += 1;
+      setQrImageUrl('');
+      if (res?.success && res.config) {
+        setConfig(res.config);
+      } else {
+        setConfig((prev) =>
+          prev
+            ? { ...prev, connectionStatus: 'disconnected', lastQrCode: null }
+            : prev
+        );
+      }
+    } catch {
+      setConfig((prev) =>
+        prev
+          ? { ...prev, connectionStatus: 'disconnected', lastQrCode: null }
+          : prev
+      );
+    } finally {
+      setCancellingQr(false);
+    }
   };
 
   const handleSelectConversation = async (conv: ChatbotConversationDTO) => {
@@ -1445,75 +1499,172 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       className={`w-full animate-fade-in ${
         showInbox
           ? 'px-0 md:px-3 pt-0 md:pt-2 pb-0 md:pb-3 flex-1 flex flex-col min-h-0 overflow-hidden'
-          : 'px-3 sm:px-5 pt-3 sm:pt-4 pb-8 space-y-4 overflow-y-auto'
+          : 'px-2.5 sm:px-3 md:pr-4 pt-1.5 md:pt-1 pb-2 md:pb-3 flex-1 flex flex-col min-h-0 overflow-y-auto'
       }`}
     >
       {/* =================================================================
           CONEXIÓN WHATSAPP (DESCONECTADO / CONECTANDO / QR)
          ================================================================= */}
       {isLinkingScreen && (
-        <div className="pt-8 pb-12 px-4 flex flex-col items-center text-center">
-          <h2 className="text-2xl sm:text-[28px] font-bold text-slate-900 tracking-tight mb-2.5">
-            Vincula el WhatsApp de tu tienda
-          </h2>
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs flex-1 flex flex-col items-center justify-center px-4 py-8 sm:px-8 sm:py-12 min-h-[calc(100dvh-10.5rem)] md:min-h-0">
+          {effectiveConnectionStatus !== 'qr' ? (
+            <div className="w-full max-w-[540px] mx-auto flex flex-col items-center">
+              <h2 className="text-[22px] sm:text-[26px] font-bold text-slate-950 tracking-tight text-center leading-tight">
+                ¿Qué tipo de conexión harás?
+              </h2>
 
-          <p className="text-sm sm:text-[15px] text-slate-500 max-w-lg leading-relaxed mb-7">
-            Escanea el código QR con el teléfono de la tienda para que el bot empiece (o vuelva) a responder los mensajes.
-          </p>
+              <p className="hidden sm:block text-[13.5px] text-slate-500 text-center mt-2 leading-relaxed">
+                Elige cómo quieres conectar tu WhatsApp para empezar a automatizar tus ventas.
+              </p>
 
-          {effectiveConnectionStatus === 'disconnected' && (
-            <div className="flex flex-col items-center gap-3">
-              <button
-                type="button"
-                disabled={connectingNow}
-                onClick={handleRequestLinkWhatsapp}
-                className="bg-[#1d4e3e] hover:bg-[#163d33] disabled:opacity-60 text-white font-semibold text-sm sm:text-[15px] px-7 py-3 rounded-full inline-flex items-center gap-2.5 cursor-pointer transition-colors shadow-xs whitespace-nowrap"
-              >
-                <IoLogoWhatsapp className="w-5 h-5" />
-                <span>
-                  {config?.hasConnectedBefore ? 'Volver a vincular' : 'Vincular WhatsApp'}
-                </span>
-              </button>
+              <div className="w-full mt-5 sm:mt-7 space-y-3">
+                {/* Opción 1: WhatsApp Business actual (Coexistence / QR) */}
+                <button
+                  type="button"
+                  disabled={connectingNow}
+                  onClick={handleRequestLinkWhatsapp}
+                  className={`w-full text-left rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 sm:py-4 flex items-center gap-3.5 transition-all cursor-pointer disabled:cursor-wait ${
+                    connectingNow
+                      ? 'opacity-75'
+                      : 'hover:border-[#164e43]/35 hover:bg-[#f0fdf4]/25 active:scale-[0.995]'
+                  }`}
+                >
+                  <span className="w-10 h-10 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+                    <IoPhonePortraitOutline className="w-[19px] h-[19px]" />
+                  </span>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setTermsReadOnly(true);
-                  setIsTermsOpen(true);
-                }}
-                className="text-xs text-slate-500 hover:text-slate-800 underline underline-offset-2 cursor-pointer transition-colors"
-              >
-                Términos y condiciones de vinculación
-              </button>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[13.5px] sm:text-[14.5px] font-bold text-slate-900 leading-snug">
+                      Conectar mi WhatsApp Business actual (Coexistence)
+                    </span>
+                    <span className="block text-[12px] sm:text-[12.5px] text-slate-500 mt-0.5 leading-snug">
+                      {connectingNow
+                        ? 'Abriendo conexión...'
+                        : 'Usa el número que ya tienes en tu app de WhatsApp Business.'}
+                    </span>
+                  </span>
+
+                  <span className="shrink-0 ml-1 flex items-center justify-center">
+                    {connectingNow ? (
+                      <span
+                        className="w-5 h-5 border-2 border-slate-200 border-t-[#164e43] rounded-full animate-spin block"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                    )}
+                  </span>
+                </button>
+
+                {/* Opción 2: Nuevo número (Conexión API) */}
+                <button
+                  type="button"
+                  disabled={connectingNow}
+                  onClick={() => setIsNewNumberApiOpen(true)}
+                  className={`w-full text-left rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 sm:py-4 flex items-center gap-3.5 transition-all cursor-pointer disabled:cursor-not-allowed ${
+                    connectingNow
+                      ? 'opacity-65'
+                      : 'hover:border-[#164e43]/35 hover:bg-[#f0fdf4]/25 active:scale-[0.995]'
+                  }`}
+                >
+                  <span className="w-10 h-10 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+                    <IoAddCircleOutline className="w-5 h-5" />
+                  </span>
+
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[13.5px] sm:text-[14.5px] font-bold text-slate-900 leading-snug">
+                      Activar WhatsApp con un nuevo número (Conexión API)
+                    </span>
+                    <span className="block text-[12px] sm:text-[12.5px] text-slate-500 mt-0.5 leading-snug">
+                      Para un número tuyo que aún no tiene WhatsApp activado.
+                    </span>
+                  </span>
+
+                  <span className="shrink-0 ml-1 flex items-center justify-center">
+                    <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                  </span>
+                </button>
+
+                {/* Bloque informativo de desconexión previa */}
+                <div
+                  className={`w-full rounded-2xl border border-slate-200/80 bg-white p-4 text-left space-y-2.5 ${
+                    connectingNow ? 'opacity-80' : ''
+                  }`}
+                >
+                  <p className="text-[12px] sm:text-[12.5px] text-slate-500 leading-relaxed">
+                    ¿Tu número ya estaba conectado a otra plataforma? Desconéctalo allá para que la conexión no falle.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsDisconnectGuideOpen(true)}
+                    className="inline-flex items-center gap-1.5 text-[12px] sm:text-[12.5px] font-semibold text-[#164e43] hover:text-[#123e35] hover:underline cursor-pointer transition-colors"
+                  >
+                    <IoBookOutline className="w-4 h-4 shrink-0" />
+                    <span>Guía: cómo desconectar tu WhatsApp</span>
+                    <IoOpenOutline className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-center justify-center gap-2.5 text-[11.5px] text-slate-400">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTermsReadOnly(true);
+                    setIsTermsOpen(true);
+                  }}
+                  className="hover:text-slate-600 underline underline-offset-2 cursor-pointer transition-colors"
+                >
+                  Términos de vinculación
+                </button>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => setIsGuideOpen(true)}
+                  className="hover:text-slate-600 underline underline-offset-2 cursor-pointer transition-colors"
+                >
+                  ¿Cómo funciona?
+                </button>
+              </div>
             </div>
-          )}
+          ) : (
+            <div className="flex flex-col items-center text-center w-full max-w-md mx-auto">
+              <div className="w-full flex items-center justify-start mb-4">
+                <button
+                  type="button"
+                  disabled={cancellingQr}
+                  onClick={() => void handleCancelQrAndReset()}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#164e43] disabled:opacity-50 cursor-pointer transition-colors"
+                >
+                  <IoArrowBackOutline className="w-4 h-4" />
+                  <span>{cancellingQr ? 'Volviendo...' : 'Elegir otro tipo de conexión'}</span>
+                </button>
+              </div>
 
-          {effectiveConnectionStatus === 'connecting' && (
-            <div className="flex flex-col items-center gap-3 py-2">
-              <div className="w-7 h-7 border-[2.5px] border-slate-200 border-t-[#1d4e3e] rounded-full animate-spin" />
-              <span className="text-sm text-slate-500">
-                Preparando la conexión...
-              </span>
-            </div>
-          )}
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight mb-2">
+                Escanea el código QR
+              </h2>
 
-          {effectiveConnectionStatus === 'qr' && (
-            <div className="flex flex-col items-center w-full max-w-md">
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 inline-flex items-center justify-center mb-6">
+              <p className="text-xs sm:text-sm text-slate-500 max-w-sm leading-relaxed mb-5">
+                Abre WhatsApp Business en el teléfono de tu tienda para vincularlo.
+              </p>
+
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 inline-flex items-center justify-center mb-5 shadow-2xs">
                 {qrImageUrl ? (
                   <img
                     src={qrImageUrl}
                     alt="Código QR para vincular WhatsApp"
-                    className="w-56 h-56 object-contain select-none"
+                    className="w-52 h-52 sm:w-56 sm:h-56 object-contain select-none"
                   />
                 ) : (
-                  <div className="w-56 h-56 flex items-center justify-center">
-                    <div className="w-7 h-7 border-[2.5px] border-slate-200 border-t-[#1d4e3e] rounded-full animate-spin" />
+                  <div className="w-52 h-52 sm:w-56 sm:h-56 flex items-center justify-center">
+                    <div className="w-7 h-7 border-[2.5px] border-slate-200 border-t-[#164e43] rounded-full animate-spin" />
                   </div>
                 )}
               </div>
 
-              <ol className="text-left text-sm text-slate-700 space-y-1.5 mb-5">
+              <ol className="text-left text-xs sm:text-sm text-slate-700 space-y-1.5 mb-5 w-full max-w-sm">
                 <li>1. Abre WhatsApp en el teléfono de la tienda.</li>
                 <li>2. Toca Menú o Configuración → Dispositivos vinculados → Vincular un dispositivo.</li>
                 <li>3. Apunta la cámara a este código.</li>
@@ -1526,7 +1677,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsGuideOpen(true)}
-                className="text-xs sm:text-sm font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="text-xs sm:text-sm font-medium text-[#164e43] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <IoHelpCircleOutline className="w-4 h-4" />
                 <span>Ver guía del chatbot</span>
@@ -2363,6 +2514,154 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                     : 'Cargando imagen...'}
               </div>
             )}
+          </div>,
+          document.body
+        )}
+
+      {/* =================================================================
+          MODAL GUÍA: CÓMO DESCONECTAR TU WHATSAPP
+         ================================================================= */}
+      {isDisconnectGuideOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="disconnect-guide-title"
+            onClick={() => setIsDisconnectGuideOpen(false)}
+            className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl max-w-[460px] w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
+            >
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+                    <IoBookOutline className="w-4 h-4" />
+                  </span>
+                  <h3 id="disconnect-guide-title" className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+                    Cómo desconectar tu WhatsApp
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsDisconnectGuideOpen(false)}
+                  aria-label="Cerrar guía de desconexión"
+                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
+                >
+                  <IoCloseOutline className="w-6 h-6" />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-5 space-y-3.5">
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Si tu número estuvo conectado anteriormente a otra herramienta o sesión web, cierra esa vinculación primero para evitar errores:
+                </p>
+
+                <ol className="space-y-2.5 text-xs sm:text-sm text-slate-700">
+                  <li className="rounded-xl border border-slate-200/80 bg-[#f8fafc] p-3 leading-relaxed">
+                    <span className="font-bold text-slate-900">1. Dispositivos vinculados:</span>{' '}
+                    Abre WhatsApp o WhatsApp Business en tu celular, entra a <strong>Ajustes / Menú → Dispositivos vinculados</strong> y cierra cualquier sesión anterior que no reconozcas.
+                  </li>
+                  <li className="rounded-xl border border-slate-200/80 bg-[#f8fafc] p-3 leading-relaxed">
+                    <span className="font-bold text-slate-900">2. Si usabas otra plataforma API:</span>{' '}
+                    Desvincula el número desde el panel de ese proveedor o desde Meta Business Manager antes de iniciar aquí.
+                  </li>
+                  <li className="rounded-xl border border-slate-200/80 bg-[#f8fafc] p-3 leading-relaxed">
+                    <span className="font-bold text-slate-900">3. Vuelve a conectar:</span>{' '}
+                    Regresa a esta pantalla y toca <strong>Conectar mi WhatsApp Business actual</strong> para escanear el código QR.
+                  </li>
+                </ol>
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsDisconnectGuideOpen(false)}
+                  className="w-full sm:w-auto px-5 py-2 bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold rounded-lg cursor-pointer transition-colors"
+                >
+                  Entendido
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* =================================================================
+          MODAL: ACTIVAR WHATSAPP CON NUEVO NÚMERO (CONEXIÓN API)
+         ================================================================= */}
+      {isNewNumberApiOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-number-api-title"
+            onClick={() => setIsNewNumberApiOpen(false)}
+            className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl max-w-[460px] w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
+            >
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+                    <IoAddCircleOutline className="w-5 h-5" />
+                  </span>
+                  <h3 id="new-number-api-title" className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+                    Activar con un nuevo número
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsNewNumberApiOpen(false)}
+                  aria-label="Cerrar"
+                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
+                >
+                  <IoCloseOutline className="w-6 h-6" />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-5 space-y-3.5">
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Para empezar a usar un número nuevo en tu tienda sin trámites complejos de API en Meta:
+                </p>
+
+                <ol className="space-y-2.5 text-xs sm:text-sm text-slate-700">
+                  <li className="rounded-xl border border-slate-200/80 bg-[#f8fafc] p-3 leading-relaxed">
+                    <span className="font-bold text-slate-900">1. Registra tu línea en WhatsApp Business:</span>{' '}
+                    Instala la app WhatsApp Business en un teléfono y verifica el número nuevo por SMS o llamada.
+                  </li>
+                  <li className="rounded-xl border border-slate-200/80 bg-[#f8fafc] p-3 leading-relaxed">
+                    <span className="font-bold text-slate-900">2. Vincula al instante:</span>{' '}
+                    Cuando el número ya esté activo en la app, conéctalo por QR usando <strong>Conectar mi WhatsApp Business actual</strong>.
+                  </li>
+                </ol>
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsNewNumberApiOpen(false)}
+                  className="w-full sm:w-auto px-4 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold rounded-lg cursor-pointer transition-colors"
+                >
+                  Cerrar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsNewNumberApiOpen(false);
+                    handleRequestLinkWhatsapp();
+                  }}
+                  className="w-full sm:w-auto px-5 py-2 bg-[#164e43] hover:bg-[#123e35] text-white text-xs sm:text-sm font-semibold rounded-lg cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  Conectar por WhatsApp Business
+                </button>
+              </div>
+            </div>
           </div>,
           document.body
         )}

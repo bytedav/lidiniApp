@@ -4387,29 +4387,53 @@ app.post('/api/orders', async (req, res) => {
         productMap.set(p.id, p);
       }
 
+      const requestedProductTotals = new Map<string, number>();
+      const requestedOptionTotals = new Map<string, { qty: number; productId: string }>();
       let itemsSubtotal = 0;
+
       for (const it of items) {
         const pid = String(it.productId).trim();
         const dbProduct = productMap.get(pid);
-        if (!dbProduct || !dbProduct.isAvailable) {
+        const disallowedType =
+          dbProduct &&
+          (dbProduct.productType === 'Oculto:' ||
+            dbProduct.productType === 'Sin stock:' ||
+            dbProduct.productType === 'A consultar:');
+        if (!dbProduct || disallowedType || (!dbProduct.isAvailable && dbProduct.productType !== 'Variante:')) {
           return res.status(400).json({
             success: false,
             error: `El producto "${String(it.name || pid)}" no está disponible en esta tienda.`,
           });
         }
         const qty = Math.min(1000, Math.max(1, parseInt(it.quantity, 10) || 1));
-        const optionMap = new Map<string, number>();
+        requestedProductTotals.set(pid, (requestedProductTotals.get(pid) || 0) + qty);
+
+        const optionMap = new Map<string, { price: number; name: string; hasStock: boolean; stockQuantity: number | null }>();
         for (const variant of dbProduct.variants || []) {
           for (const opt of variant.options || []) {
             if (opt.visible !== false) {
-              optionMap.set(opt.id, Number(opt.price) || 0);
+              optionMap.set(opt.id, {
+                price: Number(opt.price) || 0,
+                name: opt.name,
+                hasStock: Boolean(opt.hasStock),
+                stockQuantity: typeof opt.stockQuantity === 'number' ? opt.stockQuantity : null,
+              });
             }
           }
         }
-        const requestedOptionIds = Array.isArray(it.variantOptionIds)
-          ? it.variantOptionIds.map((id: any) => String(id).trim()).filter((id: string) => optionMap.has(id))
+        const requestedOptionIds: string[] = Array.isArray(it.variantOptionIds)
+          ? Array.from(
+              new Set<string>(
+                it.variantOptionIds.map((id: any) => String(id).trim()).filter((id: string) => optionMap.has(id))
+              )
+            )
           : [];
-        const optionsDelta = requestedOptionIds.reduce((sum: number, id: string) => sum + (optionMap.get(id) || 0), 0);
+        for (const optId of requestedOptionIds) {
+          const prev = requestedOptionTotals.get(optId);
+          requestedOptionTotals.set(optId, { qty: (prev?.qty || 0) + qty, productId: pid });
+        }
+
+        const optionsDelta = requestedOptionIds.reduce((sum: number, id: string) => sum + (optionMap.get(id)?.price || 0), 0);
         const unitPrice = Math.max(0, Number(dbProduct.price) + optionsDelta);
 
         itemsSubtotal += unitPrice * qty;
@@ -4421,6 +4445,40 @@ app.post('/api/orders', async (req, res) => {
           imageUrl: Array.isArray(dbProduct.images) && dbProduct.images.length > 0 ? dbProduct.images[0] : null,
           variantOptionIds: requestedOptionIds,
         });
+      }
+
+      if (!isTestOrder) {
+        for (const [pid, reqQty] of requestedProductTotals.entries()) {
+          const dbProduct = productMap.get(pid);
+          if (dbProduct && dbProduct.manageStock && typeof dbProduct.stockQuantity === 'number') {
+            if (reqQty > dbProduct.stockQuantity) {
+              return res.status(400).json({
+                success: false,
+                error:
+                  dbProduct.stockQuantity <= 0
+                    ? `"${dbProduct.name}" ya no tiene stock disponible.`
+                    : `Stock insuficiente para "${dbProduct.name}" (disponible: ${dbProduct.stockQuantity}).`,
+              });
+            }
+          }
+        }
+        for (const [optId, info] of requestedOptionTotals.entries()) {
+          const dbProduct = productMap.get(info.productId);
+          const optObj = (dbProduct?.variants || [])
+            .flatMap((v) => v.options || [])
+            .find((o) => o.id === optId);
+          if (optObj && optObj.hasStock && typeof optObj.stockQuantity === 'number') {
+            if (info.qty > optObj.stockQuantity) {
+              return res.status(400).json({
+                success: false,
+                error:
+                  optObj.stockQuantity <= 0
+                    ? `"${dbProduct?.name || 'Producto'} (${optObj.name})" ya no tiene stock disponible.`
+                    : `Stock insuficiente para "${dbProduct?.name || 'Producto'} (${optObj.name})" (disponible: ${optObj.stockQuantity}).`,
+              });
+            }
+          }
+        }
       }
 
       let discountAmount = 0;
@@ -4498,10 +4556,21 @@ app.post('/api/orders', async (req, res) => {
         new Set(items.map((it: any) => (typeof it?.productId === 'string' ? it.productId.trim() : '')).filter(Boolean))
       );
       const dbProds = pIds.length
-        ? await prisma.product.findMany({ where: { id: { in: pIds }, storeId: targetStoreId }, select: { id: true, images: true } })
+        ? await prisma.product.findMany({
+            where: { id: { in: pIds }, storeId: targetStoreId },
+            include: {
+              variants: {
+                include: {
+                  options: true,
+                },
+              },
+            },
+          })
         : [];
       const imgMap = new Map<string, string | null>();
+      const ownerProductMap = new Map<string, (typeof dbProds)[number]>();
       for (const p of dbProds) {
+        ownerProductMap.set(p.id, p);
         imgMap.set(p.id, Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null);
       }
 
@@ -4513,9 +4582,69 @@ app.post('/api/orders', async (req, res) => {
           quantity: Math.min(1000, Math.max(1, parseInt(it.quantity, 10) || 1)),
           productId: pid,
           imageUrl: it.imageUrl ? String(it.imageUrl) : (pid ? imgMap.get(pid) || null : null),
-          variantOptionIds: Array.isArray(it.variantOptionIds) ? it.variantOptionIds : [],
+          variantOptionIds: Array.isArray(it.variantOptionIds)
+            ? Array.from(
+                new Set<string>(
+                  it.variantOptionIds.map((id: any) => String(id).trim()).filter(Boolean)
+                )
+              )
+            : [],
         };
       });
+
+      if (process.env.DATABASE_URL && providedOrderOrigin === 'Caja' && !isTestOrder) {
+        const reqProdTotals = new Map<string, number>();
+        const reqOptTotals = new Map<string, { qty: number; productId: string }>();
+        for (const it of normalizedItems) {
+          if (!it.productId) continue;
+          const dbP = ownerProductMap.get(it.productId);
+          if (
+            !dbP ||
+            dbP.isArchived ||
+            dbP.productType === 'Oculto:' ||
+            dbP.productType === 'Sin stock:' ||
+            dbP.productType === 'A consultar:'
+          ) {
+            return res.status(400).json({
+              success: false,
+              error: `El producto "${it.name}" ya no está disponible para la venta en Caja.`,
+            });
+          }
+          reqProdTotals.set(it.productId, (reqProdTotals.get(it.productId) || 0) + it.quantity);
+          for (const optId of it.variantOptionIds) {
+            const prev = reqOptTotals.get(optId);
+            reqOptTotals.set(optId, { qty: (prev?.qty || 0) + it.quantity, productId: it.productId });
+          }
+        }
+        for (const [pid, reqQty] of reqProdTotals.entries()) {
+          const dbP = ownerProductMap.get(pid);
+          if (dbP && dbP.manageStock && typeof dbP.stockQuantity === 'number' && reqQty > dbP.stockQuantity) {
+            return res.status(400).json({
+              success: false,
+              error:
+                dbP.stockQuantity <= 0
+                  ? `"${dbP.name}" ya no tiene stock disponible.`
+                  : `Stock insuficiente para "${dbP.name}" (disponible: ${dbP.stockQuantity}).`,
+            });
+          }
+        }
+        for (const [optId, info] of reqOptTotals.entries()) {
+          const dbP = ownerProductMap.get(info.productId);
+          const optObj = (dbP?.variants || [])
+            .flatMap((v) => v.options || [])
+            .find((o) => o.id === optId);
+          if (optObj && optObj.hasStock && typeof optObj.stockQuantity === 'number' && info.qty > optObj.stockQuantity) {
+            return res.status(400).json({
+              success: false,
+              error:
+                optObj.stockQuantity <= 0
+                  ? `"${dbP?.name || 'Producto'} (${optObj.name})" ya no tiene stock disponible.`
+                  : `Stock insuficiente para "${dbP?.name || 'Producto'} (${optObj.name})" (disponible: ${optObj.stockQuantity}).`,
+            });
+          }
+        }
+      }
+
       const itemsSum = normalizedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
       const parsedAmount = Number(amount);
       calculatedAmount =
@@ -5093,7 +5222,7 @@ app.post('/api/products/sync', async (req, res) => {
     const catSeedId = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 
     const hasStk = product.hasStock ?? false;
-    const tracksStock = hasStk || (product.manageStock ?? false);
+    const tracksStock = product.manageStock !== undefined ? Boolean(product.manageStock) : hasStk;
     const isPromo = product.productType === 'Promocional:';
 
     const cleanImgUrl = sanitizeProductImageUrl(product.imageUrl);
@@ -5503,7 +5632,7 @@ app.post('/api/products/bulk-sync', async (req, res) => {
         for (const p of list) {
           const catName = String(p.category || 'General').trim() || 'General';
           const hasStk = p.hasStock ?? false;
-          const tracksStock = hasStk || (p.manageStock ?? false);
+          const tracksStock = p.manageStock !== undefined ? Boolean(p.manageStock) : hasStk;
           const isPromo = p.productType === 'Promocional:';
           const cleanImgUrl = sanitizeProductImageUrl(p.imageUrl);
           const rawImgs = Array.isArray(p.images) ? p.images : [];

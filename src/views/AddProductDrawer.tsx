@@ -123,8 +123,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setPreviousPrice(initialProduct.previousPrice !== undefined ? initialProduct.previousPrice.toString() : '');
       setCategory(initialProduct.category || (existingCategories.length > 0 ? existingCategories[0] : ''));
       setIsAvailable(initialProduct.productType || (initialProduct.isAvailable ? 'Disponible:' : 'Sin stock:'));
-      setHasStock(initialProduct.manageStock || initialProduct.hasStock || false);
-      setStockQuantity(initialProduct.stockQuantity !== undefined ? initialProduct.stockQuantity.toString() : '');
+      const isManaged =
+        Boolean(initialProduct.manageStock) ||
+        (Boolean(initialProduct.hasStock) &&
+          typeof initialProduct.stockQuantity === 'number' &&
+          initialProduct.stockQuantity > 0);
+      setHasStock(isManaged);
+      setStockQuantity(
+        isManaged && initialProduct.stockQuantity !== undefined
+          ? initialProduct.stockQuantity.toString()
+          : ''
+      );
       setIsFeatured(initialProduct.isFeatured || false);
       setSelectedBadges(initialProduct.badges || []);
       setWeight(initialProduct.weight || '');
@@ -368,7 +377,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       imageUrl: cleanImgs[0] || '',
       images: cleanImgs,
       productType: isAvailable,
-      isAvailable: isAvailable === 'Disponible:' || isAvailable === 'Promocional:',
+      isAvailable:
+        isAvailable === 'Disponible:' ||
+        isAvailable === 'Promocional:' ||
+        isAvailable === 'Variante:',
       // Con cantidad => el producto CONTROLA stock (se descuenta por pedido). Sin cantidad => ilimitado.
       hasStock: hideStockControl ? false : (hasStock && !(stockQuantity !== '' && parseInt(stockQuantity, 10) === 0)),
       stockQuantity: hideStockControl

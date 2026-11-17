@@ -891,10 +891,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       previousPrice: string;
     }> = {};
     products.forEach((p) => {
+      const isManaged =
+        Boolean(p.manageStock) ||
+        (Boolean(p.hasStock) && typeof p.stockQuantity === 'number' && p.stockQuantity > 0);
       initialItems[p.id] = {
         productType: p.productType || (p.isAvailable ? 'Disponible:' : 'Sin stock:'),
-        manageStock: p.manageStock ?? (p.stockQuantity !== undefined && p.stockQuantity > 0),
-        stockQuantity: p.stockQuantity ?? 0,
+        manageStock: isManaged,
+        stockQuantity: isManaged ? (p.stockQuantity ?? 0) : 0,
         price: p.price !== undefined && p.price !== null ? String(p.price) : '',
         previousPrice: p.previousPrice !== undefined && p.previousPrice !== null ? String(p.previousPrice) : '',
       };
@@ -936,7 +939,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       if (!edited) return prod;
       const isPromo = edited.productType === 'Promocional:';
       const isConsult = edited.productType === 'A consultar:';
-      const isAvailable = edited.productType === 'Disponible:' || isPromo;
+      const isAvailable =
+        edited.productType === 'Disponible:' || isPromo || edited.productType === 'Variante:';
+      const tracks = !isConsult && edited.productType !== 'Sin stock:' && Boolean(edited.manageStock);
+      const safeQty = Math.max(0, Math.trunc(Number(edited.stockQuantity) || 0));
       const parsedPrice =
         edited.price.trim() !== '' && Number.isFinite(Number(edited.price))
           ? Number(edited.price)
@@ -948,10 +954,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       return {
         ...prod,
         productType: edited.productType,
-        manageStock: isConsult ? false : edited.manageStock,
-        stockQuantity: isConsult ? undefined : edited.stockQuantity,
+        manageStock: tracks,
+        stockQuantity: tracks ? safeQty : undefined,
         isAvailable,
-        hasStock: isConsult ? false : (!edited.manageStock || edited.stockQuantity > 0),
+        hasStock: tracks ? safeQty > 0 : false,
         price: isConsult ? 0 : (isPromo ? parsedPrice : prod.price),
         previousPrice: isPromo ? (parsedPrevPrice ?? 0) : undefined,
       };

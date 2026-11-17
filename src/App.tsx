@@ -969,7 +969,7 @@ export default function App() {
                 return {
                   ...opt,
                   stockQuantity: nextOptStock,
-                  hasStock: nextOptStock > 0,
+                  hasStock: opt.hasStock,
                 };
               }),
             })),

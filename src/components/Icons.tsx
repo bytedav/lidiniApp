@@ -989,6 +989,16 @@ export const IoTableRowsOutline: React.FC<IconProps> = (props) => (
   </SvgIcon>
 );
 
+export const IoPhonePortraitOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props}>
+    <rect x="6.5" y="2.5" width="11" height="19" rx="2.2" />
+    <path d="M10.5 18h3" />
+  </SvgIcon>
+);
 
-
-
+export const IoBookOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props}>
+    <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H12v16H4.5A2.5 2.5 0 0 0 2 21V5.5Z" />
+    <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H12v16h7.5A2.5 2.5 0 0 1 22 21V5.5Z" />
+  </SvgIcon>
+);

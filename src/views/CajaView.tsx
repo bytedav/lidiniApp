@@ -4,6 +4,7 @@ import {
   Order,
   OrderItem,
   Product,
+  ProductVariantOption,
   StoreCustomer,
   StoreSettings,
 } from '../types';
@@ -140,6 +141,104 @@ function formatPhoneDisplay(raw: string): string {
 
 function normalizePhoneDigits(raw: string): string {
   return String(raw || '').replace(/\D/g, '');
+}
+
+function isProductSellableInCaja(p: Product): boolean {
+  if (p.isArchived) return false;
+  if (p.productType === 'Oculto:' || p.productType === 'Sin stock:' || p.productType === 'A consultar:') {
+    return false;
+  }
+  return p.isAvailable !== false || p.productType === 'Variante:';
+}
+
+function isProductStockTracked(p: Product): boolean {
+  return Boolean(p.manageStock) && typeof p.stockQuantity === 'number' && Number.isFinite(p.stockQuantity);
+}
+
+// Regla de variantes en Productos + DB:
+// - hasStock = false OR stockQuantity == null => ILIMITADO
+// - hasStock = true y stockQuantity definido => controla stock (0 = Agotado)
+function isOptionStockTracked(opt: ProductVariantOption): boolean {
+  return Boolean(opt.hasStock) && typeof opt.stockQuantity === 'number' && Number.isFinite(opt.stockQuantity);
+}
+
+function getCartUsageMaps(items: CajaCartItem[], excludeKey?: string) {
+  const productQtyMap = new Map<string, number>();
+  const optionQtyMap = new Map<string, number>();
+  for (const it of items) {
+    if (excludeKey && it.key === excludeKey) continue;
+    productQtyMap.set(it.productId, (productQtyMap.get(it.productId) || 0) + it.quantity);
+    for (const optId of it.variantOptionIds || []) {
+      optionQtyMap.set(optId, (optionQtyMap.get(optId) || 0) + it.quantity);
+    }
+  }
+  return { productQtyMap, optionQtyMap };
+}
+
+function getOptionRemainingStock(
+  opt: ProductVariantOption,
+  optionQtyMap: Map<string, number>
+): number {
+  if (!isOptionStockTracked(opt)) return Infinity;
+  return Math.max(0, Number(opt.stockQuantity) - (optionQtyMap.get(opt.id) || 0));
+}
+
+function getSelectionRemainingStock(
+  product: Product,
+  chosenMap: Record<string, string[]>,
+  cartItems: CajaCartItem[],
+  excludeKey?: string
+): number {
+  if (!isProductSellableInCaja(product)) return 0;
+  const { productQtyMap, optionQtyMap } = getCartUsageMaps(cartItems, excludeKey);
+  let limit = isProductStockTracked(product)
+    ? Math.max(0, Number(product.stockQuantity) - (productQtyMap.get(product.id) || 0))
+    : Infinity;
+
+  if (limit <= 0) return 0;
+
+  for (const v of product.variants || []) {
+    const visibleOpts = (v.options || []).filter((o) => o.visible !== false);
+    if (v.isRequired && visibleOpts.length > 0) {
+      const hasAnyOptStock = visibleOpts.some((o) => getOptionRemainingStock(o, optionQtyMap) > 0);
+      if (!hasAnyOptStock) return 0;
+    }
+    const chosenIds = chosenMap[v.id] || [];
+    for (const optId of chosenIds) {
+      const opt = (v.options || []).find((o) => o.id === optId);
+      if (opt && isOptionStockTracked(opt)) {
+        limit = Math.min(limit, getOptionRemainingStock(opt, optionQtyMap));
+      }
+    }
+  }
+  return Math.max(0, limit);
+}
+
+function getProductTotalAvailableStock(product: Product, cartItems: CajaCartItem[]): number {
+  if (!isProductSellableInCaja(product)) return 0;
+  const { productQtyMap, optionQtyMap } = getCartUsageMaps(cartItems);
+  let limit = isProductStockTracked(product)
+    ? Math.max(0, Number(product.stockQuantity) - (productQtyMap.get(product.id) || 0))
+    : Infinity;
+
+  if (limit <= 0) return 0;
+
+  for (const v of product.variants || []) {
+    if (!v.isRequired) continue;
+    const visibleOpts = (v.options || []).filter((o) => o.visible !== false);
+    if (visibleOpts.length === 0) continue;
+    let groupBest = 0;
+    for (const o of visibleOpts) {
+      const rem = getOptionRemainingStock(o, optionQtyMap);
+      if (rem === Infinity) {
+        groupBest = Infinity;
+        break;
+      }
+      groupBest = Math.max(groupBest, rem);
+    }
+    limit = Math.min(limit, groupBest);
+  }
+  return Math.max(0, limit);
 }
 
 export const CajaView: React.FC<CajaViewProps> = ({
@@ -409,7 +508,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
   const visibleProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return products
-      .filter((p) => p.isAvailable !== false && !p.isArchived && p.productType !== 'Oculto:')
+      .filter((p) => isProductSellableInCaja(p))
       .filter((p) => {
         if (!q) return true;
         if (
@@ -440,6 +539,63 @@ export const CajaView: React.FC<CajaViewProps> = ({
     return map;
   }, [cartItems]);
 
+  // Validate live stock across all cart items (handles realtime external sales or catalog edits)
+  const cartStockValidation = useMemo(() => {
+    const issueByKey = new Map<string, string>();
+    const errorMessages: string[] = [];
+    const totalProd = new Map<string, number>();
+    const totalOpt = new Map<string, number>();
+
+    for (const it of cartItems) {
+      totalProd.set(it.productId, (totalProd.get(it.productId) || 0) + it.quantity);
+      for (const optId of it.variantOptionIds || []) {
+        totalOpt.set(optId, (totalOpt.get(optId) || 0) + it.quantity);
+      }
+    }
+
+    for (const it of cartItems) {
+      const prod = products.find((p) => p.id === it.productId);
+      if (!prod || !isProductSellableInCaja(prod)) {
+        const msg = `"${it.baseName || it.name}" ya no está disponible para la venta.`;
+        issueByKey.set(it.key, 'No disponible');
+        errorMessages.push(msg);
+        continue;
+      }
+      if (isProductStockTracked(prod)) {
+        const req = totalProd.get(prod.id) || 0;
+        const avail = Math.max(0, Number(prod.stockQuantity));
+        if (req > avail) {
+          const msg =
+            avail <= 0
+              ? `"${prod.name}" se quedó sin stock.`
+              : `Stock insuficiente para "${prod.name}" (disponible: ${avail}).`;
+          issueByKey.set(it.key, avail <= 0 ? 'Sin stock' : `Stock máx: ${avail}`);
+          errorMessages.push(msg);
+          continue;
+        }
+      }
+      for (const optId of it.variantOptionIds || []) {
+        const opt = (prod.variants || [])
+          .flatMap((v) => v.options || [])
+          .find((o) => o.id === optId);
+        if (opt && isOptionStockTracked(opt)) {
+          const req = totalOpt.get(opt.id) || 0;
+          const avail = Math.max(0, Number(opt.stockQuantity));
+          if (req > avail) {
+            const msg =
+              avail <= 0
+                ? `"${prod.name} (${opt.name})" se quedó sin stock.`
+                : `Stock insuficiente para "${prod.name} (${opt.name})" (disponible: ${avail}).`;
+            issueByKey.set(it.key, avail <= 0 ? `${opt.name}: agotado` : `${opt.name}: máx ${avail}`);
+            errorMessages.push(msg);
+            break;
+          }
+        }
+      }
+    }
+    return { issueByKey, errorMessages };
+  }, [cartItems, products]);
+
   const distinctModelCount = useMemo(() => {
     const ids = new Set(cartItems.map((it) => it.productId));
     return ids.size;
@@ -460,6 +616,8 @@ export const CajaView: React.FC<CajaViewProps> = ({
     existingItem?: CajaCartItem,
     preselectedOptionIds?: string[]
   ) => {
+    const editingKey = existingItem?.key;
+    const { optionQtyMap } = getCartUsageMaps(cartItems, editingKey);
     const initVariants: Record<string, string[]> = {};
     if (product.variants && product.variants.length > 0) {
       for (const v of product.variants) {
@@ -474,25 +632,71 @@ export const CajaView: React.FC<CajaViewProps> = ({
         }
         if (preselectedOptionIds && preselectedOptionIds.length > 0) {
           const preIds = v.options
-            .filter((o) => preselectedOptionIds.includes(o.id))
+            .filter((o) => preselectedOptionIds.includes(o.id) && o.visible !== false)
             .map((o) => o.id);
           if (preIds.length > 0) {
             initVariants[v.id] = preIds;
             continue;
           }
         }
-        const firstVisible = v.options.find((o) => o.visible !== false && o.hasStock !== false) || v.options[0];
-        if (v.isRequired && firstVisible) {
-          initVariants[v.id] = [firstVisible.id];
+        const visibleOpts = v.options.filter((o) => o.visible !== false);
+        const availableOpts = visibleOpts.filter((o) => getOptionRemainingStock(o, optionQtyMap) > 0);
+        if (v.isRequired && visibleOpts.length > 0) {
+          if (v.selectionType === 'definir') {
+            const needCount = Math.max(1, v.minSelections || 1);
+            const picks = (availableOpts.length > 0 ? availableOpts : visibleOpts)
+              .slice(0, needCount)
+              .map((o) => o.id);
+            initVariants[v.id] = picks;
+          } else {
+            const firstAvailable = availableOpts[0] || visibleOpts[0];
+            initVariants[v.id] = firstAvailable ? [firstAvailable.id] : [];
+          }
         } else {
           initVariants[v.id] = [];
         }
       }
     }
+
+    const initialMaxQty = getSelectionRemainingStock(product, initVariants, cartItems, editingKey);
+    const initialQty = existingItem
+      ? Number.isFinite(initialMaxQty)
+        ? Math.min(existingItem.quantity, initialMaxQty)
+        : existingItem.quantity
+      : initialMaxQty > 0
+        ? 1
+        : 0;
+
     setSelectedVariantOptions(initVariants);
-    setModalQty(existingItem ? existingItem.quantity : 1);
-    setProductModalState({ product, editingKey: existingItem?.key });
+    setModalQty(initialQty);
+    setProductModalState({ product, editingKey });
   };
+
+  const modalEditingUsageMaps = useMemo(
+    () => getCartUsageMaps(cartItems, productModalState?.editingKey),
+    [cartItems, productModalState?.editingKey]
+  );
+
+  const modalProductBaseRemaining = useMemo(() => {
+    if (!productModalState) return Infinity;
+    const p = productModalState.product;
+    if (!isProductSellableInCaja(p)) return 0;
+    if (!isProductStockTracked(p)) return Infinity;
+    return Math.max(
+      0,
+      Number(p.stockQuantity) - (modalEditingUsageMaps.productQtyMap.get(p.id) || 0)
+    );
+  }, [productModalState, modalEditingUsageMaps]);
+
+  const modalMaxQty = useMemo(() => {
+    if (!productModalState) return Infinity;
+    return getSelectionRemainingStock(
+      productModalState.product,
+      selectedVariantOptions,
+      cartItems,
+      productModalState.editingKey
+    );
+  }, [productModalState, selectedVariantOptions, cartItems]);
 
   const modalComputedPrice = useMemo(() => {
     if (!productModalState) return 0;
@@ -517,16 +721,32 @@ export const CajaView: React.FC<CajaViewProps> = ({
   ) => {
     setSelectedVariantOptions((prev) => {
       const curr = prev[variantId] || [];
+      let nextForVariant: string[] = curr;
       if (selectionType === 'una') {
-        return { ...prev, [variantId]: curr.includes(optionId) ? [] : [optionId] };
-      }
-      if (curr.includes(optionId)) {
-        return { ...prev, [variantId]: curr.filter((id) => id !== optionId) };
-      }
-      if (selectionType === 'definir' && maxSelections && curr.length >= maxSelections) {
+        nextForVariant = curr.includes(optionId) ? [] : [optionId];
+      } else if (curr.includes(optionId)) {
+        nextForVariant = curr.filter((id) => id !== optionId);
+      } else if (selectionType === 'definir' && maxSelections && curr.length >= maxSelections) {
         return prev;
+      } else {
+        nextForVariant = [...curr, optionId];
       }
-      return { ...prev, [variantId]: [...curr, optionId] };
+
+      const nextMap = { ...prev, [variantId]: nextForVariant };
+      if (productModalState) {
+        const nextMax = getSelectionRemainingStock(
+          productModalState.product,
+          nextMap,
+          cartItems,
+          productModalState.editingKey
+        );
+        setModalQty((q) => {
+          if (nextMax <= 0) return 0;
+          if (q <= 0) return 1;
+          return Math.min(q, nextMax);
+        });
+      }
+      return nextMap;
     });
   };
 
@@ -541,13 +761,39 @@ export const CajaView: React.FC<CajaViewProps> = ({
       return;
     }
 
-    // Check required variants
+    // Check required variants & definir minimums
     for (const v of product.variants || []) {
+      const visibleOpts = (v.options || []).filter((o) => o.visible !== false);
       const chosen = selectedVariantOptions[v.id] || [];
-      if (v.isRequired && chosen.length === 0 && v.options.length > 0) {
+      if (v.isRequired && visibleOpts.length > 0 && chosen.length === 0) {
         notifyAction(`Selecciona una opción en "${v.title}"`, 'error');
         return;
       }
+      if (
+        v.selectionType === 'definir' &&
+        v.minSelections &&
+        (v.isRequired || chosen.length > 0) &&
+        chosen.length < v.minSelections
+      ) {
+        notifyAction(`Selecciona al menos ${v.minSelections} opciones en "${v.title}"`, 'error');
+        return;
+      }
+    }
+
+    const availableMax = getSelectionRemainingStock(
+      product,
+      selectedVariantOptions,
+      cartItems,
+      editingKey
+    );
+    if (availableMax <= 0) {
+      notifyAction(`"${product.name}" no tiene stock disponible para esta selección.`, 'error');
+      return;
+    }
+    if (modalQty > availableMax) {
+      setModalQty(availableMax);
+      notifyAction(`Solo quedan ${availableMax} unidades disponibles.`, 'error');
+      return;
     }
 
     const optionIds: string[] = [];
@@ -668,6 +914,11 @@ export const CajaView: React.FC<CajaViewProps> = ({
     notes?: string;
   }) => {
     if (cartItems.length === 0 || !selectedPaymentMethod || isSubmittingSale) return;
+    if (cartStockValidation.errorMessages.length > 0) {
+      notifyAction(cartStockValidation.errorMessages[0], 'error');
+      setShowCloseOrderFieldsModal(false);
+      return;
+    }
     setIsSubmittingSale(true);
 
     const now = new Date();
@@ -781,6 +1032,10 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
   const handleChargeClick = () => {
     if (!selectedPaymentMethod || cartItems.length === 0 || isSubmittingSale) return;
+    if (cartStockValidation.errorMessages.length > 0) {
+      notifyAction(cartStockValidation.errorMessages[0], 'error');
+      return;
+    }
     const needsName = fieldsConfig.nombre && !selectedCustomer;
     const needsExtra = fieldsConfig.correo || fieldsConfig.observacion || needsName;
     if (needsExtra) {
@@ -796,52 +1051,77 @@ export const CajaView: React.FC<CajaViewProps> = ({
   const handleScanLookup = (codeRaw: string) => {
     const clean = codeRaw.trim().toLowerCase();
     if (!clean) return;
-    const activeProds = products.filter(
-      (p) => p.isAvailable !== false && !p.isArchived && p.productType !== 'Oculto:'
-    );
+    const activeProds = products.filter((p) => isProductSellableInCaja(p));
 
-    let matchedOptionIds: string[] | undefined;
-    let match = activeProds.find(
-      (p) =>
-        (p.barcode || '').trim().toLowerCase() === clean ||
-        (p.sku || '').trim().toLowerCase() === clean ||
-        p.id.toLowerCase() === clean
-    );
-
-    if (!match) {
-      for (const p of activeProds) {
-        for (const v of p.variants || []) {
-          const matchedOpt = (v.options || []).find(
-            (o) =>
-              (o.barcode || '').trim().toLowerCase() === clean ||
-              (o.sku || '').trim().toLowerCase() === clean
-          );
-          if (matchedOpt) {
-            match = p;
-            matchedOptionIds = [matchedOpt.id];
-            break;
+    const findMatchInList = (list: Product[]) => {
+      let optIds: string[] | undefined;
+      let foundOpt: ProductVariantOption | undefined;
+      let found = list.find(
+        (p) =>
+          (p.barcode || '').trim().toLowerCase() === clean ||
+          (p.sku || '').trim().toLowerCase() === clean ||
+          p.id.toLowerCase() === clean
+      );
+      if (!found) {
+        for (const p of list) {
+          for (const v of p.variants || []) {
+            const matchedOpt = (v.options || []).find(
+              (o) =>
+                o.visible !== false &&
+                ((o.barcode || '').trim().toLowerCase() === clean ||
+                  (o.sku || '').trim().toLowerCase() === clean)
+            );
+            if (matchedOpt) {
+              found = p;
+              optIds = [matchedOpt.id];
+              foundOpt = matchedOpt;
+              break;
+            }
           }
+          if (found) break;
         }
-        if (match) break;
       }
-    }
+      if (!found) {
+        found =
+          list.find((p) => p.name.toLowerCase() === clean) ||
+          list.find((p) => p.name.toLowerCase().includes(clean));
+      }
+      return { found, optIds, foundOpt };
+    };
+
+    const { found: match, optIds: matchedOptionIds, foundOpt } = findMatchInList(activeProds);
 
     if (!match) {
-      match =
-        activeProds.find((p) => p.name.toLowerCase() === clean) ||
-        activeProds.find((p) => p.name.toLowerCase().includes(clean));
-    }
-
-    if (!match) {
-      notifyAction(`No se encontró ningún modelo con "${codeRaw.trim()}"`, 'error');
+      const inactiveMatch = findMatchInList(products.filter((p) => !p.isArchived)).found;
+      if (inactiveMatch) {
+        notifyAction(
+          `"${inactiveMatch.name}" está marcado como ${inactiveMatch.productType || 'no disponible'}.`,
+          'error'
+        );
+      } else {
+        notifyAction(`No se encontró ningún modelo con "${codeRaw.trim()}"`, 'error');
+      }
       return;
     }
+
     setShowScanModal(false);
     setScanCodeInput('');
+
     if (match.variants && match.variants.length > 0) {
+      const { optionQtyMap } = getCartUsageMaps(cartItems);
+      if (foundOpt && getOptionRemainingStock(foundOpt, optionQtyMap) <= 0) {
+        notifyAction(`La opción "${foundOpt.name}" de "${match.name}" no tiene stock disponible.`, 'error');
+      }
       openProductQuantityModal(match, undefined, matchedOptionIds);
       return;
     }
+
+    const remaining = getSelectionRemainingStock(match, {}, cartItems);
+    if (remaining <= 0) {
+      notifyAction(`No queda más stock disponible para "${match.name}".`, 'error');
+      return;
+    }
+
     const img = match.imageUrl || match.images?.[0] || null;
     const key = `${match.id}_`;
     setCartItems((prev) => {
@@ -939,16 +1219,16 @@ export const CajaView: React.FC<CajaViewProps> = ({
   const canCharge = Boolean(selectedPaymentMethod) && cartItems.length > 0 && !isSubmittingSale;
 
   return (
-    <div className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden flex flex-col lg:flex-row bg-[#fcfcfd] text-slate-900 select-none">
+    <div className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden w-full max-w-full overflow-x-hidden flex flex-col lg:flex-row bg-[#fcfcfd] text-slate-900 select-none">
       {/* LEFT MAIN PANE: Header + Search/Scan + Product Grid (hidden on mobile when step === 'checkout') */}
       <div
         className={`${
           mobileStep === 'checkout' ? 'hidden lg:flex' : 'flex'
-        } flex-1 flex-col min-w-0 min-h-0 bg-white lg:bg-[#fcfcfd]`}
+        } flex-1 flex-col min-w-0 min-h-0 w-full bg-white lg:bg-[#fcfcfd]`}
       >
         {/* Top Bar */}
-        <header className="px-4 sm:px-7 pt-3.5 sm:pt-5 pb-3 sm:pb-3.5 flex items-center justify-between gap-4 shrink-0 relative">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <header className="px-3.5 sm:px-7 pt-3.5 sm:pt-5 pb-3 sm:pb-3.5 flex items-center justify-between gap-2 sm:gap-4 shrink-0 relative min-w-0 w-full">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={handleCloseClick}
@@ -1015,7 +1295,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
           {/* Mobile Bell Popover */}
           {showMobileNotifications && (
-            <div className="lg:hidden absolute top-14 right-4 z-40 w-72 bg-white rounded-2xl border border-slate-200 shadow-xl p-3.5 animate-scale-in">
+            <div className="lg:hidden absolute top-14 right-3.5 z-40 w-72 max-w-[calc(100vw-1.75rem)] bg-white rounded-2xl border border-slate-200 shadow-xl p-3.5 animate-scale-in">
               <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                 <span className="text-[13.5px] font-bold text-slate-900">Notificaciones</span>
                 <button
@@ -1073,22 +1353,22 @@ export const CajaView: React.FC<CajaViewProps> = ({
         </header>
 
         {/* Search + Scan Bar */}
-        <div className="px-4 sm:px-7 pb-4 flex items-center gap-2.5 sm:gap-3 shrink-0">
-          <div className="flex-1 flex items-center gap-2.5 px-3.5 py-2.5 bg-white border border-slate-200/95 rounded-xl focus-within:border-[#164e43] focus-within:ring-2 focus-within:ring-[#164e43]/15 transition-all">
+        <div className="px-3.5 sm:px-7 pb-4 flex items-center gap-2 sm:gap-3 shrink-0 min-w-0 w-full">
+          <div className="flex-1 min-w-0 flex items-center gap-2 px-3 sm:px-3.5 py-2.5 bg-white border border-slate-200/95 rounded-xl focus-within:border-[#164e43] focus-within:ring-2 focus-within:ring-[#164e43]/15 transition-all">
             <IoSearchOutline className="w-[18px] h-[18px] text-slate-400 shrink-0" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar"
-              className="lg:hidden flex-1 min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+              className="lg:hidden flex-1 w-full min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
             />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar modelo"
-              className="hidden lg:block flex-1 min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+              className="hidden lg:block flex-1 w-full min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
             />
             {searchQuery && (
               <button
@@ -1105,9 +1385,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
           <button
             type="button"
             onClick={() => setShowScanModal(true)}
-            className="px-3.5 sm:px-4 py-2.5 rounded-xl bg-[#ecfdf5] hover:bg-[#d1fae5] border border-[#a7f3d0] text-[#164e43] font-semibold text-sm flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="px-3 sm:px-4 py-2.5 rounded-xl bg-[#ecfdf5] hover:bg-[#d1fae5] border border-[#a7f3d0] text-[#164e43] font-semibold text-[13.5px] sm:text-sm flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <BarcodeScanIcon className="w-[18px] h-[18px]" />
+            <BarcodeScanIcon className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px] shrink-0" />
             <span>Escanear</span>
           </button>
         </div>
@@ -1157,20 +1437,40 @@ export const CajaView: React.FC<CajaViewProps> = ({
               {visibleProducts.map((product) => {
                 const countInSale = cartQtyByProductId.get(product.id) || 0;
                 const imgSrc = product.imageUrl || product.images?.[0] || '';
-                const isOutOfStock =
-                  Boolean(product.manageStock) &&
-                  typeof product.stockQuantity === 'number' &&
-                  product.stockQuantity <= 0;
+                const dbTotalAvailable = getProductTotalAvailableStock(product, []);
+                const remainingAvailable = getProductTotalAvailableStock(product, cartItems);
+                const isOutOfStock = dbTotalAvailable <= 0;
+                const isPromo =
+                  product.productType === 'Promocional:' &&
+                  product.previousPrice != null &&
+                  product.previousPrice > product.price;
 
                 return (
                   <button
                     key={product.id}
                     type="button"
-                    onClick={() => openProductQuantityModal(product)}
-                    className={`group text-left bg-white rounded-2xl border transition-all overflow-hidden cursor-pointer flex flex-col focus-visible:outline-2 focus-visible:outline-[#164e43] ${
+                    onClick={() => {
+                      if (isOutOfStock && countInSale === 0) {
+                        notifyAction(`"${product.name}" no tiene stock disponible`, 'error');
+                        return;
+                      }
+                      if (remainingAvailable <= 0 && countInSale > 0) {
+                        const existingLines = cartItems.filter((it) => it.productId === product.id);
+                        if (existingLines.length === 1) {
+                          openProductQuantityModal(product, existingLines[0]);
+                          return;
+                        }
+                        notifyAction(`Ya agregaste todo el stock disponible de "${product.name}"`, 'error');
+                        return;
+                      }
+                      openProductQuantityModal(product);
+                    }}
+                    className={`group text-left bg-white rounded-2xl border transition-all overflow-hidden cursor-pointer flex flex-col min-w-0 w-full focus-visible:outline-2 focus-visible:outline-[#164e43] ${
                       countInSale > 0
                         ? 'border-[#164e43]/55 ring-1 ring-[#164e43]/20'
-                        : 'border-slate-200/90 hover:border-slate-300 hover:shadow-xs'
+                        : isOutOfStock
+                          ? 'border-slate-200/70 opacity-75'
+                          : 'border-slate-200/90 hover:border-slate-300 hover:shadow-xs'
                     }`}
                   >
                     <div className="aspect-[4/3] w-full bg-[#f1f2f3] relative flex items-center justify-center overflow-hidden">
@@ -1186,7 +1486,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
                       )}
 
                       {countInSale > 0 && (
-                        <span className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-[#164e43] text-white text-[11px] font-semibold shadow-xs tabular-nums">
+                        <span className="absolute top-2 right-2 max-w-[calc(100%-1rem)] truncate px-2 py-0.5 rounded-full bg-[#164e43] text-white text-[11px] font-semibold shadow-xs tabular-nums">
                           {countInSale} en la venta
                         </span>
                       )}
@@ -1198,12 +1498,19 @@ export const CajaView: React.FC<CajaViewProps> = ({
                       )}
                     </div>
 
-                    <div className="px-3.5 py-2.5 bg-white">
+                    <div className="px-3 sm:px-3.5 py-2.5 bg-white min-w-0 w-full">
                       <div className="text-[13.5px] font-semibold text-slate-900 truncate leading-snug">
                         {product.name}
                       </div>
-                      <div className="text-[12.5px] text-slate-500 mt-0.5 tabular-nums">
-                        S/ {formatCajaMoney(product.price)}
+                      <div className="flex items-center gap-1.5 mt-0.5 tabular-nums">
+                        <span className="text-[12.5px] text-slate-500">
+                          S/ {formatCajaMoney(product.price)}
+                        </span>
+                        {isPromo && (
+                          <span className="text-[11px] text-slate-400 line-through">
+                            S/ {formatCajaMoney(product.previousPrice || 0)}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </button>
@@ -1236,13 +1543,13 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
       {/* MOBILE STICKY BOTTOM CHECKOUT BAR (matching 154411 & 154537) */}
       {mobileStep === 'catalog' && !completedSale && (
-        <div className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-slate-200/95 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-slate-200/95 px-3.5 sm:px-4 py-3 flex items-center justify-between gap-2.5">
           <div className="min-w-0">
-            <div className="text-xs text-slate-500 tabular-nums">
+            <div className="text-xs text-slate-500 tabular-nums truncate">
               {distinctModelCount} {distinctModelCount === 1 ? 'modelo' : 'modelos'} · {totalUnits}{' '}
               {totalUnits === 1 ? 'prenda' : 'prendas'}
             </div>
-            <div className="text-[20px] font-bold text-slate-950 leading-tight tabular-nums">
+            <div className="text-[19px] sm:text-[20px] font-bold text-slate-950 leading-tight tabular-nums">
               S/ {formatCajaMoney(totalAmount)}
             </div>
           </div>
@@ -1254,7 +1561,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
               setActivePopover(null);
               setMobileStep('checkout');
             }}
-            className={`px-6 py-3 rounded-xl text-[14px] font-semibold transition-colors shrink-0 ${
+            className={`px-5 sm:px-6 py-3 rounded-xl text-[13.5px] sm:text-[14px] font-semibold transition-colors shrink-0 whitespace-nowrap ${
               totalUnits > 0
                 ? 'bg-[#164e43] hover:bg-[#123e35] text-white cursor-pointer shadow-xs'
                 : 'bg-[#9ebdb6] text-white cursor-not-allowed'
@@ -1270,7 +1577,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
         ref={popoverContainerRef}
         className={`${
           mobileStep === 'checkout' ? 'flex flex-1 min-h-[100dvh]' : 'hidden lg:flex'
-        } w-full lg:w-[370px] xl:w-[390px] shrink-0 bg-white lg:border-l border-slate-200 flex-col relative lg:min-h-0`}
+        } w-full min-w-0 lg:w-[370px] xl:w-[390px] shrink-0 bg-white lg:border-l border-slate-200 flex-col relative lg:min-h-0`}
       >
         {/* Mobile Cerrar venta Header */}
         <div className="lg:hidden px-4 pt-3.5 pb-3 flex items-center gap-3 shrink-0">
@@ -1329,6 +1636,11 @@ export const CajaView: React.FC<CajaViewProps> = ({
                     <div className="text-[14px] font-bold text-slate-950 group-hover:text-[#164e43] transition-colors truncate">
                       {item.name}
                     </div>
+                    {cartStockValidation.issueByKey.has(item.key) && (
+                      <div className="text-[11px] font-semibold text-rose-600 mt-0.5">
+                        {cartStockValidation.issueByKey.get(item.key)}
+                      </div>
+                    )}
                   </button>
                   <div className="text-right shrink-0">
                     <div className="text-[14px] font-bold text-slate-950 tabular-nums leading-tight">
@@ -1824,11 +2136,24 @@ export const CajaView: React.FC<CajaViewProps> = ({
                               .filter((o) => o.visible !== false)
                               .map((opt) => {
                                 const active = chosenIds.includes(opt.id);
+                                const optTracked = isOptionStockTracked(opt);
+                                const optRemaining = getOptionRemainingStock(
+                                  opt,
+                                  modalEditingUsageMaps.optionQtyMap
+                                );
+                                const effectiveOptRemaining = Math.min(
+                                  optRemaining,
+                                  modalProductBaseRemaining
+                                );
+                                const isOptExhausted =
+                                  (optTracked && optRemaining <= 0) ||
+                                  modalProductBaseRemaining <= 0;
+
                                 return (
                                   <button
                                     key={opt.id}
                                     type="button"
-                                    disabled={opt.hasStock === false}
+                                    disabled={!active && isOptExhausted}
                                     onClick={() =>
                                       toggleModalVariantOption(
                                         variant.id,
@@ -1845,6 +2170,19 @@ export const CajaView: React.FC<CajaViewProps> = ({
                                   >
                                     {opt.name}
                                     {opt.price > 0 ? ` (+S/ ${formatCajaMoney(opt.price)})` : ''}
+                                    {optTracked && (
+                                      <span
+                                        className={`ml-1 text-[10.5px] ${
+                                          effectiveOptRemaining <= 0
+                                            ? 'text-rose-500 font-semibold'
+                                            : 'text-slate-400'
+                                        }`}
+                                      >
+                                        {effectiveOptRemaining <= 0
+                                          ? '· Agotado'
+                                          : `· ${effectiveOptRemaining} disp.`}
+                                      </span>
+                                    )}
                                   </button>
                                 );
                               })}
@@ -1857,13 +2195,27 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
               {/* Quantity Stepper Row */}
               <div className="flex items-center justify-between pt-2">
-                <span className="text-[14px] font-semibold text-slate-900">Cantidad</span>
+                <div>
+                  <span className="text-[14px] font-semibold text-slate-900">Cantidad</span>
+                  {Number.isFinite(modalMaxQty) && (
+                    <div
+                      className={`text-[11.5px] mt-0.5 tabular-nums ${
+                        modalMaxQty <= 0 ? 'text-rose-600 font-semibold' : 'text-slate-500'
+                      }`}
+                    >
+                      {modalMaxQty <= 0
+                        ? 'Sin stock disponible'
+                        : `Máx. ${modalMaxQty} ${modalMaxQty === 1 ? 'disponible' : 'disponibles'}`}
+                    </div>
+                  )}
+                </div>
                 <div className="flex items-center gap-3.5">
                   <button
                     type="button"
+                    disabled={modalQty <= 0}
                     onClick={() => setModalQty((q) => Math.max(0, q - 1))}
                     aria-label="Disminuir cantidad"
-                    className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center text-lg cursor-pointer transition-colors"
+                    className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 flex items-center justify-center text-lg cursor-pointer transition-colors"
                   >
                     −
                   </button>
@@ -1872,10 +2224,15 @@ export const CajaView: React.FC<CajaViewProps> = ({
                   </span>
                   <button
                     type="button"
-                    onClick={() => setModalQty((q) => q + 1)}
+                    disabled={modalQty >= modalMaxQty}
+                    onClick={() =>
+                      setModalQty((q) =>
+                        Number.isFinite(modalMaxQty) ? Math.min(modalMaxQty, q + 1) : q + 1
+                      )
+                    }
                     aria-label="Aumentar cantidad"
-                    className={`w-10 h-10 rounded-xl border bg-white hover:bg-[#ecfdf5]/50 text-slate-800 flex items-center justify-center text-lg cursor-pointer transition-colors ${
-                      modalQty === 0
+                    className={`w-10 h-10 rounded-xl border bg-white hover:bg-[#ecfdf5]/50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-slate-200 text-slate-800 flex items-center justify-center text-lg cursor-pointer transition-colors ${
+                      modalQty === 0 && modalMaxQty > 0
                         ? 'border-[#164e43] ring-1 ring-[#164e43]/25'
                         : 'border-slate-200 hover:border-[#164e43]'
                     }`}
@@ -1889,12 +2246,15 @@ export const CajaView: React.FC<CajaViewProps> = ({
             <div className="px-5 lg:px-6 pt-2 pb-5 lg:py-4 lg:border-t lg:border-slate-100 flex justify-end">
               <button
                 type="button"
-                disabled={modalQty <= 0 && !productModalState.editingKey}
+                disabled={
+                  (modalQty <= 0 && !productModalState.editingKey) ||
+                  (modalQty > 0 && modalQty > modalMaxQty)
+                }
                 onClick={handleConfirmProductModal}
                 className={`w-full lg:w-auto px-5 py-3 lg:py-2.5 rounded-xl text-[13.5px] font-semibold transition-colors tabular-nums ${
-                  modalQty > 0
+                  modalQty > 0 && modalQty <= modalMaxQty
                     ? 'bg-[#164e43] hover:bg-[#123e35] text-white cursor-pointer shadow-xs'
-                    : productModalState.editingKey
+                    : modalQty === 0 && productModalState.editingKey
                       ? 'bg-[#c54136] hover:bg-[#b0352b] text-white cursor-pointer'
                       : 'bg-[#f1f2f3] text-slate-400 cursor-not-allowed'
                 }`}
@@ -1905,7 +2265,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
                     } · S/ ${formatCajaMoney(modalComputedPrice * modalQty)}`
                   : productModalState.editingKey
                     ? 'Quitar de la venta'
-                    : 'Elige las prendas'}
+                    : modalMaxQty <= 0
+                      ? 'Sin stock disponible'
+                      : 'Elige las prendas'}
               </button>
             </div>
           </div>
@@ -2304,11 +2666,11 @@ export const CajaView: React.FC<CajaViewProps> = ({
                   value={scanCodeInput}
                   onChange={(e) => setScanCodeInput(e.target.value)}
                   placeholder="Código o nombre del modelo..."
-                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm outline-none"
+                  className="flex-1 w-full min-w-0 px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm outline-none"
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold cursor-pointer shrink-0"
                 >
                   Agregar
                 </button>

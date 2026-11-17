@@ -2604,7 +2604,8 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
 
   const hasStk = product.hasStock ?? false;
   // Un producto con control de stock agotado (hasStock=false, manageStock=true) conserva su cantidad
-  const tracksStock = hasStk || (product.manageStock ?? false);
+  const tracksStock =
+    product.manageStock !== undefined ? Boolean(product.manageStock) : hasStk;
   const isPromo = product.productType === 'Promocional:';
 
   const payload = {
