@@ -560,14 +560,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'inicio',
         label: 'Inicio',
-        icon: <MenuInicioIcon className="w-[18px] h-[18px]" />,
+        icon: <MenuInicioIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'inicio' && activeSubTab !== 'pedidos',
         onClick: () => navigateTo('inicio', 'general'),
       },
       {
         id: 'conversaciones',
         label: 'Conversaciones',
-        icon: <MenuConversacionesIcon className="w-[18px] h-[18px]" />,
+        icon: <MenuConversacionesIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'chatbot',
         onClick: () => {
           onChatbotFilterChange?.('all');
@@ -610,7 +610,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'pedidos',
         label: 'Pedidos',
-        icon: <MenuPedidosIcon className="w-[18px] h-[18px]" />,
+        icon: <MenuPedidosIcon className="w-[21px] h-[21px]" />,
         badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
         isActive: activeTab === 'inicio' && activeSubTab === 'pedidos',
         onClick: () => navigateTo('inicio', 'pedidos'),
@@ -635,7 +635,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'productos',
         label: 'Productos',
-        icon: <MenuProductosIcon className="w-[18px] h-[18px]" />,
+        icon: <MenuProductosIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'productos',
         onClick: () => navigateTo('productos'),
         subItems: [
@@ -660,7 +660,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'vendedor',
         label: 'Vendedor',
-        icon: <MenuVendedorIcon className="w-[18px] h-[18px]" />,
+        icon: <MenuVendedorIcon className="w-[21px] h-[21px]" />,
         isActive:
           activeTab === 'configuracion' &&
           (activeSubTab === 'informacion-general' || activeSubTab === 'metodos-pago'),
@@ -738,7 +738,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'mi-web',
         label: 'Mi web',
-        icon: <MenuMiWebIcon className="w-[18px] h-[18px]" />,
+        icon: <MenuMiWebIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'configuracion' && activeSubTab === 'personalizacion',
         onClick: () => navigateTo('configuracion', 'personalizacion'),
       },
@@ -747,28 +747,28 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'promociones',
         label: 'Promociones',
-        icon: <MenuPromocionesIcon className="w-[18px] h-[18px]" />,
+        icon: <MenuPromocionesIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'promociones',
         onClick: () => navigateTo('promociones'),
       },
       {
         id: 'contactos',
         label: 'Contactos',
-        icon: <MenuContactosIcon className="w-[18px] h-[18px]" />,
+        icon: <MenuContactosIcon className="w-[21px] h-[21px]" />,
         badgeText: 'Pronto',
         comingSoon: true,
       },
       {
         id: 'metricas',
         label: 'Métricas',
-        icon: <MenuMetricasIcon className="w-[18px] h-[18px]" />,
+        icon: <MenuMetricasIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'reportes',
         onClick: () => navigateTo('reportes'),
       },
       {
         id: 'canales',
         label: 'Canales',
-        icon: <MenuCanalesIcon className="w-[18px] h-[18px]" />,
+        icon: <MenuCanalesIcon className="w-[21px] h-[21px]" />,
         rightIcon: <IoLogoWhatsapp className="w-4 h-4 text-[#16a34a]" />,
         subItems: [
           {
@@ -829,7 +829,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'integraciones',
         label: 'Integraciones',
-        icon: <MenuIntegracionesIcon className="w-[18px] h-[18px]" />,
+        icon: <MenuIntegracionesIcon className="w-[21px] h-[21px]" />,
         badgeText: 'Pronto',
         comingSoon: true,
       },
@@ -1161,11 +1161,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     const isCollapsedFlyoutOpen = sidebarCollapsed && collapsedFlyout?.entryId === entry.id;
 
     return (
-      <div key={entry.id} className="space-y-0.5">
+      <div key={entry.id} className={sidebarCollapsed ? '' : 'space-y-0.5'}>
         <div
           className={`w-full flex items-center transition-colors rounded-xl ${
             sidebarCollapsed
-              ? 'justify-center w-10 h-10 mx-auto relative'
+              ? 'justify-center w-9 h-8 mx-auto relative'
               : 'justify-between gap-1'
           } ${
             entry.isActive || isCollapsedFlyoutOpen
@@ -1203,8 +1203,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             aria-label={entry.label}
             className={`flex items-center cursor-pointer min-w-0 ${
               sidebarCollapsed
-                ? 'justify-center w-10 h-10'
-                : 'flex-1 gap-2.5 px-2.5 py-2 text-[13.5px] text-left'
+                ? 'justify-center w-9 h-8'
+                : 'flex-1 gap-2.5 px-2.5 py-1.5 text-[13.5px] text-left'
             }`}
           >
             <span
@@ -1239,7 +1239,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 }
               }}
               aria-label={entry.label}
-              className="pr-2.5 py-2 flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="pr-2.5 py-1.5 flex items-center gap-1.5 shrink-0 cursor-pointer"
             >
               {typeof entry.badge === 'number' && entry.badge > 0 && (
                 <span className="px-1.5 py-0.5 text-[11px] font-bold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 rounded-full leading-none tabular-nums">
@@ -1400,13 +1400,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         <div
           className={`flex shrink-0 ${
             sidebarCollapsed
-              ? 'flex-col items-center gap-1 pt-3.5 pb-2 px-2'
-              : 'items-center justify-between pt-3.5 pb-2 px-3.5'
+              ? 'flex-col items-center gap-0.5 pt-2.5 pb-1 px-2'
+              : 'items-center justify-between pt-3 pb-1.5 px-3.5'
           }`}
         >
           <LidiniLogo size={24} showText={!sidebarCollapsed} />
 
-          <div className={`flex items-center ${sidebarCollapsed ? 'flex-col gap-1 mt-1' : 'gap-0.5'}`}>
+          <div className={`flex items-center ${sidebarCollapsed ? 'flex-col gap-0.5 mt-0.5' : 'gap-0.5'}`}>
             <button
               ref={notificationsTriggerRef}
               type="button"
@@ -1423,16 +1423,16 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               aria-label="Notificaciones"
               title={!sidebarCollapsed ? 'Notificaciones' : undefined}
               className={`relative flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
-                sidebarCollapsed ? 'w-10 h-10' : 'p-1.5'
+                sidebarCollapsed ? 'w-9 h-8' : 'p-1.5'
               } ${
                 isNotificationsOpen
                   ? 'bg-[#f0fdf4] text-[#164e43]'
                   : 'text-slate-500 hover:text-slate-900 hover:bg-white/90'
               }`}
             >
-              <IoNotificationsOutline className="w-[18px] h-[18px]" />
+              <IoNotificationsOutline className="w-[21px] h-[21px]" />
               {totalNotifCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500" />
+                <span className={`absolute w-2 h-2 rounded-full bg-amber-500 ${sidebarCollapsed ? 'top-1 right-1' : 'top-1.5 right-1.5'}`} />
               )}
             </button>
 
@@ -1452,21 +1452,21 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               aria-label="Buscar en el menú"
               title={!sidebarCollapsed ? 'Buscar en el menú (Ctrl+K)' : undefined}
               className={`flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
-                sidebarCollapsed ? 'w-10 h-10' : 'p-1.5'
+                sidebarCollapsed ? 'w-9 h-8' : 'p-1.5'
               } ${
                 isSearchOpen
                   ? 'bg-[#f0fdf4] text-[#164e43]'
                   : 'text-slate-500 hover:text-slate-900 hover:bg-white/90'
               }`}
             >
-              <IoSearchOutline className="w-[18px] h-[18px]" />
+              <IoSearchOutline className="w-[21px] h-[21px]" />
             </button>
           </div>
         </div>
 
         {/* Store / Admin selector pill (hidden when collapsed in store mode) */}
         {(!sidebarCollapsed || isAdminMode) && (
-          <div className={`pb-2.5 shrink-0 ${sidebarCollapsed ? 'px-2' : 'px-3'}`}>
+          <div className={`pb-2 shrink-0 ${sidebarCollapsed ? 'px-2' : 'px-3'}`}>
             {isAdminMode ? (
               sidebarCollapsed ? (
                 onNavigateToCatalog ? (
@@ -1516,7 +1516,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Abrir tienda pública"
-                className="flex items-center justify-between gap-2 w-full px-3 py-2 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer shadow-2xs"
+                className="flex items-center justify-between gap-2 w-full px-3 py-1.5 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer shadow-2xs"
               >
                 <span className="text-[13px] font-semibold text-slate-800 truncate">
                   {storeSlug || 'Mi tienda'}
@@ -1554,8 +1554,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         <nav
           ref={navRef}
           aria-label="Menú principal"
-          className={`flex-1 min-h-0 py-1 space-y-0.5 ${
-            sidebarCollapsed ? 'overflow-hidden px-2' : 'overflow-y-auto px-2.5'
+          className={`flex-1 min-h-0 py-0.5 ${
+            sidebarCollapsed ? 'overflow-hidden px-2 space-y-0' : 'overflow-y-auto px-2.5 space-y-0.5'
           }`}
         >
           {!sidebarCollapsed && isSearchOpen && normalizedQuery ? (
@@ -1594,11 +1594,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             )
           ) : isDefaultStoreNav ? (
             <>
-              <div className="space-y-0.5">{storeMenuGroups.top.map(renderSidebarEntry)}</div>
+              <div className={sidebarCollapsed ? 'space-y-0' : 'space-y-0.5'}>{storeMenuGroups.top.map(renderSidebarEntry)}</div>
 
               {/* MI EQUIPO */}
-              {sidebarCollapsed && <div className="my-2 mx-2 border-t border-slate-200/80" />}
-              <div className={`${sidebarCollapsed ? 'space-y-0.5' : 'pt-3.5 mt-2 space-y-0.5'}`}>
+              {sidebarCollapsed && <div className="my-1.5 mx-2.5 border-t border-slate-200/80" />}
+              <div className={`${sidebarCollapsed ? 'space-y-0' : 'pt-2.5 mt-1 space-y-0.5'}`}>
                 {!sidebarCollapsed && (
                   <div className="px-2.5 pb-1 flex items-center justify-between">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -1636,8 +1636,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </div>
 
               {/* MI NEGOCIO */}
-              {sidebarCollapsed && <div className="my-2 mx-2 border-t border-slate-200/80" />}
-              <div className={`${sidebarCollapsed ? 'space-y-0.5' : 'pt-3.5 mt-2 space-y-0.5'}`}>
+              {sidebarCollapsed && <div className="my-1.5 mx-2.5 border-t border-slate-200/80" />}
+              <div className={`${sidebarCollapsed ? 'space-y-0' : 'pt-2.5 mt-1 space-y-0.5'}`}>
                 {!sidebarCollapsed && (
                   <div className="px-2.5 pb-1">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -1657,8 +1657,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   aria-label="Más"
                   className={`w-full flex items-center transition-colors rounded-xl cursor-pointer ${
                     sidebarCollapsed
-                      ? 'justify-center w-10 h-10 mx-auto'
-                      : 'justify-between gap-1 px-2.5 py-2 text-[13.5px] text-left'
+                      ? 'justify-center w-9 h-8 mx-auto'
+                      : 'justify-between gap-1 px-2.5 py-1.5 text-[13.5px] text-left'
                   } ${
                     morePopover || (activeTab === 'configuracion' && activeSubTab === 'cuenta')
                       ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
@@ -1666,7 +1666,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <IoEllipsisHorizontal className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                    <IoEllipsisHorizontal className="w-[21px] h-[21px] text-slate-500 shrink-0" />
                     {!sidebarCollapsed && <span className="truncate">Más</span>}
                   </span>
                   {!sidebarCollapsed && (
@@ -1681,7 +1681,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </nav>
 
         {/* Bottom Footer */}
-        <div className={`mt-auto shrink-0 border-t border-slate-200/80 space-y-1 ${sidebarCollapsed ? 'p-2' : 'px-2.5 py-2.5'}`}>
+        <div className={`mt-auto shrink-0 border-t border-slate-200/80 space-y-1 ${sidebarCollapsed ? 'p-1.5' : 'px-2.5 py-2'}`}>
           {!isAdminMode && (
             <button
               type="button"
@@ -1697,7 +1697,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               }}
               aria-label="Planes y precios"
               className={`flex items-center rounded-xl text-[13.5px] transition-colors cursor-pointer ${
-                sidebarCollapsed ? 'w-10 h-10 mx-auto justify-center' : 'w-full gap-2.5 px-2.5 py-1.5'
+                sidebarCollapsed ? 'w-9 h-8 mx-auto justify-center' : 'w-full gap-2.5 px-2.5 py-1.5'
               } ${
                 activeTab === 'planes'
                   ? 'bg-white text-slate-950 font-semibold shadow-2xs ring-1 ring-slate-200/70'
@@ -1705,7 +1705,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               }`}
             >
               <MenuPromocionesIcon
-                className={`w-[18px] h-[18px] shrink-0 ${
+                className={`w-[21px] h-[21px] shrink-0 ${
                   activeTab === 'planes' ? 'text-[#164e43]' : 'text-slate-500'
                 }`}
               />
@@ -1724,7 +1724,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               }}
               aria-label="Panel Administrativo Central"
               className={`flex items-center justify-center gap-1.5 rounded-xl bg-[#164e43] hover:bg-[#164034] text-white font-bold text-xs tracking-wider transition-colors cursor-pointer ${
-                sidebarCollapsed ? 'w-9 h-9 mx-auto' : 'w-full px-3 py-1.5'
+                sidebarCollapsed ? 'w-8 h-8 mx-auto' : 'w-full px-3 py-1.5'
               }`}
             >
               {sidebarCollapsed ? <IoShieldCheckmarkOutline className="w-4 h-4" /> : <span>ADMIN</span>}
@@ -1732,7 +1732,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           )}
 
           {/* Account + Saldo split footer (or compact avatar circle when collapsed) */}
-          <div ref={accountMenuRef} className={`relative ${sidebarCollapsed ? 'pt-1' : 'pt-1 border-t border-slate-200/70'}`}>
+          <div ref={accountMenuRef} className={`relative ${sidebarCollapsed ? 'pt-0.5' : 'pt-1 border-t border-slate-200/70'}`}>
             {sidebarCollapsed ? (
               <div className="flex flex-col items-center">
                 <button
@@ -1751,7 +1751,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     setIsAccountMenuOpen((v) => !v);
                   }}
                   aria-label="Cuenta y saldo"
-                  className="relative w-9 h-9 rounded-full bg-white border border-slate-200 hover:border-slate-300 text-slate-800 text-xs font-extrabold flex items-center justify-center cursor-pointer transition-colors shadow-2xs uppercase"
+                  className="relative w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-slate-300 text-slate-800 text-xs font-extrabold flex items-center justify-center cursor-pointer transition-colors shadow-2xs uppercase"
                 >
                   {(storeSlug?.[0] || (isAdminMode ? 'A' : 'L')).toUpperCase()}
                   {!isAdminMode && (
@@ -2568,28 +2568,29 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
       )}
 
+      {/* Dedicated fixed vertical column for sidebar collapse/expand button (>= md) */}
+      <div className="hidden md:flex flex-col items-center w-9 shrink-0 self-start sticky top-0 h-[100dvh] pt-3 bg-[#f8fafc] z-20">
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          title={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
+          aria-label={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
+          className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-white/90 transition-colors cursor-pointer"
+        >
+          <SidebarToggleIcon className="w-[18px] h-[18px]" />
+        </button>
+      </div>
+
       {/* Right Main Area: unified #f8fafc workspace matching the menu bar background */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#f8fafc]">
         <div
-          className={`flex-1 flex flex-col min-w-0 min-h-0 bg-[#f8fafc] ${
+          className={`flex-1 flex flex-col min-w-0 min-h-0 bg-[#f8fafc] md:pt-1.5 ${
             activeTab === 'chatbot' ? 'md:overflow-hidden' : 'md:overflow-x-clip'
           }`}
         >
-          {/* Desktop top strip */}
-          <div className="hidden md:flex items-center justify-between px-4 lg:px-6 pt-3 pb-1 shrink-0">
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              title={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
-              aria-label={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
-              className="p-1.5 -ml-1 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-white/90 transition-colors cursor-pointer"
-            >
-              <SidebarToggleIcon className="w-4 h-4" />
-            </button>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <PWAInstallButton variant="header" />
-            </div>
+          {/* Optional desktop PWA install action (takes zero space when hidden) */}
+          <div className="hidden md:flex items-center justify-end px-4 lg:px-6 pt-1 pb-1 shrink-0 empty:hidden">
+            <PWAInstallButton variant="header" />
           </div>
 
           {banner}
