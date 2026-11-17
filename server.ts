@@ -2137,23 +2137,6 @@ const FULL_STORE_SUBQUERIES_SQL = `
   COALESCE((
     SELECT json_agg(
       json_build_object(
-        'id', si.id,
-        'provider', si.provider,
-        'isConnected', si."isConnected",
-        'accountUser', si."accountUser",
-        'accountCode', si."accountCode",
-        'documentNumber', si."documentNumber",
-        'originAgency', si."originAgency",
-        'config', si.config,
-        'connectedAt', CASE WHEN si."connectedAt" IS NOT NULL THEN to_char(si."connectedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END
-      )
-    )
-    FROM store_shipping_integrations si
-    WHERE si."storeId" = s.id
-  ), '[]'::json) AS "shippingIntegrations",
-  COALESCE((
-    SELECT json_agg(
-      json_build_object(
         'id', sv.id,
         'visitedAt', to_char(sv."visitedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
       ) ORDER BY sv."visitedAt" DESC
@@ -2215,7 +2198,6 @@ function mapSqlRowToFullStore(r: any) {
     subscription: r.subscription || null,
     transactions: r.transactions || [],
     orders: r.orders || [],
-    shippingIntegrations: r.shippingIntegrations || [],
     visits: r.visits || [],
     customers: r.customers || [],
   };
@@ -2269,7 +2251,6 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
             history: { orderBy: { createdAt: 'desc' } },
           },
         },
-        shippingIntegrations: true,
         visits: { orderBy: { visitedAt: 'desc' }, take: 10000, select: { id: true, visitedAt: true } },
         customers: { orderBy: [{ ordersCount: 'desc' }, { updatedAt: 'desc' }], take: 500 },
       },
@@ -2420,7 +2401,6 @@ app.get('/api/store/:slug', async (req, res) => {
           coupons: activePublicCoupons,
           transactions: [],
           orders: [],
-          shippingIntegrations: [],
           visits: [],
           customers: [],
         },
@@ -3883,158 +3863,6 @@ app.patch('/api/orders/:id', async (req, res) => {
   } catch (err: any) {
     console.error('Error updating order via PATCH:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar pedido' });
-  }
-});
-
-// AJAX API: Integración persistente con Shalom Pro por tienda
-app.get('/api/integrations/shipping/shalom', async (req, res) => {
-  try {
-    const storeSlug = String(req.query.storeSlug || '').trim().toLowerCase();
-    if (!storeSlug) return res.status(400).json({ success: false, error: 'Falta storeSlug' });
-    const auth = await getVerifiedAuth(req, res);
-    if (!auth.authenticated || !auth.user) return res.status(401).json({ success: false, error: 'No autenticado' });
-    const store = await prisma.store.findFirst({
-      where: { OR: [{ username: storeSlug }, { id: storeSlug }], deletedAt: null },
-      select: { id: true, userId: true },
-    });
-    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
-
-    const integration = await prisma.storeShippingIntegration.findUnique({
-      where: { storeId_provider: { storeId: store.id, provider: 'shalom' } },
-    });
-    return res.json({ success: true, integration: integration || { provider: 'shalom', isConnected: false } });
-  } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || 'Error obteniendo Shalom' });
-  }
-});
-
-app.post('/api/integrations/shipping/shalom', async (req, res) => {
-  try {
-    const { storeSlug, accountUser, accountCode, documentNumber, originAgency, defaultService } = req.body || {};
-    if (!storeSlug) return res.status(400).json({ success: false, error: 'Falta storeSlug' });
-    const auth = await getVerifiedAuth(req, res);
-    if (!auth.authenticated || !auth.user) return res.status(401).json({ success: false, error: 'No autenticado' });
-    const cleanStoreSlug = String(storeSlug).trim().toLowerCase();
-    const store = await prisma.store.findFirst({
-      where: { OR: [{ username: cleanStoreSlug }, { id: cleanStoreSlug }], deletedAt: null },
-      select: { id: true, userId: true },
-    });
-    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
-
-    const cleanDoc = String(documentNumber || '').trim();
-    const cleanUser = String(accountUser || '').trim();
-    if (!cleanDoc && !cleanUser) {
-      return res.status(400).json({ success: false, error: 'Ingresa tu RUC/DNI o usuario de Shalom Pro.' });
-    }
-
-    const saved = await prisma.storeShippingIntegration.upsert({
-      where: { storeId_provider: { storeId: store.id, provider: 'shalom' } },
-      create: {
-        storeId: store.id,
-        provider: 'shalom',
-        isConnected: true,
-        accountUser: cleanUser || null,
-        accountCode: accountCode ? String(accountCode).trim() : null,
-        documentNumber: cleanDoc || null,
-        originAgency: originAgency ? String(originAgency).trim() : 'Lima - Agencia Principal',
-        config: { defaultService: defaultService || 'Agencia a Agencia' },
-        connectedAt: new Date(),
-      },
-      update: {
-        isConnected: true,
-        accountUser: cleanUser || null,
-        accountCode: accountCode ? String(accountCode).trim() : null,
-        documentNumber: cleanDoc || null,
-        originAgency: originAgency ? String(originAgency).trim() : 'Lima - Agencia Principal',
-        config: { defaultService: defaultService || 'Agencia a Agencia' },
-        connectedAt: new Date(),
-      },
-    });
-    return res.json({ success: true, integration: saved });
-  } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || 'Error conectando Shalom' });
-  }
-});
-
-app.delete('/api/integrations/shipping/shalom', async (req, res) => {
-  try {
-    const storeSlug = String(req.query.storeSlug || req.body?.storeSlug || '').trim().toLowerCase();
-    if (!storeSlug) return res.status(400).json({ success: false, error: 'Falta storeSlug' });
-    const auth = await getVerifiedAuth(req, res);
-    if (!auth.authenticated || !auth.user) return res.status(401).json({ success: false, error: 'No autenticado' });
-    const store = await prisma.store.findFirst({
-      where: { OR: [{ username: storeSlug }, { id: storeSlug }], deletedAt: null },
-      select: { id: true, userId: true },
-    });
-    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
-
-    await prisma.storeShippingIntegration.updateMany({
-      where: { storeId: store.id, provider: 'shalom' },
-      data: { isConnected: false },
-    });
-    return res.json({ success: true });
-  } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || 'Error desconectando Shalom' });
-  }
-});
-
-app.post('/api/orders/:id/shalom-dispatch', async (req, res) => {
-  try {
-    const orderId = String(req.params.id || '').trim();
-    const auth = await getVerifiedAuth(req, res);
-    if (!auth.authenticated || !auth.user) return res.status(401).json({ success: false, error: 'No autenticado' });
-
-    const existing = await prisma.order.findUnique({
-      where: { id: orderId },
-      include: { store: { select: { id: true, userId: true } } },
-    });
-    if (!existing) return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
-    if (!isStoreOwnerOrAdmin(auth, existing.store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
-    if (existing.workflowStage === 'finalizado') {
-      return res.status(400).json({
-        success: false,
-        error: 'Un pedido finalizado es de solo vista y no se puede modificar.',
-      });
-    }
-
-    const shalom = await prisma.storeShippingIntegration.findUnique({
-      where: { storeId_provider: { storeId: existing.storeId, provider: 'shalom' } },
-    });
-    if (!shalom?.isConnected) {
-      return res.status(400).json({ success: false, error: 'Primero conecta tu cuenta de Shalom Pro.' });
-    }
-
-    const destinationAgency = String(req.body?.destinationAgency || existing.shippingDistrict || existing.shippingAddress || 'Por confirmar').trim();
-    const trackingCode = existing.trackingCode || `SHL-${Date.now().toString().slice(-6)}`;
-    const trackingUrl = `https://rastreo.shalom.pe/?codigo=${encodeURIComponent(trackingCode)}`;
-    const updated = await prisma.order.update({
-      where: { id: orderId },
-      data: {
-        shippingCarrier: 'Shalom',
-        deliveryMethod: existing.deliveryMethod || 'Shalom',
-        trackingCode,
-        trackingStatus: 'Orden generada en Shalom Pro',
-        trackingUrl,
-        history: {
-          create: {
-            action: 'shipping_updated',
-            title: `Guía Shalom generada (${trackingCode})`,
-            details: `Origen: ${shalom.originAgency || 'Principal'} → Destino: ${destinationAgency}`,
-            actor: 'Shalom Pro',
-          },
-        },
-      },
-      include: {
-        items: true,
-        history: { orderBy: { createdAt: 'desc' } },
-      },
-    });
-    return res.json({ success: true, order: serializeFullOrder(updated) });
-  } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || 'Error generando envío Shalom' });
   }
 });
 

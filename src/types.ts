@@ -326,18 +326,6 @@ export interface OrderHistoryEntry {
   createdAt: string | Date;
 }
 
-export interface StoreShippingIntegration {
-  id?: string;
-  provider: 'shalom' | string;
-  isConnected: boolean;
-  accountUser?: string | null;
-  accountCode?: string | null;
-  documentNumber?: string | null;
-  originAgency?: string | null;
-  config?: Record<string, any> | null;
-  connectedAt?: string | Date | null;
-}
-
 export interface OrderItem {
   id: string;
   orderId?: string;

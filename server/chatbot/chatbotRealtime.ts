@@ -15,12 +15,18 @@ export type ChatbotRealtimeEvent =
         createdAt: string;
       };
       conversationPatch?: {
+        channel?: 'whatsapp' | 'instagram' | 'messenger' | 'tiktok' | 'telegram' | 'webchat';
         customerPhone?: string;
         realPhone?: string | null;
         customerName?: string | null;
         mode?: 'IA' | 'PERSONAL';
         completed?: boolean;
         unreadCount?: number;
+        leadTemperature?: 'frio' | 'tibio' | 'caliente' | null;
+        adSource?: string | null;
+        adTitle?: string | null;
+        autoResumeAt?: string | null;
+        tagIds?: string[];
         lastMessageAt?: string;
         lastMessagePreview?: string;
       };
@@ -38,18 +44,29 @@ export type ChatbotRealtimeEvent =
       storeId: string;
       conversationId: string;
       patch: {
+        channel?: 'whatsapp' | 'instagram' | 'messenger' | 'tiktok' | 'telegram' | 'webchat';
         customerPhone?: string;
         realPhone?: string | null;
         mode?: 'IA' | 'PERSONAL';
         completed?: boolean;
         unreadCount?: number;
         customerName?: string | null;
+        leadTemperature?: 'frio' | 'tibio' | 'caliente' | null;
+        adSource?: string | null;
+        adTitle?: string | null;
+        autoResumeAt?: string | null;
+        tagIds?: string[];
       };
     }
   | {
       type: 'config:updated';
       storeId: string;
       config: Record<string, any>;
+    }
+  | {
+      type: 'tags:updated';
+      storeId: string;
+      tags: Array<{ id: string; storeId: string; name: string; color: string }>;
     };
 
 type Subscriber = {

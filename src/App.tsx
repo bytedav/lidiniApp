@@ -14,7 +14,6 @@ import {
   Order,
   OrderStatus,
   OrderWorkflowStage,
-  StoreShippingIntegration,
   StoreCustomer,
   CajaOrderFieldsConfig
 } from './types';
@@ -154,7 +153,6 @@ export default function App() {
   const [transactions, setTransactions] = useState<BalanceTransaction[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [customers, setCustomers] = useState<StoreCustomer[]>([]);
-  const [shippingIntegrations, setShippingIntegrations] = useState<StoreShippingIntegration[]>([]);
   const [visits, setVisits] = useState<StoreVisit[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [subscription, setSubscription] = useState<any>(null);
@@ -191,7 +189,6 @@ export default function App() {
     setTransactions([]);
     setOrders([]);
     setCustomers([]);
-    setShippingIntegrations([]);
     setVisits([]);
     setBalance(0);
     setSubscription(null);
@@ -214,7 +211,6 @@ export default function App() {
     setTransactions(data.transactions || []);
     setOrders(data.orders || []);
     setCustomers(data.customers || []);
-    setShippingIntegrations(data.shippingIntegrations || []);
     setVisits(data.visits || []);
     setSubscription(data.subscription || null);
     return true;
@@ -572,9 +568,6 @@ export default function App() {
       setCategories((prev) => (sameJson(prev, fresh.categories || []) ? prev : fresh.categories || []));
       setOrders((prev) => (sameJson(prev, fresh.orders || []) ? prev : fresh.orders || []));
       setCustomers((prev) => (sameJson(prev, fresh.customers || []) ? prev : fresh.customers || []));
-      setShippingIntegrations((prev) =>
-        sameJson(prev, fresh.shippingIntegrations || []) ? prev : fresh.shippingIntegrations || []
-      );
       setVisits((prev) => (sameJson(prev, fresh.visits || []) ? prev : fresh.visits || []));
       setSubscription((prev: any) => (sameJson(prev, fresh.subscription || null) ? prev : fresh.subscription || null));
       if (typeof fresh.balance === 'number') setBalance((prev) => (prev === fresh.balance ? prev : fresh.balance));
@@ -597,7 +590,6 @@ export default function App() {
       { table: 'order_items' },
       { table: 'order_history' },
       { table: 'store_customers', filter: `storeId=eq.${storeId}` },
-      { table: 'store_shipping_integrations', filter: `storeId=eq.${storeId}` },
       { table: 'store_visits', filter: `storeId=eq.${storeId}` },
       { table: 'categories', filter: `storeId=eq.${storeId}` },
       { table: 'stores', filter: `id=eq.${storeId}` },
@@ -1354,8 +1346,6 @@ export default function App() {
                 onDeductBalance={handleDeductBalance}
                 onOpenBalanceModal={() => setIsBalanceModalOpen(true)}
                 orders={orders}
-                shippingIntegrations={shippingIntegrations}
-                onShippingIntegrationsChange={setShippingIntegrations}
                 visits={visits}
                 subTab={inicioSubTab}
                 onSubTabChange={setInicioSubTab}
@@ -1557,6 +1547,7 @@ export default function App() {
                 inboxFilter={chatbotFilter}
                 onInboxFilterChange={setChatbotFilter}
                 onOrderCreated={() => void syncCatalog()}
+                onNavigateToProducts={() => handleNavigateToTab('productos')}
               />
             )}
           </main>

@@ -1,9 +1,67 @@
 import { PrismaClient } from '@prisma/client';
 import { createEmptyCartState } from './aiEngine';
 
+export type ChatbotChannelType =
+  | 'whatsapp'
+  | 'instagram'
+  | 'messenger'
+  | 'tiktok'
+  | 'telegram'
+  | 'webchat';
+
+export type ChatbotLeadTemperatureType = 'frio' | 'tibio' | 'caliente';
+
+export type ChatbotPauseRuleKeyType = 'manual' | 'handoff' | 'sale' | 'cell_reply' | 'history';
+
+export interface SellerChannelsState {
+  whatsapp: boolean;
+  instagram: boolean;
+  messenger: boolean;
+  tiktok: boolean;
+}
+
+export interface SellerPauseRulesState {
+  manualResumeMode: string;
+  handoffWhenOccurs: string;
+  handoffResumeMode: string;
+  saleWhenOccurs: string;
+  cellReplyWhenOccurs: string;
+  cellReplyResumeMode: string;
+  historyWhenOccurs: string;
+  historyResumeMode: string;
+}
+
+export const DEFAULT_SELLER_CHANNELS: SellerChannelsState = {
+  whatsapp: true,
+  instagram: true,
+  messenger: true,
+  tiktok: true,
+};
+
+export const DEFAULT_SELLER_PAUSE_RULES: SellerPauseRulesState = {
+  manualResumeMode: 'Cuando quites la pausa manualmente',
+  handoffWhenOccurs: 'El vendedor se pausa',
+  handoffResumeMode: 'Cuando quites la pausa manualmente',
+  saleWhenOccurs: 'No se pausa por este motivo',
+  cellReplyWhenOccurs: 'El vendedor se pausa',
+  cellReplyResumeMode: 'Cuando quites la pausa manualmente',
+  historyWhenOccurs: 'El vendedor se pausa',
+  historyResumeMode: 'Cuando quites la pausa manualmente',
+};
+
+export interface ChatbotTagRecord {
+  id: string;
+  storeId: string;
+  name: string;
+  color: string;
+}
+
 export interface ChatbotConfigRecord {
   id: string;
   storeId: string;
+  sellerActive: boolean;
+  channels: SellerChannelsState;
+  rules: SellerPauseRulesState;
   evolutionInstanceName: string | null;
   connectionStatus: 'disconnected' | 'connecting' | 'qr' | 'connected';
   hasConnectedBefore: boolean;
@@ -127,12 +185,18 @@ export function formatChatbotMessagePreview(
 export interface ChatbotConversationRecord {
   id: string;
   storeId: string;
+  channel: ChatbotChannelType;
   customerPhone: string;
   realPhone: string | null;
   customerName: string | null;
   mode: 'IA' | 'PERSONAL';
   completed: boolean;
   unreadCount: number;
+  leadTemperature: ChatbotLeadTemperatureType | null;
+  adSource: string | null;
+  adTitle: string | null;
+  autoResumeAt: string | null;
+  tagIds: string[];
   cartData: any;
   cartUpdatedAt: string | null;
   rateLimitWindowStart: string | null;
@@ -155,15 +219,19 @@ export function getChatbotRetentionCutoff(
 
 // In-memory fallback store when DATABASE_URL is absent in dev preview
 const memConfigs = new Map<string, ChatbotConfigRecord>();
+const memTagsByStore = new Map<string, ChatbotTagRecord[]>();
+const memConvTags = new Map<string, string[]>();
 const memConversations = new Map<string, ChatbotConversationRecord>();
 const memMessages = new Map<string, ChatbotMessageRecord[]>();
 
 export function purgeInMemoryChatbotStore(storeId: string): void {
   memConfigs.delete(storeId);
+  memTagsByStore.delete(storeId);
   for (const [convId, conv] of memConversations.entries()) {
     if (conv.storeId === storeId) {
       memConversations.delete(convId);
       memMessages.delete(convId);
+      memConvTags.delete(convId);
     }
   }
 }
@@ -194,6 +262,157 @@ function hasNonEmptyCartData(cartData: any): boolean {
   return false;
 }
 
+function cloneSellerConfigFields(cfg: ChatbotConfigRecord): ChatbotConfigRecord {
+  return {
+    ...cfg,
+    channels: { ...DEFAULT_SELLER_CHANNELS, ...(cfg.channels || {}) },
+    rules: { ...DEFAULT_SELLER_PAUSE_RULES, ...(cfg.rules || {}) },
+    excludedPhones: [...(cfg.excludedPhones || [])],
+  };
+}
+
+function buildChannelsFromRows(
+  rows: Array<{ channel: string; isEnabled: boolean }>
+): SellerChannelsState {
+  const out: SellerChannelsState = { ...DEFAULT_SELLER_CHANNELS };
+  for (const r of rows) {
+    if (
+      r.channel === 'whatsapp' ||
+      r.channel === 'instagram' ||
+      r.channel === 'messenger' ||
+      r.channel === 'tiktok'
+    ) {
+      out[r.channel] = Boolean(r.isEnabled);
+    }
+  }
+  return out;
+}
+
+function buildRulesFromRows(
+  rows: Array<{ ruleKey: string; whenOccurs: string; resumeMode: string }>
+): SellerPauseRulesState {
+  const out: SellerPauseRulesState = { ...DEFAULT_SELLER_PAUSE_RULES };
+  for (const r of rows) {
+    if (r.ruleKey === 'manual') {
+      out.manualResumeMode = r.resumeMode || DEFAULT_SELLER_PAUSE_RULES.manualResumeMode;
+    } else if (r.ruleKey === 'handoff') {
+      out.handoffWhenOccurs = r.whenOccurs || DEFAULT_SELLER_PAUSE_RULES.handoffWhenOccurs;
+      out.handoffResumeMode = r.resumeMode || DEFAULT_SELLER_PAUSE_RULES.handoffResumeMode;
+    } else if (r.ruleKey === 'sale') {
+      out.saleWhenOccurs = r.whenOccurs || DEFAULT_SELLER_PAUSE_RULES.saleWhenOccurs;
+    } else if (r.ruleKey === 'cell_reply') {
+      out.cellReplyWhenOccurs = r.whenOccurs || DEFAULT_SELLER_PAUSE_RULES.cellReplyWhenOccurs;
+      out.cellReplyResumeMode = r.resumeMode || DEFAULT_SELLER_PAUSE_RULES.cellReplyResumeMode;
+    } else if (r.ruleKey === 'history') {
+      out.historyWhenOccurs = r.whenOccurs || DEFAULT_SELLER_PAUSE_RULES.historyWhenOccurs;
+      out.historyResumeMode = r.resumeMode || DEFAULT_SELLER_PAUSE_RULES.historyResumeMode;
+    }
+  }
+  return out;
+}
+
+async function ensureAndLoadSellerSettings(
+  prisma: PrismaClient,
+  storeId: string
+): Promise<{ channels: SellerChannelsState; rules: SellerPauseRulesState }> {
+  const canQueryChannels = typeof (prisma as any)?.chatbotChannelConfig?.findMany === 'function';
+  const canQueryRules = typeof (prisma as any)?.chatbotPauseRule?.findMany === 'function';
+  if (!canQueryChannels || !canQueryRules) {
+    return {
+      channels: { ...DEFAULT_SELLER_CHANNELS },
+      rules: { ...DEFAULT_SELLER_PAUSE_RULES },
+    };
+  }
+
+  let [channelRows, ruleRows] = await Promise.all([
+    prisma.chatbotChannelConfig.findMany({
+      where: { storeId },
+      select: { channel: true, isEnabled: true },
+    }),
+    prisma.chatbotPauseRule.findMany({
+      where: { storeId },
+      select: { ruleKey: true, whenOccurs: true, resumeMode: true },
+    }),
+  ]);
+
+  const missingChannels = (['whatsapp', 'instagram', 'messenger', 'tiktok'] as const).filter(
+    (ch) => !channelRows.some((r) => r.channel === ch)
+  );
+  if (missingChannels.length > 0 && typeof (prisma as any)?.chatbotChannelConfig?.createMany === 'function') {
+    await prisma.chatbotChannelConfig
+      .createMany({
+        data: missingChannels.map((ch) => ({
+          storeId,
+          channel: ch,
+          isEnabled: DEFAULT_SELLER_CHANNELS[ch],
+        })),
+        skipDuplicates: true,
+      })
+      .catch(() => {});
+    channelRows = await prisma.chatbotChannelConfig.findMany({
+      where: { storeId },
+      select: { channel: true, isEnabled: true },
+    });
+  }
+
+  const defaultRuleDefs: Array<{
+    ruleKey: ChatbotPauseRuleKeyType;
+    whenOccurs: string;
+    resumeMode: string;
+  }> = [
+    {
+      ruleKey: 'manual',
+      whenOccurs: 'El vendedor se pausa',
+      resumeMode: DEFAULT_SELLER_PAUSE_RULES.manualResumeMode,
+    },
+    {
+      ruleKey: 'handoff',
+      whenOccurs: DEFAULT_SELLER_PAUSE_RULES.handoffWhenOccurs,
+      resumeMode: DEFAULT_SELLER_PAUSE_RULES.handoffResumeMode,
+    },
+    {
+      ruleKey: 'sale',
+      whenOccurs: DEFAULT_SELLER_PAUSE_RULES.saleWhenOccurs,
+      resumeMode: DEFAULT_SELLER_PAUSE_RULES.manualResumeMode,
+    },
+    {
+      ruleKey: 'cell_reply',
+      whenOccurs: DEFAULT_SELLER_PAUSE_RULES.cellReplyWhenOccurs,
+      resumeMode: DEFAULT_SELLER_PAUSE_RULES.cellReplyResumeMode,
+    },
+    {
+      ruleKey: 'history',
+      whenOccurs: DEFAULT_SELLER_PAUSE_RULES.historyWhenOccurs,
+      resumeMode: DEFAULT_SELLER_PAUSE_RULES.historyResumeMode,
+    },
+  ];
+  const missingRules = defaultRuleDefs.filter(
+    (def) => !ruleRows.some((r) => r.ruleKey === def.ruleKey)
+  );
+  if (missingRules.length > 0 && typeof (prisma as any)?.chatbotPauseRule?.createMany === 'function') {
+    await prisma.chatbotPauseRule
+      .createMany({
+        data: missingRules.map((def) => ({
+          storeId,
+          ruleKey: def.ruleKey,
+          whenOccurs: def.whenOccurs,
+          resumeMode: def.resumeMode,
+        })),
+        skipDuplicates: true,
+      })
+      .catch(() => {});
+    ruleRows = await prisma.chatbotPauseRule.findMany({
+      where: { storeId },
+      select: { ruleKey: true, whenOccurs: true, resumeMode: true },
+    });
+  }
+
+  return {
+    channels: buildChannelsFromRows(channelRows as any),
+    rules: buildRulesFromRows(ruleRows as any),
+  };
+}
+
 export async function getOrCreateChatbotConfig(
   prisma: PrismaClient,
   storeId: string
@@ -204,6 +423,9 @@ export async function getOrCreateChatbotConfig(
       existing = {
         id: genId('cfg'),
         storeId,
+        sellerActive: true,
+        channels: { ...DEFAULT_SELLER_CHANNELS },
+        rules: { ...DEFAULT_SELLER_PAUSE_RULES },
         evolutionInstanceName: null,
         connectionStatus: 'disconnected',
         hasConnectedBefore: false,
@@ -216,18 +438,22 @@ export async function getOrCreateChatbotConfig(
       };
       memConfigs.set(storeId, existing);
     }
-    return { ...existing, excludedPhones: [...existing.excludedPhones] };
+    return cloneSellerConfigFields(existing);
   }
 
   let row = await prisma.chatbotConfig.findUnique({ where: { storeId } });
   if (!row) {
     row = await prisma.chatbotConfig.create({
-      data: { storeId, isEnabled: true, planStatus: 'active' },
+      data: { storeId, isEnabled: true, sellerActive: true, planStatus: 'active' },
     });
   }
+  const sellerSettings = await ensureAndLoadSellerSettings(prisma, storeId);
   return {
     id: row.id,
     storeId: row.storeId,
+    sellerActive: (row as any).sellerActive ?? true,
+    channels: sellerSettings.channels,
+    rules: sellerSettings.rules,
     evolutionInstanceName: row.evolutionInstanceName,
     connectionStatus: row.connectionStatus,
     hasConnectedBefore: row.hasConnectedBefore,
@@ -244,6 +470,7 @@ export async function updateChatbotConfig(
   prisma: PrismaClient,
   storeId: string,
   patch: Partial<{
+    sellerActive: boolean;
     evolutionInstanceName: string | null;
     connectionStatus: 'disconnected' | 'connecting' | 'qr' | 'connected';
     hasConnectedBefore: boolean;
@@ -266,6 +493,9 @@ export async function updateChatbotConfig(
     const cur = await getOrCreateChatbotConfig(prisma, storeId);
     const updated: ChatbotConfigRecord = {
       ...cur,
+      ...(sanitizedPatch.sellerActive !== undefined
+        ? { sellerActive: Boolean(sanitizedPatch.sellerActive) }
+        : {}),
       ...(sanitizedPatch.evolutionInstanceName !== undefined
         ? { evolutionInstanceName: sanitizedPatch.evolutionInstanceName }
         : {}),
@@ -293,17 +523,21 @@ export async function updateChatbotConfig(
         : {}),
     };
     memConfigs.set(storeId, updated);
-    return { ...updated, excludedPhones: [...updated.excludedPhones] };
+    return cloneSellerConfigFields(updated);
   }
 
   const row = await prisma.chatbotConfig.upsert({
     where: { storeId },
-    create: { storeId, isEnabled: true, planStatus: 'active', ...sanitizedPatch },
+    create: { storeId, isEnabled: true, sellerActive: true, planStatus: 'active', ...sanitizedPatch },
     update: sanitizedPatch,
   });
+  const sellerSettings = await ensureAndLoadSellerSettings(prisma, storeId);
   return {
     id: row.id,
     storeId: row.storeId,
+    sellerActive: (row as any).sellerActive ?? true,
+    channels: sellerSettings.channels,
+    rules: sellerSettings.rules,
     evolutionInstanceName: row.evolutionInstanceName,
     connectionStatus: row.connectionStatus,
     hasConnectedBefore: row.hasConnectedBefore,
@@ -314,6 +548,348 @@ export async function updateChatbotConfig(
     disconnectNotifiedAt: toIso(row.disconnectNotifiedAt),
     excludedPhones: normalizeExcludedPhonesList((row as any).excludedPhones),
   };
+}
+
+export async function updateSellerConfig(
+  prisma: PrismaClient,
+  storeId: string,
+  input: {
+    sellerActive?: boolean;
+    channels?: Partial<SellerChannelsState>;
+    rules?: Partial<SellerPauseRulesState>;
+  }
+): Promise<ChatbotConfigRecord> {
+  if (!useDb()) {
+    const cur = await getOrCreateChatbotConfig(prisma, storeId);
+    const updated: ChatbotConfigRecord = {
+      ...cur,
+      sellerActive: input.sellerActive !== undefined ? Boolean(input.sellerActive) : cur.sellerActive,
+      channels: {
+        ...cur.channels,
+        ...(input.channels || {}),
+      },
+      rules: {
+        ...cur.rules,
+        ...(input.rules || {}),
+      },
+    };
+    memConfigs.set(storeId, updated);
+    return cloneSellerConfigFields(updated);
+  }
+
+  await getOrCreateChatbotConfig(prisma, storeId);
+
+  if (input.sellerActive !== undefined) {
+    await prisma.chatbotConfig.update({
+      where: { storeId },
+      data: { sellerActive: Boolean(input.sellerActive) },
+    });
+  }
+
+  if (input.channels) {
+    const channelKeys: Array<keyof SellerChannelsState> = ['whatsapp', 'instagram', 'messenger', 'tiktok'];
+    for (const ch of channelKeys) {
+      if (typeof input.channels[ch] === 'boolean') {
+        await prisma.chatbotChannelConfig.upsert({
+          where: { storeId_channel: { storeId, channel: ch } },
+          create: { storeId, channel: ch, isEnabled: Boolean(input.channels[ch]) },
+          update: { isEnabled: Boolean(input.channels[ch]) },
+        });
+      }
+    }
+  }
+
+  if (input.rules) {
+    const current = await ensureAndLoadSellerSettings(prisma, storeId);
+    const merged: SellerPauseRulesState = { ...current.rules, ...input.rules };
+    const ruleUpserts: Array<{
+      ruleKey: ChatbotPauseRuleKeyType;
+      whenOccurs: string;
+      resumeMode: string;
+    }> = [
+      {
+        ruleKey: 'manual',
+        whenOccurs: 'El vendedor se pausa',
+        resumeMode: merged.manualResumeMode,
+      },
+      {
+        ruleKey: 'handoff',
+        whenOccurs: merged.handoffWhenOccurs,
+        resumeMode: merged.handoffResumeMode,
+      },
+      {
+        ruleKey: 'sale',
+        whenOccurs: merged.saleWhenOccurs,
+        resumeMode: DEFAULT_SELLER_PAUSE_RULES.manualResumeMode,
+      },
+      {
+        ruleKey: 'cell_reply',
+        whenOccurs: merged.cellReplyWhenOccurs,
+        resumeMode: merged.cellReplyResumeMode,
+      },
+      {
+        ruleKey: 'history',
+        whenOccurs: merged.historyWhenOccurs,
+        resumeMode: merged.historyResumeMode,
+      },
+    ];
+
+    for (const item of ruleUpserts) {
+      await prisma.chatbotPauseRule.upsert({
+        where: { storeId_ruleKey: { storeId, ruleKey: item.ruleKey } },
+        create: {
+          storeId,
+          ruleKey: item.ruleKey,
+          whenOccurs: item.whenOccurs,
+          resumeMode: item.resumeMode,
+        },
+        update: {
+          whenOccurs: item.whenOccurs,
+          resumeMode: item.resumeMode,
+        },
+      });
+    }
+  }
+
+  return getOrCreateChatbotConfig(prisma, storeId);
+}
+
+export function computeAutoResumeAt(resumeMode: string, now: Date = new Date()): Date | null {
+  const clean = String(resumeMode || '').trim().toLowerCase();
+  if (clean.includes('30 minutos')) {
+    return new Date(now.getTime() + 30 * 60 * 1000);
+  }
+  if (clean.includes('2 horas')) {
+    return new Date(now.getTime() + 2 * 60 * 60 * 1000);
+  }
+  if (clean.includes('24 horas')) {
+    return new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  }
+  return null;
+}
+
+export async function listTagsForStore(
+  prisma: PrismaClient,
+  storeId: string
+): Promise<ChatbotTagRecord[]> {
+  if (!useDb()) {
+    return [...(memTagsByStore.get(storeId) || [])];
+  }
+  if (typeof (prisma as any)?.chatbotTag?.findMany !== 'function') {
+    return [];
+  }
+  const rows = await prisma.chatbotTag.findMany({
+    where: { storeId },
+    orderBy: [{ createdAt: 'asc' }, { name: 'asc' }],
+    select: { id: true, storeId: true, name: true, color: true },
+  });
+  return rows;
+}
+
+export async function createStoreTag(
+  prisma: PrismaClient,
+  storeId: string,
+  name: string,
+  color = '#164e43'
+): Promise<{ tag: ChatbotTagRecord; created: boolean }> {
+  const cleanName = String(name || '').trim().slice(0, 60);
+  const cleanColor = /^#[0-9a-fA-F]{3,8}$/.test(String(color || '').trim())
+    ? String(color).trim()
+    : '#164e43';
+
+  if (!useDb()) {
+    const list = memTagsByStore.get(storeId) || [];
+    const existing = list.find((t) => t.name.toLowerCase() === cleanName.toLowerCase());
+    if (existing) return { tag: existing, created: false };
+    const tag: ChatbotTagRecord = {
+      id: genId('tag'),
+      storeId,
+      name: cleanName,
+      color: cleanColor,
+    };
+    memTagsByStore.set(storeId, [...list, tag]);
+    return { tag, created: true };
+  }
+
+  const existing = await prisma.chatbotTag.findFirst({
+    where: { storeId, name: { equals: cleanName, mode: 'insensitive' } },
+    select: { id: true, storeId: true, name: true, color: true },
+  });
+  if (existing) {
+    return { tag: existing, created: false };
+  }
+
+  const created = await prisma.chatbotTag.create({
+    data: { storeId, name: cleanName, color: cleanColor },
+    select: { id: true, storeId: true, name: true, color: true },
+  });
+  return { tag: created, created: true };
+}
+
+export async function deleteStoreTag(
+  prisma: PrismaClient,
+  storeId: string,
+  tagId: string
+): Promise<boolean> {
+  if (!useDb()) {
+    const list = memTagsByStore.get(storeId) || [];
+    const next = list.filter((t) => t.id !== tagId);
+    if (next.length === list.length) return false;
+    memTagsByStore.set(storeId, next);
+    for (const [convId, tagIds] of memConvTags.entries()) {
+      const filtered = tagIds.filter((id) => id !== tagId);
+      memConvTags.set(convId, filtered);
+      const conv = memConversations.get(convId);
+      if (conv && conv.storeId === storeId) {
+        conv.tagIds = filtered;
+        memConversations.set(convId, conv);
+      }
+    }
+    return true;
+  }
+
+  const res = await prisma.chatbotTag.deleteMany({
+    where: { id: tagId, storeId },
+  });
+  return res.count > 0;
+}
+
+export async function setConversationTags(
+  prisma: PrismaClient,
+  conversationId: string,
+  storeId: string,
+  tagIds: string[]
+): Promise<string[]> {
+  const uniqueIds = Array.from(
+    new Set(tagIds.map((id) => String(id || '').trim()).filter(Boolean))
+  );
+
+  if (!useDb()) {
+    const storeTags = new Set((memTagsByStore.get(storeId) || []).map((t) => t.id));
+    const validIds = uniqueIds.filter((id) => storeTags.has(id));
+    memConvTags.set(conversationId, validIds);
+    const conv = memConversations.get(conversationId);
+    if (conv) {
+      conv.tagIds = [...validIds];
+      memConversations.set(conversationId, conv);
+    }
+    return validIds;
+  }
+
+  const validTags =
+    uniqueIds.length > 0
+      ? await prisma.chatbotTag.findMany({
+          where: { storeId, id: { in: uniqueIds } },
+          select: { id: true },
+        })
+      : [];
+  const validIds = validTags.map((t) => t.id);
+
+  await prisma.$transaction([
+    prisma.chatbotConversationTag.deleteMany({ where: { conversationId } }),
+    ...(validIds.length > 0
+      ? [
+          prisma.chatbotConversationTag.createMany({
+            data: validIds.map((tagId) => ({ conversationId, tagId })),
+            skipDuplicates: true,
+          }),
+        ]
+      : []),
+  ]);
+
+  return validIds;
+}
+
+export async function reactivatePausedConversations(
+  prisma: PrismaClient,
+  storeId: string,
+  excludedPhones?: string[] | null
+): Promise<string[]> {
+  if (!useDb()) {
+    const updatedIds: string[] = [];
+    for (const conv of memConversations.values()) {
+      if (
+        conv.storeId === storeId &&
+        !conv.completed &&
+        conv.mode === 'PERSONAL' &&
+        !isPhoneExcludedFromBot(excludedPhones, conv.customerPhone, conv.realPhone)
+      ) {
+        conv.mode = 'IA';
+        conv.autoResumeAt = null;
+        memConversations.set(conv.id, conv);
+        updatedIds.push(conv.id);
+      }
+    }
+    return updatedIds;
+  }
+
+  const paused = await prisma.chatbotConversation.findMany({
+    where: { storeId, completed: false, mode: 'PERSONAL' },
+    select: { id: true, customerPhone: true, realPhone: true },
+  });
+  const eligibleIds = paused
+    .filter((c) => !isPhoneExcludedFromBot(excludedPhones, c.customerPhone, c.realPhone))
+    .map((c) => c.id);
+
+  if (eligibleIds.length > 0) {
+    await prisma.chatbotConversation.updateMany({
+      where: { id: { in: eligibleIds } },
+      data: { mode: 'IA', autoResumeAt: null },
+    });
+  }
+  return eligibleIds;
+}
+
+export async function autoResumeExpiredConversations(
+  prisma: PrismaClient,
+  storeId: string,
+  excludedPhones?: string[] | null
+): Promise<string[]> {
+  const now = new Date();
+  if (!useDb()) {
+    const resumedIds: string[] = [];
+    for (const conv of memConversations.values()) {
+      if (
+        conv.storeId === storeId &&
+        !conv.completed &&
+        conv.mode === 'PERSONAL' &&
+        conv.autoResumeAt &&
+        new Date(conv.autoResumeAt).getTime() <= now.getTime() &&
+        !isPhoneExcludedFromBot(excludedPhones, conv.customerPhone, conv.realPhone)
+      ) {
+        conv.mode = 'IA';
+        conv.autoResumeAt = null;
+        memConversations.set(conv.id, conv);
+        resumedIds.push(conv.id);
+      }
+    }
+    return resumedIds;
+  }
+
+  if (typeof (prisma as any)?.chatbotConversation?.findMany !== 'function') {
+    return [];
+  }
+
+  const due = await prisma.chatbotConversation.findMany({
+    where: {
+      storeId,
+      completed: false,
+      mode: 'PERSONAL',
+      autoResumeAt: { lte: now },
+    },
+    select: { id: true, customerPhone: true, realPhone: true },
+  });
+  const eligibleIds = due
+    .filter((c) => !isPhoneExcludedFromBot(excludedPhones, c.customerPhone, c.realPhone))
+    .map((c) => c.id);
+
+  if (eligibleIds.length > 0) {
+    await prisma.chatbotConversation.updateMany({
+      where: { id: { in: eligibleIds } },
+      data: { mode: 'IA', autoResumeAt: null },
+    });
+  }
+  return eligibleIds;
 }
 
 export async function listConversationsForStore(
@@ -335,10 +911,17 @@ export async function listConversationsForStore(
           recentMessages.length === 0 && new Date(c.lastMessageAt).getTime() < cutoffMs;
         return {
           ...c,
+          channel: c.channel || 'whatsapp',
+          leadTemperature: c.leadTemperature ?? null,
+          adSource: c.adSource ?? null,
+          adTitle: c.adTitle ?? null,
+          autoResumeAt: c.autoResumeAt ?? null,
+          tagIds: [...(memConvTags.get(c.id) || c.tagIds || [])],
           ...(allExpired
             ? {
                 completed: false,
                 unreadCount: 0,
+                autoResumeAt: null,
                 cartData: createEmptyCartState(),
                 cartUpdatedAt: null,
                 lastMessagePreview: '',
@@ -355,6 +938,7 @@ export async function listConversationsForStore(
     orderBy: { lastMessageAt: 'desc' },
     take: 60,
     include: {
+      tags: { select: { tagId: true } },
       messages: {
         where: { createdAt: { gte: cutoff } },
         orderBy: { createdAt: 'desc' },
@@ -368,12 +952,18 @@ export async function listConversationsForStore(
     return {
       id: r.id,
       storeId: r.storeId,
+      channel: ((r as any).channel as ChatbotChannelType) || 'whatsapp',
       customerPhone: r.customerPhone,
       realPhone: r.realPhone ?? null,
       customerName: r.customerName,
       mode: r.mode,
       completed: allExpired ? false : r.completed,
       unreadCount: allExpired ? 0 : r.unreadCount,
+      leadTemperature: ((r as any).leadTemperature as ChatbotLeadTemperatureType | null) ?? null,
+      adSource: (r as any).adSource ?? null,
+      adTitle: (r as any).adTitle ?? null,
+      autoResumeAt: allExpired ? null : toIso((r as any).autoResumeAt),
+      tagIds: Array.isArray((r as any).tags) ? (r as any).tags.map((t: any) => t.tagId) : [],
       cartData: allExpired ? createEmptyCartState() : r.cartData,
       cartUpdatedAt: allExpired ? null : toIso(r.cartUpdatedAt),
       rateLimitWindowStart: allExpired ? null : toIso(r.rateLimitWindowStart),
@@ -493,12 +1083,18 @@ export async function getOrCreateConversation(
     const created: ChatbotConversationRecord = {
       id,
       storeId,
+      channel: 'whatsapp',
       customerPhone,
       realPhone: storedRealPhone,
       customerName: customerName || null,
       mode: 'IA',
       completed: false,
       unreadCount: 0,
+      leadTemperature: null,
+      adSource: null,
+      adTitle: null,
+      autoResumeAt: null,
+      tagIds: [],
       cartData: createEmptyCartState(),
       cartUpdatedAt: null,
       rateLimitWindowStart: null,
@@ -510,10 +1106,12 @@ export async function getOrCreateConversation(
     };
     memConversations.set(id, created);
     memMessages.set(id, []);
+    memConvTags.set(id, []);
     return { conversation: { ...created }, isNew: true };
   }
 
   const recentMsgInclude = {
+    tags: { select: { tagId: true } },
     messages: {
       where: { createdAt: { gte: cutoff } },
       orderBy: { createdAt: 'desc' as const },
@@ -573,6 +1171,7 @@ export async function getOrCreateConversation(
     row = await prisma.chatbotConversation.create({
       data: {
         storeId,
+        channel: 'whatsapp',
         customerPhone,
         realPhone: storedRealPhone,
         customerName: customerName || null,
@@ -589,12 +1188,18 @@ export async function getOrCreateConversation(
     conversation: {
       id: row.id,
       storeId: row.storeId,
+      channel: ((row as any).channel as ChatbotChannelType) || 'whatsapp',
       customerPhone: row.customerPhone,
       realPhone: row.realPhone ?? null,
       customerName: row.customerName,
       mode: row.mode,
       completed: allExpired ? false : row.completed,
       unreadCount: allExpired ? 0 : row.unreadCount,
+      leadTemperature: ((row as any).leadTemperature as ChatbotLeadTemperatureType | null) ?? null,
+      adSource: (row as any).adSource ?? null,
+      adTitle: (row as any).adTitle ?? null,
+      autoResumeAt: allExpired ? null : toIso((row as any).autoResumeAt),
+      tagIds: Array.isArray((row as any).tags) ? (row as any).tags.map((t: any) => t.tagId) : [],
       cartData: allExpired ? createEmptyCartState() : row.cartData,
       cartUpdatedAt: allExpired ? null : toIso(row.cartUpdatedAt),
       rateLimitWindowStart: allExpired ? null : toIso(row.rateLimitWindowStart),
@@ -625,12 +1230,17 @@ export async function getConversationMetaById(
 ): Promise<{
   id: string;
   storeId: string;
+  channel: ChatbotChannelType;
   customerPhone: string;
   realPhone: string | null;
   customerName: string | null;
   mode: 'IA' | 'PERSONAL';
   completed: boolean;
   unreadCount: number;
+  leadTemperature: ChatbotLeadTemperatureType | null;
+  adSource: string | null;
+  adTitle: string | null;
+  autoResumeAt: string | null;
 } | null> {
   if (!useDb()) {
     const c = memConversations.get(conversationId);
@@ -638,12 +1248,17 @@ export async function getConversationMetaById(
     return {
       id: c.id,
       storeId: c.storeId,
+      channel: c.channel || 'whatsapp',
       customerPhone: c.customerPhone,
       realPhone: c.realPhone ?? null,
       customerName: c.customerName,
       mode: c.mode,
       completed: c.completed,
       unreadCount: c.unreadCount,
+      leadTemperature: c.leadTemperature ?? null,
+      adSource: c.adSource ?? null,
+      adTitle: c.adTitle ?? null,
+      autoResumeAt: c.autoResumeAt ?? null,
     };
   }
   const r = await prisma.chatbotConversation.findUnique({
@@ -651,15 +1266,35 @@ export async function getConversationMetaById(
     select: {
       id: true,
       storeId: true,
+      channel: true,
       customerPhone: true,
       realPhone: true,
       customerName: true,
       mode: true,
       completed: true,
       unreadCount: true,
+      leadTemperature: true,
+      adSource: true,
+      adTitle: true,
+      autoResumeAt: true,
     },
   });
-  return r || null;
+  if (!r) return null;
+  return {
+    id: r.id,
+    storeId: r.storeId,
+    channel: (r.channel as ChatbotChannelType) || 'whatsapp',
+    customerPhone: r.customerPhone,
+    realPhone: r.realPhone ?? null,
+    customerName: r.customerName,
+    mode: r.mode,
+    completed: r.completed,
+    unreadCount: r.unreadCount,
+    leadTemperature: (r.leadTemperature as ChatbotLeadTemperatureType | null) ?? null,
+    adSource: r.adSource ?? null,
+    adTitle: r.adTitle ?? null,
+    autoResumeAt: toIso(r.autoResumeAt),
+  };
 }
 
 export async function getConversationById(
@@ -679,10 +1314,17 @@ export async function getConversationById(
       recentMessages.length === 0 && new Date(c.lastMessageAt).getTime() < cutoffMs;
     return {
       ...c,
+      channel: c.channel || 'whatsapp',
+      leadTemperature: c.leadTemperature ?? null,
+      adSource: c.adSource ?? null,
+      adTitle: c.adTitle ?? null,
+      autoResumeAt: c.autoResumeAt ?? null,
+      tagIds: [...(memConvTags.get(c.id) || c.tagIds || [])],
       ...(allExpired
         ? {
             completed: false,
             unreadCount: 0,
+            autoResumeAt: null,
             cartData: createEmptyCartState(),
             cartUpdatedAt: null,
             lastMessagePreview: '',
@@ -694,6 +1336,7 @@ export async function getConversationById(
   const r = await prisma.chatbotConversation.findUnique({
     where: { id: conversationId },
     include: {
+      tags: { select: { tagId: true } },
       messages: {
         where: { createdAt: { gte: cutoff } },
         orderBy: { createdAt: 'desc' },
@@ -706,12 +1349,18 @@ export async function getConversationById(
   return {
     id: r.id,
     storeId: r.storeId,
+    channel: ((r as any).channel as ChatbotChannelType) || 'whatsapp',
     customerPhone: r.customerPhone,
     realPhone: r.realPhone ?? null,
     customerName: r.customerName,
     mode: r.mode,
     completed: allExpired ? false : r.completed,
     unreadCount: allExpired ? 0 : r.unreadCount,
+    leadTemperature: ((r as any).leadTemperature as ChatbotLeadTemperatureType | null) ?? null,
+    adSource: (r as any).adSource ?? null,
+    adTitle: (r as any).adTitle ?? null,
+    autoResumeAt: allExpired ? null : toIso((r as any).autoResumeAt),
+    tagIds: Array.isArray((r as any).tags) ? (r as any).tags.map((t: any) => t.tagId) : [],
     cartData: allExpired ? createEmptyCartState() : r.cartData,
     cartUpdatedAt: allExpired ? null : toIso(r.cartUpdatedAt),
     rateLimitWindowStart: allExpired ? null : toIso(r.rateLimitWindowStart),
@@ -739,12 +1388,17 @@ export async function updateConversationFields(
   prisma: PrismaClient,
   conversationId: string,
   patch: Partial<{
+    channel: ChatbotChannelType;
     customerPhone: string;
     realPhone: string | null;
     customerName: string | null;
     mode: 'IA' | 'PERSONAL';
     completed: boolean;
     unreadCount: number;
+    leadTemperature: ChatbotLeadTemperatureType | null;
+    adSource: string | null;
+    adTitle: string | null;
+    autoResumeAt: Date | null;
     cartData: any;
     cartUpdatedAt: Date | null;
     rateLimitWindowStart: Date | null;
@@ -759,12 +1413,17 @@ export async function updateConversationFields(
     if (!cur) return;
     const updated: ChatbotConversationRecord = {
       ...cur,
+      ...(patch.channel !== undefined ? { channel: patch.channel } : {}),
       ...(patch.customerPhone !== undefined ? { customerPhone: patch.customerPhone } : {}),
       ...(patch.realPhone !== undefined ? { realPhone: patch.realPhone } : {}),
       ...(patch.customerName !== undefined ? { customerName: patch.customerName } : {}),
       ...(patch.mode !== undefined ? { mode: patch.mode } : {}),
       ...(patch.completed !== undefined ? { completed: patch.completed } : {}),
       ...(patch.unreadCount !== undefined ? { unreadCount: patch.unreadCount } : {}),
+      ...(patch.leadTemperature !== undefined ? { leadTemperature: patch.leadTemperature } : {}),
+      ...(patch.adSource !== undefined ? { adSource: patch.adSource } : {}),
+      ...(patch.adTitle !== undefined ? { adTitle: patch.adTitle } : {}),
+      ...(patch.autoResumeAt !== undefined ? { autoResumeAt: toIso(patch.autoResumeAt) } : {}),
       ...(patch.cartData !== undefined ? { cartData: patch.cartData } : {}),
       ...(patch.cartUpdatedAt !== undefined ? { cartUpdatedAt: toIso(patch.cartUpdatedAt) } : {}),
       ...(patch.rateLimitWindowStart !== undefined
@@ -791,11 +1450,16 @@ export async function updateConversation(
   prisma: PrismaClient,
   conversationId: string,
   patch: Partial<{
+    channel: ChatbotChannelType;
     realPhone: string | null;
     customerName: string | null;
     mode: 'IA' | 'PERSONAL';
     completed: boolean;
     unreadCount: number;
+    leadTemperature: ChatbotLeadTemperatureType | null;
+    adSource: string | null;
+    adTitle: string | null;
+    autoResumeAt: Date | null;
     cartData: any;
     cartUpdatedAt: Date | null;
     rateLimitWindowStart: Date | null;

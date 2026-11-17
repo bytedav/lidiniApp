@@ -14,7 +14,6 @@ import {
   OrderWorkflowStage,
   OrderPaymentCondition,
   OrderHistoryEntry,
-  StoreShippingIntegration,
   StoreVisit,
   PaymentMethodsConfig,
   StoreCustomer,
@@ -939,20 +938,6 @@ function mapRawOrder(o: any): Order {
   };
 }
 
-function mapRawShippingIntegrations(list: any[]): StoreShippingIntegration[] {
-  return (Array.isArray(list) ? list : []).map((s: any) => ({
-    id: s.id,
-    provider: s.provider || 'shalom',
-    isConnected: Boolean(s.isConnected),
-    accountUser: s.accountUser || null,
-    accountCode: s.accountCode || null,
-    documentNumber: s.documentNumber || null,
-    originAgency: s.originAgency || null,
-    config: s.config || null,
-    connectedAt: s.connectedAt || null,
-  }));
-}
-
 function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
   const baseSettings: StoreSettings = {
     id: storeRow.id,
@@ -1170,9 +1155,6 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
   });
 
   const orders: Order[] = (storeRow.orders || []).map(mapRawOrder);
-  const shippingIntegrations: StoreShippingIntegration[] = mapRawShippingIntegrations(
-    storeRow.shippingIntegrations || []
-  );
 
   const visits: StoreVisit[] = (storeRow.visits || []).map((v: any) => ({
     id: v.id,
@@ -1231,7 +1213,6 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     transactions,
     orders,
     customers,
-    shippingIntegrations,
     visits,
     subscription,
   };
@@ -1245,7 +1226,6 @@ const inFlightStoreLoad = new Map<string, Promise<{
   transactions: BalanceTransaction[];
   orders: Order[];
   customers?: StoreCustomer[];
-  shippingIntegrations?: StoreShippingIntegration[];
   visits?: StoreVisit[];
   subscription?: any;
 } | null>>();
@@ -1258,7 +1238,6 @@ export async function loadStoreData(slug: string): Promise<{
   transactions: BalanceTransaction[];
   orders: Order[];
   customers?: StoreCustomer[];
-  shippingIntegrations?: StoreShippingIntegration[];
   visits?: StoreVisit[];
   subscription?: any;
 } | null> {
@@ -1288,7 +1267,6 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
   transactions: BalanceTransaction[];
   orders: Order[];
   customers?: StoreCustomer[];
-  shippingIntegrations?: StoreShippingIntegration[];
   visits?: StoreVisit[];
   subscription?: any;
 } | null> {
@@ -1706,15 +1684,6 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
         resolvedOrders = ordersData.map(mapRawOrder);
       }
 
-      let resolvedShippingIntegrations: StoreShippingIntegration[] = [];
-      try {
-        const { data: shipData } = await supabase
-          .from('store_shipping_integrations')
-          .select('*')
-          .eq('storeId', storeId);
-        if (shipData) resolvedShippingIntegrations = mapRawShippingIntegrations(shipData);
-      } catch {}
-
       const { data: visitsData } = await supabase
         .from('store_visits')
         .select('id, visitedAt')
@@ -1783,7 +1752,6 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
         transactions: resolvedTransactions,
         orders: resolvedOrders,
         customers: resolvedCustomers,
-        shippingIntegrations: resolvedShippingIntegrations,
         visits: resolvedVisits,
         subscription: resolvedSubscription,
       };
@@ -1800,7 +1768,6 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
     transactions: resolvedTransactions,
     orders: resolvedOrders,
     customers: [],
-    shippingIntegrations: [],
     visits: resolvedVisits,
     subscription: resolvedSubscription,
   };
@@ -3216,90 +3183,6 @@ export async function patchOrderInBackend(
       return { success: true, order: mapRawOrder(json.order) };
     }
     return { success: false, error: json?.error || 'No se pudo actualizar el pedido' };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Error de conexión' };
-  }
-}
-
-export async function fetchShalomIntegration(
-  storeSlug: string
-): Promise<StoreShippingIntegration | null> {
-  const cleanSlug = (storeSlug || '').toLowerCase().trim();
-  if (!cleanSlug) return null;
-  try {
-    const res = await fetchWithAuthRetry(
-      `/api/integrations/shipping/shalom?storeSlug=${encodeURIComponent(cleanSlug)}`
-    );
-    const json = await res.json().catch(() => null);
-    if (res.ok && json?.success && json.integration) {
-      return mapRawShippingIntegrations([json.integration])[0];
-    }
-  } catch {}
-  return null;
-}
-
-export async function saveShalomIntegration(payload: {
-  storeSlug: string;
-  accountUser?: string;
-  accountCode?: string;
-  documentNumber?: string;
-  originAgency?: string;
-  config?: Record<string, any>;
-}): Promise<{ success: boolean; integration?: StoreShippingIntegration; error?: string }> {
-  try {
-    const res = await fetchWithAuthRetry('/api/integrations/shipping/shalom', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const json = await res.json().catch(() => null);
-    if (res.ok && json?.success && json.integration) {
-      return {
-        success: true,
-        integration: mapRawShippingIntegrations([json.integration])[0],
-      };
-    }
-    return { success: false, error: json?.error || 'No se pudo conectar Shalom Pro' };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Error de conexión' };
-  }
-}
-
-export async function disconnectShalomIntegration(
-  storeSlug: string
-): Promise<{ success: boolean; error?: string }> {
-  const cleanSlug = (storeSlug || '').toLowerCase().trim();
-  try {
-    const res = await fetchWithAuthRetry(
-      `/api/integrations/shipping/shalom?storeSlug=${encodeURIComponent(cleanSlug)}`,
-      { method: 'DELETE' }
-    );
-    const json = await res.json().catch(() => null);
-    if (res.ok && json?.success) return { success: true };
-    return { success: false, error: json?.error || 'No se pudo desconectar Shalom Pro' };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Error de conexión' };
-  }
-}
-
-export async function dispatchOrderWithShalom(
-  orderId: string,
-  destinationAgency?: string
-): Promise<{ success: boolean; order?: Order; error?: string }> {
-  try {
-    const res = await fetchWithAuthRetry(
-      `/api/orders/${encodeURIComponent(orderId)}/shalom-dispatch`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ destinationAgency }),
-      }
-    );
-    const json = await res.json().catch(() => null);
-    if (res.ok && json?.success && json.order) {
-      return { success: true, order: mapRawOrder(json.order) };
-    }
-    return { success: false, error: json?.error || 'No se pudo generar guía Shalom' };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error de conexión' };
   }

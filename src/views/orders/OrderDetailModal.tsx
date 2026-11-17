@@ -7,10 +7,8 @@ import {
   Product,
   Promotion,
   StoreSettings,
-  StoreShippingIntegration,
 } from '../../types';
 import { fetchPromotions } from '../../services/promotionService';
-import { dispatchOrderWithShalom } from '../../services/storeService';
 import {
   downloadComandaA4,
   downloadComandaTicket,
@@ -33,7 +31,6 @@ import {
   getOrderUnitsCount,
   PAYMENT_CONDITION_META,
   PAYMENT_METHODS_LIST,
-  SHALOM_AGENCIES,
   SHIPPING_OPTIONS,
   STAGE_META,
 } from './orderHelpers';
@@ -67,7 +64,6 @@ interface OrderDetailModalProps {
   order: Order | null;
   settings: StoreSettings;
   products: Product[];
-  shalomIntegration: StoreShippingIntegration | null;
   onClose: () => void;
   onUpdateStatus: (
     orderId: string,
@@ -82,22 +78,17 @@ interface OrderDetailModalProps {
   ) => Promise<{ success: boolean; order?: Order; error?: string }>;
   onRequestReject: (order: Order) => void;
   onRequestDelete: (order: Order) => void;
-  onOpenShalomConnect: () => void;
-  onOrderMerged: (order: Order) => void;
 }
 
 export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   order,
   settings,
   products,
-  shalomIntegration,
   onClose,
   onUpdateStatus,
   onPatchOrder,
   onRequestReject,
   onRequestDelete,
-  onOpenShalomConnect,
-  onOrderMerged,
 }) => {
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [printMenuOpen, setPrintMenuOpen] = useState(false);
@@ -110,11 +101,9 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   const [savingPayment, setSavingPayment] = useState(false);
   const [partialModalOpen, setPartialModalOpen] = useState(false);
 
-  // Shipping editing & Shalom dispatch
+  // Shipping editing
   const [carrierDraft, setCarrierDraft] = useState('');
   const [trackingDraft, setTrackingDraft] = useState('');
-  const [shalomAgencyDraft, setShalomAgencyDraft] = useState<string>(SHALOM_AGENCIES[0]);
-  const [isDispatchingShalom, setIsDispatchingShalom] = useState(false);
 
   // Full inline Edit Mode (items, promo, shippingCost, client & billing)
   const [editMode, setEditMode] = useState(false);
@@ -183,7 +172,6 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
     setPaymentDraftMethod(order.paymentMethod || '');
     setCarrierDraft(getEffectiveCarrier(order));
     setTrackingDraft(order.trackingCode || '');
-    setShalomAgencyDraft(shalomIntegration?.originAgency || SHALOM_AGENCIES[0]);
 
     if (!editMode) {
       setEditItems(order.items || []);
@@ -222,7 +210,6 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
     order?.shippingCarrier,
     order?.deliveryMethod,
     order?.trackingCode,
-    shalomIntegration?.originAgency,
   ]);
 
   const activePromo = useMemo(
@@ -320,24 +307,6 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
     });
     if (res.success) {
       notifyAction('Información de envío guardada');
-    }
-  };
-
-  const handleShalomDispatch = async () => {
-    if (isFinalized) return;
-    setIsDispatchingShalom(true);
-    try {
-      const res = await dispatchOrderWithShalom(order.id, shalomAgencyDraft);
-      if (!res.success || !res.order) {
-        notifyAction(res.error || 'No se pudo generar guía Shalom', 'error');
-        return;
-      }
-      onOrderMerged(res.order);
-      setCarrierDraft(res.order.shippingCarrier || 'Shalom');
-      setTrackingDraft(res.order.trackingCode || '');
-      notifyAction(`Guía Shalom generada: ${res.order.trackingCode}`);
-    } finally {
-      setIsDispatchingShalom(false);
     }
   };
 
@@ -1052,7 +1021,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
             )}
           </section>
 
-          {/* Entrega + Shalom Pro */}
+          {/* Información de envío */}
           <section className="space-y-3 border-t border-slate-100 pt-5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
@@ -1063,69 +1032,6 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 {getEffectiveCarrier(order) || 'Sin envío'}
               </span>
             </div>
-
-            {!shalomIntegration?.isConnected ? (
-              <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3 text-center">
-                <p className="text-xs text-slate-600">
-                  Conecta tu cuenta de Shalom Pro para enviar por Shalom y generar guías desde aquí.
-                </p>
-                <button
-                  type="button"
-                  disabled={isFinalized}
-                  onClick={() => {
-                    if (!isFinalized) onOpenShalomConnect();
-                  }}
-                  className={`w-full py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-900 transition-colors ${
-                    isFinalized
-                      ? 'opacity-45 cursor-not-allowed'
-                      : 'hover:bg-slate-50 cursor-pointer'
-                  }`}
-                >
-                  Conectar Shalom
-                </button>
-              </div>
-            ) : (
-              <div className="p-4 rounded-2xl border border-emerald-200 bg-[#ecfdf5]/40 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-[#164e43]">
-                    <IoCheckmarkCircle className="w-4 h-4 text-[#10b981]" />
-                    <span>Shalom Pro conectado</span>
-                  </div>
-                  {order.trackingCode && (
-                    <span className="px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-[11px] font-bold text-[#164e43] tabular-nums">
-                      Guía: {order.trackingCode}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <select
-                    value={shalomAgencyDraft}
-                    disabled={isFinalized}
-                    onChange={(e) => setShalomAgencyDraft(e.target.value)}
-                    className="flex-1 h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
-                  >
-                    {SHALOM_AGENCIES.map((ag) => (
-                      <option key={ag} value={ag}>
-                        {ag}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={handleShalomDispatch}
-                    disabled={isFinalized || isDispatchingShalom}
-                    className="px-4 h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-[#164e43] text-white text-xs font-bold cursor-pointer shrink-0"
-                  >
-                    {isDispatchingShalom
-                      ? 'Generando...'
-                      : order.trackingCode
-                        ? 'Regenerar guía Shalom'
-                        : 'Enviar por Shalom'}
-                  </button>
-                </div>
-              </div>
-            )}
 
             {/* Manual Courier & Tracking */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

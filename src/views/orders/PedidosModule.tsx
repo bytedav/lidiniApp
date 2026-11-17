@@ -6,7 +6,6 @@ import {
   OrderWorkflowStage,
   Product,
   StoreSettings,
-  StoreShippingIntegration,
 } from '../../types';
 import { exportOrdersToCsv, exportOrdersToExcel } from '../../utils/ordersExport';
 import {
@@ -40,7 +39,6 @@ import {
   WORKFLOW_STAGE_ORDER,
 } from './orderHelpers';
 import { RejectOrderModal } from './RejectOrderModal';
-import { ShalomConnectModal } from './ShalomConnectModal';
 import { ReviewOrdersModal } from './ReviewOrdersModal';
 import { OrdersExportPdfModal } from './OrdersExportPdfModal';
 import { ManualOrderModal } from './ManualOrderModal';
@@ -73,8 +71,6 @@ interface PedidosModuleProps {
   settings: StoreSettings;
   products: Product[];
   orders: Order[];
-  shippingIntegrations?: StoreShippingIntegration[];
-  onShippingIntegrationsChange?: (next: StoreShippingIntegration[]) => void;
   onCreateOrder: (
     order: Order
   ) => Promise<{ success: boolean; order?: Order; error?: string }>;
@@ -135,8 +131,6 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
   settings,
   products,
   orders,
-  shippingIntegrations = [],
-  onShippingIntegrationsChange,
   onCreateOrder,
   onUpdateOrderStatus,
   onPatchOrder,
@@ -227,7 +221,6 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     open: boolean;
     preset: 'manual' | 'caja';
   }>({ open: false, preset: 'manual' });
-  const [shalomModalOpen, setShalomModalOpen] = useState(false);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [pdfExportModalState, setPdfExportModalState] = useState<{
     open: boolean;
@@ -272,11 +265,6 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     setSelectedIds([]);
   }, [tableTab]);
 
-  const shalomIntegration = useMemo(
-    () => shippingIntegrations.find((s) => s.provider === 'shalom' && s.isConnected) || null,
-    [shippingIntegrations]
-  );
-
   const selectedOrder = useMemo(
     () => (selectedOrderId ? orders.find((o) => o.id === selectedOrderId) || null : null),
     [orders, selectedOrderId]
@@ -284,7 +272,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
 
   // Distinct options from existing orders + standard catalog lists
   const distinctCarriers = useMemo(() => {
-    const set = new Set<string>(['Shalom']);
+    const set = new Set<string>();
     orders.forEach((o) => {
       const c = getEffectiveCarrier(o);
       if (c) set.add(c);
@@ -315,10 +303,8 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
 
     if (filterCarrier !== 'Todos') {
       const car = getEffectiveCarrier(order);
-      if (filterCarrier === 'Shalom') {
-        if (!car.toLowerCase().includes('shalom')) return false;
-      } else if (filterCarrier === 'Otro') {
-        if (!car || car.toLowerCase().includes('shalom')) return false;
+      if (filterCarrier === 'Otro') {
+        if (!car) return false;
       } else if (car !== filterCarrier) {
         return false;
       }
@@ -420,22 +406,6 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     setFilterProduct('Todos');
     setPeriodStart(null);
     setPeriodEnd(null);
-  };
-
-  const handleShalomUpdated = (integration: StoreShippingIntegration | null) => {
-    if (!onShippingIntegrationsChange) return;
-    if (!integration) {
-      onShippingIntegrationsChange(
-        shippingIntegrations.filter((s) => s.provider !== 'shalom')
-      );
-      return;
-    }
-    const exists = shippingIntegrations.some((s) => s.provider === 'shalom');
-    onShippingIntegrationsChange(
-      exists
-        ? shippingIntegrations.map((s) => (s.provider === 'shalom' ? integration : s))
-        : [...shippingIntegrations, integration]
-    );
   };
 
   const isOrderFinalized = (order: Order): boolean =>
@@ -881,14 +851,17 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setShalomModalOpen(true)}
-              className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold transition-colors cursor-pointer"
+              aria-disabled="true"
+              onClick={() =>
+                notifyAction('"Conectar Shalom" estará disponible pronto', 'pronto')
+              }
+              className="inline-flex items-center gap-2 h-10 px-3.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 hover:bg-slate-100/70 text-slate-500 text-xs font-semibold transition-colors cursor-pointer"
             >
-              <IoCubeOutline className="w-4 h-4" />
-              <span>{shalomIntegration ? 'Shalom Pro' : 'Conectar Shalom'}</span>
-              {shalomIntegration && (
-                <span className="w-2 h-2 rounded-full bg-[#10b981]" />
-              )}
+              <IoCubeOutline className="w-4 h-4 text-[#164e43]/70" />
+              <span>Conectar Shalom</span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 leading-none shrink-0">
+                Pronto
+              </span>
             </button>
 
             <div className="inline-flex items-center p-1 rounded-xl border border-slate-200 bg-white gap-1">
@@ -2632,19 +2605,20 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             </button>
             <button
               type="button"
+              aria-disabled="true"
               onClick={() => {
                 setMobileMoreSheetOpen(false);
-                setShalomModalOpen(true);
+                notifyAction('"Conectar Shalom" estará disponible pronto', 'pronto');
               }}
-              className="w-full p-3 rounded-xl border border-slate-200 flex items-center justify-between text-sm font-semibold text-slate-800"
+              className="w-full p-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/40 hover:bg-slate-50 flex items-center justify-between text-sm font-semibold text-slate-500 cursor-pointer"
             >
               <span className="flex items-center gap-3">
-                <IoCubeOutline className="w-4 h-4 text-[#164e43]" />
-                <span>{shalomIntegration ? 'Shalom Pro conectado' : 'Conectar Shalom'}</span>
+                <IoCubeOutline className="w-4 h-4 text-[#164e43]/70" />
+                <span>Conectar Shalom</span>
               </span>
-              {shalomIntegration && (
-                <span className="w-2 h-2 rounded-full bg-[#10b981]" />
-              )}
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 leading-none shrink-0">
+                Pronto
+              </span>
             </button>
             <button
               type="button"
@@ -2711,28 +2685,6 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                 className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center"
               >
                 <IoCloseOutline className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-bold uppercase text-slate-400">ENVÍO</div>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileBulkSheetOpen(false);
-                  setShalomModalOpen(true);
-                }}
-                className="w-full p-3 rounded-xl border border-slate-200 text-left flex items-center gap-2.5"
-              >
-                <IoCubeOutline className="w-4 h-4 text-[#164e43]" />
-                <div>
-                  <div className="text-xs font-bold text-slate-900">
-                    {shalomIntegration ? 'Shalom Pro conectado' : 'Conectar Shalom'}
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    Gestiona tus despachos Shalom
-                  </div>
-                </div>
               </button>
             </div>
 
@@ -2912,7 +2864,6 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
         order={selectedOrder}
         settings={settings}
         products={products}
-        shalomIntegration={shalomIntegration}
         onClose={() => setSelectedOrderId(null)}
         onUpdateStatus={onUpdateOrderStatus}
         onPatchOrder={onPatchOrder}
@@ -2920,10 +2871,6 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
         onRequestDelete={(ord) => {
           setSelectedOrderId(null);
           onRequestDeleteOrder(ord);
-        }}
-        onOpenShalomConnect={() => setShalomModalOpen(true)}
-        onOrderMerged={(updated) => {
-          onOrderSynced?.(updated);
         }}
       />
 
@@ -2934,14 +2881,6 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
         products={products}
         onClose={() => setManualModalState((s) => ({ ...s, open: false }))}
         onCreateOrder={onCreateOrder}
-      />
-
-      <ShalomConnectModal
-        open={shalomModalOpen}
-        storeSlug={settings.username}
-        integration={shalomIntegration}
-        onClose={() => setShalomModalOpen(false)}
-        onUpdated={handleShalomUpdated}
       />
 
       <ReviewOrdersModal

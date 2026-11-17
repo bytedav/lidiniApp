@@ -86,6 +86,9 @@ model Store {
   chatbotConfig           ChatbotConfig?
   chatbotConversations    ChatbotConversation[]
   chatbotPaymentRequests  ChatbotPaymentRequest[]
+  chatbotChannelConfigs   ChatbotChannelConfig[]
+  chatbotPauseRules       ChatbotPauseRule[]
+  chatbotTags             ChatbotTag[]
   shippingIntegrations    StoreShippingIntegration[]
 
   @@index([userId])
@@ -757,6 +760,7 @@ model ChatbotConfig {
   id                    String                  @id @default(dbgenerated("(gen_random_uuid())::text"))
   storeId               String                  @unique
   isEnabled             Boolean                 @default(false)
+  sellerActive          Boolean                 @default(true)
   trialUsed             Boolean                 @default(false)
   trialStartedAt        DateTime?
   serviceExpiresAt      DateTime?
@@ -775,6 +779,68 @@ model ChatbotConfig {
   store                 Store                   @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@map("chatbot_configs")
+}
+
+/// TENANT: Estado de habilitación del vendedor por canal (WhatsApp, Instagram, Messenger, TikTok, etc.).
+model ChatbotChannelConfig {
+  id        String         @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId   String
+  channel   ChatbotChannel
+  isEnabled Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @default(now()) @updatedAt
+  store     Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, channel])
+  @@index([storeId])
+  @@map("chatbot_channel_configs")
+}
+
+/// TENANT: Reglas normalizadas de pausa y reactivación automática del vendedor por tienda.
+model ChatbotPauseRule {
+  id         String              @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId    String
+  ruleKey    ChatbotPauseRuleKey
+  whenOccurs String              @default("El vendedor se pausa")
+  resumeMode String              @default("Cuando quites la pausa manualmente")
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @default(now()) @updatedAt
+  store      Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, ruleKey])
+  @@index([storeId])
+  @@map("chatbot_pause_rules")
+}
+
+/// TENANT: Etiquetas personalizadas por tienda para organizar y filtrar conversaciones.
+model ChatbotTag {
+  id            String                   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId       String
+  name          String
+  color         String                   @default("#164e43")
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @default(now()) @updatedAt
+  store         Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  conversations ChatbotConversationTag[]
+
+  @@unique([storeId, name])
+  @@index([storeId])
+  @@map("chatbot_tags")
+}
+
+/// TENANT: Tabla intermedia normalizada N:M entre conversaciones y etiquetas.
+model ChatbotConversationTag {
+  id             String              @id @default(dbgenerated("(gen_random_uuid())::text"))
+  conversationId String
+  tagId          String
+  createdAt      DateTime            @default(now())
+  conversation   ChatbotConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  tag            ChatbotTag          @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, tagId])
+  @@index([conversationId])
+  @@index([tagId])
+  @@map("chatbot_conversation_tags")
 }
 
 /// TENANT: Comprobantes de pago enviados por la tienda para activar/renovar el Chatbot.
@@ -799,31 +865,39 @@ model ChatbotPaymentRequest {
   @@map("chatbot_payment_requests")
 }
 
-/// TENANT: Hilo de conversación de WhatsApp por cliente.
+/// TENANT: Hilo de conversación multicanal por cliente.
 model ChatbotConversation {
-  id                    String                  @id @default(dbgenerated("(gen_random_uuid())::text"))
+  id                    String                   @id @default(dbgenerated("(gen_random_uuid())::text"))
   storeId               String
+  channel               ChatbotChannel           @default(whatsapp)
   customerPhone         String
   realPhone             String?
   customerName          String?
-  mode                  ChatbotConversationMode @default(IA)
-  completed             Boolean                 @default(false)
-  unreadCount           Int                     @default(0)
-  cartData              Json                    @default("{\"items\":[],\"checkout\":{},\"step\":\"menu\"}")
+  mode                  ChatbotConversationMode  @default(IA)
+  completed             Boolean                  @default(false)
+  unreadCount           Int                      @default(0)
+  leadTemperature       ChatbotLeadTemperature?
+  adSource              String?
+  adTitle               String?
+  autoResumeAt          DateTime?
+  cartData              Json                     @default("{\"items\":[],\"checkout\":{},\"step\":\"menu\"}")
   cartUpdatedAt         DateTime?
   rateLimitWindowStart  DateTime?
-  rateLimitCount        Int                     @default(0)
+  rateLimitCount        Int                      @default(0)
   rateLimitBlockedUntil DateTime?
-  lastMessageAt         DateTime                @default(now())
-  lastMessagePreview    String                  @default("")
-  createdAt             DateTime                @default(now())
-  updatedAt             DateTime                @default(now()) @updatedAt
-  store                 Store                   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  lastMessageAt         DateTime                 @default(now())
+  lastMessagePreview    String                   @default("")
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @default(now()) @updatedAt
+  store                 Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   messages              ChatbotMessage[]
+  tags                  ChatbotConversationTag[]
 
   @@unique([storeId, customerPhone])
   @@index([storeId, lastMessageAt])
   @@index([storeId, realPhone])
+  @@index([storeId, channel])
+  @@index([storeId, leadTemperature])
   @@map("chatbot_conversations")
 }
 
@@ -867,6 +941,29 @@ enum ChatbotConnectionStatus {
 enum ChatbotConversationMode {
   IA
   PERSONAL
+}
+
+enum ChatbotChannel {
+  whatsapp
+  instagram
+  messenger
+  tiktok
+  telegram
+  webchat
+}
+
+enum ChatbotLeadTemperature {
+  frio
+  tibio
+  caliente
+}
+
+enum ChatbotPauseRuleKey {
+  manual
+  handoff
+  sale
+  cell_reply
+  history
 }
 
 enum ChatbotMessageSender {

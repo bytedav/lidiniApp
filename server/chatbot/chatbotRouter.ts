@@ -44,8 +44,13 @@ import {
 import {
   ChatbotConfigRecord,
   ChatbotConversationRecord,
+  ChatbotLeadTemperatureType,
   ChatbotMediaType,
   appendChatMessage,
+  autoResumeExpiredConversations,
+  computeAutoResumeAt,
+  createStoreTag,
+  deleteStoreTag,
   findMessageByExternalId,
   formatChatbotMessagePreview,
   getConversationById,
@@ -54,15 +59,19 @@ import {
   getOrCreateConversation,
   isPhoneExcludedFromBot,
   listConversationsForStore,
+  listTagsForStore,
   normalizeExcludedPhonesList,
   purgeExpiredChatbotData,
   purgeInMemoryChatbotStore,
+  reactivatePausedConversations,
   removeMatchingExcludedPhones,
+  setConversationTags,
   syncExcludedConversationsToPersonal,
   updateChatbotConfig,
   updateConversationFields,
   updateMessageById,
   updateMessageDeliveryStatusByExternalId,
+  updateSellerConfig,
 } from './chatbotStoreRepo';
 import {
   disconnectStoreSubscribers,
@@ -1307,15 +1316,29 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       reopenedFromCompleted = true;
       conv.completed = false;
       conv.mode = reopenedMode;
+      conv.autoResumeAt = null;
       conv.cartData = createEmptyCartState();
       conv.cartUpdatedAt = null;
       convPatch.completed = false;
       convPatch.mode = reopenedMode;
+      convPatch.autoResumeAt = null;
       convPatch.cartData = conv.cartData;
       convPatch.cartUpdatedAt = null;
     } else if ((isExcluded || isDirectToOwnerMedia) && conv.mode !== 'PERSONAL') {
       conv.mode = 'PERSONAL';
+      conv.autoResumeAt = null;
       convPatch.mode = 'PERSONAL';
+      convPatch.autoResumeAt = null;
+    } else if (
+      !isExcluded &&
+      conv.mode === 'PERSONAL' &&
+      conv.autoResumeAt &&
+      new Date(conv.autoResumeAt).getTime() <= Date.now()
+    ) {
+      conv.mode = 'IA';
+      conv.autoResumeAt = null;
+      convPatch.mode = 'IA';
+      convPatch.autoResumeAt = null;
     }
 
     if (customerName && (!conv.customerName || conv.customerName === 'Cliente de prueba')) {
@@ -1334,12 +1357,18 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       conversationId: conv.id,
       message: savedIncoming,
       conversationPatch: {
+        channel: conv.channel,
         customerPhone: conv.customerPhone,
         realPhone: conv.realPhone,
         customerName: conv.customerName,
         mode: conv.mode,
         completed: conv.completed,
         unreadCount: (conv.unreadCount || 0) + 1,
+        leadTemperature: conv.leadTemperature,
+        adSource: conv.adSource,
+        adTitle: conv.adTitle,
+        autoResumeAt: conv.autoResumeAt,
+        tagIds: conv.tagIds,
         lastMessageAt: savedIncoming.createdAt,
         lastMessagePreview: formatChatbotMessagePreview(
           savedIncoming.text,
@@ -1369,8 +1398,10 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       return { shouldReply: false, conversation: updated };
     }
 
-    // Auto-reply when mode is IA and (connected OR simulator) — chatbot service is free for all stores
+    // Auto-reply when seller is globally active, WhatsApp channel is enabled, mode is IA, and (connected OR simulator)
     const canAutoReply =
+      cfg.sellerActive &&
+      cfg.channels.whatsapp &&
       conv.mode === 'IA' &&
       (isSimulated || cfg.connectionStatus === 'connected');
 
@@ -1467,6 +1498,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       conv.rateLimitBlockedUntil && new Date(conv.rateLimitBlockedUntil).getTime() > Date.now()
     );
     const canAutoReply =
+      cfg.sellerActive &&
+      cfg.channels.whatsapp &&
       !isExcludedNow &&
       !isRateLimitedNow &&
       !conv.completed &&
@@ -1793,16 +1826,25 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     }
 
     if (turn.escalateToPersonal) {
-      conv.mode = 'PERSONAL';
+      const shouldPauseOnHandoff = cfg.rules.handoffWhenOccurs !== 'No se pausa por este motivo';
+      const handoffResumeAt = shouldPauseOnHandoff
+        ? computeAutoResumeAt(cfg.rules.handoffResumeMode)
+        : null;
+      const targetMode: 'IA' | 'PERSONAL' = shouldPauseOnHandoff ? 'PERSONAL' : conv.mode;
+      conv.mode = targetMode;
       await updateConversationFields(prisma, conv.id, {
-        mode: 'PERSONAL',
+        mode: targetMode,
+        autoResumeAt: handoffResumeAt,
         cartData: turn.nextState,
       });
       publishStoreEvent({
         type: 'conversation:updated',
         storeId,
         conversationId: conv.id,
-        patch: { mode: 'PERSONAL' },
+        patch: {
+          mode: targetMode,
+          autoResumeAt: handoffResumeAt ? handoffResumeAt.toISOString() : null,
+        },
       });
       const hasReply = Boolean(turn.replyText && turn.replyText.trim());
       if (hasReply) {
@@ -1877,9 +1919,13 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
         const confirmMsg = `✅ ¡Pedido confirmado! Tu número de orden es *${createdOrderId}*. ${ctx.businessName} ya lo recibió y se contactará por aquí para coordinar. ¡Gracias!${trackingLine}`;
 
+        const shouldPauseOnSale = cfg.rules.saleWhenOccurs === 'El vendedor se pausa';
+        const nextSaleMode: 'IA' | 'PERSONAL' = shouldPauseOnSale ? 'PERSONAL' : conv.mode;
         conv.completed = true;
+        conv.mode = nextSaleMode;
         await updateConversationFields(prisma, conv.id, {
           completed: true,
+          mode: nextSaleMode,
           unreadCount: 0,
           cartData: createEmptyCartState(),
           cartUpdatedAt: null,
@@ -1888,7 +1934,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           type: 'conversation:updated',
           storeId,
           conversationId: conv.id,
-          patch: { completed: true, unreadCount: 0 },
+          patch: { completed: true, mode: nextSaleMode, unreadCount: 0 },
         });
         await dispatchBotReply(confirmMsg);
 
@@ -2149,10 +2195,23 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
       void runChatbotRetentionCleanup(false).catch(() => {});
 
-      let [cfg, conversations] = await Promise.all([
+      let [cfg, conversations, tags] = await Promise.all([
         getOrCreateChatbotConfig(prisma, store.id),
         listConversationsForStore(prisma, store.id),
+        listTagsForStore(prisma, store.id),
       ]);
+
+      const autoResumedIds = await autoResumeExpiredConversations(
+        prisma,
+        store.id,
+        cfg.excludedPhones
+      );
+      if (autoResumedIds.length > 0) {
+        const resumedSet = new Set(autoResumedIds);
+        conversations = conversations.map((c) =>
+          resumedSet.has(c.id) ? { ...c, mode: 'IA', autoResumeAt: null } : c
+        );
+      }
 
       if (cfg.excludedPhones.length > 0) {
         const syncedIds = await syncExcludedConversationsToPersonal(prisma, store.id, cfg.excludedPhones);
@@ -2239,6 +2298,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         evolutionConfigured: evoCfg.isConfigured,
         config: cfg,
         conversations,
+        tags,
       });
     } catch (err: any) {
       console.error('[Chatbot /status]', err);
@@ -2504,16 +2564,266 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     }
   });
 
+  router.put('/seller-config', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+
+      const body = req.body || {};
+      const patchInput: {
+        sellerActive?: boolean;
+        channels?: Record<string, boolean>;
+        rules?: Record<string, string>;
+      } = {};
+
+      if (typeof body.sellerActive === 'boolean') {
+        patchInput.sellerActive = body.sellerActive;
+      }
+      if (body.channels && typeof body.channels === 'object') {
+        const cleanChannels: Record<string, boolean> = {};
+        for (const key of ['whatsapp', 'instagram', 'messenger', 'tiktok']) {
+          if (typeof body.channels[key] === 'boolean') {
+            cleanChannels[key] = body.channels[key];
+          }
+        }
+        patchInput.channels = cleanChannels;
+      }
+      if (body.rules && typeof body.rules === 'object') {
+        const cleanRules: Record<string, string> = {};
+        const allowedRuleKeys = [
+          'manualResumeMode',
+          'handoffWhenOccurs',
+          'handoffResumeMode',
+          'saleWhenOccurs',
+          'cellReplyWhenOccurs',
+          'cellReplyResumeMode',
+          'historyWhenOccurs',
+          'historyResumeMode',
+        ];
+        for (const key of allowedRuleKeys) {
+          if (typeof body.rules[key] === 'string' && body.rules[key].trim()) {
+            cleanRules[key] = body.rules[key].trim().slice(0, 120);
+          }
+        }
+        patchInput.rules = cleanRules;
+      }
+
+      const nextCfg = await updateSellerConfig(prisma, store.id, patchInput);
+      publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+
+      return res.json({ success: true, config: nextCfg });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error guardando configuración del vendedor',
+      });
+    }
+  });
+
+  router.post('/seller-config/reactivate-paused', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+
+      const nextCfg = await updateSellerConfig(prisma, store.id, { sellerActive: true });
+      const reactivatedIds = await reactivatePausedConversations(
+        prisma,
+        store.id,
+        nextCfg.excludedPhones
+      );
+
+      publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+      for (const convId of reactivatedIds) {
+        publishStoreEvent({
+          type: 'conversation:updated',
+          storeId: store.id,
+          conversationId: convId,
+          patch: { mode: 'IA', autoResumeAt: null },
+        });
+      }
+
+      return res.json({ success: true, config: nextCfg, reactivatedIds });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error reactivando conversaciones pausadas',
+      });
+    }
+  });
+
+  router.get('/tags', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const tags = await listTagsForStore(prisma, authCtx.store.id);
+      return res.json({ success: true, tags });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Error listando etiquetas' });
+    }
+  });
+
+  router.post('/tags', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+      const name = String(req.body?.name || '').trim();
+      const color = typeof req.body?.color === 'string' ? req.body.color.trim() : '#164e43';
+
+      if (!name) {
+        return res.status(400).json({ success: false, error: 'El nombre de la etiqueta es requerido' });
+      }
+
+      const result = await createStoreTag(prisma, store.id, name, color);
+      const tags = await listTagsForStore(prisma, store.id);
+      if (result.created) {
+        publishStoreEvent({ type: 'tags:updated', storeId: store.id, tags });
+      }
+
+      return res.json({ success: true, tag: result.tag, created: result.created, tags });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Error creando etiqueta' });
+    }
+  });
+
+  router.delete('/tags/:tagId', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+
+      const deleted = await deleteStoreTag(prisma, store.id, req.params.tagId);
+      const tags = await listTagsForStore(prisma, store.id);
+      if (deleted) {
+        publishStoreEvent({ type: 'tags:updated', storeId: store.id, tags });
+      }
+
+      return res.json({ success: true, deleted, tags });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Error eliminando etiqueta' });
+    }
+  });
+
+  router.put('/conversations/:id/tags', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+      const conv = await getConversationMetaById(prisma, req.params.id);
+      if (!conv || conv.storeId !== store.id) {
+        return res.status(404).json({ success: false, error: 'Conversación no encontrada' });
+      }
+      if (!Array.isArray(req.body?.tagIds)) {
+        return res.status(400).json({ success: false, error: 'Formato de etiquetas inválido' });
+      }
+
+      const tagIds = await setConversationTags(prisma, conv.id, store.id, req.body.tagIds);
+      publishStoreEvent({
+        type: 'conversation:updated',
+        storeId: store.id,
+        conversationId: conv.id,
+        patch: { tagIds },
+      });
+
+      return res.json({
+        success: true,
+        tagIds,
+        conversationPatch: { id: conv.id, tagIds },
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Error actualizando etiquetas' });
+    }
+  });
+
+  router.patch('/conversations/:id/metadata', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+      const conv = await getConversationMetaById(prisma, req.params.id);
+      if (!conv || conv.storeId !== store.id) {
+        return res.status(404).json({ success: false, error: 'Conversación no encontrada' });
+      }
+
+      const updateData: {
+        leadTemperature?: ChatbotLeadTemperatureType | null;
+        adSource?: string | null;
+        adTitle?: string | null;
+      } = {};
+      const eventPatch: Record<string, any> = {};
+
+      if ('leadTemperature' in (req.body || {})) {
+        const rawTemp = req.body.leadTemperature;
+        if (rawTemp === null || rawTemp === '') {
+          updateData.leadTemperature = null;
+          eventPatch.leadTemperature = null;
+        } else if (rawTemp === 'frio' || rawTemp === 'tibio' || rawTemp === 'caliente') {
+          updateData.leadTemperature = rawTemp;
+          eventPatch.leadTemperature = rawTemp;
+        } else {
+          return res.status(400).json({ success: false, error: 'Temperatura no válida' });
+        }
+      }
+
+      if ('adSource' in (req.body || {})) {
+        updateData.adSource =
+          typeof req.body.adSource === 'string' && req.body.adSource.trim()
+            ? req.body.adSource.trim().slice(0, 120)
+            : null;
+        eventPatch.adSource = updateData.adSource;
+      }
+
+      if ('adTitle' in (req.body || {})) {
+        updateData.adTitle =
+          typeof req.body.adTitle === 'string' && req.body.adTitle.trim()
+            ? req.body.adTitle.trim().slice(0, 200)
+            : null;
+        eventPatch.adTitle = updateData.adTitle;
+      }
+
+      if (Object.keys(updateData).length > 0) {
+        await updateConversationFields(prisma, conv.id, updateData);
+        publishStoreEvent({
+          type: 'conversation:updated',
+          storeId: store.id,
+          conversationId: conv.id,
+          patch: eventPatch,
+        });
+      }
+
+      return res.json({
+        success: true,
+        conversationPatch: { id: conv.id, ...eventPatch },
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Error actualizando metadatos' });
+    }
+  });
+
   router.get('/conversations', async (req, res) => {
     try {
       const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
       void runChatbotRetentionCleanup(false).catch(() => {});
-      const [cfg, rawConversations] = await Promise.all([
+      const [cfg, rawConversations, tags] = await Promise.all([
         getOrCreateChatbotConfig(prisma, authCtx.store.id),
         listConversationsForStore(prisma, authCtx.store.id),
+        listTagsForStore(prisma, authCtx.store.id),
       ]);
       let conversations = rawConversations;
+      const resumedIds = await autoResumeExpiredConversations(
+        prisma,
+        authCtx.store.id,
+        cfg.excludedPhones
+      );
+      if (resumedIds.length > 0) {
+        const resumedSet = new Set(resumedIds);
+        conversations = conversations.map((c) =>
+          resumedSet.has(c.id) ? { ...c, mode: 'IA', autoResumeAt: null } : c
+        );
+      }
       if (cfg.excludedPhones.length > 0) {
         const syncedIds = await syncExcludedConversationsToPersonal(
           prisma,
@@ -2527,7 +2837,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           );
         }
       }
-      return res.json({ success: true, conversations });
+      return res.json({ success: true, conversations, tags });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error cargando conversaciones' });
     }
@@ -2577,11 +2887,14 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
             ? 'PERSONAL'
             : 'IA';
 
+      const cfg = await getOrCreateChatbotConfig(prisma, store.id);
       let updatedConfig: ChatbotConfigRecord | undefined;
+      let nextAutoResumeAt: Date | null = null;
+
       if (nextMode === 'PERSONAL') {
         cancelPendingDebounce(store.id, conv.customerPhone, conv.realPhone);
+        nextAutoResumeAt = computeAutoResumeAt(cfg.rules.manualResumeMode);
       } else if (nextMode === 'IA') {
-        const cfg = await getOrCreateChatbotConfig(prisma, store.id);
         if (isPhoneExcludedFromBot(cfg.excludedPhones, conv.customerPhone, conv.realPhone)) {
           const nextExcluded = removeMatchingExcludedPhones(
             cfg.excludedPhones,
@@ -2595,17 +2908,27 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         }
       }
 
-      await updateConversationFields(prisma, conv.id, { mode: nextMode, unreadCount: 0 });
+      await updateConversationFields(prisma, conv.id, {
+        mode: nextMode,
+        unreadCount: 0,
+        autoResumeAt: nextAutoResumeAt,
+      });
+      const autoResumeAtIso = nextAutoResumeAt ? nextAutoResumeAt.toISOString() : null;
       publishStoreEvent({
         type: 'conversation:updated',
         storeId: store.id,
         conversationId: conv.id,
-        patch: { mode: nextMode, unreadCount: 0 },
+        patch: { mode: nextMode, unreadCount: 0, autoResumeAt: autoResumeAtIso },
       });
       return res.json({
         success: true,
         ...(updatedConfig ? { config: updatedConfig } : {}),
-        conversationPatch: { id: conv.id, mode: nextMode, unreadCount: 0 },
+        conversationPatch: {
+          id: conv.id,
+          mode: nextMode,
+          unreadCount: 0,
+          autoResumeAt: autoResumeAtIso,
+        },
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error cambiando modo' });
@@ -3683,11 +4006,21 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
             });
             if (!savedStoreMsg) return;
 
-            if (conv.mode !== 'PERSONAL' || conv.completed || (conv.unreadCount || 0) > 0) {
+            const shouldPauseOnCellReply =
+              cfg.rules.cellReplyWhenOccurs !== 'No se pausa por este motivo';
+            const nextCellMode: 'IA' | 'PERSONAL' = shouldPauseOnCellReply ? 'PERSONAL' : conv.mode;
+            const nextCellAutoResumeAt = shouldPauseOnCellReply
+              ? computeAutoResumeAt(cfg.rules.cellReplyResumeMode)
+              : conv.autoResumeAt
+                ? new Date(conv.autoResumeAt)
+                : null;
+
+            if (conv.mode !== nextCellMode || conv.completed || (conv.unreadCount || 0) > 0 || shouldPauseOnCellReply) {
               await updateConversationFields(prisma, conv.id, {
-                mode: 'PERSONAL',
+                mode: nextCellMode,
                 completed: false,
                 unreadCount: 0,
+                autoResumeAt: nextCellAutoResumeAt,
               });
             }
 
@@ -3700,9 +4033,10 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
                 customerPhone: conv.customerPhone,
                 realPhone: conv.realPhone,
                 customerName: conv.customerName,
-                mode: 'PERSONAL',
+                mode: nextCellMode,
                 completed: false,
                 unreadCount: 0,
+                autoResumeAt: nextCellAutoResumeAt ? nextCellAutoResumeAt.toISOString() : null,
                 lastMessageAt: savedStoreMsg.createdAt,
                 lastMessagePreview: formatChatbotMessagePreview(
                   savedStoreMsg.text,

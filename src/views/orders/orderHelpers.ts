@@ -206,7 +206,6 @@ export const ORDER_ORIGINS = [
 ] as const;
 
 export const SHIPPING_OPTIONS = [
-  'Shalom',
   'Olva Courier',
   'Motorizado',
   'Retiro en tienda',
@@ -231,21 +230,6 @@ export const REJECTION_REASONS = [
   'Pedido incorrecto de IA',
   'Pedido duplicado',
   'Otro motivo',
-] as const;
-
-export const SHALOM_AGENCIES = [
-  'Lima - La Victoria (México)',
-  'Lima - Los Olivos',
-  'Lima - San Juan de Miraflores',
-  'Lima - Ate (Ceres)',
-  'Lima - Callao (Faucett)',
-  'Lima - Miraflores',
-  'Arequipa - Cercado',
-  'Trujillo - América Sur',
-  'Chiclayo - Pedro Ruiz',
-  'Cusco - Wanchaq',
-  'Piura - Centro',
-  'Huancayo - El Tambo',
 ] as const;
 
 export function getOrderDisplayNumber(order: Pick<Order, 'id' | 'orderNumber'>): string {

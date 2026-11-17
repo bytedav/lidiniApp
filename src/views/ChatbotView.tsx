@@ -23,6 +23,9 @@ import {
   IoChevronForwardOutline,
   IoBookOutline,
   IoOpenOutline,
+  IoCubeOutline,
+  IoSettingsOutline,
+  IoPricetagOutline,
 } from '../components/Icons';
 import { StoreSettings } from '../types';
 import { notifyAction } from '../components/ActionToast';
@@ -30,33 +33,54 @@ import { useLiveSync } from '../hooks/useLiveSync';
 import {
   ChatbotConfigDTO,
   ChatbotConversationDTO,
+  ChatbotLeadTemperatureType,
   ChatbotMediaType,
   ChatbotMessageDTO,
   ChatbotRealtimeEvent,
+  ChatbotTagDTO,
   changeConversationMode,
   completeConversation,
   connectChatbotWhatsapp,
-  disconnectChatbotWhatsapp,
+  createChatbotTagApi,
+  deleteChatbotTagApi,
   fetchChatbotStatus,
   markConversationRead,
   pollChatbotQr,
+  reactivatePausedConversationsApi,
   reopenConversation,
   sendStoreMediaReply,
   sendStoreReply,
   subscribeChatbotEvents,
   updateChatbotExcludedPhones,
+  updateConversationMetadataApi,
+  updateConversationTagsApi,
+  updateSellerConfigApi,
 } from '../services/chatbotService';
 import {
   isPrivateMediaUrl,
   triggerPrivateMediaAction,
   usePrivateMediaStatus,
 } from '../utils/privateMedia';
+import { SellerAdvisorSvg } from './chatbot/SellerAdvisorSvg';
+import {
+  DateRangeFilter,
+  InboxChannelId,
+  InboxFiltersBar,
+  InboxTagItem,
+  PriorityFilterOption,
+} from './chatbot/InboxFiltersBar';
+import {
+  DEFAULT_SELLER_CONFIG,
+  SellerConfigModal,
+  SellerConfigState,
+} from './chatbot/SellerConfigModal';
 
 interface ChatbotViewProps {
   settings: StoreSettings;
   onOrderCreated?: () => void;
   inboxFilter?: 'all' | 'unattended';
   onInboxFilterChange?: (filter: 'all' | 'unattended') => void;
+  onNavigateToProducts?: () => void;
 }
 
 function formatShortDate(iso: string): string {
@@ -287,6 +311,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   settings,
   inboxFilter = 'all',
   onInboxFilterChange,
+  onNavigateToProducts,
 }) => {
   const storeSlug = settings.username?.trim() || '';
   const storeId = settings.id || '';
@@ -296,6 +321,49 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const [config, setConfig] = useState<ChatbotConfigDTO | null>(null);
   const [conversations, setConversations] = useState<ChatbotConversationDTO[]>([]);
   const [localInboxFilter, setLocalInboxFilter] = useState<'all' | 'unattended'>(inboxFilter);
+
+  // Filtros y vista de la bandeja
+  const [selectedChannel, setSelectedChannel] = useState<InboxChannelId>('whatsapp');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [appliedDateRange, setAppliedDateRange] = useState<DateRangeFilter>({ start: null, end: null });
+  const [selectedPriorities, setSelectedPriorities] = useState<PriorityFilterOption[]>(['todos']);
+  const [selectedAdSource, setSelectedAdSource] = useState<string | null>(null);
+  const [showConnectionFlow, setShowConnectionFlow] = useState(false);
+  const [storeTags, setStoreTags] = useState<ChatbotTagDTO[]>([]);
+
+  const inboxTags: InboxTagItem[] = useMemo(
+    () => storeTags.map((t) => ({ id: t.id, label: t.name })),
+    [storeTags]
+  );
+
+  const adSources: string[] = useMemo(() => {
+    const unique = new Set<string>();
+    for (const c of conversations) {
+      if (c.adSource && c.adSource.trim()) {
+        unique.add(c.adSource.trim());
+      }
+    }
+    return Array.from(unique).sort((a, b) => a.localeCompare(b));
+  }, [conversations]);
+
+  const sellerConfigState: SellerConfigState = useMemo(
+    () => ({
+      sellerActive: config?.sellerActive ?? DEFAULT_SELLER_CONFIG.sellerActive,
+      channels: {
+        ...DEFAULT_SELLER_CONFIG.channels,
+        ...(config?.channels || {}),
+      },
+      rules: {
+        ...DEFAULT_SELLER_CONFIG.rules,
+        ...(config?.rules || {}),
+      },
+    }),
+    [config]
+  );
+
+  const sellerConfigRef = useRef<SellerConfigState>(sellerConfigState);
+  sellerConfigRef.current = sellerConfigState;
 
   useEffect(() => {
     setLocalInboxFilter(inboxFilter);
@@ -307,13 +375,94 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   };
 
   const displayedConversations = useMemo(() => {
-    if (localInboxFilter === 'unattended') {
-      return conversations.filter(
-        (c) => !c.completed && (c.mode === 'PERSONAL' || (c.unreadCount || 0) > 0)
-      );
-    }
-    return conversations;
-  }, [conversations, localInboxFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    const activePriorities = selectedPriorities.filter((p) => p !== 'todos');
+    const nowMs = Date.now();
+
+    return conversations.filter((conv) => {
+      if (selectedChannel !== 'all') {
+        const convChannel = conv.channel || 'whatsapp';
+        if (convChannel !== selectedChannel) {
+          return false;
+        }
+      }
+
+      if (localInboxFilter === 'unattended') {
+        if (conv.completed || (conv.mode !== 'PERSONAL' && (conv.unreadCount || 0) <= 0)) {
+          return false;
+        }
+      }
+
+      if (q) {
+        const title = formatCustomerDisplayTitle(conv).toLowerCase();
+        const phone = String(conv.realPhone || conv.customerPhone || '').toLowerCase();
+        const preview = String(conv.lastMessagePreview || '').toLowerCase();
+        if (!title.includes(q) && !phone.includes(q) && !preview.includes(q)) {
+          return false;
+        }
+      }
+
+      if (selectedTagIds.length > 0) {
+        const assigned = conv.tagIds || [];
+        if (!selectedTagIds.some((tagId) => assigned.includes(tagId))) {
+          return false;
+        }
+      }
+
+      if (selectedAdSource) {
+        if ((conv.adSource || '').trim() !== selectedAdSource) {
+          return false;
+        }
+      }
+
+      if (appliedDateRange.start) {
+        const msgDate = new Date(conv.lastMessageAt);
+        if (isNaN(msgDate.getTime())) return false;
+        const y = msgDate.getFullYear();
+        const m = String(msgDate.getMonth() + 1).padStart(2, '0');
+        const d = String(msgDate.getDate()).padStart(2, '0');
+        const convIso = `${y}-${m}-${d}`;
+        const rangeEnd = appliedDateRange.end || appliedDateRange.start;
+        if (convIso < appliedDateRange.start || convIso > rangeEnd) {
+          return false;
+        }
+      }
+
+      if (activePriorities.length > 0) {
+        const lastTs = new Date(conv.lastMessageAt).getTime();
+        const ageHours = Number.isFinite(lastTs) ? (nowMs - lastTs) / (1000 * 60 * 60) : 9999;
+        const resolvedTemp: 'caliente' | 'tibio' | 'frio' =
+          conv.leadTemperature ||
+          (conv.completed || ageHours > 24 * 7
+            ? 'frio'
+            : ageHours <= 24
+              ? 'caliente'
+              : 'tibio');
+
+        const matchesAnyPriority = activePriorities.some((prio) => {
+          if (prio === 'no_leidos') return !conv.completed && (conv.unreadCount || 0) > 0;
+          if (prio === 'pausados') return !conv.completed && conv.mode === 'PERSONAL';
+          if (prio === 'vendedor_activo') return !conv.completed && conv.mode === 'IA';
+          if (prio === 'calientes') return !conv.completed && resolvedTemp === 'caliente';
+          if (prio === 'tibios') return !conv.completed && resolvedTemp === 'tibio';
+          if (prio === 'frios') return resolvedTemp === 'frio';
+          return true;
+        });
+        if (!matchesAnyPriority) return false;
+      }
+
+      return true;
+    });
+  }, [
+    conversations,
+    selectedChannel,
+    localInboxFilter,
+    searchQuery,
+    selectedTagIds,
+    selectedAdSource,
+    appliedDateRange,
+    selectedPriorities,
+  ]);
 
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState('');
@@ -321,14 +470,16 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   const [qrImageUrl, setQrImageUrl] = useState<string>('');
   const [connectingNow, setConnectingNow] = useState(false);
-  const [cancellingQr, setCancellingQr] = useState(false);
 
   // Modals & media viewer
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [isDisconnectGuideOpen, setIsDisconnectGuideOpen] = useState(false);
-  const [isNewNumberApiOpen, setIsNewNumberApiOpen] = useState(false);
   const [isTermsOpen, setIsTermsOpen] = useState(false);
   const [isExcludedModalOpen, setIsExcludedModalOpen] = useState(false);
+  const [isSellerConfigOpen, setIsSellerConfigOpen] = useState(false);
+  const [reactivatingPausedAll, setReactivatingPausedAll] = useState(false);
+  const [isTagMenuOpen, setIsTagMenuOpen] = useState(false);
+  const [isTempMenuOpen, setIsTempMenuOpen] = useState(false);
   const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
   const { url: resolvedLightboxUrl, status: lightboxStatus } = usePrivateMediaStatus(lightboxImageUrl);
   const [excludedPhoneInput, setExcludedPhoneInput] = useState('');
@@ -412,12 +563,18 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           const newConv: ChatbotConversationDTO = {
             id: convId,
             storeId: storeId,
+            channel: patch?.channel || 'whatsapp',
             customerPhone: patch?.customerPhone || '',
             realPhone: patch?.realPhone ?? null,
             customerName: patch?.customerName ?? null,
             mode: patch?.mode || 'IA',
             completed: Boolean(patch?.completed),
             unreadCount: patch?.unreadCount ?? (incomingMsg.sender === 'client' ? 1 : 0),
+            leadTemperature: patch?.leadTemperature ?? null,
+            adSource: patch?.adSource ?? null,
+            adTitle: patch?.adTitle ?? null,
+            autoResumeAt: patch?.autoResumeAt ?? null,
+            tagIds: patch?.tagIds || [],
             lastMessageAt: patch?.lastMessageAt || incomingMsg.createdAt,
             lastMessagePreview: patch?.lastMessagePreview || incomingMsg.text.replace(/\n+/g, ' ').slice(0, 140),
             messages: [incomingMsg],
@@ -490,6 +647,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       if (res && res.success) {
         setEvolutionConfigured(Boolean(res.evolutionConfigured));
         setConversations(res.conversations || []);
+        setStoreTags(res.tags || []);
         if (reqSeq === statusSyncSeqRef.current) {
           setConfig((prev) => {
             if (prev?.connectionStatus === 'connected' && res.config?.connectionStatus === 'qr') {
@@ -554,6 +712,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             }
             return prev ? { ...prev, ...event.config } : event.config;
           });
+        } else if (event.type === 'tags:updated') {
+          setStoreTags(event.tags || []);
         }
       },
     });
@@ -567,6 +727,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       ? [
           { table: 'chatbot_configs', filter: `storeId=eq.${storeId}` },
           { table: 'chatbot_conversations', filter: `storeId=eq.${storeId}` },
+          { table: 'chatbot_tags', filter: `storeId=eq.${storeId}` },
+          { table: 'chatbot_channel_configs', filter: `storeId=eq.${storeId}` },
+          { table: 'chatbot_pause_rules', filter: `storeId=eq.${storeId}` },
         ]
       : [],
     onSync: () => loadStatus(true),
@@ -580,9 +743,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     if (
       !isGuideOpen &&
       !isDisconnectGuideOpen &&
-      !isNewNumberApiOpen &&
       !isTermsOpen &&
       !isExcludedModalOpen &&
+      !isSellerConfigOpen &&
       !lightboxImageUrl
     ) {
       return;
@@ -591,9 +754,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       if (e.key === 'Escape') {
         setIsGuideOpen(false);
         setIsDisconnectGuideOpen(false);
-        setIsNewNumberApiOpen(false);
         setIsTermsOpen(false);
         setIsExcludedModalOpen(false);
+        setIsSellerConfigOpen(false);
         setLightboxImageUrl(null);
       }
     };
@@ -602,9 +765,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   }, [
     isGuideOpen,
     isDisconnectGuideOpen,
-    isNewNumberApiOpen,
     isTermsOpen,
     isExcludedModalOpen,
+    isSellerConfigOpen,
     lightboxImageUrl,
   ]);
 
@@ -834,33 +997,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     }
     setIsTermsOpen(false);
     void handleConnectWhatsapp();
-  };
-
-  const handleCancelQrAndReset = async () => {
-    if (cancellingQr) return;
-    setCancellingQr(true);
-    try {
-      const res = await disconnectChatbotWhatsapp(storeSlug, storeId);
-      statusSyncSeqRef.current += 1;
-      setQrImageUrl('');
-      if (res?.success && res.config) {
-        setConfig(res.config);
-      } else {
-        setConfig((prev) =>
-          prev
-            ? { ...prev, connectionStatus: 'disconnected', lastQrCode: null }
-            : prev
-        );
-      }
-    } catch {
-      setConfig((prev) =>
-        prev
-          ? { ...prev, connectionStatus: 'disconnected', lastQrCode: null }
-          : prev
-      );
-    } finally {
-      setCancellingQr(false);
-    }
   };
 
   const handleSelectConversation = async (conv: ChatbotConversationDTO) => {
@@ -1478,10 +1614,10 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   if (loading) {
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
-        <div className="bg-white border border-slate-200 rounded-xl p-8 space-y-4 animate-pulse">
+        <div className="bg-white border border-slate-200 rounded-2xl p-8 space-y-4 animate-pulse">
           <div className="h-6 w-56 bg-slate-200 rounded" />
           <div className="h-4 w-80 bg-slate-100 rounded" />
-          <div className="h-64 bg-slate-100 rounded-lg" />
+          <div className="h-64 bg-slate-100 rounded-xl" />
         </div>
       </div>
     );
@@ -1493,413 +1629,668 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   const isLinkingScreen = effectiveConnectionStatus !== 'connected';
   const showInbox = effectiveConnectionStatus === 'connected';
+  const isQrMode = effectiveConnectionStatus === 'qr';
+  const pausedConversations = conversations.filter((c) => !c.completed && c.mode === 'PERSONAL');
+
+  const handleSelectChannel = (ch: InboxChannelId) => {
+    setSelectedChannel(ch);
+    if (ch !== 'all' && ch !== 'whatsapp') {
+      const hasChannelConvs = conversations.some((c) => (c.channel || 'whatsapp') === ch);
+      if (!hasChannelConvs) {
+        const names: Record<InboxChannelId, string> = {
+          all: 'Todos',
+          whatsapp: 'WhatsApp',
+          instagram: 'Instagram',
+          messenger: 'Messenger',
+          tiktok: 'TikTok',
+          telegram: 'Telegram',
+          webchat: 'Chat web',
+        };
+        notifyAction(`"${names[ch]}" estará disponible pronto`, 'pronto');
+      }
+    }
+  };
+
+  const handleUpdateSellerConfig = async (
+    updater: (prev: SellerConfigState) => SellerConfigState
+  ) => {
+    const prevState = sellerConfigRef.current;
+    const nextState = updater(prevState);
+    sellerConfigRef.current = nextState;
+
+    setConfig((prev) =>
+      prev
+        ? {
+            ...prev,
+            sellerActive: nextState.sellerActive,
+            channels: nextState.channels,
+            rules: nextState.rules,
+          }
+        : prev
+    );
+
+    try {
+      const res = await updateSellerConfigApi(
+        {
+          sellerActive: nextState.sellerActive,
+          channels: nextState.channels,
+          rules: nextState.rules,
+        },
+        storeSlug,
+        storeId
+      );
+      if (res.success && res.config) {
+        setConfig(res.config);
+      } else if (!res.success) {
+        sellerConfigRef.current = prevState;
+        setConfig((prev) =>
+          prev
+            ? {
+                ...prev,
+                sellerActive: prevState.sellerActive,
+                channels: prevState.channels,
+                rules: prevState.rules,
+              }
+            : prev
+        );
+        showToast(res.error || 'No se pudo guardar la configuración del vendedor', 'error');
+      }
+    } catch {
+      sellerConfigRef.current = prevState;
+      setConfig((prev) =>
+        prev
+          ? {
+              ...prev,
+              sellerActive: prevState.sellerActive,
+              channels: prevState.channels,
+              rules: prevState.rules,
+            }
+          : prev
+      );
+      showToast('No se pudo guardar la configuración del vendedor', 'error');
+    }
+  };
+
+  const handleCreateTag = async (label: string) => {
+    const clean = label.trim();
+    if (!clean) return;
+    const exists = storeTags.some((t) => t.name.toLowerCase() === clean.toLowerCase());
+    if (exists) {
+      showToast('Ya existe una etiqueta con ese nombre', 'error');
+      return;
+    }
+    const tempId = `temp-tag-${Date.now()}`;
+    const optimisticTag: ChatbotTagDTO = { id: tempId, storeId, name: clean, color: '#164e43' };
+    setStoreTags((prev) => [...prev, optimisticTag]);
+    try {
+      const res = await createChatbotTagApi(clean, '#164e43', storeSlug, storeId);
+      if (res.success && res.tags) {
+        setStoreTags(res.tags);
+        showToast(`Etiqueta "${clean}" creada`);
+      } else if (res.success && res.tag) {
+        setStoreTags((prev) => prev.map((t) => (t.id === tempId ? res.tag! : t)));
+        showToast(`Etiqueta "${clean}" creada`);
+      } else {
+        setStoreTags((prev) => prev.filter((t) => t.id !== tempId));
+        showToast(res.error || 'No se pudo crear la etiqueta', 'error');
+      }
+    } catch {
+      setStoreTags((prev) => prev.filter((t) => t.id !== tempId));
+      showToast('No se pudo crear la etiqueta', 'error');
+    }
+  };
+
+  const handleDeleteTag = async (tagId: string) => {
+    const prevTags = storeTags;
+    const prevConversations = conversations;
+    setStoreTags((prev) => prev.filter((t) => t.id !== tagId));
+    setSelectedTagIds((prev) => prev.filter((id) => id !== tagId));
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.tagIds?.includes(tagId) ? { ...c, tagIds: c.tagIds.filter((id) => id !== tagId) } : c
+      )
+    );
+    try {
+      const res = await deleteChatbotTagApi(tagId, storeSlug, storeId);
+      if (res.success) {
+        if (res.tags) setStoreTags(res.tags);
+        showToast('Etiqueta eliminada');
+      } else {
+        setStoreTags(prevTags);
+        setConversations(prevConversations);
+        showToast(res.error || 'No se pudo eliminar la etiqueta', 'error');
+      }
+    } catch {
+      setStoreTags(prevTags);
+      setConversations(prevConversations);
+      showToast('No se pudo eliminar la etiqueta', 'error');
+    }
+  };
+
+  const handleToggleTagFilter = (tagId: string) => {
+    setSelectedTagIds((prev) =>
+      prev.includes(tagId) ? prev.filter((id) => id !== tagId) : [...prev, tagId]
+    );
+  };
+
+  const handleToggleConversationTag = async (convId: string, tagId: string) => {
+    const conv = conversations.find((c) => c.id === convId);
+    if (!conv) return;
+    const prevTagIds = conv.tagIds || [];
+    const nextTagIds = prevTagIds.includes(tagId)
+      ? prevTagIds.filter((id) => id !== tagId)
+      : [...prevTagIds, tagId];
+
+    applyConversationPatch(convId, { tagIds: nextTagIds });
+    try {
+      const res = await updateConversationTagsApi(convId, nextTagIds, storeSlug, storeId);
+      if (res.success) {
+        if (res.tagIds) {
+          applyConversationPatch(convId, { tagIds: res.tagIds });
+        }
+      } else {
+        applyConversationPatch(convId, { tagIds: prevTagIds });
+        showToast(res.error || 'No se pudieron actualizar las etiquetas', 'error');
+      }
+    } catch {
+      applyConversationPatch(convId, { tagIds: prevTagIds });
+      showToast('No se pudieron actualizar las etiquetas', 'error');
+    }
+  };
+
+  const handleSetConversationTemperature = async (
+    convId: string,
+    leadTemperature: ChatbotLeadTemperatureType | null
+  ) => {
+    const conv = conversations.find((c) => c.id === convId);
+    if (!conv) return;
+    const prevTemp = conv.leadTemperature ?? null;
+    applyConversationPatch(convId, { leadTemperature });
+    setIsTempMenuOpen(false);
+    try {
+      const res = await updateConversationMetadataApi(
+        convId,
+        { leadTemperature },
+        storeSlug,
+        storeId
+      );
+      if (!res.success) {
+        applyConversationPatch(convId, { leadTemperature: prevTemp });
+        showToast(res.error || 'No se pudo actualizar la prioridad', 'error');
+      }
+    } catch {
+      applyConversationPatch(convId, { leadTemperature: prevTemp });
+      showToast('No se pudo actualizar la prioridad', 'error');
+    }
+  };
+
+  const handleTogglePriority = (prio: PriorityFilterOption) => {
+    if (prio === 'todos') {
+      setSelectedPriorities(['todos']);
+      return;
+    }
+    setSelectedPriorities((prev) => {
+      const withoutAll = prev.filter((p) => p !== 'todos');
+      const next = withoutAll.includes(prio)
+        ? withoutAll.filter((p) => p !== prio)
+        : [...withoutAll, prio];
+      return next.length === 0 ? ['todos'] : next;
+    });
+  };
+
+  const handleResetAllFilters = () => {
+    setSelectedTagIds([]);
+    setAppliedDateRange({ start: null, end: null });
+    setSelectedPriorities(['todos']);
+    setSelectedAdSource(null);
+    setSearchQuery('');
+    if (localInboxFilter !== 'all') {
+      handleChangeInboxFilter('all');
+    }
+  };
+
+  const handleReactivatePausedConversations = async () => {
+    const prevConfig = config;
+    const pausedIds = pausedConversations.map((c) => c.id);
+    setReactivatingPausedAll(true);
+    setConfig((prev) => (prev ? { ...prev, sellerActive: true } : prev));
+    if (pausedIds.length > 0) {
+      setConversations((prev) =>
+        prev.map((c) =>
+          pausedIds.includes(c.id) ? { ...c, mode: 'IA', autoResumeAt: null } : c
+        )
+      );
+    }
+    try {
+      const res = await reactivatePausedConversationsApi(storeSlug, storeId);
+      if (res.success) {
+        if (res.config) setConfig(res.config);
+        const count = res.reactivatedIds?.length ?? 0;
+        showToast(
+          count > 0
+            ? `${count} conversación(es) reactivada(s) con el vendedor`
+            : 'Vendedor activado'
+        );
+      } else {
+        if (prevConfig) setConfig(prevConfig);
+        void loadStatus(true);
+        showToast(res.error || 'No se pudieron reactivar las conversaciones', 'error');
+      }
+    } catch {
+      if (prevConfig) setConfig(prevConfig);
+      void loadStatus(true);
+      showToast('No se pudieron reactivar las conversaciones', 'error');
+    } finally {
+      setReactivatingPausedAll(false);
+    }
+  };
+
+  const showRightConnectionView = isLinkingScreen && (showConnectionFlow || isQrMode);
+  const mobileShowRightPane = Boolean(selectedConversation) || showRightConnectionView;
 
   return (
-    <div
-      className={`w-full animate-fade-in ${
-        showInbox
-          ? 'px-0 md:px-3 pt-0 md:pt-2 pb-0 md:pb-3 flex-1 flex flex-col min-h-0 overflow-hidden'
-          : 'px-2.5 sm:px-3 md:pr-4 pt-1.5 md:pt-1 pb-2 md:pb-3 flex-1 flex flex-col min-h-0 overflow-y-auto'
-      }`}
-    >
+    <div className="w-full animate-fade-in px-0 md:px-3 pt-0 md:pt-2 pb-0 md:pb-3 flex-1 flex flex-col min-h-0 overflow-visible">
       {/* =================================================================
-          CONEXIÓN WHATSAPP (DESCONECTADO / CONECTANDO / QR)
+          WORKSPACE SPLIT DE CONVERSACIONES (2 COLUMNAS)
          ================================================================= */}
-      {isLinkingScreen && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs flex-1 flex flex-col items-center justify-center px-4 py-8 sm:px-8 sm:py-12 min-h-[calc(100dvh-10.5rem)] md:min-h-0">
-          {effectiveConnectionStatus !== 'qr' ? (
-            <div className="w-full max-w-[540px] mx-auto flex flex-col items-center">
-              <h2 className="text-[22px] sm:text-[26px] font-bold text-slate-950 tracking-tight text-center leading-tight">
-                ¿Qué tipo de conexión harás?
-              </h2>
+      <div className="flex-1 min-h-0 bg-white border-t md:border border-slate-200/90 rounded-none md:rounded-2xl flex flex-col md:flex-row relative shadow-2xs">
+        {/* COLUMNA IZQUIERDA: Filtros + Buscador + Estado WhatsApp / Lista */}
+        <aside
+          className={`w-full md:w-[325px] lg:w-[350px] border-b md:border-b-0 md:border-r border-slate-200/80 flex-col bg-white shrink-0 min-h-0 md:rounded-l-2xl relative ${
+            mobileShowRightPane ? 'hidden md:flex' : 'flex flex-1 md:flex-none'
+          }`}
+        >
+          <InboxFiltersBar
+            totalCount={showInbox ? displayedConversations.length : 0}
+            selectedChannel={selectedChannel}
+            onSelectChannel={handleSelectChannel}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            tags={inboxTags}
+            selectedTagIds={selectedTagIds}
+            onToggleTagFilter={handleToggleTagFilter}
+            onCreateTag={(label) => void handleCreateTag(label)}
+            onDeleteTag={(tagId) => void handleDeleteTag(tagId)}
+            onResetTagFilters={() => setSelectedTagIds([])}
+            onSyncTags={() => {
+              void loadStatus(true);
+              showToast('Etiquetas sincronizadas');
+            }}
+            appliedDateRange={appliedDateRange}
+            onApplyDateRange={setAppliedDateRange}
+            selectedPriorities={selectedPriorities}
+            onTogglePriority={handleTogglePriority}
+            adSources={adSources}
+            selectedAdSource={selectedAdSource}
+            onSelectAdSource={setSelectedAdSource}
+            onResetAllFilters={handleResetAllFilters}
+            onOpenSellerConfig={() => setIsSellerConfigOpen(true)}
+            onToggleListCompact={() => setSelectedConvId(null)}
+          />
 
-              <p className="hidden sm:block text-[13.5px] text-slate-500 text-center mt-2 leading-relaxed">
-                Elige cómo quieres conectar tu WhatsApp para empezar a automatizar tus ventas.
-              </p>
-
-              <div className="w-full mt-5 sm:mt-7 space-y-3">
-                {/* Opción 1: WhatsApp Business actual (Coexistence / QR) */}
-                <button
-                  type="button"
-                  disabled={connectingNow}
-                  onClick={handleRequestLinkWhatsapp}
-                  className={`w-full text-left rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 sm:py-4 flex items-center gap-3.5 transition-all cursor-pointer disabled:cursor-wait ${
-                    connectingNow
-                      ? 'opacity-75'
-                      : 'hover:border-[#164e43]/35 hover:bg-[#f0fdf4]/25 active:scale-[0.995]'
-                  }`}
-                >
-                  <span className="w-10 h-10 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
-                    <IoPhonePortraitOutline className="w-[19px] h-[19px]" />
-                  </span>
-
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-[13.5px] sm:text-[14.5px] font-bold text-slate-900 leading-snug">
-                      Conectar mi WhatsApp Business actual (Coexistence)
-                    </span>
-                    <span className="block text-[12px] sm:text-[12.5px] text-slate-500 mt-0.5 leading-snug">
-                      {connectingNow
-                        ? 'Abriendo conexión...'
-                        : 'Usa el número que ya tienes en tu app de WhatsApp Business.'}
-                    </span>
-                  </span>
-
-                  <span className="shrink-0 ml-1 flex items-center justify-center">
-                    {connectingNow ? (
-                      <span
-                        className="w-5 h-5 border-2 border-slate-200 border-t-[#164e43] rounded-full animate-spin block"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-                    )}
-                  </span>
-                </button>
-
-                {/* Opción 2: Nuevo número (Conexión API) — Pronto */}
-                <button
-                  type="button"
-                  disabled={connectingNow}
-                  aria-disabled="true"
-                  onClick={() =>
-                    notifyAction(
-                      '"Activar WhatsApp con un nuevo número (Conexión API)" estará disponible pronto',
-                      'pronto'
-                    )
-                  }
-                  className={`w-full text-left rounded-2xl border border-dashed border-slate-200 bg-slate-50/40 hover:bg-slate-50 px-4 py-3.5 sm:py-4 flex items-center gap-3.5 transition-colors cursor-pointer disabled:cursor-not-allowed ${
-                    connectingNow ? 'opacity-65' : ''
-                  }`}
-                >
-                  <span className="w-10 h-10 rounded-xl bg-[#f0fdf4]/80 text-[#164e43]/70 flex items-center justify-center shrink-0">
-                    <IoAddCircleOutline className="w-5 h-5" />
-                  </span>
-
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-[13.5px] sm:text-[14.5px] font-bold text-slate-500 leading-snug">
-                      Activar WhatsApp con un nuevo número (Conexión API)
-                    </span>
-                    <span className="block text-[12px] sm:text-[12.5px] text-slate-400 mt-0.5 leading-snug">
-                      Para un número tuyo que aún no tiene WhatsApp activado.
-                    </span>
-                  </span>
-
-                  <span className="shrink-0 ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 leading-none">
-                    Pronto
-                  </span>
-                </button>
-
-                {/* Bloque informativo de desconexión previa */}
-                <div
-                  className={`w-full rounded-2xl border border-slate-200/80 bg-white p-4 text-left space-y-2.5 ${
-                    connectingNow ? 'opacity-80' : ''
-                  }`}
-                >
-                  <p className="text-[12px] sm:text-[12.5px] text-slate-500 leading-relaxed">
-                    ¿Tu número ya estaba conectado a otra plataforma? Desconéctalo allá para que la conexión no falle.
-                  </p>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsDisconnectGuideOpen(true)}
-                    className="inline-flex items-center gap-1.5 text-[12px] sm:text-[12.5px] font-semibold text-[#164e43] hover:text-[#123e35] hover:underline cursor-pointer transition-colors"
-                  >
-                    <IoBookOutline className="w-4 h-4 shrink-0" />
-                    <span>Guía: cómo desconectar tu WhatsApp</span>
-                    <IoOpenOutline className="w-3.5 h-3.5 shrink-0 opacity-85" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-5 flex items-center justify-center gap-2.5 text-[11.5px] text-slate-400">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTermsReadOnly(true);
-                    setIsTermsOpen(true);
-                  }}
-                  className="hover:text-slate-600 underline underline-offset-2 cursor-pointer transition-colors"
-                >
-                  Términos de vinculación
-                </button>
-                <span aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  onClick={() => setIsGuideOpen(true)}
-                  className="hover:text-slate-600 underline underline-offset-2 cursor-pointer transition-colors"
-                >
-                  ¿Cómo funciona?
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center text-center w-full max-w-md mx-auto">
-              <div className="w-full flex items-center justify-start mb-4">
-                <button
-                  type="button"
-                  disabled={cancellingQr}
-                  onClick={() => void handleCancelQrAndReset()}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#164e43] disabled:opacity-50 cursor-pointer transition-colors"
-                >
-                  <IoArrowBackOutline className="w-4 h-4" />
-                  <span>{cancellingQr ? 'Volviendo...' : 'Elegir otro tipo de conexión'}</span>
-                </button>
-              </div>
-
-              <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight mb-2">
-                Escanea el código QR
-              </h2>
-
-              <p className="text-xs sm:text-sm text-slate-500 max-w-sm leading-relaxed mb-5">
-                Abre WhatsApp Business en el teléfono de tu tienda para vincularlo.
-              </p>
-
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 inline-flex items-center justify-center mb-5 shadow-2xs">
-                {qrImageUrl ? (
-                  <img
-                    src={qrImageUrl}
-                    alt="Código QR para vincular WhatsApp"
-                    className="w-52 h-52 sm:w-56 sm:h-56 object-contain select-none"
-                  />
-                ) : (
-                  <div className="w-52 h-52 sm:w-56 sm:h-56 flex items-center justify-center">
-                    <div className="w-7 h-7 border-[2.5px] border-slate-200 border-t-[#164e43] rounded-full animate-spin" />
-                  </div>
-                )}
-              </div>
-
-              <ol className="text-left text-xs sm:text-sm text-slate-700 space-y-1.5 mb-5 w-full max-w-sm">
-                <li>1. Abre WhatsApp en el teléfono de la tienda.</li>
-                <li>2. Toca Menú o Configuración → Dispositivos vinculados → Vincular un dispositivo.</li>
-                <li>3. Apunta la cámara a este código.</li>
-              </ol>
-
-              <p className="text-xs text-slate-400 mb-4">
-                Esperando el escaneo... el código se renueva solo.
-              </p>
-
+          {localInboxFilter === 'unattended' && (
+            <div className="px-3.5 py-1.5 bg-[#f0fdf4] border-b border-emerald-100 flex items-center justify-between gap-2 shrink-0">
+              <span className="text-[11px] font-semibold text-[#164e43]">
+                Filtro activo: No atendidas
+              </span>
               <button
                 type="button"
-                onClick={() => setIsGuideOpen(true)}
-                className="text-xs sm:text-sm font-medium text-[#164e43] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                onClick={() => handleChangeInboxFilter('all')}
+                className="text-[11px] font-semibold text-[#164e43] hover:underline cursor-pointer"
               >
-                <IoHelpCircleOutline className="w-4 h-4" />
-                <span>Ver guía del chatbot</span>
+                Ver todas
               </button>
             </div>
           )}
-        </div>
-      )}
 
-      {/* =================================================================
-          BANDEJA DE CONVERSACIONES
-         ================================================================= */}
-      {showInbox && (
-        <div className="flex-1 flex flex-col min-h-0 md:space-y-2.5">
-          {/* Enlaces superiores derechos */}
-          <div
-            className={`justify-end items-center gap-4 px-3 py-2 md:px-0.5 md:py-0 shrink-0 ${
-              selectedConversation ? 'hidden md:flex' : 'flex'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => setIsExcludedModalOpen(true)}
-              className="text-xs font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-            >
-              <IoBanOutline className="w-3.5 h-3.5" />
-              <span>
-                Números excluidos{excludedPhones.length > 0 ? ` (${excludedPhones.length})` : ''}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsGuideOpen(true)}
-              className="text-xs font-medium text-[#1e5144] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-            >
-              <IoHelpCircleOutline className="w-4 h-4" />
-              <span>Ver guía del chatbot</span>
-            </button>
-          </div>
-
-          {/* Contenedor dividido en 2 columnas */}
-          <div className="flex-1 min-h-0 bg-white border-t md:border border-slate-200/90 rounded-none md:rounded-2xl overflow-hidden flex flex-col md:flex-row">
-            {/* Columna izquierda: Lista de conversaciones */}
-            <aside
-              className={`w-full md:w-[290px] lg:w-[310px] border-b md:border-b-0 md:border-r border-slate-200/80 flex-col bg-white shrink-0 min-h-0 ${
-                selectedConversation ? 'hidden md:flex' : 'flex flex-1 md:flex-none'
-              }`}
-            >
-              {/* Filtro rápido Todas / No atendidas */}
-              <div className="px-3 py-2 border-b border-slate-100 flex items-center gap-1.5 bg-[#f8fafc]/70 shrink-0">
+          {/* Cuerpo de la columna izquierda */}
+          <div className="flex-1 min-h-0 overflow-y-auto md:rounded-bl-2xl">
+            {selectedChannel !== 'all' &&
+            selectedChannel !== 'whatsapp' &&
+            !conversations.some((c) => (c.channel || 'whatsapp') === selectedChannel) ? (
+              <div className="h-full flex flex-col items-center justify-center p-6 text-center min-h-[260px]">
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#ecfdf5] text-[#164e43] border border-emerald-200 mb-3">
+                  Pronto
+                </span>
+                <p className="text-sm font-bold text-slate-900">
+                  Canal disponible próximamente
+                </p>
+                <p className="text-xs text-slate-500 mt-1 max-w-[230px] leading-relaxed">
+                  Por ahora puedes recibir y responder todas tus conversaciones desde WhatsApp.
+                </p>
                 <button
                   type="button"
-                  onClick={() => handleChangeInboxFilter('all')}
-                  className={`flex-1 py-1 px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    localInboxFilter === 'all'
-                      ? 'bg-[#f0fdf4] text-[#164e43] border border-emerald-200/70'
-                      : 'text-slate-500 hover:text-slate-800 hover:bg-white'
-                  }`}
+                  onClick={() => setSelectedChannel('whatsapp')}
+                  className="mt-4 px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  Todas ({conversations.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleChangeInboxFilter('unattended')}
-                  className={`flex-1 py-1 px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    localInboxFilter === 'unattended'
-                      ? 'bg-[#f0fdf4] text-[#164e43] border border-emerald-200/70'
-                      : 'text-slate-500 hover:text-slate-800 hover:bg-white'
-                  }`}
-                >
-                  No atendidas
+                  Ir a WhatsApp
                 </button>
               </div>
-
-              <div className="flex-1 min-h-0 overflow-y-auto">
-                {displayedConversations.length === 0 ? (
-                  <div className="h-full flex items-center justify-center p-6 text-center">
-                    <p className="text-xs text-slate-400">
-                      {localInboxFilter === 'unattended'
-                        ? 'No hay conversaciones sin atender.'
-                        : 'Aún no hay conversaciones. Cuando un cliente escriba a tu WhatsApp aparecerá aquí.'}
-                    </p>
+            ) : isLinkingScreen ? (
+              isQrMode ? (
+                <div className="h-full flex flex-col items-center justify-center p-6 text-center min-h-[260px]">
+                  <div className="w-11 h-11 rounded-full bg-[#ecfdf5] text-[#10b981] flex items-center justify-center mb-3">
+                    <IoLogoWhatsapp className="w-5 h-5" />
                   </div>
-                ) : (
-                  displayedConversations.map((conv) => {
-                    const isSelected = selectedConversation?.id === conv.id;
-                    const unreadCount = !conv.completed ? conv.unreadCount || 0 : 0;
-
-                    return (
-                      <button
-                        key={conv.id}
-                        type="button"
-                        onClick={() => handleSelectConversation(conv)}
-                        className={`w-full text-left px-4 py-3 border-b border-slate-100 transition-colors cursor-pointer ${
-                          isSelected ? 'bg-[#edf7f1]' : 'bg-white hover:bg-slate-50/70'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <span className="text-sm font-semibold text-slate-900 tabular-nums truncate">
-                            {formatCustomerDisplayTitle(conv)}
-                          </span>
-                          <span className="text-xs text-slate-400 tabular-nums shrink-0">
-                            {formatListDate(conv.lastMessageAt)}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs text-slate-500 truncate flex-1">
-                            {conv.lastMessagePreview || 'Sin mensajes'}
-                          </span>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <StatusTag mode={conv.mode} completed={conv.completed} />
-                            {unreadCount > 0 && (
-                              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#e11d48] text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
-                                {unreadCount}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            </aside>
-
-            {/* Columna derecha: Hilo de conversación */}
-            <section
-              className={`flex-1 flex flex-col bg-white min-w-0 min-h-0 h-full overflow-hidden ${
-                !selectedConversation ? 'hidden md:flex' : 'flex'
-              }`}
-            >
-              {!selectedConversation ? (
-                <div className="flex-1 flex items-center justify-center p-6 text-center">
-                  <p className="text-sm text-slate-400">
-                    Selecciona una conversación
+                  <p className="text-sm font-bold text-slate-900">
+                    Escanea tu código QR
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1 max-w-[230px] leading-relaxed">
+                    Completa la vinculación en la pantalla derecha para ver aquí tus chats de WhatsApp.
                   </p>
                 </div>
               ) : (
-                <>
-                  {/* Cabecera */}
-                  <div className="sticky top-0 z-10 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
-                    <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedConvId(null)}
-                        className="md:hidden p-1.5 -ml-1 rounded-md text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0"
-                        title="Volver a conversaciones"
-                      >
-                        <IoArrowBackOutline className="w-4 h-4" />
-                      </button>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-sm sm:text-[15px] font-bold text-slate-900 leading-tight tabular-nums truncate">
-                          {formatCustomerDisplayTitle(selectedConversation)}
-                        </div>
-                        <div className="flex items-center gap-1.5 sm:gap-2 mt-0.5 tabular-nums flex-wrap">
-                          <span className="text-xs text-slate-400 truncate max-w-full">
-                            {formatCustomerSubtitle(selectedConversation)}
+                <div className="h-full flex flex-col items-center justify-center p-6 text-center min-h-[260px]">
+                  <div className="w-11 h-11 rounded-full bg-[#ecfdf5] text-[#10b981] flex items-center justify-center mb-3">
+                    <IoLogoWhatsapp className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Aún no conectaste WhatsApp
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-1 max-w-[230px] leading-relaxed">
+                    Conéctalo para recibir y responder aquí los mensajes de tus clientes.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowConnectionFlow(true)}
+                    className="w-full max-w-[250px] mt-4 py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs sm:text-[13px] font-semibold shadow-2xs transition-colors cursor-pointer"
+                  >
+                    Conectar WhatsApp
+                  </button>
+                </div>
+              )
+            ) : displayedConversations.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center p-6 text-center min-h-[240px]">
+                <p className="text-xs text-slate-400 max-w-[230px] leading-relaxed">
+                  {conversations.length > 0
+                    ? 'No hay conversaciones que coincidan con tus filtros actuales.'
+                    : 'Aún no hay conversaciones. Cuando un cliente escriba a tu WhatsApp aparecerá aquí.'}
+                </p>
+                {conversations.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleResetAllFilters}
+                    className="mt-3 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Reiniciar filtros
+                  </button>
+                )}
+              </div>
+            ) : (
+              displayedConversations.map((conv) => {
+                const isSelected = selectedConversation?.id === conv.id;
+                const unreadCount = !conv.completed ? conv.unreadCount || 0 : 0;
+                const assignedTags = (conv.tagIds || [])
+                  .map((tid) => inboxTags.find((t) => t.id === tid))
+                  .filter((t): t is InboxTagItem => Boolean(t));
+
+                return (
+                  <button
+                    key={conv.id}
+                    type="button"
+                    onClick={() => {
+                      setIsTagMenuOpen(false);
+                      setIsTempMenuOpen(false);
+                      void handleSelectConversation(conv);
+                    }}
+                    className={`w-full text-left px-4 py-3 border-b border-slate-100 transition-colors cursor-pointer ${
+                      isSelected ? 'bg-[#ecfdf5]' : 'bg-white hover:bg-slate-50/70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-sm font-semibold text-slate-900 tabular-nums truncate">
+                        {formatCustomerDisplayTitle(conv)}
+                      </span>
+                      <span className="text-xs text-slate-400 tabular-nums shrink-0">
+                        {formatListDate(conv.lastMessageAt)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-slate-500 truncate flex-1">
+                        {conv.lastMessagePreview || 'Sin mensajes'}
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <StatusTag mode={conv.mode} completed={conv.completed} />
+                        {unreadCount > 0 && (
+                          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#164e43] text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
+                            {unreadCount}
                           </span>
-                          <StatusTag
-                            mode={selectedConversation.mode}
-                            completed={selectedConversation.completed}
-                          />
-                          {isSelectedConvExcluded && (
-                            <button
-                              type="button"
-                              onClick={() => setIsExcludedModalOpen(true)}
-                              title="Número excluido de respuestas automáticas del bot"
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold uppercase tracking-wide shrink-0 cursor-pointer transition-colors"
-                            >
-                              <IoBanOutline className="w-2.5 h-2.5" />
-                              <span>Sin bot</span>
-                            </button>
-                          )}
-                        </div>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                      {selectedConversation.completed ? (
+                    {assignedTags.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-1.5">
+                        {assignedTags.map((t) => (
+                          <span
+                            key={t.id}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#ecfdf5] text-[#164e43] border border-emerald-200/70 text-[10px] font-medium"
+                          >
+                            {t.label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </aside>
+
+        {/* COLUMNA DERECHA: Estado vacío / Flujo conexión / Hilo de conversación */}
+        <section
+          className={`flex-1 flex flex-col bg-white min-w-0 min-h-0 h-full overflow-hidden md:rounded-r-2xl ${
+            !mobileShowRightPane ? 'hidden md:flex' : 'flex'
+          }`}
+        >
+          {selectedConversation ? (
+            <>
+              {/* Cabecera del hilo */}
+              <div className="sticky top-0 z-10 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedConvId(null)}
+                    className="md:hidden p-1.5 -ml-1 rounded-md text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0"
+                    title="Volver a conversaciones"
+                  >
+                    <IoArrowBackOutline className="w-4 h-4" />
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm sm:text-[15px] font-bold text-slate-900 leading-tight tabular-nums truncate">
+                      {formatCustomerDisplayTitle(selectedConversation)}
+                    </div>
+                    <div className="flex items-center gap-1.5 sm:gap-2 mt-0.5 tabular-nums flex-wrap">
+                      <span className="text-xs text-slate-400 truncate max-w-full">
+                        {formatCustomerSubtitle(selectedConversation)}
+                      </span>
+                      <StatusTag
+                        mode={selectedConversation.mode}
+                        completed={selectedConversation.completed}
+                      />
+                      {selectedConversation.leadTemperature && (
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide shrink-0 ${
+                            selectedConversation.leadTemperature === 'caliente'
+                              ? 'bg-rose-50 text-rose-700'
+                              : selectedConversation.leadTemperature === 'tibio'
+                                ? 'bg-amber-50 text-amber-700'
+                                : 'bg-sky-50 text-sky-700'
+                          }`}
+                        >
+                          {selectedConversation.leadTemperature === 'caliente'
+                            ? 'Caliente'
+                            : selectedConversation.leadTemperature === 'tibio'
+                              ? 'Tibio'
+                              : 'Frío'}
+                        </span>
+                      )}
+                      {selectedConversation.adSource && (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#ecfdf5] text-[#164e43] text-[10px] font-semibold shrink-0">
+                          {selectedConversation.adSource}
+                        </span>
+                      )}
+                      {isSelectedConvExcluded && (
                         <button
                           type="button"
-                          onClick={() => handleReopen(selectedConversation)}
-                          className="bg-[#d96218] hover:bg-[#c25412] text-white text-xs font-semibold px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                          onClick={() => setIsExcludedModalOpen(true)}
+                          title="Número excluido de respuestas automáticas del bot"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold uppercase tracking-wide shrink-0 cursor-pointer transition-colors"
                         >
-                          Reabrir (Personal)
+                          <IoBanOutline className="w-2.5 h-2.5" />
+                          <span>Sin bot</span>
                         </button>
-                      ) : (
-                        <>
-                          {selectedConversation.mode === 'IA' ? (
-                            <button
-                              type="button"
-                              onClick={() => handleSwitchMode(selectedConversation, 'PERSONAL')}
-                              className="bg-[#d96218] hover:bg-[#c25412] text-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
-                            >
-                              Atender yo
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleSwitchMode(selectedConversation, 'IA')}
-                              className="bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
-                            >
-                              Devolver a la IA
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => handleComplete(selectedConversation)}
-                            className="border border-emerald-600/70 text-[#15803d] hover:bg-emerald-50 bg-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
-                          >
-                            Completar
-                          </button>
-                        </>
                       )}
                     </div>
                   </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 relative">
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsTagMenuOpen(false);
+                        setIsTempMenuOpen((v) => !v);
+                      }}
+                      title="Prioridad / temperatura del cliente"
+                      className={`px-2 py-1.5 rounded-md border text-[11px] font-semibold cursor-pointer transition-colors ${
+                        selectedConversation.leadTemperature === 'caliente'
+                          ? 'border-rose-200 bg-rose-50 text-rose-700'
+                          : selectedConversation.leadTemperature === 'tibio'
+                            ? 'border-amber-200 bg-amber-50 text-amber-700'
+                            : selectedConversation.leadTemperature === 'frio'
+                              ? 'border-sky-200 bg-sky-50 text-sky-700'
+                              : 'border-slate-200 bg-white hover:bg-[#f0fdf4] text-slate-600 hover:text-[#164e43]'
+                      }`}
+                    >
+                      {selectedConversation.leadTemperature === 'caliente'
+                        ? 'Caliente'
+                        : selectedConversation.leadTemperature === 'tibio'
+                          ? 'Tibio'
+                          : selectedConversation.leadTemperature === 'frio'
+                            ? 'Frío'
+                            : 'Prioridad'}
+                    </button>
+                    {isTempMenuOpen && (
+                      <div className="absolute right-0 top-full mt-1.5 w-40 bg-white rounded-xl border border-slate-200 shadow-lg p-1.5 z-30">
+                        {(
+                          [
+                            { id: 'caliente', label: 'Caliente' },
+                            { id: 'tibio', label: 'Tibio' },
+                            { id: 'frio', label: 'Frío' },
+                            { id: null, label: 'Automático' },
+                          ] as Array<{ id: ChatbotLeadTemperatureType | null; label: string }>
+                        ).map((opt) => {
+                          const active = (selectedConversation.leadTemperature ?? null) === opt.id;
+                          return (
+                            <button
+                              key={opt.label}
+                              type="button"
+                              onClick={() =>
+                                void handleSetConversationTemperature(selectedConversation.id, opt.id)
+                              }
+                              className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
+                                active
+                                  ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                                  : 'text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              <span>{opt.label}</span>
+                              {active && <IoCheckmarkOutline className="w-3.5 h-3.5 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {inboxTags.length > 0 && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsTempMenuOpen(false);
+                          setIsTagMenuOpen((v) => !v);
+                        }}
+                        title="Asignar etiqueta"
+                        className="p-1.5 rounded-md border border-slate-200 bg-white hover:bg-[#f0fdf4] text-slate-600 hover:text-[#164e43] cursor-pointer transition-colors"
+                      >
+                        <IoPricetagOutline className="w-4 h-4" />
+                      </button>
+                      {isTagMenuOpen && (
+                        <div className="absolute right-0 top-full mt-1.5 w-48 bg-white rounded-xl border border-slate-200 shadow-lg p-2 z-30">
+                          <p className="text-[11px] font-bold text-slate-700 px-1.5 pb-1.5 border-b border-slate-100">
+                            Etiquetas del chat
+                          </p>
+                          <div className="mt-1 space-y-0.5 max-h-40 overflow-y-auto">
+                            {inboxTags.map((t) => {
+                              const active = (selectedConversation.tagIds || []).includes(t.id);
+                              return (
+                                <button
+                                  key={t.id}
+                                  type="button"
+                                  onClick={() =>
+                                    void handleToggleConversationTag(selectedConversation.id, t.id)
+                                  }
+                                  className={`w-full text-left px-2 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
+                                    active
+                                      ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                                      : 'text-slate-700 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <span className="truncate">{t.label}</span>
+                                  {active && <IoCheckmarkOutline className="w-3.5 h-3.5 shrink-0" />}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {selectedConversation.completed ? (
+                    <button
+                      type="button"
+                      onClick={() => handleReopen(selectedConversation)}
+                      className="bg-[#d96218] hover:bg-[#c25412] text-white text-xs font-semibold px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                    >
+                      Reabrir (Personal)
+                    </button>
+                  ) : (
+                    <>
+                      {selectedConversation.mode === 'IA' ? (
+                        <button
+                          type="button"
+                          onClick={() => handleSwitchMode(selectedConversation, 'PERSONAL')}
+                          className="bg-[#d96218] hover:bg-[#c25412] text-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                        >
+                          Atender yo
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleSwitchMode(selectedConversation, 'IA')}
+                          className="bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                        >
+                          Devolver a la IA
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleComplete(selectedConversation)}
+                        className="border border-emerald-600/70 text-[#15803d] hover:bg-emerald-50 bg-white text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap"
+                      >
+                        Completar
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
 
                   {/* Mensajes */}
                   <div
@@ -2110,13 +2501,246 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                         </form>
                       )}
                     </div>
-                  )}
-                </>
               )}
-            </section>
-          </div>
-        </div>
-      )}
+            </>
+          ) : showRightConnectionView ? (
+            <div className="flex-1 flex flex-col items-center justify-center px-4 py-8 sm:px-8 overflow-y-auto">
+              {isQrMode ? (
+                <div className="flex flex-col items-center text-center w-full max-w-md mx-auto">
+                  <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight mb-2">
+                    Escanea el código QR
+                  </h2>
+
+                  <p className="text-xs sm:text-sm text-slate-500 max-w-sm leading-relaxed mb-5">
+                    Abre WhatsApp Business en el teléfono de tu tienda para vincularlo.
+                  </p>
+
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 inline-flex items-center justify-center mb-5 shadow-2xs">
+                    {qrImageUrl ? (
+                      <img
+                        src={qrImageUrl}
+                        alt="Código QR para vincular WhatsApp"
+                        className="w-52 h-52 sm:w-56 sm:h-56 object-contain select-none"
+                      />
+                    ) : (
+                      <div className="w-52 h-52 sm:w-56 sm:h-56 flex items-center justify-center">
+                        <div className="w-7 h-7 border-[2.5px] border-slate-200 border-t-[#164e43] rounded-full animate-spin" />
+                      </div>
+                    )}
+                  </div>
+
+                  <ol className="text-left text-xs sm:text-sm text-slate-700 space-y-1.5 mb-5 w-full max-w-sm">
+                    <li>1. Abre WhatsApp en el teléfono de la tienda.</li>
+                    <li>2. Toca Menú o Configuración → Dispositivos vinculados → Vincular un dispositivo.</li>
+                    <li>3. Apunta la cámara a este código.</li>
+                  </ol>
+
+                  <p className="text-xs text-slate-400 mb-4">
+                    Esperando el escaneo... el código se renueva solo.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsGuideOpen(true)}
+                    className="text-xs sm:text-sm font-medium text-[#164e43] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                    <span>Ver guía del chatbot</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="w-full max-w-[540px] mx-auto flex flex-col items-center">
+                  <div className="w-full mb-3 flex justify-start">
+                    <button
+                      type="button"
+                      onClick={() => setShowConnectionFlow(false)}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
+                    >
+                      <IoArrowBackOutline className="w-4 h-4" />
+                      <span>Volver</span>
+                    </button>
+                  </div>
+
+                  <h2 className="text-[22px] sm:text-[26px] font-bold text-slate-950 tracking-tight text-center leading-tight">
+                    ¿Qué tipo de conexión harás?
+                  </h2>
+
+                  <p className="hidden sm:block text-[13.5px] text-slate-500 text-center mt-2 leading-relaxed">
+                    Elige cómo quieres conectar tu WhatsApp para empezar a automatizar tus ventas.
+                  </p>
+
+                  <div className="w-full mt-5 sm:mt-7 space-y-3">
+                    {/* Opción 1: WhatsApp Business actual (Coexistence / QR) */}
+                    <button
+                      type="button"
+                      disabled={connectingNow}
+                      onClick={handleRequestLinkWhatsapp}
+                      className={`w-full text-left rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 sm:py-4 flex items-center gap-3.5 transition-all cursor-pointer disabled:cursor-wait ${
+                        connectingNow
+                          ? 'opacity-75'
+                          : 'hover:border-[#164e43]/35 hover:bg-[#f0fdf4]/25 active:scale-[0.995]'
+                      }`}
+                    >
+                      <span className="w-10 h-10 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+                        <IoPhonePortraitOutline className="w-[19px] h-[19px]" />
+                      </span>
+
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-[13.5px] sm:text-[14.5px] font-bold text-slate-900 leading-snug">
+                          Conectar mi WhatsApp Business actual (Coexistence)
+                        </span>
+                        <span className="block text-[12px] sm:text-[12.5px] text-slate-500 mt-0.5 leading-snug">
+                          {connectingNow
+                            ? 'Abriendo conexión...'
+                            : 'Usa el número que ya tienes en tu app de WhatsApp Business.'}
+                        </span>
+                      </span>
+
+                      <span className="shrink-0 ml-1 flex items-center justify-center">
+                        {connectingNow ? (
+                          <span
+                            className="w-5 h-5 border-2 border-slate-200 border-t-[#164e43] rounded-full animate-spin block"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                        )}
+                      </span>
+                    </button>
+
+                    {/* Opción 2: Nuevo número (Conexión API) — Pronto */}
+                    <button
+                      type="button"
+                      disabled={connectingNow}
+                      aria-disabled="true"
+                      onClick={() =>
+                        notifyAction(
+                          '"Activar WhatsApp con un nuevo número (Conexión API)" estará disponible pronto',
+                          'pronto'
+                        )
+                      }
+                      className={`w-full text-left rounded-2xl border border-dashed border-slate-200 bg-slate-50/40 hover:bg-slate-50 px-4 py-3.5 sm:py-4 flex items-center gap-3.5 transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                        connectingNow ? 'opacity-65' : ''
+                      }`}
+                    >
+                      <span className="w-10 h-10 rounded-xl bg-[#f0fdf4]/80 text-[#164e43]/70 flex items-center justify-center shrink-0">
+                        <IoAddCircleOutline className="w-5 h-5" />
+                      </span>
+
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-[13.5px] sm:text-[14.5px] font-bold text-slate-500 leading-snug">
+                          Activar WhatsApp con un nuevo número (Conexión API)
+                        </span>
+                        <span className="block text-[12px] sm:text-[12.5px] text-slate-400 mt-0.5 leading-snug">
+                          Para un número tuyo que aún no tiene WhatsApp activado.
+                        </span>
+                      </span>
+
+                      <span className="shrink-0 ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 leading-none">
+                        Pronto
+                      </span>
+                    </button>
+
+                    {/* Bloque informativo de desconexión previa */}
+                    <div
+                      className={`w-full rounded-2xl border border-slate-200/80 bg-white p-4 text-left space-y-2.5 ${
+                        connectingNow ? 'opacity-80' : ''
+                      }`}
+                    >
+                      <p className="text-[12px] sm:text-[12.5px] text-slate-500 leading-relaxed">
+                        ¿Tu número ya estaba conectado a otra plataforma? Desconéctalo allá para que la conexión no falle.
+                      </p>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsDisconnectGuideOpen(true)}
+                        className="inline-flex items-center gap-1.5 text-[12px] sm:text-[12.5px] font-semibold text-[#164e43] hover:text-[#123e35] hover:underline cursor-pointer transition-colors"
+                      >
+                        <IoBookOutline className="w-4 h-4 shrink-0" />
+                        <span>Guía: cómo desconectar tu WhatsApp</span>
+                        <IoOpenOutline className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex items-center justify-center gap-2.5 text-[11.5px] text-slate-400">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTermsReadOnly(true);
+                        setIsTermsOpen(true);
+                      }}
+                      className="hover:text-slate-600 underline underline-offset-2 cursor-pointer transition-colors"
+                    >
+                      Términos de vinculación
+                    </button>
+                    <span aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsGuideOpen(true)}
+                      className="hover:text-slate-600 underline underline-offset-2 cursor-pointer transition-colors"
+                    >
+                      ¿Cómo funciona?
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* Estado vacío derecho: Ilustración verde + Conversaciones + 2 botones */
+            <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-10 text-center overflow-y-auto">
+              <SellerAdvisorSvg className="w-44 h-44 sm:w-48 sm:h-48 mb-1" />
+
+              <h1 className="text-xl sm:text-[24px] font-bold text-slate-950 tracking-tight">
+                Conversaciones
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-500 mt-1.5 max-w-[330px] leading-relaxed">
+                En este apartado verás las conversaciones que tienes con tus clientes
+              </p>
+
+              <p className="text-xs font-medium text-slate-400 mt-7 mb-3">
+                Termina de configurar tu vendedor
+              </p>
+
+              <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => onNavigateToProducts?.()}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-emerald-200 text-slate-800 text-xs sm:text-[13px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-2xs"
+                >
+                  <IoCubeOutline className="w-4 h-4 text-slate-700" />
+                  <span>Añadir productos</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsSellerConfigOpen(true)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-emerald-200 text-slate-800 text-xs sm:text-[13px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-2xs"
+                >
+                  <IoSettingsOutline className="w-4 h-4 text-slate-700" />
+                  <span>Configurar vendedor</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* =================================================================
+          MODAL: CONFIGURACIÓN DEL VENDEDOR
+         ================================================================= */}
+      <SellerConfigModal
+        isOpen={isSellerConfigOpen}
+        onClose={() => setIsSellerConfigOpen(false)}
+        configState={sellerConfigState}
+        onUpdateConfigState={(updater) => void handleUpdateSellerConfig(updater)}
+        pausedConversationsCount={pausedConversations.length}
+        reactivatingAll={reactivatingPausedAll}
+        onReactivatePausedConversations={() => void handleReactivatePausedConversations()}
+        excludedPhones={excludedPhones}
+        onOpenExcludedModal={() => setIsExcludedModalOpen(true)}
+        onRemoveExcludedPhone={(phone) => void handleRemoveExcludedPhone(phone)}
+      />
 
       {/* =================================================================
           MODAL GUÍA DEL CHATBOT (Portal en document.body por encima de todo)
@@ -2365,8 +2989,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       {/* =================================================================
           PANEL LATERAL NÚMEROS EXCLUIDOS DEL BOT
          ================================================================= */}
-      {showInbox &&
-        isExcludedModalOpen &&
+      {isExcludedModalOpen &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
@@ -2586,83 +3209,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                   className="w-full sm:w-auto px-5 py-2 bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold rounded-lg cursor-pointer transition-colors"
                 >
                   Entendido
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-
-      {/* =================================================================
-          MODAL: ACTIVAR WHATSAPP CON NUEVO NÚMERO (CONEXIÓN API)
-         ================================================================= */}
-      {isNewNumberApiOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="new-number-api-title"
-            onClick={() => setIsNewNumberApiOpen(false)}
-            className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl max-w-[460px] w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
-            >
-              <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-8 h-8 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
-                    <IoAddCircleOutline className="w-5 h-5" />
-                  </span>
-                  <h3 id="new-number-api-title" className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
-                    Activar con un nuevo número
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsNewNumberApiOpen(false)}
-                  aria-label="Cerrar"
-                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
-                >
-                  <IoCloseOutline className="w-6 h-6" />
-                </button>
-              </div>
-
-              <div className="p-4 sm:p-5 space-y-3.5">
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Para empezar a usar un número nuevo en tu tienda sin trámites complejos de API en Meta:
-                </p>
-
-                <ol className="space-y-2.5 text-xs sm:text-sm text-slate-700">
-                  <li className="rounded-xl border border-slate-200/80 bg-[#f8fafc] p-3 leading-relaxed">
-                    <span className="font-bold text-slate-900">1. Registra tu línea en WhatsApp Business:</span>{' '}
-                    Instala la app WhatsApp Business en un teléfono y verifica el número nuevo por SMS o llamada.
-                  </li>
-                  <li className="rounded-xl border border-slate-200/80 bg-[#f8fafc] p-3 leading-relaxed">
-                    <span className="font-bold text-slate-900">2. Vincula al instante:</span>{' '}
-                    Cuando el número ya esté activo en la app, conéctalo por QR usando <strong>Conectar mi WhatsApp Business actual</strong>.
-                  </li>
-                </ol>
-              </div>
-
-              <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsNewNumberApiOpen(false)}
-                  className="w-full sm:w-auto px-4 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold rounded-lg cursor-pointer transition-colors"
-                >
-                  Cerrar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsNewNumberApiOpen(false);
-                    handleRequestLinkWhatsapp();
-                  }}
-                  className="w-full sm:w-auto px-5 py-2 bg-[#164e43] hover:bg-[#123e35] text-white text-xs sm:text-sm font-semibold rounded-lg cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  Conectar por WhatsApp Business
                 </button>
               </div>
             </div>

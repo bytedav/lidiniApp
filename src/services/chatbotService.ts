@@ -6,9 +6,46 @@ export type ChatbotMessageSender = 'client' | 'bot' | 'store';
 export type ChatbotDeliveryStatus = 'sent' | 'delivered' | 'read' | 'failed';
 export type ChatbotMediaType = 'image' | 'audio' | 'video' | 'document' | 'sticker';
 
+export type ChatbotChannelType =
+  | 'whatsapp'
+  | 'instagram'
+  | 'messenger'
+  | 'tiktok'
+  | 'telegram'
+  | 'webchat';
+export type ChatbotLeadTemperatureType = 'frio' | 'tibio' | 'caliente';
+
+export interface SellerChannelsDTO {
+  whatsapp: boolean;
+  instagram: boolean;
+  messenger: boolean;
+  tiktok: boolean;
+}
+
+export interface SellerPauseRulesDTO {
+  manualResumeMode: string;
+  handoffWhenOccurs: string;
+  handoffResumeMode: string;
+  saleWhenOccurs: string;
+  cellReplyWhenOccurs: string;
+  cellReplyResumeMode: string;
+  historyWhenOccurs: string;
+  historyResumeMode: string;
+}
+
+export interface ChatbotTagDTO {
+  id: string;
+  storeId: string;
+  name: string;
+  color: string;
+}
+
 export interface ChatbotConfigDTO {
   id: string;
   storeId: string;
+  sellerActive?: boolean;
+  channels?: SellerChannelsDTO;
+  rules?: SellerPauseRulesDTO;
   evolutionInstanceName: string | null;
   connectionStatus: ChatbotConnectionStatus;
   hasConnectedBefore: boolean;
@@ -37,12 +74,18 @@ export interface ChatbotMessageDTO {
 export interface ChatbotConversationDTO {
   id: string;
   storeId: string;
+  channel?: ChatbotChannelType;
   customerPhone: string;
   realPhone?: string | null;
   customerName: string | null;
   mode: ChatbotConversationMode;
   completed: boolean;
   unreadCount: number;
+  leadTemperature?: ChatbotLeadTemperatureType | null;
+  adSource?: string | null;
+  adTitle?: string | null;
+  autoResumeAt?: string | null;
+  tagIds?: string[];
   lastMessageAt: string;
   lastMessagePreview: string;
   messages: ChatbotMessageDTO[];
@@ -53,6 +96,7 @@ export interface ChatbotStatusResponse {
   evolutionConfigured: boolean;
   config: ChatbotConfigDTO;
   conversations: ChatbotConversationDTO[];
+  tags?: ChatbotTagDTO[];
   error?: string;
 }
 
@@ -138,6 +182,124 @@ export async function updateChatbotExcludedPhones(
   return res.json();
 }
 
+export async function updateSellerConfigApi(
+  payload: {
+    sellerActive?: boolean;
+    channels?: Partial<SellerChannelsDTO>;
+    rules?: Partial<SellerPauseRulesDTO>;
+  },
+  storeSlug?: string,
+  storeId?: string
+): Promise<{ success: boolean; config?: ChatbotConfigDTO; error?: string }> {
+  const res = await fetchWithAuthRetry('/api/chatbot/seller-config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...payload, storeSlug, storeId }),
+  });
+  return res.json();
+}
+
+export async function reactivatePausedConversationsApi(
+  storeSlug?: string,
+  storeId?: string
+): Promise<{
+  success: boolean;
+  config?: ChatbotConfigDTO;
+  reactivatedIds?: string[];
+  error?: string;
+}> {
+  const res = await fetchWithAuthRetry('/api/chatbot/seller-config/reactivate-paused', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ storeSlug, storeId }),
+  });
+  return res.json();
+}
+
+export async function createChatbotTagApi(
+  name: string,
+  color = '#164e43',
+  storeSlug?: string,
+  storeId?: string
+): Promise<{
+  success: boolean;
+  tag?: ChatbotTagDTO;
+  created?: boolean;
+  tags?: ChatbotTagDTO[];
+  error?: string;
+}> {
+  const res = await fetchWithAuthRetry('/api/chatbot/tags', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, color, storeSlug, storeId }),
+  });
+  return res.json();
+}
+
+export async function deleteChatbotTagApi(
+  tagId: string,
+  storeSlug?: string,
+  storeId?: string
+): Promise<{
+  success: boolean;
+  deleted?: boolean;
+  tags?: ChatbotTagDTO[];
+  error?: string;
+}> {
+  const res = await fetchWithAuthRetry(
+    `/api/chatbot/tags/${encodeURIComponent(tagId)}${storeParam(storeSlug, storeId)}`,
+    { method: 'DELETE' }
+  );
+  return res.json();
+}
+
+export async function updateConversationTagsApi(
+  conversationId: string,
+  tagIds: string[],
+  storeSlug?: string,
+  storeId?: string
+): Promise<{
+  success: boolean;
+  tagIds?: string[];
+  conversationPatch?: Partial<ChatbotConversationDTO> & { id: string };
+  error?: string;
+}> {
+  const res = await fetchWithAuthRetry(
+    `/api/chatbot/conversations/${encodeURIComponent(conversationId)}/tags`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tagIds, storeSlug, storeId }),
+    }
+  );
+  return res.json();
+}
+
+export async function updateConversationMetadataApi(
+  conversationId: string,
+  patch: {
+    leadTemperature?: ChatbotLeadTemperatureType | null;
+    adSource?: string | null;
+    adTitle?: string | null;
+  },
+  storeSlug?: string,
+  storeId?: string
+): Promise<{
+  success: boolean;
+  conversationPatch?: Partial<ChatbotConversationDTO> & { id: string };
+  error?: string;
+}> {
+  const res = await fetchWithAuthRetry(
+    `/api/chatbot/conversations/${encodeURIComponent(conversationId)}/metadata`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...patch, storeSlug, storeId }),
+    }
+  );
+  return res.json();
+}
+
 export type ChatbotRealtimeEvent =
   | {
       type: 'message:created';
@@ -164,6 +326,11 @@ export type ChatbotRealtimeEvent =
       type: 'config:updated';
       storeId: string;
       config: ChatbotConfigDTO;
+    }
+  | {
+      type: 'tags:updated';
+      storeId: string;
+      tags: ChatbotTagDTO[];
     };
 
 export function subscribeChatbotEvents(params: {

@@ -543,7 +543,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                         type="text"
                         value={shippingAddress}
                         onChange={(e) => setShippingAddress(e.target.value)}
-                        placeholder="Av. / Jr. / Agencia Shalom..."
+                        placeholder="Av. / Jr. / Agencia..."
                         className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#164e43]"
                       />
                     </div>

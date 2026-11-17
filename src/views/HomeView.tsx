@@ -9,7 +9,6 @@ import {
   OrderItem,
   OrderStatus,
   OrderWorkflowStage,
-  StoreShippingIntegration,
   PLANS_CONFIG,
   PlanDefinition
 } from '../types';
@@ -73,8 +72,6 @@ interface HomeViewProps {
   onDeductBalance?: (amount: number) => void;
   onOpenBalanceModal?: () => void;
   orders?: Order[];
-  shippingIntegrations?: StoreShippingIntegration[];
-  onShippingIntegrationsChange?: (next: StoreShippingIntegration[]) => void;
   visits?: StoreVisit[];
   onCreateOrder?: (order: Order) => Promise<{ success: boolean; order?: Order; error?: string }>;
   onUpdateOrderStatus?: (
@@ -125,8 +122,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onDeductBalance,
   onOpenBalanceModal,
   orders: initialOrdersProp,
-  shippingIntegrations = [],
-  onShippingIntegrationsChange,
   visits = [],
   onCreateOrder,
   onUpdateOrderStatus,
@@ -2106,8 +2101,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
           settings={settings}
           products={products}
           orders={orders}
-          shippingIntegrations={shippingIntegrations}
-          onShippingIntegrationsChange={onShippingIntegrationsChange}
           onOpenCaja={onOpenCaja}
           initialTableTab={ordersInitialTab}
           focusOrderId={focusOrderId}
