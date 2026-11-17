@@ -2230,7 +2230,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 localStorage.setItem(`lidini_news_seen_${settings.username}`, now);
               }
             }}
-            className="flex items-center gap-1.5 text-sm sm:text-base font-bold text-slate-700 cursor-pointer hover:text-slate-900 transition-colors"
+            className="flex items-center gap-1.5 py-1.5 pr-3 text-sm sm:text-base font-bold text-slate-700 cursor-pointer hover:text-slate-900 transition-colors"
           >
             <span className="text-base sm:text-lg">Novedades</span>
             <div className="relative">

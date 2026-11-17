@@ -29,9 +29,9 @@ export function SubTabsNav<T extends string = string>({
 }: SubTabsNavProps<T>) {
   return (
     <div
-      className={`flex items-center justify-between border-b border-slate-200 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none] ${className}`}
+      className={`flex items-center justify-between border-b border-slate-200 ${className}`}
     >
-      <nav className="flex space-x-4 sm:space-x-8 min-w-max">
+      <nav className="flex space-x-4 sm:space-x-8 min-w-0 flex-1 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
@@ -39,7 +39,7 @@ export function SubTabsNav<T extends string = string>({
               key={tab.id}
               type="button"
               onClick={() => onChange(tab.id)}
-              className={`py-2.5 text-sm sm:text-base font-bold transition-all relative cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+              className={`shrink-0 py-2.5 text-sm sm:text-base font-bold transition-all relative cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                 isActive
                   ? 'text-[#164e43]'
                   : 'text-slate-600 hover:text-slate-900'
