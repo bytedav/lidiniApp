@@ -19,7 +19,7 @@ import { downloadOrderPdf, downloadComandaTicket, downloadComandaA4, formatOrder
 import { useLiveSync } from '../hooks/useLiveSync';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { NEWS_BADGE_CONFIG, fetchPublicPlans } from '../services/saasPublicService';
-import { notifyAction } from '../components/ActionToast';
+import { SubTabsNav } from '../components/SubTabsNav';
 import { 
   IoNotificationsOutline, 
   IoHelpCircleOutline, 
@@ -33,11 +33,9 @@ import {
   IoSearchOutline, 
   IoDownloadOutline, 
   IoChevronForwardOutline, 
-  IoChevronBackOutline,
   IoCloseOutline, 
   IoSendOutline,
   IoChatbubbleOutline,
-  IoChatbubbleEllipsesOutline,
   IoSparklesOutline,
   IoArrowForwardOutline,
   IoArrowBackOutline,
@@ -59,10 +57,6 @@ import {
   IoBusinessOutline,
   IoImageOutline,
   IoRefreshOutline,
-  IoMicOutline,
-  IoMegaphoneOutline,
-  MenuVendedorIcon,
-  MenuMiWebIcon,
 } from '../components/Icons';
 
 export type OrderStatus = 
@@ -203,9 +197,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
     if (controlledSubTab) setInternalSubTab(controlledSubTab);
   }, [controlledSubTab]);
   const [reportPeriod, setReportPeriod] = useState('Últimos 7 días');
-  const [homePeriod, setHomePeriod] = useState<'30 días' | 'Hoy' | 'Semana' | 'Mes'>('30 días');
-  const [assistantPrompt, setAssistantPrompt] = useState('');
-  const [newsIndex, setNewsIndex] = useState(0);
   const [orderFilterStatus, setOrderFilterStatus] = useState<string>('Todos');
   const [orderSearchId, setOrderSearchId] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
@@ -1102,65 +1093,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
     .map(([name, data]) => ({ name, ...data }))
     .sort((a, b) => b.count - a.count);
 
-  // Simplified Inicio KPIs (aligned with homePeriod selector: 30 días, Hoy, Semana, Mes)
-  const getInicioRangeStartYMD = (p: '30 días' | 'Hoy' | 'Semana' | 'Mes') => {
-    const now = new Date();
-    if (p === 'Hoy') return toHomeLocalYMD(now);
-    if (p === 'Semana') {
-      const d = new Date(now);
-      d.setDate(d.getDate() - 6);
-      return toHomeLocalYMD(d);
-    }
-    if (p === 'Mes') {
-      const d = new Date(now.getFullYear(), now.getMonth(), 1);
-      return toHomeLocalYMD(d);
-    }
-    const d = new Date(now);
-    d.setDate(d.getDate() - 29);
-    return toHomeLocalYMD(d);
-  };
-  const inicioStartYMD = getInicioRangeStartYMD(homePeriod);
-  const inicioEndYMD = toHomeLocalYMD(new Date());
-  const inicioComparisonLabel =
-    homePeriod === 'Hoy'
-      ? 'vs. ayer'
-      : homePeriod === 'Semana'
-        ? 'vs. 7 días antes'
-        : homePeriod === 'Mes'
-          ? 'vs. mes anterior'
-          : 'vs. 30 días antes';
-
-  const inicioOrders = validOrdersAll.filter((o) => {
-    const dt = parseHomeDate(o.createdAt || o.dateStr);
-    if (!dt) return false;
-    const ymd = toHomeLocalYMD(dt);
-    return ymd >= inicioStartYMD && ymd <= inicioEndYMD;
-  });
-
-  const inicioVisitsCount = visits.filter((v) => {
-    const dt = parseHomeDate(v.visitedAt);
-    if (!dt) return false;
-    const ymd = toHomeLocalYMD(dt);
-    return ymd >= inicioStartYMD && ymd <= inicioEndYMD;
-  }).length;
-
-  const inicioTotalAmount = inicioOrders.reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
-  const inicioConversionRate =
-    inicioVisitsCount > 0 ? `${((inicioOrders.length / inicioVisitsCount) * 100).toFixed(1)}%` : '—';
-  const inicioUniqueCustomers = new Set(
-    inicioOrders.map((o) => (o.customerPhone || o.customerName || o.id).trim().toLowerCase())
-  ).size;
-  const inicioPayingCustomers = new Set(
-    inicioOrders
-      .filter((o) => ['Confirmado', 'Cobrado', 'Enviado', 'Entregado'].includes(o.status))
-      .map((o) => (o.customerPhone || o.customerName || o.id).trim().toLowerCase())
-  ).size;
-
-  const safeNewsIndex = novedadesList.length > 0 ? newsIndex % novedadesList.length : 0;
-  const activeNewsItem = novedadesList.length > 0 ? novedadesList[safeNewsIndex] : null;
+  const planBadgeClasses =
+    currentPlan === 'PLAN INICIAL'
+      ? `${plansConfig.inicial.badgeBg} ${plansConfig.inicial.badgeText}`
+      : currentPlan === 'PLAN COMERCIAL'
+        ? `${plansConfig.comercial.badgeBg} ${plansConfig.comercial.badgeText}`
+        : currentPlan === 'PLAN PREMIUM'
+          ? `${plansConfig.premium.badgeBg} ${plansConfig.premium.badgeText}`
+          : 'bg-[#bbf7d0] text-[#164e43]';
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10">
       {/* Plan Upgrade & Payment Modal (Right-side attached drawer) */}
       {showPlanModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex justify-end">
@@ -2279,395 +2222,288 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       )}
 
+      <SubTabsNav<InicioSubTab>
+        className="mb-6"
+        tabs={[
+          { id: 'general', label: 'General' },
+          {
+            id: 'pedidos',
+            label: 'Pedidos',
+            badge:
+              pendingCount > 0 ? (
+                <span className="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-200/80 leading-none tabular-nums">
+                  {pendingCount}
+                </span>
+              ) : undefined,
+          },
+        ]}
+        activeTab={subTab}
+        onChange={(t) => setSubTab(t)}
+        rightAction={
+          <button
+            type="button"
+            onClick={() => {
+              setShowNewsModal(true);
+              const now = new Date().toISOString();
+              setLastSeenNewsTime(now);
+              if (settings?.username) {
+                localStorage.setItem(`lidini_news_seen_${settings.username}`, now);
+              }
+            }}
+            className="relative inline-flex items-center gap-1.5 py-1.5 text-sm sm:text-base font-bold text-slate-900 hover:text-[#164e43] transition-colors cursor-pointer"
+          >
+            <span>Novedades</span>
+            <span className="relative inline-flex">
+              <IoNotificationsOutline className="w-[18px] h-[18px] text-[#164e43]" />
+              {hasUnreadNews && (
+                <span
+                  className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ${
+                    hasStoreSpecificUnread ? 'bg-amber-500 animate-pulse' : 'bg-[#10b981]'
+                  }`}
+                />
+              )}
+            </span>
+          </button>
+        }
+      />
+
       {/* =========================================
-          SUBTAB 1: INICIO SIMPLIFICADO (General)
+          SUBTAB 1: GENERAL (Reporte, Productos más vendidos, Tu plan, Feedback, Reportes)
           ========================================= */}
       {subTab === 'general' && (
-        <div className="space-y-6">
-          {/* 1. TUS RESULTADOS + 4-column KPI bar */}
-          <section>
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  TUS RESULTADOS
-                </span>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+          {/* Left Column: Reporte + Productos más vendidos */}
+          <div className="lg:col-span-7 space-y-5">
+            {/* Reporte Card */}
+            <section className="bg-[#f2fbf5] border border-[#d6f5e1] rounded-2xl p-5 sm:p-6">
+              <div className="flex items-center justify-between gap-3 mb-2">
+                <h2 className="text-[15px] sm:text-base font-bold text-slate-900">
+                  Reporte
+                </h2>
 
-                <div className="inline-flex items-center p-0.5 rounded-full border border-slate-200 bg-white">
-                  {(['30 días', 'Hoy', 'Semana', 'Mes'] as const).map((period) => {
-                    const active = homePeriod === period;
-                    return (
-                      <button
-                        key={period}
-                        type="button"
-                        onClick={() => setHomePeriod(period)}
-                        className={`px-3 py-1 rounded-full text-[12px] transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#164e43] text-white font-semibold'
-                            : 'text-slate-600 hover:text-slate-900 font-medium'
-                        }`}
-                      >
-                        {period}
-                      </button>
-                    );
-                  })}
+                <div className="relative inline-flex items-center">
+                  <select
+                    value={reportPeriod}
+                    onChange={(e) => setReportPeriod(e.target.value)}
+                    aria-label="Período de reporte"
+                    className="bg-white border border-slate-200 rounded-full pl-3.5 pr-8 py-1.5 text-xs font-medium text-slate-700 outline-none cursor-pointer appearance-none hover:border-slate-300 shadow-2xs"
+                  >
+                    <option value="Últimos 7 días">Últimos 7 días</option>
+                    <option value="Hoy">Hoy</option>
+                    <option value="Ayer">Ayer</option>
+                    <option value="Últimos 30 días">Últimos 30 días</option>
+                  </select>
+                  <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500 absolute right-3 pointer-events-none" />
+                </div>
+              </div>
+
+              <div className="divide-y divide-emerald-200/50">
+                <div className="flex items-center justify-between gap-4 py-3.5">
+                  <div className="flex items-center gap-1.5 text-xs sm:text-[13px] font-medium text-slate-700">
+                    <span>Visitas</span>
+                    <span
+                      title="Total de visitas recibidas en tu catálogo durante el período seleccionado"
+                      className="text-slate-400 cursor-help inline-flex"
+                    >
+                      <IoHelpCircleOutline className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-sm sm:text-[15px] font-bold text-slate-900 tabular-nums">
+                      {periodVisitsCount}
+                    </div>
+                    <div className={`text-[11.5px] tabular-nums ${homeVisitsDelta.tone}`}>
+                      {homeVisitsDelta.label}
+                    </div>
+                  </div>
                 </div>
 
-                <span className="text-[12px] text-slate-400">{inicioComparisonLabel}</span>
+                <div className="flex items-center justify-between gap-4 py-3.5">
+                  <div className="flex items-center gap-1.5 text-xs sm:text-[13px] font-medium text-slate-700">
+                    <span>Cantidad de ventas</span>
+                    <span
+                      title="Pedidos válidos registrados en tu tienda durante el período seleccionado"
+                      className="text-slate-400 cursor-help inline-flex"
+                    >
+                      <IoHelpCircleOutline className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-sm sm:text-[15px] font-bold text-slate-900 tabular-nums">
+                      {reportSalesCount}
+                    </div>
+                    <div className={`text-[11.5px] tabular-nums ${homeSalesDelta.tone}`}>
+                      {homeSalesDelta.label}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 pt-3.5 pb-1">
+                  <div className="flex items-center gap-1.5 text-xs sm:text-[13px] font-medium text-slate-700">
+                    <span>Ticket promedio</span>
+                    <span
+                      title="Monto promedio por pedido válido en el período seleccionado"
+                      className="text-slate-400 cursor-help inline-flex"
+                    >
+                      <IoHelpCircleOutline className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-sm sm:text-[15px] font-bold text-slate-900 tabular-nums">
+                      S/ {reportAvgTicket}
+                    </div>
+                    <div className={`text-[11.5px] tabular-nums ${homeAvgDelta.tone}`}>
+                      {homeAvgDelta.label}
+                    </div>
+                  </div>
+                </div>
               </div>
+            </section>
+
+            {/* Productos más vendidos Card */}
+            <section className="bg-[#f2fbf5] border border-[#d6f5e1] rounded-2xl p-5 sm:p-6">
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <h2 className="text-[15px] sm:text-base font-bold text-slate-900">
+                  Productos más vendidos
+                </h2>
+
+                <div className="relative inline-flex items-center">
+                  <select
+                    value={reportPeriod}
+                    onChange={(e) => setReportPeriod(e.target.value)}
+                    aria-label="Período de productos más vendidos"
+                    className="bg-white border border-slate-200 rounded-full pl-3.5 pr-8 py-1.5 text-xs font-medium text-slate-700 outline-none cursor-pointer appearance-none hover:border-slate-300 shadow-2xs"
+                  >
+                    <option value="Últimos 7 días">Últimos 7 días</option>
+                    <option value="Hoy">Hoy</option>
+                    <option value="Ayer">Ayer</option>
+                    <option value="Últimos 30 días">Últimos 30 días</option>
+                  </select>
+                  <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500 absolute right-3 pointer-events-none" />
+                </div>
+              </div>
+
+              {topSoldProducts.length > 0 ? (
+                <div className="space-y-2.5">
+                  {topSoldProducts.slice(0, 5).map((item) => (
+                    <div
+                      key={item.name}
+                      className="flex items-center justify-between gap-4 text-xs sm:text-[13px]"
+                    >
+                      <span className="font-bold text-slate-900 truncate">
+                        {item.name}
+                      </span>
+                      <span className="font-semibold text-slate-800 shrink-0 tabular-nums">
+                        {item.count} {item.count === 1 ? 'venta' : 'ventas'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  Aún no tienes ventas registradas en este período.
+                </p>
+              )}
+            </section>
+          </div>
+
+          {/* Right Column: Tu plan + Feedback + Reportes Promo */}
+          <div className="lg:col-span-5 space-y-5">
+            {/* Tu plan Card */}
+            <section className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 flex-wrap min-w-0">
+                  <span className="text-[15px] font-bold text-slate-900">
+                    Tu plan:
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wide ${planBadgeClasses}`}
+                  >
+                    {currentPlan}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigateToTab('planes')}
+                  className="px-4 py-1.5 rounded-full bg-[#164e43] hover:bg-[#164034] text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+                >
+                  {currentPlan === 'PLAN GRATUITO' ? 'Mejorar' : 'Cambiar'}
+                </button>
+              </div>
+
+              <div className="mt-3 text-xs sm:text-[13px] text-slate-700">
+                Cantidad máxima de productos:{' '}
+                <strong className="font-bold text-slate-900">{planMaxProducts}</strong>
+              </div>
+
+              <div className="border-t border-slate-100 my-3.5" />
+
+              {currentPlan === 'PLAN GRATUITO' ? (
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Plan gratuito permanente. Los productos que superen este límite quedarán archivados.
+                </p>
+              ) : (
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                  <span>
+                    {planIsActive ? 'Suscripción activa' : 'Plan inactivo'}
+                    {planExpiryDate ? ` · Vence: ${planExpiryDate}` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowCancelPlanModal(true)}
+                    className="text-slate-400 hover:text-rose-600 font-medium cursor-pointer transition-colors shrink-0"
+                  >
+                    Dar de baja
+                  </button>
+                </div>
+              )}
+            </section>
+
+            {/* Feedback Card */}
+            <section className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-[15px] font-bold text-slate-900">
+                  Feedback
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowFeedbackModal(true)}
+                  className="px-4 py-1.5 rounded-full bg-[#164e43] hover:bg-[#164034] text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+                >
+                  Comentar
+                </button>
+              </div>
+              <p className="text-xs sm:text-[13px] text-slate-500 mt-1.5 leading-relaxed">
+                Comparte tus ideas para mejorar nuestra plataforma
+              </p>
+            </section>
+
+            {/* Reportes Promo Card */}
+            <section className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="px-2 py-0.5 rounded-md bg-[#d1fae5] text-[#164e43] text-[10.5px] font-extrabold uppercase tracking-wide shrink-0">
+                  NUEVO
+                </span>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Conocé la nueva sección de Reportes
+                </h2>
+              </div>
+
+              <p className="text-xs sm:text-[13px] text-slate-500 leading-relaxed mt-2.5">
+                Consultá las estadísticas de tu tienda en el tiempo que quieras con filtros de fecha y desglose de pedidos.
+              </p>
 
               <button
                 type="button"
                 onClick={() => onNavigateToTab('reportes')}
-                className="text-[13px] font-semibold text-[#164e43] hover:text-[#10b981] transition-colors cursor-pointer inline-flex items-center gap-0.5"
+                className="mt-4 w-full flex items-center justify-between text-xs sm:text-[13px] font-bold text-[#164e43] hover:text-[#10b981] transition-colors cursor-pointer"
               >
-                <span>Ver métricas</span>
-                <IoChevronForwardOutline className="w-3.5 h-3.5" />
+                <span>Ver estadísticas</span>
+                <IoArrowForwardOutline className="w-4 h-4" />
               </button>
-            </div>
-
-            <div className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-slate-200/90 rounded-2xl divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80 overflow-hidden">
-              <div className="px-5 py-4">
-                <div className="text-[12px] font-medium text-slate-500 mb-1.5">
-                  Monto en pedidos
-                </div>
-                <div className="text-[18px] font-bold text-slate-900 tabular-nums">
-                  S/ {inicioTotalAmount.toFixed(2)}
-                </div>
-              </div>
-
-              <div className="px-5 py-4">
-                <div className="text-[12px] font-medium text-slate-500 mb-1.5">
-                  Tasa de conversión
-                </div>
-                <div className="text-[18px] font-bold text-slate-900 tabular-nums">
-                  {inicioConversionRate}
-                </div>
-              </div>
-
-              <div className="px-5 py-4">
-                <div className="text-[12px] font-medium text-slate-500 mb-1.5">
-                  Clientes
-                </div>
-                <div className="text-[18px] font-bold text-slate-900 tabular-nums">
-                  {inicioUniqueCustomers}
-                </div>
-              </div>
-
-              <div className="px-5 py-4">
-                <div className="text-[12px] font-medium text-slate-500 mb-1.5">
-                  Clientes con venta
-                </div>
-                <div className="text-[18px] font-bold text-slate-900 tabular-nums">
-                  {inicioPayingCustomers}
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* 2. Hero Assistant Prompt Card */}
-          <section className="bg-white border border-slate-200/90 rounded-2xl px-5 py-8 sm:py-10 text-center">
-            <p className="text-[13.5px] font-medium text-slate-400 mb-1">
-              Hola, {settings.businessName?.trim() || settings.username || 'tienda'}
-            </p>
-            <h1 className="text-[24px] sm:text-[26px] font-extrabold text-slate-900 tracking-tight mb-5">
-              ¿En qué te ayudo hoy?
-            </h1>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                notifyAction('"Asistente rápido" estará disponible pronto', 'pronto');
-              }}
-              className="max-w-[520px] mx-auto flex items-center gap-2.5 p-1.5 pl-2 rounded-full border border-slate-200/90 bg-white shadow-2xs"
-            >
-              <div className="w-9 h-9 rounded-full bg-[#f0fdf4] border border-emerald-200/80 text-[#164e43] flex items-center justify-center shrink-0">
-                <MenuVendedorIcon className="w-[18px] h-[18px]" />
-              </div>
-
-              <input
-                type="text"
-                value={assistantPrompt}
-                onChange={(e) => setAssistantPrompt(e.target.value)}
-                placeholder="Actualiza mi stock"
-                className="flex-1 min-w-0 bg-transparent text-[14px] text-slate-700 placeholder:text-slate-400 text-center focus:outline-none px-2"
-              />
-
-              <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 shrink-0">
-                Pronto
-              </span>
-
-              <button
-                type="button"
-                onClick={() => notifyAction('"Asistente por voz" estará disponible pronto', 'pronto')}
-                title="Dictado por voz (Pronto)"
-                aria-label="Dictado por voz"
-                className="p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer shrink-0"
-              >
-                <IoMicOutline className="w-[18px] h-[18px]" />
-              </button>
-
-              <button
-                type="submit"
-                title="Enviar (Pronto)"
-                aria-label="Enviar consulta"
-                className="w-9 h-9 rounded-full bg-[#164e43] hover:bg-[#164034] text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
-              >
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 19V5" />
-                  <path d="M5 12l7-7 7 7" />
-                </svg>
-              </button>
-            </form>
-          </section>
-
-          {/* 3. VENDE MÁS CON TU EQUIPO */}
-          <section>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3">
-              VENDE MÁS CON TU EQUIPO
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              {/* Left Card: ACTIVA A TU PRÓXIMO AGENTE - Comentarios (Pronto) */}
-              <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-stretch gap-5">
-                <div className="sm:w-48 min-h-[164px] rounded-xl bg-gradient-to-br from-[#f0fdf4] via-emerald-50 to-emerald-100/80 border border-emerald-200/70 flex flex-col items-center justify-center p-4 gap-2.5 shrink-0">
-                  <div className="w-14 h-14 rounded-2xl bg-[#164e43] text-white flex items-center justify-center shadow-xs">
-                    <IoChatbubbleEllipsesOutline className="w-7 h-7" />
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="px-2 py-0.5 rounded-full bg-white text-[#164e43] text-[10.5px] font-semibold border border-emerald-200/80 shadow-2xs">
-                      ¿Precio?
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-white text-[#164e43] text-[10.5px] font-semibold border border-emerald-200/80 shadow-2xs">
-                      ¿Stock?
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-col justify-center items-start">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      ACTIVA A TU PRÓXIMO AGENTE
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80">
-                      Pronto
-                    </span>
-                  </div>
-                  <h3 className="text-[20px] font-extrabold text-slate-900 leading-tight">
-                    Comentarios
-                  </h3>
-                  <p className="text-[13.5px] text-slate-500 mt-1 mb-4">
-                    Responde tus posts
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => notifyAction('"Comentarios" estará disponible pronto', 'pronto')}
-                    className="px-5 py-2.5 rounded-full bg-[#164e43] hover:bg-[#164034] text-white text-[13px] font-semibold transition-colors cursor-pointer"
-                  >
-                    Contratar Comentarios
-                  </button>
-                </div>
-              </div>
-
-              {/* Right Card: TU EQUIPO */}
-              <div className="lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl p-5 flex flex-col justify-between">
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    TU EQUIPO · 30 DÍAS
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onNavigateToTab('planes')}
-                    className="text-[12px] font-semibold text-[#164e43] hover:text-[#10b981] cursor-pointer transition-colors"
-                  >
-                    {currentPlan}
-                  </button>
-                </div>
-
-                <div className="space-y-3">
-                  {/* Vendedor */}
-                  <div className="flex items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={() => onNavigateToTab('configuracion', 'informacion-general')}
-                      className="flex items-center gap-3 min-w-0 text-left group cursor-pointer"
-                    >
-                      <div className="w-10 h-10 rounded-full bg-[#f0fdf4] border border-emerald-200/80 text-[#164e43] flex items-center justify-center shrink-0">
-                        <MenuVendedorIcon className="w-[18px] h-[18px]" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-[13.5px] font-bold text-slate-900 group-hover:text-[#164e43] transition-colors truncate">
-                          Vendedor
-                        </div>
-                        <div className="text-[12px] text-slate-400 truncate">
-                          Tu negocio y métodos de pago
-                        </div>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onNavigateToTab('configuracion', 'informacion-general')}
-                      aria-label="Abrir Vendedor"
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
-                    >
-                      <IoEllipsisHorizontal className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {/* Campañas (Pronto) */}
-                  <div className="flex items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={() => notifyAction('"Campañas" estará disponible pronto', 'pronto')}
-                      className="flex items-center gap-3 min-w-0 text-left cursor-pointer"
-                    >
-                      <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200/80 text-slate-500 flex items-center justify-center shrink-0">
-                        <IoMegaphoneOutline className="w-[18px] h-[18px]" />
-                      </div>
-                      <div className="min-w-0 flex items-center gap-2">
-                        <span className="text-[13.5px] font-bold text-slate-700 truncate">
-                          Campañas
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 shrink-0">
-                          Pronto
-                        </span>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => notifyAction('"Campañas" estará disponible pronto', 'pronto')}
-                      aria-label="Campañas pronto"
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
-                    >
-                      <IoEllipsisHorizontal className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {/* Mi web */}
-                  <div className="flex items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={() => onNavigateToTab('configuracion', 'personalizacion')}
-                      className="flex items-center gap-3 min-w-0 text-left group cursor-pointer"
-                    >
-                      <div className="relative w-10 h-10 rounded-full bg-[#f0fdf4] border border-emerald-200/80 text-[#164e43] flex items-center justify-center shrink-0">
-                        <MenuMiWebIcon className="w-[18px] h-[18px]" />
-                        <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#10b981] border-2 border-white" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-[13.5px] font-bold text-slate-900 group-hover:text-[#164e43] transition-colors truncate">
-                          Mi web
-                        </div>
-                        <div className="text-[12px] text-slate-400 truncate">
-                          Tu catálogo en un link
-                        </div>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onNavigateToTab('configuracion', 'personalizacion')}
-                      aria-label="Abrir Mi web"
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
-                    >
-                      <IoEllipsisHorizontal className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* 4. Bottom Dark Banner: NOVEDADES (connected to real news from database) */}
-          <section className="rounded-2xl bg-[#062019] text-white p-5 sm:px-6 sm:py-5 relative overflow-hidden">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-4 min-w-0">
-                <div className="w-12 h-12 rounded-full bg-white/10 border border-white/15 flex items-center justify-center shrink-0 relative">
-                  <IoNotificationsOutline className="w-5 h-5 text-emerald-300" />
-                  {hasUnreadNews && (
-                    <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#10b981] border-2 border-[#062019]" />
-                  )}
-                </div>
-
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-300">
-                      NOVEDADES
-                    </span>
-                    {hasUnreadNews && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 text-[10px] font-bold">
-                        {unreadNews.length} nueva{unreadNews.length === 1 ? '' : 's'}
-                      </span>
-                    )}
-                  </div>
-                  <h4 className="text-[16px] sm:text-[18px] font-bold text-white truncate">
-                    {activeNewsItem
-                      ? activeNewsItem.title
-                      : 'Mantente al día con las novedades de LIDINI'}
-                  </h4>
-                  <p className="text-[13px] text-emerald-100/75 truncate mt-0.5">
-                    {activeNewsItem
-                      ? activeNewsItem.description || activeNewsItem.desc || 'Consulta los detalles de esta actualización.'
-                      : 'Aquí verás avisos, mejoras de catálogo y nuevas funciones para tu tienda.'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
-                {novedadesList.length > 1 && (
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setNewsIndex((prev) => (prev - 1 + novedadesList.length) % novedadesList.length)
-                      }
-                      aria-label="Novedad anterior"
-                      className="p-1.5 rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                    >
-                      <IoChevronBackOutline className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNewsIndex((prev) => (prev + 1) % novedadesList.length)}
-                      aria-label="Siguiente novedad"
-                      className="p-1.5 rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                    >
-                      <IoChevronForwardOutline className="w-4 h-4" />
-                    </button>
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowNewsModal(true);
-                    const now = new Date().toISOString();
-                    setLastSeenNewsTime(now);
-                    if (settings?.username) {
-                      localStorage.setItem(`lidini_news_seen_${settings.username}`, now);
-                    }
-                  }}
-                  className="px-5 py-2.5 rounded-full bg-white hover:bg-emerald-50 text-slate-900 text-[13px] font-bold transition-colors cursor-pointer shadow-xs"
-                >
-                  Ver novedades
-                </button>
-              </div>
-            </div>
-
-            {novedadesList.length > 1 && (
-              <div className="flex items-center justify-end gap-1.5 mt-3">
-                {novedadesList.slice(0, 6).map((_, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setNewsIndex(idx)}
-                    aria-label={`Novedad ${idx + 1}`}
-                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                      safeNewsIndex === idx ? 'w-4 bg-white' : 'w-1.5 bg-white/30 hover:bg-white/60'
-                    }`}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
+            </section>
+          </div>
         </div>
       )}
 

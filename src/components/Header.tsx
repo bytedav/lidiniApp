@@ -323,6 +323,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const [expandedSubmenus, setExpandedSubmenus] = useState<Record<string, boolean>>({});
 
   const asideRef = useRef<HTMLElement>(null);
+  const navRef = useRef<HTMLElement>(null);
 
   const [collapsedFlyout, setCollapsedFlyout] = useState<{
     entryId: string;
@@ -508,6 +509,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     window.addEventListener('resize', clampPosition);
     return () => window.removeEventListener('resize', clampPosition);
   }, [morePopover]);
+
+  useLayoutEffect(() => {
+    if (sidebarCollapsed && navRef.current) {
+      navRef.current.scrollTop = 0;
+    }
+  }, [sidebarCollapsed]);
 
   const toggleSidebar = () => {
     setCollapsedFlyout(null);
@@ -1385,7 +1392,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {/* Laptop / Desktop Left Sidebar (>= md) */}
       <aside
         ref={asideRef}
-        className={`hidden md:flex flex-col shrink-0 self-start bg-[#f8fafc] md:border-r md:border-slate-200/75 sticky top-0 h-[100dvh] z-30 transition-all duration-200 ${
+        className={`hidden md:flex flex-col shrink-0 self-start bg-[#f8fafc] sticky top-0 h-[100dvh] z-30 transition-all duration-200 ${
           sidebarCollapsed ? 'w-[68px]' : 'w-[248px]'
         }`}
       >
@@ -1545,6 +1552,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
         {/* Vertical Menu (non-scrollable in collapsed mode: only shows items fitting viewport height) */}
         <nav
+          ref={navRef}
           aria-label="Menú principal"
           className={`flex-1 min-h-0 py-1 space-y-0.5 ${
             sidebarCollapsed ? 'overflow-hidden px-2' : 'overflow-y-auto px-2.5'
@@ -2560,10 +2568,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
       )}
 
-      {/* Right Main Area: flat white workspace without rounded box borders */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-white">
+      {/* Right Main Area: unified #f8fafc workspace matching the menu bar background */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#f8fafc]">
         <div
-          className={`flex-1 flex flex-col min-w-0 min-h-0 bg-white ${
+          className={`flex-1 flex flex-col min-w-0 min-h-0 bg-[#f8fafc] ${
             activeTab === 'chatbot' ? 'md:overflow-hidden' : 'md:overflow-x-clip'
           }`}
         >
@@ -2574,7 +2582,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               onClick={toggleSidebar}
               title={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
               aria-label={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
-              className="p-1.5 -ml-1 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="p-1.5 -ml-1 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-white/90 transition-colors cursor-pointer"
             >
               <SidebarToggleIcon className="w-4 h-4" />
             </button>
