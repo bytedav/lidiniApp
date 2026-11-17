@@ -13,6 +13,7 @@ import {
   TimeRange
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
+import { notifyAction } from '../components/ActionToast';
 import { OrderFieldsEditor, sanitizeOrderFields } from './OrderFieldsEditor';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { useLiveSync } from '../hooks/useLiveSync';
@@ -196,8 +197,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     });
   };
 
-  const [savedSuccess, setSavedSuccess] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
   const [savingButtonId, setSavingButtonId] = useState<string | null>(null);
 
   // Form states
@@ -763,7 +762,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
 
   const triggerSaveNotification = async (buttonId: string = 'unsaved-modal'): Promise<boolean> => {
     if (savingButtonId !== null) return false;
-    setErrorMessage('');
     setSavingButtonId(buttonId);
     try {
       const updatedPaymentMethods: PaymentMethodsConfig = {
@@ -873,8 +871,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         const res: any = await Promise.resolve(onUpdateSettings(settingsPayload));
 
         if (res && res.success === false) {
-          setErrorMessage(res.error || 'No se pudieron guardar los cambios.');
-          setTimeout(() => setErrorMessage(''), 6000);
+          notifyAction(res.error || 'No se pudieron guardar los cambios.', 'error', {
+            title: 'Error al guardar',
+          });
           return false;
         }
 
@@ -899,8 +898,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       };
       dirtyRef.current = false;
       setHasUnsavedFieldChanges(false);
-      setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 2500);
+      notifyAction('Cambios guardados con éxito', 'success');
       return true;
     } finally {
       setSavingButtonId(null);
@@ -967,8 +965,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setShowAddCouponModal(false);
     setNewCouponCode('');
     setNewCouponDesc('');
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 2000);
+    notifyAction('Cambios guardados con éxito', 'success');
   };
 
   const handleDeleteCoupon = (id: string) => {
@@ -1001,31 +998,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           { id: 'cupones', label: 'Cupones y monto mínimo' },
         ]}
       />
-
-      {/* Save Toast notification matching image 5 */}
-      {savedSuccess && (
-        <div className="fixed top-5 right-5 z-50 bg-[#10b981] text-white px-4 py-3 rounded-md shadow-2xl text-xs font-medium flex items-center gap-3 animate-fade-in border border-emerald-400/40">
-          <div className="w-5 h-5 rounded-full border-2 border-white flex items-center justify-center shrink-0">
-            <IoCheckmarkOutline className="w-3.5 h-3.5 stroke-[3]" />
-          </div>
-          <div>
-            <div className="font-bold text-xs leading-tight">Cambios guardados con éxito</div>
-          </div>
-        </div>
-      )}
-
-      {/* Error Toast notification */}
-      {errorMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-[#dc2626] text-white px-4 py-3 rounded-md shadow-2xl text-xs font-medium flex items-center gap-3 animate-fade-in border border-rose-400/40">
-          <div className="w-5 h-5 rounded-full border-2 border-white flex items-center justify-center shrink-0 font-bold text-xs">
-            !
-          </div>
-          <div>
-            <div className="font-bold text-xs leading-tight">Error al guardar</div>
-            <div className="text-xs text-rose-100 mt-0.5">{errorMessage}</div>
-          </div>
-        </div>
-      )}
 
       {/* ========================================================
           SUBTAB 1: INFORMACIÓN GENERAL (screenshots 20, 21, 22, 23, 24)
@@ -1790,14 +1762,14 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                         const res = await onUpdateSettings({ isDisabled: false, disabledReason: '' });
                         if (res && res.success === false) {
                           setShowEnableAccountModal(false);
-                          setErrorMessage(res.error || 'No se pudo habilitar la cuenta.');
-                          setTimeout(() => setErrorMessage(''), 6000);
+                          notifyAction(res.error || 'No se pudo habilitar la cuenta.', 'error', {
+                            title: 'Error al guardar',
+                          });
                           return;
                         }
                         setIsAccountDisabled(false);
                         setShowEnableAccountModal(false);
-                        setSavedSuccess(true);
-                        setTimeout(() => setSavedSuccess(false), 2500);
+                        notifyAction('Cambios guardados con éxito', 'success');
                       } finally {
                         setIsTogglingAccount(false);
                       }
@@ -1860,14 +1832,14 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                         });
                         if (res && res.success === false) {
                           setShowDisableAccountModal(false);
-                          setErrorMessage(res.error || 'No se pudo deshabilitar la cuenta.');
-                          setTimeout(() => setErrorMessage(''), 6000);
+                          notifyAction(res.error || 'No se pudo deshabilitar la cuenta.', 'error', {
+                            title: 'Error al guardar',
+                          });
                           return;
                         }
                         setIsAccountDisabled(true);
                         setShowDisableAccountModal(false);
-                        setSavedSuccess(true);
-                        setTimeout(() => setSavedSuccess(false), 2500);
+                        notifyAction('Cambios guardados con éxito', 'success');
                       } finally {
                         setIsTogglingAccount(false);
                       }
@@ -2307,8 +2279,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                         setPaymentMethods(updatedPm);
                         savedRelationalSnapshotRef.current.paymentMethods = JSON.stringify(updatedPm);
                         await onUpdateSettings({ paymentMethods: updatedPm });
-                        setSavedSuccess(true);
-                        setTimeout(() => setSavedSuccess(false), 2000);
+                        notifyAction('Cambios guardados con éxito', 'success');
                       }}
                       className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                     />
@@ -2342,8 +2313,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                         setPaymentMethods(updatedPm);
                         savedRelationalSnapshotRef.current.paymentMethods = JSON.stringify(updatedPm);
                         await onUpdateSettings({ paymentMethods: updatedPm });
-                        setSavedSuccess(true);
-                        setTimeout(() => setSavedSuccess(false), 2000);
+                        notifyAction('Cambios guardados con éxito', 'success');
                       }}
                       className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                     />
@@ -2406,8 +2376,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                         setPaymentMethods(updatedPm);
                         savedRelationalSnapshotRef.current.paymentMethods = JSON.stringify(updatedPm);
                         await onUpdateSettings({ paymentMethods: updatedPm });
-                        setSavedSuccess(true);
-                        setTimeout(() => setSavedSuccess(false), 2000);
+                        notifyAction('Cambios guardados con éxito', 'success');
                       }}
                       className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                     />
@@ -2494,8 +2463,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                         setPaymentMethods(updatedPm);
                         savedRelationalSnapshotRef.current.paymentMethods = JSON.stringify(updatedPm);
                         await onUpdateSettings({ paymentMethods: updatedPm });
-                        setSavedSuccess(true);
-                        setTimeout(() => setSavedSuccess(false), 2000);
+                        notifyAction('Cambios guardados con éxito', 'success');
                       }}
                       className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
                     />

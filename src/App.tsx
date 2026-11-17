@@ -44,11 +44,19 @@ import {
 import { deleteImageFromR2 } from './services/r2Service';
 import { supabase } from './utils/supabase';
 import { DashboardLayout } from './components/Header';
+import { ActionToastHost, notifyAction } from './components/ActionToast';
+import {
+  IoAlertCircleOutline,
+  IoCheckmarkCircle,
+  IoCloseOutline,
+  IoSparklesOutline,
+} from './components/Icons';
 import { BalanceModal } from './components/BalanceModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { HomeView } from './views/HomeView';
 import { ProductsView } from './views/ProductsView';
+import { PromotionsView } from './views/PromotionsView';
 import { ReportsView } from './views/ReportsView';
 import { SettingsView } from './views/SettingsView';
 import { PromoteView } from './views/PromoteView';
@@ -1246,6 +1254,13 @@ export default function App() {
                 onSubTabChange={setPromoteSubTab}
               />
             )}
+            {activeTab === 'promociones' && (
+              <PromotionsView
+                settings={settings}
+                products={products}
+                categories={categories}
+              />
+            )}
             {activeTab === 'chatbot' && (
               <ChatbotView
                 settings={settings}
@@ -1301,24 +1316,33 @@ export default function App() {
 
       {authNotice && (
         <div
-          role="status"
-          className={`fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[calc(100%-2rem)] max-w-md rounded-xl px-4 py-3 shadow-lg border text-sm font-semibold flex items-start gap-3 ${
-            authNotice.type === 'error'
-              ? 'bg-red-50 border-red-200 text-red-800'
-              : authNotice.type === 'info'
-              ? 'bg-sky-50 border-sky-200 text-sky-800'
-              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-          }`}
+          role={authNotice.type === 'error' ? 'alert' : 'status'}
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-[125] w-auto max-w-[calc(100vw-2rem)] sm:max-w-md animate-fade-in"
         >
-          <span className="flex-1">{authNotice.text}</span>
-          <button
-            type="button"
-            onClick={() => setAuthNotice(null)}
-            aria-label="Cerrar aviso"
-            className="opacity-60 hover:opacity-100 cursor-pointer leading-none text-base"
-          >
-            ✕
-          </button>
+          <div className="bg-[#062019] text-white px-4 py-3 rounded-2xl shadow-[0_14px_34px_rgba(6,32,25,0.34)] border border-emerald-500/25 flex items-center gap-3">
+            {authNotice.type === 'error' ? (
+              <span className="w-5 h-5 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
+                <IoAlertCircleOutline className="w-4 h-4" />
+              </span>
+            ) : authNotice.type === 'info' ? (
+              <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-[#34d399] flex items-center justify-center shrink-0">
+                <IoSparklesOutline className="w-3.5 h-3.5" />
+              </span>
+            ) : (
+              <IoCheckmarkCircle className="w-5 h-5 text-[#22c55e] shrink-0" />
+            )}
+            <span className="flex-1 text-[13px] font-medium leading-snug text-white">
+              {authNotice.text}
+            </span>
+            <button
+              type="button"
+              onClick={() => setAuthNotice(null)}
+              aria-label="Cerrar aviso"
+              className="p-1 -mr-1 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            >
+              <IoCloseOutline className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -1425,11 +1449,12 @@ export default function App() {
                 if (!text || globalFeedbackSent) return;
                 setGlobalFeedbackSent(true);
                 await submitFeedbackToSupabase(settings.username, text);
+                notifyAction('¡Gracias por tu opinión! La hemos recibido.', 'success');
                 window.setTimeout(() => {
                   setGlobalFeedbackSent(false);
                   setIsFeedbackModalOpen(false);
                   setGlobalFeedbackText('');
-                }, 450);
+                }, 300);
               }}
             >
               <textarea
@@ -1461,6 +1486,7 @@ export default function App() {
         </div>
       )}
 
+      <ActionToastHost />
       <OfflineIndicator />
       <AppUpdateBanner />
     </div>

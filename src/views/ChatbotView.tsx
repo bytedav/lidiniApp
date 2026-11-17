@@ -20,6 +20,7 @@ import {
   IoSend,
 } from '../components/Icons';
 import { StoreSettings } from '../types';
+import { notifyAction } from '../components/ActionToast';
 import { useLiveSync } from '../hooks/useLiveSync';
 import {
   ChatbotConfigDTO,
@@ -314,7 +315,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   const [qrImageUrl, setQrImageUrl] = useState<string>('');
   const [connectingNow, setConnectingNow] = useState(false);
-  const [toastMsg, setToastMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   // Modals & media viewer
   const [isGuideOpen, setIsGuideOpen] = useState(false);
@@ -368,10 +368,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const isStartingRecordingRef = useRef<boolean>(false);
 
   const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
-    setToastMsg({ text, type });
-    window.setTimeout(() => {
-      setToastMsg((prev) => (prev?.text === text ? null : prev));
-    }, 3800);
+    notifyAction(text, type);
   }, []);
 
   const sortConversationsByRecent = useCallback((list: ChatbotConversationDTO[]) => {
@@ -1451,16 +1448,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           : 'px-2.5 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-8 space-y-4 overflow-y-auto'
       }`}
     >
-      {toastMsg && (
-        <div
-          className={`fixed bottom-5 right-5 z-50 text-white text-xs font-semibold px-4 py-2.5 rounded-lg shadow-lg animate-fade-in ${
-            toastMsg.type === 'error' ? 'bg-rose-700' : 'bg-[#1e5144]'
-          }`}
-        >
-          {toastMsg.text}
-        </div>
-      )}
-
       {/* =================================================================
           CONEXIÓN WHATSAPP (DESCONECTADO / CONECTANDO / QR)
          ================================================================= */}

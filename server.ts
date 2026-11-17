@@ -4816,6 +4816,519 @@ app.post('/api/coupons/delete', async (req, res) => {
   }
 });
 
+let promotionsTablesReady = false;
+let promotionsTablesPromise: Promise<void> | null = null;
+const memoryPromotionsByStore = new Map<string, any[]>();
+const memoryPromotionHistoryByStore = new Map<string, any[]>();
+
+async function ensurePromotionsTables(): Promise<void> {
+  if (!process.env.DATABASE_URL || promotionsTablesReady) return;
+  if (promotionsTablesPromise) return promotionsTablesPromise;
+  promotionsTablesPromise = (async () => {
+    try {
+      await prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "promotions" (
+          "id" text PRIMARY KEY,
+          "storeId" text NOT NULL,
+          "name" text NOT NULL,
+          "type" text NOT NULL DEFAULT 'descuento',
+          "discountMode" text DEFAULT 'porcentaje',
+          "discountValue" numeric(10,2) DEFAULT 0,
+          "minPurchase" numeric(10,2),
+          "maxDiscountCap" numeric(10,2),
+          "buyQuantity" integer,
+          "payQuantity" integer,
+          "giftDescription" text,
+          "scope" text NOT NULL DEFAULT 'todo_catalogo',
+          "productIds" jsonb NOT NULL DEFAULT '[]'::jsonb,
+          "tagFilterMode" text NOT NULL DEFAULT 'todos',
+          "categoryNames" jsonb NOT NULL DEFAULT '[]'::jsonb,
+          "excludedProductIds" jsonb NOT NULL DEFAULT '[]'::jsonb,
+          "firstPurchaseOnly" boolean NOT NULL DEFAULT false,
+          "code" text,
+          "startDate" text,
+          "endDate" text,
+          "maxTotalUses" integer,
+          "maxUsesPerCustomer" integer,
+          "isActive" boolean NOT NULL DEFAULT true,
+          "createdAt" timestamptz NOT NULL DEFAULT now(),
+          "updatedAt" timestamptz NOT NULL DEFAULT now()
+        )
+      `);
+      await prisma.$executeRawUnsafe(`
+        CREATE INDEX IF NOT EXISTS "promotions_store_idx" ON "promotions" ("storeId", "createdAt" DESC)
+      `);
+      await prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "promotion_history" (
+          "id" text PRIMARY KEY,
+          "storeId" text NOT NULL,
+          "action" text NOT NULL,
+          "summary" text NOT NULL,
+          "actorLabel" text NOT NULL DEFAULT 'Tú · desde el panel',
+          "targetPromotionId" text NOT NULL,
+          "previousPromotion" jsonb,
+          "createdAt" timestamptz NOT NULL DEFAULT now()
+        )
+      `);
+      await prisma.$executeRawUnsafe(`
+        CREATE INDEX IF NOT EXISTS "promotion_history_store_idx" ON "promotion_history" ("storeId", "createdAt" DESC)
+      `);
+      promotionsTablesReady = true;
+    } catch (e: any) {
+      console.warn('[Promotions] Error asegurando tablas:', e?.message || e);
+    } finally {
+      promotionsTablesPromise = null;
+    }
+  })();
+  return promotionsTablesPromise;
+}
+
+function mapDbPromotionRow(row: any) {
+  if (!row) return null;
+  const parseArr = (v: any): string[] => {
+    if (Array.isArray(v)) return v.map(String);
+    if (typeof v === 'string') {
+      try {
+        const parsed = JSON.parse(v);
+        return Array.isArray(parsed) ? parsed.map(String) : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  };
+  return {
+    id: String(row.id),
+    storeId: String(row.storeId || ''),
+    name: String(row.name || ''),
+    type: String(row.type || 'descuento'),
+    discountMode: row.discountMode ? String(row.discountMode) : 'porcentaje',
+    discountValue: row.discountValue != null ? Number(row.discountValue) : 0,
+    minPurchase: row.minPurchase != null ? Number(row.minPurchase) : null,
+    maxDiscountCap: row.maxDiscountCap != null ? Number(row.maxDiscountCap) : null,
+    buyQuantity: row.buyQuantity != null ? Number(row.buyQuantity) : undefined,
+    payQuantity: row.payQuantity != null ? Number(row.payQuantity) : undefined,
+    giftDescription: row.giftDescription != null ? String(row.giftDescription) : undefined,
+    scope: String(row.scope || 'todo_catalogo'),
+    productIds: parseArr(row.productIds),
+    tagFilterMode: String(row.tagFilterMode || 'todos'),
+    categoryNames: parseArr(row.categoryNames),
+    excludedProductIds: parseArr(row.excludedProductIds),
+    firstPurchaseOnly: Boolean(row.firstPurchaseOnly),
+    code: row.code ? String(row.code) : null,
+    startDate: row.startDate ? String(row.startDate) : null,
+    endDate: row.endDate ? String(row.endDate) : null,
+    maxTotalUses: row.maxTotalUses != null ? Number(row.maxTotalUses) : null,
+    maxUsesPerCustomer: row.maxUsesPerCustomer != null ? Number(row.maxUsesPerCustomer) : null,
+    isActive: row.isActive !== false,
+    createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt || new Date().toISOString()),
+    updatedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString() : String(row.updatedAt || new Date().toISOString()),
+  };
+}
+
+function mapDbHistoryRow(row: any) {
+  if (!row) return null;
+  let prevPromo: any = null;
+  if (row.previousPromotion) {
+    if (typeof row.previousPromotion === 'string') {
+      try { prevPromo = JSON.parse(row.previousPromotion); } catch { prevPromo = null; }
+    } else {
+      prevPromo = row.previousPromotion;
+    }
+  }
+  return {
+    id: String(row.id),
+    action: String(row.action || 'create'),
+    summary: String(row.summary || ''),
+    actorLabel: String(row.actorLabel || 'Tú · desde el panel'),
+    targetPromotionId: String(row.targetPromotionId || ''),
+    previousPromotion: prevPromo,
+    createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt || new Date().toISOString()),
+  };
+}
+
+async function listStorePromotionsAndHistory(storeId: string) {
+  if (!process.env.DATABASE_URL) {
+    return {
+      promotions: [...(memoryPromotionsByStore.get(storeId) || [])],
+      history: [...(memoryPromotionHistoryByStore.get(storeId) || [])],
+    };
+  }
+  await ensurePromotionsTables();
+  const [promoRows, histRows] = await Promise.all([
+    prisma.$queryRawUnsafe<any[]>(
+      `SELECT * FROM "promotions" WHERE "storeId" = $1 ORDER BY "createdAt" DESC`,
+      storeId
+    ),
+    prisma.$queryRawUnsafe<any[]>(
+      `SELECT * FROM "promotion_history" WHERE "storeId" = $1 ORDER BY "createdAt" DESC LIMIT 10`,
+      storeId
+    ),
+  ]);
+  return {
+    promotions: (promoRows || []).map(mapDbPromotionRow).filter(Boolean),
+    history: (histRows || []).map(mapDbHistoryRow).filter(Boolean),
+  };
+}
+
+async function upsertPromotionRecord(storeId: string, p: any) {
+  const nowIso = new Date().toISOString();
+  const promoId = String(p.id || `promo_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+  const normalized = {
+    id: promoId,
+    storeId,
+    name: String(p.name || 'Promoción').trim() || 'Promoción',
+    type: String(p.type || 'descuento'),
+    discountMode: p.discountMode ? String(p.discountMode) : 'porcentaje',
+    discountValue: p.discountValue != null && Number.isFinite(Number(p.discountValue)) ? Number(p.discountValue) : 0,
+    minPurchase: p.minPurchase != null && Number.isFinite(Number(p.minPurchase)) ? Number(p.minPurchase) : null,
+    maxDiscountCap: p.maxDiscountCap != null && Number.isFinite(Number(p.maxDiscountCap)) ? Number(p.maxDiscountCap) : null,
+    buyQuantity: p.buyQuantity != null && Number.isFinite(Number(p.buyQuantity)) ? Number(p.buyQuantity) : null,
+    payQuantity: p.payQuantity != null && Number.isFinite(Number(p.payQuantity)) ? Number(p.payQuantity) : null,
+    giftDescription: p.giftDescription ? String(p.giftDescription) : null,
+    scope: String(p.scope || 'todo_catalogo'),
+    productIds: Array.isArray(p.productIds) ? p.productIds.map(String) : [],
+    tagFilterMode: String(p.tagFilterMode || 'todos'),
+    categoryNames: Array.isArray(p.categoryNames) ? p.categoryNames.map(String) : [],
+    excludedProductIds: Array.isArray(p.excludedProductIds) ? p.excludedProductIds.map(String) : [],
+    firstPurchaseOnly: Boolean(p.firstPurchaseOnly),
+    code: p.code ? String(p.code).trim().toUpperCase() : null,
+    startDate: p.startDate ? String(p.startDate).trim() : null,
+    endDate: p.endDate ? String(p.endDate).trim() : null,
+    maxTotalUses: p.maxTotalUses != null && Number.isFinite(Number(p.maxTotalUses)) ? Number(p.maxTotalUses) : null,
+    maxUsesPerCustomer: p.maxUsesPerCustomer != null && Number.isFinite(Number(p.maxUsesPerCustomer)) ? Number(p.maxUsesPerCustomer) : null,
+    isActive: p.isActive !== false,
+    createdAt: p.createdAt ? String(p.createdAt) : nowIso,
+    updatedAt: nowIso,
+  };
+
+  if (!process.env.DATABASE_URL) {
+    const list = memoryPromotionsByStore.get(storeId) || [];
+    const idx = list.findIndex((item) => item.id === normalized.id);
+    if (idx >= 0) {
+      list[idx] = { ...normalized, createdAt: list[idx].createdAt };
+    } else {
+      list.unshift(normalized);
+    }
+    memoryPromotionsByStore.set(storeId, list);
+    return normalized;
+  }
+
+  await ensurePromotionsTables();
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO "promotions" (
+       "id", "storeId", "name", "type", "discountMode", "discountValue",
+       "minPurchase", "maxDiscountCap", "buyQuantity", "payQuantity", "giftDescription",
+       "scope", "productIds", "tagFilterMode", "categoryNames", "excludedProductIds",
+       "firstPurchaseOnly", "code", "startDate", "endDate", "maxTotalUses", "maxUsesPerCustomer",
+       "isActive", "createdAt", "updatedAt"
+     ) VALUES (
+       $1, $2, $3, $4, $5, $6::numeric(10,2),
+       $7::numeric(10,2), $8::numeric(10,2), $9::integer, $10::integer, $11,
+       $12, $13::jsonb, $14, $15::jsonb, $16::jsonb,
+       $17::boolean, $18, $19, $20, $21::integer, $22::integer,
+       $23::boolean, $24::timestamptz, now()
+     )
+     ON CONFLICT ("id") DO UPDATE SET
+       "name" = EXCLUDED."name",
+       "type" = EXCLUDED."type",
+       "discountMode" = EXCLUDED."discountMode",
+       "discountValue" = EXCLUDED."discountValue",
+       "minPurchase" = EXCLUDED."minPurchase",
+       "maxDiscountCap" = EXCLUDED."maxDiscountCap",
+       "buyQuantity" = EXCLUDED."buyQuantity",
+       "payQuantity" = EXCLUDED."payQuantity",
+       "giftDescription" = EXCLUDED."giftDescription",
+       "scope" = EXCLUDED."scope",
+       "productIds" = EXCLUDED."productIds",
+       "tagFilterMode" = EXCLUDED."tagFilterMode",
+       "categoryNames" = EXCLUDED."categoryNames",
+       "excludedProductIds" = EXCLUDED."excludedProductIds",
+       "firstPurchaseOnly" = EXCLUDED."firstPurchaseOnly",
+       "code" = EXCLUDED."code",
+       "startDate" = EXCLUDED."startDate",
+       "endDate" = EXCLUDED."endDate",
+       "maxTotalUses" = EXCLUDED."maxTotalUses",
+       "maxUsesPerCustomer" = EXCLUDED."maxUsesPerCustomer",
+       "isActive" = EXCLUDED."isActive",
+       "updatedAt" = now()`,
+    normalized.id,
+    storeId,
+    normalized.name,
+    normalized.type,
+    normalized.discountMode,
+    normalized.discountValue,
+    normalized.minPurchase,
+    normalized.maxDiscountCap,
+    normalized.buyQuantity,
+    normalized.payQuantity,
+    normalized.giftDescription,
+    normalized.scope,
+    JSON.stringify(normalized.productIds),
+    normalized.tagFilterMode,
+    JSON.stringify(normalized.categoryNames),
+    JSON.stringify(normalized.excludedProductIds),
+    normalized.firstPurchaseOnly,
+    normalized.code,
+    normalized.startDate,
+    normalized.endDate,
+    normalized.maxTotalUses,
+    normalized.maxUsesPerCustomer,
+    normalized.isActive,
+    normalized.createdAt
+  );
+  return normalized;
+}
+
+async function appendPromotionHistory(
+  storeId: string,
+  entry: {
+    action: string;
+    summary: string;
+    targetPromotionId: string;
+    previousPromotion?: any;
+  }
+) {
+  const histEntry = {
+    id: `ph_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    storeId,
+    action: entry.action,
+    summary: entry.summary,
+    actorLabel: 'Tú · desde el panel',
+    targetPromotionId: entry.targetPromotionId,
+    previousPromotion: entry.previousPromotion || null,
+    createdAt: new Date().toISOString(),
+  };
+
+  if (!process.env.DATABASE_URL) {
+    const list = memoryPromotionHistoryByStore.get(storeId) || [];
+    list.unshift(histEntry);
+    memoryPromotionHistoryByStore.set(storeId, list.slice(0, 10));
+    return histEntry;
+  }
+
+  await ensurePromotionsTables();
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO "promotion_history" (
+       "id", "storeId", "action", "summary", "actorLabel", "targetPromotionId", "previousPromotion", "createdAt"
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, now())`,
+    histEntry.id,
+    storeId,
+    histEntry.action,
+    histEntry.summary,
+    histEntry.actorLabel,
+    histEntry.targetPromotionId,
+    histEntry.previousPromotion ? JSON.stringify(histEntry.previousPromotion) : null
+  );
+  return histEntry;
+}
+
+app.get('/api/promotions', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado' });
+    }
+    const cleanSlug = String(req.query.storeSlug || '').toLowerCase().trim();
+    if (!cleanSlug) {
+      return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+    }
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+
+    const result = await listStorePromotionsAndHistory(store.id);
+    return res.json({ success: true, ...result });
+  } catch (err: any) {
+    console.error('Error in GET /api/promotions:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al cargar promociones' });
+  }
+});
+
+app.post('/api/promotions', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado' });
+    }
+    const { storeSlug, promotion, historySummary, action } = req.body || {};
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+    if (!cleanSlug || !promotion) {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+    }
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+      return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+    }
+
+    const currentData = await listStorePromotionsAndHistory(store.id);
+    const existing = currentData.promotions.find((item: any) => item && item.id === promotion.id) || null;
+    const saved = await upsertPromotionRecord(store.id, promotion);
+    await appendPromotionHistory(store.id, {
+      action: action || (existing ? 'update' : 'create'),
+      summary: String(historySummary || saved.name),
+      targetPromotionId: saved.id,
+      previousPromotion: existing,
+    });
+
+    const updated = await listStorePromotionsAndHistory(store.id);
+    return res.json({ success: true, promotion: saved, ...updated });
+  } catch (err: any) {
+    console.error('Error in POST /api/promotions:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al guardar promoción' });
+  }
+});
+
+app.post('/api/promotions/undo', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado' });
+    }
+    const { storeSlug, historyId } = req.body || {};
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+    if (!cleanSlug || !historyId) {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+    }
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+
+    const currentData = await listStorePromotionsAndHistory(store.id);
+    const entry = currentData.history.find((h: any) => h && h.id === historyId);
+    if (!entry) {
+      return res.status(404).json({ success: false, error: 'Cambio no encontrado' });
+    }
+
+    if (entry.action === 'create' || entry.action === 'duplicate') {
+      if (!process.env.DATABASE_URL) {
+        const list = memoryPromotionsByStore.get(store.id) || [];
+        memoryPromotionsByStore.set(
+          store.id,
+          list.filter((item) => item.id !== entry.targetPromotionId)
+        );
+      } else {
+        await ensurePromotionsTables();
+        await prisma.$executeRawUnsafe(
+          `DELETE FROM "promotions" WHERE "storeId" = $1 AND "id" = $2`,
+          store.id,
+          entry.targetPromotionId
+        );
+      }
+    } else if (entry.previousPromotion) {
+      await upsertPromotionRecord(store.id, entry.previousPromotion);
+    }
+
+    if (!process.env.DATABASE_URL) {
+      const hist = memoryPromotionHistoryByStore.get(store.id) || [];
+      memoryPromotionHistoryByStore.set(
+        store.id,
+        hist.filter((h) => h.id !== historyId)
+      );
+    } else {
+      await prisma.$executeRawUnsafe(
+        `DELETE FROM "promotion_history" WHERE "storeId" = $1 AND "id" = $2`,
+        store.id,
+        historyId
+      );
+    }
+
+    const updated = await listStorePromotionsAndHistory(store.id);
+    return res.json({ success: true, ...updated });
+  } catch (err: any) {
+    console.error('Error in POST /api/promotions/undo:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al deshacer cambio' });
+  }
+});
+
+app.patch('/api/promotions/:id', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado' });
+    }
+    const promoId = String(req.params.id || '').trim();
+    const { storeSlug, isActive, historySummary } = req.body || {};
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+    if (!cleanSlug || !promoId || typeof isActive !== 'boolean') {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+    }
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+
+    const currentData = await listStorePromotionsAndHistory(store.id);
+    const existing = currentData.promotions.find((item: any) => item && item.id === promoId);
+    if (!existing) return res.status(404).json({ success: false, error: 'Promoción no encontrada' });
+
+    await upsertPromotionRecord(store.id, { ...existing, isActive });
+    await appendPromotionHistory(store.id, {
+      action: 'toggle',
+      summary: String(historySummary || existing.name),
+      targetPromotionId: promoId,
+      previousPromotion: existing,
+    });
+
+    const updated = await listStorePromotionsAndHistory(store.id);
+    return res.json({ success: true, ...updated });
+  } catch (err: any) {
+    console.error('Error in PATCH /api/promotions/:id:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar promoción' });
+  }
+});
+
+app.delete('/api/promotions/:id', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado' });
+    }
+    const promoId = String(req.params.id || '').trim();
+    const cleanSlug = String(req.body?.storeSlug || req.query.storeSlug || '').toLowerCase().trim();
+    const historySummary = String(req.body?.historySummary || '').trim();
+    if (!cleanSlug || !promoId) {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+    }
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+
+    const currentData = await listStorePromotionsAndHistory(store.id);
+    const existing = currentData.promotions.find((item: any) => item && item.id === promoId);
+    if (!existing) return res.status(404).json({ success: false, error: 'Promoción no encontrada' });
+
+    if (!process.env.DATABASE_URL) {
+      const list = memoryPromotionsByStore.get(store.id) || [];
+      memoryPromotionsByStore.set(
+        store.id,
+        list.filter((item) => item.id !== promoId)
+      );
+    } else {
+      await ensurePromotionsTables();
+      await prisma.$executeRawUnsafe(
+        `DELETE FROM "promotions" WHERE "storeId" = $1 AND "id" = $2`,
+        store.id,
+        promoId
+      );
+    }
+
+    await appendPromotionHistory(store.id, {
+      action: 'delete',
+      summary: historySummary || `Eliminada: ${existing.name}`,
+      targetPromotionId: promoId,
+      previousPromotion: existing,
+    });
+
+    const updated = await listStorePromotionsAndHistory(store.id);
+    return res.json({ success: true, ...updated });
+  } catch (err: any) {
+    console.error('Error in DELETE /api/promotions/:id:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar promoción' });
+  }
+});
+
 app.post('/api/order-fields/delete', async (req, res) => {
   try {
     const auth = await getVerifiedAuth(req, res);

@@ -1,6 +1,7 @@
 export type MainTab = 
   | 'inicio' 
   | 'productos' 
+  | 'promociones'
   | 'reportes' 
   | 'configuracion' 
   | 'promocionar'
@@ -478,4 +479,56 @@ export const PLANS_CONFIG: Record<'inicial' | 'comercial' | 'premium', PlanDefin
     },
   },
 };
+
+export type PromotionType =
+  | 'descuento'
+  | 'por_cantidad'
+  | 'regalo_compra'
+  | 'pack'
+  | 'envio_gratis';
+
+export type PromotionDiscountMode = 'porcentaje' | 'monto_fijo';
+
+export type PromotionScope = 'todo_catalogo' | 'productos_especificos';
+
+export type PromotionTagFilter = 'todos' | 'por_categoria' | 'excluir_productos';
+
+export interface Promotion {
+  id: string;
+  storeId?: string;
+  name: string;
+  type: PromotionType;
+  discountMode?: PromotionDiscountMode;
+  discountValue?: number;
+  minPurchase?: number | null;
+  maxDiscountCap?: number | null;
+  buyQuantity?: number;
+  payQuantity?: number;
+  giftDescription?: string;
+  scope: PromotionScope;
+  productIds: string[];
+  tagFilterMode: PromotionTagFilter;
+  categoryNames: string[];
+  excludedProductIds: string[];
+  firstPurchaseOnly: boolean;
+  code?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  maxTotalUses?: number | null;
+  maxUsesPerCustomer?: number | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PromotionHistoryEntry {
+  id: string;
+  action: 'create' | 'update' | 'toggle' | 'duplicate' | 'delete';
+  summary: string;
+  actorLabel: string;
+  createdAt: string;
+  previousPromotion?: Promotion | null;
+  targetPromotionId: string;
+}
+
 

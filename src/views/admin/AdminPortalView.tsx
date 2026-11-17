@@ -19,6 +19,7 @@ import {
   IoLogoWhatsapp,
 } from '../../components/Icons';
 import { DashboardLayout } from '../../components/Header';
+import { notifyAction } from '../../components/ActionToast';
 import { useLiveSync } from '../../hooks/useLiveSync';
 import {
   isPrivateMediaUrl,
@@ -170,11 +171,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   const [isDeletingNews, setIsDeletingNews] = useState(false);
 
   // Notificación tipo toast
-  const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
-
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
-    setToastMessage({ text, type });
-    setTimeout(() => setToastMessage(null), 4000);
+    notifyAction(text, type);
   };
 
   // 1. Verificación inicial de rol
@@ -789,24 +787,6 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc] text-slate-800 overflow-x-clip">
-      {/* Toast Notificación */}
-      {toastMessage && (
-        <div
-          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 animate-fade-in ${
-            toastMessage.type === 'success'
-              ? 'bg-emerald-900 text-white border-emerald-700'
-              : 'bg-rose-900 text-white border-rose-700'
-          }`}
-        >
-          {toastMessage.type === 'success' ? (
-            <IoCheckmarkOutline className="w-4 h-4 text-emerald-400" />
-          ) : (
-            <IoAlertCircleOutline className="w-4 h-4 text-rose-400" />
-          )}
-          <span>{toastMessage.text}</span>
-        </div>
-      )}
-
       {/* Layout principal con sidebar en laptop */}
       <DashboardLayout
         activeTab={activeTab as any}

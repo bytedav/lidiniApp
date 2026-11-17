@@ -53,6 +53,7 @@ import {
 } from './Icons';
 import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
 import { PWAInstallButton } from './PWAInstallButton';
+import { notifyAction } from './ActionToast';
 
 export interface HeaderProps {
   activeTab: any;
@@ -309,7 +310,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   });
 
   const [expandedSubmenus, setExpandedSubmenus] = useState<Record<string, boolean>>({});
-  const [comingSoonNotice, setComingSoonNotice] = useState<string | null>(null);
 
   const asideRef = useRef<HTMLElement>(null);
 
@@ -361,12 +361,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const teamTriggerRef = useRef<HTMLButtonElement>(null);
 
   const triggerComingSoon = (label: string) => {
-    setComingSoonNotice(`"${label}" estará disponible pronto`);
-    window.setTimeout(() => {
-      setComingSoonNotice((prev) =>
-        prev === `"${label}" estará disponible pronto` ? null : prev
-      );
-    }, 2200);
+    notifyAction(`"${label}" estará disponible pronto`, 'pronto');
   };
 
   useEffect(() => {
@@ -719,8 +714,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         id: 'promociones',
         label: 'Promociones',
         icon: <MenuPromocionesIcon className="w-[18px] h-[18px]" />,
-        badgeText: 'Pronto',
-        comingSoon: true,
+        isActive: activeTab === 'promociones',
+        onClick: () => navigateTo('promociones'),
       },
       {
         id: 'contactos',
@@ -1257,14 +1252,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   return (
     <div className="flex-1 flex flex-col md:flex-row min-h-0">
-      {/* Subtle toast notification for Pronto options */}
-      {comingSoonNotice && (
-        <div className="fixed bottom-5 right-5 z-[60] bg-[#164e43] text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2 animate-fade-in pointer-events-none">
-          <IoSparklesOutline className="w-4 h-4 text-[#10b981] shrink-0" />
-          <span>{comingSoonNotice}</span>
-        </div>
-      )}
-
       {/* Mobile Header (< md): intact */}
       <Header
         className="md:hidden"

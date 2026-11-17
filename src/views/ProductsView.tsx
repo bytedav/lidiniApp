@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { Product } from '../types';
 import { AddProductDrawer } from './AddProductDrawer';
 import { getActiveSession } from '../services/storeService';
+import { notifyAction } from '../components/ActionToast';
 import { useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { generateProductsPlanillaXlsx, parseProductsPlanillaXlsx } from '../utils/planillaExcel';
 import { 
@@ -274,7 +275,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [priceAmount, setPriceAmount] = useState('');
   const [applyBasePrice, setApplyBasePrice] = useState(true);
   const [roundAmounts, setRoundAmounts] = useState(false);
-  const [priceNotification, setPriceNotification] = useState<string | null>(null);
 
   // Mass Dimensions Update state (image_615112c4.png / image_ad3c1d17.png)
   const [dimTarget, setDimTarget] = useState<'todos' | 'categoria'>('todos');
@@ -424,8 +424,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       setHasOrderChanges(false);
       setDraftCategories(null);
       setDraftProducts(null);
-      setPriceNotification('¡Orden guardado con éxito!');
-      setTimeout(() => setPriceNotification(null), 2600);
+      notifyAction('¡Orden guardado con éxito!', 'success');
     } finally {
       setIsSavingOrder(false);
     }
@@ -795,9 +794,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     const url = effectiveSlug ? `${baseDomain}/${effectiveSlug}/${prodId}` : `${baseDomain}/${prodId}`;
     await copyTextToClipboard(url);
     setCopiedId(prodId);
-    setPriceNotification('Copiado');
+    notifyAction('Enlace copiado', 'success', { durationMs: 2000 });
     setTimeout(() => setCopiedId(null), 1800);
-    setTimeout(() => setPriceNotification((prev) => (prev === 'Copiado' ? null : prev)), 2000);
   };
 
   const handleCopyCategoryLink = async (catName: string) => {
@@ -806,9 +804,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     const url = effectiveSlug ? `${baseDomain}/${effectiveSlug}/${encodeURIComponent(cleanCat)}` : `${baseDomain}/${encodeURIComponent(cleanCat)}`;
     await copyTextToClipboard(url);
     setCopiedId(`cat-${catName}`);
-    setPriceNotification('Copiado');
+    notifyAction('Enlace copiado', 'success', { durationMs: 2000 });
     setTimeout(() => setCopiedId(null), 1800);
-    setTimeout(() => setPriceNotification((prev) => (prev === 'Copiado' ? null : prev)), 2000);
   };
 
   // Sort alphabetically
@@ -851,8 +848,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     try {
       await Promise.resolve(onUpdateProducts(updated));
       setShowPriceModal(false);
-      setPriceNotification('¡Precios actualizados masivamente con éxito!');
-      setTimeout(() => setPriceNotification(null), 3000);
+      notifyAction('¡Precios actualizados masivamente con éxito!', 'success');
     } finally {
       setIsSavingMassPrices(false);
     }
@@ -878,8 +874,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     try {
       await Promise.resolve(onUpdateProducts(updated));
       setShowDimensionsModal(false);
-      setPriceNotification('¡Dimensiones actualizadas masivamente!');
-      setTimeout(() => setPriceNotification(null), 3000);
+      notifyAction('¡Dimensiones actualizadas masivamente!', 'success');
     } finally {
       setIsSavingMassDimensions(false);
     }
@@ -965,8 +960,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     try {
       await Promise.resolve(onUpdateProducts(updated));
       setShowStockModal(false);
-      setPriceNotification('¡Stocks actualizados con éxito!');
-      setTimeout(() => setPriceNotification(null), 3000);
+      notifyAction('¡Stocks actualizados con éxito!', 'success');
     } finally {
       setIsSavingMassStock(false);
     }
@@ -1307,16 +1301,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     try {
       await Promise.resolve(onUpdateProducts(pendingPlanillaProducts));
       const changedCount = planillaSummary?.changed ?? 0;
-      setPriceNotification(
+      notifyAction(
         changedCount > 0
           ? `¡${changedCount} producto(s) actualizados desde la planilla!`
-          : 'Planilla revisada (sin cambios pendientes).'
+          : 'Planilla revisada (sin cambios pendientes).',
+        'success'
       );
       setShowPlanillaModal(false);
       setPendingPlanillaProducts(null);
       setPlanillaSummary(null);
       setSelectedPlanillaFileName(null);
-      setTimeout(() => setPriceNotification(null), 3500);
     } catch (err: any) {
       setPlanillaError(err?.message || 'No se pudieron guardar los cambios en el servidor.');
     } finally {
@@ -1532,8 +1526,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
         setShowImportCatalogModal(false);
         setImportCatalogError(null);
-        setPriceNotification(`¡${newProds.length} productos importados y guardados en tu catálogo${partialWarning}!`);
-        setTimeout(() => setPriceNotification(null), 4000);
+        notifyAction(`¡${newProds.length} productos importados y guardados en tu catálogo${partialWarning}!`, 'success');
       } catch (err: any) {
         console.error('Error importando catálogo CSV:', err);
         setImportCatalogError(err?.message || 'Error al importar el archivo CSV de catálogo.');
@@ -1613,13 +1606,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         if (onUpdateProducts) {
           await Promise.resolve(onUpdateProducts(updated));
           setShowDimensionsModal(false);
-          setPriceNotification(`¡Dimensiones de ${count} productos actualizadas en la base de datos!`);
-          setTimeout(() => setPriceNotification(null), 3000);
+          notifyAction(`¡Dimensiones de ${count} productos actualizadas en la base de datos!`, 'success');
         }
       } catch (err) {
         console.error('Error al procesar dimensiones CSV:', err);
-        setPriceNotification('Error al leer el archivo de dimensiones.');
-        setTimeout(() => setPriceNotification(null), 3500);
+        notifyAction('Error al leer el archivo de dimensiones.', 'error');
       }
     };
     reader.readAsText(file, 'UTF-8');
@@ -1627,16 +1618,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6">
-
-      {/* Floating Toast Notification */}
-      {priceNotification && (
-        <div className="fixed top-5 right-5 z-50 bg-[#10b981] text-white px-4 py-3 rounded-md shadow-2xl text-xs font-medium flex items-center gap-2.5 animate-fade-in border border-emerald-400/40 pointer-events-none">
-          <div className="w-4 h-4 rounded-full border-2 border-white flex items-center justify-center shrink-0">
-            <IoCheckmarkOutline className="w-3 h-3 stroke-[3]" />
-          </div>
-          <span className="font-bold text-xs">{priceNotification}</span>
-        </div>
-      )}
 
       {/* Action Toolbar */}
       <div className={`${hasOrderChanges ? 'mb-3' : 'mb-5'}`}>
@@ -3558,8 +3539,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           setEditingProduct(null);
           setDuplicatingProduct(null);
           setIsDrawerOpen(false);
-          setPriceNotification('¡Producto guardado!');
-          setTimeout(() => setPriceNotification(null), 2200);
+          notifyAction('¡Producto guardado!', 'success');
         }}
         existingCategories={categories}
         initialProduct={editingProduct || duplicatingProduct}
