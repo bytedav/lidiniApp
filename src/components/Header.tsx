@@ -46,6 +46,10 @@ import {
   IoFlaskOutline,
   IoPersonCircleOutline,
   IoAddOutline,
+  IoNotificationsOutline,
+  IoNotificationsOffOutline,
+  IoSearchOutline,
+  IoVolumeHighOutline,
 } from './Icons';
 import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -328,6 +332,34 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
 
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const notificationsPopoverRef = useRef<HTMLDivElement>(null);
+  const notificationsTriggerRef = useRef<HTMLButtonElement>(null);
+  const [notificationSoundEnabled, setNotificationSoundEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('lidini_notif_sound');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [browserNotifPermission, setBrowserNotifPermission] = useState<
+    'default' | 'granted' | 'denied' | 'unsupported'
+  >(() => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+    return Notification.permission;
+  });
+
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [menuSearchQuery, setMenuSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
+  const collapsedSearchPopoverRef = useRef<HTMLDivElement>(null);
+
+  const [teamPopover, setTeamPopover] = useState<{ top: number; left: number } | null>(null);
+  const teamPopoverRef = useRef<HTMLDivElement>(null);
+  const teamTriggerRef = useRef<HTMLButtonElement>(null);
+
   const triggerComingSoon = (label: string) => {
     setComingSoonNotice(`"${label}" estará disponible pronto`);
     window.setTimeout(() => {
@@ -342,7 +374,20 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     setCollapsedTooltip(null);
     setMorePopover(null);
     setIsAccountMenuOpen(false);
+    setIsNotificationsOpen(false);
+    setTeamPopover(null);
   }, [activeTab, activeSubTab]);
+
+  useEffect(() => {
+    if (isSearchOpen) {
+      const id = window.setTimeout(() => {
+        searchInputRef.current?.focus();
+      }, 20);
+      return () => window.clearTimeout(id);
+    } else {
+      setMenuSearchQuery('');
+    }
+  }, [isSearchOpen]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -354,6 +399,30 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         !moreTriggerRef.current.contains(target)
       ) {
         setMorePopover(null);
+      }
+      if (
+        teamPopoverRef.current &&
+        !teamPopoverRef.current.contains(target) &&
+        teamTriggerRef.current &&
+        !teamTriggerRef.current.contains(target)
+      ) {
+        setTeamPopover(null);
+      }
+      if (
+        notificationsPopoverRef.current &&
+        !notificationsPopoverRef.current.contains(target) &&
+        notificationsTriggerRef.current &&
+        !notificationsTriggerRef.current.contains(target)
+      ) {
+        setIsNotificationsOpen(false);
+      }
+      if (
+        collapsedSearchPopoverRef.current &&
+        !collapsedSearchPopoverRef.current.contains(target) &&
+        searchTriggerRef.current &&
+        !searchTriggerRef.current.contains(target)
+      ) {
+        setIsSearchOpen(false);
       }
       if (
         collapsedFlyoutRef.current &&
@@ -368,11 +437,24 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCollapsedFlyout(null);
+        setMorePopover(null);
+        setTeamPopover(null);
+        setIsNotificationsOpen(false);
+        setIsAccountMenuOpen(false);
+        setIsSearchOpen(true);
+        return;
+      }
       if (e.key === 'Escape') {
         setCollapsedFlyout(null);
         setCollapsedTooltip(null);
         setMorePopover(null);
+        setTeamPopover(null);
         setIsAccountMenuOpen(false);
+        setIsNotificationsOpen(false);
+        setIsSearchOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
@@ -409,7 +491,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     setCollapsedFlyout(null);
     setCollapsedTooltip(null);
     setMorePopover(null);
+    setTeamPopover(null);
     setIsAccountMenuOpen(false);
+    setIsNotificationsOpen(false);
+    setIsSearchOpen(false);
     setSidebarCollapsed((prev) => {
       const next = !prev;
       try {
@@ -425,6 +510,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     setCollapsedFlyout(null);
     setCollapsedTooltip(null);
     setMorePopover(null);
+    setTeamPopover(null);
+    setIsNotificationsOpen(false);
     if (subTab && onSubTabChange) {
       onSubTabChange(tab, subTab);
     } else {
@@ -729,6 +816,31 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     onClick: () => onTabChange(t.id),
   }));
 
+  const toggleNotificationSound = () => {
+    setNotificationSoundEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('lidini_notif_sound', String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const requestBrowserNotifications = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setBrowserNotifPermission('unsupported');
+      return;
+    }
+    try {
+      const result = await Notification.requestPermission();
+      setBrowserNotifPermission(result);
+    } catch {
+      // ignore
+    }
+  };
+
   const allSidebarEntries: SidebarEntry[] = isDefaultStoreNav
     ? [...storeMenuGroups.top, ...storeMenuGroups.equipo, ...storeMenuGroups.negocio]
     : adminEntries;
@@ -736,6 +848,144 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const activeCollapsedFlyoutEntry = collapsedFlyout
     ? allSidebarEntries.find((item) => item.id === collapsedFlyout.entryId) || null
     : null;
+
+  interface SearchMenuResult {
+    id: string;
+    label: string;
+    group?: string;
+    icon?: React.ReactNode;
+    comingSoon?: boolean;
+    badgeText?: string;
+    onSelect: () => void;
+  }
+
+  const normalizedQuery = menuSearchQuery.trim().toLowerCase();
+  const searchableItems: SearchMenuResult[] = [];
+  if (normalizedQuery) {
+    allSidebarEntries.forEach((entry) => {
+      if (entry.onClick || entry.comingSoon) {
+        searchableItems.push({
+          id: entry.id,
+          label: entry.label,
+          icon: entry.icon,
+          comingSoon: entry.comingSoon,
+          badgeText: entry.badgeText,
+          onSelect: () => {
+            if (entry.comingSoon) {
+              triggerComingSoon(entry.label);
+              return;
+            }
+            entry.onClick?.();
+            setIsSearchOpen(false);
+          },
+        });
+      }
+      entry.subItems?.forEach((sub) => {
+        if (sub.subItems && sub.subItems.length > 0) {
+          sub.subItems.forEach((nested) => {
+            searchableItems.push({
+              id: nested.id,
+              label: nested.label,
+              group: `${entry.label} · ${sub.label}`,
+              icon: sub.icon,
+              comingSoon: nested.comingSoon,
+              badgeText: nested.badgeText,
+              onSelect: () => {
+                if (nested.comingSoon || !nested.onClick) {
+                  triggerComingSoon(nested.label);
+                  return;
+                }
+                nested.onClick();
+                setIsSearchOpen(false);
+              },
+            });
+          });
+        } else {
+          searchableItems.push({
+            id: sub.id,
+            label: sub.label,
+            group: entry.label,
+            icon: sub.icon || entry.icon,
+            comingSoon: sub.comingSoon,
+            badgeText: sub.badgeText,
+            onSelect: () => {
+              if (sub.comingSoon || !sub.onClick) {
+                triggerComingSoon(sub.label);
+                return;
+              }
+              sub.onClick();
+              setIsSearchOpen(false);
+            },
+          });
+        }
+      });
+    });
+    if (isDefaultStoreNav) {
+      searchableItems.push(
+        {
+          id: 'search-configuracion',
+          label: 'Configuración',
+          group: 'Más',
+          icon: <IoSettingsOutline className="w-4 h-4" />,
+          onSelect: () => {
+            navigateTo('configuracion', 'informacion-general');
+            setIsSearchOpen(false);
+          },
+        },
+        ...(onOpenHelp
+          ? [
+              {
+                id: 'search-centro-ayuda',
+                label: 'Centro de ayuda',
+                group: 'Más',
+                icon: <IoHeadsetOutline className="w-4 h-4" />,
+                onSelect: () => {
+                  setIsSearchOpen(false);
+                  onOpenHelp();
+                },
+              },
+            ]
+          : []),
+        ...(onOpenFeedback
+          ? [
+              {
+                id: 'search-opinion',
+                label: 'Danos tu opinión',
+                group: 'Más',
+                icon: <MenuOpinionIcon className="w-4 h-4" />,
+                onSelect: () => {
+                  setIsSearchOpen(false);
+                  onOpenFeedback();
+                },
+              },
+            ]
+          : []),
+        {
+          id: 'search-planes',
+          label: 'Planes y precios',
+          icon: <MenuPromocionesIcon className="w-4 h-4" />,
+          onSelect: () => {
+            setIsSearchOpen(false);
+            if (onOpenPlans) {
+              onOpenPlans();
+            } else {
+              navigateTo('inicio', 'general');
+            }
+          },
+        }
+      );
+    }
+  }
+
+  const filteredSearchResults = normalizedQuery
+    ? searchableItems.filter(
+        (item) =>
+          item.label.toLowerCase().includes(normalizedQuery) ||
+          (item.group && item.group.toLowerCase().includes(normalizedQuery))
+      )
+    : [];
+
+  const totalNotifCount = pendingOrdersCount + pendingCount;
 
   const showCollapsedTooltip = (label: string, el: HTMLElement) => {
     if (!sidebarCollapsed) return;
@@ -1040,25 +1290,72 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           sidebarCollapsed ? 'w-[68px]' : 'w-[248px]'
         }`}
       >
-        {/* Top logo + help button */}
+        {/* Top logo + Notifications & Search actions */}
         <div
-          className={`flex items-center pt-3.5 pb-2 shrink-0 ${
-            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3.5'
+          className={`flex shrink-0 ${
+            sidebarCollapsed
+              ? 'flex-col items-center gap-1 pt-3.5 pb-2 px-2'
+              : 'items-center justify-between pt-3.5 pb-2 px-3.5'
           }`}
         >
           <LidiniLogo size={24} showText={!sidebarCollapsed} />
 
-          {!sidebarCollapsed && !isAdminMode && onOpenHelp && (
+          <div className={`flex items-center ${sidebarCollapsed ? 'flex-col gap-1 mt-1' : 'gap-0.5'}`}>
             <button
+              ref={notificationsTriggerRef}
               type="button"
-              onClick={onOpenHelp}
-              className="p-1.5 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-white/90 transition-colors cursor-pointer"
-              title="Ayuda"
-              aria-label="Ayuda"
+              onMouseEnter={(e) => showCollapsedTooltip('Notificaciones', e.currentTarget)}
+              onMouseLeave={hideCollapsedTooltip}
+              onClick={() => {
+                hideCollapsedTooltip();
+                setCollapsedFlyout(null);
+                setMorePopover(null);
+                setIsAccountMenuOpen(false);
+                if (sidebarCollapsed) setIsSearchOpen(false);
+                setIsNotificationsOpen((v) => !v);
+              }}
+              aria-label="Notificaciones"
+              title={!sidebarCollapsed ? 'Notificaciones' : undefined}
+              className={`relative flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
+                sidebarCollapsed ? 'w-10 h-10' : 'p-1.5'
+              } ${
+                isNotificationsOpen
+                  ? 'bg-[#f0fdf4] text-[#164e43]'
+                  : 'text-slate-500 hover:text-slate-900 hover:bg-white/90'
+              }`}
             >
-              <IoHelpCircleOutline className="w-5 h-5" />
+              <IoNotificationsOutline className="w-[18px] h-[18px]" />
+              {totalNotifCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500" />
+              )}
             </button>
-          )}
+
+            <button
+              ref={searchTriggerRef}
+              type="button"
+              onMouseEnter={(e) => showCollapsedTooltip('Buscar (Ctrl+K)', e.currentTarget)}
+              onMouseLeave={hideCollapsedTooltip}
+              onClick={() => {
+                hideCollapsedTooltip();
+                setCollapsedFlyout(null);
+                setMorePopover(null);
+                setIsAccountMenuOpen(false);
+                setIsNotificationsOpen(false);
+                setIsSearchOpen((v) => !v);
+              }}
+              aria-label="Buscar en el menú"
+              title={!sidebarCollapsed ? 'Buscar en el menú (Ctrl+K)' : undefined}
+              className={`flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
+                sidebarCollapsed ? 'w-10 h-10' : 'p-1.5'
+              } ${
+                isSearchOpen
+                  ? 'bg-[#f0fdf4] text-[#164e43]'
+                  : 'text-slate-500 hover:text-slate-900 hover:bg-white/90'
+              }`}
+            >
+              <IoSearchOutline className="w-[18px] h-[18px]" />
+            </button>
+          </div>
         </div>
 
         {/* Store / Admin selector pill */}
@@ -1069,7 +1366,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 <button
                   type="button"
                   onClick={onNavigateToCatalog}
-                  title="Mi Catálogo"
+                  onMouseEnter={(e) => showCollapsedTooltip('Mi Catálogo', e.currentTarget)}
+                  onMouseLeave={hideCollapsedTooltip}
+                  aria-label="Mi Catálogo"
                   className="mx-auto flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#164e43] transition-colors cursor-pointer"
                 >
                   <IoStorefrontOutline className="w-4 h-4" />
@@ -1137,12 +1436,66 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           )}
         </div>
 
+        {/* Inline Menu Search Input (when expanded & search active) */}
+        {!sidebarCollapsed && isSearchOpen && (
+          <div className="px-3 pb-2.5 shrink-0">
+            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white border-2 border-[#10b981] shadow-2xs">
+              <IoSearchOutline className="w-4 h-4 text-slate-400 shrink-0" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={menuSearchQuery}
+                onChange={(e) => setMenuSearchQuery(e.target.value)}
+                placeholder="Buscar en el menú..."
+                className="flex-1 min-w-0 bg-transparent text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none"
+              />
+              <kbd className="px-1.5 py-0.5 text-[10px] font-medium text-slate-400 bg-slate-50 border border-slate-200 rounded-md shrink-0">
+                Ctrl+K
+              </kbd>
+            </div>
+          </div>
+        )}
+
         {/* Scrollable Vertical Menu */}
         <nav
           aria-label="Menú principal"
           className={`flex-1 min-h-0 overflow-y-auto py-1 space-y-0.5 ${sidebarCollapsed ? 'px-2' : 'px-2.5'}`}
         >
-          {isDefaultStoreNav ? (
+          {!sidebarCollapsed && isSearchOpen && normalizedQuery ? (
+            filteredSearchResults.length > 0 ? (
+              <div className="space-y-0.5">
+                {filteredSearchResults.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={item.onSelect}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
+                      item.comingSoon
+                        ? 'text-slate-400 hover:text-slate-600 hover:bg-white/70 font-medium'
+                        : 'text-slate-700 hover:text-slate-950 hover:bg-white/90 font-medium'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      {item.icon && <span className="shrink-0 text-slate-400">{item.icon}</span>}
+                      <span className="min-w-0">
+                        <span className="block truncate">{item.label}</span>
+                        {item.group && (
+                          <span className="block text-[11px] text-slate-400 truncate">
+                            {item.group}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                    {item.badgeText && renderProntoBadge(item.badgeText)}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="px-3 py-6 text-center text-xs text-slate-400">
+                Sin resultados en el menú
+              </div>
+            )
+          ) : isDefaultStoreNav ? (
             <>
               <div className="space-y-0.5">{storeMenuGroups.top.map(renderSidebarEntry)}</div>
 
@@ -1155,10 +1508,28 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                       MI EQUIPO
                     </span>
                     <button
+                      ref={teamTriggerRef}
                       type="button"
-                      onClick={() => triggerComingSoon('Mi equipo')}
-                      title="Mi equipo (Pronto)"
-                      className="w-5 h-5 rounded-md bg-[#f0fdf4] hover:bg-emerald-100 text-[#164e43] flex items-center justify-center cursor-pointer transition-colors"
+                      onClick={(e) => {
+                        setMorePopover(null);
+                        setCollapsedFlyout(null);
+                        setIsNotificationsOpen(false);
+                        setIsAccountMenuOpen(false);
+                        if (teamPopover) {
+                          setTeamPopover(null);
+                          return;
+                        }
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const top = Math.max(12, Math.min(rect.top - 10, window.innerHeight - 200));
+                        setTeamPopover({ top, left: rect.right + 12 });
+                      }}
+                      title="Tu equipo"
+                      aria-label="Tu equipo"
+                      className={`w-5 h-5 rounded-md flex items-center justify-center cursor-pointer transition-colors ${
+                        teamPopover
+                          ? 'bg-[#164e43] text-white'
+                          : 'bg-[#f0fdf4] hover:bg-emerald-100 text-[#164e43]'
+                      }`}
                     >
                       <IoAddOutline className="w-3.5 h-3.5" />
                     </button>
@@ -1430,6 +1801,256 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
         </div>
       </aside>
+
+      {/* "TU EQUIPO" Popover triggered from "+" next to MI EQUIPO */}
+      {teamPopover && (
+        <div
+          ref={teamPopoverRef}
+          style={{ top: `${teamPopover.top}px`, left: `${teamPopover.left}px` }}
+          className="hidden md:block fixed z-50 w-76 max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3.5 animate-scale-in"
+        >
+          <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-3">
+            TU EQUIPO
+          </div>
+
+          <div className="space-y-3">
+            {/* Row 1: Vendedor (IA) */}
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-[#164e43] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                  IA
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[13.5px] font-bold text-slate-900 leading-tight truncate">
+                    Vendedor
+                  </div>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <span className="text-[11.5px] text-slate-400">Agente AI</span>
+                    {renderProntoBadge()}
+                  </div>
+                </div>
+              </div>
+              {onOpenPlans ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTeamPopover(null);
+                    onOpenPlans();
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-[#164e43] hover:bg-[#164034] text-white text-[12px] font-semibold shrink-0 cursor-pointer transition-colors"
+                >
+                  Ver planes
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => triggerComingSoon('Ver planes')}
+                  className="shrink-0 cursor-pointer"
+                >
+                  {renderProntoBadge()}
+                </button>
+              )}
+            </div>
+
+            {/* Row 2: Mi web -> Sumar (no literal implementation -> Pronto) */}
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-[#f0fdf4] border border-emerald-200/70 text-[#164e43] text-xs font-bold flex items-center justify-center shrink-0">
+                  W
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[13.5px] font-bold text-slate-900 leading-tight truncate">
+                    Mi web
+                  </div>
+                  <div className="text-[11.5px] text-slate-400 truncate mt-0.5">
+                    Tu catálogo en un link
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => triggerComingSoon('Sumar Mi web')}
+                title="Sumar (Pronto)"
+                className="shrink-0 cursor-pointer"
+              >
+                {renderProntoBadge('Pronto')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Notifications Popover */}
+      {isNotificationsOpen && (
+        <div
+          ref={notificationsPopoverRef}
+          style={{
+            top: sidebarCollapsed ? '48px' : '16px',
+            left: sidebarCollapsed ? '76px' : '256px',
+          }}
+          className="hidden md:flex flex-col fixed z-50 w-80 bg-white rounded-2xl border border-slate-200/90 shadow-2xl overflow-hidden animate-scale-in"
+        >
+          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+            <span className="text-[14px] font-bold text-slate-900">Notificaciones</span>
+            {totalNotifCount > 0 && (
+              <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80">
+                {totalNotifCount}
+              </span>
+            )}
+          </div>
+
+          <div className="p-3 min-h-[108px] flex flex-col justify-center">
+            {totalNotifCount > 0 ? (
+              <div className="space-y-1.5">
+                {pendingOrdersCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsNotificationsOpen(false);
+                      navigateTo('inicio', 'pedidos');
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-amber-50/70 hover:bg-amber-50 border border-amber-200/70 text-left cursor-pointer transition-colors"
+                  >
+                    <span className="text-[13px] font-medium text-slate-800">
+                      {pendingOrdersCount} pedido{pendingOrdersCount === 1 ? '' : 's'} pendiente{pendingOrdersCount === 1 ? '' : 's'}
+                    </span>
+                    <IoChevronForwardOutline className="w-4 h-4 text-amber-600 shrink-0" />
+                  </button>
+                )}
+                {pendingCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsNotificationsOpen(false);
+                      onOpenBalance?.();
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200/70 text-left cursor-pointer transition-colors"
+                  >
+                    <span className="text-[13px] font-medium text-slate-800">
+                      {pendingCount} recarga{pendingCount === 1 ? '' : 's'} en evaluación
+                    </span>
+                    <IoChevronForwardOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="py-5 text-center text-[13px] text-slate-400 font-medium">
+                No tienes notificaciones
+              </div>
+            )}
+          </div>
+
+          <div className="px-4 py-3 border-t border-slate-100 space-y-3 bg-slate-50/50">
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 text-[13px] font-medium text-slate-700">
+                <IoVolumeHighOutline className="w-4 h-4 text-slate-500 shrink-0" />
+                <span>Sonido de aviso</span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={notificationSoundEnabled}
+                onClick={toggleNotificationSound}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                  notificationSoundEnabled ? 'bg-[#164e43]' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                    notificationSoundEnabled ? 'translate-x-4.5' : 'translate-x-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 text-[13px] font-medium text-slate-700">
+                {browserNotifPermission === 'granted' ? (
+                  <IoNotificationsOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                ) : (
+                  <IoNotificationsOffOutline className="w-4 h-4 text-slate-500 shrink-0" />
+                )}
+                <span>Avisos del navegador</span>
+              </span>
+              {browserNotifPermission === 'granted' ? (
+                <span className="text-[12px] font-semibold text-[#164e43]">Activado</span>
+              ) : browserNotifPermission === 'denied' ? (
+                <span className="text-[12px] font-medium text-slate-400">Bloqueado</span>
+              ) : browserNotifPermission === 'unsupported' ? (
+                <span className="text-[12px] font-medium text-slate-400">No disponible</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={requestBrowserNotifications}
+                  className="text-[12.5px] font-semibold text-[#164e43] hover:text-[#10b981] cursor-pointer transition-colors"
+                >
+                  Activar
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Menu Search Popover when Sidebar is Collapsed */}
+      {sidebarCollapsed && isSearchOpen && (
+        <div
+          ref={collapsedSearchPopoverRef}
+          style={{ top: '88px', left: '76px' }}
+          className="hidden md:flex flex-col fixed z-50 w-72 max-h-[calc(100dvh-104px)] bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2.5 animate-scale-in"
+        >
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white border-2 border-[#10b981]">
+            <IoSearchOutline className="w-4 h-4 text-slate-400 shrink-0" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={menuSearchQuery}
+              onChange={(e) => setMenuSearchQuery(e.target.value)}
+              placeholder="Buscar en el menú..."
+              className="flex-1 min-w-0 bg-transparent text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none"
+            />
+            <kbd className="px-1.5 py-0.5 text-[10px] font-medium text-slate-400 bg-slate-50 border border-slate-200 rounded-md shrink-0">
+              Ctrl+K
+            </kbd>
+          </div>
+
+          {normalizedQuery && (
+            <div className="mt-2 overflow-y-auto space-y-0.5 max-h-72">
+              {filteredSearchResults.length > 0 ? (
+                filteredSearchResults.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={item.onSelect}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
+                      item.comingSoon
+                        ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 font-medium'
+                        : 'text-slate-700 hover:text-slate-950 hover:bg-slate-50 font-medium'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      {item.icon && <span className="shrink-0 text-slate-400">{item.icon}</span>}
+                      <span className="min-w-0">
+                        <span className="block truncate">{item.label}</span>
+                        {item.group && (
+                          <span className="block text-[11px] text-slate-400 truncate">
+                            {item.group}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                    {item.badgeText && renderProntoBadge(item.badgeText)}
+                  </button>
+                ))
+              ) : (
+                <div className="px-3 py-4 text-center text-xs text-slate-400">
+                  Sin resultados en el menú
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Collapsed Rail Hover Tooltip Pill (only on hover, like screenshot) */}
       {sidebarCollapsed && collapsedTooltip && (

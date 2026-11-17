@@ -890,6 +890,20 @@ export const IoWalletOutline: React.FC<IconProps> = (props) => (
   </SvgIcon>
 );
 
+export const IoNotificationsOffOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props}>
+    <path d="M9.5 4.6A6 6 0 0 1 18 8c0 2.5.4 4.3.8 5.5M14.8 16H4s2-2 2-8a6 6 0 0 1 .45-2.3" />
+    <path d="M10.2 19a2 2 0 0 0 3.6 0M3 3l18 18" />
+  </SvgIcon>
+);
+
+export const IoVolumeHighOutline: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props}>
+    <path d="M11 5L6 9H3v6h3l5 4V5Z" />
+    <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" />
+  </SvgIcon>
+);
+
 export const IoWarningOutline: React.FC<IconProps> = (props) => (
   <SvgIcon {...props}>
     <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
