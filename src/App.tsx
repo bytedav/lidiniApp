@@ -1082,11 +1082,16 @@ export default function App() {
   }
 
   const isChatbotTab = screen === 'dashboard' && !isSystemSuspended && activeTab === 'chatbot';
+  const isOrdersTab =
+    screen === 'dashboard' &&
+    !isSystemSuspended &&
+    activeTab === 'inicio' &&
+    inicioSubTab === 'pedidos';
 
   return (
     <div
       className={`${
-        isChatbotTab ? 'h-[100dvh]' : 'min-h-screen'
+        isChatbotTab || isOrdersTab ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
       } flex flex-col bg-[#f8fafc] text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900`}
     >
       {isLoggingOut && (
@@ -1328,7 +1333,7 @@ export default function App() {
               activeTab === 'chatbot'
                 ? 'flex-1 flex flex-col min-h-0 overflow-y-auto md:overflow-hidden pb-0'
                 : activeTab === 'inicio' && inicioSubTab === 'pedidos'
-                  ? 'flex-1 flex flex-col min-h-0 pb-2'
+                  ? 'flex-1 flex flex-col min-h-0 overflow-hidden pb-0 md:pb-2'
                   : 'flex-1 pb-16'
             }
           >

@@ -726,6 +726,71 @@ export async function createStoreTag(
   return { tag: created, created: true };
 }
 
+export async function updateStoreTag(
+  prisma: PrismaClient,
+  storeId: string,
+  tagId: string,
+  patch: { name?: string; color?: string }
+): Promise<{ tag: ChatbotTagRecord | null; notFound?: boolean; duplicate?: boolean }> {
+  const hasName = typeof patch.name === 'string' && patch.name.trim().length > 0;
+  const cleanName = hasName ? String(patch.name).trim().slice(0, 60) : undefined;
+  const hasColor = typeof patch.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(patch.color.trim());
+  const cleanColor = hasColor ? String(patch.color).trim() : undefined;
+
+  if (!useDb()) {
+    const list = memTagsByStore.get(storeId) || [];
+    const idx = list.findIndex((t) => t.id === tagId);
+    if (idx === -1) return { tag: null, notFound: true };
+    if (cleanName) {
+      const collision = list.some(
+        (t) => t.id !== tagId && t.name.toLowerCase() === cleanName.toLowerCase()
+      );
+      if (collision) return { tag: null, duplicate: true };
+    }
+    const updated: ChatbotTagRecord = {
+      ...list[idx],
+      ...(cleanName ? { name: cleanName } : {}),
+      ...(cleanColor ? { color: cleanColor } : {}),
+    };
+    const nextList = [...list];
+    nextList[idx] = updated;
+    memTagsByStore.set(storeId, nextList);
+    return { tag: updated };
+  }
+
+  const existing = await prisma.chatbotTag.findFirst({
+    where: { id: tagId, storeId },
+    select: { id: true, storeId: true, name: true, color: true },
+  });
+  if (!existing) {
+    return { tag: null, notFound: true };
+  }
+
+  if (cleanName) {
+    const collision = await prisma.chatbotTag.findFirst({
+      where: {
+        storeId,
+        id: { not: tagId },
+        name: { equals: cleanName, mode: 'insensitive' },
+      },
+      select: { id: true },
+    });
+    if (collision) {
+      return { tag: null, duplicate: true };
+    }
+  }
+
+  const updated = await prisma.chatbotTag.update({
+    where: { id: tagId },
+    data: {
+      ...(cleanName ? { name: cleanName } : {}),
+      ...(cleanColor ? { color: cleanColor } : {}),
+    },
+    select: { id: true, storeId: true, name: true, color: true },
+  });
+  return { tag: updated };
+}
+
 export async function deleteStoreTag(
   prisma: PrismaClient,
   storeId: string,

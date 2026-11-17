@@ -236,6 +236,28 @@ export async function createChatbotTagApi(
   return res.json();
 }
 
+export async function updateChatbotTagApi(
+  tagId: string,
+  patch: { name?: string; color?: string },
+  storeSlug?: string,
+  storeId?: string
+): Promise<{
+  success: boolean;
+  tag?: ChatbotTagDTO;
+  tags?: ChatbotTagDTO[];
+  error?: string;
+}> {
+  const res = await fetchWithAuthRetry(
+    `/api/chatbot/tags/${encodeURIComponent(tagId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...patch, storeSlug, storeId }),
+    }
+  );
+  return res.json();
+}
+
 export async function deleteChatbotTagApi(
   tagId: string,
   storeSlug?: string,

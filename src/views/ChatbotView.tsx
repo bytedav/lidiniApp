@@ -3,6 +3,11 @@ import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import {
   IoLogoWhatsapp,
+  IoLogoInstagram,
+  IoLogoTiktok,
+  IoPaperPlaneOutline,
+  IoChatbubbleEllipsesOutline,
+  MenuMessengerIcon,
   IoHelpCircleOutline,
   IoCheckmarkOutline,
   IoCheckmarkDoneOutline,
@@ -52,6 +57,7 @@ import {
   sendStoreReply,
   subscribeChatbotEvents,
   updateChatbotExcludedPhones,
+  updateChatbotTagApi,
   updateConversationMetadataApi,
   updateConversationTagsApi,
   updateSellerConfigApi,
@@ -68,6 +74,7 @@ import {
   InboxFiltersBar,
   InboxTagItem,
   PriorityFilterOption,
+  resolveTagBadgeClass,
 } from './chatbot/InboxFiltersBar';
 import {
   DEFAULT_SELLER_CONFIG,
@@ -333,7 +340,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const [storeTags, setStoreTags] = useState<ChatbotTagDTO[]>([]);
 
   const inboxTags: InboxTagItem[] = useMemo(
-    () => storeTags.map((t) => ({ id: t.id, label: t.name })),
+    () => storeTags.map((t) => ({ id: t.id, label: t.name, color: t.color })),
     [storeTags]
   );
 
@@ -1634,21 +1641,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   const handleSelectChannel = (ch: InboxChannelId) => {
     setSelectedChannel(ch);
-    if (ch !== 'all' && ch !== 'whatsapp') {
-      const hasChannelConvs = conversations.some((c) => (c.channel || 'whatsapp') === ch);
-      if (!hasChannelConvs) {
-        const names: Record<InboxChannelId, string> = {
-          all: 'Todos',
-          whatsapp: 'WhatsApp',
-          instagram: 'Instagram',
-          messenger: 'Messenger',
-          tiktok: 'TikTok',
-          telegram: 'Telegram',
-          webchat: 'Chat web',
-        };
-        notifyAction(`"${names[ch]}" estará disponible pronto`, 'pronto');
-      }
-    }
   };
 
   const handleUpdateSellerConfig = async (
@@ -1711,7 +1703,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     }
   };
 
-  const handleCreateTag = async (label: string) => {
+  const handleCreateTag = async (label: string, color = '#e0e7ff') => {
     const clean = label.trim();
     if (!clean) return;
     const exists = storeTags.some((t) => t.name.toLowerCase() === clean.toLowerCase());
@@ -1720,10 +1712,10 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       return;
     }
     const tempId = `temp-tag-${Date.now()}`;
-    const optimisticTag: ChatbotTagDTO = { id: tempId, storeId, name: clean, color: '#164e43' };
+    const optimisticTag: ChatbotTagDTO = { id: tempId, storeId, name: clean, color };
     setStoreTags((prev) => [...prev, optimisticTag]);
     try {
-      const res = await createChatbotTagApi(clean, '#164e43', storeSlug, storeId);
+      const res = await createChatbotTagApi(clean, color, storeSlug, storeId);
       if (res.success && res.tags) {
         setStoreTags(res.tags);
         showToast(`Etiqueta "${clean}" creada`);
@@ -1737,6 +1729,39 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     } catch {
       setStoreTags((prev) => prev.filter((t) => t.id !== tempId));
       showToast('No se pudo crear la etiqueta', 'error');
+    }
+  };
+
+  const handleUpdateTag = async (tagId: string, label: string, color: string) => {
+    const clean = label.trim();
+    if (!clean) return;
+    const duplicate = storeTags.some(
+      (t) => t.id !== tagId && t.name.toLowerCase() === clean.toLowerCase()
+    );
+    if (duplicate) {
+      showToast('Ya existe una etiqueta con ese nombre', 'error');
+      return;
+    }
+    const prevTags = storeTags;
+    setStoreTags((prev) =>
+      prev.map((t) => (t.id === tagId ? { ...t, name: clean, color } : t))
+    );
+    try {
+      const res = await updateChatbotTagApi(tagId, { name: clean, color }, storeSlug, storeId);
+      if (res.success) {
+        if (res.tags) {
+          setStoreTags(res.tags);
+        } else if (res.tag) {
+          setStoreTags((prev) => prev.map((t) => (t.id === tagId ? res.tag! : t)));
+        }
+        showToast('Etiqueta actualizada');
+      } else {
+        setStoreTags(prevTags);
+        showToast(res.error || 'No se pudo actualizar la etiqueta', 'error');
+      }
+    } catch {
+      setStoreTags(prevTags);
+      showToast('No se pudo actualizar la etiqueta', 'error');
     }
   };
 
@@ -1906,10 +1931,14 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             onSelectChannel={handleSelectChannel}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
+            inboxFilter={localInboxFilter}
+            onInboxFilterChange={handleChangeInboxFilter}
+            onOpenSalesPronto={() => notifyAction('"Ventas" estará disponible pronto', 'pronto')}
             tags={inboxTags}
             selectedTagIds={selectedTagIds}
             onToggleTagFilter={handleToggleTagFilter}
-            onCreateTag={(label) => void handleCreateTag(label)}
+            onCreateTag={(label, color) => void handleCreateTag(label, color)}
+            onUpdateTag={(tagId, label, color) => void handleUpdateTag(tagId, label, color)}
             onDeleteTag={(tagId) => void handleDeleteTag(tagId)}
             onResetTagFilters={() => setSelectedTagIds([])}
             onSyncTags={() => {
@@ -1920,6 +1949,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             onApplyDateRange={setAppliedDateRange}
             selectedPriorities={selectedPriorities}
             onTogglePriority={handleTogglePriority}
+            onSetPriorities={(next) => setSelectedPriorities(next)}
             adSources={adSources}
             selectedAdSource={selectedAdSource}
             onSelectAdSource={setSelectedAdSource}
@@ -1929,7 +1959,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           />
 
           {localInboxFilter === 'unattended' && (
-            <div className="px-3.5 py-1.5 bg-[#f0fdf4] border-b border-emerald-100 flex items-center justify-between gap-2 shrink-0">
+            <div className="hidden md:flex px-3.5 py-1.5 bg-[#f0fdf4] border-b border-emerald-100 items-center justify-between gap-2 shrink-0">
               <span className="text-[11px] font-semibold text-[#164e43]">
                 Filtro activo: No atendidas
               </span>
@@ -1948,24 +1978,67 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             {selectedChannel !== 'all' &&
             selectedChannel !== 'whatsapp' &&
             !conversations.some((c) => (c.channel || 'whatsapp') === selectedChannel) ? (
-              <div className="h-full flex flex-col items-center justify-center p-6 text-center min-h-[260px]">
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#ecfdf5] text-[#164e43] border border-emerald-200 mb-3">
-                  Pronto
-                </span>
-                <p className="text-sm font-bold text-slate-900">
-                  Canal disponible próximamente
-                </p>
-                <p className="text-xs text-slate-500 mt-1 max-w-[230px] leading-relaxed">
-                  Por ahora puedes recibir y responder todas tus conversaciones desde WhatsApp.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setSelectedChannel('whatsapp')}
-                  className="mt-4 px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  Ir a WhatsApp
-                </button>
-              </div>
+              (() => {
+                const meta: Record<
+                  Exclude<InboxChannelId, 'all' | 'whatsapp'>,
+                  { label: string; circleClass: string; icon: React.ReactNode }
+                > = {
+                  instagram: {
+                    label: 'Instagram',
+                    circleClass: 'bg-pink-50 text-[#e1306c]',
+                    icon: <IoLogoInstagram className="w-5 h-5" />,
+                  },
+                  messenger: {
+                    label: 'Messenger',
+                    circleClass: 'bg-blue-50 text-[#0084ff]',
+                    icon: <MenuMessengerIcon className="w-5 h-5" />,
+                  },
+                  tiktok: {
+                    label: 'TikTok',
+                    circleClass: 'bg-slate-100 text-slate-900',
+                    icon: <IoLogoTiktok className="w-5 h-5" />,
+                  },
+                  telegram: {
+                    label: 'Telegram',
+                    circleClass: 'bg-sky-50 text-[#0ea5e9]',
+                    icon: <IoPaperPlaneOutline className="w-5 h-5" />,
+                  },
+                  webchat: {
+                    label: 'Chat web',
+                    circleClass: 'bg-[#ecfdf5] text-[#10b981]',
+                    icon: <IoChatbubbleEllipsesOutline className="w-5 h-5" />,
+                  },
+                };
+                const channelMeta =
+                  meta[selectedChannel as Exclude<InboxChannelId, 'all' | 'whatsapp'>];
+                return (
+                  <div className="h-full flex flex-col items-center justify-center p-6 text-center min-h-[260px]">
+                    <div
+                      className={`w-11 h-11 rounded-full flex items-center justify-center mb-3 ${channelMeta.circleClass}`}
+                    >
+                      {channelMeta.icon}
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Aún no conectaste {channelMeta.label}
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-1 max-w-[235px] leading-relaxed">
+                      Conéctalo para recibir y responder aquí los mensajes de tus clientes.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        notifyAction(
+                          `"Conectar ${channelMeta.label}" estará disponible pronto`,
+                          'pronto'
+                        )
+                      }
+                      className="w-full max-w-[250px] mt-4 py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs sm:text-[13px] font-semibold shadow-2xs transition-colors cursor-pointer"
+                    >
+                      Conectar {channelMeta.label}
+                    </button>
+                  </div>
+                );
+              })()
             ) : isLinkingScreen ? (
               isQrMode ? (
                 <div className="h-full flex flex-col items-center justify-center p-6 text-center min-h-[260px]">
@@ -2065,7 +2138,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                         {assignedTags.map((t) => (
                           <span
                             key={t.id}
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#ecfdf5] text-[#164e43] border border-emerald-200/70 text-[10px] font-medium"
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold ${resolveTagBadgeClass(t.color)}`}
                           >
                             {t.label}
                           </span>
@@ -2241,7 +2314,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                                       : 'text-slate-700 hover:bg-slate-50'
                                   }`}
                                 >
-                                  <span className="truncate">{t.label}</span>
+                                  <span
+                                    className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-semibold truncate ${resolveTagBadgeClass(t.color)}`}
+                                  >
+                                    {t.label}
+                                  </span>
                                   {active && <IoCheckmarkOutline className="w-3.5 h-3.5 shrink-0" />}
                                 </button>
                               );

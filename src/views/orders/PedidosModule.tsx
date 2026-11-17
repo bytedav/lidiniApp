@@ -686,13 +686,13 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     : 'Período';
 
   return (
-    <div ref={rootRef} className="w-full">
+    <div ref={rootRef} className="w-full flex-1 flex flex-col min-h-0 overflow-hidden">
       {/* =====================================================================
-          DESKTOP VIEW (md:block)
+          DESKTOP VIEW (md:flex)
          ===================================================================== */}
-      <div className="hidden md:flex flex-col gap-4">
+      <div className="hidden md:flex flex-col gap-3.5 flex-1 min-h-0 overflow-hidden">
         {/* Top Toolbar */}
-        <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center justify-between gap-3 flex-wrap shrink-0 relative z-30">
           <div className="flex items-center gap-2.5 flex-1 min-w-[260px] max-w-xl">
             <div className="relative flex-1">
               <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -945,9 +945,9 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
         </div>
 
         {/* Stage Tabs Bar (Table vs Board) */}
-        <div className="flex items-center justify-between border-b border-slate-200 gap-4">
+        <div className="flex items-end justify-between border-b border-slate-200 gap-4 shrink-0 relative z-20 flex-wrap">
           {viewMode === 'table' ? (
-            <div className="flex items-center gap-6">
+            <div className="flex items-center gap-6 -mb-px">
               {(
                 [
                   { id: 'por-confirmar', label: 'Por confirmar', count: porConfirmarOrders.length },
@@ -984,7 +984,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
               })}
             </div>
           ) : (
-            <div className="flex items-center gap-6">
+            <div className="flex items-center gap-6 -mb-px">
               {(
                 [
                   { id: 'por-confirmar', label: 'Por confirmar', count: porConfirmarOrders.length },
@@ -1021,18 +1021,136 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             </div>
           )}
 
-          {porConfirmarOrders.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setReviewModalOpen(true)}
-              className="mb-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold transition-colors cursor-pointer shrink-0 tabular-nums"
-            >
-              <IoCheckmarkCircle className="w-4 h-4" />
-              <span>
-                Revisar {porConfirmarOrders.length}{' '}
-                {porConfirmarOrders.length === 1 ? 'pedido' : 'pedidos'}
-              </span>
-            </button>
+          {(viewMode === 'board' || porConfirmarOrders.length > 0) && (
+            <div className="flex items-center gap-2 pb-2 shrink-0">
+              {viewMode === 'board' && (
+                <>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActivePopover((p) => (p === 'boardFilters' ? null : 'boardFilters'))
+                      }
+                      className={`inline-flex items-center gap-2 h-8 px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
+                        activeFiltersCount > 0
+                          ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
+                          : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <IoFunnelOutline className="w-3.5 h-3.5" />
+                      <span>
+                        Filtros{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}
+                      </span>
+                    </button>
+
+                    {activePopover === 'boardFilters' && (
+                      <div className="absolute right-0 mt-1.5 w-72 bg-white rounded-2xl border border-slate-200 shadow-xl p-4 z-40 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-slate-900">
+                            Filtros del tablero
+                          </span>
+                          <button
+                            type="button"
+                            onClick={clearAllFilters}
+                            className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                          >
+                            Limpiar
+                          </button>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Condición de pago
+                          </label>
+                          <select
+                            value={filterPayment}
+                            onChange={(e) => setFilterPayment(e.target.value as any)}
+                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+                          >
+                            <option value="Todos">Todos</option>
+                            {(Object.keys(PAYMENT_CONDITION_META) as OrderPaymentCondition[]).map(
+                              (pk) => (
+                                <option key={pk} value={pk}>
+                                  {PAYMENT_CONDITION_META[pk].label}
+                                </option>
+                              )
+                            )}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Canal de venta
+                          </label>
+                          <select
+                            value={filterChannel}
+                            onChange={(e) => setFilterChannel(e.target.value)}
+                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+                          >
+                            <option value="Todos">Todos</option>
+                            {SALES_CHANNELS.map((ch) => (
+                              <option key={ch} value={ch}>
+                                {ch}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Envío
+                          </label>
+                          <select
+                            value={filterCarrier}
+                            onChange={(e) => setFilterCarrier(e.target.value)}
+                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
+                          >
+                            <option value="Todos">Todos</option>
+                            {distinctCarriers.map((c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                            <option value="Otro">Otro</option>
+                          </select>
+                        </div>
+                        <label className="flex items-center justify-between pt-1 cursor-pointer">
+                          <span className="text-xs font-medium text-slate-700">
+                            Mostrar pedidos de prueba
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={showTestOrders}
+                            onChange={(e) => setShowTestOrders(e.target.checked)}
+                            className="w-4 h-4 accent-[#164e43]"
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void exportOrdersToExcel(baseFilteredOrders, settings)}
+                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                  >
+                    <IoDownloadOutline className="w-3.5 h-3.5" />
+                    <span>Excel</span>
+                  </button>
+                </>
+              )}
+
+              {porConfirmarOrders.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setReviewModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold transition-colors cursor-pointer shrink-0 tabular-nums"
+                >
+                  <IoCheckmarkCircle className="w-4 h-4" />
+                  <span>
+                    Revisar {porConfirmarOrders.length}{' '}
+                    {porConfirmarOrders.length === 1 ? 'pedido' : 'pedidos'}
+                  </span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 
@@ -1040,9 +1158,9 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             DESKTOP TABLE MODE
            =================================================================== */}
         {viewMode === 'table' && (
-          <div className="space-y-3">
+          <div className="flex-1 min-h-0 flex flex-col gap-3">
             {/* Filter Pills Row */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 shrink-0 relative z-20">
               {/* Estado del pedido */}
               {tableTab === 'por-confirmar' ? (
                 <div className="h-8 px-3 rounded-lg bg-slate-100 text-slate-500 text-xs font-medium inline-flex items-center">
@@ -1373,7 +1491,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             </div>
 
             {/* Test Switch + Exportar pedidos */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 shrink-0 relative z-20">
               <div className="flex items-center gap-4 flex-wrap">
                 <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
                   <span className="text-xs font-semibold text-slate-700">
@@ -1523,9 +1641,9 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             </div>
 
             {/* Table Card */}
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-visible">
+            <div className="flex-1 min-h-0 bg-white rounded-2xl border border-slate-200 flex flex-col overflow-hidden relative z-10">
               {tableOrders.length === 0 ? (
-                <div className="py-20 text-center space-y-2.5">
+                <div className="flex-1 flex flex-col items-center justify-center py-12 text-center space-y-2.5">
                   <div className="w-11 h-11 mx-auto rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center">
                     <IoCubeOutline className="w-6 h-6" />
                   </div>
@@ -1537,10 +1655,10 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="flex-1 min-h-0 overflow-auto">
                   <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-500">
+                    <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
+                      <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
                         <th className="py-3 pl-4 pr-2 w-10">
                           <input
                             type="checkbox"
@@ -1556,7 +1674,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                         <th className="py-3 px-3">Total</th>
                         <th className="py-3 px-3">Pago</th>
                         <th className="py-3 px-3">Envío</th>
-                        <th className="py-3 pl-3 pr-4 bg-slate-100/80 text-right w-44">
+                        <th className="py-3 pl-3 pr-4 bg-slate-100 text-right w-44">
                           Estado
                         </th>
                       </tr>
@@ -1744,120 +1862,9 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             DESKTOP KANBAN BOARD MODE
            =================================================================== */}
         {viewMode === 'board' && (
-          <div className="space-y-3">
-            {/* Board subtoolbar */}
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-2">
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setActivePopover((p) => (p === 'boardFilters' ? null : 'boardFilters'))
-                    }
-                    className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-xl border text-xs font-semibold cursor-pointer ${
-                      activeFiltersCount > 0
-                        ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
-                        : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    <IoFunnelOutline className="w-3.5 h-3.5" />
-                    <span>Filtros{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}</span>
-                  </button>
-
-                  {activePopover === 'boardFilters' && (
-                    <div className="absolute left-0 mt-1.5 w-72 bg-white rounded-2xl border border-slate-200 shadow-xl p-4 z-40 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-900">Filtros del tablero</span>
-                        <button
-                          type="button"
-                          onClick={clearAllFilters}
-                          className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
-                        >
-                          Limpiar
-                        </button>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Condición de pago
-                        </label>
-                        <select
-                          value={filterPayment}
-                          onChange={(e) => setFilterPayment(e.target.value as any)}
-                          className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
-                        >
-                          <option value="Todos">Todos</option>
-                          {(Object.keys(PAYMENT_CONDITION_META) as OrderPaymentCondition[]).map(
-                            (pk) => (
-                              <option key={pk} value={pk}>
-                                {PAYMENT_CONDITION_META[pk].label}
-                              </option>
-                            )
-                          )}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Canal de venta
-                        </label>
-                        <select
-                          value={filterChannel}
-                          onChange={(e) => setFilterChannel(e.target.value)}
-                          className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
-                        >
-                          <option value="Todos">Todos</option>
-                          {SALES_CHANNELS.map((ch) => (
-                            <option key={ch} value={ch}>
-                              {ch}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Envío
-                        </label>
-                        <select
-                          value={filterCarrier}
-                          onChange={(e) => setFilterCarrier(e.target.value)}
-                          className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs"
-                        >
-                          <option value="Todos">Todos</option>
-                          {distinctCarriers.map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                          <option value="Otro">Otro</option>
-                        </select>
-                      </div>
-                      <label className="flex items-center justify-between pt-1 cursor-pointer">
-                        <span className="text-xs font-medium text-slate-700">
-                          Mostrar pedidos de prueba
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={showTestOrders}
-                          onChange={(e) => setShowTestOrders(e.target.checked)}
-                          className="w-4 h-4 accent-[#164e43]"
-                        />
-                      </label>
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => void exportOrdersToExcel(baseFilteredOrders, settings)}
-                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
-                >
-                  <IoDownloadOutline className="w-3.5 h-3.5" />
-                  <span>Excel</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Columns Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+          <div className="flex-1 min-h-0 flex flex-col">
+            {/* Columns Strip (horizontal scroll when needed, vertical scroll inside each column) */}
+            <div className="flex-1 min-h-0 flex gap-4 overflow-x-auto pb-2 items-stretch relative z-10">
               {boardColumnsForTab.map((colStage) => {
                 const colMeta = STAGE_META[colStage];
                 const colOrders = sortColumnOrders(
@@ -1888,14 +1895,14 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                         void handleStageTransition(found, colStage);
                       }
                     }}
-                    className={`rounded-2xl border p-3.5 min-h-[420px] transition-colors ${
+                    className={`rounded-2xl border p-3.5 pb-2.5 h-full min-h-0 flex flex-col min-w-[300px] flex-1 transition-colors ${
                       isOver
                         ? 'border-[#164e43] bg-[#ecfdf5]/50'
                         : 'border-slate-200 bg-slate-50/70'
                     }`}
                   >
-                    {/* Column Header */}
-                    <div className="flex items-center justify-between gap-2 mb-3">
+                    {/* Column Header (fixed at top of column) */}
+                    <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
                       <div className="flex items-center gap-2">
                         <span
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${colMeta.badgeClass}`}
@@ -1952,11 +1959,11 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                       </div>
                     </div>
 
-                    {/* Cards */}
-                    <div className="space-y-2.5">
+                    {/* Cards (vertically scrollable inside column) */}
+                    <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2.5 pb-1">
                       {colOrders.length === 0 ? (
-                        <div className="py-12 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl bg-white/60">
-                          Sin pedidos en esta columna
+                        <div className="h-full min-h-[180px] flex items-center justify-center text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl bg-white/60 px-4">
+                          Sin pedidos
                         </div>
                       ) : (
                         colOrders.map((order) => {
@@ -2044,10 +2051,10 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
       {/* =====================================================================
           MOBILE VIEW (md:hidden)
          ===================================================================== */}
-      <div className="md:hidden flex flex-col gap-3 pb-24">
+      <div className="md:hidden flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
         {/* Mobile Header */}
         {mobileSelectionMode ? (
-          <div className="flex items-center justify-between gap-2 py-2 px-1">
+          <div className="flex items-center justify-between gap-2 py-2 px-1 shrink-0">
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
@@ -2072,7 +2079,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             </button>
           </div>
         ) : (
-          <div className="flex items-center justify-between gap-2 pt-1">
+          <div className="flex items-center justify-between gap-2 pt-1 shrink-0">
             <h1 className="text-[22px] font-extrabold tracking-tight text-slate-900">
               Pedidos
             </h1>
@@ -2128,7 +2135,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
 
         {/* Mobile Search Input */}
         {mobileSearchOpen && (
-          <div className="relative">
+          <div className="relative shrink-0">
             <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -2150,7 +2157,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
         )}
 
         {/* Mobile Stage Tabs */}
-        <div className="grid grid-cols-3 border-b border-slate-200">
+        <div className="grid grid-cols-3 border-b border-slate-200 shrink-0">
           {(
             [
               { id: 'por-confirmar', label: 'Por confirmar', count: porConfirmarOrders.length },
@@ -2192,7 +2199,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
           <button
             type="button"
             onClick={() => setReviewModalOpen(true)}
-            className="w-full py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer tabular-nums"
+            className="w-full py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer tabular-nums shrink-0"
           >
             <IoCheckmarkCircle className="w-4 h-4" />
             <span>
@@ -2202,7 +2209,8 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
           </button>
         )}
 
-        {/* Mobile Orders List */}
+        {/* Mobile Orders List (scrollable inside remaining viewport height) */}
+        <div className="flex-1 min-h-0 overflow-y-auto pb-24 pr-0.5">
         {(() => {
           const isSearching = Boolean(searchQuery.trim());
           const listToShow = isSearching ? baseFilteredOrders : tableOrders;
@@ -2492,10 +2500,11 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             </div>
           );
         })()}
+        </div>
 
         {/* Mobile Floating Selection Action Bar */}
         {mobileSelectionMode && selectedIds.length > 0 && (
-          <div className="fixed bottom-4 left-4 right-4 z-40">
+          <div className="fixed bottom-20 left-4 right-4 z-50">
             <button
               type="button"
               onClick={() => setMobileBulkSheetOpen(true)}

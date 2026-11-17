@@ -72,6 +72,7 @@ import {
   updateMessageById,
   updateMessageDeliveryStatusByExternalId,
   updateSellerConfig,
+  updateStoreTag,
 } from './chatbotStoreRepo';
 import {
   disconnectStoreSubscribers,
@@ -2685,6 +2686,39 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       return res.json({ success: true, tag: result.tag, created: result.created, tags });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error creando etiqueta' });
+    }
+  });
+
+  router.patch('/tags/:tagId', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+      const rawName = typeof req.body?.name === 'string' ? req.body.name.trim() : undefined;
+      const rawColor = typeof req.body?.color === 'string' ? req.body.color.trim() : undefined;
+
+      if (rawName !== undefined && !rawName) {
+        return res.status(400).json({ success: false, error: 'El nombre de la etiqueta es requerido' });
+      }
+
+      const result = await updateStoreTag(prisma, store.id, req.params.tagId, {
+        ...(rawName ? { name: rawName } : {}),
+        ...(rawColor ? { color: rawColor } : {}),
+      });
+
+      if (result.notFound) {
+        return res.status(404).json({ success: false, error: 'Etiqueta no encontrada' });
+      }
+      if (result.duplicate) {
+        return res.status(409).json({ success: false, error: 'Ya existe una etiqueta con ese nombre' });
+      }
+
+      const tags = await listTagsForStore(prisma, store.id);
+      publishStoreEvent({ type: 'tags:updated', storeId: store.id, tags });
+
+      return res.json({ success: true, tag: result.tag, tags });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Error actualizando etiqueta' });
     }
   });
 

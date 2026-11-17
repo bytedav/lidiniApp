@@ -941,7 +941,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     <div
       className={
         subTab === 'pedidos'
-          ? 'w-full pl-2 pr-3 sm:pl-4 sm:pr-5 pt-2 pb-2 flex-1 flex flex-col min-h-0'
+          ? 'w-full pl-2 pr-3 sm:pl-4 sm:pr-5 pt-2 pb-0 md:pb-2 flex-1 flex flex-col min-h-0 overflow-hidden'
           : 'w-full pl-3 pr-4 sm:pl-5 sm:pr-6 pt-2 pb-10'
       }
     >

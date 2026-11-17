@@ -2641,12 +2641,18 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {/* Right Main Area: unified #f8fafc workspace matching the menu bar background */}
       <div
         className={`flex-1 flex flex-col min-w-0 min-h-0 bg-[#f8fafc] ${
-          isDefaultStoreNav ? 'pb-24 md:pb-0' : ''
+          isDefaultStoreNav
+            ? activeTab === 'inicio' && activeSubTab === 'pedidos'
+              ? 'pb-0'
+              : 'pb-24 md:pb-0'
+            : ''
         }`}
       >
         <div
           className={`flex-1 flex flex-col min-w-0 min-h-0 bg-[#f8fafc] md:pt-1.5 ${
-            activeTab === 'chatbot' ? 'md:overflow-hidden' : 'md:overflow-x-clip'
+            activeTab === 'chatbot' || (activeTab === 'inicio' && activeSubTab === 'pedidos')
+              ? 'overflow-hidden'
+              : 'md:overflow-x-clip'
           }`}
         >
           {/* Optional desktop PWA install action (takes zero space when hidden) */}
