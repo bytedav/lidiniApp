@@ -1556,32 +1556,36 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                   </span>
                 </button>
 
-                {/* Opción 2: Nuevo número (Conexión API) */}
+                {/* Opción 2: Nuevo número (Conexión API) — Pronto */}
                 <button
                   type="button"
                   disabled={connectingNow}
-                  onClick={() => setIsNewNumberApiOpen(true)}
-                  className={`w-full text-left rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 sm:py-4 flex items-center gap-3.5 transition-all cursor-pointer disabled:cursor-not-allowed ${
-                    connectingNow
-                      ? 'opacity-65'
-                      : 'hover:border-[#164e43]/35 hover:bg-[#f0fdf4]/25 active:scale-[0.995]'
+                  aria-disabled="true"
+                  onClick={() =>
+                    notifyAction(
+                      '"Activar WhatsApp con un nuevo número (Conexión API)" estará disponible pronto',
+                      'pronto'
+                    )
+                  }
+                  className={`w-full text-left rounded-2xl border border-dashed border-slate-200 bg-slate-50/40 hover:bg-slate-50 px-4 py-3.5 sm:py-4 flex items-center gap-3.5 transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                    connectingNow ? 'opacity-65' : ''
                   }`}
                 >
-                  <span className="w-10 h-10 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+                  <span className="w-10 h-10 rounded-xl bg-[#f0fdf4]/80 text-[#164e43]/70 flex items-center justify-center shrink-0">
                     <IoAddCircleOutline className="w-5 h-5" />
                   </span>
 
                   <span className="flex-1 min-w-0">
-                    <span className="block text-[13.5px] sm:text-[14.5px] font-bold text-slate-900 leading-snug">
+                    <span className="block text-[13.5px] sm:text-[14.5px] font-bold text-slate-500 leading-snug">
                       Activar WhatsApp con un nuevo número (Conexión API)
                     </span>
-                    <span className="block text-[12px] sm:text-[12.5px] text-slate-500 mt-0.5 leading-snug">
+                    <span className="block text-[12px] sm:text-[12.5px] text-slate-400 mt-0.5 leading-snug">
                       Para un número tuyo que aún no tiene WhatsApp activado.
                     </span>
                   </span>
 
-                  <span className="shrink-0 ml-1 flex items-center justify-center">
-                    <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                  <span className="shrink-0 ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 leading-none">
+                    Pronto
                   </span>
                 </button>
 
