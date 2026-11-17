@@ -104,6 +104,39 @@ export const GripDotsIcon: React.FC<{ className?: string }> = ({ className = 'w-
   </svg>
 );
 
+const normalizeSearchText = (value?: string | null): string =>
+  String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+const matchesProductSearch = (product: Product, rawQuery: string): boolean => {
+  const normalizedQuery = normalizeSearchText(rawQuery);
+  if (!normalizedQuery) return true;
+  const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+
+  const variantTexts = Array.isArray(product.variants)
+    ? product.variants.flatMap((v) => [
+        v?.title || '',
+        ...(Array.isArray(v?.options) ? v.options.map((o) => o?.name || '') : []),
+      ])
+    : [];
+
+  const searchableText = normalizeSearchText(
+    [
+      product.name,
+      product.description || '',
+      product.category || '',
+      product.baseProduct || '',
+      ...variantTexts,
+    ].join(' ')
+  );
+
+  return tokens.every((token) => searchableText.includes(token));
+};
+
 interface ProductsViewProps {
   products: Product[];
   categories?: string[];
@@ -690,7 +723,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   // Filtered products for mass stock update modal
   const filteredStockProducts = displayedProducts.filter((p) =>
-    p.name.toLowerCase().includes(stockSearchTerm.toLowerCase())
+    matchesProductSearch(p, stockSearchTerm)
   );
 
   const toggleCategory = (cat: string) => {
@@ -1605,8 +1638,22 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 placeholder="Buscar..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && searchTerm) setSearchTerm('');
+                }}
                 className="md:text-base bg-transparent text-slate-800 outline-none w-full"
               />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  aria-label="Limpiar búsqueda"
+                  title="Limpiar búsqueda"
+                  className="text-slate-400 hover:text-slate-600 ml-1 shrink-0 cursor-pointer transition-colors"
+                >
+                  <IoCloseOutline className="w-4 h-4" />
+                </button>
+              )}
             </div>
           </div>
 
@@ -1724,8 +1771,22 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               placeholder="Buscar..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && searchTerm) setSearchTerm('');
+              }}
               className="md:text-base bg-transparent text-slate-800 placeholder-slate-400 outline-none w-full"
             />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                aria-label="Limpiar búsqueda"
+                title="Limpiar búsqueda"
+                className="text-slate-400 hover:text-slate-600 ml-1.5 shrink-0 cursor-pointer transition-colors"
+              >
+                <IoCloseOutline className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -1905,8 +1966,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </div>
         </div>
       ) : (() => {
-        const trimmedSearch = searchTerm.trim().toLowerCase();
-        const isSearching = trimmedSearch.length > 0;
+        const isSearching = normalizeSearchText(searchTerm).length > 0;
         const visibleGroups = categories
           .filter(
             (c) =>
@@ -1918,9 +1978,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               (p) =>
                 ((p.category || 'General').trim().toLowerCase() === cat.toLowerCase().trim() ||
                   p.category === cat) &&
-                (!isSearching ||
-                  p.name.toLowerCase().includes(trimmedSearch) ||
-                  (p.description && p.description.toLowerCase().includes(trimmedSearch)))
+                (!isSearching || matchesProductSearch(p, searchTerm))
             );
             return { cat, catProducts };
           })
@@ -1933,6 +1991,23 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <p className="text-sm font-medium text-slate-600">
                 No se encontraron productos para "{searchTerm.trim()}"
               </p>
+              {selectedCategoryFilter !== 'Categorías' ? (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategoryFilter('Categorías')}
+                  className="mt-2.5 text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
+                >
+                  Buscar en todas las categorías
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  className="mt-2.5 text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
+                >
+                  Limpiar búsqueda
+                </button>
+              )}
             </div>
           );
         }
@@ -3413,11 +3488,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           ) {
             setSelectedCategoryFilter('Categorías');
           }
-          if (
-            searchTerm &&
-            !savedProduct.name.toLowerCase().includes(searchTerm.toLowerCase()) &&
-            !(savedProduct.description && savedProduct.description.toLowerCase().includes(searchTerm.toLowerCase()))
-          ) {
+          if (searchTerm && !matchesProductSearch(savedProduct, searchTerm)) {
             setSearchTerm('');
           }
           setEditingProduct(null);
