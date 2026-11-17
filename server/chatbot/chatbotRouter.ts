@@ -1110,6 +1110,17 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         evoQrCode = recreated.qrCode || null;
       }
 
+      // Ensure another request or webhook did not already transition this store to connected
+      const latestCfg = await getOrCreateChatbotConfig(prisma, storeId);
+      if (latestCfg.connectionStatus === 'connected') {
+        return {
+          config: latestCfg,
+          qrBase64: null,
+          qrCode: null,
+          connected: true,
+        };
+      }
+
       const nextPayload = evoQrBase64 || evoQrCode || null;
       const nextCfg = await updateChatbotConfig(prisma, storeId, {
         evolutionInstanceName: instanceName,
@@ -2333,6 +2344,11 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.json({ success: true, config: cfg, connected: true });
       }
 
+      // If DB is already connected and instance is open/connecting, never downgrade back to QR
+      if (cfg.connectionStatus === 'connected' && (!stateRes.ok || stateRes.state === 'connecting')) {
+        return res.json({ success: true, config: cfg, connected: true });
+      }
+
       // Read-only poll to GET /instance/qr so we never interrupt an active WhatsApp pairing handshake
       const qrRes = await fetchEvolutionQrCode(cfg.evolutionInstanceName);
       if (qrRes.notFound) {
@@ -2340,10 +2356,16 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         return res.json({ success: true, config: resetCfg, qrBase64: null, qrCode: null });
       }
 
+      // Re-check latest DB state before persisting any QR update (avoids racing with PairSuccess/Connected webhook)
+      const latestBeforeWrite = await getOrCreateChatbotConfig(prisma, store.id);
+      if (latestBeforeWrite.connectionStatus === 'connected') {
+        return res.json({ success: true, config: latestBeforeWrite, connected: true });
+      }
+
       const fetchedPayload = qrRes.qrBase64 || qrRes.qrCode || null;
-      const lastQrAtMs = cfg.lastQrAt ? new Date(cfg.lastQrAt).getTime() : 0;
+      const lastQrAtMs = latestBeforeWrite.lastQrAt ? new Date(latestBeforeWrite.lastQrAt).getTime() : 0;
       const qrAgeMs = Number.isFinite(lastQrAtMs) && lastQrAtMs > 0 ? Date.now() - lastQrAtMs : Infinity;
-      const sameAsExisting = isSameQrPayload(cfg.lastQrCode, qrRes.qrBase64, qrRes.qrCode);
+      const sameAsExisting = isSameQrPayload(latestBeforeWrite.lastQrCode, qrRes.qrBase64, qrRes.qrCode);
 
       // 1. Evolution Go rotated to a genuinely new QR code
       if (fetchedPayload && !sameAsExisting) {
@@ -2363,8 +2385,10 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
       // 2. Current QR code is unchanged and still within WhatsApp's active rotation window (<45s)
       if (fetchedPayload && sameAsExisting && qrAgeMs < QR_STALE_RENEW_MS) {
-        if (cfg.connectionStatus !== 'qr') {
+        if (latestBeforeWrite.connectionStatus !== 'qr') {
           cfg = await updateChatbotConfig(prisma, store.id, { connectionStatus: 'qr' });
+        } else {
+          cfg = latestBeforeWrite;
         }
         return res.json({
           success: true,
@@ -2381,14 +2405,14 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         const renewed = await renewStoreQrSession({
           storeId: store.id,
           storeUsername: store.username,
-          cfg,
+          cfg: latestBeforeWrite,
           webhookUrl,
         });
         return res.json({ success: true, ...renewed });
       }
 
       // Within short cooldown after a renewal attempt: clear expired QR so UI waits with spinner
-      if (cfg.lastQrCode && (!fetchedPayload || qrAgeMs >= QR_STALE_RENEW_MS)) {
+      if (latestBeforeWrite.lastQrCode && (!fetchedPayload || qrAgeMs >= QR_STALE_RENEW_MS)) {
         cfg = await updateChatbotConfig(prisma, store.id, {
           connectionStatus: 'qr',
           lastQrCode: null,
@@ -3024,6 +3048,12 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         const qrPayload = qr.base64 || qr.code;
         if (qrPayload) {
           const cfg = await getOrCreateChatbotConfig(prisma, store.id);
+          if (cfg.connectionStatus === 'connected' && cfg.evolutionInstanceName) {
+            const liveState = await getEvolutionConnectionState(cfg.evolutionInstanceName).catch(() => null);
+            if (liveState?.ok && (liveState.state === 'open' || liveState.state === 'connecting')) {
+              return res.status(200).json({ received: true, ignored: 'already_connected' });
+            }
+          }
           if (!isSameQrPayload(cfg.lastQrCode, qr.base64, qr.code)) {
             const nextCfg = await updateChatbotConfig(prisma, store.id, {
               connectionStatus: 'qr',

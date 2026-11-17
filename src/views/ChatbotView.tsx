@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import {
@@ -325,7 +325,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
     }
   }, [termsStorageKey]);
 
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const isPinnedToBottomRef = useRef<boolean>(true);
+  const prevScrolledConvIdRef = useRef<string | null>(null);
+  const initialPinUntilRef = useRef<number>(0);
+  const statusSyncSeqRef = useRef<number>(0);
   const selectedConvIdRef = useRef<string | null>(null);
   selectedConvIdRef.current = selectedConvId;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -448,12 +453,20 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
 
   const loadStatus = useCallback(
     async (silent = false) => {
+      const reqSeq = ++statusSyncSeqRef.current;
       if (!silent) setLoading(true);
       const res = await fetchChatbotStatus(storeSlug, storeId);
       if (res && res.success) {
         setEvolutionConfigured(Boolean(res.evolutionConfigured));
-        setConfig(res.config);
         setConversations(res.conversations || []);
+        if (reqSeq === statusSyncSeqRef.current) {
+          setConfig((prev) => {
+            if (prev?.connectionStatus === 'connected' && res.config?.connectionStatus === 'qr') {
+              return prev;
+            }
+            return res.config;
+          });
+        }
       }
       if (!silent) setLoading(false);
     },
@@ -503,7 +516,13 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
         } else if (event.type === 'conversation:updated') {
           applyConversationPatch(event.conversationId, event.patch);
         } else if (event.type === 'config:updated') {
-          setConfig((prev) => (prev ? { ...prev, ...event.config } : event.config));
+          statusSyncSeqRef.current += 1;
+          setConfig((prev) => {
+            if (prev?.connectionStatus === 'connected' && event.config?.connectionStatus === 'qr') {
+              return prev;
+            }
+            return prev ? { ...prev, ...event.config } : event.config;
+          });
         }
       },
     });
@@ -587,18 +606,31 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
         if (cancelled || !res?.success) return;
 
         if (res.connected || res.config?.connectionStatus === 'connected') {
+          statusSyncSeqRef.current += 1;
+          setConfig((prev) =>
+            res.config
+              ? { ...res.config, connectionStatus: 'connected', lastQrCode: null }
+              : prev
+                ? { ...prev, connectionStatus: 'connected', lastQrCode: null }
+                : prev
+          );
           showToast('WhatsApp vinculado correctamente');
           void loadStatus(true);
           return;
         }
 
         if (res.config?.connectionStatus === 'disconnected') {
+          statusSyncSeqRef.current += 1;
           setConfig(res.config);
           return;
         }
 
         const nextQr = res.qrBase64 || res.qrCode || res.config?.lastQrCode || null;
+        statusSyncSeqRef.current += 1;
         setConfig((prev) => {
+          if (prev?.connectionStatus === 'connected') {
+            return prev;
+          }
           if (res.config) {
             return { ...res.config, lastQrCode: nextQr };
           }
@@ -631,9 +663,84 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
     [conversations, selectedConvId]
   );
 
+  const selectedConvIdCurrent = selectedConversation?.id || null;
+  const selectedMsgCount = selectedConversation?.messages.length || 0;
+  const lastConvMessage = selectedMsgCount > 0 ? selectedConversation!.messages[selectedMsgCount - 1] : null;
+  const lastConvMessageKey = lastConvMessage ? `${lastConvMessage.id}:${lastConvMessage.createdAt}` : '';
+
+  const scrollContainerToBottom = useCallback((smooth = false) => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    if (smooth) {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, []);
+
+  const handleMessagesScroll = useCallback(() => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isPinnedToBottomRef.current = distanceFromBottom <= 100;
+    if (distanceFromBottom > 120) {
+      initialPinUntilRef.current = 0;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!selectedConvIdCurrent) {
+      prevScrolledConvIdRef.current = null;
+      return;
+    }
+
+    const isOpeningConversation = prevScrolledConvIdRef.current !== selectedConvIdCurrent;
+    prevScrolledConvIdRef.current = selectedConvIdCurrent;
+
+    if (isOpeningConversation) {
+      isPinnedToBottomRef.current = true;
+      initialPinUntilRef.current = Date.now() + 1200;
+      scrollContainerToBottom(false);
+      const raf1 = window.requestAnimationFrame(() => {
+        scrollContainerToBottom(false);
+      });
+      const raf2 = window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          if (isPinnedToBottomRef.current || Date.now() < initialPinUntilRef.current) {
+            scrollContainerToBottom(false);
+          }
+        });
+      });
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        window.cancelAnimationFrame(raf2);
+      };
+    }
+
+    const isOwnOutgoing = lastConvMessage?.sender === 'store';
+    if (isOwnOutgoing || isPinnedToBottomRef.current || Date.now() < initialPinUntilRef.current) {
+      isPinnedToBottomRef.current = true;
+      scrollContainerToBottom(isOwnOutgoing || Date.now() >= initialPinUntilRef.current);
+    }
+  }, [
+    selectedConvIdCurrent,
+    selectedMsgCount,
+    lastConvMessageKey,
+    lastConvMessage?.sender,
+    scrollContainerToBottom,
+  ]);
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [selectedConversation?.id, selectedConversation?.messages.length]);
+    const el = messagesContainerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (isPinnedToBottomRef.current || Date.now() < initialPinUntilRef.current) {
+        scrollContainerToBottom(false);
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [selectedConvIdCurrent, scrollContainerToBottom]);
 
   const upsertConversationInState = (updated: ChatbotConversationDTO) => {
     setConversations((prev) => {
@@ -649,6 +756,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
     const res = await connectChatbotWhatsapp(storeSlug, storeId);
     setConnectingNow(false);
     if (res.success && res.config) {
+      statusSyncSeqRef.current += 1;
       setConfig(res.config);
       if (res.config.connectionStatus === 'connected') {
         showToast('WhatsApp conectado');
@@ -1599,7 +1707,16 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({ settings }) => {
                   </div>
 
                   {/* Mensajes */}
-                  <div className="flex-1 min-h-0 w-full overflow-y-auto px-3 sm:px-5 py-3 sm:py-4 space-y-3 bg-white">
+                  <div
+                    ref={messagesContainerRef}
+                    onScroll={handleMessagesScroll}
+                    onLoadCapture={() => {
+                      if (isPinnedToBottomRef.current || Date.now() < initialPinUntilRef.current) {
+                        scrollContainerToBottom(false);
+                      }
+                    }}
+                    className="flex-1 min-h-0 w-full overflow-y-auto px-3 sm:px-5 py-3 sm:py-4 space-y-3 bg-white"
+                  >
                     {selectedConversation.messages.map((msg) => {
                       const hasText = Boolean(msg.text && msg.text.trim());
                       if (msg.sender === 'client') {
