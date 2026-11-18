@@ -1102,6 +1102,22 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     });
   };
 
+  const selectableMobile = filteredAndSortedProducts.filter((p) => !p.isArchived);
+  const allMobileSelected =
+    selectableMobile.length > 0 && selectableMobile.every((p) => selectedIds.has(p.id));
+
+  const toggleSelectAllMobile = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allMobileSelected) {
+        selectableMobile.forEach((p) => next.delete(p.id));
+      } else {
+        selectableMobile.forEach((p) => next.add(p.id));
+      }
+      return next;
+    });
+  };
+
   const toggleSelectProduct = (prod: Product) => {
     if (prod.isArchived) {
       setLockedArchivedProduct(prod);
@@ -1258,38 +1274,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       setPromoError('No se pudo guardar la promoción. Intenta nuevamente.');
     } finally {
       setIsSavingPromo(false);
-    }
-  };
-
-  const handleBulkStatusChange = async (nextType: 'Disponible:' | 'Sin stock:' | 'Oculto:') => {
-    if (selectedIds.size === 0 || isBulkProcessing) return;
-    const nextIsAvailable = nextType !== 'Sin stock:' && nextType !== 'Oculto:';
-    const targets = products.filter((p) => selectedIds.has(p.id) && !p.isArchived);
-    if (targets.length === 0) return;
-
-    setIsBulkProcessing(true);
-    try {
-      if (onUpdateProducts) {
-        const updated = products.map((p) =>
-          selectedIds.has(p.id) && !p.isArchived
-            ? { ...p, productType: nextType, isAvailable: nextIsAvailable }
-            : p
-        );
-        await Promise.resolve(onUpdateProducts(updated));
-      } else if (onUpdateProduct) {
-        for (const p of targets) {
-          await Promise.resolve(
-            onUpdateProduct({ ...p, productType: nextType, isAvailable: nextIsAvailable })
-          );
-        }
-      }
-      setSelectedIds(new Set());
-      notifyAction(`Estado actualizado en ${targets.length} producto(s)`, 'success');
-    } catch (err) {
-      console.error('Error en acción masiva:', err);
-      notifyAction('No se pudieron actualizar los productos seleccionados', 'error');
-    } finally {
-      setIsBulkProcessing(false);
     }
   };
 
@@ -3272,49 +3256,26 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
               {/* Bulk Selection Action Bar */}
               {selectedIds.size > 0 && (
-                <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-[#164e43] text-white px-4 py-2.5 shadow-sm animate-fade-in">
-                  <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
-                    <span>{selectedIds.size} seleccionado(s)</span>
+                <div className="shrink-0 flex items-center justify-between gap-2 rounded-xl border border-rose-200/80 bg-rose-50/60 px-3 py-1.5 text-slate-700 animate-fade-in">
+                  <span className="text-xs sm:text-sm font-medium text-slate-700 truncate">
+                    <strong className="font-semibold text-slate-900">{selectedIds.size}</strong> seleccionado(s)
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => setSelectedIds(new Set())}
-                      className="text-emerald-200 hover:text-white underline text-xs font-medium cursor-pointer"
+                      className="text-xs font-medium text-slate-500 hover:text-slate-800 px-1.5 py-1 cursor-pointer transition-colors"
                     >
-                      Deseleccionar
-                    </button>
-                  </div>
-                  <div className="flex items-center flex-wrap gap-2">
-                    <button
-                      type="button"
-                      disabled={isBulkProcessing}
-                      onClick={() => handleBulkStatusChange('Disponible:')}
-                      className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50"
-                    >
-                      Marcar disponible
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBulkProcessing}
-                      onClick={() => handleBulkStatusChange('Sin stock:')}
-                      className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50"
-                    >
-                      Marcar sin stock
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBulkProcessing}
-                      onClick={() => handleBulkStatusChange('Oculto:')}
-                      className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50"
-                    >
-                      Ocultar
+                      Cancelar
                     </button>
                     <button
                       type="button"
                       disabled={isBulkProcessing}
                       onClick={() => setShowBulkDeleteModal(true)}
-                      className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50"
                     >
-                      Eliminar
+                      <IoTrashOutline className="w-3.5 h-3.5" />
+                      <span>Eliminar</span>
                     </button>
                   </div>
                 </div>
@@ -3624,20 +3585,20 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </div>
               </div>
 
-              {/* MOBILE PRODUCT CARDS (scrollable list with fixed header & pagination) */}
+              {/* MOBILE PRODUCT CARDS (scrollable list with fixed header & total footer) */}
               <div className="md:hidden flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden">
                 <label className="shrink-0 inline-flex items-center gap-2.5 px-1 py-0.5 cursor-pointer select-none">
                   <input
                     type="checkbox"
-                    checked={allOnPageSelected}
-                    onChange={toggleSelectAllOnPage}
+                    checked={allMobileSelected}
+                    onChange={toggleSelectAllMobile}
                     className="w-4 h-4 rounded border-slate-300 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
                   />
                   <span className="text-sm font-medium text-slate-800">Seleccionar todos</span>
                 </label>
 
                 <div className="flex-1 min-h-0 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white divide-y divide-slate-100">
-                  {paginatedProducts.map((prod) => {
+                  {filteredAndSortedProducts.map((prod) => {
                     const isArchived = Boolean(prod.isArchived);
                     const statusInfo = getProductStatusInfo(prod);
                     const isChecked = selectedIds.has(prod.id);
@@ -3806,60 +3767,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   })}
                 </div>
 
-                {/* Mobile Pagination Footer (pinned at bottom) */}
-                <div className="shrink-0 space-y-2 pt-1 text-xs text-slate-600">
-                  <div>
-                    Total de <strong className="font-semibold text-slate-900">{filteredAndSortedProducts.length}</strong> productos
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <select
-                      value={rowsPerPage}
-                      onChange={(e) => setRowsPerPage(Number(e.target.value))}
-                      className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-800 outline-none cursor-pointer"
-                    >
-                      <option value={10}>10</option>
-                      <option value={25}>25</option>
-                      <option value={50}>50</option>
-                    </select>
-
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-slate-500 tabular-nums mr-1">
-                        Página {safePage} de {totalPages}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={safePage <= 1}
-                        onClick={() => setCurrentPage(1)}
-                        className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center disabled:opacity-35"
-                      >
-                        &laquo;
-                      </button>
-                      <button
-                        type="button"
-                        disabled={safePage <= 1}
-                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                        className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center disabled:opacity-35"
-                      >
-                        <IoChevronBackOutline className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={safePage >= totalPages}
-                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                        className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center disabled:opacity-35"
-                      >
-                        <IoChevronForwardOutline className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={safePage >= totalPages}
-                        onClick={() => setCurrentPage(totalPages)}
-                        className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center disabled:opacity-35"
-                      >
-                        &raquo;
-                      </button>
-                    </div>
-                  </div>
+                {/* Mobile Total Footer (pinned at bottom) */}
+                <div className="shrink-0 pt-1 text-xs text-slate-600">
+                  Total de <strong className="font-semibold text-slate-900">{filteredAndSortedProducts.length}</strong> productos
                 </div>
               </div>
             </div>
