@@ -5,6 +5,8 @@ import {
   OrderFieldSystemKey,
   Coupon, 
   PaymentMethodsConfig, 
+  PaymentPageConfig,
+  ManualPaymentMethod,
   MinimumOrderConfig, 
   DaySchedule, 
   BalanceTransaction,
@@ -529,6 +531,62 @@ export const createDefaultShippingZones = (): ShippingZone[] => [
   },
 ];
 
+export const createDefaultPaymentPageConfig = (pm?: PaymentMethodsConfig): PaymentPageConfig => {
+  const manualMethods: ManualPaymentMethod[] = [];
+
+  const yapePhone = pm?.yapePlin?.phone?.trim() || '';
+  const yapeHolder = (pm?.yapePlin?.accountHolder || pm?.yapePlin?.holderName || '').trim();
+  const yapeInstructions = yapePhone
+    ? `Yape al número ${yapePhone}${yapeHolder ? ` a nombre de ${yapeHolder}` : ''}.`
+    : '';
+
+  manualMethods.push({
+    id: 'pm-yape-default',
+    name: 'YAPE',
+    instructions: yapeInstructions,
+    category: 'Billetera digital',
+    isActive: Boolean(pm?.yapePlin?.isActive),
+  });
+
+  if (pm?.transfer?.isActive || pm?.transfer?.accountNumber) {
+    const parts = [
+      pm.transfer.accountNumber ? `Cuenta: ${pm.transfer.accountNumber}` : '',
+      pm.transfer.cciOrAlias ? `CCI: ${pm.transfer.cciOrAlias}` : '',
+      pm.transfer.accountHolder ? `Titular: ${pm.transfer.accountHolder}` : '',
+    ].filter(Boolean);
+    manualMethods.push({
+      id: 'pm-transfer-default',
+      name: pm.transfer.bankName?.trim() || 'Transferencia',
+      instructions: parts.join(' · '),
+      category: 'Transferencia bancaria',
+      isActive: Boolean(pm.transfer.isActive),
+    });
+  }
+
+  if (pm?.cash?.isActive) {
+    manualMethods.push({
+      id: 'pm-cash-default',
+      name: 'Efectivo',
+      instructions: pm.cash.instructions || 'Pago en efectivo al recibir el pedido.',
+      category: 'Efectivo',
+      isActive: true,
+    });
+  }
+
+  return {
+    onlinePaymentEnabled: false,
+    mercadoPagoConnected: false,
+    mercadoPagoAccountLabel: '',
+    mercadoPagoConnectedAt: null,
+    paymentTiming: 'al_confirmar',
+    manualMethods,
+    qrAttachmentEnabled: false,
+    qrImages: [],
+    notifyNewReceipts: false,
+    notifyBuyerRejection: true,
+  };
+};
+
 export const initialSettings: StoreSettings = {
   businessName: '',
   username: '',
@@ -555,6 +613,7 @@ export const initialSettings: StoreSettings = {
   lastPublishedAt: '',
   shippingZones: createDefaultShippingZones(),
   shalomIntegration: { isConnected: false, accountUser: '', originAgency: '', connectedAt: null },
+  paymentConfig: createDefaultPaymentPageConfig(initialPaymentMethods),
   primaryColor: '#1e5144',
   isDarkMode: false,
   hideDecimals: false,

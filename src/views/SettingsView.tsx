@@ -11,7 +11,8 @@ import {
   PaymentAdjustmentUnit,
   DaySchedule,
   ShippingZone,
-  ShalomIntegrationConfig
+  ShalomIntegrationConfig,
+  PaymentPageConfig
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { notifyAction } from '../components/ActionToast';
@@ -19,9 +20,10 @@ import { AnchoredPopover } from '../components/AnchoredPopover';
 import { OrderFieldsEditor, sanitizeOrderFields } from './OrderFieldsEditor';
 import { TuNegocioView } from './settings/TuNegocioView';
 import { EnviosYPlazosView } from './settings/EnviosYPlazosView';
+import { MetodosDePagoView } from './settings/MetodosDePagoView';
 import { SaveSyncStatus, formatPublishedTimestamp } from './settings/SellerPageHeader';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
-import { colorPalette, ensureDefaultOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, normalizeBusinessHoursSchedule, createDefaultShippingZones } from '../mockData';
+import { colorPalette, ensureDefaultOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, normalizeBusinessHoursSchedule, createDefaultShippingZones, createDefaultPaymentPageConfig } from '../mockData';
 import { 
   deleteOrderFieldFromSupabase, 
   translateAuthError
@@ -195,7 +197,12 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       : createDefaultShippingZones()
   );
   const [shalomIntegration, setShalomIntegration] = useState<ShalomIntegrationConfig>(
-    () => settings.shalomIntegration || { connected: false }
+    () => settings.shalomIntegration || { isConnected: false }
+  );
+  const [paymentConfig, setPaymentConfig] = useState<PaymentPageConfig>(() =>
+    settings.paymentConfig
+      ? JSON.parse(JSON.stringify(settings.paymentConfig))
+      : createDefaultPaymentPageConfig(settings.paymentMethods)
   );
   const [saveSyncStatus, setSaveSyncStatus] = useState<SaveSyncStatus>('synced');
   const savedNowTimerRef = useRef<number | null>(null);
@@ -222,6 +229,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     paymentMethods: string;
     coupons: string;
     shippingZones: string;
+    paymentConfig: string;
   }>({
     schedule: JSON.stringify(normalizeBusinessHoursSchedule(settings.businessHoursSchedule)),
     orderFields: JSON.stringify(
@@ -239,6 +247,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       settings.shippingZones && settings.shippingZones.length > 0
         ? settings.shippingZones
         : createDefaultShippingZones()
+    ),
+    paymentConfig: JSON.stringify(
+      settings.paymentConfig || createDefaultPaymentPageConfig(settings.paymentMethods)
     ),
   });
   const markFormDirty = () => {
@@ -338,7 +349,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         ? JSON.parse(JSON.stringify(settings.shippingZones))
         : createDefaultShippingZones();
     setShippingZones(nextZones);
-    setShalomIntegration(settings.shalomIntegration || { connected: false });
+    setShalomIntegration(settings.shalomIntegration || { isConnected: false });
+    const nextPaymentConfig: PaymentPageConfig = settings.paymentConfig
+      ? JSON.parse(JSON.stringify(settings.paymentConfig))
+      : createDefaultPaymentPageConfig(settings.paymentMethods);
+    setPaymentConfig(nextPaymentConfig);
     if (settings.minOrder) {
       setMinOrder(settings.minOrder);
     }
@@ -348,6 +363,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       paymentMethods: nextPmSnapshot,
       coupons: nextCouponsSnapshot,
       shippingZones: JSON.stringify(nextZones),
+      paymentConfig: JSON.stringify(nextPaymentConfig),
     };
   }, [settings]);
 
@@ -746,10 +762,36 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       const sanitizedOrderFields = sanitizeOrderFields(orderFields);
       const scheduleJson = JSON.stringify(businessHoursSchedule);
       const orderFieldsJson = JSON.stringify(sanitizedOrderFields);
-      const pmJson = JSON.stringify(updatedPaymentMethods);
       const couponsJson = JSON.stringify(coupons);
       const shippingZonesJson = JSON.stringify(shippingZones);
+      const paymentConfigJson = JSON.stringify(paymentConfig);
       const nextPublishedAt = options?.publishTimestamp || lastPublishedAt;
+
+      let effectivePaymentMethods = updatedPaymentMethods;
+      if (paymentConfigJson !== savedRelationalSnapshotRef.current.paymentConfig) {
+        const hasCash = paymentConfig.manualMethods.some(
+          (m) => m.isActive && (m.category === 'Efectivo' || /efectivo|cash/i.test(m.name))
+        );
+        const hasWallet = paymentConfig.manualMethods.some(
+          (m) => m.isActive && (m.category === 'Billetera digital' || /yape|plin/i.test(m.name))
+        );
+        const hasTransfer = paymentConfig.manualMethods.some(
+          (m) =>
+            m.isActive &&
+            (m.category === 'Transferencia bancaria' || /bcp|bbva|interbank|scotiabank|transfer/i.test(m.name))
+        );
+        effectivePaymentMethods = {
+          ...updatedPaymentMethods,
+          cash: { ...updatedPaymentMethods.cash, isActive: hasCash },
+          yapePlin: { ...updatedPaymentMethods.yapePlin, isActive: hasWallet },
+          transfer: { ...updatedPaymentMethods.transfer, isActive: hasTransfer },
+        };
+        setCashActive(hasCash);
+        setYapePlinActive(hasWallet);
+        setTransferActive(hasTransfer);
+        setPaymentMethods(effectivePaymentMethods);
+      }
+      const pmJson = JSON.stringify(effectivePaymentMethods);
 
       const settingsPayload: Partial<StoreSettings> = {};
       if (businessName !== (settings.businessName || '')) settingsPayload.businessName = businessName;
@@ -795,13 +837,16 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         settingsPayload.orderFields = sanitizedOrderFields;
       }
       if (pmJson !== savedRelationalSnapshotRef.current.paymentMethods) {
-        settingsPayload.paymentMethods = updatedPaymentMethods;
+        settingsPayload.paymentMethods = effectivePaymentMethods;
       }
       if (couponsJson !== savedRelationalSnapshotRef.current.coupons) {
         settingsPayload.coupons = coupons;
       }
       if (shippingZonesJson !== savedRelationalSnapshotRef.current.shippingZones) {
         settingsPayload.shippingZones = shippingZones;
+      }
+      if (paymentConfigJson !== savedRelationalSnapshotRef.current.paymentConfig) {
+        settingsPayload.paymentConfig = paymentConfig;
       }
 
       if (Object.keys(settingsPayload).length > 0) {
@@ -840,6 +885,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         paymentMethods: pmJson,
         coupons: couponsJson,
         shippingZones: shippingZonesJson,
+        paymentConfig: paymentConfigJson,
       };
       dirtyRef.current = false;
       setHasUnsavedFieldChanges(false);
@@ -860,9 +906,15 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     }
   };
 
-  // Auto-guardado suave en Mi negocio y Envíos y plazos para reflejar "Guardado ahora" -> "Al día"
+  // Auto-guardado suave en Mi negocio, Envíos y plazos y Métodos de pago
   useEffect(() => {
-    if (activeSubTab !== 'informacion-general' && activeSubTab !== 'envios-plazos') return;
+    if (
+      activeSubTab !== 'informacion-general' &&
+      activeSubTab !== 'envios-plazos' &&
+      activeSubTab !== 'metodos-pago'
+    ) {
+      return;
+    }
     if (!hasUnsavedFieldChanges) return;
 
     if (activeSubTab === 'envios-plazos') {
@@ -897,6 +949,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     tiktokUser,
     facebookPage,
     shippingZones,
+    paymentConfig,
   ]);
 
   const handlePublishSellerSection = async () => {
@@ -990,14 +1043,17 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     onUpdateSettings({ coupons: updated });
   };
 
-  const isModernSellerPage = activeSubTab === 'informacion-general' || activeSubTab === 'envios-plazos';
+  const isModernSellerPage =
+    activeSubTab === 'informacion-general' ||
+    activeSubTab === 'envios-plazos' ||
+    activeSubTab === 'metodos-pago';
 
   return (
     <div
       ref={rootRef}
       className={
         isModernSellerPage
-          ? 'w-full px-3 sm:px-6 lg:px-8 pt-2 sm:pt-3 pb-10'
+          ? 'w-full px-3.5 sm:px-6 lg:px-8 pt-2 sm:pt-3 pb-24 md:pb-10'
           : 'w-full px-3 sm:px-5 pt-1 pb-6 space-y-6'
       }
     >
@@ -1766,600 +1822,21 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       )}
 
       {/* ========================================================
-          SUBTAB 5: MÉTODOS DE PAGO (screenshots 1 - 5)
+          SUBTAB 5: MÉTODOS DE PAGO
           ======================================================== */}
       {activeSubTab === 'metodos-pago' && (
-        <div className="space-y-6 animate-fade-in">
-          {/* Header con título y botón Guardar */}
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">Medios de Pago</h2>
-              <p className="text-sm text-slate-600 mt-1">Configura las formas de pago habilitadas en tu tienda.</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => triggerSaveNotification('metodos-pago-top')}
-              disabled={savingButtonId !== null}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
-            >
-              {savingButtonId === 'metodos-pago-top' ? (
-                <>
-                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Guardando...</span>
-                </>
-              ) : (
-                'Guardar'
-              )}
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start text-xs text-slate-800">
-            {/* Left Column: Medios de Pago */}
-            <div className="lg:col-span-6 space-y-4">
-              {/* Card 1: Efectivo */}
-              <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-base text-slate-900">Efectivo</h3>
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={cashActive}
-                      onChange={async (e) => {
-                        const next = e.target.checked;
-                        setCashActive(next);
-                        const updatedPm: PaymentMethodsConfig = {
-                          ...paymentMethods,
-                          cash: {
-                            ...paymentMethods.cash,
-                            isActive: next,
-                            fieldConfig: { option: cashOption, unit: cashUnit, amount: cashAmount, clientNote: cashNote },
-                          },
-                        };
-                        setPaymentMethods(updatedPm);
-                        savedRelationalSnapshotRef.current.paymentMethods = JSON.stringify(updatedPm);
-                        await onUpdateSettings({ paymentMethods: updatedPm });
-                        notifyAction('Cambios guardados con éxito', 'success');
-                      }}
-                      className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
-                    />
-                    <span className="text-xs font-medium text-slate-800">Activar</span>
-                  </label>
-                </div>
-              </div>
-
-              {/* Card 2: Yape / Plin */}
-              <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-base text-slate-900">Yape / Plin</h3>
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={yapePlinActive}
-                      onChange={async (e) => {
-                        const next = e.target.checked;
-                        setYapePlinActive(next);
-                        const updatedPm: PaymentMethodsConfig = {
-                          ...paymentMethods,
-                          yapePlin: {
-                            ...paymentMethods.yapePlin,
-                            isActive: next,
-                            phone: yapePlinPhone,
-                            accountHolder: yapePlinHolder,
-                            holderName: yapePlinHolder,
-                            fieldConfig: { option: yapePlinOption, unit: yapePlinUnit, amount: yapePlinAmount, clientNote: yapePlinNote },
-                          },
-                        };
-                        setPaymentMethods(updatedPm);
-                        savedRelationalSnapshotRef.current.paymentMethods = JSON.stringify(updatedPm);
-                        await onUpdateSettings({ paymentMethods: updatedPm });
-                        notifyAction('Cambios guardados con éxito', 'success');
-                      }}
-                      className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
-                    />
-                    <span className="text-xs font-medium text-slate-800">Activar</span>
-                  </label>
-                </div>
-                {yapePlinActive && (
-                  <div className="space-y-2 pt-1 border-t border-slate-100">
-                    <div>
-                      <label className="text-xs text-slate-600 font-medium block mb-1">
-                        Número de celular para Yape / Plin
-                      </label>
-                      <input
-                        type="text"
-                        value={yapePlinPhone}
-                        onChange={(e) => setYapePlinPhone(e.target.value)}
-                        placeholder="+51 987 654 321"
-                        className="w-full px-3 py-1.5 border border-slate-200 rounded md:text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs text-slate-600 font-medium block mb-1">
-                        Nombre del titular de la cuenta
-                      </label>
-                      <input
-                        type="text"
-                        value={yapePlinHolder}
-                        onChange={(e) => setYapePlinHolder(e.target.value)}
-                        placeholder="Titular de la cuenta"
-                        className="w-full px-3 py-1.5 border border-slate-200 rounded md:text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Card 3: Transferencia */}
-              <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-base text-slate-900">Transferencia</h3>
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={transferActive}
-                      onChange={async (e) => {
-                        const next = e.target.checked;
-                        setTransferActive(next);
-                        const updatedPm: PaymentMethodsConfig = {
-                          ...paymentMethods,
-                          transfer: {
-                            ...paymentMethods.transfer,
-                            isActive: next,
-                            bankName: transferBankName,
-                            accountHolder: transferAccountHolder,
-                            accountNumber: transferAccountNumber,
-                            cciOrAlias: transferCciOrAlias,
-                            fieldConfig: { option: transferOption, unit: transferUnit, amount: transferAmount, clientNote: transferNote },
-                          },
-                        };
-                        setPaymentMethods(updatedPm);
-                        savedRelationalSnapshotRef.current.paymentMethods = JSON.stringify(updatedPm);
-                        await onUpdateSettings({ paymentMethods: updatedPm });
-                        notifyAction('Cambios guardados con éxito', 'success');
-                      }}
-                      className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
-                    />
-                    <span className="text-xs font-medium text-slate-800">Activar</span>
-                  </label>
-                </div>
-                {transferActive && (
-                  <div className="space-y-2 pt-1 border-t border-slate-100">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div>
-                        <label className="text-xs text-slate-600 font-medium block mb-1">
-                          Banco / Entidad
-                        </label>
-                        <input
-                          type="text"
-                          value={transferBankName}
-                          onChange={(e) => setTransferBankName(e.target.value)}
-                          placeholder="Ej. BCP, BBVA, Interbank"
-                          className="w-full px-3 py-1.5 border border-slate-200 rounded md:text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs text-slate-600 font-medium block mb-1">
-                          Titular de la cuenta
-                        </label>
-                        <input
-                          type="text"
-                          value={transferAccountHolder}
-                          onChange={(e) => setTransferAccountHolder(e.target.value)}
-                          placeholder="Nombre y Apellidos / Empresa"
-                          className="w-full px-3 py-1.5 border border-slate-200 rounded md:text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
-                        />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div>
-                        <label className="text-xs text-slate-600 font-medium block mb-1">
-                          Número de cuenta
-                        </label>
-                        <input
-                          type="text"
-                          value={transferAccountNumber}
-                          onChange={(e) => setTransferAccountNumber(e.target.value)}
-                          placeholder="191-xxxxxxxx-0-xx"
-                          className="w-full px-3 py-1.5 border border-slate-200 rounded md:text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs text-slate-600 font-medium block mb-1">
-                          CCI o Alias interbancario
-                        </label>
-                        <input
-                          type="text"
-                          value={transferCciOrAlias}
-                          onChange={(e) => setTransferCciOrAlias(e.target.value)}
-                          placeholder="002-191-xxxxxxxxxxxx-xx"
-                          className="w-full px-3 py-1.5 border border-slate-200 rounded md:text-xs text-slate-800 outline-none focus:border-emerald-500 font-normal"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Card 4: A coordinar */}
-              <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-base text-slate-900">A coordinar</h3>
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={coordinateActive}
-                      onChange={async (e) => {
-                        const next = e.target.checked;
-                        setCoordinateActive(next);
-                        const updatedPm: PaymentMethodsConfig = {
-                          ...paymentMethods,
-                          coordinate: {
-                            ...paymentMethods.coordinate,
-                            isActive: next,
-                            fieldConfig: { option: coordinateOption, unit: coordinateUnit, amount: coordinateAmount, clientNote: coordinateNote },
-                          },
-                        };
-                        setPaymentMethods(updatedPm);
-                        savedRelationalSnapshotRef.current.paymentMethods = JSON.stringify(updatedPm);
-                        await onUpdateSettings({ paymentMethods: updatedPm });
-                        notifyAction('Cambios guardados con éxito', 'success');
-                      }}
-                      className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
-                    />
-                    <span className="text-xs font-medium text-slate-800">Activar</span>
-                  </label>
-                </div>
-              </div>
-
-            </div>
-
-            {/* Right Column: Configuración de campo */}
-            <div className="lg:col-span-6 space-y-4">
-              <div>
-                <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">Configuración de campo</h2>
-                <p className="text-sm text-slate-600 mt-1">
-                  Edita los recargos o descuentos de los distintos medios de pago disponibles.
-                </p>
-              </div>
-
-
-              {/* Card Right matching image 1, 2, 3, 4, 5 */}
-              <div className="border border-emerald-300 rounded-lg bg-white overflow-visible flex shadow-2xs relative z-10">
-                {/* Left drag handle column with 3 vertical dots */}
-                <div className="w-8 border-r border-slate-100 flex flex-col items-center justify-center py-6 text-slate-400 shrink-0 rounded-l-lg bg-white">
-                  <div className="flex flex-col gap-1 cursor-grab" title="Arrastrar para ordenar">
-                    <span className="w-1 h-1 rounded-full bg-slate-400" />
-                    <span className="w-1 h-1 rounded-full bg-slate-400" />
-                    <span className="w-1 h-1 rounded-full bg-slate-400" />
-                  </div>
-                </div>
-
-                {/* Content */}
-                <div className="flex-1 p-5 space-y-5 rounded-r-lg">
-                  <h3 className="font-bold text-base text-slate-900">Medios de Pago</h3>
-
-                  {!cashActive && !yapePlinActive && !transferActive && !coordinateActive ? (
-                    <div className="py-8 text-center text-slate-500 text-xs bg-slate-50 rounded-lg border border-dashed border-slate-200">
-                      No hay medios de pago activados. Activa al menos una opción en la columna izquierda para configurar sus recargos o descuentos.
-                    </div>
-                  ) : (
-                    <div className="space-y-5 divide-y divide-slate-100">
-                      {/* Section 1: Efectivo */}
-                      {cashActive && (
-                        <div className="space-y-2.5 first:pt-0 pt-5">
-                          <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <span className="text-sm text-slate-800 font-normal">Efectivo</span>
-                            <PaymentOptionDropdown
-                              value={cashOption}
-                              onChange={(opt) => setCashOption(opt)}
-                            />
-                          </div>
-
-                          {cashOption !== 'Ninguna opción' && (
-                            <>
-                              <div className="flex items-center bg-[#edf2f7] rounded overflow-hidden">
-                                <input
-                                  type="text"
-                                  value={cashAmount}
-                                  onChange={(e) => setCashAmount(e.target.value)}
-                                  placeholder={cashOption === 'Descuento' ? 'S/ de descuento' : 'S/ de recargo'}
-                                  className="flex-1 px-3 py-2 md:text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
-                                />
-                                <div className="flex items-stretch border-l border-slate-200">
-                                  <button
-                                    type="button"
-                                    onClick={() => setCashUnit('S/')}
-                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                      cashUnit === 'S/'
-                                          ? 'bg-[#1b4d3e] text-white'
-                                          : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
-                                    }`}
-                                  >
-                                    S/
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setCashUnit('%')}
-                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                      cashUnit === '%'
-                                          ? 'bg-[#1b4d3e] text-white'
-                                          : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
-                                    }`}
-                                  >
-                                    %
-                                  </button>
-                                </div>
-                              </div>
-
-                              <p className="text-xs text-slate-500">
-                                {cashOption === 'Descuento'
-                                  ? 'Se descontará del total a pagar y se notificará al cliente'
-                                  : 'Se sumará al total a pagar y se notificará al cliente'}
-                              </p>
-                            </>
-                          )}
-
-                          {/* Nota al cliente */}
-                          <div className="flex items-center bg-[#edf2f7] rounded px-3 py-2">
-                            <input
-                              type="text"
-                              maxLength={35}
-                              value={cashNote}
-                              onChange={(e) => setCashNote(e.target.value)}
-                              placeholder="Nota al cliente"
-                              className="flex-1 bg-transparent md:text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
-                            />
-                            <span className="text-xs text-slate-400 font-mono ml-2">
-                              {cashNote.length}/35
-                            </span>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Section: Yape / Plin */}
-                      {yapePlinActive && (
-                        <div className="space-y-2.5 first:pt-0 pt-5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm text-slate-800 font-normal">Yape / Plin</span>
-                            <PaymentOptionDropdown
-                              value={yapePlinOption}
-                              onChange={(opt) => setYapePlinOption(opt)}
-                            />
-                          </div>
-
-                          {yapePlinOption !== 'Ninguna opción' && (
-                            <>
-                              <div className="flex items-center bg-[#edf2f7] rounded overflow-hidden">
-                                <input
-                                  type="text"
-                                  value={yapePlinAmount}
-                                  onChange={(e) => setYapePlinAmount(e.target.value)}
-                                  placeholder={yapePlinOption === 'Descuento' ? 'S/ de descuento' : 'S/ de recargo'}
-                                  className="flex-1 px-3 py-2 md:text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
-                                />
-                                <div className="flex items-stretch border-l border-slate-200">
-                                  <button
-                                    type="button"
-                                    onClick={() => setYapePlinUnit('S/')}
-                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                      yapePlinUnit === 'S/'
-                                        ? 'bg-[#1b4d3e] text-white'
-                                        : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
-                                    }`}
-                                  >
-                                    S/
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setYapePlinUnit('%')}
-                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                      yapePlinUnit === '%'
-                                        ? 'bg-[#1b4d3e] text-white'
-                                        : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
-                                    }`}
-                                  >
-                                    %
-                                  </button>
-                                </div>
-                              </div>
-
-                              <p className="text-xs text-slate-500">
-                                {yapePlinOption === 'Descuento'
-                                  ? 'Se descontará del total a pagar y se notificará al cliente'
-                                  : 'Se sumará al total a pagar y se notificará al cliente'}
-                              </p>
-                            </>
-                          )}
-
-                          {/* Nota al cliente */}
-                          <div className="flex items-center bg-[#edf2f7] rounded px-3 py-2">
-                            <input
-                              type="text"
-                              maxLength={35}
-                              value={yapePlinNote}
-                              onChange={(e) => setYapePlinNote(e.target.value)}
-                              placeholder="Nota al cliente"
-                              className="flex-1 bg-transparent md:text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
-                            />
-                            <span className="text-xs text-slate-400 font-mono ml-2">
-                              {yapePlinNote.length}/35
-                            </span>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Section 2: Transferencia */}
-                      {transferActive && (
-                        <div className="space-y-2.5 first:pt-0 pt-5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm text-slate-800 font-normal">Transferencia</span>
-                            <PaymentOptionDropdown
-                              value={transferOption}
-                              onChange={(opt) => setTransferOption(opt)}
-                            />
-                          </div>
-
-                          {transferOption !== 'Ninguna opción' && (
-                            <>
-                              <div className="flex items-center bg-[#edf2f7] rounded overflow-hidden">
-                                <input
-                                  type="text"
-                                  value={transferAmount}
-                                  onChange={(e) => setTransferAmount(e.target.value)}
-                                  placeholder={transferOption === 'Descuento' ? 'S/ de descuento' : 'S/ de recargo'}
-                                  className="flex-1 px-3 py-2 md:text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
-                                />
-                                <div className="flex items-stretch border-l border-slate-200">
-                                  <button
-                                    type="button"
-                                    onClick={() => setTransferUnit('S/')}
-                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                      transferUnit === 'S/'
-                                        ? 'bg-[#1b4d3e] text-white'
-                                        : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
-                                    }`}
-                                  >
-                                    S/
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setTransferUnit('%')}
-                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                      transferUnit === '%'
-                                        ? 'bg-[#1b4d3e] text-white'
-                                        : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
-                                    }`}
-                                  >
-                                    %
-                                  </button>
-                                </div>
-                              </div>
-
-                              <p className="text-xs text-slate-500">
-                                {transferOption === 'Descuento'
-                                  ? 'Se descontará del total a pagar y se notificará al cliente'
-                                  : 'Se sumará al total a pagar y se notificará al cliente'}
-                              </p>
-                            </>
-                          )}
-
-                          {/* Nota al cliente */}
-                          <div className="flex items-center bg-[#edf2f7] rounded px-3 py-2">
-                            <input
-                              type="text"
-                              maxLength={35}
-                              value={transferNote}
-                              onChange={(e) => setTransferNote(e.target.value)}
-                              placeholder="Nota al cliente"
-                              className="flex-1 bg-transparent md:text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
-                            />
-                            <span className="text-xs text-slate-400 font-mono ml-2">
-                              {transferNote.length}/35
-                            </span>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Section 3: A coordinar */}
-                      {coordinateActive && (
-                        <div className="space-y-2.5 first:pt-0 pt-5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm text-slate-800 font-normal">A coordinar</span>
-                            <PaymentOptionDropdown
-                              value={coordinateOption}
-                              onChange={(opt) => setCoordinateOption(opt)}
-                            />
-                          </div>
-
-                          {coordinateOption !== 'Ninguna opción' && (
-                            <>
-                              <div className="flex items-center bg-[#edf2f7] rounded overflow-hidden">
-                                <input
-                                  type="text"
-                                  value={coordinateAmount}
-                                  onChange={(e) => setCoordinateAmount(e.target.value)}
-                                  placeholder={coordinateOption === 'Descuento' ? 'S/ de descuento' : 'S/ de recargo'}
-                                  className="flex-1 px-3 py-2 md:text-xs bg-transparent text-slate-800 outline-none placeholder:text-slate-500 font-normal"
-                                />
-                                <div className="flex items-stretch border-l border-slate-200">
-                                  <button
-                                    type="button"
-                                    onClick={() => setCoordinateUnit('S/')}
-                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                      coordinateUnit === 'S/'
-                                        ? 'bg-[#1b4d3e] text-white'
-                                        : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
-                                    }`}
-                                  >
-                                    S/
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setCoordinateUnit('%')}
-                                    className={`px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                      coordinateUnit === '%'
-                                        ? 'bg-[#1b4d3e] text-white'
-                                        : 'bg-[#edf2f7] text-slate-700 hover:bg-slate-200'
-                                    }`}
-                                  >
-                                    %
-                                  </button>
-                                </div>
-                              </div>
-
-                              <p className="text-xs text-slate-500">
-                                {coordinateOption === 'Descuento'
-                                  ? 'Se descontará del total a pagar y se notificará al cliente'
-                                  : 'Se sumará al total a pagar y se notificará al cliente'}
-                              </p>
-                            </>
-                          )}
-
-                          {/* Nota al cliente */}
-                          <div className="flex items-center bg-[#edf2f7] rounded px-3 py-2">
-                            <input
-                              type="text"
-                              maxLength={35}
-                              value={coordinateNote}
-                              onChange={(e) => setCoordinateNote(e.target.value)}
-                              placeholder="Nota al cliente"
-                              className="flex-1 bg-transparent md:text-xs text-slate-800 outline-none placeholder:text-slate-500 font-normal"
-                            />
-                            <span className="text-xs text-slate-400 font-mono ml-2">
-                              {coordinateNote.length}/35
-                            </span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                </div>
-              </div>
-
-              {/* Bottom Save button matching image 5 */}
-              <div className="flex justify-end pt-3">
-                <button
-                  type="button"
-                  onClick={() => triggerSaveNotification('metodos-pago-bottom')}
-                  disabled={savingButtonId !== null}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md shadow-xs transition-colors cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
-                >
-                  {savingButtonId === 'metodos-pago-bottom' ? (
-                    <>
-                      <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      <span>Guardando...</span>
-                    </>
-                  ) : (
-                    'Guardar cambios'
-                  )}
-                </button>
-              </div>
-
-            </div>
-
-          </div>
-        </div>
+        <MetodosDePagoView
+          config={paymentConfig}
+          setConfig={setPaymentConfig}
+          lastPublishedAt={lastPublishedAt}
+          saveStatus={saveSyncStatus}
+          hasPendingChanges={hasUnsavedFieldChanges}
+          onPublish={handlePublishSellerSection}
+          settings={{ ...settings, paymentConfig }}
+          productsCount={productsCount}
+          onNavigateSubTab={handleSubTabChange}
+          markDirty={markFormDirty}
+        />
       )}
 
       {/* ========================================================

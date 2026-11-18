@@ -325,7 +325,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     }
   });
 
-  const [expandedSubmenus, setExpandedSubmenus] = useState<Record<string, boolean>>({});
+  const [expandedSubmenus, setExpandedSubmenus] = useState<Record<string, boolean>>(
+    (): Record<string, boolean> =>
+      activeTab === 'configuracion' &&
+      (activeSubTab === 'informacion-general' || activeSubTab === 'envios-plazos' || activeSubTab === 'metodos-pago')
+        ? { vendedor: true }
+        : {}
+  );
 
   const asideRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -401,6 +407,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     setMobileSheetSearchOpen(false);
     setMobileSheetSearchQuery('');
     setMobileAccountExpanded(false);
+    if (
+      activeTab === 'configuracion' &&
+      (activeSubTab === 'informacion-general' || activeSubTab === 'envios-plazos' || activeSubTab === 'metodos-pago')
+    ) {
+      setExpandedSubmenus((prev) => (prev.vendedor ? prev : { ...prev, vendedor: true }));
+    }
   }, [activeTab, activeSubTab]);
 
   useEffect(() => {
@@ -584,6 +596,18 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   };
 
   const isDefaultStoreNav = !tabs;
+  const isWhiteSellerCanvas =
+    isDefaultStoreNav &&
+    activeTab === 'configuracion' &&
+    (activeSubTab === 'informacion-general' ||
+      activeSubTab === 'envios-plazos' ||
+      activeSubTab === 'metodos-pago');
+  const sellerMobileLabel =
+    activeSubTab === 'informacion-general'
+      ? 'Tu negocio'
+      : activeSubTab === 'envios-plazos'
+        ? 'Envíos y plazos'
+        : 'Métodos de pago';
 
   // Estructura exacta del menú lateral según las capturas (solo conectado lo implementado literalmente; el resto en Pronto)
   const storeMenuGroups: {
@@ -1440,6 +1464,84 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           onNavigateToCatalog={onNavigateToCatalog}
           tabs={tabs}
         />
+      ) : isWhiteSellerCanvas ? (
+        <header className="md:hidden sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200/70 px-3 h-12 flex items-center justify-between gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setExpandedSubmenus((prev) => ({ ...prev, vendedor: true }));
+              setMobileSheetSearchOpen(false);
+              setMobileSheetSearchQuery('');
+              setIsMobileSheetOpen(true);
+            }}
+            className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer"
+            aria-label="Abrir navegación de Vendedor"
+          >
+            <SidebarToggleIcon className="w-[18px] h-[18px] text-slate-600 shrink-0" />
+            <span className="text-[13px] text-slate-400 shrink-0">Ve...</span>
+            <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+            <span className="text-[13.5px] font-semibold text-slate-900 truncate">
+              {sellerMobileLabel}
+            </span>
+          </button>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenPlans && (
+              <button
+                type="button"
+                onClick={onOpenPlans}
+                className="px-3 py-1.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[11.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer"
+              >
+                Planes y precios
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                if (pendingOrdersCount > 0) {
+                  navigateTo('inicio', 'pedidos');
+                } else if (onOpenBalance) {
+                  onOpenBalance();
+                } else {
+                  notifyAction('Estás al día con tus notificaciones', 'info');
+                }
+              }}
+              aria-label="Notificaciones"
+              className="relative w-8 h-8 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <IoNotificationsOutline className="w-[18px] h-[18px]" />
+              {totalNotifCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500" />
+              )}
+            </button>
+
+            {onOpenHelp && (
+              <button
+                type="button"
+                onClick={onOpenHelp}
+                aria-label="Ayuda"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <IoHelpCircleOutline className="w-[18px] h-[18px]" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setExpandedSubmenus((prev) => ({ ...prev, vendedor: true }));
+                setMobileSheetSearchOpen(false);
+                setMobileSheetSearchQuery('');
+                setIsMobileSheetOpen(true);
+              }}
+              aria-label="Abrir menú completo"
+              className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 transition-colors cursor-pointer"
+            >
+              <IoGridOutline className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
       ) : activeTab === 'inicio' && activeSubTab !== 'pedidos' ? (
         <header className="md:hidden sticky top-0 z-30 bg-[#f8fafc]/95 backdrop-blur-xs border-b border-slate-200/70 px-3.5 h-12 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -2667,30 +2769,43 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       )}
 
       {/* Dedicated fixed vertical column for sidebar collapse/expand button (>= md) */}
-      <div className="hidden md:flex flex-col items-center w-9 shrink-0 self-start sticky top-0 h-[100dvh] pt-3 bg-[#f8fafc] z-20">
+      <div
+        className={`hidden md:flex flex-col items-center w-10 shrink-0 self-start sticky top-0 h-[100dvh] pt-3.5 z-20 ${
+          isWhiteSellerCanvas
+            ? 'bg-white border-l border-slate-200/80'
+            : 'bg-[#f8fafc]'
+        }`}
+      >
         <button
           type="button"
           onClick={toggleSidebar}
           title={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
           aria-label={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
-          className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-white/90 transition-colors cursor-pointer"
+          className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100/80 transition-colors cursor-pointer"
         >
           <SidebarToggleIcon className="w-[18px] h-[18px]" />
         </button>
       </div>
 
-      {/* Right Main Area: unified #f8fafc workspace matching the menu bar background */}
+      {/* Right Main Area */}
       <div
-        className={`flex-1 flex flex-col min-w-0 min-h-0 bg-[#f8fafc] ${
+        className={`flex-1 flex flex-col min-w-0 min-h-0 ${
+          isWhiteSellerCanvas ? 'bg-white' : 'bg-[#f8fafc]'
+        } ${
           isDefaultStoreNav
-            ? (activeTab === 'inicio' && activeSubTab === 'pedidos') || activeTab === 'chatbot' || hideMobileBottomNav
+            ? (activeTab === 'inicio' && activeSubTab === 'pedidos') ||
+              activeTab === 'chatbot' ||
+              hideMobileBottomNav ||
+              isWhiteSellerCanvas
               ? 'pb-0'
               : 'pb-24 md:pb-0'
             : ''
         }`}
       >
         <div
-          className={`flex-1 flex flex-col min-w-0 min-h-0 bg-[#f8fafc] md:pt-1.5 ${
+          className={`flex-1 flex flex-col min-w-0 min-h-0 md:pt-1.5 ${
+            isWhiteSellerCanvas ? 'bg-white' : 'bg-[#f8fafc]'
+          } ${
             activeTab === 'chatbot' || (activeTab === 'inicio' && activeSubTab === 'pedidos')
               ? 'overflow-hidden'
               : activeTab === 'productos'
@@ -2710,7 +2825,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       </div>
 
       {/* Fixed Floating Mobile Bottom Navigation Capsule (< md) */}
-      {isDefaultStoreNav && !hideMobileBottomNav && (
+      {isDefaultStoreNav && !hideMobileBottomNav && !isWhiteSellerCanvas && (
         <nav
           aria-label="Navegación móvil"
           className="md:hidden fixed bottom-3 inset-x-3 z-40 bg-white/95 backdrop-blur-md border border-slate-200/85 rounded-full shadow-[0_8px_30px_rgba(15,23,42,0.13)] px-2 py-1.5 grid grid-cols-5 items-center gap-1"
@@ -3022,14 +3137,18 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                                   }}
                                   className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] text-left cursor-pointer ${
                                     sub.isActive
-                                      ? 'bg-slate-100 text-slate-950 font-semibold'
+                                      ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
                                       : sub.comingSoon
                                         ? 'text-slate-400'
                                         : 'text-slate-700 hover:bg-slate-50 font-medium'
                                   }`}
                                 >
                                   <span className="flex items-center gap-2.5 min-w-0">
-                                    {sub.icon && <span className="shrink-0 text-slate-500">{sub.icon}</span>}
+                                    {sub.icon && (
+                                      <span className={`shrink-0 ${sub.isActive ? 'text-[#164e43]' : 'text-slate-500'}`}>
+                                        {sub.icon}
+                                      </span>
+                                    )}
                                     <span className="truncate">{sub.label}</span>
                                   </span>
                                   <span className="flex items-center gap-1.5 shrink-0">

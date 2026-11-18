@@ -99,7 +99,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
   const activeLesson = LEARNING_CARDS[learningIndex] || LEARNING_CARDS[0];
 
   return (
-    <div className="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-6">
+    <div className="max-w-5xl mx-auto px-2 sm:px-6 py-3 sm:py-5 space-y-6">
       <SellerPageHeader
         title="Mi negocio"
         subtitle="Configura la identidad y las redes sociales de tu tienda."
@@ -114,7 +114,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
 
       {/* Perfil de la tienda */}
       <section className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
-        <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 relative">
             <h2 className="text-[14.5px] font-semibold text-slate-900">Perfil de la tienda</h2>
             <button
@@ -133,7 +133,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
           </div>
         </div>
 
-        <div className="p-5 sm:p-6 space-y-5">
+        <div className="p-4 sm:p-6 space-y-5">
           {/* Nombre de la tienda */}
           <div>
             <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
@@ -147,7 +147,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                 markDirty();
               }}
               placeholder="Ej: Mi Tienda Perú"
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
+              className="w-full rounded-xl border border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
             />
           </div>
 
@@ -183,7 +183,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
               maxLength={1500}
               rows={4}
               placeholder="Ej: Venta de zapatillas urbanas para hombres y mujeres con envíos a todo el Perú."
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all resize-y min-h-[104px]"
+              className="w-full rounded-xl border border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all resize-y min-h-[104px]"
             />
           </div>
 
@@ -204,7 +204,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
               maxLength={400}
               rows={3}
               placeholder="Ej: Hombres y mujeres jóvenes en Lima y provincias."
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all resize-y min-h-[88px]"
+              className="w-full rounded-xl border border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all resize-y min-h-[88px]"
             />
           </div>
 
@@ -224,13 +224,13 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
             </button>
 
             {socialOpen && (
-              <div className="mt-2 divide-y divide-slate-100">
+              <div className="mt-1 divide-y divide-slate-100">
                 {/* Sitio web */}
-                <div className="py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-                  <label className="sm:w-44 text-[13px] font-semibold text-slate-800 shrink-0">
+                <div className="py-3 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-2 sm:gap-4">
+                  <label className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
                     Sitio web
                   </label>
-                  <div className="flex-1 relative">
+                  <div className="sm:col-span-8 relative">
                     <IoGlobeOutline className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
@@ -240,17 +240,17 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                         markDirty();
                       }}
                       placeholder="https://misitioweb.com"
-                      className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
+                      className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 focus:bg-white pl-10 pr-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
                     />
                   </div>
                 </div>
 
                 {/* Instagram */}
-                <div className="py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-                  <label className="sm:w-44 text-[13px] font-semibold text-slate-800 shrink-0">
+                <div className="py-3 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-2 sm:gap-4">
+                  <label className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
                     Instagram
                   </label>
-                  <div className="flex-1 relative">
+                  <div className="sm:col-span-8 relative">
                     <IoLogoInstagram className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
@@ -260,17 +260,17 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                         markDirty();
                       }}
                       placeholder="@minegocio"
-                      className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
+                      className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 focus:bg-white pl-10 pr-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
                     />
                   </div>
                 </div>
 
                 {/* TikTok */}
-                <div className="py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-                  <label className="sm:w-44 text-[13px] font-semibold text-slate-800 shrink-0">
+                <div className="py-3 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-2 sm:gap-4">
+                  <label className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
                     TikTok
                   </label>
-                  <div className="flex-1 relative">
+                  <div className="sm:col-span-8 relative">
                     <IoLogoTiktok className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
@@ -280,17 +280,17 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                         markDirty();
                       }}
                       placeholder="@minegocio"
-                      className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
+                      className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 focus:bg-white pl-10 pr-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
                     />
                   </div>
                 </div>
 
                 {/* Facebook */}
-                <div className="pt-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-                  <label className="sm:w-44 text-[13px] font-semibold text-slate-800 shrink-0">
+                <div className="pt-3 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-2 sm:gap-4">
+                  <label className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
                     Facebook
                   </label>
-                  <div className="flex-1 relative">
+                  <div className="sm:col-span-8 relative">
                     <IoLogoFacebook className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
@@ -300,7 +300,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                         markDirty();
                       }}
                       placeholder="https://facebook.com/minegocio"
-                      className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
+                      className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 focus:bg-white pl-10 pr-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
                     />
                   </div>
                 </div>
@@ -311,7 +311,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
       </section>
 
       {/* Bottom Learning Section: APRENDE EN 3 MINUTOS */}
-      <section className="pt-2">
+      <section className="pt-6 border-t border-slate-100">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider uppercase text-[#164e43]">
@@ -333,7 +333,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                 setLearningIndex((i) => (i - 1 + LEARNING_CARDS.length) % LEARNING_CARDS.length)
               }
               aria-label="Lección anterior"
-              className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-400 hover:text-slate-800 transition-colors cursor-pointer"
             >
               <IoChevronBackOutline className="w-4 h-4" />
             </button>
@@ -341,7 +341,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
               type="button"
               onClick={() => setLearningIndex((i) => (i + 1) % LEARNING_CARDS.length)}
               aria-label="Siguiente lección"
-              className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-400 hover:text-slate-800 transition-colors cursor-pointer"
             >
               <IoChevronForwardOutline className="w-4 h-4" />
             </button>

@@ -33,6 +33,7 @@ import {
   normalizeBusinessHoursSchedule,
   DEFAULT_BUSINESS_CATEGORIES,
   createDefaultShippingZones,
+  createDefaultPaymentPageConfig,
 } from '../mockData';
 
 // Limpieza absoluta de todo rastro histórico de localStorage
@@ -1011,6 +1012,11 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
           originAgency: ssi.originAgency || '',
           connectedAt: ssi.connectedAt ? String(ssi.connectedAt) : null,
         };
+      } else if (ssi.provider === 'metodos_pago' && ssi.config && typeof ssi.config === 'object') {
+        baseSettings.paymentConfig = {
+          ...createDefaultPaymentPageConfig(baseSettings.paymentMethods),
+          ...(ssi.config as any),
+        };
       }
     }
   }
@@ -1078,6 +1084,10 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
       }
     }
     baseSettings.paymentMethods = pmConfig;
+  }
+
+  if (!baseSettings.paymentConfig) {
+    baseSettings.paymentConfig = createDefaultPaymentPageConfig(baseSettings.paymentMethods);
   }
 
   if (storeRow.orderFields && Array.isArray(storeRow.orderFields) && storeRow.orderFields.length > 0) {
@@ -1771,10 +1781,19 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
                 originAgency: ssi.originAgency || '',
                 connectedAt: ssi.connectedAt ? String(ssi.connectedAt) : null,
               };
+            } else if (ssi.provider === 'metodos_pago' && ssi.config && typeof ssi.config === 'object') {
+              resolvedSettings.paymentConfig = {
+                ...createDefaultPaymentPageConfig(resolvedSettings.paymentMethods),
+                ...(ssi.config as any),
+              };
             }
           }
         }
       } catch {}
+
+      if (!resolvedSettings.paymentConfig) {
+        resolvedSettings.paymentConfig = createDefaultPaymentPageConfig(resolvedSettings.paymentMethods);
+      }
 
       let resolvedCustomers: StoreCustomer[] = [];
       try {
@@ -2205,6 +2224,25 @@ export async function syncStoreSettingsToSupabase(
                 }
               }
             })
+          )
+        );
+      }
+
+      if (updatedSettings.paymentConfig && typeof updatedSettings.paymentConfig === 'object') {
+        fallbackTasks.push(
+          Promise.resolve(
+            supabase.from('store_shipping_integrations').upsert(
+              {
+                storeId,
+                provider: 'metodos_pago',
+                isConnected: Boolean(
+                  updatedSettings.paymentConfig.mercadoPagoConnected ||
+                  updatedSettings.paymentConfig.onlinePaymentEnabled
+                ),
+                config: updatedSettings.paymentConfig,
+              },
+              { onConflict: 'storeId,provider' }
+            )
           )
         );
       }

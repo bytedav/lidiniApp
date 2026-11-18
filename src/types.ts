@@ -172,6 +172,37 @@ export interface PaymentMethodsConfig {
   };
 }
 
+export type ManualPaymentCategory =
+  | 'Efectivo'
+  | 'Billetera digital'
+  | 'Transferencia bancaria'
+  | 'Tarjeta de crédito'
+  | 'Criptomoneda'
+  | 'Otro';
+
+export interface ManualPaymentMethod {
+  id: string;
+  name: string;
+  instructions: string;
+  category: ManualPaymentCategory;
+  isActive: boolean;
+}
+
+export type OnlinePaymentTiming = 'al_confirmar' | 'antes_enviar' | 'contraentrega';
+
+export interface PaymentPageConfig {
+  onlinePaymentEnabled: boolean;
+  mercadoPagoConnected: boolean;
+  mercadoPagoAccountLabel?: string;
+  mercadoPagoConnectedAt?: string | null;
+  paymentTiming?: OnlinePaymentTiming;
+  manualMethods: ManualPaymentMethod[];
+  qrAttachmentEnabled: boolean;
+  qrImages: string[];
+  notifyNewReceipts: boolean;
+  notifyBuyerRejection: boolean;
+}
+
 export interface MinimumOrderConfig {
   general: number;
   pickup?: number;
@@ -250,6 +281,7 @@ export interface StoreSettings {
   lastPublishedAt?: string;
   shippingZones?: ShippingZone[];
   shalomIntegration?: ShalomIntegrationConfig;
+  paymentConfig?: PaymentPageConfig;
 }
 
 export type ShippingDeliveryTemplate =

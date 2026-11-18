@@ -3022,6 +3022,33 @@ app.post('/api/store/settings', async (req, res) => {
       );
     }
 
+    // Métodos de pago (MetodosDePagoView)
+    if (updatedSettings.paymentConfig !== undefined && updatedSettings.paymentConfig && typeof updatedSettings.paymentConfig === 'object' && hasDatabase) {
+      tasks.push(
+        prisma.storeShippingIntegration
+          .upsert({
+            where: { storeId_provider: { storeId: store.id, provider: 'metodos_pago' } },
+            update: {
+              config: updatedSettings.paymentConfig as any,
+              isConnected: Boolean(
+                updatedSettings.paymentConfig.mercadoPagoConnected ||
+                updatedSettings.paymentConfig.onlinePaymentEnabled
+              ),
+            },
+            create: {
+              storeId: store.id,
+              provider: 'metodos_pago',
+              isConnected: Boolean(
+                updatedSettings.paymentConfig.mercadoPagoConnected ||
+                updatedSettings.paymentConfig.onlinePaymentEnabled
+              ),
+              config: updatedSettings.paymentConfig as any,
+            },
+          })
+          .catch((e: any) => console.warn('Error saving metodos_pago:', e?.message))
+      );
+    }
+
     if (tasks.length > 0) {
       await Promise.all(tasks);
     }
