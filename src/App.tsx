@@ -70,6 +70,7 @@ import { CajaView } from './views/CajaView';
 import { getEffectiveWorkflowStage, OrderTableTab } from './views/orders/orderHelpers';
 import { ProductsView } from './views/ProductsView';
 import { PromotionsView } from './views/PromotionsView';
+import { ContactsView } from './views/ContactsView';
 import { PlansView } from './views/PlansView';
 import { ReportsView } from './views/ReportsView';
 import { SettingsView } from './views/SettingsView';
@@ -152,6 +153,8 @@ export default function App() {
   const [promoteSubTab, setPromoteSubTab] = useState<PromocionarSubTab>('compartir');
   const [chatbotSubTab, setChatbotSubTab] = useState<'inbox' | 'canal-whatsapp'>('inbox');
   const [chatbotFilter, setChatbotFilter] = useState<'all' | 'unattended' | 'sales'>('all');
+  const [targetChatPhone, setTargetChatPhone] = useState<string | null>(null);
+  const [contactsSyncTick, setContactsSyncTick] = useState<number>(0);
   const [hideMobileBottomNav, setHideMobileBottomNav] = useState<boolean>(false);
 
   useEffect(() => {
@@ -163,7 +166,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (activeTab !== 'chatbot') {
+    if (activeTab !== 'chatbot' && activeTab !== 'contactos') {
       setHideMobileBottomNav(false);
     }
   }, [activeTab]);
@@ -608,6 +611,11 @@ export default function App() {
       { table: 'order_items' },
       { table: 'order_history' },
       { table: 'store_customers', filter: `storeId=eq.${storeId}` },
+      { table: 'store_customer_tags' },
+      { table: 'store_customer_events', filter: `storeId=eq.${storeId}` },
+      { table: 'contact_custom_fields', filter: `storeId=eq.${storeId}` },
+      { table: 'store_customer_field_values' },
+      { table: 'contact_segments', filter: `storeId=eq.${storeId}` },
       { table: 'store_visits', filter: `storeId=eq.${storeId}` },
       { table: 'categories', filter: `storeId=eq.${storeId}` },
       { table: 'stores', filter: `id=eq.${storeId}` },
@@ -616,10 +624,17 @@ export default function App() {
       { table: 'time_ranges' },
       { table: 'coupons', filter: `storeId=eq.${storeId}` },
       { table: 'order_fields', filter: `storeId=eq.${storeId}` },
+      { table: 'shipping_zones', filter: `storeId=eq.${storeId}` },
+      { table: 'shipping_delivery_types' },
+      { table: 'store_payment_configs', filter: `storeId=eq.${storeId}` },
+      { table: 'store_manual_payment_methods', filter: `storeId=eq.${storeId}` },
       { table: 'subscriptions', filter: `storeId=eq.${storeId}` },
       { table: 'plans' },
     ],
-    onSync: () => syncCatalog(),
+    onSync: () => {
+      void syncCatalog();
+      setContactsSyncTick((t) => t + 1);
+    },
     syncOnMount: false,
     pollMs: 8000,
     safetyPollMs: 30000,
@@ -1285,7 +1300,9 @@ export default function App() {
           chatbotFilter={chatbotFilter}
           onChatbotFilterChange={setChatbotFilter}
           hideMobileBottomNav={
-            activeTab === 'chatbot' && chatbotSubTab !== 'canal-whatsapp' && hideMobileBottomNav
+            ((activeTab === 'chatbot' && chatbotSubTab !== 'canal-whatsapp') ||
+              activeTab === 'contactos') &&
+            hideMobileBottomNav
           }
           onOpenPlans={handleOpenUpgradePlanFromBanner}
           storeSlug={settings.username}
@@ -1547,6 +1564,36 @@ export default function App() {
                 categories={categories}
               />
             )}
+            {activeTab === 'contactos' && (
+              <ContactsView
+                settings={settings}
+                balance={balance}
+                externalSyncTick={contactsSyncTick}
+                onMobileDetailOpenChange={setHideMobileBottomNav}
+                onOpenConversation={(phoneOrId) => {
+                  setTargetChatPhone(phoneOrId);
+                  setChatbotSubTab('inbox');
+                  handleNavigateToTab('chatbot', 'inbox');
+                }}
+                onOpenWhatsAppChannel={() => {
+                  setChatbotSubTab('canal-whatsapp');
+                  handleNavigateToTab('chatbot', 'canal-whatsapp');
+                }}
+                onOpenOrderFromContact={(ord) => {
+                  const stage = (ord.workflowStage || '').toLowerCase();
+                  if (stage === 'entregado' || stage === 'finalizado' || stage === 'cancelado' || stage === 'rechazado') {
+                    setOrdersInitialTab('terminados');
+                  } else if (stage === 'en_preparacion' || stage === 'listo_para_envio' || stage === 'enviado') {
+                    setOrdersInitialTab('en-curso');
+                  } else {
+                    setOrdersInitialTab('por-confirmar');
+                  }
+                  setFocusOrderId(ord.id);
+                  setInicioSubTab('pedidos');
+                  setActiveTab('inicio');
+                }}
+              />
+            )}
             {activeTab === 'planes' && (
               <PlansView
                 settings={settings}
@@ -1591,6 +1638,8 @@ export default function App() {
                 onMobileThreadOpenChange={setHideMobileBottomNav}
                 onOrderCreated={() => void syncCatalog()}
                 onNavigateToProducts={() => handleNavigateToTab('productos')}
+                initialConversationPhone={targetChatPhone}
+                onConsumeInitialConversationPhone={() => setTargetChatPhone(null)}
               />
             )}
           </main>

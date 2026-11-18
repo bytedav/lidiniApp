@@ -1665,6 +1665,11 @@ export interface DbOrphansAuditReport {
     orphanCoupons: number;
     orphanOrderFields: number;
     orphanStorePaymentMethods: number;
+    orphanShippingZones: number;
+    orphanStorePaymentConfigs: number;
+    orphanPromotions: number;
+    orphanChatbotTemplates: number;
+    orphanStoreCustomers: number;
     orphanStoreNews: number;
     orphanFeedbacks: number;
     orphanPublicUsers: number;
@@ -1672,6 +1677,7 @@ export interface DbOrphansAuditReport {
     brokenFkProductsCategory: number;
     brokenFkOrderItemsProduct: number;
     brokenFkOrdersConversation: number;
+    brokenFkOrdersPromotion: number;
     brokenFkTransactionsAdmin: number;
     brokenFkChatbotPaymentsReviewer: number;
     brokenFkNewsAuthor: number;

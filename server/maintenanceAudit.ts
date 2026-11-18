@@ -306,7 +306,8 @@ export interface BrokenDbMediaRef {
     | 'products'
     | 'balance_transactions'
     | 'chatbot_payment_requests'
-    | 'chatbot_messages';
+    | 'chatbot_messages'
+    | 'store_payment_configs';
   recordId: string;
   field: string;
   reason: string;
@@ -426,7 +427,7 @@ export async function runR2AndMediaAudit(
   }
 
   // 1. Collect all DB media references
-  const [stores, products, transactions, paymentRequests, chatbotMessages] = await Promise.all([
+  const [stores, products, transactions, paymentRequests, chatbotMessages, paymentConfigs] = await Promise.all([
     deps.prisma.store.findMany({
       select: { id: true, logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
     }),
@@ -444,6 +445,9 @@ export async function runR2AndMediaAudit(
     deps.prisma.chatbotMessage.findMany({
       where: { mediaUrl: { not: null } },
       select: { id: true, mediaUrl: true },
+    }),
+    deps.prisma.storePaymentConfig.findMany({
+      select: { id: true, qrImages: true },
     }),
   ]);
 
@@ -531,6 +535,12 @@ export async function runR2AndMediaAudit(
 
   for (const cm of chatbotMessages) {
     if (cm.mediaUrl) registerUrl('chatbot_messages', cm.id, 'mediaUrl', cm.mediaUrl, true);
+  }
+
+  for (const pc of paymentConfigs) {
+    for (const qr of pc.qrImages || []) {
+      if (qr) registerUrl('store_payment_configs', pc.id, 'qrImages', qr);
+    }
   }
 
   report.summary.uniqueStorageKeysReferenced = referencedKeys.size;
@@ -962,6 +972,26 @@ export async function runR2AndMediaAudit(
       }
     }
 
+    for (const pc of paymentConfigs) {
+      const badSet = brokenDbUrlSetByRecord.get(`store_payment_configs:${pc.id}:qrImages`);
+      if (badSet && badSet.size > 0) {
+        const nextQrImages = (pc.qrImages || []).filter((u) => {
+          const clean = typeof u === 'string' ? u.trim() : '';
+          return Boolean(clean) && !badSet.has(u) && !badSet.has(clean);
+        });
+        const removed = (pc.qrImages || []).length - nextQrImages.length;
+        if (removed > 0) {
+          await deps.prisma.storePaymentConfig.update({
+            where: { id: pc.id },
+            data: { qrImages: nextQrImages },
+          });
+          report.summary.dbRecordsCleaned += 1;
+          report.summary.dbMediaEntriesRemoved += removed;
+          touchedStores = true;
+        }
+      }
+    }
+
     if (touchedStores && deps.onStoresModified) {
       deps.onStoresModified();
     }
@@ -1001,6 +1031,11 @@ export interface DbOrphansAuditReport {
     orphanCoupons: number;
     orphanOrderFields: number;
     orphanStorePaymentMethods: number;
+    orphanShippingZones: number;
+    orphanStorePaymentConfigs: number;
+    orphanPromotions: number;
+    orphanChatbotTemplates: number;
+    orphanStoreCustomers: number;
     orphanStoreNews: number;
     orphanFeedbacks: number;
     orphanPublicUsers: number;
@@ -1008,6 +1043,7 @@ export interface DbOrphansAuditReport {
     brokenFkProductsCategory: number;
     brokenFkOrderItemsProduct: number;
     brokenFkOrdersConversation: number;
+    brokenFkOrdersPromotion: number;
     brokenFkTransactionsAdmin: number;
     brokenFkChatbotPaymentsReviewer: number;
     brokenFkNewsAuthor: number;
@@ -1098,6 +1134,11 @@ export async function runDatabaseOrphansAudit(
       orphanCoupons: 0,
       orphanOrderFields: 0,
       orphanStorePaymentMethods: 0,
+      orphanShippingZones: 0,
+      orphanStorePaymentConfigs: 0,
+      orphanPromotions: 0,
+      orphanChatbotTemplates: 0,
+      orphanStoreCustomers: 0,
       orphanStoreNews: 0,
       orphanFeedbacks: 0,
       orphanPublicUsers: 0,
@@ -1105,6 +1146,7 @@ export async function runDatabaseOrphansAudit(
       brokenFkProductsCategory: 0,
       brokenFkOrderItemsProduct: 0,
       brokenFkOrdersConversation: 0,
+      brokenFkOrdersPromotion: 0,
       brokenFkTransactionsAdmin: 0,
       brokenFkChatbotPaymentsReviewer: 0,
       brokenFkNewsAuthor: 0,
@@ -1189,11 +1231,17 @@ export async function runDatabaseOrphansAudit(
     cCoupons,
     cFields,
     cPms,
+    cShipZones,
+    cPayConfigs,
+    cPromotions,
+    cChatTemplates,
+    cCustomers,
     cStoreNews,
     cFeedbacks,
     fkProdCat,
     fkOiProd,
     fkOrdConv,
+    fkOrdPromo,
     fkTxAdm,
     fkCpRev,
     fkNewsAuth,
@@ -1303,6 +1351,47 @@ export async function runDatabaseOrphansAudit(
     ),
     countSql(
       deps.prisma,
+      `SELECT COUNT(*)::bigint AS cnt FROM public.shipping_zones sz WHERE ${remainingStoreCheck('sz')}`,
+      ...paramArr
+    ),
+    countSql(
+      deps.prisma,
+      `SELECT (
+         (SELECT COUNT(*) FROM public.store_payment_configs spc WHERE ${remainingStoreCheck('spc')}) +
+         (SELECT COUNT(*) FROM public.store_manual_payment_methods smm WHERE ${remainingStoreCheck('smm')})
+       )::bigint AS cnt`,
+      ...paramArr
+    ),
+    countSql(
+      deps.prisma,
+      `SELECT (
+         (SELECT COUNT(*) FROM public.promotions pr WHERE ${remainingStoreCheck('pr')}) +
+         (SELECT COUNT(*) FROM public.promotion_history ph WHERE ${remainingStoreCheck('ph')})
+       )::bigint AS cnt`,
+      ...paramArr
+    ),
+    countSql(
+      deps.prisma,
+      `SELECT (
+         (SELECT COUNT(*) FROM public.chatbot_templates ct WHERE ${remainingStoreCheck('ct')}) +
+         (SELECT COUNT(*) FROM public.chatbot_tags tg WHERE ${remainingStoreCheck('tg')}) +
+         (SELECT COUNT(*) FROM public.chatbot_channel_configs ccc WHERE ${remainingStoreCheck('ccc')}) +
+         (SELECT COUNT(*) FROM public.chatbot_pause_rules cpr WHERE ${remainingStoreCheck('cpr')})
+       )::bigint AS cnt`,
+      ...paramArr
+    ),
+    countSql(
+      deps.prisma,
+      `SELECT (
+         (SELECT COUNT(*) FROM public.store_customers sc WHERE ${remainingStoreCheck('sc')}) +
+         (SELECT COUNT(*) FROM public.contact_custom_fields ccf WHERE ${remainingStoreCheck('ccf')}) +
+         (SELECT COUNT(*) FROM public.contact_segments cs WHERE ${remainingStoreCheck('cs')}) +
+         (SELECT COUNT(*) FROM public.store_customer_events sce WHERE ${remainingStoreCheck('sce')})
+       )::bigint AS cnt`,
+      ...paramArr
+    ),
+    countSql(
+      deps.prisma,
       `SELECT COUNT(*)::bigint AS cnt FROM public.news n
        WHERE n."storeId" IS NOT NULL AND ${remainingStoreCheck('n')}`,
       ...paramArr
@@ -1344,6 +1433,16 @@ export async function runDatabaseOrphansAudit(
          AND NOT (${remainingStoreCheck('o')})
          AND NOT EXISTS (
            SELECT 1 FROM public.chatbot_conversations cc WHERE cc.id = o."chatbotConversationId"
+         )`,
+      ...paramArr
+    ),
+    countSql(
+      deps.prisma,
+      `SELECT COUNT(*)::bigint AS cnt FROM public.orders o
+       WHERE o."promotionId" IS NOT NULL
+         AND NOT (${remainingStoreCheck('o')})
+         AND NOT EXISTS (
+           SELECT 1 FROM public.promotions pr WHERE pr.id = o."promotionId" AND pr."storeId" = o."storeId"
          )`,
       ...paramArr
     ),
@@ -1404,12 +1503,18 @@ export async function runDatabaseOrphansAudit(
   report.counts.orphanCoupons = cCoupons;
   report.counts.orphanOrderFields = cFields;
   report.counts.orphanStorePaymentMethods = cPms;
+  report.counts.orphanShippingZones = cShipZones;
+  report.counts.orphanStorePaymentConfigs = cPayConfigs;
+  report.counts.orphanPromotions = cPromotions;
+  report.counts.orphanChatbotTemplates = cChatTemplates;
+  report.counts.orphanStoreCustomers = cCustomers;
   report.counts.orphanStoreNews = cStoreNews;
   report.counts.orphanFeedbacks = cFeedbacks;
 
   report.counts.brokenFkProductsCategory = fkProdCat;
   report.counts.brokenFkOrderItemsProduct = fkOiProd;
   report.counts.brokenFkOrdersConversation = fkOrdConv;
+  report.counts.brokenFkOrdersPromotion = fkOrdPromo;
   report.counts.brokenFkTransactionsAdmin = fkTxAdm;
   report.counts.brokenFkChatbotPaymentsReviewer = fkCpRev;
   report.counts.brokenFkNewsAuthor = fkNewsAuth;
@@ -1495,13 +1600,18 @@ export async function runDatabaseOrphansAudit(
     report.counts.orphanCoupons +
     report.counts.orphanOrderFields +
     report.counts.orphanStorePaymentMethods +
+    report.counts.orphanShippingZones +
+    report.counts.orphanStorePaymentConfigs +
+    report.counts.orphanPromotions +
+    report.counts.orphanChatbotTemplates +
+    report.counts.orphanStoreCustomers +
     report.counts.orphanStoreNews +
     report.counts.orphanFeedbacks +
     report.counts.orphanPublicUsers +
     report.counts.orphanAuthUsers;
 
   report.counts.totalBrokenFkFixes =
-    fkProdCat + fkOiProd + fkOrdConv + fkTxAdm + fkCpRev + fkNewsAuth + fkFbUser + fkAuditAdm;
+    fkProdCat + fkOiProd + fkOrdConv + fkOrdPromo + fkTxAdm + fkCpRev + fkNewsAuth + fkFbUser + fkAuditAdm;
 
   if (dryRun) {
     return report;
@@ -1536,7 +1646,7 @@ export async function runDatabaseOrphansAudit(
     }
   }
 
-  const [orphanProdImgs, orphanTxUrls, orphanCpUrls, orphanChatUrls] = await Promise.all([
+  const [orphanProdImgs, orphanTxUrls, orphanCpUrls, orphanChatUrls, orphanQrConfigs] = await Promise.all([
     deps.prisma.$queryRawUnsafe<Array<{ images: string[] }>>(
       `SELECT p.images FROM public.products p WHERE ${remainingStoreCheck('p')}`,
       ...paramArr
@@ -1557,6 +1667,11 @@ export async function runDatabaseOrphansAudit(
        WHERE cm."mediaUrl" IS NOT NULL AND (cc.id IS NULL OR ${remainingStoreIdCheck('cc."storeId"')})`,
       ...paramArr
     ),
+    deps.prisma.$queryRawUnsafe<Array<{ qrImages: string[] }>>(
+      `SELECT spc."qrImages" FROM public.store_payment_configs spc
+       WHERE ${remainingStoreCheck('spc')}`,
+      ...paramArr
+    ),
   ]);
 
   for (const r of orphanProdImgs) {
@@ -1567,6 +1682,11 @@ export async function runDatabaseOrphansAudit(
   for (const r of orphanTxUrls) if (r.receiptUrl) mediaCandidateSet.add(r.receiptUrl.trim());
   for (const r of orphanCpUrls) if (r.receiptUrl) mediaCandidateSet.add(r.receiptUrl.trim());
   for (const r of orphanChatUrls) if (r.mediaUrl) mediaCandidateSet.add(r.mediaUrl.trim());
+  for (const r of orphanQrConfigs) {
+    for (const qr of r.qrImages || []) {
+      if (qr && qr.trim()) mediaCandidateSet.add(qr.trim());
+    }
+  }
 
   const candidateMediaUrls = Array.from(mediaCandidateSet).filter(
     (u) => Boolean(u) && !u.startsWith('data:') && !u.startsWith('blob:')
@@ -1611,6 +1731,17 @@ export async function runDatabaseOrphansAudit(
            AND NOT (${remainingStoreCheck('o')})
            AND NOT EXISTS (
              SELECT 1 FROM public.chatbot_conversations cc WHERE cc.id = o."chatbotConversationId"
+           )`,
+        ...paramArr
+      );
+
+      fkPointersRepaired += await tx.$executeRawUnsafe(
+        `UPDATE public.orders o
+         SET "promotionId" = NULL
+         WHERE o."promotionId" IS NOT NULL
+           AND NOT (${remainingStoreCheck('o')})
+           AND NOT EXISTS (
+             SELECT 1 FROM public.promotions pr WHERE pr.id = o."promotionId" AND pr."storeId" = o."storeId"
            )`,
         ...paramArr
       );
@@ -1714,6 +1845,142 @@ export async function runDatabaseOrphansAudit(
       );
       rowsDeleted += await tx.$executeRawUnsafe(
         `DELETE FROM public.store_payment_methods spm WHERE ${remainingStoreCheck('spm')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.shipping_pickup_time_slots spts
+         WHERE NOT EXISTS (SELECT 1 FROM public.shipping_pickup_day_schedules spds WHERE spds.id = spts."pickupDayId")
+            OR EXISTS (
+              SELECT 1 FROM public.shipping_pickup_day_schedules spds
+              JOIN public.shipping_delivery_types sdt ON sdt.id = spds."deliveryTypeId"
+              JOIN public.shipping_zones sz ON sz.id = sdt."zoneId"
+              WHERE spds.id = spts."pickupDayId" AND ${remainingStoreCheck('sz')}
+            )`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.shipping_pickup_day_schedules spds
+         WHERE NOT EXISTS (SELECT 1 FROM public.shipping_delivery_types sdt WHERE sdt.id = spds."deliveryTypeId")
+            OR EXISTS (
+              SELECT 1 FROM public.shipping_delivery_types sdt
+              JOIN public.shipping_zones sz ON sz.id = sdt."zoneId"
+              WHERE sdt.id = spds."deliveryTypeId" AND ${remainingStoreCheck('sz')}
+            )`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.shipping_schedule_promises sp
+         WHERE NOT EXISTS (SELECT 1 FROM public.shipping_delivery_types sdt WHERE sdt.id = sp."deliveryTypeId")
+            OR EXISTS (
+              SELECT 1 FROM public.shipping_delivery_types sdt
+              JOIN public.shipping_zones sz ON sz.id = sdt."zoneId"
+              WHERE sdt.id = sp."deliveryTypeId" AND ${remainingStoreCheck('sz')}
+            )`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.shipping_delivery_types sdt
+         WHERE NOT EXISTS (SELECT 1 FROM public.shipping_zones sz WHERE sz.id = sdt."zoneId")
+            OR EXISTS (
+              SELECT 1 FROM public.shipping_zones sz WHERE sz.id = sdt."zoneId" AND ${remainingStoreCheck('sz')}
+            )`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.shipping_zones sz WHERE ${remainingStoreCheck('sz')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.store_manual_payment_methods smm WHERE ${remainingStoreCheck('smm')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.store_payment_configs spc WHERE ${remainingStoreCheck('spc')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.promotion_history ph WHERE ${remainingStoreCheck('ph')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.promotions pr WHERE ${remainingStoreCheck('pr')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.chatbot_conversation_tags cct
+         WHERE NOT EXISTS (SELECT 1 FROM public.chatbot_conversations cc WHERE cc.id = cct."conversationId")
+            OR NOT EXISTS (SELECT 1 FROM public.chatbot_tags tg WHERE tg.id = cct."tagId")
+            OR EXISTS (SELECT 1 FROM public.chatbot_tags tg WHERE tg.id = cct."tagId" AND ${remainingStoreCheck('tg')})`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.chatbot_tags tg WHERE ${remainingStoreCheck('tg')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.chatbot_templates ct WHERE ${remainingStoreCheck('ct')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.chatbot_channel_configs ccc WHERE ${remainingStoreCheck('ccc')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.chatbot_pause_rules cpr WHERE ${remainingStoreCheck('cpr')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.store_customer_tags sct
+         WHERE NOT EXISTS (SELECT 1 FROM public.store_customers sc WHERE sc.id = sct."customerId")
+            OR NOT EXISTS (SELECT 1 FROM public.chatbot_tags tg WHERE tg.id = sct."tagId")
+            OR EXISTS (SELECT 1 FROM public.store_customers sc WHERE sc.id = sct."customerId" AND ${remainingStoreCheck('sc')})`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.store_customer_events sce
+         WHERE NOT EXISTS (SELECT 1 FROM public.store_customers sc WHERE sc.id = sce."customerId")
+            OR ${remainingStoreCheck('sce')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.store_customer_field_values scfv
+         WHERE NOT EXISTS (SELECT 1 FROM public.store_customers sc WHERE sc.id = scfv."customerId")
+            OR NOT EXISTS (SELECT 1 FROM public.contact_custom_fields ccf WHERE ccf.id = scfv."fieldId")
+            OR EXISTS (SELECT 1 FROM public.contact_custom_fields ccf WHERE ccf.id = scfv."fieldId" AND ${remainingStoreCheck('ccf')})`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.contact_custom_fields ccf WHERE ${remainingStoreCheck('ccf')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.contact_segment_conditions csc
+         WHERE NOT EXISTS (SELECT 1 FROM public.contact_segment_groups csg WHERE csg.id = csc."groupId")
+            OR EXISTS (
+              SELECT 1 FROM public.contact_segment_groups csg
+              JOIN public.contact_segments cs ON cs.id = csg."segmentId"
+              WHERE csg.id = csc."groupId" AND ${remainingStoreCheck('cs')}
+            )`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.contact_segment_groups csg
+         WHERE NOT EXISTS (SELECT 1 FROM public.contact_segments cs WHERE cs.id = csg."segmentId")
+            OR EXISTS (
+              SELECT 1 FROM public.contact_segments cs WHERE cs.id = csg."segmentId" AND ${remainingStoreCheck('cs')}
+            )`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.contact_segments cs WHERE ${remainingStoreCheck('cs')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.store_customers sc WHERE ${remainingStoreCheck('sc')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.store_shipping_integrations ssi WHERE ${remainingStoreCheck('ssi')}`,
         ...paramArr
       );
 
@@ -1833,7 +2100,7 @@ export async function runDatabaseOrphansAudit(
 
   // 5. Cleanup storage media belonging to deleted orphan rows (only if not referenced by any remaining row)
   if (candidateMediaUrls.length > 0 && deps.deleteStorageUrl) {
-    const [keptStores, keptProducts, keptTxs, keptPayReqs, keptChatMsgs] = await Promise.all([
+    const [keptStores, keptProducts, keptTxs, keptPayReqs, keptChatMsgs, keptPayConfigs] = await Promise.all([
       deps.prisma.store.findMany({
         where: {
           OR: [
@@ -1860,6 +2127,10 @@ export async function runDatabaseOrphansAudit(
         where: { mediaUrl: { in: candidateMediaUrls } },
         select: { mediaUrl: true },
       }),
+      deps.prisma.storePaymentConfig.findMany({
+        where: { qrImages: { hasSome: candidateMediaUrls } },
+        select: { qrImages: true },
+      }),
     ]);
 
     const stillReferenced = new Set<string>();
@@ -1874,6 +2145,9 @@ export async function runDatabaseOrphansAudit(
     for (const t of keptTxs) if (t.receiptUrl) stillReferenced.add(t.receiptUrl.trim());
     for (const pr of keptPayReqs) if (pr.receiptUrl) stillReferenced.add(pr.receiptUrl.trim());
     for (const cm of keptChatMsgs) if (cm.mediaUrl) stillReferenced.add(cm.mediaUrl.trim());
+    for (const pc of keptPayConfigs) {
+      for (const qr of pc.qrImages || []) if (qr) stillReferenced.add(qr.trim());
+    }
 
     const urlsToDelete = candidateMediaUrls.filter((u) => !stillReferenced.has(u));
     if (urlsToDelete.length > 0) {

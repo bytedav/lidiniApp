@@ -6,6 +6,8 @@ import {
   OrderWorkflowStage,
   Product,
   Promotion,
+  ShippingDeliveryTemplate,
+  StoreSettings,
 } from '../../types';
 
 export type OrderTableTab = 'por-confirmar' | 'en-curso' | 'terminados';
@@ -221,6 +223,123 @@ export const PAYMENT_METHODS_LIST = [
   'Tarjeta',
   'Pago contra entrega',
 ] as const;
+
+const DELIVERY_TEMPLATE_LABELS: Record<ShippingDeliveryTemplate, string> = {
+  motorizado: 'Motorizado',
+  shalom: 'Shalom',
+  olva: 'Olva Courier',
+  recojo_tienda: 'Retiro en tienda',
+  personalizado: 'Personalizado',
+};
+
+export interface ConfiguredShippingOption {
+  label: string;
+  cost?: number;
+}
+
+export function getConfiguredShippingOptions(settings?: StoreSettings): ConfiguredShippingOption[] {
+  const zones = settings?.shippingZones;
+  if (!Array.isArray(zones) || zones.length === 0) return [];
+  const seen = new Set<string>();
+  const out: ConfiguredShippingOption[] = [];
+
+  for (const z of zones) {
+    if (!z || z.isActive === false) continue;
+    for (const dt of z.deliveryTypes || []) {
+      if (!dt || dt.isReady === false) continue;
+      const rawLabel = (dt.customName || '').trim() || DELIVERY_TEMPLATE_LABELS[dt.template] || 'Envío';
+      const key = rawLabel.toLowerCase();
+      if (!rawLabel || seen.has(key)) continue;
+      seen.add(key);
+
+      let cost: number | undefined;
+      if (dt.costMode === 'gratis') {
+        cost = 0;
+      } else if (dt.costMode === 'fijo' && dt.fixedCost !== undefined && dt.fixedCost !== '') {
+        const parsed = Number(dt.fixedCost);
+        if (Number.isFinite(parsed) && parsed >= 0) cost = parsed;
+      }
+      out.push({ label: rawLabel, cost });
+    }
+  }
+  return out;
+}
+
+export function getMergedShippingOptions(settings?: StoreSettings): string[] {
+  const configured = getConfiguredShippingOptions(settings).map((c) => c.label);
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const label of configured) {
+    const key = label.trim().toLowerCase();
+    if (!key || key === 'otro' || seen.has(key)) continue;
+    seen.add(key);
+    result.push(label.trim());
+  }
+
+  for (const fallback of SHIPPING_OPTIONS) {
+    if (fallback === 'Otro') continue;
+    const key = fallback.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(fallback);
+    }
+  }
+
+  result.push('Otro');
+  return result;
+}
+
+export function getShippingOptionDefaultCost(
+  settings: StoreSettings | undefined,
+  carrierLabel: string
+): number | undefined {
+  const key = carrierLabel.trim().toLowerCase();
+  if (!key) return undefined;
+  const match = getConfiguredShippingOptions(settings).find(
+    (c) => c.label.trim().toLowerCase() === key
+  );
+  return match?.cost;
+}
+
+export function getMergedPaymentOptions(settings?: StoreSettings): string[] {
+  const candidates: string[] = [];
+  const pc = settings?.paymentConfig;
+
+  if (pc) {
+    for (const m of pc.manualMethods || []) {
+      if (m && m.isActive !== false && m.name?.trim()) {
+        candidates.push(m.name.trim());
+      }
+    }
+    if (pc.onlinePaymentEnabled) {
+      candidates.push('Mercado Pago');
+    }
+  }
+
+  const pm = settings?.paymentMethods;
+  if (pm) {
+    if (pm.cash?.isActive) candidates.push('Efectivo');
+    if (pm.yapePlin?.isActive) candidates.push('Yape / Plin');
+    if (pm.transfer?.isActive) candidates.push('Transferencia bancaria');
+    if (pm.coordinate?.isActive) candidates.push('A coordinar');
+  }
+
+  for (const fallback of PAYMENT_METHODS_LIST) {
+    candidates.push(fallback);
+  }
+
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const label of candidates) {
+    const clean = label.trim();
+    const key = clean.toLowerCase();
+    if (!clean || seen.has(key)) continue;
+    seen.add(key);
+    result.push(clean);
+  }
+  return result;
+}
 
 export const REJECTION_REASONS = [
   'Producto agotado',

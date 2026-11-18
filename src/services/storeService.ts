@@ -985,37 +985,51 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     paymentMethods: JSON.parse(JSON.stringify(initialPaymentMethods)),
     orderFields: JSON.parse(JSON.stringify(initialOrderFields)),
     coupons: JSON.parse(JSON.stringify(initialCoupons)),
-    targetAudience: '',
-    websiteUrl: '',
-    lastPublishedAt: '',
-    shippingZones: createDefaultShippingZones(),
+    targetAudience: storeRow.targetAudience ?? '',
+    websiteUrl: storeRow.websiteUrl ?? '',
+    lastPublishedAt: storeRow.lastPublishedAt ?? '',
+    shippingZones:
+      Array.isArray(storeRow.shippingZones) && storeRow.shippingZones.length > 0
+        ? storeRow.shippingZones.map((z: any) => ({
+            id: String(z.id || ''),
+            name: String(z.name || 'Zona'),
+            isActive: z.isActive !== false,
+            regions: Array.isArray(z.regions) ? z.regions : [],
+            deliveryTypes: Array.isArray(z.deliveryTypes)
+              ? z.deliveryTypes.map((dt: any) => ({
+                  ...dt,
+                  deliverySchedules: Array.isArray(dt.deliverySchedules) ? dt.deliverySchedules : [],
+                  pickupHours: Array.isArray(dt.pickupHours) ? dt.pickupHours : [],
+                  requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields : [],
+                }))
+              : [],
+          }))
+        : createDefaultShippingZones(),
     shalomIntegration: { isConnected: false, accountUser: '', originAgency: '', connectedAt: null },
     transactions: [],
     links: [],
   };
 
+  if (storeRow.paymentConfig && typeof storeRow.paymentConfig === 'object') {
+    const defaults = createDefaultPaymentPageConfig(baseSettings.paymentMethods);
+    const rawPc = storeRow.paymentConfig as any;
+    baseSettings.paymentConfig = {
+      ...defaults,
+      ...rawPc,
+      qrImages: Array.isArray(rawPc.qrImages) ? rawPc.qrImages : defaults.qrImages,
+      manualMethods: Array.isArray(rawPc.manualMethods) ? rawPc.manualMethods : defaults.manualMethods,
+    };
+  }
+
   if (Array.isArray(storeRow.shippingIntegrations)) {
     for (const ssi of storeRow.shippingIntegrations) {
       if (!ssi || !ssi.provider) continue;
-      if (ssi.provider === 'tu_negocio_profile' && ssi.config && typeof ssi.config === 'object') {
-        baseSettings.targetAudience = String(ssi.config.targetAudience || '');
-        baseSettings.websiteUrl = String(ssi.config.websiteUrl || '');
-        baseSettings.lastPublishedAt = String(ssi.config.lastPublishedAt || '');
-      } else if (ssi.provider === 'envios_plazos' && ssi.config && typeof ssi.config === 'object') {
-        if (Array.isArray(ssi.config.zones)) {
-          baseSettings.shippingZones = ssi.config.zones;
-        }
-      } else if (ssi.provider === 'shalom') {
+      if (ssi.provider === 'shalom') {
         baseSettings.shalomIntegration = {
           isConnected: Boolean(ssi.isConnected),
           accountUser: ssi.accountUser || '',
           originAgency: ssi.originAgency || '',
           connectedAt: ssi.connectedAt ? String(ssi.connectedAt) : null,
-        };
-      } else if (ssi.provider === 'metodos_pago' && ssi.config && typeof ssi.config === 'object') {
-        baseSettings.paymentConfig = {
-          ...createDefaultPaymentPageConfig(baseSettings.paymentMethods),
-          ...(ssi.config as any),
         };
       }
     }
@@ -1418,9 +1432,9 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
     paymentMethods: JSON.parse(JSON.stringify(initialPaymentMethods)),
     orderFields: JSON.parse(JSON.stringify(initialOrderFields)),
     coupons: JSON.parse(JSON.stringify(initialCoupons)),
-    targetAudience: '',
-    websiteUrl: '',
-    lastPublishedAt: '',
+    targetAudience: storeRow.targetAudience ?? '',
+    websiteUrl: storeRow.websiteUrl ?? '',
+    lastPublishedAt: storeRow.lastPublishedAt ?? '',
     shippingZones: createDefaultShippingZones(),
     shalomIntegration: { isConnected: false, accountUser: '', originAgency: '', connectedAt: null },
     transactions: [],
@@ -1760,34 +1774,110 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
       }
 
       try {
-        const { data: ssiData } = await supabase
-          .from('store_shipping_integrations')
-          .select('provider, isConnected, accountUser, originAgency, connectedAt, config')
-          .eq('storeId', storeId);
+        const [
+          { data: ssiData },
+          { data: szData },
+          { data: spcData },
+          { data: smData },
+        ] = await Promise.all([
+          supabase
+            .from('store_shipping_integrations')
+            .select('provider, isConnected, accountUser, originAgency, connectedAt')
+            .eq('storeId', storeId),
+          supabase
+            .from('shipping_zones')
+            .select(`
+              id, name, isActive, regions, sortOrder,
+              deliveryTypes:shipping_delivery_types (
+                id, template, customName, isReady, costMode, fixedCost, minCost, maxCost,
+                freeShippingFrom, carrierReference, deliveryDaysMode, otherSchedulesNote,
+                pickupPointName, pickupAddress, pickupMapsUrl, pickupReadyValue, pickupReadyUnit,
+                pickupCutoffTime, pickupPromiseText, pickupPromiseAuto, paymentAhead,
+                paymentOnDelivery, allowPartialPayments, partialPaymentUnit, partialPaymentMin,
+                requiredFields, customGuideField, additionalRules, sortOrder,
+                deliverySchedules:shipping_schedule_promises ( id, from, to, promise, sortOrder ),
+                pickupHours:shipping_pickup_day_schedules (
+                  id, day, isOpen, sortOrder,
+                  slots:shipping_pickup_time_slots ( id, open, close, sortOrder )
+                )
+              )
+            `)
+            .eq('storeId', storeId)
+            .order('sortOrder', { ascending: true }),
+          supabase
+            .from('store_payment_configs')
+            .select('*')
+            .eq('storeId', storeId)
+            .maybeSingle(),
+          supabase
+            .from('store_manual_payment_methods')
+            .select('id, name, instructions, category, isActive, sortOrder')
+            .eq('storeId', storeId)
+            .order('sortOrder', { ascending: true }),
+        ]);
+
         if (Array.isArray(ssiData)) {
           for (const ssi of ssiData) {
-            if (ssi.provider === 'tu_negocio_profile' && ssi.config && typeof ssi.config === 'object') {
-              resolvedSettings.targetAudience = String((ssi.config as any).targetAudience || '');
-              resolvedSettings.websiteUrl = String((ssi.config as any).websiteUrl || '');
-              resolvedSettings.lastPublishedAt = String((ssi.config as any).lastPublishedAt || '');
-            } else if (ssi.provider === 'envios_plazos' && ssi.config && typeof ssi.config === 'object') {
-              if (Array.isArray((ssi.config as any).zones)) {
-                resolvedSettings.shippingZones = (ssi.config as any).zones;
-              }
-            } else if (ssi.provider === 'shalom') {
+            if (ssi.provider === 'shalom') {
               resolvedSettings.shalomIntegration = {
                 isConnected: Boolean(ssi.isConnected),
                 accountUser: ssi.accountUser || '',
                 originAgency: ssi.originAgency || '',
                 connectedAt: ssi.connectedAt ? String(ssi.connectedAt) : null,
               };
-            } else if (ssi.provider === 'metodos_pago' && ssi.config && typeof ssi.config === 'object') {
-              resolvedSettings.paymentConfig = {
-                ...createDefaultPaymentPageConfig(resolvedSettings.paymentMethods),
-                ...(ssi.config as any),
-              };
             }
           }
+        }
+
+        if (Array.isArray(szData) && szData.length > 0) {
+          resolvedSettings.shippingZones = szData.map((z: any) => ({
+            id: String(z.id),
+            name: String(z.name || 'Zona'),
+            isActive: z.isActive !== false,
+            regions: Array.isArray(z.regions) ? z.regions : [],
+            deliveryTypes: Array.isArray(z.deliveryTypes)
+              ? [...z.deliveryTypes]
+                  .sort((a: any, b: any) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
+                  .map((dt: any) => ({
+                    ...dt,
+                    deliverySchedules: Array.isArray(dt.deliverySchedules)
+                      ? [...dt.deliverySchedules].sort((a: any, b: any) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
+                      : [],
+                    pickupHours: Array.isArray(dt.pickupHours)
+                      ? [...dt.pickupHours]
+                          .sort((a: any, b: any) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
+                          .map((ph: any) => ({
+                            day: ph.day,
+                            isOpen: ph.isOpen !== false,
+                            slots: Array.isArray(ph.slots)
+                              ? [...ph.slots]
+                                  .sort((a: any, b: any) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
+                                  .map((sl: any) => ({ id: sl.id, open: sl.open, close: sl.close }))
+                              : [],
+                          }))
+                      : [],
+                    requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields : [],
+                  }))
+              : [],
+          }));
+        }
+
+        if (spcData || (Array.isArray(smData) && smData.length > 0)) {
+          const defaults = createDefaultPaymentPageConfig(resolvedSettings.paymentMethods);
+          resolvedSettings.paymentConfig = {
+            ...defaults,
+            ...(spcData || {}),
+            qrImages: Array.isArray(spcData?.qrImages) ? spcData.qrImages : defaults.qrImages,
+            manualMethods: Array.isArray(smData)
+              ? smData.map((m: any) => ({
+                  id: String(m.id),
+                  name: String(m.name || ''),
+                  instructions: String(m.instructions || ''),
+                  category: (m.category || 'Otro') as any,
+                  isActive: m.isActive !== false,
+                }))
+              : defaults.manualMethods,
+          };
         }
       } catch {}
 
@@ -1963,6 +2053,9 @@ export async function syncStoreSettingsToSupabase(
     if (updatedSettings.cajaAskName !== undefined) payload.cajaAskName = Boolean(updatedSettings.cajaAskName);
     if (updatedSettings.cajaAskEmail !== undefined) payload.cajaAskEmail = Boolean(updatedSettings.cajaAskEmail);
     if (updatedSettings.cajaAskNote !== undefined) payload.cajaAskNote = Boolean(updatedSettings.cajaAskNote);
+    if (updatedSettings.targetAudience !== undefined) payload.targetAudience = String(updatedSettings.targetAudience || '');
+    if (updatedSettings.websiteUrl !== undefined) payload.websiteUrl = String(updatedSettings.websiteUrl || '');
+    if (updatedSettings.lastPublishedAt !== undefined) payload.lastPublishedAt = String(updatedSettings.lastPublishedAt || '');
     if (updatedSettings.logoUrl !== undefined) {
       const clean = (updatedSettings.logoUrl || '').trim();
       payload.logoUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
@@ -2228,22 +2321,203 @@ export async function syncStoreSettingsToSupabase(
         );
       }
 
+      if (updatedSettings.shippingZones !== undefined && Array.isArray(updatedSettings.shippingZones)) {
+        fallbackTasks.push(
+          (async () => {
+            const validTemplates = new Set(['motorizado', 'shalom', 'olva', 'recojo_tienda', 'personalizado']);
+            const validCostModes = new Set(['gratis', 'fijo', 'rango', 'transportista']);
+            const rawZones = updatedSettings.shippingZones as any[];
+
+            const candidateZoneIds = rawZones.map((z) => String(z?.id || '').trim()).filter(Boolean);
+            const { data: collidingZones } = candidateZoneIds.length
+              ? await supabase
+                  .from('shipping_zones')
+                  .select('id')
+                  .in('id', candidateZoneIds)
+                  .neq('storeId', storeId)
+              : { data: [] as any[] };
+            const badZoneIds = new Set((collidingZones || []).map((z: any) => z.id));
+
+            const candidateDtIds = rawZones
+              .flatMap((z) => (Array.isArray(z?.deliveryTypes) ? z.deliveryTypes : []))
+              .map((dt) => String(dt?.id || '').trim())
+              .filter(Boolean);
+            const { data: collidingDts } = candidateDtIds.length
+              ? await supabase
+                  .from('shipping_delivery_types')
+                  .select('id, shipping_zones!inner(storeId)')
+                  .in('id', candidateDtIds)
+              : { data: [] as any[] };
+            const badDtIds = new Set(
+              (collidingDts || [])
+                .filter((dt: any) => dt?.shipping_zones?.storeId && dt.shipping_zones.storeId !== storeId)
+                .map((dt: any) => dt.id)
+            );
+
+            await supabase.from('shipping_zones').delete().eq('storeId', storeId);
+
+            for (let zIdx = 0; zIdx < rawZones.length; zIdx++) {
+              const z = rawZones[zIdx];
+              if (!z) continue;
+              const rawZoneId = String(z.id || '').trim();
+              const zoneId =
+                rawZoneId && !badZoneIds.has(rawZoneId)
+                  ? rawZoneId
+                  : `${storeId}_${rawZoneId || globalThis.crypto.randomUUID()}`;
+
+              await supabase.from('shipping_zones').insert({
+                id: zoneId,
+                storeId,
+                name: String(z.name || 'Zona').trim() || 'Zona',
+                isActive: z.isActive !== false,
+                regions: Array.isArray(z.regions) ? z.regions.map((r: any) => String(r)) : [],
+                sortOrder: zIdx,
+              });
+
+              const dts = Array.isArray(z.deliveryTypes) ? z.deliveryTypes : [];
+              for (let dtIdx = 0; dtIdx < dts.length; dtIdx++) {
+                const dt = dts[dtIdx];
+                if (!dt) continue;
+                const rawDtId = String(dt.id || '').trim();
+                const dtId =
+                  rawDtId && !badDtIds.has(rawDtId)
+                    ? rawDtId
+                    : `${zoneId}_${rawDtId || globalThis.crypto.randomUUID()}`;
+                const template = validTemplates.has(String(dt.template || '')) ? String(dt.template) : 'personalizado';
+                const costMode = validCostModes.has(String(dt.costMode || '')) ? String(dt.costMode) : 'fijo';
+
+                await supabase.from('shipping_delivery_types').insert({
+                  id: dtId,
+                  zoneId,
+                  template,
+                  customName: dt.customName ? String(dt.customName) : null,
+                  isReady: Boolean(dt.isReady),
+                  costMode,
+                  fixedCost: dt.fixedCost != null && String(dt.fixedCost) !== '' ? String(dt.fixedCost) : null,
+                  minCost: dt.minCost != null && String(dt.minCost) !== '' ? String(dt.minCost) : null,
+                  maxCost: dt.maxCost != null && String(dt.maxCost) !== '' ? String(dt.maxCost) : null,
+                  freeShippingFrom: dt.freeShippingFrom != null && String(dt.freeShippingFrom) !== '' ? String(dt.freeShippingFrom) : null,
+                  carrierReference: dt.carrierReference ? String(dt.carrierReference) : null,
+                  deliveryDaysMode: String(dt.deliveryDaysMode || 'Todos los días'),
+                  otherSchedulesNote: dt.otherSchedulesNote ? String(dt.otherSchedulesNote) : null,
+                  pickupPointName: dt.pickupPointName ? String(dt.pickupPointName) : null,
+                  pickupAddress: dt.pickupAddress ? String(dt.pickupAddress) : null,
+                  pickupMapsUrl: dt.pickupMapsUrl ? String(dt.pickupMapsUrl) : null,
+                  pickupReadyValue: dt.pickupReadyValue != null && String(dt.pickupReadyValue) !== '' ? String(dt.pickupReadyValue) : null,
+                  pickupReadyUnit: dt.pickupReadyUnit ? String(dt.pickupReadyUnit) : null,
+                  pickupCutoffTime: dt.pickupCutoffTime ? String(dt.pickupCutoffTime) : null,
+                  pickupPromiseText: dt.pickupPromiseText ? String(dt.pickupPromiseText) : null,
+                  pickupPromiseAuto: typeof dt.pickupPromiseAuto === 'boolean' ? dt.pickupPromiseAuto : null,
+                  paymentAhead: Boolean(dt.paymentAhead),
+                  paymentOnDelivery: dt.paymentOnDelivery !== undefined ? Boolean(dt.paymentOnDelivery) : true,
+                  allowPartialPayments: Boolean(dt.allowPartialPayments),
+                  partialPaymentUnit: String(dt.partialPaymentUnit || '%'),
+                  partialPaymentMin: dt.partialPaymentMin != null && String(dt.partialPaymentMin) !== '' ? String(dt.partialPaymentMin) : null,
+                  requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields.map((rf: any) => String(rf)) : [],
+                  customGuideField: dt.customGuideField ? String(dt.customGuideField) : null,
+                  additionalRules: dt.additionalRules ? String(dt.additionalRules) : null,
+                  sortOrder: dtIdx,
+                });
+
+                const schedules = Array.isArray(dt.deliverySchedules) ? dt.deliverySchedules : [];
+                if (schedules.length > 0) {
+                  await supabase.from('shipping_schedule_promises').insert(
+                    schedules.map((sp: any, spIdx: number) => ({
+                      id: `${dtId}_sp_${spIdx}_${Date.now()}`,
+                      deliveryTypeId: dtId,
+                      from: String(sp?.from || '00:00'),
+                      to: String(sp?.to || '00:00'),
+                      promise: String(sp?.promise || ''),
+                      sortOrder: spIdx,
+                    }))
+                  );
+                }
+
+                const pickupHours = Array.isArray(dt.pickupHours) ? dt.pickupHours : [];
+                for (let phIdx = 0; phIdx < pickupHours.length; phIdx++) {
+                  const ph = pickupHours[phIdx];
+                  if (!ph?.day) continue;
+                  const { data: phRow } = await supabase
+                    .from('shipping_pickup_day_schedules')
+                    .insert({
+                      deliveryTypeId: dtId,
+                      day: String(ph.day),
+                      isOpen: ph.isOpen !== false,
+                      sortOrder: phIdx,
+                    })
+                    .select('id')
+                    .maybeSingle();
+                  const slots = Array.isArray(ph.slots) ? ph.slots : [];
+                  if (phRow?.id && slots.length > 0) {
+                    await supabase.from('shipping_pickup_time_slots').insert(
+                      slots.map((sl: any, sIdx: number) => ({
+                        pickupDayId: phRow.id,
+                        open: String(sl?.open || '09:00'),
+                        close: String(sl?.close || '18:00'),
+                        sortOrder: sIdx,
+                      }))
+                    );
+                  }
+                }
+              }
+            }
+          })()
+        );
+      }
+
       if (updatedSettings.paymentConfig && typeof updatedSettings.paymentConfig === 'object') {
         fallbackTasks.push(
-          Promise.resolve(
-            supabase.from('store_shipping_integrations').upsert(
-              {
-                storeId,
-                provider: 'metodos_pago',
-                isConnected: Boolean(
-                  updatedSettings.paymentConfig.mercadoPagoConnected ||
-                  updatedSettings.paymentConfig.onlinePaymentEnabled
-                ),
-                config: updatedSettings.paymentConfig,
-              },
-              { onConflict: 'storeId,provider' }
-            )
-          )
+          (async () => {
+            const pc = updatedSettings.paymentConfig as any;
+            const cfgId = `paycfg_${storeId}`;
+            const validTimings = new Set(['al_confirmar', 'antes_enviar', 'contraentrega']);
+            const paymentTiming = validTimings.has(String(pc.paymentTiming || ''))
+              ? String(pc.paymentTiming)
+              : 'al_confirmar';
+            const qrImages = Array.isArray(pc.qrImages)
+              ? pc.qrImages.map((u: any) => String(u || '').trim()).filter((u: string) => Boolean(u) && !u.startsWith('blob:') && !u.startsWith('data:'))
+              : [];
+
+            const { data: upCfg } = await supabase
+              .from('store_payment_configs')
+              .upsert(
+                {
+                  id: cfgId,
+                  storeId,
+                  onlinePaymentEnabled: Boolean(pc.onlinePaymentEnabled),
+                  mercadoPagoConnected: Boolean(pc.mercadoPagoConnected),
+                  mercadoPagoAccountLabel: String(pc.mercadoPagoAccountLabel || ''),
+                  mercadoPagoConnectedAt: pc.mercadoPagoConnectedAt ? String(pc.mercadoPagoConnectedAt) : null,
+                  paymentTiming,
+                  qrAttachmentEnabled: Boolean(pc.qrAttachmentEnabled),
+                  qrImages,
+                  notifyNewReceipts: Boolean(pc.notifyNewReceipts),
+                  notifyBuyerRejection: pc.notifyBuyerRejection !== undefined ? Boolean(pc.notifyBuyerRejection) : true,
+                },
+                { onConflict: 'storeId' }
+              )
+              .select('id')
+              .maybeSingle();
+
+            const resolvedCfgId = upCfg?.id || cfgId;
+            if (Array.isArray(pc.manualMethods)) {
+              await supabase.from('store_manual_payment_methods').delete().eq('storeId', storeId);
+              if (pc.manualMethods.length > 0) {
+                await supabase.from('store_manual_payment_methods').insert(
+                  pc.manualMethods.map((m: any, mIdx: number) => ({
+                    id: `${storeId}_pm_${mIdx}_${Date.now()}`,
+                    storeId,
+                    paymentConfigId: resolvedCfgId,
+                    name: String(m?.name || 'Método').trim() || 'Método',
+                    instructions: String(m?.instructions || ''),
+                    category: String(m?.category || 'Otro'),
+                    isActive: m?.isActive !== false,
+                    sortOrder: mIdx,
+                  }))
+                );
+              }
+            }
+          })()
         );
       }
 

@@ -71,11 +71,44 @@ export interface ChatbotStoreCoupon {
   isActive: boolean;
 }
 
+export interface ChatbotShippingZone {
+  id: string;
+  name: string;
+  regions: string[];
+  deliveryTypes: Array<{
+    id: string;
+    template: string;
+    label: string;
+    costMode: string;
+    fixedCost: number | null;
+    minCost: number | null;
+    maxCost: number | null;
+    freeShippingFrom: number | null;
+    carrierReference: string;
+    pickupPointName: string;
+    pickupAddress: string;
+    deliverySchedules: Array<{ from: string; to: string; promise: string }>;
+  }>;
+}
+
+export interface ChatbotPaymentConfig {
+  onlinePaymentEnabled: boolean;
+  paymentTiming: string;
+  manualMethods: Array<{
+    id: string;
+    name: string;
+    instructions: string;
+    category: string;
+  }>;
+}
+
 export interface ChatbotStoreContext {
   storeId: string;
   username: string;
   businessName: string;
   description: string;
+  targetAudience?: string;
+  websiteUrl?: string;
   country: string;
   language: 'es' | 'en' | 'pt';
   currencyCode: string;
@@ -101,6 +134,8 @@ export interface ChatbotStoreContext {
   products: ChatbotStoreProduct[];
   categories: string[];
   paymentMethods: ChatbotStorePaymentMethod[];
+  paymentConfig?: ChatbotPaymentConfig | null;
+  shippingZones?: ChatbotShippingZone[];
   orderFields: ChatbotStoreOrderField[];
   coupons: ChatbotStoreCoupon[];
   storeUrl: string;
@@ -449,6 +484,69 @@ export function buildStoreContextFromFullStore(
       isActive: c.isActive !== false,
     }));
 
+  const rawZones: any[] = Array.isArray(fullStore?.shippingZones) ? fullStore.shippingZones : [];
+  const templateLabelMap: Record<string, string> = {
+    motorizado: 'Motorizado',
+    shalom: 'Shalom',
+    olva: 'Olva Courier',
+    recojo_tienda: 'Recojo en tienda',
+    personalizado: 'Envío personalizado',
+  };
+  const shippingZones: ChatbotShippingZone[] = rawZones
+    .filter((z) => z && z.isActive !== false)
+    .map((z) => ({
+      id: String(z.id || ''),
+      name: String(z.name || 'Zona').trim(),
+      regions: Array.isArray(z.regions) ? z.regions.map(String) : [],
+      deliveryTypes: (Array.isArray(z.deliveryTypes) ? z.deliveryTypes : [])
+        .filter((dt: any) => dt && dt.isReady !== false)
+        .map((dt: any) => {
+          const tpl = String(dt.template || 'personalizado');
+          const label =
+            tpl === 'personalizado' && dt.customName
+              ? String(dt.customName).trim()
+              : dt.customName
+                ? String(dt.customName).trim()
+                : templateLabelMap[tpl] || tpl;
+          return {
+            id: String(dt.id || ''),
+            template: tpl,
+            label,
+            costMode: String(dt.costMode || 'fijo'),
+            fixedCost: dt.fixedCost != null && String(dt.fixedCost) !== '' ? Number(dt.fixedCost) : null,
+            minCost: dt.minCost != null && String(dt.minCost) !== '' ? Number(dt.minCost) : null,
+            maxCost: dt.maxCost != null && String(dt.maxCost) !== '' ? Number(dt.maxCost) : null,
+            freeShippingFrom: dt.freeShippingFrom != null && String(dt.freeShippingFrom) !== '' ? Number(dt.freeShippingFrom) : null,
+            carrierReference: String(dt.carrierReference || '').trim(),
+            pickupPointName: String(dt.pickupPointName || '').trim(),
+            pickupAddress: String(dt.pickupAddress || '').trim(),
+            deliverySchedules: (Array.isArray(dt.deliverySchedules) ? dt.deliverySchedules : []).map((sp: any) => ({
+              from: String(sp.from || ''),
+              to: String(sp.to || ''),
+              promise: String(sp.promise || '').trim(),
+            })),
+          };
+        }),
+    }))
+    .filter((z) => z.deliveryTypes.length > 0);
+
+  const rawPayCfg = fullStore?.paymentConfig;
+  const paymentConfig: ChatbotPaymentConfig | null = rawPayCfg
+    ? {
+        onlinePaymentEnabled: Boolean(rawPayCfg.onlinePaymentEnabled),
+        paymentTiming: String(rawPayCfg.paymentTiming || 'al_confirmar'),
+        manualMethods: (Array.isArray(rawPayCfg.manualMethods) ? rawPayCfg.manualMethods : [])
+          .filter((m: any) => m && m.isActive !== false)
+          .map((m: any) => ({
+            id: String(m.id || ''),
+            name: String(m.name || '').trim(),
+            instructions: String(m.instructions || '').trim(),
+            category: String(m.category || '').trim(),
+          }))
+          .filter((m: any) => Boolean(m.name)),
+      }
+    : null;
+
   const schedules = Array.isArray(fullStore?.schedules) ? fullStore.schedules : [];
   const tz = String(fullStore?.businessHoursTimezone || meta.tz);
   const hasHours = Boolean(fullStore?.hasBusinessHours);
@@ -459,6 +557,8 @@ export function buildStoreContextFromFullStore(
     username,
     businessName: String(fullStore.businessName || username || 'Tienda').trim(),
     description: String(fullStore.description || '').trim(),
+    targetAudience: String(fullStore.targetAudience || '').trim(),
+    websiteUrl: String(fullStore.websiteUrl || '').trim(),
     country: String(fullStore.country || 'Perú'),
     language: meta.lang,
     currencyCode: meta.currency,
@@ -486,6 +586,8 @@ export function buildStoreContextFromFullStore(
     products: sellableProducts,
     categories,
     paymentMethods,
+    paymentConfig,
+    shippingZones,
     orderFields,
     coupons,
     storeUrl,

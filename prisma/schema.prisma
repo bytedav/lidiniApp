@@ -69,6 +69,9 @@ model Store {
   cajaAskName             Boolean              @default(true)
   cajaAskEmail            Boolean              @default(false)
   cajaAskNote             Boolean              @default(false)
+  targetAudience          String               @default("")
+  websiteUrl              String               @default("")
+  lastPublishedAt         String               @default("")
   transactions            BalanceTransaction[]
   categories              Category[]
   coupons                 Coupon[]
@@ -79,6 +82,9 @@ model Store {
   customers               StoreCustomer[]
   products                Product[]
   paymentMethods          StorePaymentMethod[]
+  paymentConfig           StorePaymentConfig?
+  manualPaymentMethods    StoreManualPaymentMethod[]
+  shippingZones           ShippingZone[]
   visits                  StoreVisit[]
   user                    User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   subscription            Subscription?
@@ -93,6 +99,11 @@ model Store {
   promotions              Promotion[]
   promotionHistory        PromotionHistory[]
   shippingIntegrations    StoreShippingIntegration[]
+  contactCustomFields     ContactCustomField[]
+  contactSegments         ContactSegment[]
+  campaigns               Campaign[]
+  campaignTemplates       CampaignTemplate[]
+  campaignCustomColumns   CampaignCustomColumn[]
 
   @@index([userId])
   @@index([deletedAt])
@@ -373,6 +384,8 @@ model Order {
   items                 OrderItem[]
   history               OrderHistory[]
   customer              StoreCustomer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  promotion             Promotion?            @relation(fields: [promotionId], references: [id], onDelete: SetNull)
+  chatbotConversation   ChatbotConversation?  @relation(fields: [chatbotConversationId], references: [id], onDelete: SetNull)
   store                 Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@unique([storeId, orderNumber])
@@ -380,32 +393,161 @@ model Order {
   @@index([storeId, workflowStage])
   @@index([storeId, createdAt])
   @@index([customerId])
+  @@index([promotionId])
   @@index([chatbotConversationId])
   @@map("orders")
 }
 
-/// TENANT: Clientas/clientes de la tienda (Caja POS y CRM de pedidos).
+/// TENANT: Clientas/clientes de la tienda (Caja POS, Chatbot Inbox y CRM Contactos).
 model StoreCustomer {
-  id          String    @id @default(dbgenerated("(gen_random_uuid())::text"))
-  storeId     String
-  name        String    @default("")
-  phone       String    @default("")
-  countryCode String    @default("+51")
-  email       String?
-  docType     String?
-  docNumber   String?
-  notes       String?
-  ordersCount Int       @default(0)
-  totalSpent  Decimal   @default(0.00) @db.Decimal(10, 2)
-  lastOrderAt DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @default(now()) @updatedAt
-  store       Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  orders      Order[]
+  id                  String                    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId             String
+  name                String                    @default("")
+  phone               String                    @default("")
+  countryCode         String                    @default("+51")
+  email               String?
+  docType             String?
+  docNumber           String?
+  notes               String?
+  channel             ChatbotChannel            @default(whatsapp)
+  country             String?
+  language            String?
+  optInStatus         ContactOptInStatus        @default(sin_confirmar)
+  optInSource         String?
+  optInAt             DateTime?
+  lastActivityAt      DateTime?
+  repurchaseCycleDays Int?
+  nextRepurchaseAt    DateTime?
+  ordersCount         Int                       @default(0)
+  totalSpent          Decimal                   @default(0.00) @db.Decimal(10, 2)
+  lastOrderAt         DateTime?
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @default(now()) @updatedAt
+  store               Store                     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orders              Order[]
+  conversations       ChatbotConversation[]
+  tags                StoreCustomerTag[]
+  events              StoreCustomerEvent[]
+  fieldValues         StoreCustomerFieldValue[]
+  campaignRecipients  CampaignRecipient[]
 
   @@index([storeId, name])
   @@index([storeId, phone])
+  @@index([storeId, optInStatus])
+  @@index([storeId, lastActivityAt])
   @@map("store_customers")
+}
+
+/// TENANT: Tabla intermedia normalizada N:M entre contactos CRM y etiquetas compartidas.
+model StoreCustomerTag {
+  id         String        @id @default(dbgenerated("(gen_random_uuid())::text"))
+  customerId String
+  tagId      String
+  createdAt  DateTime      @default(now())
+  customer   StoreCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  tag        ChatbotTag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, tagId])
+  @@index([customerId])
+  @@index([tagId])
+  @@map("store_customer_tags")
+}
+
+/// TENANT: Bitácora cronológica normalizada de actividad y permisos del contacto CRM.
+model StoreCustomerEvent {
+  id         String        @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId    String
+  customerId String
+  eventType  String
+  title      String
+  details    String?
+  occurredAt DateTime      @default(now())
+  createdAt  DateTime      @default(now())
+  customer   StoreCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, occurredAt])
+  @@index([storeId, occurredAt])
+  @@map("store_customer_events")
+}
+
+/// TENANT: Columnas/campos personalizados definidos por la tienda en Contactos.
+model ContactCustomField {
+  id        String                    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId   String
+  key       String
+  label     String
+  fieldType String                    @default("text")
+  isVisible Boolean                   @default(true)
+  sortOrder Int                       @default(0)
+  createdAt DateTime                  @default(now())
+  updatedAt DateTime                  @default(now()) @updatedAt
+  store     Store                     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  values    StoreCustomerFieldValue[]
+
+  @@unique([storeId, key])
+  @@index([storeId, sortOrder])
+  @@map("contact_custom_fields")
+}
+
+/// TENANT: Valores normalizados de columnas personalizadas por contacto.
+model StoreCustomerFieldValue {
+  id         String             @id @default(dbgenerated("(gen_random_uuid())::text"))
+  customerId String
+  fieldId    String
+  value      String             @default("")
+  updatedAt  DateTime           @default(now()) @updatedAt
+  customer   StoreCustomer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  field      ContactCustomField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, fieldId])
+  @@index([customerId])
+  @@index([fieldId])
+  @@map("store_customer_field_values")
+}
+
+/// TENANT: Segmentos guardados por la tienda en CRM Contactos.
+model ContactSegment {
+  id            String                @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId       String
+  name          String
+  groupOperator String                @default("AND")
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @default(now()) @updatedAt
+  store         Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  groups        ContactSegmentGroup[]
+  campaigns     Campaign[]
+
+  @@unique([storeId, name])
+  @@index([storeId, createdAt])
+  @@map("contact_segments")
+}
+
+/// TENANT: Grupos lógicos ("Donde") dentro de un segmento guardado.
+model ContactSegmentGroup {
+  id        String                    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  segmentId String
+  sortOrder Int                       @default(0)
+  logicOp   String                    @default("AND")
+  segment   ContactSegment            @relation(fields: [segmentId], references: [id], onDelete: Cascade)
+  conditions ContactSegmentCondition[]
+
+  @@index([segmentId, sortOrder])
+  @@map("contact_segment_groups")
+}
+
+/// TENANT: Condiciones individuales dentro de cada grupo de un segmento.
+model ContactSegmentCondition {
+  id        String              @id @default(dbgenerated("(gen_random_uuid())::text"))
+  groupId   String
+  fieldKey  String
+  operator  String
+  value     String              @default("")
+  logicOp   String              @default("AND")
+  sortOrder Int                 @default(0)
+  group     ContactSegmentGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, sortOrder])
+  @@map("contact_segment_conditions")
 }
 
 /// TENANT (vía Order)
@@ -777,6 +919,9 @@ model ChatbotConfig {
   lastHealthCheckAt     DateTime?
   disconnectNotifiedAt  DateTime?
   excludedPhones        String[]                @default([])
+  showCampaignsModule   Boolean                 @default(true)
+  showMiWebModule       Boolean                 @default(true)
+  showCommentsModule    Boolean                 @default(false)
   createdAt             DateTime                @default(now())
   updatedAt             DateTime                @default(now()) @updatedAt
   store                 Store                   @relation(fields: [storeId], references: [id], onDelete: Cascade)
@@ -825,6 +970,7 @@ model ChatbotTag {
   updatedAt     DateTime                 @default(now()) @updatedAt
   store         Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   conversations ChatbotConversationTag[]
+  customers     StoreCustomerTag[]
 
   @@unique([storeId, name])
   @@index([storeId])
@@ -890,6 +1036,7 @@ model ChatbotConversation {
   contactCountry        String?
   contactLanguage       String?
   contactPermission     Boolean                  @default(true)
+  customerId            String?
   cartData              Json                     @default("{\"items\":[],\"checkout\":{},\"step\":\"menu\"}")
   cartUpdatedAt         DateTime?
   rateLimitWindowStart  DateTime?
@@ -900,8 +1047,10 @@ model ChatbotConversation {
   createdAt             DateTime                 @default(now())
   updatedAt             DateTime                 @default(now()) @updatedAt
   store                 Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customer              StoreCustomer?           @relation(fields: [customerId], references: [id], onDelete: SetNull)
   messages              ChatbotMessage[]
   tags                  ChatbotConversationTag[]
+  orders                Order[]
 
   @@unique([storeId, customerPhone])
   @@index([storeId, lastMessageAt])
@@ -909,7 +1058,14 @@ model ChatbotConversation {
   @@index([storeId, channel])
   @@index([storeId, leadTemperature])
   @@index([storeId, isSale])
+  @@index([customerId])
   @@map("chatbot_conversations")
+}
+
+enum ContactOptInStatus {
+  sin_confirmar
+  confirmado
+  de_baja
 }
 
 /// TENANT: Plantillas de respuesta rápida del Chatbot por tienda.
@@ -954,6 +1110,7 @@ model Promotion {
   createdAt          DateTime @default(now()) @db.Timestamptz(6)
   updatedAt          DateTime @default(now()) @updatedAt @db.Timestamptz(6)
   store              Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orders             Order[]
 
   @@index([storeId, createdAt(sort: Desc)], map: "promotions_store_idx")
   @@map("promotions")
@@ -1052,3 +1209,329 @@ enum ChatbotDeliveryStatus {
   read
   failed
 }
+
+enum ShippingDeliveryTemplate {
+  motorizado
+  shalom
+  olva
+  recojo_tienda
+  personalizado
+}
+
+enum ShippingCostMode {
+  gratis
+  fijo
+  rango
+  transportista
+}
+
+enum OnlinePaymentTiming {
+  al_confirmar
+  antes_enviar
+  contraentrega
+}
+
+/// TENANT: Zonas geográficas de cobertura y envíos configuradas por tienda.
+model ShippingZone {
+  id            String                 @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId       String
+  name          String
+  isActive      Boolean                @default(true)
+  regions       String[]               @default([])
+  sortOrder     Int                    @default(0)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @default(now()) @updatedAt
+  store         Store                  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  deliveryTypes ShippingDeliveryType[]
+
+  @@index([storeId, sortOrder])
+  @@map("shipping_zones")
+}
+
+/// TENANT (vía ShippingZone): Modalidades y tarifas de entrega dentro de cada zona.
+model ShippingDeliveryType {
+  id                   String                      @id @default(dbgenerated("(gen_random_uuid())::text"))
+  zoneId               String
+  template             ShippingDeliveryTemplate    @default(motorizado)
+  customName           String?
+  isReady              Boolean                     @default(false)
+  costMode             ShippingCostMode            @default(fijo)
+  fixedCost            String?
+  minCost              String?
+  maxCost              String?
+  freeShippingFrom     String?
+  carrierReference     String?
+  deliveryDaysMode     String                      @default("Todos los días")
+  otherSchedulesNote   String?
+  pickupPointName      String?
+  pickupAddress        String?
+  pickupMapsUrl        String?
+  pickupReadyValue     String?
+  pickupReadyUnit      String?
+  pickupCutoffTime     String?
+  pickupPromiseText    String?
+  pickupPromiseAuto    Boolean?
+  paymentAhead         Boolean                     @default(false)
+  paymentOnDelivery    Boolean                     @default(true)
+  allowPartialPayments Boolean                     @default(false)
+  partialPaymentUnit   String                      @default("%")
+  partialPaymentMin    String?
+  requiredFields       String[]                    @default([])
+  customGuideField     String?
+  additionalRules      String?
+  sortOrder            Int                         @default(0)
+  createdAt            DateTime                    @default(now())
+  updatedAt            DateTime                    @default(now()) @updatedAt
+  zone                 ShippingZone                @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  deliverySchedules    ShippingSchedulePromise[]
+  pickupHours          ShippingPickupDaySchedule[]
+
+  @@index([zoneId, sortOrder])
+  @@map("shipping_delivery_types")
+}
+
+/// TENANT (vía ShippingDeliveryType): Reglas de promesa de entrega por horario de pedido.
+model ShippingSchedulePromise {
+  id             String               @id @default(dbgenerated("(gen_random_uuid())::text"))
+  deliveryTypeId String
+  from           String
+  to             String
+  promise        String
+  sortOrder      Int                  @default(0)
+  deliveryType   ShippingDeliveryType @relation(fields: [deliveryTypeId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryTypeId, sortOrder])
+  @@map("shipping_schedule_promises")
+}
+
+/// TENANT (vía ShippingDeliveryType): Días de atención para retiro en tienda.
+model ShippingPickupDaySchedule {
+  id             String                   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  deliveryTypeId String
+  day            String
+  isOpen         Boolean                  @default(true)
+  sortOrder      Int                      @default(0)
+  deliveryType   ShippingDeliveryType     @relation(fields: [deliveryTypeId], references: [id], onDelete: Cascade)
+  slots          ShippingPickupTimeSlot[]
+
+  @@unique([deliveryTypeId, day])
+  @@map("shipping_pickup_day_schedules")
+}
+
+/// TENANT (vía ShippingPickupDaySchedule): Franjas horarias por día de retiro en tienda.
+model ShippingPickupTimeSlot {
+  id          String                    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  pickupDayId String
+  open        String
+  close       String
+  sortOrder   Int                       @default(0)
+  pickupDay   ShippingPickupDaySchedule @relation(fields: [pickupDayId], references: [id], onDelete: Cascade)
+
+  @@index([pickupDayId, sortOrder])
+  @@map("shipping_pickup_time_slots")
+}
+
+/// TENANT: Configuración normalizada de pagos en línea, QR y notificaciones de cobro por tienda.
+model StorePaymentConfig {
+  id                      String                     @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId                 String                     @unique
+  onlinePaymentEnabled    Boolean                    @default(false)
+  mercadoPagoConnected    Boolean                    @default(false)
+  mercadoPagoAccountLabel String                     @default("")
+  mercadoPagoConnectedAt  String?
+  paymentTiming           OnlinePaymentTiming        @default(al_confirmar)
+  qrAttachmentEnabled     Boolean                    @default(false)
+  qrImages                String[]                   @default([])
+  notifyNewReceipts       Boolean                    @default(false)
+  notifyBuyerRejection    Boolean                    @default(true)
+  createdAt               DateTime                   @default(now())
+  updatedAt               DateTime                   @default(now()) @updatedAt
+  store                   Store                      @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  manualMethods           StoreManualPaymentMethod[]
+
+  @@map("store_payment_configs")
+}
+
+/// TENANT: Métodos de pago manuales configurados por la tienda (Yape, BCP, Efectivo, etc.).
+model StoreManualPaymentMethod {
+  id              String              @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId         String
+  paymentConfigId String?
+  name            String
+  instructions    String              @default("")
+  category        String              @default("Otro")
+  isActive        Boolean             @default(true)
+  sortOrder       Int                 @default(0)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @default(now()) @updatedAt
+  store           Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  paymentConfig   StorePaymentConfig? @relation(fields: [paymentConfigId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, sortOrder])
+  @@index([paymentConfigId, sortOrder])
+  @@map("store_manual_payment_methods")
+}
+
+enum CampaignType {
+  envio
+  automatizacion
+}
+
+enum CampaignStatus {
+  activo
+  apagado
+  borrador
+  programado
+  enviado
+}
+
+enum CampaignTemplateStatus {
+  borrador
+  pendiente
+  aprobada
+  rechazada
+  no_enviada
+}
+
+enum CampaignTemplateCategory {
+  marketing
+  utilidad
+}
+
+enum CampaignRecipientStatus {
+  pendiente
+  enviado
+  fallido
+  omitido
+}
+
+/// TENANT: Plantillas oficiales de WhatsApp/Meta creadas o sincronizadas por la tienda.
+model CampaignTemplate {
+  id           String                     @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId      String
+  presetKey    String?
+  name         String
+  metaName     String
+  status       CampaignTemplateStatus     @default(borrador)
+  statusReason String?
+  category     CampaignTemplateCategory   @default(marketing)
+  language     String                     @default("es")
+  quality      String?
+  headerType   String                     @default("none")
+  headerText   String                     @default("")
+  bodyText     String                     @default("")
+  footerText   String                     @default("")
+  createdAt    DateTime                   @default(now())
+  updatedAt    DateTime                   @default(now()) @updatedAt
+  store        Store                      @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  buttons      CampaignTemplateButton[]
+  variables    CampaignTemplateVariable[]
+  campaigns    Campaign[]
+
+  @@index([storeId, createdAt])
+  @@index([storeId, metaName])
+  @@map("campaign_templates")
+}
+
+/// TENANT (vía CampaignTemplate): Botones normalizados de cada plantilla de WhatsApp/Meta.
+model CampaignTemplateButton {
+  id           String           @id @default(dbgenerated("(gen_random_uuid())::text"))
+  templateId   String
+  buttonType   String           @default("quick_reply")
+  text         String           @default("")
+  url          String?
+  phoneNumber  String?
+  exampleValue String?
+  sortOrder    Int              @default(0)
+  template     CampaignTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId, sortOrder])
+  @@map("campaign_template_buttons")
+}
+
+/// TENANT (vía CampaignTemplate): Mapeo normalizado de variables {{...}} por plantilla.
+model CampaignTemplateVariable {
+  id             String           @id @default(dbgenerated("(gen_random_uuid())::text"))
+  templateId     String
+  varKey         String
+  source         String           @default("external_api")
+  fallbackAction String           @default("use_fallback")
+  fallbackValue  String           @default("")
+  sampleValue    String           @default("")
+  sortOrder      Int              @default(0)
+  template       CampaignTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, varKey])
+  @@index([templateId, sortOrder])
+  @@map("campaign_template_variables")
+}
+
+/// TENANT: Campañas de envío masivo y automatizaciones (ej. Seguimiento de envíos Shalom).
+model Campaign {
+  id                String              @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId           String
+  name              String
+  type              CampaignType        @default(envio)
+  triggerKey        String?
+  status            CampaignStatus      @default(borrador)
+  whenLabel         String              @default("Envío manual")
+  segmentId         String?
+  builtinSegmentKey String?
+  templateId        String?
+  customMessage     String?
+  configJson        Json                @default("{}")
+  recipientCount    Int                 @default(0)
+  sentCount         Int                 @default(0)
+  failedCount       Int                 @default(0)
+  scheduledAt       DateTime?
+  sentAt            DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @default(now()) @updatedAt
+  store             Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  segment           ContactSegment?     @relation(fields: [segmentId], references: [id], onDelete: SetNull)
+  template          CampaignTemplate?   @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  recipients        CampaignRecipient[]
+
+  @@index([storeId, type])
+  @@index([storeId, createdAt])
+  @@index([segmentId])
+  @@index([templateId])
+  @@map("campaigns")
+}
+
+/// TENANT (vía Campaign): Registro por destinatario de envíos y automatizaciones.
+model CampaignRecipient {
+  id           String                  @id @default(dbgenerated("(gen_random_uuid())::text"))
+  campaignId   String
+  customerId   String?
+  phone        String
+  customerName String                  @default("")
+  status       CampaignRecipientStatus @default(pendiente)
+  errorMessage String?
+  sentAt       DateTime?
+  createdAt    DateTime                @default(now())
+  campaign     Campaign                @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  customer     StoreCustomer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([campaignId, status])
+  @@index([customerId])
+  @@map("campaign_recipients")
+}
+
+/// TENANT: Columnas personalizadas visibles en tablas de Campañas y Plantillas.
+model CampaignCustomColumn {
+  id         String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId    String
+  tableScope String   @default("campaigns")
+  key        String
+  label      String
+  isVisible  Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  store      Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, tableScope, key])
+  @@index([storeId, tableScope, sortOrder])
+  @@map("campaign_custom_columns")
+}
+

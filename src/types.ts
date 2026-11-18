@@ -3,6 +3,8 @@ export type MainTab =
   | 'caja'
   | 'productos' 
   | 'promociones'
+  | 'contactos'
+  | 'campanas'
   | 'planes'
   | 'reportes' 
   | 'configuracion' 
@@ -382,6 +384,80 @@ export interface CajaOrderFieldsConfig {
   observacion: boolean;
 }
 
+export type ContactOptInStatus = 'sin_confirmar' | 'confirmado' | 'de_baja';
+
+export interface ContactTagDTO {
+  id: string;
+  storeId: string;
+  name: string;
+  color: string;
+}
+
+export interface ContactEventDTO {
+  id: string;
+  eventType: string;
+  title: string;
+  details?: string;
+  occurredAt: string;
+}
+
+export interface ContactCustomFieldDTO {
+  id: string;
+  storeId: string;
+  key: string;
+  label: string;
+  fieldType: 'text' | 'number' | 'date';
+  isVisible: boolean;
+  sortOrder: number;
+}
+
+export type ContactLogicOp = 'AND' | 'OR';
+
+export interface ContactFilterCondition {
+  id: string;
+  fieldKey: string;
+  operator: string;
+  value: string;
+  logicOp: ContactLogicOp;
+}
+
+export interface ContactFilterGroup {
+  id: string;
+  logicOp: ContactLogicOp;
+  conditions: ContactFilterCondition[];
+}
+
+export interface ContactSegmentDTO {
+  id: string;
+  storeId: string;
+  name: string;
+  groupOperator: ContactLogicOp;
+  createdAt: string;
+  groups: ContactFilterGroup[];
+}
+
+export interface ContactRecentOrderItemDTO {
+  name: string;
+  quantity: number;
+  price: number;
+}
+
+export interface ContactRecentOrderDTO {
+  id: string;
+  orderNumber: string;
+  amount: number;
+  currency: string;
+  status: string;
+  workflowStage: string;
+  createdAt: string;
+  items: ContactRecentOrderItemDTO[];
+}
+
+export interface ContactFavoriteProductDTO {
+  name: string;
+  count: number;
+}
+
 export interface StoreCustomer {
   id: string;
   storeId?: string;
@@ -392,10 +468,50 @@ export interface StoreCustomer {
   docType?: string;
   docNumber?: string;
   notes?: string;
+  channel?: string;
+  country?: string;
+  language?: string;
+  optInStatus?: ContactOptInStatus;
+  optInSource?: string;
+  optInAt?: string | null;
+  lastActivityAt?: string | Date | null;
+  repurchaseCycleDays?: number | null;
+  nextRepurchaseAt?: string | Date | null;
   ordersCount: number;
   totalSpent?: number;
   lastOrderAt?: string | Date | null;
   createdAt?: string | Date;
+}
+
+export interface CrmContact extends StoreCustomer {
+  channel: string;
+  optInStatus: ContactOptInStatus;
+  avgTicket: number;
+  tagIds: string[];
+  tags: ContactTagDTO[];
+  events: ContactEventDTO[];
+  fieldValues: Record<string, string>;
+  favoriteProducts: ContactFavoriteProductDTO[];
+  conversationId: string | null;
+  conversationPhone: string | null;
+  recentOrders: ContactRecentOrderDTO[];
+  updatedAt?: string;
+}
+
+export interface ContactsWhatsappStatusDTO {
+  connectionStatus: string;
+  connectedPhone: string | null;
+  isEnabled: boolean;
+  hasConnectedBefore: boolean;
+}
+
+export interface ContactsBootstrapPayload {
+  contacts: CrmContact[];
+  tags: ContactTagDTO[];
+  customFields: ContactCustomFieldDTO[];
+  segments: ContactSegmentDTO[];
+  whatsappStatus: ContactsWhatsappStatusDTO;
+  balance: number;
 }
 
 export interface BalanceTransaction {
@@ -755,4 +871,104 @@ export interface PromotionHistoryEntry {
   targetPromotionId: string;
 }
 
+export type CampaignType = 'envio' | 'automatizacion';
+export type CampaignStatus = 'activo' | 'apagado' | 'borrador' | 'programado' | 'enviado';
+export type CampaignTemplateStatus = 'borrador' | 'pendiente' | 'aprobada' | 'rechazada' | 'no_enviada';
+export type CampaignTemplateCategory = 'marketing' | 'utilidad';
+export type TemplateButtonType = 'quick_reply' | 'url' | 'phone' | 'copy_code';
+export type TemplateVariableFallbackAction = 'use_fallback' | 'exclude_warn' | 'block';
 
+export interface TemplateButtonDTO {
+  id?: string;
+  buttonType: TemplateButtonType;
+  text: string;
+  url?: string;
+  phoneNumber?: string;
+  exampleValue?: string;
+  sortOrder?: number;
+}
+
+export interface TemplateVariableDTO {
+  id?: string;
+  varKey: string;
+  source: string;
+  fallbackAction: TemplateVariableFallbackAction;
+  fallbackValue: string;
+  sampleValue: string;
+  sortOrder?: number;
+}
+
+export interface CampaignTemplateDTO {
+  id: string;
+  storeId: string;
+  presetKey?: string | null;
+  name: string;
+  metaName: string;
+  status: CampaignTemplateStatus;
+  statusReason?: string | null;
+  category: CampaignTemplateCategory;
+  language: 'es' | 'en' | 'pt_BR' | string;
+  quality?: string | null;
+  headerType: 'none' | 'text' | string;
+  headerText: string;
+  bodyText: string;
+  footerText: string;
+  buttons: TemplateButtonDTO[];
+  variables: TemplateVariableDTO[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CampaignDTO {
+  id: string;
+  storeId: string;
+  name: string;
+  type: CampaignType;
+  triggerKey?: string | null;
+  status: CampaignStatus;
+  whenLabel: string;
+  segmentId?: string | null;
+  segmentName?: string | null;
+  builtinSegmentKey?: string | null;
+  templateId?: string | null;
+  templateName?: string | null;
+  customMessage?: string;
+  configJson?: Record<string, any>;
+  recipientCount: number;
+  sentCount: number;
+  failedCount: number;
+  scheduledAt?: string | null;
+  sentAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CampaignCustomColumnDTO {
+  id: string;
+  tableScope: 'campaigns' | 'templates' | string;
+  key: string;
+  label: string;
+  isVisible: boolean;
+  sortOrder: number;
+}
+
+export interface TeamModulesConfig {
+  sellerActive: boolean;
+  showCampaignsModule: boolean;
+  showMiWebModule: boolean;
+  showCommentsModule: boolean;
+}
+
+export interface CampaignsBootstrapPayload {
+  campaigns: CampaignDTO[];
+  templates: CampaignTemplateDTO[];
+  customColumns: CampaignCustomColumnDTO[];
+  segments: Array<{ id: string; name: string }>;
+  shalomConnected: boolean;
+  shalomAccountUser: string | null;
+  hasMetaCredentials: boolean;
+  reachableContactsCount: number;
+  totalContactsCount: number;
+  whatsappStatus: ContactsWhatsappStatusDTO;
+  teamModules: TeamModulesConfig;
+}

@@ -2780,6 +2780,49 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       }
 
       const tagIds = await setConversationTags(prisma, conv.id, store.id, req.body.tagIds);
+      if (process.env.DATABASE_URL && typeof (prisma as any)?.storeCustomer?.findFirst === 'function') {
+        try {
+          const convRow = await prisma.chatbotConversation.findUnique({
+            where: { id: conv.id },
+            select: { customerId: true, realPhone: true, customerPhone: true },
+          });
+          let targetCustId = convRow?.customerId || null;
+          if (!targetCustId) {
+            const digits = String(convRow?.realPhone || convRow?.customerPhone || '')
+              .split('@')[0]
+              .replace(/\D/g, '');
+            if (digits.length >= 6) {
+              const found = await prisma.storeCustomer.findFirst({
+                where: { storeId: store.id, phone: digits },
+                select: { id: true },
+              });
+              if (found?.id) {
+                targetCustId = found.id;
+                await prisma.chatbotConversation.update({
+                  where: { id: conv.id },
+                  data: { customerId: targetCustId },
+                });
+              }
+            }
+          }
+          if (targetCustId) {
+            await prisma.$transaction([
+              prisma.storeCustomerTag.deleteMany({ where: { customerId: targetCustId } }),
+              ...(tagIds.length > 0
+                ? [
+                    prisma.storeCustomerTag.createMany({
+                      data: tagIds.map((tagId) => ({ customerId: targetCustId!, tagId })),
+                      skipDuplicates: true,
+                    }),
+                  ]
+                : []),
+            ]);
+          }
+        } catch {
+          // non-fatal mirror
+        }
+      }
+
       publishStoreEvent({
         type: 'conversation:updated',
         storeId: store.id,
@@ -2919,9 +2962,14 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         });
       }
 
-      // Sync edited name/email to StoreCustomer if phone is known
+      // Sync edited name/email/country/language/opt-in to StoreCustomer
       if (
-        ('customerName' in body || 'contactEmail' in body) &&
+        ('customerName' in body ||
+          'contactEmail' in body ||
+          'contactCountry' in body ||
+          'contactLanguage' in body ||
+          'unsubscribed' in body ||
+          'contactPermission' in body) &&
         process.env.DATABASE_URL &&
         typeof (prisma as any)?.storeCustomer?.findFirst === 'function'
       ) {
@@ -2935,6 +2983,18 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
               : conv.customerName || phoneDigits;
           const resolvedEmail =
             'contactEmail' in body ? updateData.contactEmail ?? null : conv.contactEmail ?? null;
+          const resolvedCountry =
+            'contactCountry' in body ? updateData.contactCountry ?? null : conv.contactCountry ?? null;
+          const resolvedLanguage =
+            'contactLanguage' in body ? updateData.contactLanguage ?? null : conv.contactLanguage ?? null;
+          const optInPatch: Record<string, any> = {};
+          if ('unsubscribed' in body) {
+            if (updateData.unsubscribed) {
+              optInPatch.optInStatus = 'de_baja';
+            } else {
+              optInPatch.optInStatus = 'sin_confirmar';
+            }
+          }
           const existingCust = await prisma.storeCustomer
             .findFirst({
               where: { storeId: store.id, phone: phoneDigits },
@@ -2950,20 +3010,40 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
                     ? { name: updateData.customerName }
                     : {}),
                   ...('contactEmail' in body ? { email: resolvedEmail } : {}),
+                  ...('contactCountry' in body ? { country: resolvedCountry } : {}),
+                  ...('contactLanguage' in body ? { language: resolvedLanguage } : {}),
+                  ...optInPatch,
                 },
               })
               .catch(() => {});
+            await prisma.chatbotConversation
+              .updateMany({
+                where: { id: conv.id, customerId: null },
+                data: { customerId: existingCust.id },
+              })
+              .catch(() => {});
           } else {
-            await prisma.storeCustomer
+            const newCust = await prisma.storeCustomer
               .create({
                 data: {
                   storeId: store.id,
                   phone: phoneDigits,
                   name: nextName,
                   email: resolvedEmail,
+                  country: resolvedCountry,
+                  language: resolvedLanguage,
+                  ...optInPatch,
                 },
               })
-              .catch(() => {});
+              .catch(() => null);
+            if (newCust?.id) {
+              await prisma.chatbotConversation
+                .update({
+                  where: { id: conv.id },
+                  data: { customerId: newCust.id },
+                })
+                .catch(() => {});
+            }
           }
         }
       }

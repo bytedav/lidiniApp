@@ -123,6 +123,8 @@ interface ChatbotViewProps {
   onInboxFilterChange?: (filter: 'all' | 'unattended' | 'sales') => void;
   onMobileThreadOpenChange?: (isOpen: boolean) => void;
   onNavigateToProducts?: () => void;
+  initialConversationPhone?: string | null;
+  onConsumeInitialConversationPhone?: () => void;
 }
 
 function formatTime12h(iso: string): string {
@@ -434,6 +436,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   onInboxFilterChange,
   onMobileThreadOpenChange,
   onNavigateToProducts,
+  initialConversationPhone,
+  onConsumeInitialConversationPhone,
 }) => {
   const storeSlug = settings.username?.trim() || '';
   const storeId = settings.id || '';
@@ -866,6 +870,26 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       }
     }
   }, [conversations]);
+
+  useEffect(() => {
+    if (!initialConversationPhone || conversations.length === 0) return;
+    const targetRaw = String(initialConversationPhone).trim();
+    const targetDigits = targetRaw.replace(/\D/g, '');
+    const targetTail = targetDigits.length >= 8 ? targetDigits.slice(-9) : targetDigits;
+    const match = conversations.find((c) => {
+      if (c.id === targetRaw) return true;
+      const candRaw = String(c.realPhone || c.customerPhone || '').split('@')[0].split(':')[0];
+      const candDigits = candRaw.replace(/\D/g, '');
+      const candTail = candDigits.length >= 8 ? candDigits.slice(-9) : candDigits;
+      return Boolean(targetTail && candTail && (candTail === targetTail || candDigits === targetDigits));
+    });
+    if (match) {
+      setSelectedConvId(match.id);
+    } else {
+      notifyAction('Aún no existe un chat activo con este contacto en Conversaciones.', 'info');
+    }
+    onConsumeInitialConversationPhone?.();
+  }, [initialConversationPhone, conversations, onConsumeInitialConversationPhone]);
 
   // Keep relative elapsed timer ("Sin respuesta hace Xmin" & 24h countdown) updated every minute
   useEffect(() => {

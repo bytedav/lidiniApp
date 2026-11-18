@@ -202,9 +202,17 @@ export function buildStoreInfoMessage(ctx: ChatbotStoreContext): string {
     lines.push(`🐦 X / Twitter: ${tw}`);
   }
 
-  if (ctx.paymentMethods.length > 0) {
+  const activeManualPayLabels = (ctx.paymentConfig?.manualMethods || []).map((m) => m.name);
+  const legacyPayLabels = ctx.paymentMethods.map((p) => p.label);
+  const mergedPayLabels = Array.from(
+    new Set([...activeManualPayLabels, ...legacyPayLabels].map((s) => s.trim()).filter(Boolean))
+  );
+  if (mergedPayLabels.length > 0 || ctx.paymentConfig?.onlinePaymentEnabled) {
     lines.push('');
-    lines.push(`💳 Medios de pago: ${ctx.paymentMethods.map((p) => p.label).join(', ')}`);
+    const labelsText = mergedPayLabels.join(', ');
+    lines.push(
+      `💳 Medios de pago: ${labelsText}${ctx.paymentConfig?.onlinePaymentEnabled ? (labelsText ? ', Pago en línea' : 'Pago en línea') : ''}`
+    );
   }
 
   if (ctx.minOrderGeneral > 0) {
@@ -225,6 +233,9 @@ export function buildStoreInfoMessage(ctx: ChatbotStoreContext): string {
 
   lines.push('');
   lines.push(`🌐 Tienda online: ${ctx.storeUrl}`);
+  if (ctx.websiteUrl && ctx.websiteUrl !== ctx.storeUrl) {
+    lines.push(`🔗 Sitio web: ${ctx.websiteUrl}`);
+  }
   return lines.join('\n');
 }
 
@@ -989,6 +1000,7 @@ async function classifyWithAi(
   const storeInfoPayload = {
     businessName: ctx.businessName,
     ...(ctx.description ? { description: ctx.description } : {}),
+    ...(ctx.targetAudience ? { targetAudience: ctx.targetAudience } : {}),
     ...(ctx.address ? { address: ctx.address } : {}),
     currencySymbol: ctx.currencySymbol,
     ...(ctx.categories.length > 0 ? { categories: ctx.categories } : {}),
@@ -998,7 +1010,35 @@ async function classifyWithAi(
     minOrderPickup: ctx.minOrderPickup,
     minOrderDelivery: ctx.minOrderDelivery,
     storeUrl: ctx.storeUrl,
+    ...(ctx.websiteUrl ? { websiteUrl: ctx.websiteUrl } : {}),
   };
+
+  const mergedAiPaymentMethods = [
+    ...(ctx.paymentConfig?.manualMethods || []).map((m) => ({
+      methodKey: m.id,
+      label: m.name,
+      category: m.category,
+      ...(m.instructions ? { instructions: m.instructions } : {}),
+    })),
+    ...ctx.paymentMethods
+      .filter(
+        (pm) =>
+          !(ctx.paymentConfig?.manualMethods || []).some(
+            (m) => m.name.toLowerCase() === pm.label.toLowerCase()
+          )
+      )
+      .map((pm) => ({
+        methodKey: pm.methodKey,
+        label: pm.label,
+        ...(pm.instructions ? { instructions: pm.instructions } : {}),
+        ...(pm.bankName ? { bankName: pm.bankName } : {}),
+        ...(pm.accountHolder ? { accountHolder: pm.accountHolder } : {}),
+        ...(pm.accountNumber ? { accountNumber: pm.accountNumber } : {}),
+        ...(pm.cciOrAlias ? { cciOrAlias: pm.cciOrAlias } : {}),
+        ...(pm.phone ? { phone: pm.phone } : {}),
+        ...(pm.clientNote ? { clientNote: pm.clientNote } : {}),
+      })),
+  ];
 
   const userDataPayload = {
     storeInfo: storeInfoPayload,
@@ -1017,17 +1057,7 @@ async function classifyWithAi(
         : null,
     },
     catalog: catalogCompact,
-    paymentMethods: ctx.paymentMethods.map((pm) => ({
-      methodKey: pm.methodKey,
-      label: pm.label,
-      ...(pm.instructions ? { instructions: pm.instructions } : {}),
-      ...(pm.bankName ? { bankName: pm.bankName } : {}),
-      ...(pm.accountHolder ? { accountHolder: pm.accountHolder } : {}),
-      ...(pm.accountNumber ? { accountNumber: pm.accountNumber } : {}),
-      ...(pm.cciOrAlias ? { cciOrAlias: pm.cciOrAlias } : {}),
-      ...(pm.phone ? { phone: pm.phone } : {}),
-      ...(pm.clientNote ? { clientNote: pm.clientNote } : {}),
-    })),
+    paymentMethods: mergedAiPaymentMethods,
     recentHistory: recentHistory.slice(-6).map((m) => ({ sender: m.sender, text: m.text })),
     customerMessage: message,
   };
@@ -1414,48 +1444,90 @@ function buildDeterministicDeliveryAnswer(ctx: ChatbotStoreContext): string | un
   const deliveryField = ctx.orderFields.find(
     (f) => f.isActive && inferFieldSystemKey(f) === 'entrega'
   );
-  if (!deliveryField) return undefined;
-  const opts = getFieldOptions(deliveryField, ctx);
-  if (opts.length === 0) return undefined;
+  const parts: string[] = [];
 
-  const optionParts = opts.map((o, i) => {
-    const optNote = deliveryField.optionNotes?.[i]?.trim();
-    const on = normStr(o);
-    const isDelivOpt =
-      on.includes('envio') || on.includes('domicilio') || on.includes('delivery');
-    const extras: string[] = [];
-    if (isDelivOpt) {
-      if (deliveryField.shippingService === 'costo-fijo' && deliveryField.fixedShippingCost > 0) {
-        extras.push(
-          `costo fijo ${formatMoney(deliveryField.fixedShippingCost, ctx.currencySymbol, ctx.hideDecimals)}`
-        );
-      } else if (deliveryField.shippingService === 'sin-cargo') {
-        extras.push('sin costo');
-      } else if (deliveryField.shippingService === 'a-confirmar') {
-        extras.push('costo de envío a confirmar');
-      }
-    }
-    if (optNote) extras.push(optNote);
-    return extras.length > 0 ? `*${o}* (${extras.join(' · ')})` : `*${o}*`;
-  });
-
-  const parts = [
-    `Modalidades de entrega en *${ctx.businessName}*: ${optionParts.join('; ')}.`,
-  ];
-  if (deliveryField.clientNote) {
-    parts.push(deliveryField.clientNote);
+  const shippingZones = ctx.shippingZones || [];
+  if (shippingZones.length > 0) {
+    const zoneLines = shippingZones.map((z) => {
+      const typesDesc = z.deliveryTypes.map((dt) => {
+        let costDesc = '';
+        if (dt.costMode === 'gratis') {
+          costDesc = 'Envío gratis';
+        } else if (dt.costMode === 'fijo' && dt.fixedCost != null) {
+          costDesc = formatMoney(dt.fixedCost, ctx.currencySymbol, ctx.hideDecimals);
+          if (dt.freeShippingFrom != null && dt.freeShippingFrom > 0) {
+            costDesc += ` (gratis desde ${formatMoney(dt.freeShippingFrom, ctx.currencySymbol, ctx.hideDecimals)})`;
+          }
+        } else if (dt.costMode === 'rango' && dt.minCost != null && dt.maxCost != null) {
+          costDesc = `${formatMoney(dt.minCost, ctx.currencySymbol, ctx.hideDecimals)}–${formatMoney(dt.maxCost, ctx.currencySymbol, ctx.hideDecimals)}`;
+        } else if (dt.costMode === 'transportista') {
+          costDesc = dt.carrierReference ? `según tarifario (${dt.carrierReference})` : 'tarifa del transportista';
+        }
+        const extraPieces: string[] = [];
+        if (costDesc) extraPieces.push(costDesc);
+        if (dt.pickupAddress) extraPieces.push(`Retiro: ${dt.pickupAddress}`);
+        if (dt.deliverySchedules.length > 0 && dt.deliverySchedules[0].promise) {
+          extraPieces.push(dt.deliverySchedules[0].promise);
+        }
+        return extraPieces.length > 0 ? `${dt.label} (${extraPieces.join(' · ')})` : dt.label;
+      });
+      return `*${z.name}*: ${typesDesc.join(', ')}`;
+    });
+    parts.push(`Zonas y costos de envío en *${ctx.businessName}*: ${zoneLines.join(' | ')}.`);
   }
+
+  if (deliveryField) {
+    const opts = getFieldOptions(deliveryField, ctx);
+    if (opts.length > 0 && parts.length === 0) {
+      const optionParts = opts.map((o, i) => {
+        const optNote = deliveryField.optionNotes?.[i]?.trim();
+        const on = normStr(o);
+        const isDelivOpt =
+          on.includes('envio') || on.includes('domicilio') || on.includes('delivery');
+        const extras: string[] = [];
+        if (isDelivOpt) {
+          if (deliveryField.shippingService === 'costo-fijo' && deliveryField.fixedShippingCost > 0) {
+            extras.push(
+              `costo fijo ${formatMoney(deliveryField.fixedShippingCost, ctx.currencySymbol, ctx.hideDecimals)}`
+            );
+          } else if (deliveryField.shippingService === 'sin-cargo') {
+            extras.push('sin costo');
+          } else if (deliveryField.shippingService === 'a-confirmar') {
+            extras.push('costo de envío a confirmar');
+          }
+        }
+        if (optNote) extras.push(optNote);
+        return extras.length > 0 ? `*${o}* (${extras.join(' · ')})` : `*${o}*`;
+      });
+      parts.push(`Modalidades de entrega en *${ctx.businessName}*: ${optionParts.join('; ')}.`);
+    }
+    if (deliveryField.clientNote) {
+      parts.push(deliveryField.clientNote);
+    }
+  }
+
   if (ctx.minOrderDelivery !== null && ctx.minOrderDelivery > 0) {
     parts.push(
       `Pedido mínimo para envío: ${formatMoney(ctx.minOrderDelivery, ctx.currencySymbol, ctx.hideDecimals)}.`
     );
   }
-  return parts.join(' ');
+  return parts.length > 0 ? parts.join(' ') : undefined;
 }
 
 function buildDeterministicPaymentAnswer(ctx: ChatbotStoreContext): string | undefined {
-  if (ctx.paymentMethods.length === 0) return undefined;
-  const parts = ctx.paymentMethods.map((pm) => {
+  const parts: string[] = [];
+  const seenNames = new Set<string>();
+
+  for (const mm of ctx.paymentConfig?.manualMethods || []) {
+    seenNames.add(mm.name.trim().toLowerCase());
+    const details: string[] = [];
+    if (mm.category) details.push(mm.category);
+    if (mm.instructions) details.push(mm.instructions);
+    parts.push(details.length > 0 ? `*${mm.name}* (${details.join(' · ')})` : `*${mm.name}*`);
+  }
+
+  for (const pm of ctx.paymentMethods) {
+    if (seenNames.has(pm.label.trim().toLowerCase())) continue;
     const details: string[] = [];
     if (pm.bankName) details.push(`Banco: ${pm.bankName}`);
     if (pm.accountHolder) details.push(`Titular: ${pm.accountHolder}`);
@@ -1464,8 +1536,14 @@ function buildDeterministicPaymentAnswer(ctx: ChatbotStoreContext): string | und
     if (pm.phone) details.push(`Tel: ${pm.phone}`);
     if (pm.instructions) details.push(pm.instructions);
     if (pm.clientNote) details.push(pm.clientNote);
-    return details.length > 0 ? `*${pm.label}* (${details.join(' · ')})` : `*${pm.label}*`;
-  });
+    parts.push(details.length > 0 ? `*${pm.label}* (${details.join(' · ')})` : `*${pm.label}*`);
+  }
+
+  if (ctx.paymentConfig?.onlinePaymentEnabled) {
+    parts.push('*Pago en línea* (tarjeta / Mercado Pago)');
+  }
+
+  if (parts.length === 0) return undefined;
   return `Medios de pago disponibles en *${ctx.businessName}*: ${parts.join('; ')}.`;
 }
 

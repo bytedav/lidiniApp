@@ -11,9 +11,10 @@ import {
   computeItemsSubtotal,
   computePromotionDiscount,
   formatMoney,
-  PAYMENT_METHODS_LIST,
+  getMergedPaymentOptions,
+  getMergedShippingOptions,
+  getShippingOptionDefaultCost,
   SALES_CHANNELS,
-  SHIPPING_OPTIONS,
 } from './orderHelpers';
 import {
   IoAddOutline,
@@ -157,6 +158,9 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
     () => promotions.find((p) => p.id === selectedPromotionId) || null,
     [promotions, selectedPromotionId]
   );
+
+  const shippingOptions = useMemo(() => getMergedShippingOptions(settings), [settings]);
+  const paymentOptions = useMemo(() => getMergedPaymentOptions(settings), [settings]);
 
   const itemsSubtotal = useMemo(() => computeItemsSubtotal(cartItems), [cartItems]);
   const shippingCost = Math.max(0, Number(shippingCostStr) || 0);
@@ -463,11 +467,23 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                       </label>
                       <select
                         value={shippingCarrier}
-                        onChange={(e) => setShippingCarrier(e.target.value)}
+                        onChange={(e) => {
+                          const nextCarrier = e.target.value;
+                          const prevDefault = getShippingOptionDefaultCost(settings, shippingCarrier);
+                          const nextDefault = getShippingOptionDefaultCost(settings, nextCarrier);
+                          setShippingCarrier(nextCarrier);
+                          if (
+                            nextDefault !== undefined &&
+                            (shippingCostStr === '' ||
+                              (prevDefault !== undefined && Number(shippingCostStr) === prevDefault))
+                          ) {
+                            setShippingCostStr(String(nextDefault));
+                          }
+                        }}
                         className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-[#164e43]"
                       >
                         <option value="">Selecciona envío</option>
-                        {SHIPPING_OPTIONS.map((opt) => (
+                        {shippingOptions.map((opt) => (
                           <option key={opt} value={opt}>
                             {opt}
                           </option>
@@ -794,7 +810,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                     className="w-full h-11 px-3.5 pr-9 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 appearance-none focus:outline-none focus:border-[#164e43] cursor-pointer"
                   >
                     <option value="">Selecciona método</option>
-                    {PAYMENT_METHODS_LIST.map((pm) => (
+                    {paymentOptions.map((pm) => (
                       <option key={pm} value={pm}>
                         {pm}
                       </option>

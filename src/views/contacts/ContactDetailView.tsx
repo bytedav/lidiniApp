@@ -1,0 +1,1059 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  ContactCustomFieldDTO,
+  ContactOptInStatus,
+  ContactRecentOrderDTO,
+  ContactTagDTO,
+  CrmContact,
+} from '../../types';
+import {
+  IoAddOutline,
+  IoChatbubbleEllipsesOutline,
+  IoCheckmarkOutline,
+  IoChevronBackOutline,
+  IoChevronDownOutline,
+  IoChevronForwardOutline,
+  IoChevronUpOutline,
+  IoCloseOutline,
+  IoEllipsisVerticalOutline,
+  IoInformationCircleOutline,
+} from '../../components/Icons';
+import { AnchoredPopover } from '../../components/AnchoredPopover';
+import {
+  formatCurrencyPen,
+  formatOptInLabel,
+  formatShortDateEs,
+  getContactInitial,
+} from '../../services/contactService';
+import { inferContactSegmentLabel } from './segmentEngine';
+
+interface ContactDetailViewProps {
+  contact: CrmContact;
+  availableTags: ContactTagDTO[];
+  customFields: ContactCustomFieldDTO[];
+  onBack: () => void;
+  onUpdateContact: (
+    customerId: string,
+    patch: {
+      name?: string;
+      email?: string | null;
+      country?: string | null;
+      language?: string | null;
+      optInStatus?: ContactOptInStatus;
+      optInSource?: string;
+      fieldValues?: Record<string, string>;
+    }
+  ) => Promise<void>;
+  onAddTag: (customerId: string, label: string) => Promise<void>;
+  onRemoveTag: (customerId: string, tagId: string) => Promise<void>;
+  onDeleteContact: (customerId: string) => Promise<void>;
+  onGoToConversation: (contact: CrmContact) => void;
+  onSelectOrder?: (order: ContactRecentOrderDTO) => void;
+  onJumpToSegment?: (segmentId: string) => void;
+}
+
+function getOrderBadgeStyle(order: ContactRecentOrderDTO): { label: string; className: string } {
+  const stage = (order.workflowStage || '').toLowerCase();
+  if (stage === 'entregado') {
+    return { label: 'Entregado', className: 'bg-[#ecfdf5] text-[#164e43] border-emerald-200' };
+  }
+  if (stage === 'finalizado') {
+    return { label: 'Finalizado', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+  }
+  if (stage === 'listo_para_envio') {
+    return { label: 'Listo para envío', className: 'bg-amber-50 text-amber-800 border-amber-200' };
+  }
+  if (stage === 'en_preparacion') {
+    return { label: 'En preparación', className: 'bg-sky-50 text-sky-700 border-sky-200' };
+  }
+  if (stage === 'enviado') {
+    return { label: 'Enviado', className: 'bg-teal-50 text-teal-700 border-teal-200' };
+  }
+  if (stage === 'cancelado' || stage === 'rechazado') {
+    return { label: order.status || 'Cancelado', className: 'bg-rose-50 text-rose-700 border-rose-200' };
+  }
+  return {
+    label: order.status || 'En validación',
+    className: 'bg-slate-100 text-slate-700 border-slate-200',
+  };
+}
+
+export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
+  contact,
+  availableTags,
+  customFields,
+  onBack,
+  onUpdateContact,
+  onAddTag,
+  onRemoveTag,
+  onDeleteContact,
+  onGoToConversation,
+  onSelectOrder,
+  onJumpToSegment,
+}) => {
+  const [name, setName] = useState(contact.name || '');
+  const [email, setEmail] = useState(contact.email || '');
+  const [country, setCountry] = useState(contact.country || '');
+  const [language, setLanguage] = useState(contact.language || '');
+  const [fieldValues, setFieldValues] = useState<Record<string, string>>(contact.fieldValues || {});
+  const [newTagInput, setNewTagInput] = useState('');
+  const [addingTag, setAddingTag] = useState(false);
+
+  // Desktop actions dropdown & Mobile sheets
+  const actionsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const [mobileTagModalOpen, setMobileTagModalOpen] = useState(false);
+
+  // Mobile accordion expanded states (matching screenshots)
+  const [datosExpanded, setDatosExpanded] = useState(false);
+  const [pedidosExpanded, setPedidosExpanded] = useState(false);
+  const [historialExpanded, setHistorialExpanded] = useState(false);
+
+  React.useEffect(() => {
+    setName(contact.name || '');
+    setEmail(contact.email || '');
+    setCountry(contact.country || '');
+    setLanguage(contact.language || '');
+    setFieldValues(contact.fieldValues || {});
+  }, [contact.id, contact.name, contact.email, contact.country, contact.language, contact.fieldValues]);
+
+  const segmentBadge = useMemo(() => inferContactSegmentLabel(contact), [contact]);
+  const initial = getContactInitial(contact);
+  const hasOrders = Number(contact.ordersCount || 0) > 0;
+
+  const timelineEvents = useMemo(() => {
+    const items = [...(contact.events || [])];
+    if (items.length === 0) {
+      if (contact.lastActivityAt) {
+        items.push({
+          id: 'last_act',
+          eventType: 'ultima_actividad',
+          title: 'Última actividad',
+          occurredAt: new Date(contact.lastActivityAt).toISOString(),
+        });
+      }
+      if (contact.createdAt) {
+        items.push({
+          id: 'created',
+          eventType: 'contacto_creado',
+          title: 'Contacto creado',
+          occurredAt: new Date(contact.createdAt).toISOString(),
+        });
+      }
+    }
+    return items;
+  }, [contact.events, contact.lastActivityAt, contact.createdAt]);
+
+  const handleFieldBlur = (patchKey: 'name' | 'email' | 'country' | 'language', val: string) => {
+    const cleaned = val.trim();
+    const prev = (contact[patchKey] || '').trim();
+    if (cleaned === prev) return;
+    void onUpdateContact(contact.id, {
+      [patchKey]: cleaned || null,
+    });
+  };
+
+  const handleCustomFieldBlur = (colId: string, val: string) => {
+    const cleaned = val.trim();
+    const prev = (contact.fieldValues?.[colId] || '').trim();
+    if (cleaned === prev) return;
+    void onUpdateContact(contact.id, {
+      fieldValues: {
+        ...fieldValues,
+        [colId]: cleaned,
+      },
+    });
+  };
+
+  const handleSubmitTag = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const label = newTagInput.trim();
+    if (!label || addingTag) return;
+    setAddingTag(true);
+    await onAddTag(contact.id, label);
+    setNewTagInput('');
+    setAddingTag(false);
+    setMobileTagModalOpen(false);
+  };
+
+  const handleOptInAction = async (status: ContactOptInStatus, source?: string) => {
+    setActionsMenuOpen(false);
+    await onUpdateContact(contact.id, { optInStatus: status, optInSource: source });
+  };
+
+  const handleDelete = async () => {
+    setActionsMenuOpen(false);
+    await onDeleteContact(contact.id);
+  };
+
+  const optInLabel = formatOptInLabel(contact.optInStatus);
+  const optInBadgeCls =
+    contact.optInStatus === 'confirmado'
+      ? 'bg-[#ecfdf5] text-[#164e43] border border-emerald-200'
+      : 'bg-slate-100 text-slate-600 border border-slate-200/60';
+
+  const favoriteItemsToShow = useMemo(() => {
+    if (contact.favoriteProducts && contact.favoriteProducts.length > 0) {
+      return contact.favoriteProducts;
+    }
+    return [];
+  }, [contact.favoriteProducts]);
+
+  return (
+    <div className="bg-white min-h-full">
+      {/* =====================================================================
+          DESKTOP / LAPTOP VIEW (2-Column Contact Profile matching screenshots)
+         ===================================================================== */}
+      <div className="hidden md:block max-w-[1160px] mx-auto px-6 lg:px-8 pt-4 pb-16">
+        {/* Top Action Row */}
+        <div className="flex items-center justify-between gap-4 mb-6">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+          >
+            <IoChevronBackOutline className="w-4 h-4" />
+            <span>Contactos</span>
+          </button>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onGoToConversation(contact)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <IoChatbubbleEllipsesOutline className="w-4 h-4" />
+              <span>Ir a la conversación</span>
+            </button>
+
+            <button
+              ref={actionsBtnRef}
+              type="button"
+              onClick={() => setActionsMenuOpen((v) => !v)}
+              aria-label="Más acciones"
+              className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600 transition-colors cursor-pointer"
+            >
+              <IoEllipsisVerticalOutline className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+          {/* LEFT COLUMN: Identity, KPI Metrics, Favorite Products, Tags */}
+          <div className="lg:col-span-7 space-y-6">
+            {/* Avatar & Header */}
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-full bg-[#ecfdf5] text-[#164e43] border border-emerald-200/80 flex items-center justify-center text-lg font-bold shrink-0">
+                {initial}
+              </div>
+              <div className="min-w-0 space-y-1.5">
+                <h1 className="text-[22px] font-bold text-slate-900 leading-tight truncate">
+                  {contact.name || contact.phone || 'Sin nombre'}
+                </h1>
+                <p className="text-[13px] text-slate-500 tabular-nums">
+                  {contact.phone} · WhatsApp
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => onJumpToSegment?.(segmentBadge.id)}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#ecfdf5] border border-emerald-200 text-[#164e43] text-xs font-semibold hover:bg-emerald-100/80 transition-colors cursor-pointer"
+                  >
+                    <span>{segmentBadge.label}</span>
+                    <IoChevronForwardOutline className="w-3 h-3" />
+                  </button>
+                  <span
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${optInBadgeCls}`}
+                  >
+                    {optInLabel}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Summary KPI Metrics: With orders vs Without orders */}
+            {hasOrders ? (
+              <div className="space-y-4 pt-1">
+                <div>
+                  <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                    <span>Total en compras</span>
+                    <span title="Suma de pedidos confirmados/entregados no cancelados">
+                      <IoInformationCircleOutline className="w-3.5 h-3.5 text-slate-400" />
+                    </span>
+                  </div>
+                  <p className="text-[26px] font-bold text-slate-900 tabular-nums leading-tight mt-0.5">
+                    {formatCurrencyPen(contact.totalSpent)}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-8">
+                  <div>
+                    <p className="text-xs text-slate-500">Compras</p>
+                    <p className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">
+                      {contact.ordersCount}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-500">Ticket promedio</p>
+                    <p className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">
+                      {formatCurrencyPen(contact.avgTicket)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-500">Última compra</p>
+                    <p className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">
+                      {formatShortDateEs(contact.lastOrderAt)}
+                    </p>
+                  </div>
+                </div>
+
+                {favoriteItemsToShow.length > 0 && (
+                  <div className="pt-2 space-y-2 max-w-md">
+                    <h3 className="text-[13px] font-bold text-slate-900">Productos favoritos</h3>
+                    <div className="space-y-1.5">
+                      {favoriteItemsToShow.map((prod) => (
+                        <div
+                          key={prod.name}
+                          className="flex items-center justify-between text-[13px]"
+                        >
+                          <span className="text-slate-700 truncate pr-4">{prod.name}</span>
+                          <span className="text-slate-500 tabular-nums shrink-0">
+                            {prod.count} {prod.count === 1 ? 'compra' : 'compras'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-10 pt-1">
+                <div>
+                  <p className="text-xs text-slate-500">Contacto creado</p>
+                  <p className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">
+                    {formatShortDateEs(contact.createdAt)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Última actividad</p>
+                  <p className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">
+                    {formatShortDateEs(contact.lastActivityAt)}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Tags Section */}
+            <div className="space-y-2.5 pt-2">
+              {contact.tags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {contact.tags.map((t) => (
+                    <span
+                      key={t.id}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 text-xs font-medium"
+                    >
+                      <span>{t.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => void onRemoveTag(contact.id, t.id)}
+                        aria-label={`Quitar ${t.name}`}
+                        className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                      >
+                        <IoCloseOutline className="w-3.5 h-3.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <form onSubmit={handleSubmitTag} className="flex items-center gap-2 max-w-[340px]">
+                <input
+                  type="text"
+                  list="crm-available-tags"
+                  value={newTagInput}
+                  onChange={(e) => setNewTagInput(e.target.value)}
+                  placeholder="Nueva etiqueta"
+                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-slate-50/70 text-[13px] text-slate-900 placeholder:text-slate-400 outline-none"
+                />
+                <datalist id="crm-available-tags">
+                  {availableTags.map((t) => (
+                    <option key={t.id} value={t.name} />
+                  ))}
+                </datalist>
+                <button
+                  type="submit"
+                  disabled={!newTagInput.trim() || addingTag}
+                  className={`px-3.5 py-2 rounded-xl border text-[13px] font-semibold transition-colors whitespace-nowrap ${
+                    newTagInput.trim() && !addingTag
+                      ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-emerald-100 cursor-pointer'
+                      : 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  Agregar
+                </button>
+              </form>
+            </div>
+          </div>
+
+          {/* RIGHT COLUMN: Datos del contacto, Pedidos, Historial */}
+          <div className="lg:col-span-5 space-y-6">
+            {/* Datos del contacto */}
+            <div className="space-y-3">
+              <h2 className="text-[14px] font-bold text-slate-900">Datos del contacto</h2>
+
+              <div className="space-y-1">
+                <label className="block text-xs text-slate-500">Nombre</label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onBlur={() => handleFieldBlur('name', name)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-slate-50/70 text-[13.5px] text-slate-900 outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-xs text-slate-500">Correo</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  onBlur={() => handleFieldBlur('email', email)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-slate-50/70 text-[13.5px] text-slate-900 outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-xs text-slate-500">País</label>
+                <input
+                  type="text"
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
+                  onBlur={() => handleFieldBlur('country', country)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-slate-50/70 text-[13.5px] text-slate-900 outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-xs text-slate-500">Idioma</label>
+                <input
+                  type="text"
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  onBlur={() => handleFieldBlur('language', language)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-slate-50/70 text-[13.5px] text-slate-900 outline-none"
+                />
+              </div>
+
+              {customFields.map((cf) => (
+                <div key={cf.id} className="space-y-1">
+                  <label className="block text-xs text-slate-500">{cf.label}</label>
+                  <input
+                    type={cf.fieldType === 'number' ? 'number' : cf.fieldType === 'date' ? 'date' : 'text'}
+                    value={fieldValues[cf.id] || ''}
+                    onChange={(e) =>
+                      setFieldValues((prev) => ({ ...prev, [cf.id]: e.target.value }))
+                    }
+                    onBlur={(e) => handleCustomFieldBlur(cf.id, e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-slate-50/70 text-[13.5px] text-slate-900 outline-none"
+                  />
+                </div>
+              ))}
+
+              {contact.optInStatus === 'confirmado' && (
+                <div className="pt-1 space-y-0.5">
+                  <p className="text-xs text-slate-500">Permiso</p>
+                  <p className="text-[13px] font-medium text-[#164e43] flex items-center gap-1">
+                    <IoCheckmarkOutline className="w-3.5 h-3.5" />
+                    <span>{contact.optInSource || 'formulario'}</span>
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Pedidos */}
+            <div className="space-y-2.5 pt-2">
+              <h2 className="text-[14px] font-bold text-slate-900">Pedidos</h2>
+              {contact.recentOrders.length === 0 ? (
+                <p className="text-[13px] text-slate-400">Sin pedidos</p>
+              ) : (
+                <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+                  {contact.recentOrders.map((ord) => {
+                    const badge = getOrderBadgeStyle(ord);
+                    const firstItemName = ord.items?.[0]?.name || 'Pedido';
+                    return (
+                      <button
+                        key={ord.id}
+                        type="button"
+                        onClick={() => onSelectOrder?.(ord)}
+                        className="w-full px-4 py-3 flex items-center justify-between gap-3 bg-white hover:bg-slate-50 text-left transition-colors cursor-pointer"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <p className="text-[13.5px] font-bold text-slate-900 tabular-nums">
+                            #{ord.orderNumber}
+                          </p>
+                          <p className="text-xs text-slate-500 truncate">
+                            {firstItemName} · {formatShortDateEs(ord.createdAt)}
+                          </p>
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badge.className}`}
+                          >
+                            {badge.label}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-[13.5px] font-bold text-slate-900 tabular-nums">
+                            {formatCurrencyPen(ord.amount)}
+                          </span>
+                          <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Historial */}
+            <div className="space-y-3 pt-2">
+              <h2 className="text-[14px] font-bold text-slate-900">Historial</h2>
+              <div className="space-y-3">
+                {timelineEvents.map((ev, idx) => (
+                  <div key={ev.id} className="flex items-start gap-3 relative">
+                    <div className="flex flex-col items-center pt-1.5">
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                          idx === 0 ? 'bg-[#164e43]' : 'bg-slate-200'
+                        }`}
+                      />
+                      {idx < timelineEvents.length - 1 && (
+                        <span className="w-px h-6 bg-slate-200 mt-1" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-semibold text-slate-900 leading-snug">
+                        {ev.title}
+                      </p>
+                      <p className="text-xs text-slate-400 tabular-nums mt-0.5">
+                        {formatShortDateEs(ev.occurredAt)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Desktop Actions Popover */}
+      <AnchoredPopover
+        open={actionsMenuOpen}
+        anchorRef={actionsBtnRef}
+        onClose={() => setActionsMenuOpen(false)}
+        placement="bottom-end"
+      >
+        <div className="w-56 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 text-[13px]">
+          {contact.optInStatus !== 'confirmado' ? (
+            <button
+              type="button"
+              onClick={() => void handleOptInAction('confirmado', 'formulario')}
+              className="w-full px-4 py-2 text-left font-medium text-slate-800 hover:bg-[#ecfdf5] hover:text-[#164e43] cursor-pointer"
+            >
+              Marcar con permiso (opt-in)
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleOptInAction('sin_confirmar')}
+              className="w-full px-4 py-2 text-left font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+            >
+              Marcar como sin confirmar
+            </button>
+          )}
+          {contact.optInStatus !== 'de_baja' && (
+            <button
+              type="button"
+              onClick={() => void handleOptInAction('de_baja')}
+              className="w-full px-4 py-2 text-left font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+            >
+              Dar de baja
+            </button>
+          )}
+          <div className="my-1 border-t border-slate-100" />
+          <button
+            type="button"
+            onClick={() => void handleDelete()}
+            className="w-full px-4 py-2 text-left font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+          >
+            Eliminar contacto
+          </button>
+        </div>
+      </AnchoredPopover>
+
+      {/* =====================================================================
+          MOBILE VIEW (Level 3 Detail matching mobile screenshots - zero purple)
+         ===================================================================== */}
+      <div className="md:hidden pb-24 px-4 pt-3 space-y-4">
+        {/* Top Row: < Contactos   ⋮ */}
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-[14px] font-medium text-slate-700 cursor-pointer py-1"
+          >
+            <IoChevronBackOutline className="w-4 h-4" />
+            <span>Contactos</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActionsMenuOpen(true)}
+            aria-label="Acciones"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100 cursor-pointer"
+          >
+            <IoEllipsisVerticalOutline className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Identity Row */}
+        <div className="flex items-start gap-3.5">
+          <div className="w-11 h-11 rounded-full bg-[#ecfdf5] text-[#164e43] border border-emerald-200 flex items-center justify-center text-base font-bold shrink-0">
+            {initial}
+          </div>
+          <div className="min-w-0 space-y-1">
+            <h1 className="text-[19px] font-bold text-slate-900 leading-tight truncate">
+              {contact.name || contact.phone || 'Sin nombre'}
+            </h1>
+            <p className="text-[13px] text-slate-500">
+              {contact.name ? `${contact.phone} · WhatsApp` : 'WhatsApp'}
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <button
+                type="button"
+                onClick={() => onJumpToSegment?.(segmentBadge.id)}
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#ecfdf5] border border-emerald-200 text-[#164e43] text-xs font-semibold cursor-pointer"
+              >
+                <span>{segmentBadge.label}</span>
+                <IoChevronForwardOutline className="w-3 h-3" />
+              </button>
+              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${optInBadgeCls}`}>
+                {optInLabel}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Metrics */}
+        {hasOrders ? (
+          <div className="space-y-3 pt-1">
+            <div>
+              <div className="flex items-center gap-1 text-xs text-slate-500">
+                <span>Total en compras</span>
+                <IoInformationCircleOutline className="w-3.5 h-3.5 text-slate-400" />
+              </div>
+              <p className="text-[24px] font-bold text-slate-900 tabular-nums mt-0.5">
+                {formatCurrencyPen(contact.totalSpent)}
+              </p>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <p className="text-[11px] text-slate-500">Compras</p>
+                <p className="text-sm font-bold text-slate-900 tabular-nums">{contact.ordersCount}</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-500">Ticket promedio</p>
+                <p className="text-sm font-bold text-slate-900 tabular-nums">
+                  {formatCurrencyPen(contact.avgTicket)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-slate-500">Última compra</p>
+                <p className="text-sm font-bold text-slate-900 tabular-nums">
+                  {formatShortDateEs(contact.lastOrderAt)}
+                </p>
+              </div>
+            </div>
+
+            {favoriteItemsToShow.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                <p className="text-[13px] font-bold text-slate-900">Productos favoritos</p>
+                {favoriteItemsToShow.map((prod) => (
+                  <div key={prod.name} className="flex items-center justify-between text-xs">
+                    <span className="text-slate-700 truncate pr-3">{prod.name}</span>
+                    <span className="text-slate-500 tabular-nums shrink-0">
+                      {prod.count} {prod.count === 1 ? 'compra' : 'compras'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center gap-8 pt-1">
+            <div>
+              <p className="text-[11px] text-slate-500">Contacto creado</p>
+              <p className="text-sm font-bold text-slate-900 tabular-nums">
+                {formatShortDateEs(contact.createdAt)}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-slate-500">Última actividad</p>
+              <p className="text-sm font-bold text-slate-900 tabular-nums">
+                {formatShortDateEs(contact.lastActivityAt)}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Tags + "+ Etiqueta" pill */}
+        <div className="flex flex-wrap items-center gap-2">
+          {contact.tags.map((t) => (
+            <span
+              key={t.id}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 text-xs font-medium"
+            >
+              <span>{t.name}</span>
+              <button
+                type="button"
+                onClick={() => void onRemoveTag(contact.id, t.id)}
+                className="text-slate-400 hover:text-rose-600 cursor-pointer"
+              >
+                <IoCloseOutline className="w-3.5 h-3.5" />
+              </button>
+            </span>
+          ))}
+          <button
+            type="button"
+            onClick={() => setMobileTagModalOpen(true)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-slate-200 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+          >
+            <IoAddOutline className="w-3.5 h-3.5" />
+            <span>Etiqueta</span>
+          </button>
+        </div>
+
+        {/* Accordion 1: Datos del contacto */}
+        <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setDatosExpanded((v) => !v)}
+            className="w-full px-4 py-3.5 flex items-center justify-between text-left cursor-pointer"
+          >
+            <div>
+              <p className="text-[14px] font-bold text-slate-900">Datos del contacto</p>
+              {!datosExpanded && (
+                <p className="text-xs text-slate-400 mt-0.5">Correo, país, idioma</p>
+              )}
+            </div>
+            {datosExpanded ? (
+              <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
+            ) : (
+              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+            )}
+          </button>
+
+          {datosExpanded && (
+            <div className="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">
+              <div className="space-y-1">
+                <label className="block text-xs text-slate-500">Nombre</label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onBlur={() => handleFieldBlur('name', name)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 outline-none focus:border-[#164e43]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs text-slate-500">Correo</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  onBlur={() => handleFieldBlur('email', email)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 outline-none focus:border-[#164e43]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs text-slate-500">País</label>
+                <input
+                  type="text"
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
+                  onBlur={() => handleFieldBlur('country', country)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 outline-none focus:border-[#164e43]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs text-slate-500">Idioma</label>
+                <input
+                  type="text"
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  onBlur={() => handleFieldBlur('language', language)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 outline-none focus:border-[#164e43]"
+                />
+              </div>
+              {customFields.map((cf) => (
+                <div key={cf.id} className="space-y-1">
+                  <label className="block text-xs text-slate-500">{cf.label}</label>
+                  <input
+                    type={cf.fieldType === 'number' ? 'number' : cf.fieldType === 'date' ? 'date' : 'text'}
+                    value={fieldValues[cf.id] || ''}
+                    onChange={(e) =>
+                      setFieldValues((prev) => ({ ...prev, [cf.id]: e.target.value }))
+                    }
+                    onBlur={(e) => handleCustomFieldBlur(cf.id, e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 outline-none focus:border-[#164e43]"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Accordion 2: Pedidos */}
+        <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setPedidosExpanded((v) => !v)}
+            className="w-full px-4 py-3.5 flex items-center justify-between text-left cursor-pointer"
+          >
+            <div>
+              <p className="text-[14px] font-bold text-slate-900">Pedidos</p>
+              {!pedidosExpanded && (
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {contact.recentOrders.length === 0
+                    ? 'Sin pedidos'
+                    : `${contact.recentOrders.length} ${contact.recentOrders.length === 1 ? 'pedido' : 'pedidos'}`}
+                </p>
+              )}
+            </div>
+            {pedidosExpanded ? (
+              <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
+            ) : (
+              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+            )}
+          </button>
+
+          {pedidosExpanded && (
+            <div className="border-t border-slate-100 divide-y divide-slate-100">
+              {contact.recentOrders.length === 0 ? (
+                <p className="px-4 py-3 text-xs text-slate-400">Sin pedidos</p>
+              ) : (
+                contact.recentOrders.map((ord) => {
+                  const badge = getOrderBadgeStyle(ord);
+                  const firstItemName = ord.items?.[0]?.name || 'Pedido';
+                  return (
+                    <button
+                      key={ord.id}
+                      type="button"
+                      onClick={() => onSelectOrder?.(ord)}
+                      className="w-full px-4 py-3 flex items-center justify-between gap-2 bg-white hover:bg-slate-50 text-left cursor-pointer"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-[13.5px] font-bold text-slate-900 tabular-nums">
+                          #{ord.orderNumber}
+                        </p>
+                        <p className="text-xs text-slate-500 truncate">
+                          {firstItemName} · {formatShortDateEs(ord.createdAt)}
+                        </p>
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badge.className}`}
+                        >
+                          {badge.label}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[13.5px] font-bold text-slate-900 tabular-nums">
+                          {formatCurrencyPen(ord.amount)}
+                        </span>
+                        <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Accordion 3: Historial */}
+        <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setHistorialExpanded((v) => !v)}
+            className="w-full px-4 py-3.5 flex items-center justify-between text-left cursor-pointer"
+          >
+            <div>
+              <p className="text-[14px] font-bold text-slate-900">Historial</p>
+              {!historialExpanded && (
+                <p className="text-xs text-slate-400 mt-0.5 tabular-nums">
+                  {timelineEvents[0]
+                    ? `${timelineEvents[0].title}: ${formatShortDateEs(timelineEvents[0].occurredAt)}`
+                    : `Contacto creado: ${formatShortDateEs(contact.createdAt)}`}
+                </p>
+              )}
+            </div>
+            {historialExpanded ? (
+              <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
+            ) : (
+              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+            )}
+          </button>
+
+          {historialExpanded && (
+            <div className="px-4 pb-4 pt-3 border-t border-slate-100 space-y-3">
+              {timelineEvents.map((ev, idx) => (
+                <div key={ev.id} className="flex items-start gap-3">
+                  <div className="flex flex-col items-center pt-1.5">
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                        idx === 0 ? 'bg-[#164e43]' : 'bg-slate-200'
+                      }`}
+                    />
+                    {idx < timelineEvents.length - 1 && (
+                      <span className="w-px h-5 bg-slate-200 mt-1" />
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-[13px] font-semibold text-slate-900">{ev.title}</p>
+                    <p className="text-xs text-slate-400 tabular-nums">
+                      {formatShortDateEs(ev.occurredAt)}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Mobile Sticky Bottom Button: Ir a la conversación */}
+      <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xs border-t border-slate-200 px-4 py-3">
+        <button
+          type="button"
+          onClick={() => onGoToConversation(contact)}
+          className="w-full py-3 rounded-2xl bg-[#164e43] hover:bg-[#123e35] text-white text-[14px] font-semibold flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+        >
+          <IoChatbubbleEllipsesOutline className="w-4 h-4" />
+          <span>Ir a la conversación</span>
+        </button>
+      </div>
+
+      {/* Mobile Actions Bottom Sheet (⋮) */}
+      {actionsMenuOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="md:hidden fixed inset-0 z-[150] bg-black/45 flex flex-col justify-end"
+            onClick={() => setActionsMenuOpen(false)}
+          >
+            <div
+              className="bg-white rounded-t-3xl p-5 pb-8 space-y-2 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-2" />
+              <div className="flex items-center justify-between pb-1">
+                <h4 className="text-base font-bold text-slate-900">Acciones</h4>
+                <button
+                  type="button"
+                  onClick={() => setActionsMenuOpen(false)}
+                  className="p-1.5 rounded-full text-slate-500"
+                >
+                  <IoCloseOutline className="w-5 h-5" />
+                </button>
+              </div>
+              {contact.optInStatus !== 'confirmado' ? (
+                <button
+                  type="button"
+                  onClick={() => void handleOptInAction('confirmado', 'formulario')}
+                  className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-800 hover:bg-[#ecfdf5] hover:text-[#164e43]"
+                >
+                  Marcar con permiso (opt-in)
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleOptInAction('sin_confirmar')}
+                  className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-800 hover:bg-slate-50"
+                >
+                  Marcar sin confirmar
+                </button>
+              )}
+              {contact.optInStatus !== 'de_baja' && (
+                <button
+                  type="button"
+                  onClick={() => void handleOptInAction('de_baja')}
+                  className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-800 hover:bg-slate-50"
+                >
+                  Dar de baja
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleDelete()}
+                className="w-full px-4 py-3 rounded-2xl text-left text-sm font-semibold text-rose-600 hover:bg-rose-50"
+              >
+                Eliminar contacto
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Mobile Add Tag Modal */}
+      {mobileTagModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="md:hidden fixed inset-0 z-[150] bg-black/45 flex flex-col justify-end"
+            onClick={() => setMobileTagModalOpen(false)}
+          >
+            <form
+              onSubmit={handleSubmitTag}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-t-3xl p-5 pb-8 space-y-4 shadow-2xl"
+            >
+              <div className="flex items-center justify-between">
+                <h4 className="text-base font-bold text-slate-900">Agregar etiqueta</h4>
+                <button
+                  type="button"
+                  onClick={() => setMobileTagModalOpen(false)}
+                  className="p-1.5 rounded-full text-slate-500"
+                >
+                  <IoCloseOutline className="w-5 h-5" />
+                </button>
+              </div>
+              <input
+                type="text"
+                autoFocus
+                list="crm-mobile-tags"
+                value={newTagInput}
+                onChange={(e) => setNewTagInput(e.target.value)}
+                placeholder="Ej. vip, mayorista, frecuente"
+                className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:border-[#164e43] text-sm outline-none"
+              />
+              <datalist id="crm-mobile-tags">
+                {availableTags.map((t) => (
+                  <option key={t.id} value={t.name} />
+                ))}
+              </datalist>
+              <button
+                type="submit"
+                disabled={!newTagInput.trim() || addingTag}
+                className={`w-full py-3 rounded-2xl text-sm font-semibold text-white ${
+                  newTagInput.trim() && !addingTag ? 'bg-[#164e43]' : 'bg-[#164e43]/40'
+                }`}
+              >
+                {addingTag ? 'Agregando...' : 'Agregar'}
+              </button>
+            </form>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+};

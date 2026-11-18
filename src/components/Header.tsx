@@ -826,8 +826,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         id: 'contactos',
         label: 'Contactos',
         icon: <MenuContactosIcon className="w-[21px] h-[21px]" />,
-        badgeText: 'Pronto',
-        comingSoon: true,
+        isActive: activeTab === 'contactos',
+        onClick: () => navigateTo('contactos'),
       },
       {
         id: 'metricas',
@@ -1125,9 +1125,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {
           id: 'quick-importar-csv',
           label: 'Importar CSV',
-          comingSoon: true,
-          badgeText: 'Pronto',
-          onSelect: () => triggerComingSoon('Importar CSV'),
+          onSelect: () => {
+            navigateTo('contactos');
+            setIsSearchOpen(false);
+          },
         },
         {
           id: 'quick-sincronizar-meta',
@@ -1580,6 +1581,77 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 hover:bg-white cursor-pointer"
             >
               <IoSearchOutline className="w-[18px] h-[18px]" />
+            </button>
+          </div>
+        </header>
+      ) : activeTab === 'contactos' ? (
+        <header className="md:hidden sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200/70 px-3.5 h-12 flex items-center justify-between gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileSheetSearchOpen(false);
+              setMobileSheetSearchQuery('');
+              setIsMobileSheetOpen(true);
+            }}
+            className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+          >
+            <SidebarToggleIcon className="w-[18px] h-[18px] text-slate-600 shrink-0" />
+            <span className="text-[14px] font-semibold text-slate-900 truncate">Contactos</span>
+          </button>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenPlans && (
+              <button
+                type="button"
+                onClick={onOpenPlans}
+                className="px-3 py-1.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[11.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer"
+              >
+                Planes y precios
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                if (pendingOrdersCount > 0) {
+                  navigateTo('inicio', 'pedidos');
+                } else if (onOpenBalance) {
+                  onOpenBalance();
+                } else {
+                  notifyAction('Estás al día con tus notificaciones', 'info');
+                }
+              }}
+              aria-label="Notificaciones"
+              className="relative w-8 h-8 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <IoNotificationsOutline className="w-[18px] h-[18px]" />
+              {totalNotifCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500" />
+              )}
+            </button>
+
+            {onOpenHelp && (
+              <button
+                type="button"
+                onClick={onOpenHelp}
+                aria-label="Ayuda"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <IoHelpCircleOutline className="w-[18px] h-[18px]" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheetSearchOpen(false);
+                setMobileSheetSearchQuery('');
+                setIsMobileSheetOpen(true);
+              }}
+              aria-label="Abrir menú completo"
+              className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 transition-colors cursor-pointer"
+            >
+              <IoGridOutline className="w-4 h-4" />
             </button>
           </div>
         </header>
@@ -2789,7 +2861,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {/* Right Main Area */}
       <div
         className={`flex-1 flex flex-col min-w-0 min-h-0 ${
-          isWhiteSellerCanvas ? 'bg-white' : 'bg-[#f8fafc]'
+          isWhiteSellerCanvas || activeTab === 'contactos' ? 'bg-white' : 'bg-[#f8fafc]'
         } ${
           isDefaultStoreNav
             ? (activeTab === 'inicio' && activeSubTab === 'pedidos') ||
@@ -2803,7 +2875,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       >
         <div
           className={`flex-1 flex flex-col min-w-0 min-h-0 md:pt-1.5 ${
-            isWhiteSellerCanvas ? 'bg-white' : 'bg-[#f8fafc]'
+            isWhiteSellerCanvas || activeTab === 'contactos' ? 'bg-white' : 'bg-[#f8fafc]'
           } ${
             activeTab === 'chatbot' || (activeTab === 'inicio' && activeSubTab === 'pedidos')
               ? 'overflow-hidden'

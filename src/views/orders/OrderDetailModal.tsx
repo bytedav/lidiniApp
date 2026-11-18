@@ -26,12 +26,12 @@ import {
   getEffectivePaymentCondition,
   getEffectiveWorkflowStage,
   getItemImage,
+  getMergedPaymentOptions,
+  getMergedShippingOptions,
   getNextWorkflowAction,
   getOrderDisplayNumber,
   getOrderUnitsCount,
   PAYMENT_CONDITION_META,
-  PAYMENT_METHODS_LIST,
-  SHIPPING_OPTIONS,
   STAGE_META,
 } from './orderHelpers';
 import { StageIcon, StageStatusMenu } from './StageStatusMenu';
@@ -235,6 +235,22 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
       .filter((p) => p.isAvailable !== false && !p.isArchived)
       .filter((p) => (!q ? true : p.name.toLowerCase().includes(q)));
   }, [products, pickerSearch]);
+
+  const shippingOptions = useMemo(() => {
+    const base = getMergedShippingOptions(settings);
+    if (carrierDraft && !base.some((opt) => opt.toLowerCase() === carrierDraft.trim().toLowerCase())) {
+      return [carrierDraft, ...base];
+    }
+    return base;
+  }, [settings, carrierDraft]);
+
+  const paymentOptions = useMemo(() => {
+    const base = getMergedPaymentOptions(settings);
+    if (paymentDraftMethod && !base.some((m) => m.toLowerCase() === paymentDraftMethod.trim().toLowerCase())) {
+      return [paymentDraftMethod, ...base];
+    }
+    return base;
+  }, [settings, paymentDraftMethod]);
 
   if (!order) return null;
 
@@ -1110,7 +1126,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 cursor-pointer disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
                 >
                   <option value="">Elegir envío</option>
-                  {SHIPPING_OPTIONS.map((opt) => (
+                  {shippingOptions.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
                     </option>
@@ -1241,7 +1257,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
                 >
                   <option value="">Método: Sin especificar</option>
-                  {PAYMENT_METHODS_LIST.map((m) => (
+                  {paymentOptions.map((m) => (
                     <option key={m} value={m}>
                       {m}
                     </option>
