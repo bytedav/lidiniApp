@@ -2150,13 +2150,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       className={
         isDrawerOpen
           ? 'w-full flex-1 min-h-0 min-w-0 flex flex-col md:px-6 md:py-3 overflow-hidden'
-          : 'w-full flex-1 min-h-0 min-w-0 flex flex-col px-3 sm:px-6 pt-2.5 md:pt-3 pb-2 md:pb-4 md:overflow-hidden'
+          : 'w-full flex-1 min-h-0 min-w-0 flex flex-col px-3 sm:px-6 pt-0 md:pt-3 pb-2 md:pb-4 md:overflow-hidden'
       }
     >
       {!isDrawerOpen && (
         <>
-          {/* Header & Controls (pinned - never scrolls away) */}
-          <div className={`${hasOrderChanges ? 'mb-2 md:mb-3' : 'mb-2.5 md:mb-4'} space-y-2 md:space-y-3 shrink-0`}>
+          {/* Header & Controls (pinned on mobile from search bar upwards, fixed above scroll area on desktop) */}
+          <div className={`sticky top-0 z-30 md:static bg-[#f8fafc]/95 backdrop-blur-xs md:bg-transparent md:backdrop-blur-none -mx-3 px-3 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 pt-2.5 pb-2.5 md:pt-0 md:pb-0 border-b border-slate-200/70 md:border-b-0 ${hasOrderChanges ? 'mb-2 md:mb-3' : 'mb-2.5 md:mb-4'} space-y-2 md:space-y-3 shrink-0`}>
             {/* Mobile Header */}
             <div className="flex md:hidden items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -2574,24 +2574,24 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 )}
               </div>
             )}
+          </div>
 
-            {/* Mobile Public Catalog Banner Card (matching image_b991fdcc.png) */}
-            <div className="flex md:hidden items-center justify-between gap-3 rounded-2xl bg-[#f2f7f4] border border-[#dcebe2] px-3.5 py-2.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <IoStorefrontOutline className="w-5 h-5 text-[#1b4d3e] shrink-0" />
-                <span className="text-sm font-semibold text-slate-800 truncate">
-                  Catálogo publicado
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCatalogLinkModal(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0 cursor-pointer transition-colors"
-              >
-                <IoStorefrontOutline className="w-3.5 h-3.5" />
-                <span>Mi catálogo</span>
-              </button>
+          {/* Mobile Public Catalog Banner Card (scrolls with list) */}
+          <div className="flex md:hidden items-center justify-between gap-3 rounded-2xl bg-[#f2f7f4] border border-[#dcebe2] px-3.5 py-2.5 mb-2.5 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <IoStorefrontOutline className="w-5 h-5 text-[#1b4d3e] shrink-0" />
+              <span className="text-sm font-semibold text-slate-800 truncate">
+                Catálogo publicado
+              </span>
             </div>
+            <button
+              type="button"
+              onClick={() => setShowCatalogLinkModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+            >
+              <IoStorefrontOutline className="w-3.5 h-3.5" />
+              <span>Mi catálogo</span>
+            </button>
           </div>
 
           {/* Sort Popover */}
