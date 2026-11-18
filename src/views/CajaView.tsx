@@ -304,6 +304,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
   // Active right-pane anchored popover ('customer' | 'payment' | null)
   const [activePopover, setActivePopover] = useState<'customer' | 'payment' | null>(null);
   const [customerPopoverMode, setCustomerPopoverMode] = useState<'search' | 'create'>('search');
+  const [showCustomerExtraAccordion, setShowCustomerExtraAccordion] = useState(false);
   const [customerSearch, setCustomerSearch] = useState('');
   const [newCustomerName, setNewCustomerName] = useState('');
   const [newCustomerDial, setNewCustomerDial] = useState('+51');
@@ -883,6 +884,8 @@ export const CajaView: React.FC<CajaViewProps> = ({
         name: cleanName,
         phone: cleanPhone,
         countryCode: newCustomerDial,
+        email: checkoutEmail.trim() || undefined,
+        notes: checkoutNotes.trim() || undefined,
       });
 
       if (!res.success || !res.customer) {
@@ -898,6 +901,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
       });
       onCustomerSaved?.(saved);
       setSelectedCustomer(saved);
+      if (saved.email && !checkoutEmail.trim()) {
+        setCheckoutEmail(saved.email);
+      }
       setNewCustomerName('');
       setNewCustomerPhone('');
       setCustomerPopoverMode('search');
@@ -925,8 +931,8 @@ export const CajaView: React.FC<CajaViewProps> = ({
     const genNumber = String(Math.floor(100000 + Math.random() * 899999));
     const finalName = (extra?.customerName ?? selectedCustomer?.name ?? '').trim();
     const finalPhone = (selectedCustomer?.phone ?? '').trim();
-    const finalEmail = (extra?.customerEmail ?? selectedCustomer?.email ?? '').trim();
-    const finalNotes = (extra?.notes ?? '').trim();
+    const finalEmail = (extra?.customerEmail ?? (checkoutEmail || selectedCustomer?.email || '')).trim();
+    const finalNotes = (extra?.notes ?? checkoutNotes ?? '').trim();
 
     const orderItems: OrderItem[] = cartItems.map((it, idx) => ({
       id: `ci_${Date.now()}_${idx}`,
@@ -1023,6 +1029,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
       setCheckoutName('');
       setCheckoutEmail('');
       setCheckoutNotes('');
+      setShowCustomerExtraAccordion(false);
       setMobileStep('catalog');
       setMobileUndoNotice(null);
     } finally {
@@ -1039,13 +1046,15 @@ export const CajaView: React.FC<CajaViewProps> = ({
     const needsName = fieldsConfig.nombre && !selectedCustomer;
     const needsExtra = fieldsConfig.correo || fieldsConfig.observacion || needsName;
     if (needsExtra) {
-      setCheckoutName(selectedCustomer?.name || '');
-      setCheckoutEmail(selectedCustomer?.email || '');
-      setCheckoutNotes('');
+      setCheckoutName((prev) => prev || selectedCustomer?.name || '');
+      setCheckoutEmail((prev) => prev || selectedCustomer?.email || '');
       setShowCloseOrderFieldsModal(true);
       return;
     }
-    void executeSale();
+    void executeSale({
+      customerEmail: checkoutEmail || selectedCustomer?.email || '',
+      notes: checkoutNotes,
+    });
   };
 
   const handleScanLookup = (codeRaw: string) => {
@@ -1210,6 +1219,11 @@ export const CajaView: React.FC<CajaViewProps> = ({
   const handleConfirmDiscard = () => {
     const mode = discardModalMode;
     setCartItems([]);
+    setSelectedCustomer(null);
+    setCheckoutName('');
+    setCheckoutEmail('');
+    setCheckoutNotes('');
+    setShowCustomerExtraAccordion(false);
     setDiscardModalMode(null);
     if (mode === 'exit') {
       onClose();
@@ -1700,6 +1714,14 @@ export const CajaView: React.FC<CajaViewProps> = ({
             type="button"
             onClick={() => {
               setCustomerPopoverMode('search');
+              setShowCustomerExtraAccordion(
+                Boolean(
+                  fieldsConfig.correo ||
+                    fieldsConfig.observacion ||
+                    checkoutEmail.trim() ||
+                    checkoutNotes.trim()
+                )
+              );
               setActivePopover((prev) => (prev === 'customer' ? null : 'customer'));
             }}
             className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200/95 bg-white hover:bg-slate-50/70 flex items-center justify-between gap-3 transition-colors cursor-pointer text-left"
@@ -1792,6 +1814,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
                             type="button"
                             onClick={() => {
                               setSelectedCustomer(cust);
+                              if (cust.email) {
+                                setCheckoutEmail(cust.email);
+                              }
                               setActivePopover(null);
                             }}
                             className="w-full py-2.5 px-2 rounded-xl hover:bg-slate-50 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
@@ -1834,6 +1859,61 @@ export const CajaView: React.FC<CajaViewProps> = ({
                       <IoPersonAddOutline className="w-4 h-4" />
                       <span>Nueva clienta</span>
                     </button>
+                  </div>
+
+                  <div className="pt-2.5 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomerExtraAccordion((v) => !v)}
+                      className="w-full flex items-center justify-between py-1 text-[13px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
+                    >
+                      <span>Correo y observación</span>
+                      <IoChevronDownOutline
+                        className={`w-4 h-4 text-slate-400 transition-transform ${
+                          showCustomerExtraAccordion ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {showCustomerExtraAccordion && (
+                      <div className="mt-2.5 space-y-3">
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[13px] font-semibold text-slate-900">
+                              Correo
+                            </label>
+                            {!fieldsConfig.correo && (
+                              <span className="text-xs text-slate-400">Opcional</span>
+                            )}
+                          </div>
+                          <input
+                            type="email"
+                            value={checkoutEmail}
+                            onChange={(e) => setCheckoutEmail(e.target.value)}
+                            placeholder="Ej: ana@email.com"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[13px] font-semibold text-slate-900">
+                              Observación
+                            </label>
+                            {!fieldsConfig.observacion && (
+                              <span className="text-xs text-slate-400">Opcional</span>
+                            )}
+                          </div>
+                          <textarea
+                            rows={2}
+                            value={checkoutNotes}
+                            onChange={(e) => setCheckoutNotes(e.target.value)}
+                            placeholder="Ej: envolver para regalo"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none resize-none"
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -1902,6 +1982,61 @@ export const CajaView: React.FC<CajaViewProps> = ({
                     >
                       {isSavingCustomer ? 'Guardando...' : 'Guardar clienta'}
                     </button>
+                  </div>
+
+                  <div className="pt-2.5 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomerExtraAccordion((v) => !v)}
+                      className="w-full flex items-center justify-between py-1 text-[13px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
+                    >
+                      <span>Correo y observación</span>
+                      <IoChevronDownOutline
+                        className={`w-4 h-4 text-slate-400 transition-transform ${
+                          showCustomerExtraAccordion ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {showCustomerExtraAccordion && (
+                      <div className="mt-2.5 space-y-3">
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[13px] font-semibold text-slate-900">
+                              Correo
+                            </label>
+                            {!fieldsConfig.correo && (
+                              <span className="text-xs text-slate-400">Opcional</span>
+                            )}
+                          </div>
+                          <input
+                            type="email"
+                            value={checkoutEmail}
+                            onChange={(e) => setCheckoutEmail(e.target.value)}
+                            placeholder="Ej: ana@email.com"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[13px] font-semibold text-slate-900">
+                              Observación
+                            </label>
+                            {!fieldsConfig.observacion && (
+                              <span className="text-xs text-slate-400">Opcional</span>
+                            )}
+                          </div>
+                          <textarea
+                            rows={2}
+                            value={checkoutNotes}
+                            onChange={(e) => setCheckoutNotes(e.target.value)}
+                            placeholder="Ej: envolver para regalo"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none resize-none"
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </form>
               )}
