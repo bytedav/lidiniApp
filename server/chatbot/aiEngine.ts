@@ -395,13 +395,19 @@ function computeCartTotals(
       (c) => c.code.toUpperCase() === state.couponCode?.toUpperCase() && c.isActive
     );
     if (coupon && subtotal >= coupon.minPurchase) {
+      const nowMs = Date.now();
+      const started = !coupon.startDate || new Date(coupon.startDate).getTime() <= nowMs;
       const notExpired =
-        !coupon.expirationDate || new Date(coupon.expirationDate).getTime() >= Date.now();
-      if (notExpired) {
-        discount =
+        !coupon.expirationDate || new Date(coupon.expirationDate).getTime() >= nowMs;
+      if (started && notExpired) {
+        let computed =
           coupon.type === 'percentage'
             ? (subtotal * coupon.value) / 100
             : Math.min(subtotal, coupon.value);
+        if (coupon.maxDiscountCap != null && coupon.maxDiscountCap > 0) {
+          computed = Math.min(computed, coupon.maxDiscountCap);
+        }
+        discount = Math.min(subtotal, computed);
       }
     }
   }
@@ -2928,33 +2934,39 @@ export async function runChatbotAiTurn(params: {
     };
   }
 
-  // 12. Apply coupon
+  // 12. Apply promotion / promo code
   if (parsed.intent === 'apply_coupon' && parsed.couponCode) {
     const code = parsed.couponCode.trim().toUpperCase();
     const coupon = ctx.coupons.find((c) => c.code === code && c.isActive);
     if (!coupon) {
       return {
-        replyText: `El cupón *${code}* no es válido o no está activo.`,
+        replyText: `El código *${code}* no es válido o no está activo.`,
+        nextState: state,
+      };
+    }
+    if (coupon.startDate && new Date(coupon.startDate).getTime() > Date.now()) {
+      return {
+        replyText: `La promoción *${code}* aún no inicia.`,
         nextState: state,
       };
     }
     if (coupon.expirationDate && new Date(coupon.expirationDate).getTime() < Date.now()) {
       return {
-        replyText: `El cupón *${code}* ya venció.`,
+        replyText: `La promoción *${code}* ya venció.`,
         nextState: state,
       };
     }
     const totals = computeCartTotals(state, ctx);
     if (coupon.minPurchase > 0 && totals.subtotal < coupon.minPurchase) {
       return {
-        replyText: `El cupón *${code}* requiere una compra mínima de ${formatMoney(coupon.minPurchase, ctx.currencySymbol, ctx.hideDecimals)}.`,
+        replyText: `La promoción *${code}* requiere una compra mínima de ${formatMoney(coupon.minPurchase, ctx.currencySymbol, ctx.hideDecimals)}.`,
         nextState: state,
       };
     }
     state.couponCode = code;
     const updatedTotals = computeCartTotals(state, ctx);
     return {
-      replyText: `¡Cupón *${code}* aplicado! Descuento: ${formatMoney(updatedTotals.discount, ctx.currencySymbol, ctx.hideDecimals)}. Nuevo total: *${formatMoney(updatedTotals.total, ctx.currencySymbol, ctx.hideDecimals)}*.`,
+      replyText: `¡Promoción *${code}* aplicada! Descuento: ${formatMoney(updatedTotals.discount, ctx.currencySymbol, ctx.hideDecimals)}. Nuevo total: *${formatMoney(updatedTotals.total, ctx.currencySymbol, ctx.hideDecimals)}*.`,
       nextState: state,
     };
   }

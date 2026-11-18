@@ -121,6 +121,13 @@ export const MenuMiWebIcon: React.FC<IconProps> = (props) => (
   </SvgIcon>
 );
 
+export const MenuCampanasIcon: React.FC<IconProps> = (props) => (
+  <SvgIcon {...props} strokeWidth={1.8}>
+    <path d="M3 11v2a2 2 0 0 0 2 2h2l7 4V5L7 9H5a2 2 0 0 0-2 2Z" />
+    <path d="M14 9.5a3 3 0 0 1 0 5M7 15l1.5 4.5" />
+  </SvgIcon>
+);
+
 export const MenuPromocionesIcon: React.FC<IconProps> = (props) => (
   <SvgIcon {...props} strokeWidth={1.8}>
     <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z" />

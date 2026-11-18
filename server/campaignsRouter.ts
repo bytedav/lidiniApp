@@ -343,7 +343,7 @@ export function createCampaignsRouter(deps: CampaignsRouterDeps) {
       const { store } = ctx;
 
       await ensureStoreCampaignDefaults(store.id);
-      const chatbotCfg = await getOrCreateChatbotConfig(store.id, store.username);
+      const chatbotCfg = await getOrCreateChatbotConfig(prisma, store.id);
 
       const [campaigns, templates, customColumns, segments, shalomRow, optInCount, totalCustomers] =
         await Promise.all([
@@ -426,7 +426,7 @@ export function createCampaignsRouter(deps: CampaignsRouterDeps) {
     try {
       const ctx = await resolveStoreAndAuth(req, res);
       if (!ctx) return;
-      const cfg = await getOrCreateChatbotConfig(ctx.store.id, ctx.store.username);
+      const cfg = await getOrCreateChatbotConfig(prisma, ctx.store.id);
       return res.json({
         success: true,
         teamModules: {
@@ -448,13 +448,13 @@ export function createCampaignsRouter(deps: CampaignsRouterDeps) {
       if (!ctx) return;
       const { sellerActive, showCampaignsModule, showMiWebModule, showCommentsModule } = req.body || {};
 
-      const cfg = await getOrCreateChatbotConfig(ctx.store.id, ctx.store.username);
-      const updated = await updateChatbotConfig(ctx.store.id, {
+      const cfg = await getOrCreateChatbotConfig(prisma, ctx.store.id);
+      const updated = await updateChatbotConfig(prisma, ctx.store.id, {
         ...(typeof sellerActive === 'boolean' ? { sellerActive } : {}),
         ...(typeof showCampaignsModule === 'boolean' ? { showCampaignsModule } : {}),
         ...(typeof showMiWebModule === 'boolean' ? { showMiWebModule } : {}),
         ...(typeof showCommentsModule === 'boolean' ? { showCommentsModule } : {}),
-      } as any);
+      });
 
       return res.json({
         success: true,
@@ -987,7 +987,7 @@ export function createCampaignsRouter(deps: CampaignsRouterDeps) {
         return res.status(404).json({ success: false, error: 'Campaña no encontrada' });
       }
 
-      const chatbotCfg = await getOrCreateChatbotConfig(ctx.store.id, ctx.store.username);
+      const chatbotCfg = await getOrCreateChatbotConfig(prisma, ctx.store.id);
       if (chatbotCfg.connectionStatus !== 'connected') {
         return res.status(400).json({
           success: false,
@@ -1050,11 +1050,11 @@ export function createCampaignsRouter(deps: CampaignsRouterDeps) {
             return matchedVar?.fallbackValue || matchedVar?.sampleValue || '';
           });
 
-        const sendResult = await sendEvolutionTextMessage({
+        const sendResult = await sendEvolutionTextMessage(
           instanceName,
-          toPhone: digits,
-          text: rendered,
-        });
+          digits,
+          rendered
+        );
 
         if (sendResult.ok) {
           sentCount += 1;

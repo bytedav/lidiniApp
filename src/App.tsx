@@ -16,7 +16,8 @@ import {
   OrderStatus,
   OrderWorkflowStage,
   StoreCustomer,
-  CajaOrderFieldsConfig
+  CajaOrderFieldsConfig,
+  TeamModulesConfig
 } from './types';
 import { 
   initialSettings,
@@ -76,12 +77,15 @@ import { ReportsView } from './views/ReportsView';
 import { SettingsView } from './views/SettingsView';
 import { PromoteView } from './views/PromoteView';
 import { ChatbotView } from './views/ChatbotView';
+import { CampaignsView } from './views/CampaignsView';
+import { MiWebView } from './views/MiWebView';
 import { LoginView } from './views/LoginView';
 import { SignupView } from './views/SignupView';
 import { WelcomeView } from './views/WelcomeView';
 import { AuthResultView, AuthResultKind } from './views/AuthResultView';
 import { OrderTrackingView } from './views/OrderTrackingView';
 import { fetchSaasConfig } from './services/saasPublicService';
+import { fetchTeamModulesApi, updateTeamModulesApi } from './services/campaignService';
 
 const AdminPortalView = React.lazy(() =>
   import('./views/admin/AdminPortalView').then((m) => ({ default: m.AdminPortalView }))
@@ -94,7 +98,8 @@ const PANEL_PATH = '/';
 const getRouteScreen = (): AppScreen => {
   if (typeof window === 'undefined') return 'login';
   const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-  const first = cleanPath.split('/')[0];
+  const parts = cleanPath.split('/');
+  const first = parts[0];
   if (first === 'signup') return 'signup';
   if (first === 'admin') return 'admin';
   if (first === 'welcome') return 'welcome';
@@ -133,7 +138,9 @@ export default function App() {
   // Mientras no se verifique la sesión no se pinta nada protegido (evita ver el panel sin sesión),
   // pero si no hay cookies/tokens en el navegador el login/registro se muestra al instante.
   const [booting, setBooting] = useState<boolean>(!canRenderPublicImmediately);
-  const [screen, setScreen] = useState<AppScreen>(initialScreen === 'signup' ? 'signup' : 'login');
+  const [screen, setScreen] = useState<AppScreen>(
+    initialScreen === 'signup' ? 'signup' : 'login'
+  );
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [trackOrderId, setTrackOrderId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -156,6 +163,16 @@ export default function App() {
   const [targetChatPhone, setTargetChatPhone] = useState<string | null>(null);
   const [contactsSyncTick, setContactsSyncTick] = useState<number>(0);
   const [hideMobileBottomNav, setHideMobileBottomNav] = useState<boolean>(false);
+  const [teamModules, setTeamModules] = useState<TeamModulesConfig>({
+    sellerActive: true,
+    showCampaignsModule: true,
+    showMiWebModule: true,
+    showCommentsModule: false,
+  });
+  const [campaignQuickAction, setCampaignQuickAction] = useState<{
+    kind: 'new_campaign' | 'new_automation' | 'sync_meta' | null;
+    tick: number;
+  }>({ kind: null, tick: 0 });
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -214,6 +231,12 @@ export default function App() {
     setBalance(0);
     setSubscription(null);
     setSettings({ ...initialSettings });
+    setTeamModules({
+      sellerActive: true,
+      showCampaignsModule: true,
+      showMiWebModule: true,
+      showCommentsModule: false,
+    });
   };
 
   // Carga los datos del negocio. NO toca la URL ni la pantalla: eso lo decide quien llama.
@@ -234,7 +257,31 @@ export default function App() {
     setCustomers(data.customers || []);
     setVisits(data.visits || []);
     setSubscription(data.subscription || null);
+    void fetchTeamModulesApi(targetSlug).then((tmRes) => {
+      if (tmRes.success && tmRes.teamModules) {
+        setTeamModules(tmRes.teamModules);
+      }
+    }).catch(() => {});
     return true;
+  };
+
+  const handleUpdateTeamModules = async (patch: Partial<TeamModulesConfig>) => {
+    const targetSlug = settings.username || getActiveSession()?.slug || '';
+    const prevModules = teamModules;
+    setTeamModules((prev) => ({ ...prev, ...patch }));
+    if (patch.showCampaignsModule === false && activeTab === 'campanas') {
+      setActiveTab('inicio');
+    }
+    if (!targetSlug) return;
+    const res = await updateTeamModulesApi(targetSlug, patch);
+    if (!res.success) {
+      setTeamModules(prevModules);
+      notifyAction(res.error || 'No se pudo actualizar Tu equipo.', 'error');
+      return;
+    }
+    if (res.teamModules) {
+      setTeamModules(res.teamModules);
+    }
   };
 
   // Decide qué pantalla mostrar según la URL y la sesión verificada en el servidor.
@@ -1113,6 +1160,7 @@ export default function App() {
   }
 
   const isChatbotTab = screen === 'dashboard' && !isSystemSuspended && activeTab === 'chatbot';
+  const isMiWebTab = screen === 'dashboard' && !isSystemSuspended && activeTab === 'mi-web';
   const isOrdersTab =
     screen === 'dashboard' &&
     !isSystemSuspended &&
@@ -1123,7 +1171,7 @@ export default function App() {
   return (
     <div
       className={`${
-        isChatbotTab || isOrdersTab
+        isChatbotTab || isOrdersTab || isMiWebTab
           ? 'h-[100dvh] overflow-hidden'
           : isProductsTab
             ? 'min-h-screen md:h-[100dvh] md:overflow-hidden'
@@ -1300,9 +1348,10 @@ export default function App() {
           chatbotFilter={chatbotFilter}
           onChatbotFilterChange={setChatbotFilter}
           hideMobileBottomNav={
-            ((activeTab === 'chatbot' && chatbotSubTab !== 'canal-whatsapp') ||
+            activeTab === 'mi-web' ||
+            (((activeTab === 'chatbot' && chatbotSubTab !== 'canal-whatsapp') ||
               activeTab === 'contactos') &&
-            hideMobileBottomNav
+              hideMobileBottomNav)
           }
           onOpenPlans={handleOpenUpgradePlanFromBanner}
           storeSlug={settings.username}
@@ -1324,6 +1373,11 @@ export default function App() {
           onLogout={handleLogout}
           onOpenHelp={() => setIsHelpModalOpen(true)}
           onOpenFeedback={() => setIsFeedbackModalOpen(true)}
+          teamModules={teamModules}
+          onUpdateTeamModules={handleUpdateTeamModules}
+          onTriggerQuickAction={(kind) =>
+            setCampaignQuickAction((prev) => ({ kind, tick: prev.tick + 1 }))
+          }
           banner={
             isStorePlanDeactivated ? (
               <div role="alert" className="mx-4 sm:mx-6 lg:mx-8 mt-3 rounded-2xl border border-[#e55663]/30 bg-white px-4 sm:px-5 py-3 shadow-2xs shrink-0">
@@ -1373,15 +1427,17 @@ export default function App() {
         >
           <main
             className={
-              activeTab === 'chatbot' && chatbotSubTab !== 'canal-whatsapp'
+              activeTab === 'mi-web'
                 ? 'flex-1 flex flex-col min-h-0 overflow-hidden pb-0'
-                : activeTab === 'chatbot' && chatbotSubTab === 'canal-whatsapp'
-                  ? 'flex-1 flex flex-col min-h-0 overflow-y-auto pb-0'
-                  : activeTab === 'inicio' && inicioSubTab === 'pedidos'
-                    ? 'flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden pb-0 md:pb-2'
-                    : activeTab === 'productos'
-                      ? 'flex-1 flex flex-col min-h-0 min-w-0 md:overflow-hidden pb-0 md:pb-2'
-                      : 'flex-1 pb-16'
+                : activeTab === 'chatbot' && chatbotSubTab !== 'canal-whatsapp'
+                  ? 'flex-1 flex flex-col min-h-0 overflow-hidden pb-0'
+                  : activeTab === 'chatbot' && chatbotSubTab === 'canal-whatsapp'
+                    ? 'flex-1 flex flex-col min-h-0 overflow-y-auto pb-0'
+                    : activeTab === 'inicio' && inicioSubTab === 'pedidos'
+                      ? 'flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden pb-0 md:pb-2'
+                      : activeTab === 'productos'
+                        ? 'flex-1 flex flex-col min-h-0 min-w-0 md:overflow-hidden pb-0 md:pb-2'
+                        : 'flex-1 pb-16'
             }
           >
             {activeTab === 'inicio' && (
@@ -1640,6 +1696,40 @@ export default function App() {
                 onNavigateToProducts={() => handleNavigateToTab('productos')}
                 initialConversationPhone={targetChatPhone}
                 onConsumeInitialConversationPhone={() => setTargetChatPhone(null)}
+              />
+            )}
+            {activeTab === 'mi-web' && (
+              <MiWebView
+                settings={settings}
+                products={products}
+                categories={categories}
+                onUpdateSettings={(nextSettings) => {
+                  setSettings(nextSettings);
+                  if (nextSettings.categoriesFull) {
+                    setCategories(nextSettings.categoriesFull.map((c) => c.name));
+                  }
+                }}
+                onBackToHome={() => handleNavigateToTab('inicio')}
+                onNavigateToSettings={(subTab) => {
+                  setSettingsSubTab(subTab);
+                  handleNavigateToTab('configuracion', subTab);
+                }}
+                onOpenHelp={() => setIsHelpModalOpen(true)}
+              />
+            )}
+            {activeTab === 'campanas' && (
+              <CampaignsView
+                settings={settings}
+                externalAction={campaignQuickAction}
+                onNavigateToWhatsAppChannel={() => {
+                  setChatbotSubTab('canal-whatsapp');
+                  handleNavigateToTab('chatbot', 'canal-whatsapp');
+                }}
+                onNavigateToShippingSettings={() => {
+                  setSettingsSubTab('envios-plazos');
+                  handleNavigateToTab('configuracion', 'envios-plazos');
+                }}
+                onTeamModulesSync={(tm) => setTeamModules(tm)}
               />
             )}
           </main>

@@ -306,7 +306,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       'Chatbot de WhatsApp con IA incluido gratis',
       'Pedidos ilimitados y seguimiento en tiempo real',
       'Catálogo online, variantes y control de stock',
-      'Métricas, reportes, cupones y métodos de pago',
+      'Métricas, reportes, promociones y métodos de pago',
     ];
 
     return [capacityText, ...standardFeatures];

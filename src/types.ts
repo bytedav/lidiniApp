@@ -5,6 +5,7 @@ export type MainTab =
   | 'promociones'
   | 'contactos'
   | 'campanas'
+  | 'mi-web'
   | 'planes'
   | 'reportes' 
   | 'configuracion' 
@@ -32,10 +33,7 @@ export type ConfiguracionSubTab =
   | 'informacion-general' 
   | 'envios-plazos'
   | 'cuenta' 
-  | 'personalizacion' 
-  | 'campos-adicionales' 
-  | 'metodos-pago' 
-  | 'cupones';
+  | 'metodos-pago';
 
 export type PromocionarSubTab = 
   | 'compartir' 
@@ -284,6 +282,115 @@ export interface StoreSettings {
   shippingZones?: ShippingZone[];
   shalomIntegration?: ShalomIntegrationConfig;
   paymentConfig?: PaymentPageConfig;
+  webBuilderDraft?: MiWebConfig | null;
+  webBuilderPublished?: MiWebConfig | null;
+  categoriesFull?: StoreCategoryItem[];
+  promotions?: Promotion[];
+}
+
+export type MiWebSectionKey = 'announcement' | 'cover' | 'catalog' | 'promises';
+export type MiWebFontPreset =
+  | 'Moderna'
+  | 'Artesanal'
+  | 'Directa'
+  | 'Clásica'
+  | 'Limpia'
+  | 'Técnica'
+  | 'Elegante'
+  | 'Geométrica';
+export type MiWebBorderStyle = 'redondo' | 'suave' | 'recto';
+export type MiWebColorMode = 'automatico' | 'claro' | 'oscuro';
+export type MiWebProductSort =
+  | 'relevancia'
+  | 'mas_recientes'
+  | 'mas_vendidos'
+  | 'manual'
+  | 'menor_precio'
+  | 'mayor_precio'
+  | 'nombre';
+export type MiWebCategorySort = 'mas_productos' | 'az' | 'manual';
+export type MiWebCategoryDisplay = 'circulos' | 'sellos' | 'tarjetas';
+export type MiWebPhotoRatio = 'estandar' | 'vertical';
+export type MiWebTitleCase = 'normales' | 'mayusculas';
+export type MiWebCardSize = 'estandar' | 'compacta' | 'grande';
+
+export interface MiWebPromiseItem {
+  id: string;
+  icon: 'shipping' | 'whatsapp' | 'shield' | 'sparkles';
+  title: string;
+  description: string;
+}
+
+export interface StoreCategoryItem {
+  id: string;
+  name: string;
+  sortOrder: number;
+  isVisible: boolean;
+  imageUrl?: string | null;
+}
+
+export interface MiWebConfig {
+  sectionOrder: MiWebSectionKey[];
+  sections: {
+    announcement: {
+      visible: boolean;
+      text: string;
+      badge?: string;
+    };
+    cover: {
+      visible: boolean;
+      title: string;
+      subtitle: string;
+      ctaText: string;
+      desktopBannerUrl?: string;
+      mobileBannerUrl?: string;
+    };
+    catalog: {
+      title: string;
+      searchPlaceholder: string;
+    };
+    promises: {
+      visible: boolean;
+      items: MiWebPromiseItem[];
+    };
+  };
+  design: {
+    logoUrl: string;
+    longLogoUrl: string;
+    logoPosition: 'left' | 'center';
+    primaryColor: string;
+    titleFont: MiWebFontPreset;
+    bodyFont: MiWebFontPreset;
+    borders: MiWebBorderStyle;
+    colorMode: MiWebColorMode;
+    hideDecimals: boolean;
+  };
+  channels: {
+    webChat: boolean;
+    whatsapp: boolean;
+    telegram: boolean;
+    messenger: boolean;
+    instagram: boolean;
+    tiktok: boolean;
+  };
+  checkout: {
+    enabled: boolean;
+    coordinatePayment: boolean;
+    askDeliveryInStore: boolean;
+    minShippingOrderEnabled: boolean;
+    minShippingAmount: number | null;
+  };
+  display: {
+    productSort: MiWebProductSort;
+    categorySort: MiWebCategorySort;
+    categoryDisplay: MiWebCategoryDisplay;
+    photoRatio: MiWebPhotoRatio;
+    titleCase: MiWebTitleCase;
+    cardSize: MiWebCardSize;
+    groupBySubcategory: boolean;
+  };
+  customDomain: string;
+  marketplaceEnabled: boolean;
 }
 
 export type ShippingDeliveryTemplate =
@@ -700,7 +807,7 @@ const DEFAULT_SAAS_FEATURES = [
   'Pedidos ilimitados por WhatsApp',
   'Catálogo online y carrito de compras',
   'Variantes, control de stock y edición masiva',
-  'Métricas, reportes, cupones y métodos de pago',
+  'Métricas, reportes, promociones y métodos de pago',
 ];
 
 export const PLANS_CONFIG: Record<'inicial' | 'comercial' | 'premium', PlanDefinition> = {

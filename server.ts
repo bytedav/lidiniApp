@@ -9,6 +9,7 @@ import cookieParser from 'cookie-parser';
 import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from '@aws-sdk/client-s3';
 import { PrismaClient } from '@prisma/client';
 import { createServerClient } from '@supabase/ssr';
+import { GoogleGenAI, Type } from '@google/genai';
 import { createChatbotModule } from './server/chatbot/chatbotRouter';
 import { createCrmRouter } from './server/crmRouter';
 import { createCampaignsRouter } from './server/campaignsRouter';
@@ -2020,6 +2021,7 @@ const FULL_STORE_SUBQUERIES_SQL = `
   COALESCE((SELECT json_agg(row_to_json(pm)) FROM store_payment_methods pm WHERE pm."storeId" = s.id), '[]'::json) AS "paymentMethods",
   COALESCE((SELECT json_agg(row_to_json(ofld) ORDER BY ofld."sortOrder" ASC) FROM order_fields ofld WHERE ofld."storeId" = s.id), '[]'::json) AS "orderFields",
   COALESCE((SELECT json_agg(row_to_json(cp)) FROM coupons cp WHERE cp."storeId" = s.id), '[]'::json) AS coupons,
+  COALESCE((SELECT json_agg(row_to_json(prmt) ORDER BY prmt."createdAt" DESC) FROM promotions prmt WHERE prmt."storeId" = s.id), '[]'::json) AS promotions,
   (
     SELECT json_build_object(
       'id', sub.id,
@@ -2340,6 +2342,7 @@ function mapSqlRowToFullStore(r: any) {
     paymentMethods: r.paymentMethods || [],
     orderFields: r.orderFields || [],
     coupons: r.coupons || [],
+    promotions: Array.isArray(r.promotions) ? r.promotions.map(mapDbPromotionRow).filter(Boolean) : [],
     subscription: r.subscription || null,
     transactions: r.transactions || [],
     orders: r.orders || [],
@@ -2389,6 +2392,7 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
         paymentMethods: true,
         orderFields: { orderBy: { sortOrder: 'asc' } },
         coupons: true,
+        promotions: { orderBy: { createdAt: 'desc' } },
         subscription: { include: { planConfig: true } },
         transactions: { orderBy: { createdAt: 'desc' }, take: 50 },
         orders: {
@@ -2443,6 +2447,9 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
         ...pr,
         categoryName: pr.category?.name || 'General',
       })),
+      promotions: Array.isArray((fallbackStore as any).promotions)
+        ? (fallbackStore as any).promotions.map(mapDbPromotionRow).filter(Boolean)
+        : [],
       subscription: fallbackStore.subscription
         ? {
             ...fallbackStore.subscription,
@@ -2568,13 +2575,19 @@ app.get('/api/store/:slug', async (req, res) => {
         lastPublishedAt: _omitLastPublishedAt,
         isPersonalPhoneVerified: _omitPersonalVerified,
         isWhatsappVerified: _omitWhatsappVerified,
+        webBuilderDraft: _omitDraft,
+        webBuilderPublished: rawPublishedBuilder,
         coupons: rawCoupons,
+        promotions: rawPromotions,
         shippingZones: rawShippingZones,
         paymentConfig: rawPaymentConfig,
         ...publicStoreFields
       } = store as any;
       const activePublicCoupons = Array.isArray(rawCoupons)
         ? rawCoupons.filter((c: any) => c && c.isActive !== false)
+        : [];
+      const activePublicPromotions = Array.isArray(rawPromotions)
+        ? rawPromotions.filter((p: any) => p && p.isActive !== false)
         : [];
       const activePublicZones = Array.isArray(rawShippingZones)
         ? rawShippingZones.filter((z: any) => z && z.isActive !== false)
@@ -2594,7 +2607,9 @@ app.get('/api/store/:slug', async (req, res) => {
         success: true,
         store: {
           ...publicStoreFields,
+          webBuilderPublished: rawPublishedBuilder || null,
           coupons: activePublicCoupons,
+          promotions: activePublicPromotions,
           shippingZones: activePublicZones,
           paymentConfig: sanitizedPublicPaymentConfig,
           transactions: [],
@@ -2755,6 +2770,8 @@ app.post('/api/store/settings', async (req, res) => {
     if (updatedSettings.targetAudience !== undefined) storeUpdateData.targetAudience = String(updatedSettings.targetAudience || '').trim();
     if (updatedSettings.websiteUrl !== undefined) storeUpdateData.websiteUrl = String(updatedSettings.websiteUrl || '').trim();
     if (updatedSettings.lastPublishedAt !== undefined) storeUpdateData.lastPublishedAt = String(updatedSettings.lastPublishedAt || '').trim();
+    if (updatedSettings.webBuilderDraft !== undefined) storeUpdateData.webBuilderDraft = updatedSettings.webBuilderDraft ?? undefined;
+    if (updatedSettings.webBuilderPublished !== undefined) storeUpdateData.webBuilderPublished = updatedSettings.webBuilderPublished ?? undefined;
     if (updatedSettings.isDisabled !== undefined) {
       const nextDisabled = Boolean(updatedSettings.isDisabled);
       storeUpdateData.isDisabled = nextDisabled;
@@ -4864,25 +4881,57 @@ app.post('/api/orders', async (req, res) => {
       let discountAmount = 0;
       const cleanCouponCode = typeof couponCode === 'string' ? couponCode.trim() : '';
       if (cleanCouponCode) {
-        const coupon = await prisma.coupon.findFirst({
+        const promoMatch = await prisma.promotion.findFirst({
           where: {
             storeId: targetStoreId,
             code: { equals: cleanCouponCode, mode: 'insensitive' },
+            type: 'descuento',
             isActive: true,
           },
         });
-        if (coupon) {
-          const minPurchase = Number(coupon.minPurchase || 0);
+        if (promoMatch) {
+          const nowMs = Date.now();
+          const minPurchase = Number(promoMatch.minPurchase || 0);
+          const notStarted =
+            promoMatch.startDate &&
+            !isNaN(Date.parse(promoMatch.startDate)) &&
+            Date.parse(promoMatch.startDate) > nowMs;
           const isExpired =
-            coupon.expirationDate &&
-            !isNaN(Date.parse(coupon.expirationDate)) &&
-            Date.parse(coupon.expirationDate) < Date.now();
-          if (!isExpired && itemsSubtotal >= minPurchase) {
-            const val = Number(coupon.value || 0);
-            discountAmount =
-              coupon.type === 'percentage'
-                ? Math.min(itemsSubtotal, (itemsSubtotal * val) / 100)
-                : Math.min(itemsSubtotal, val);
+            promoMatch.endDate &&
+            !isNaN(Date.parse(promoMatch.endDate)) &&
+            Date.parse(promoMatch.endDate) < nowMs;
+          if (!notStarted && !isExpired && itemsSubtotal >= minPurchase) {
+            const val = Number(promoMatch.discountValue || 0);
+            let calc =
+              promoMatch.discountMode === 'porcentaje'
+                ? (itemsSubtotal * val) / 100
+                : val;
+            if (promoMatch.maxDiscountCap != null && Number(promoMatch.maxDiscountCap) > 0) {
+              calc = Math.min(calc, Number(promoMatch.maxDiscountCap));
+            }
+            discountAmount = Math.min(itemsSubtotal, Math.max(0, Number(calc.toFixed(2))));
+          }
+        } else {
+          const coupon = await prisma.coupon.findFirst({
+            where: {
+              storeId: targetStoreId,
+              code: { equals: cleanCouponCode, mode: 'insensitive' },
+              isActive: true,
+            },
+          });
+          if (coupon) {
+            const minPurchase = Number(coupon.minPurchase || 0);
+            const isExpired =
+              coupon.expirationDate &&
+              !isNaN(Date.parse(coupon.expirationDate)) &&
+              Date.parse(coupon.expirationDate) < Date.now();
+            if (!isExpired && itemsSubtotal >= minPurchase) {
+              const val = Number(coupon.value || 0);
+              discountAmount =
+                coupon.type === 'percentage'
+                  ? Math.min(itemsSubtotal, (itemsSubtotal * val) / 100)
+                  : Math.min(itemsSubtotal, val);
+            }
           }
         }
       }
@@ -6693,40 +6742,7 @@ app.post('/api/feedbacks', async (req, res) => {
   }
 });
 
-app.post('/api/coupons/delete', async (req, res) => {
-  try {
-    const auth = await getVerifiedAuth(req, res);
-    if (!auth.authenticated || !auth.user) {
-      return res.status(401).json({ success: false, error: 'No autenticado' });
-    }
-
-    const { storeSlug, couponIdOrCode } = req.body || {};
-    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
-    const cleanTarget = String(couponIdOrCode || '').trim();
-    if (!cleanSlug || !cleanTarget) {
-      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
-    }
-
-    const store = await getCachedStoreSummary(cleanSlug);
-    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
-    if (!auth.isAdmin && isStoreAdminSuspended(store)) {
-      return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
-    }
-
-    await prisma.coupon.deleteMany({
-      where: {
-        storeId: store.id,
-        OR: [{ id: cleanTarget }, { code: cleanTarget.toUpperCase() }],
-      },
-    });
-    return res.json({ success: true });
-  } catch (err: any) {
-    console.error('Error in POST /api/coupons/delete:', err);
-    return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar cupón' });
-  }
-});
-
+const migratedCouponsStoreIds = new Set<string>();
 const memoryPromotionsByStore = new Map<string, any[]>();
 const memoryPromotionHistoryByStore = new Map<string, any[]>();
 
@@ -6794,6 +6810,62 @@ function mapDbHistoryRow(row: any) {
   };
 }
 
+async function syncLegacyCouponsToPromotions(storeId: string): Promise<void> {
+  if (!process.env.DATABASE_URL || migratedCouponsStoreIds.has(storeId)) return;
+  migratedCouponsStoreIds.add(storeId);
+  try {
+    const legacyCoupons = await prisma.coupon.findMany({ where: { storeId } });
+    if (!legacyCoupons || legacyCoupons.length === 0) return;
+    const existingPromos = await prisma.promotion.findMany({
+      where: { storeId },
+      select: { id: true, code: true },
+    });
+    const existingCodes = new Set(
+      existingPromos
+        .map((p) => (p.code ? String(p.code).trim().toUpperCase() : ''))
+        .filter(Boolean)
+    );
+    const existingIds = new Set(existingPromos.map((p) => p.id));
+
+    for (const c of legacyCoupons) {
+      const upperCode = String(c.code || '').trim().toUpperCase();
+      if (!upperCode) continue;
+      if (existingCodes.has(upperCode)) continue;
+      const migratedId = existingIds.has(`promo_cp_${c.id}`)
+        ? `promo_cp_${c.id}_${Date.now()}`
+        : `promo_cp_${c.id}`;
+      await prisma.promotion.create({
+        data: {
+          id: migratedId,
+          storeId,
+          name: String(c.title || c.description || `Cupón ${upperCode}`).trim().slice(0, 120),
+          type: 'descuento',
+          discountMode: c.type === 'fixed' ? 'monto_fijo' : 'porcentaje',
+          discountValue: Number(c.value) || 0,
+          minPurchase: Number(c.minPurchase) > 0 ? Number(c.minPurchase) : null,
+          maxDiscountCap: null,
+          scope: 'todo_catalogo',
+          productIds: [] as any,
+          tagFilterMode: 'todos',
+          categoryNames: [] as any,
+          excludedProductIds: [] as any,
+          firstPurchaseOnly: false,
+          code: upperCode,
+          startDate: null,
+          endDate: c.expirationDate ? String(c.expirationDate) : null,
+          maxTotalUses: null,
+          maxUsesPerCustomer: null,
+          isActive: c.isActive !== false,
+        },
+      });
+      existingCodes.add(upperCode);
+    }
+  } catch (err: any) {
+    migratedCouponsStoreIds.delete(storeId);
+    console.warn('Error migrating legacy coupons to promotions:', err?.message || err);
+  }
+}
+
 async function listStorePromotionsAndHistory(storeId: string) {
   if (!process.env.DATABASE_URL) {
     return {
@@ -6801,6 +6873,7 @@ async function listStorePromotionsAndHistory(storeId: string) {
       history: [...(memoryPromotionHistoryByStore.get(storeId) || [])],
     };
   }
+  await syncLegacyCouponsToPromotions(storeId);
   const [promoRows, histRows] = await Promise.all([
     prisma.promotion.findMany({
       where: { storeId },
@@ -7138,41 +7211,6 @@ app.delete('/api/promotions/:id', async (req, res) => {
   }
 });
 
-app.post('/api/order-fields/delete', async (req, res) => {
-  try {
-    const auth = await getVerifiedAuth(req, res);
-    if (!auth.authenticated || !auth.user) {
-      return res.status(401).json({ success: false, error: 'No autenticado' });
-    }
-
-    const { storeSlug, fieldId } = req.body || {};
-    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
-    const cleanFieldId = String(fieldId || '').trim();
-    if (!cleanSlug || !cleanFieldId) {
-      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
-    }
-
-    const store = await getCachedStoreSummary(cleanSlug);
-    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
-    if (!auth.isAdmin && isStoreAdminSuspended(store)) {
-      return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
-    }
-
-    await prisma.orderField.deleteMany({
-      where: {
-        storeId: store.id,
-        id: cleanFieldId,
-        systemKey: null,
-      },
-    });
-    return res.json({ success: true });
-  } catch (err: any) {
-    console.error('Error in POST /api/order-fields/delete:', err);
-    return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar campo adicional' });
-  }
-});
-
 app.post('/api/store/sync-limits', async (req, res) => {
   try {
     const auth = await getVerifiedAuth(req, res);
@@ -7202,6 +7240,291 @@ app.post('/api/store/sync-limits', async (req, res) => {
   } catch (err: any) {
     console.error('Error in POST /api/store/sync-limits:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al sincronizar límites' });
+  }
+});
+
+// Mi web: Publicar configuración visual + sincronizar campos relacionales compartidos
+app.post('/api/mi-web/publish', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+
+    const { storeSlug, config, storePatch, categories: incomingCategories } = req.body || {};
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+    if (!cleanSlug || !config || typeof config !== 'object') {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+    }
+
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    }
+    if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+      return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+    }
+
+    const sanitizeMedia = (val: any): string => {
+      const s = String(val || '').trim();
+      return s.startsWith('blob:') || s.startsWith('data:') ? '' : s;
+    };
+
+    let targetUsername = store.username;
+    if (storePatch?.username !== undefined && String(storePatch.username).trim() !== '') {
+      const cleanNew = String(storePatch.username).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+      if (cleanNew && cleanNew !== store.username) {
+        targetUsername = cleanNew;
+      }
+    }
+
+    const publishedAtStr = new Date().toISOString();
+    const storeUpdate: any = {
+      webBuilderDraft: config,
+      webBuilderPublished: config,
+      lastPublishedAt: publishedAtStr,
+    };
+
+    if (targetUsername !== store.username) storeUpdate.username = targetUsername;
+    const cleanBusinessName = storePatch?.businessName !== undefined ? String(storePatch.businessName || '').trim() : '';
+    if (cleanBusinessName) storeUpdate.businessName = cleanBusinessName;
+    if (storePatch?.whatsappNumber !== undefined) storeUpdate.whatsappNumber = String(storePatch.whatsappNumber || '').trim();
+    if (storePatch?.country !== undefined) storeUpdate.country = String(storePatch.country || '').trim();
+    if (storePatch?.instagramUser !== undefined) storeUpdate.instagramUser = String(storePatch.instagramUser || '').trim();
+    if (storePatch?.tiktokUser !== undefined) storeUpdate.tiktokUser = String(storePatch.tiktokUser || '').trim();
+    if (storePatch?.primaryColor !== undefined) storeUpdate.primaryColor = String(storePatch.primaryColor || '#164e43').trim();
+    if (storePatch?.isDarkMode !== undefined) storeUpdate.isDarkMode = Boolean(storePatch.isDarkMode);
+    if (storePatch?.hideDecimals !== undefined) storeUpdate.hideDecimals = Boolean(storePatch.hideDecimals);
+    if (storePatch?.highlightMessage !== undefined) storeUpdate.highlightMessage = String(storePatch.highlightMessage || '').trim();
+    if (storePatch?.groupingMode !== undefined) storeUpdate.groupingMode = String(storePatch.groupingMode);
+    if (storePatch?.layoutBlock !== undefined) storeUpdate.layoutBlock = String(storePatch.layoutBlock);
+    if (storePatch?.logoUrl !== undefined) storeUpdate.logoUrl = sanitizeMedia(storePatch.logoUrl);
+    if (storePatch?.bannerUrl !== undefined) storeUpdate.bannerUrl = sanitizeMedia(storePatch.bannerUrl);
+    if (storePatch?.mobileBannerUrl !== undefined) storeUpdate.mobileBannerUrl = sanitizeMedia(storePatch.mobileBannerUrl);
+    if (storePatch?.minOrderDelivery !== undefined) {
+      storeUpdate.minOrderDelivery =
+        storePatch.minOrderDelivery !== null && storePatch.minOrderDelivery !== ''
+          ? Number(storePatch.minOrderDelivery)
+          : null;
+    }
+    if (storePatch?.isDisabled !== undefined) {
+      const nextDisabled = Boolean(storePatch.isDisabled);
+      storeUpdate.isDisabled = nextDisabled;
+      if (!auth.isAdmin) {
+        storeUpdate.disabledReason = nextDisabled ? SELF_PAUSE_REASON : null;
+      } else {
+        storeUpdate.disabledReason = nextDisabled ? String(storePatch.disabledReason || SELF_PAUSE_REASON) : null;
+      }
+    }
+
+    const updatedStore = await prisma.store
+      .update({
+        where: { id: store.id },
+        data: storeUpdate,
+      })
+      .catch((e: any) => {
+        if (e?.code === 'P2002') {
+          const dupErr: any = new Error(`El enlace "${targetUsername}" ya está en uso por otra tienda.`);
+          dupErr.statusCode = 400;
+          throw dupErr;
+        }
+        throw e;
+      });
+
+    // Sincronizar visibilidad/orden/imagen de categorías si fueron incluidas
+    if (Array.isArray(incomingCategories) && incomingCategories.length > 0) {
+      await Promise.all(
+        incomingCategories.map((cat: any, idx: number) =>
+          cat?.id
+            ? prisma.category
+                .updateMany({
+                  where: { id: String(cat.id), storeId: store.id },
+                  data: {
+                    sortOrder: typeof cat.sortOrder === 'number' ? cat.sortOrder : idx,
+                    isVisible: cat.isVisible !== false,
+                    imageUrl: cat.imageUrl ? sanitizeMedia(cat.imageUrl) || null : null,
+                  },
+                })
+                .catch(() => null)
+            : Promise.resolve(null)
+        )
+      );
+    }
+
+    // Mantener OrderField 'direccion' sincronizado con Finalizar compra -> Pedir datos de entrega
+    if (typeof config?.checkout?.askDeliveryInStore === 'boolean') {
+      await prisma.orderField
+        .updateMany({
+          where: { storeId: store.id, systemKey: 'direccion' },
+          data: { isActive: Boolean(config.checkout.askDeliveryInStore) },
+        })
+        .catch(() => null);
+    }
+
+    invalidateStoreLookupCache(cleanSlug);
+    invalidateStoreLookupCache(store.id);
+    if (targetUsername) invalidateStoreLookupCache(targetUsername);
+
+    return res.json({
+      success: true,
+      newUsername: updatedStore.username,
+      lastPublishedAt: updatedStore.lastPublishedAt,
+      webBuilderDraft: updatedStore.webBuilderDraft,
+      webBuilderPublished: updatedStore.webBuilderPublished,
+    });
+  } catch (err: any) {
+    console.error('Error in POST /api/mi-web/publish:', err);
+    return res.status(err?.statusCode || 500).json({
+      success: false,
+      error: err?.message || 'Error al publicar Mi web',
+    });
+  }
+});
+
+// Mi web: Actualizar orden, visibilidad e imagen de categorías
+app.post('/api/mi-web/categories', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado' });
+    }
+    const { storeSlug, categories } = req.body || {};
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+    if (!cleanSlug || !Array.isArray(categories)) {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+    }
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+
+    await Promise.all(
+      categories.map((cat: any, idx: number) =>
+        cat?.id
+          ? prisma.category.updateMany({
+              where: { id: String(cat.id), storeId: store.id },
+              data: {
+                sortOrder: typeof cat.sortOrder === 'number' ? cat.sortOrder : idx,
+                isVisible: cat.isVisible !== false,
+                imageUrl: cat.imageUrl && !String(cat.imageUrl).startsWith('blob:') ? String(cat.imageUrl).trim() : null,
+              },
+            })
+          : Promise.resolve(null)
+      )
+    );
+
+    const updatedCats = await prisma.category.findMany({
+      where: { storeId: store.id },
+      orderBy: { sortOrder: 'asc' },
+    });
+    invalidateStoreLookupCache(cleanSlug);
+    invalidateStoreLookupCache(store.id);
+    return res.json({ success: true, categories: updatedCats });
+  } catch (err: any) {
+    console.error('Error in POST /api/mi-web/categories:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar categorías' });
+  }
+});
+
+// Mi web: Rellenar secciones con Gemini AI (server-side @google/genai)
+app.post('/api/mi-web/ai-fill', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado' });
+    }
+    const { storeSlug } = req.body || {};
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+    if (!cleanSlug) {
+      return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+    }
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
+
+    const apiKey =
+      (process.env.GEMINI_API_KEY || '').trim() ||
+      ((process.env.AI_PROVIDER || '').trim().toLowerCase() === 'gemini' ? (process.env.AI_API_KEY || '').trim() : '');
+    if (!apiKey) {
+      return res.status(503).json({
+        success: false,
+        error: 'La clave GEMINI_API_KEY no está configurada en el servidor.',
+      });
+    }
+
+    const fullStore = await fetchFullStoreBySlug(cleanSlug);
+    const sampleProducts = (fullStore?.products || [])
+      .filter((p: any) => !p.isArchived && p.isAvailable !== false)
+      .slice(0, 12)
+      .map((p: any) => `${p.name} (${p.categoryName || 'General'})`)
+      .join(', ');
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+
+    const prompt = [
+      'Eres copywriter especialista en ecommerce latinoamericano.',
+      `Negocio: "${fullStore?.businessName || store.username}"`,
+      `Rubro: "${fullStore?.category || 'General'}"`,
+      fullStore?.description ? `Descripción: "${fullStore.description}"` : '',
+      fullStore?.targetAudience ? `Público objetivo: "${fullStore.targetAudience}"` : '',
+      sampleProducts ? `Productos destacados: ${sampleProducts}` : '',
+      '',
+      'Genera textos claros, atractivos, naturales y breves en español neutro/latinoamericano para las secciones de la tienda online (sin emojis excesivos y sin mencionar ninguna otra marca externa).',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            announcementText: { type: Type.STRING, description: 'Texto corto (máx 65 caracteres) para la barra superior de avisos.' },
+            coverTitle: { type: Type.STRING, description: 'Título principal de portada (máx 45 caracteres).' },
+            coverSubtitle: { type: Type.STRING, description: 'Subtítulo persuasivo de portada (máx 110 caracteres).' },
+            coverCtaText: { type: Type.STRING, description: 'Texto corto de botón CTA (máx 24 caracteres).' },
+            catalogTitle: { type: Type.STRING, description: 'Título para la sección de catálogo (máx 32 caracteres).' },
+            promises: {
+              type: Type.ARRAY,
+              description: 'Exactamente 3 promesas de valor de compra para el cliente.',
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  description: { type: Type.STRING },
+                  icon: { type: Type.STRING, description: 'Uno de: shipping, whatsapp, shield, sparkles' },
+                },
+                required: ['title', 'description', 'icon'],
+              },
+            },
+          },
+          required: ['announcementText', 'coverTitle', 'coverSubtitle', 'coverCtaText', 'catalogTitle', 'promises'],
+        },
+      },
+    });
+
+    const rawText = (response.text || '').trim();
+    if (!rawText) {
+      return res.status(502).json({ success: false, error: 'Gemini no devolvió contenido.' });
+    }
+    const generated = JSON.parse(rawText);
+    return res.json({ success: true, generated });
+  } catch (err: any) {
+    console.error('Error in POST /api/mi-web/ai-fill:', err);
+    return res.status(500).json({
+      success: false,
+      error: err?.message || 'Error al generar textos con IA',
+    });
   }
 });
 

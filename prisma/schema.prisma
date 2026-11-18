@@ -72,6 +72,8 @@ model Store {
   targetAudience          String               @default("")
   websiteUrl              String               @default("")
   lastPublishedAt         String               @default("")
+  webBuilderDraft         Json?
+  webBuilderPublished     Json?
   transactions            BalanceTransaction[]
   categories              Category[]
   coupons                 Coupon[]
@@ -159,6 +161,8 @@ model Category {
   storeId   String
   name      String
   sortOrder Int       @default(0)
+  isVisible Boolean   @default(true)
+  imageUrl  String?
   store     Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
   products  Product[]
 

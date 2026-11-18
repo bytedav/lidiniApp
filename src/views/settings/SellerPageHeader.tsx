@@ -264,7 +264,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
       >
         {settings.username && (
           <a
-            href={`/${encodeURIComponent(settings.username)}`}
+            href={`https://lidini.com/${encodeURIComponent(settings.username)}`}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => setMenuSource(null)}
@@ -272,7 +272,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
           >
             <span className="inline-flex items-center gap-2">
               <IoStorefrontOutline className="w-4 h-4 text-[#164e43]" />
-              <span>Ver tienda pública</span>
+              <span>Ver tienda en lidini.com</span>
             </span>
             <IoOpenOutline className="w-3.5 h-3.5 text-slate-400" />
           </a>
@@ -290,9 +290,6 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
                 ['envios-plazos', 'Envíos y plazos'],
                 ['metodos-pago', 'Métodos de pago'],
                 ['cuenta', 'Cuenta y acceso'],
-                ['personalizacion', 'Personalización visual'],
-                ['campos-adicionales', 'Campos del pedido'],
-                ['cupones', 'Cupones y monto mínimo'],
               ] as Array<[ConfiguracionSubTab, string]>
             ).map(([tabId, label]) => (
               <button

@@ -1006,6 +1006,18 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
           }))
         : createDefaultShippingZones(),
     shalomIntegration: { isConnected: false, accountUser: '', originAgency: '', connectedAt: null },
+    webBuilderDraft: storeRow.webBuilderDraft || null,
+    webBuilderPublished: storeRow.webBuilderPublished || null,
+    categoriesFull: Array.isArray(storeRow.categories)
+      ? storeRow.categories.map((c: any, idx: number) => ({
+          id: String(c.id),
+          name: String(c.name || ''),
+          sortOrder: typeof c.sortOrder === 'number' ? c.sortOrder : idx,
+          isVisible: c.isVisible !== false,
+          imageUrl: c.imageUrl || null,
+        }))
+      : [],
+    promotions: Array.isArray(storeRow.promotions) ? storeRow.promotions : [],
     transactions: [],
     links: [],
   };
@@ -2056,6 +2068,8 @@ export async function syncStoreSettingsToSupabase(
     if (updatedSettings.targetAudience !== undefined) payload.targetAudience = String(updatedSettings.targetAudience || '');
     if (updatedSettings.websiteUrl !== undefined) payload.websiteUrl = String(updatedSettings.websiteUrl || '');
     if (updatedSettings.lastPublishedAt !== undefined) payload.lastPublishedAt = String(updatedSettings.lastPublishedAt || '');
+    if (updatedSettings.webBuilderDraft !== undefined) payload.webBuilderDraft = updatedSettings.webBuilderDraft ?? null;
+    if (updatedSettings.webBuilderPublished !== undefined) payload.webBuilderPublished = updatedSettings.webBuilderPublished ?? null;
     if (updatedSettings.logoUrl !== undefined) {
       const clean = (updatedSettings.logoUrl || '').trim();
       payload.logoUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
@@ -3438,53 +3452,6 @@ export async function syncCatalogOrderToSupabase(
   } catch (err) {
     console.warn('Error sincronizando orden del catálogo en Supabase:', err);
     return false;
-  }
-}
-
-export async function deleteCouponFromSupabase(couponIdOrCode: string, storeSlug: string): Promise<void> {
-  const cleanSlug = storeSlug.toLowerCase().trim();
-  try {
-    try {
-      const res = await fetchWithAuthRetry('/api/coupons/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ storeSlug: cleanSlug, couponIdOrCode }),
-      });
-      if (res.ok) {
-        const json = await res.json().catch(() => null);
-        if (json?.success) return;
-      }
-    } catch {}
-
-    const store = await resolveStoreRecord(cleanSlug);
-    if (!store?.id) return;
-    await supabase.from('coupons').delete().eq('storeId', store.id).or(`id.eq.${couponIdOrCode.replace(/[^A-Za-z0-9_-]/g, '')},code.eq.${couponIdOrCode.replace(/[^A-Za-z0-9_-]/g, '')}`);
-  } catch (err) {
-    console.warn('Error eliminando cupón en Supabase:', err);
-  }
-}
-
-export async function deleteOrderFieldFromSupabase(fieldId: string, storeSlug: string): Promise<void> {
-  const cleanSlug = storeSlug.toLowerCase().trim();
-  try {
-    try {
-      const res = await fetchWithAuthRetry('/api/order-fields/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ storeSlug: cleanSlug, fieldId }),
-      });
-      if (res.ok) {
-        const json = await res.json().catch(() => null);
-        if (json?.success) return;
-      }
-    } catch {}
-
-    const store = await resolveStoreRecord(cleanSlug);
-    if (!store?.id) return;
-    // Solo campos personalizados: los campos base (systemKey) nunca se eliminan.
-    await supabase.from('order_fields').delete().eq('storeId', store.id).eq('id', fieldId).is('systemKey', null);
-  } catch (err) {
-    console.warn('Error eliminando campo adicional en Supabase:', err);
   }
 }
 

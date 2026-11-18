@@ -439,8 +439,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
       isStar: true,
     },
     {
-      label: 'Promociones, cupones y pagos',
-      info: 'Descuentos, promociones 2x1, regalos con compra, cupones y configuración de Yape/Plin o transferencia.',
+      label: 'Promociones y pagos',
+      info: 'Descuentos con código, promociones 2x1, regalos con compra y configuración de Yape/Plin o transferencia.',
       isStar: true,
     },
     {
@@ -1277,7 +1277,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     <td className="py-3 px-4 text-[#164e43] font-semibold">Incluido</td>
                   </tr>
                   <tr>
-                    <td className="py-3 px-4 font-medium text-slate-700">Promociones y cupones</td>
+                    <td className="py-3 px-4 font-medium text-slate-700">Promociones y descuentos</td>
                     <td className="py-3 px-4 text-[#164e43] font-semibold">Incluido</td>
                     <td className="py-3 px-4 text-[#164e43] font-semibold">Incluido</td>
                     <td className="py-3 px-4 text-[#164e43] font-semibold">Incluido</td>

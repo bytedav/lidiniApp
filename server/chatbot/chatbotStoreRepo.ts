@@ -59,7 +59,11 @@ export interface ChatbotTagRecord {
 export interface ChatbotConfigRecord {
   id: string;
   storeId: string;
+  isEnabled: boolean;
   sellerActive: boolean;
+  showCampaignsModule: boolean;
+  showMiWebModule: boolean;
+  showCommentsModule: boolean;
   channels: SellerChannelsState;
   rules: SellerPauseRulesState;
   evolutionInstanceName: string | null;
@@ -531,7 +535,11 @@ export async function getOrCreateChatbotConfig(
       existing = {
         id: genId('cfg'),
         storeId,
+        isEnabled: true,
         sellerActive: true,
+        showCampaignsModule: true,
+        showMiWebModule: true,
+        showCommentsModule: false,
         channels: { ...DEFAULT_SELLER_CHANNELS },
         rules: { ...DEFAULT_SELLER_PAUSE_RULES },
         evolutionInstanceName: null,
@@ -559,7 +567,11 @@ export async function getOrCreateChatbotConfig(
   return {
     id: row.id,
     storeId: row.storeId,
+    isEnabled: (row as any).isEnabled ?? true,
     sellerActive: (row as any).sellerActive ?? true,
+    showCampaignsModule: (row as any).showCampaignsModule ?? true,
+    showMiWebModule: (row as any).showMiWebModule ?? true,
+    showCommentsModule: (row as any).showCommentsModule ?? false,
     channels: sellerSettings.channels,
     rules: sellerSettings.rules,
     evolutionInstanceName: row.evolutionInstanceName,
@@ -578,7 +590,11 @@ export async function updateChatbotConfig(
   prisma: PrismaClient,
   storeId: string,
   patch: Partial<{
+    isEnabled: boolean;
     sellerActive: boolean;
+    showCampaignsModule: boolean;
+    showMiWebModule: boolean;
+    showCommentsModule: boolean;
     evolutionInstanceName: string | null;
     connectionStatus: 'disconnected' | 'connecting' | 'qr' | 'connected';
     hasConnectedBefore: boolean;
@@ -601,8 +617,20 @@ export async function updateChatbotConfig(
     const cur = await getOrCreateChatbotConfig(prisma, storeId);
     const updated: ChatbotConfigRecord = {
       ...cur,
+      ...(sanitizedPatch.isEnabled !== undefined
+        ? { isEnabled: Boolean(sanitizedPatch.isEnabled) }
+        : {}),
       ...(sanitizedPatch.sellerActive !== undefined
         ? { sellerActive: Boolean(sanitizedPatch.sellerActive) }
+        : {}),
+      ...(sanitizedPatch.showCampaignsModule !== undefined
+        ? { showCampaignsModule: Boolean(sanitizedPatch.showCampaignsModule) }
+        : {}),
+      ...(sanitizedPatch.showMiWebModule !== undefined
+        ? { showMiWebModule: Boolean(sanitizedPatch.showMiWebModule) }
+        : {}),
+      ...(sanitizedPatch.showCommentsModule !== undefined
+        ? { showCommentsModule: Boolean(sanitizedPatch.showCommentsModule) }
         : {}),
       ...(sanitizedPatch.evolutionInstanceName !== undefined
         ? { evolutionInstanceName: sanitizedPatch.evolutionInstanceName }
@@ -643,7 +671,11 @@ export async function updateChatbotConfig(
   return {
     id: row.id,
     storeId: row.storeId,
+    isEnabled: (row as any).isEnabled ?? true,
     sellerActive: (row as any).sellerActive ?? true,
+    showCampaignsModule: (row as any).showCampaignsModule ?? true,
+    showMiWebModule: (row as any).showMiWebModule ?? true,
+    showCommentsModule: (row as any).showCommentsModule ?? false,
     channels: sellerSettings.channels,
     rules: sellerSettings.rules,
     evolutionInstanceName: row.evolutionInstanceName,

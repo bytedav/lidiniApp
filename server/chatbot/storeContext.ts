@@ -64,9 +64,12 @@ export interface ChatbotStorePaymentMethod {
 export interface ChatbotStoreCoupon {
   id: string;
   code: string;
+  name?: string;
   type: 'percentage' | 'fixed';
   value: number;
   minPurchase: number;
+  maxDiscountCap?: number | null;
+  startDate?: string | null;
   expirationDate: string | null;
   isActive: boolean;
 }
@@ -471,18 +474,47 @@ export function buildStoreContextFromFullStore(
       fixedShippingCost: Number(f.fixedShippingCost) || 0,
     }));
 
+  const rawPromotions: any[] = Array.isArray(fullStore?.promotions) ? fullStore.promotions : [];
   const rawCoupons: any[] = Array.isArray(fullStore?.coupons) ? fullStore.coupons : [];
-  const coupons: ChatbotStoreCoupon[] = rawCoupons
-    .filter((c) => c && c.isActive !== false)
-    .map((c) => ({
+  const couponsByCode = new Map<string, ChatbotStoreCoupon>();
+
+  for (const p of rawPromotions) {
+    if (!p || p.isActive === false) continue;
+    const upperCode = p.code ? String(p.code).trim().toUpperCase() : '';
+    if (!upperCode || p.type !== 'descuento') continue;
+    couponsByCode.set(upperCode, {
+      id: String(p.id),
+      code: upperCode,
+      name: String(p.name || upperCode),
+      type: p.discountMode === 'monto_fijo' ? 'fixed' : 'percentage',
+      value: Number(p.discountValue) || 0,
+      minPurchase: Number(p.minPurchase) || 0,
+      maxDiscountCap: p.maxDiscountCap != null ? Number(p.maxDiscountCap) : null,
+      startDate: p.startDate ? String(p.startDate) : null,
+      expirationDate: p.endDate ? String(p.endDate) : null,
+      isActive: true,
+    });
+  }
+
+  for (const c of rawCoupons) {
+    if (!c || c.isActive === false) continue;
+    const upperCode = String(c.code || '').trim().toUpperCase();
+    if (!upperCode || couponsByCode.has(upperCode)) continue;
+    couponsByCode.set(upperCode, {
       id: String(c.id),
-      code: String(c.code || '').trim().toUpperCase(),
+      code: upperCode,
+      name: String(c.title || upperCode),
       type: c.type === 'fixed' ? 'fixed' : 'percentage',
       value: Number(c.value) || 0,
       minPurchase: Number(c.minPurchase) || 0,
+      maxDiscountCap: null,
+      startDate: null,
       expirationDate: c.expirationDate ? String(c.expirationDate) : null,
-      isActive: c.isActive !== false,
-    }));
+      isActive: true,
+    });
+  }
+
+  const coupons: ChatbotStoreCoupon[] = Array.from(couponsByCode.values());
 
   const rawZones: any[] = Array.isArray(fullStore?.shippingZones) ? fullStore.shippingZones : [];
   const templateLabelMap: Record<string, string> = {

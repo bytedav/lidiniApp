@@ -3,10 +3,7 @@ import { createPortal } from 'react-dom';
 import { 
   ConfiguracionSubTab, 
   StoreSettings, 
-  OrderField, 
-  Coupon, 
   PaymentMethodsConfig, 
-  MinimumOrderConfig,
   PaymentAdjustmentOption,
   PaymentAdjustmentUnit,
   DaySchedule,
@@ -17,37 +14,21 @@ import {
 import { SubTabsNav } from '../components/SubTabsNav';
 import { notifyAction } from '../components/ActionToast';
 import { AnchoredPopover } from '../components/AnchoredPopover';
-import { OrderFieldsEditor, sanitizeOrderFields } from './OrderFieldsEditor';
 import { TuNegocioView } from './settings/TuNegocioView';
 import { EnviosYPlazosView } from './settings/EnviosYPlazosView';
 import { MetodosDePagoView } from './settings/MetodosDePagoView';
 import { SaveSyncStatus, formatPublishedTimestamp } from './settings/SellerPageHeader';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
-import { colorPalette, ensureDefaultOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, normalizeBusinessHoursSchedule, createDefaultShippingZones, createDefaultPaymentPageConfig } from '../mockData';
-import { 
-  deleteOrderFieldFromSupabase, 
-  translateAuthError
-} from '../services/storeService';
-import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
+import { initialPaymentMethods, normalizeBusinessHoursSchedule, createDefaultShippingZones, createDefaultPaymentPageConfig } from '../mockData';
+import { translateAuthError } from '../services/storeService';
 import { supabase } from '../utils/supabase';
 import { authRedirectUrl } from '../services/authRedirect';
 import { 
   IoCheckmarkOutline, 
   IoAddOutline, 
-  IoHelpCircleOutline, 
-  IoReorderTwoOutline, 
   IoChevronDownOutline, 
-  IoChevronUpOutline, 
   IoCardOutline, 
-  IoOpenOutline,
-  IoLayersOutline,
-  IoGridOutline,
-  IoTrashOutline,
-  IoPricetagOutline,
-  IoCashOutline,
-  IoQrCodeOutline,
   IoCloseOutline,
-  IoSparklesOutline
 } from '../components/Icons';
 
 interface PaymentOptionDropdownProps {
@@ -127,14 +108,21 @@ interface SettingsViewInnerProps extends SettingsViewProps {
  * Envoltorio: al "Descartar" cambios se vuelve a montar el formulario con los datos guardados,
  * así los valores editados no se quedan en pantalla (ni se guardan después por accidente).
  */
+const normalizeSettingsSubTab = (raw?: string): ConfiguracionSubTab => {
+  if (raw === 'envios' || raw === 'envios-plazos') return 'envios-plazos';
+  if (raw === 'metodos-pago') return 'metodos-pago';
+  if (raw === 'cuenta') return 'cuenta';
+  return 'informacion-general';
+};
+
 export const SettingsView: React.FC<SettingsViewProps> = (props) => {
   const [resetKey, setResetKey] = useState(0);
-  const subTabRef = useRef<ConfiguracionSubTab>(props.defaultSubTab ?? 'informacion-general');
+  const subTabRef = useRef<ConfiguracionSubTab>(normalizeSettingsSubTab(props.defaultSubTab));
   return (
     <SettingsViewInner
       key={resetKey}
       {...props}
-      defaultSubTab={props.defaultSubTab ?? subTabRef.current}
+      defaultSubTab={normalizeSettingsSubTab(props.defaultSubTab ?? subTabRef.current)}
       onSubTabChange={(tab) => {
         subTabRef.current = tab;
         props.onActiveSubTabChange?.(tab);
@@ -152,14 +140,17 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   onResetForm,
   productsCount = 0,
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(defaultSubTab);
+  const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(
+    normalizeSettingsSubTab(defaultSubTab)
+  );
   const { requestLeave } = useUnsavedChanges();
   const rootRef = useRef<HTMLDivElement>(null);
   const pendingTargetSubTabRef = useRef<ConfiguracionSubTab | null>(null);
 
   useEffect(() => {
-    if (defaultSubTab && defaultSubTab !== activeSubTab) {
-      setActiveSubTab(defaultSubTab);
+    const normalized = normalizeSettingsSubTab(defaultSubTab);
+    if (normalized !== activeSubTab) {
+      setActiveSubTab(normalized);
     }
   }, [defaultSubTab]);
 
@@ -225,24 +216,12 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   savingRef.current = savingButtonId;
   const savedRelationalSnapshotRef = useRef<{
     schedule: string;
-    orderFields: string;
     paymentMethods: string;
-    coupons: string;
     shippingZones: string;
     paymentConfig: string;
   }>({
     schedule: JSON.stringify(normalizeBusinessHoursSchedule(settings.businessHoursSchedule)),
-    orderFields: JSON.stringify(
-      sanitizeOrderFields(
-        ensureDefaultOrderFields(
-          settings.orderFields && settings.orderFields.length > 0
-            ? JSON.parse(JSON.stringify(settings.orderFields))
-            : undefined
-        )
-      )
-    ),
     paymentMethods: JSON.stringify(settings.paymentMethods || initialPaymentMethods),
-    coupons: JSON.stringify(settings.coupons || initialCoupons),
     shippingZones: JSON.stringify(
       settings.shippingZones && settings.shippingZones.length > 0
         ? settings.shippingZones
@@ -286,27 +265,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setInstagramUser(settings.instagramUser || '');
     setTwitterUser(settings.twitterUser || '');
     setTiktokUser(settings.tiktokUser || '');
-    setSelectedColor(settings.primaryColor || '#1e5144');
-    setIsDarkMode(settings.isDarkMode ?? false);
-    setHideDecimals(settings.hideDecimals ?? false);
-    setGroupingMode(settings.groupingMode || 'fluida');
-    setLayoutBlock(settings.layoutBlock || 'horizontal');
-    setBannerUrl(settings.bannerUrl || '');
-    setMobileBannerUrl(settings.mobileBannerUrl || '');
-    setLogoUrl(settings.logoUrl || '');
     setEmail(settings.email || 'asoranaperu@gmail.com');
     setIsAccountDisabled(settings.isDisabled ?? false);
-    let nextOrderFieldsSnapshot = savedRelationalSnapshotRef.current.orderFields;
-    if (settings.orderFields && settings.orderFields.length > 0) {
-      const nextFields = ensureDefaultOrderFields(JSON.parse(JSON.stringify(settings.orderFields)));
-      setOrderFields(nextFields);
-      nextOrderFieldsSnapshot = JSON.stringify(sanitizeOrderFields(nextFields));
-    }
-    let nextCouponsSnapshot = savedRelationalSnapshotRef.current.coupons;
-    if (settings.coupons && settings.coupons.length > 0) {
-      setCoupons(settings.coupons);
-      nextCouponsSnapshot = JSON.stringify(settings.coupons);
-    }
     let nextPmSnapshot = savedRelationalSnapshotRef.current.paymentMethods;
     if (settings.paymentMethods) {
       setPaymentMethods(settings.paymentMethods);
@@ -354,14 +314,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       ? JSON.parse(JSON.stringify(settings.paymentConfig))
       : createDefaultPaymentPageConfig(settings.paymentMethods);
     setPaymentConfig(nextPaymentConfig);
-    if (settings.minOrder) {
-      setMinOrder(settings.minOrder);
-    }
     savedRelationalSnapshotRef.current = {
       schedule: JSON.stringify(nextSchedule),
-      orderFields: nextOrderFieldsSnapshot,
       paymentMethods: nextPmSnapshot,
-      coupons: nextCouponsSnapshot,
       shippingZones: JSON.stringify(nextZones),
       paymentConfig: JSON.stringify(nextPaymentConfig),
     };
@@ -378,134 +333,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [instagramUser, setInstagramUser] = useState(settings.instagramUser);
   const [twitterUser, setTwitterUser] = useState(settings.twitterUser);
   const [tiktokUser, setTiktokUser] = useState(settings.tiktokUser);
-
-  // Customization
-  const [selectedColor, setSelectedColor] = useState(settings.primaryColor);
-  const [isDarkMode, setIsDarkMode] = useState(settings.isDarkMode);
-  const [hideDecimals, setHideDecimals] = useState(settings.hideDecimals);
-  const [groupingMode, setGroupingMode] = useState<'fluida' | 'colapsada'>(settings.groupingMode);
-  const [layoutBlock, setLayoutBlock] = useState<'vertical' | 'horizontal'>(settings.layoutBlock);
-  const [bannerUrl, setBannerUrl] = useState(settings.bannerUrl || '');
-  const [mobileBannerUrl, setMobileBannerUrl] = useState(settings.mobileBannerUrl || '');
-  const [logoUrl, setLogoUrl] = useState(settings.logoUrl || '');
-
-  const bannerFileRef = useRef<HTMLInputElement>(null);
-  const logoFileRef = useRef<HTMLInputElement>(null);
-  const [isUploadingBanner, setIsUploadingBanner] = useState(false);
-  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
-  const pendingUploadedMediaRef = useRef<Set<string>>(new Set());
-
-  const uploadBannerFile = async (readyFile: File) => {
-    setIsUploadingBanner(true);
-    try {
-      const prevPendingBanner =
-        bannerUrl &&
-        bannerUrl !== (settings.bannerUrl || '') &&
-        pendingUploadedMediaRef.current.has(bannerUrl)
-          ? bannerUrl
-          : undefined;
-      const res = await uploadImageToR2(readyFile, 'design', prevPendingBanner);
-      if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
-        if (prevPendingBanner) {
-          pendingUploadedMediaRef.current.delete(prevPendingBanner);
-        }
-        pendingUploadedMediaRef.current.add(res.url);
-        setBannerUrl(res.url);
-        markFormDirty();
-      } else {
-        alert('Error al subir imagen de portada a R2: ' + (res?.error || 'No se pudo subir el archivo.'));
-      }
-    } catch (err: any) {
-      console.error('Error al subir banner:', err);
-      alert('Error al subir portada a R2: ' + (err?.message || 'Error de red'));
-    } finally {
-      setIsUploadingBanner(false);
-    }
-  };
-
-  const uploadLogoFile = async (readyFile: File) => {
-    setIsUploadingLogo(true);
-    try {
-      const prevPendingLogo =
-        logoUrl &&
-        logoUrl !== (settings.logoUrl || '') &&
-        pendingUploadedMediaRef.current.has(logoUrl)
-          ? logoUrl
-          : undefined;
-      const res = await uploadImageToR2(readyFile, 'design', prevPendingLogo);
-      if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
-        if (prevPendingLogo) {
-          pendingUploadedMediaRef.current.delete(prevPendingLogo);
-        }
-        pendingUploadedMediaRef.current.add(res.url);
-        setLogoUrl(res.url);
-        markFormDirty();
-      } else {
-        alert('Error al subir logo a R2: ' + (res?.error || 'No se pudo subir el archivo.'));
-      }
-    } catch (err: any) {
-      console.error('Error al subir logo:', err);
-      alert('Error al subir logo a R2: ' + (err?.message || 'Error de red'));
-    } finally {
-      setIsUploadingLogo(false);
-    }
-  };
-
-  const handleBannerFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const input = e.currentTarget;
-    const file = input.files?.[0];
-    if (!file) return;
-    try {
-      if (file.size > 25 * 1024 * 1024) {
-        alert('La imagen no debe superar los 25MB.');
-        return;
-      }
-      await uploadBannerFile(file);
-    } finally {
-      input.value = '';
-    }
-  };
-
-  const handleRemoveBanner = () => {
-    if (
-      bannerUrl &&
-      bannerUrl !== (settings.bannerUrl || '') &&
-      pendingUploadedMediaRef.current.has(bannerUrl)
-    ) {
-      deleteImageFromR2(bannerUrl);
-      pendingUploadedMediaRef.current.delete(bannerUrl);
-    }
-    setBannerUrl('');
-    markFormDirty();
-  };
-
-  const handleLogoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const input = e.currentTarget;
-    const file = input.files?.[0];
-    if (!file) return;
-    try {
-      if (file.size > 25 * 1024 * 1024) {
-        alert('La imagen no debe superar los 25MB.');
-        return;
-      }
-      await uploadLogoFile(file);
-    } finally {
-      input.value = '';
-    }
-  };
-
-  const handleRemoveLogo = () => {
-    if (
-      logoUrl &&
-      logoUrl !== (settings.logoUrl || '') &&
-      pendingUploadedMediaRef.current.has(logoUrl)
-    ) {
-      deleteImageFromR2(logoUrl);
-      pendingUploadedMediaRef.current.delete(logoUrl);
-    }
-    setLogoUrl('');
-    markFormDirty();
-  };
 
   // Account & Email Modal
   const [email, setEmail] = useState(settings.email || 'asoranaperu@gmail.com');
@@ -585,16 +412,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     }
   };
 
-  const [orderFields, setOrderFields] = useState<OrderField[]>(() => {
-    return ensureDefaultOrderFields(
-      settings.orderFields && settings.orderFields.length > 0
-        ? JSON.parse(JSON.stringify(settings.orderFields))
-        : undefined
-    );
-  });
   const [hasUnsavedFieldChanges, setHasUnsavedFieldChanges] = useState(false);
   dirtyRef.current = hasUnsavedFieldChanges;
-  const [openCouponId, setOpenCouponId] = useState<string | null>('c1');
 
   // Payment methods matching screenshots 1 to 5
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodsConfig>(
@@ -684,21 +503,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     settings.paymentMethods?.transfer?.cciOrAlias || ''
   );
 
-  // Minimum order & Coupons
-  const [minOrder, setMinOrder] = useState<MinimumOrderConfig>(
-    settings.minOrder || initialMinOrder
-  );
-  const [coupons, setCoupons] = useState<Coupon[]>(
-    settings.coupons || initialCoupons
-  );
-  const [showAddCouponModal, setShowAddCouponModal] = useState(false);
-  const [newCouponCode, setNewCouponCode] = useState('');
-  const [newCouponDesc, setNewCouponDesc] = useState('');
-  const [newCouponType, setNewCouponType] = useState<'percentage' | 'fixed'>('percentage');
-  const [newCouponValue, setNewCouponValue] = useState<number>(50);
-  const [newCouponMin, setNewCouponMin] = useState<number>(0);
-  const [newCouponExpDate, setNewCouponExpDate] = useState<string>('');
-
   const triggerSaveNotification = async (
     buttonId: string = 'unsaved-modal',
     options?: { silent?: boolean; publishTimestamp?: string }
@@ -759,10 +563,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       };
       setPaymentMethods(updatedPaymentMethods);
 
-      const sanitizedOrderFields = sanitizeOrderFields(orderFields);
       const scheduleJson = JSON.stringify(businessHoursSchedule);
-      const orderFieldsJson = JSON.stringify(sanitizedOrderFields);
-      const couponsJson = JSON.stringify(coupons);
       const shippingZonesJson = JSON.stringify(shippingZones);
       const paymentConfigJson = JSON.stringify(paymentConfig);
       const nextPublishedAt = options?.publishTimestamp || lastPublishedAt;
@@ -817,30 +618,13 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       if (instagramUser !== (settings.instagramUser || '')) settingsPayload.instagramUser = instagramUser;
       if (twitterUser !== (settings.twitterUser || '')) settingsPayload.twitterUser = twitterUser;
       if (tiktokUser !== (settings.tiktokUser || '')) settingsPayload.tiktokUser = tiktokUser;
-      if (selectedColor !== (settings.primaryColor || '#1e5144')) settingsPayload.primaryColor = selectedColor;
-      if (isDarkMode !== (settings.isDarkMode ?? false)) settingsPayload.isDarkMode = isDarkMode;
-      if (hideDecimals !== (settings.hideDecimals ?? false)) settingsPayload.hideDecimals = hideDecimals;
-      if (groupingMode !== (settings.groupingMode || 'fluida')) settingsPayload.groupingMode = groupingMode;
-      if (layoutBlock !== (settings.layoutBlock || 'horizontal')) settingsPayload.layoutBlock = layoutBlock;
-      if (bannerUrl !== (settings.bannerUrl || '')) settingsPayload.bannerUrl = bannerUrl;
-      if (mobileBannerUrl !== (settings.mobileBannerUrl || '')) settingsPayload.mobileBannerUrl = mobileBannerUrl;
-      if (logoUrl !== (settings.logoUrl || '')) settingsPayload.logoUrl = logoUrl;
       if (email !== (settings.email || 'asoranaperu@gmail.com')) settingsPayload.email = email;
-      if (JSON.stringify(minOrder) !== JSON.stringify(settings.minOrder || initialMinOrder)) {
-        settingsPayload.minOrder = minOrder;
-      }
 
       if (scheduleJson !== savedRelationalSnapshotRef.current.schedule) {
         settingsPayload.businessHoursSchedule = businessHoursSchedule;
       }
-      if (orderFieldsJson !== savedRelationalSnapshotRef.current.orderFields) {
-        settingsPayload.orderFields = sanitizedOrderFields;
-      }
       if (pmJson !== savedRelationalSnapshotRef.current.paymentMethods) {
         settingsPayload.paymentMethods = effectivePaymentMethods;
-      }
-      if (couponsJson !== savedRelationalSnapshotRef.current.coupons) {
-        settingsPayload.coupons = coupons;
       }
       if (shippingZonesJson !== savedRelationalSnapshotRef.current.shippingZones) {
         settingsPayload.shippingZones = shippingZones;
@@ -871,19 +655,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         setLastPublishedAt(options.publishTimestamp);
       }
 
-      const activeSavedMedia = new Set([bannerUrl, mobileBannerUrl, logoUrl].filter(Boolean));
-      for (const pendingUrl of pendingUploadedMediaRef.current) {
-        if (!activeSavedMedia.has(pendingUrl)) {
-          deleteImageFromR2(pendingUrl);
-        }
-      }
-      pendingUploadedMediaRef.current.clear();
-
       savedRelationalSnapshotRef.current = {
         schedule: scheduleJson,
-        orderFields: orderFieldsJson,
         paymentMethods: pmJson,
-        coupons: couponsJson,
         shippingZones: shippingZonesJson,
         paymentConfig: paymentConfigJson,
       };
@@ -990,16 +764,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     isDirty: hasUnsavedFieldChanges,
     save: () => triggerSaveNotification('unsaved-modal'),
     discard: () => {
-      for (const pendingUrl of pendingUploadedMediaRef.current) {
-        if (
-          pendingUrl !== (settings.bannerUrl || '') &&
-          pendingUrl !== (settings.mobileBannerUrl || '') &&
-          pendingUrl !== (settings.logoUrl || '')
-        ) {
-          deleteImageFromR2(pendingUrl);
-        }
-      }
-      pendingUploadedMediaRef.current.clear();
       dirtyRef.current = false;
       setHasUnsavedFieldChanges(false);
       onSubTabChange(pendingTargetSubTabRef.current ?? activeSubTab);
@@ -1007,41 +771,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       onResetForm();
     },
   });
-
-  const handleAddCoupon = () => {
-    if (!newCouponCode.trim()) return;
-    const newCoupon: Coupon = {
-      id: `c-${Date.now()}`,
-      code: newCouponCode.trim().toUpperCase(),
-      description: newCouponDesc.trim() || `${newCouponType === 'percentage' ? `${newCouponValue}% de descuento` : `S/ ${newCouponValue} de descuento`}`,
-      type: newCouponType,
-      value: Number(newCouponValue) || 0,
-      minPurchase: Number(newCouponMin) || 0,
-      isActive: true,
-    };
-    const updated = [...coupons, newCoupon];
-    setCoupons(updated);
-    savedRelationalSnapshotRef.current.coupons = JSON.stringify(updated);
-    onUpdateSettings({ coupons: updated });
-    setShowAddCouponModal(false);
-    setNewCouponCode('');
-    setNewCouponDesc('');
-    notifyAction('Cambios guardados con éxito', 'success');
-  };
-
-  const handleDeleteCoupon = (id: string) => {
-    const updated = coupons.filter((c) => c.id !== id);
-    setCoupons(updated);
-    savedRelationalSnapshotRef.current.coupons = JSON.stringify(updated);
-    onUpdateSettings({ coupons: updated });
-  };
-
-  const handleToggleCoupon = (id: string) => {
-    const updated = coupons.map((c) => (c.id === id ? { ...c, isActive: !c.isActive } : c));
-    setCoupons(updated);
-    savedRelationalSnapshotRef.current.coupons = JSON.stringify(updated);
-    onUpdateSettings({ coupons: updated });
-  };
 
   const isModernSellerPage =
     activeSubTab === 'informacion-general' ||
@@ -1057,7 +786,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           : 'w-full px-3 sm:px-5 pt-1 pb-6 space-y-6'
       }
     >
-      {/* Horizontal Subtabs Scrollbar (hidden on Tu negocio & Envíos y plazos) */}
+      {/* Horizontal Subtabs Scrollbar */}
       {!isModernSellerPage && (
         <SubTabsNav<ConfiguracionSubTab>
           activeTab={activeSubTab}
@@ -1066,11 +795,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           tabs={[
             { id: 'informacion-general', label: 'Tu negocio' },
             { id: 'envios-plazos', label: 'Envíos y plazos' },
-            { id: 'cuenta', label: 'Cuenta' },
-            { id: 'personalizacion', label: 'Personalización' },
-            { id: 'campos-adicionales', label: 'Campos adicionales' },
             { id: 'metodos-pago', label: 'Métodos de pago' },
-            { id: 'cupones', label: 'Cupones y monto mínimo' },
+            { id: 'cuenta', label: 'Cuenta' },
           ]}
         />
       )}
@@ -1459,369 +1185,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       )}
 
       {/* ========================================================
-          SUBTAB 3: PERSONALIZACIÓN (screenshots 26, 27, 28)
-          ======================================================== */}
-      {activeSubTab === 'personalizacion' && (
-        <div className="space-y-8 max-w-2xl text-xs text-slate-800">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">Diseño</h2>
-              <p className="text-xs text-slate-600 mt-1">Personaliza tu cuenta Lidini</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => triggerSaveNotification('personalizacion')}
-              disabled={savingButtonId !== null}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
-            >
-              {savingButtonId === 'personalizacion' ? (
-                <>
-                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Guardando...</span>
-                </>
-              ) : (
-                'Guardar'
-              )}
-            </button>
-          </div>
-
-          {/* Logo e imagen de cabecera */}
-          <div>
-            <div className="mb-3">
-              <span className="font-bold text-xs text-slate-900">Logo e imagen de cabecera</span>
-            </div>
-
-            {/* Hidden file inputs */}
-            <input
-              type="file"
-              ref={bannerFileRef}
-              accept="image/*"
-              onChange={handleBannerFileChange}
-              className="hidden"
-            />
-            <input
-              type="file"
-              ref={logoFileRef}
-              accept="image/*"
-              onChange={handleLogoFileChange}
-              className="hidden"
-            />
-
-            <div className="space-y-4 mb-6">
-              <div className="relative">
-                {bannerUrl ? (
-                  <div className="w-full h-36 rounded-xl overflow-hidden relative border border-slate-200">
-                    <img src={bannerUrl} alt="Portada" className="w-full h-full object-cover" />
-                    <button
-                      type="button"
-                      onClick={handleRemoveBanner}
-                      className="absolute top-2 right-2 px-2 py-1 bg-black/60 text-white rounded text-xs hover:bg-black cursor-pointer"
-                    >
-                      Quitar portada
-                    </button>
-                  </div>
-                ) : (
-                  <div 
-                    onClick={() => !isUploadingBanner && bannerFileRef.current?.click()}
-                    className="w-full h-44 bg-[#edf2f7] border border-dashed border-slate-400 rounded-lg flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200/80 transition-colors"
-                  >
-                    {isUploadingBanner ? (
-                      <div className="w-5 h-5 border-2 border-slate-400 border-t-[#1b4d3e] rounded-full animate-spin" />
-                    ) : (
-                      <>
-                        <span className="text-xl font-light mb-0.5 text-slate-800">+</span>
-                        <span className="text-xs font-normal text-slate-800">Subir imagen</span>
-                        <span className="text-xs text-slate-600 mt-0.5 font-normal">1120 x 224</span>
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {/* Overlapping circular logo uploader matching image_366093a3.png */}
-                <div className="absolute -bottom-8 left-8">
-                  {logoUrl ? (
-                    <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-white shadow-lg relative bg-white">
-                      <img src={logoUrl} alt="Logo" className="w-full h-full object-cover" />
-                      <button
-                        type="button"
-                        onClick={handleRemoveLogo}
-                        className="absolute inset-0 bg-black/50 text-white text-xs font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
-                      >
-                        Quitar
-                      </button>
-                    </div>
-                  ) : (
-                    <div 
-                      onClick={() => !isUploadingLogo && logoFileRef.current?.click()}
-                      className="w-20 h-20 rounded-full bg-white border border-dashed border-slate-400 shadow-sm flex flex-col items-center justify-center text-slate-700 cursor-pointer hover:bg-slate-50"
-                    >
-                      {isUploadingLogo ? (
-                        <div className="w-4 h-4 border-2 border-slate-400 border-t-[#1b4d3e] rounded-full animate-spin" />
-                      ) : (
-                        <>
-                          <span className="text-base font-light text-slate-800">+</span>
-                          <span className="text-xs text-slate-800 text-center leading-tight">Subir logo<br/>600 x 600</span>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="h-6" />
-            </div>
-          </div>
-
-          {/* Color principal matching image_366093a3.png and image_4ad9bf3b.png */}
-          <div>
-            <label className="block text-xs font-bold text-slate-800 mb-2">
-              Color principal <span className="text-emerald-600 font-bold">*</span>
-            </label>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              {colorPalette.map((col) => {
-                const isSelected = selectedColor === col.hex;
-                return (
-                  <button
-                    key={col.hex}
-                    type="button"
-                    onClick={() => {
-                      setSelectedColor(col.hex);
-                      markFormDirty();
-                    }}
-                    style={{ backgroundColor: col.hex }}
-                    className={`w-9 h-9 rounded-lg transition-all cursor-pointer relative ${
-                      isSelected
-                        ? 'ring-4 ring-[#00b4d8]/40 shadow-md scale-105 border-2 border-white'
-                        : 'hover:scale-105 border border-black/10'
-                    }`}
-                    title={col.name}
-                  />
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Modo oscuro matching image_600c044a.png */}
-          <div className="space-y-1 pt-1">
-            <span className="block text-xs font-bold text-slate-900">Modo oscuro</span>
-            <div className="flex items-center gap-3">
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isDarkMode}
-                  onChange={(e) => setIsDarkMode(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="w-8 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-              </label>
-            </div>
-            <p className="text-xs text-slate-500">
-              Tu tienda se muestra con fondo oscuro. Tus clientes pueden cambiarlo desde la tienda.
-            </p>
-          </div>
-
-          {/* Ocultar decimales matching image_600c044a.png */}
-          <div className="space-y-1">
-            <span className="block text-xs font-bold text-slate-900">Ocultar decimales</span>
-            <div className="flex items-center gap-3">
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={hideDecimals}
-                  onChange={(e) => setHideDecimals(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="w-8 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-              </label>
-            </div>
-            <p className="text-xs text-slate-500">
-              Tus clientes ven los precios de tu tienda sin decimales.
-            </p>
-          </div>
-
-          {/* Estructura Section matching screenshot image_600c044a.png, image_94322891.png */}
-          <div className="pt-6 border-t border-slate-200 space-y-6">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">Estructura</h3>
-              <p className="text-xs text-slate-600 mt-1">
-                Elige la mejor forma de mostrar tus productos.
-              </p>
-            </div>
-
-            {/* Agrupación */}
-            <div>
-              <span className="block text-xs font-bold text-slate-900 mb-2">
-                Agrupación <span className="text-emerald-600 font-bold">*</span>
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Fluida */}
-                <div
-                  onClick={() => {
-                    setGroupingMode('fluida');
-                    markFormDirty();
-                  }}
-                  className={`bg-[#edf2f7] p-4 rounded-xl border transition-all cursor-pointer flex flex-col items-center text-center ${
-                    groupingMode === 'fluida' ? 'border-[#1b4d3e]' : 'border-transparent'
-                  }`}
-                >
-                  <div className="w-full bg-slate-400 h-2.5 rounded-sm mb-3" />
-                  <div className="grid grid-cols-2 gap-2 w-full mb-4">
-                    <div className="bg-slate-400 h-12 rounded-sm" />
-                    <div className="bg-slate-400 h-12 rounded-sm" />
-                  </div>
-                  <span className="text-xs font-normal text-slate-900">Fluida</span>
-                  <div className="w-5 h-5 rounded-full border-2 border-slate-300 bg-white mt-2 flex items-center justify-center">
-                    {groupingMode === 'fluida' && <div className="w-2.5 h-2.5 rounded-full bg-[#164e43]" />}
-                  </div>
-                </div>
-
-                {/* Colapsada matching image_600c044a.png */}
-                <div
-                  onClick={() => {
-                    setGroupingMode('colapsada');
-                    markFormDirty();
-                  }}
-                  className={`bg-[#edf2f7] p-4 rounded-xl border transition-all cursor-pointer flex flex-col items-center text-center ${
-                    groupingMode === 'colapsada' ? 'border-[#1b4d3e]' : 'border-transparent'
-                  }`}
-                >
-                  <div className="space-y-1.5 w-full mb-4">
-                    <div className="bg-slate-400 h-4 rounded-sm flex items-center justify-between px-2 text-[9px] text-slate-600">
-                      <span className="w-12 h-1 bg-slate-300 rounded" />
-                      <span className="text-[8px] text-slate-700">▼</span>
-                    </div>
-                    <div className="bg-slate-400 h-4 rounded-sm flex items-center justify-between px-2 text-[9px] text-slate-600">
-                      <span className="w-12 h-1 bg-slate-300 rounded" />
-                      <span className="text-[8px] text-slate-700">▼</span>
-                    </div>
-                    <div className="bg-slate-400 h-4 rounded-sm flex items-center justify-between px-2 text-[9px] text-slate-600">
-                      <span className="w-12 h-1 bg-slate-300 rounded" />
-                      <span className="text-[8px] text-slate-700">▼</span>
-                    </div>
-                  </div>
-                  <span className="text-xs font-normal text-slate-900">Colapsada</span>
-                  <div className="w-5 h-5 rounded-full border-2 border-[#164e43] bg-white mt-2 flex items-center justify-center">
-                    {groupingMode === 'colapsada' ? (
-                      <div className="w-2.5 h-2.5 rounded-full bg-[#164e43]" />
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-              <p className="mt-2 text-xs text-slate-500 leading-relaxed">
-                La agrupación fluída muestra todas las categorías con sus productos, una debajo de otra. La colapsada sólo enseña la lista de categorías y es ideal si tienes más de 50 productos.
-              </p>
-            </div>
-
-            {/* Bloque matching image_94322891.png */}
-            <div>
-              <span className="block text-xs font-bold text-slate-900 mb-2">
-                Bloque <span className="text-emerald-600 font-bold">*</span>
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Vertical */}
-                <div
-                  onClick={() => {
-                    setLayoutBlock('vertical');
-                    markFormDirty();
-                  }}
-                  className={`bg-[#edf2f7] p-4 rounded-xl border transition-all cursor-pointer flex flex-col items-center text-center ${
-                    layoutBlock === 'vertical' ? 'border-[#1b4d3e]' : 'border-transparent'
-                  }`}
-                >
-                  <div className="grid grid-cols-3 gap-1.5 w-full mb-4">
-                    <div className="bg-slate-400 h-14 rounded-sm flex flex-col justify-end p-0.5">
-                      <div className="h-4 bg-slate-500/30 rounded-xs" />
-                    </div>
-                    <div className="bg-slate-400 h-14 rounded-sm flex flex-col justify-end p-0.5">
-                      <div className="h-4 bg-slate-500/30 rounded-xs" />
-                    </div>
-                    <div className="bg-slate-400 h-14 rounded-sm flex flex-col justify-end p-0.5">
-                      <div className="h-4 bg-slate-500/30 rounded-xs" />
-                    </div>
-                  </div>
-                  <span className="text-xs font-normal text-slate-900">Vertical</span>
-                  <div className="w-5 h-5 rounded-full border-2 border-slate-300 bg-white mt-2 flex items-center justify-center">
-                    {layoutBlock === 'vertical' && <div className="w-2.5 h-2.5 rounded-full bg-[#164e43]" />}
-                  </div>
-                </div>
-
-                {/* Horizontal matching image_94322891.png */}
-                <div
-                  onClick={() => {
-                    setLayoutBlock('horizontal');
-                    markFormDirty();
-                  }}
-                  className={`bg-[#edf2f7] p-4 rounded-xl border transition-all cursor-pointer flex flex-col items-center text-center ${
-                    layoutBlock === 'horizontal' ? 'border-[#1b4d3e]' : 'border-transparent'
-                  }`}
-                >
-                  <div className="space-y-1.5 w-full mb-4">
-                    <div className="bg-slate-400 h-6 rounded-sm flex items-center p-1">
-                      <div className="w-4 h-4 bg-slate-500/30 rounded-xs" />
-                    </div>
-                    <div className="bg-slate-400 h-6 rounded-sm flex items-center p-1">
-                      <div className="w-4 h-4 bg-slate-500/30 rounded-xs" />
-                    </div>
-                  </div>
-                  <span className="text-xs font-normal text-slate-900">Horizontal</span>
-                  <div className="w-5 h-5 rounded-full border-2 border-[#164e43] bg-white mt-2 flex items-center justify-center">
-                    {layoutBlock === 'horizontal' ? (
-                      <div className="w-2.5 h-2.5 rounded-full bg-[#164e43]" />
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-              <p className="mt-2 text-xs text-slate-500 leading-relaxed">
-                El diseño vertical está pensado para rubros donde la imagen es central; el horizontal para rubros con muchos productos o donde la descripción es importante.
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================
-          SUBTAB 4: CAMPOS ADICIONALES (screenshots image_4b7fd4a4.png, image_dc725896.png, image_9276d562.png, image_dbdd1415.png, image_c7093681.png, image_ac42e9e7.png, image_8f752b09.png)
-          ======================================================== */}
-      {activeSubTab === 'campos-adicionales' && (
-        <div className="space-y-6 max-w-2xl text-slate-800 animate-fade-in">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">Campos adicionales</h2>
-              <p className="text-xs text-slate-600 mt-1">
-                Solicitá a tus clientes más información al momento de realizar el pedido. Por ejemplo: Forma de pago.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => triggerSaveNotification('campos-adicionales')}
-              disabled={savingButtonId !== null}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer shrink-0 disabled:opacity-80 disabled:cursor-not-allowed"
-            >
-              {savingButtonId === 'campos-adicionales' ? (
-                <>
-                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Guardando...</span>
-                </>
-              ) : (
-                'Guardar'
-              )}
-            </button>
-          </div>
-
-          <OrderFieldsEditor
-            fields={orderFields}
-            onChange={(next) => {
-              setOrderFields(next);
-              setHasUnsavedFieldChanges(true);
-            }}
-            onDeleteField={(f) => {
-              deleteOrderFieldFromSupabase(f.id, username);
-            }}
-          />
-        </div>
-      )}
-
-      {/* ========================================================
           SUBTAB 5: MÉTODOS DE PAGO
           ======================================================== */}
       {activeSubTab === 'metodos-pago' && (
@@ -1837,322 +1200,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           onNavigateSubTab={handleSubTabChange}
           markDirty={markFormDirty}
         />
-      )}
-
-      {/* ========================================================
-          SUBTAB: CUPONES Y MONTO MÍNIMO (screenshots image_66d261e4.png, image_e49c0adb.png)
-          ======================================================== */}
-      {activeSubTab === 'cupones' && (
-        <div className="space-y-6 text-xs text-slate-800 animate-fade-in">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            
-            {/* Left Column: Monto mínimo de pedido */}
-            <div className="lg:col-span-6 space-y-4">
-              <div>
-                <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">Monto mínimo de pedido</h2>
-                <p className="text-xs text-slate-600 mt-1">
-                  Establece un monto mínimo que los clientes deben alcanzar para realizar un pedido.
-                </p>
-              </div>
-
-              {/* Box with green border matching image_66d261e4.png */}
-              <div className="border border-emerald-400 rounded-lg p-5 bg-white space-y-4 shadow-2xs">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800 mb-1.5">
-                    Monto mínimo general
-                  </label>
-                  <input
-                    type="number"
-                    value={minOrder.general}
-                    onChange={(e) => setMinOrder({ ...minOrder, general: Number(e.target.value) || 0 })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
-                  />
-                </div>
-
-                <div className="space-y-3 pt-1">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-800">
-                      Monto mínimo por método de entrega
-                    </label>
-                    <p className="text-xs text-slate-500 mt-0.5 mb-2">
-                      Deja un campo vacío para usar el general.
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-normal text-slate-700 mb-1">
-                      Retiro en tienda
-                    </label>
-                    <input
-                      type="text"
-                      value={minOrder.pickup !== undefined && minOrder.pickup !== null ? minOrder.pickup : ''}
-                      onChange={(e) => {
-                        const val = e.target.value === '' ? undefined : Number(e.target.value);
-                        setMinOrder({ ...minOrder, pickup: val });
-                      }}
-                      placeholder="Usa el general"
-                      className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none placeholder:text-slate-400 font-normal"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-normal text-slate-700 mb-1">
-                      Envío a domicilio
-                    </label>
-                    <input
-                      type="text"
-                      value={minOrder.delivery !== undefined && minOrder.delivery !== null ? minOrder.delivery : ''}
-                      onChange={(e) => {
-                        const val = e.target.value === '' ? undefined : Number(e.target.value);
-                        setMinOrder({ ...minOrder, delivery: val });
-                      }}
-                      placeholder="Usa el general"
-                      className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none placeholder:text-slate-400 font-normal"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Column: Cupones de descuento */}
-            <div className="lg:col-span-6 space-y-4">
-              <div className="flex items-start justify-between">
-                <div>
-                  <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">Cupones de descuento</h2>
-                  <p className="text-xs text-slate-600 mt-1">
-                    Crea y gestiona cupones de descuento para tus clientes.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const newId = `c-${Date.now()}`;
-                    const newC: Coupon = {
-                      id: newId,
-                      code: 'NUEVOCUPON',
-                      title: 'Descuento',
-                      description: '',
-                      type: 'percentage',
-                      value: 10,
-                      minPurchase: 0,
-                      isActive: true,
-                    };
-                    setCoupons([newC, ...coupons]);
-                    setOpenCouponId(newId);
-                  }}
-                  className="px-4 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-md shadow-2xs transition-colors cursor-pointer shrink-0 ml-3"
-                >
-                  Agregar cupón
-                </button>
-              </div>
-
-              {/* Coupons List matching image_66d261e4.png and image_e49c0adb.png */}
-              <div className="space-y-3">
-                {coupons.map((coupon, idx) => {
-                  const isOpen = openCouponId === coupon.id;
-
-                  return (
-                    <div
-                      key={coupon.id}
-                      className="border border-emerald-400 rounded-lg bg-white overflow-visible relative z-10 shadow-2xs"
-                    >
-                      {/* Accordion Header matching image_e49c0adb.png */}
-                      <div
-                        onClick={() => setOpenCouponId(isOpen ? null : coupon.id)}
-                        className="px-4 py-3 flex items-center justify-between cursor-pointer select-none bg-white hover:bg-slate-50/50"
-                      >
-                        <span className="font-bold text-xs text-slate-900">
-                          {coupon.code} {coupon.title ? `- ${coupon.title}` : ''}
-                        </span>
-                        <IoChevronDownOutline
-                          className={`w-3.5 h-3.5 text-slate-600 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-                        />
-                      </div>
-
-                      {/* Open Coupon Form matching image_66d261e4.png */}
-                      {isOpen && (
-                        <div className="px-4 pb-4 pt-1 space-y-3.5 border-t border-slate-100 animate-fade-in text-xs">
-                          {/* Row 1: Activo toggle on left, red trash button on right */}
-                          <div className="flex items-center justify-between pt-1">
-                            <div className="flex items-center gap-3">
-                              <span className="text-xs text-slate-800 font-normal">Activo</span>
-                              <label className="relative inline-flex items-center cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={coupon.isActive}
-                                  onChange={(e) => {
-                                    const updated = [...coupons];
-                                    updated[idx].isActive = e.target.checked;
-                                    setCoupons(updated);
-                                  }}
-                                  className="sr-only peer"
-                                />
-                                <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2563eb]"></div>
-                              </label>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteCoupon(coupon.id)}
-                              className="w-7 h-7 bg-[#e53e3e] hover:bg-[#c53030] text-white rounded flex items-center justify-center cursor-pointer transition-colors shadow-2xs"
-                              title="Eliminar cupón"
-                            >
-                              <IoTrashOutline className="w-4 h-4" />
-                            </button>
-                          </div>
-
-                          {/* Título del cupón */}
-                          <div>
-                            <label className="block text-xs font-normal text-slate-800 mb-1">
-                              Título del cupón <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                              type="text"
-                              value={coupon.title || ''}
-                              onChange={(e) => {
-                                const updated = [...coupons];
-                                updated[idx].title = e.target.value;
-                                setCoupons(updated);
-                              }}
-                              className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
-                            />
-                          </div>
-
-                          {/* Código */}
-                          <div>
-                            <label className="block text-xs font-normal text-slate-800 mb-1">
-                              Código <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                              type="text"
-                              value={coupon.code}
-                              onChange={(e) => {
-                                const updated = [...coupons];
-                                updated[idx].code = e.target.value.toUpperCase();
-                                setCoupons(updated);
-                              }}
-                              className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal uppercase"
-                            />
-                          </div>
-
-                          {/* Descripción */}
-                          <div>
-                            <label className="block text-xs font-normal text-slate-800 mb-1">
-                              Descripción
-                            </label>
-                            <textarea
-                              rows={3}
-                              value={coupon.description || ''}
-                              onChange={(e) => {
-                                const updated = [...coupons];
-                                updated[idx].description = e.target.value;
-                                setCoupons(updated);
-                              }}
-                              className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
-                            />
-                          </div>
-
-                          {/* Tipo de descuento & Valor */}
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                              <label className="block text-xs font-normal text-slate-800 mb-1">
-                                Tipo de descuento <span className="text-rose-500">*</span>
-                              </label>
-                              <select
-                                value={coupon.type === 'percentage' ? 'Porcentaje (%)' : 'Monto fijo (S/)'}
-                                onChange={(e) => {
-                                  const updated = [...coupons];
-                                  updated[idx].type = e.target.value.includes('%') ? 'percentage' : 'fixed';
-                                  setCoupons(updated);
-                                }}
-                                className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal bg-white cursor-pointer"
-                              >
-                                <option value="Porcentaje (%)">Porcentaje (%)</option>
-                                <option value="Monto fijo (S/)">Monto fijo (S/)</option>
-                              </select>
-                            </div>
-
-                            <div>
-                              <label className="block text-xs font-normal text-slate-800 mb-1">
-                                Valor <span className="text-rose-500">*</span>
-                              </label>
-                              <input
-                                type="number"
-                                value={coupon.value}
-                                onChange={(e) => {
-                                  const updated = [...coupons];
-                                  updated[idx].value = Number(e.target.value) || 0;
-                                  setCoupons(updated);
-                                }}
-                                className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
-                              />
-                            </div>
-                          </div>
-
-                          {/* Fecha de vencimiento & Monto mínimo de compra */}
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                              <label className="block text-xs font-normal text-slate-800 mb-1">
-                                Fecha de vencimiento
-                              </label>
-                              <input
-                                type="text"
-                                placeholder="dd/mm/aaaa 📅"
-                                value={typeof coupon.expirationDate === 'string' ? coupon.expirationDate : coupon.expirationDate ? new Date(coupon.expirationDate).toLocaleDateString('es-PE') : ''}
-                                onChange={(e) => {
-                                  const updated = [...coupons];
-                                  updated[idx].expirationDate = e.target.value;
-                                  setCoupons(updated);
-                                }}
-                                className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
-                              />
-                            </div>
-
-                            <div>
-                              <label className="block text-xs font-normal text-slate-800 mb-1">
-                                Monto mínimo de compra
-                              </label>
-                              <input
-                                type="number"
-                                value={coupon.minPurchase || 0}
-                                onChange={(e) => {
-                                  const updated = [...coupons];
-                                  updated[idx].minPurchase = Number(e.target.value) || 0;
-                                  setCoupons(updated);
-                                }}
-                                className="w-full px-3 py-2 border border-slate-300 rounded md:text-xs text-slate-900 outline-none focus:border-emerald-500 font-normal"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Bottom right button: Guardar matching image_66d261e4.png */}
-              <div className="flex justify-end pt-4">
-                <button
-                  type="button"
-                  onClick={() => triggerSaveNotification('cupones')}
-                  disabled={savingButtonId !== null}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-md shadow-2xs transition-colors cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
-                >
-                  {savingButtonId === 'cupones' ? (
-                    <>
-                      <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      <span>Guardando...</span>
-                    </>
-                  ) : (
-                    'Guardar'
-                  )}
-                </button>
-              </div>
-            </div>
-
-          </div>
-        </div>
       )}
 
     </div>
