@@ -482,7 +482,7 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
   ) => (
     <span
       key={i}
-      className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full leading-none shadow-2xs ${
+      className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full leading-none shadow-2xs max-w-full truncate ${
         b.tone === 'discount'
           ? 'bg-orange-500 text-white'
           : b.tone === 'out'
@@ -537,7 +537,7 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
         <div
           key={product.id}
           onClick={() => openProductModal(product)}
-          className={`group flex flex-col border overflow-hidden cursor-pointer transition-shadow hover:shadow-md ${
+          className={`group min-w-0 w-full flex flex-col border overflow-hidden cursor-pointer transition-shadow hover:shadow-md ${
             product.isFeatured
               ? effectiveDark
                 ? 'bg-amber-950/20 border-amber-400'
@@ -554,6 +554,7 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
               <img
                 src={imgUrl}
                 alt={product.name}
+                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 loading="lazy"
               />
@@ -563,23 +564,23 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
               </div>
             )}
             {badges.length > 0 && (
-              <div className="absolute top-2 left-2 right-2 flex flex-col items-start gap-1">
+              <div className="absolute top-2 left-2 right-2 flex flex-col items-start gap-1 max-w-full overflow-hidden">
                 {badges.map((b, i) => renderBadgePill(b, i, true))}
               </div>
             )}
           </div>
 
-          <div className="p-3 space-y-1">
+          <div className="p-3 space-y-1 min-w-0">
             <h4
               style={{ fontFamily: titleFontCss }}
-              className={`text-[13px] font-semibold leading-snug line-clamp-2 ${
+              className={`text-[13px] font-semibold leading-snug line-clamp-2 break-words ${
                 config.display.titleCase === 'mayusculas' ? 'uppercase tracking-wide' : ''
               }`}
             >
               {product.name}
             </h4>
             {showDescFlag && product.description && (
-              <p className={`text-[11px] line-clamp-1 ${mutedText}`}>{product.description}</p>
+              <p className={`text-[11px] line-clamp-1 break-words ${mutedText}`}>{product.description}</p>
             )}
             <div className="flex items-baseline gap-1.5 pt-0.5 flex-wrap">
               {isConsult ? (
@@ -618,7 +619,7 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
       <div
         key={product.id}
         onClick={() => openProductModal(product)}
-        className={`group flex items-center justify-between gap-3 border cursor-pointer transition-all hover:shadow-sm ${
+        className={`group min-w-0 w-full overflow-hidden flex items-center justify-between gap-3 border cursor-pointer transition-all hover:shadow-sm ${
           isCompact ? 'p-2.5' : 'p-3'
         } ${
           product.isFeatured
@@ -630,14 +631,14 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
       >
         <div className="flex-1 min-w-0 space-y-1">
           {badges.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 max-w-full">
               {badges.map((b, i) => renderBadgePill(b, i, false))}
             </div>
           )}
 
           <h4
             style={{ fontFamily: titleFontCss }}
-            className={`${isCompact ? 'text-[12px]' : 'text-[13px]'} font-bold leading-snug line-clamp-1 ${
+            className={`${isCompact ? 'text-[12px]' : 'text-[13px]'} font-bold leading-snug line-clamp-1 break-words ${
               config.display.titleCase === 'mayusculas' ? 'uppercase' : ''
             }`}
           >
@@ -645,7 +646,7 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
           </h4>
 
           {!isCompact && showDescFlag && product.description && (
-            <p className={`text-[11.5px] leading-snug line-clamp-1 ${mutedText}`}>
+            <p className={`text-[11.5px] leading-snug line-clamp-1 break-words ${mutedText}`}>
               {product.description}
             </p>
           )}
@@ -692,6 +693,7 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
             <img
               src={imgUrl}
               alt={product.name}
+              referrerPolicy="no-referrer"
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
               loading="lazy"
             />
@@ -719,7 +721,7 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
         key={`feat-${product.id}`}
         onClick={() => openProductModal(product)}
         className={`shrink-0 border overflow-hidden cursor-pointer transition-shadow hover:shadow-md flex flex-col ${
-          isMobileFrame ? 'w-[175px]' : 'w-[205px]'
+          isMobileFrame ? 'w-[158px]' : 'w-[196px]'
         } ${
           effectiveDark ? 'bg-[#121d19] border-amber-400/80' : 'bg-white border-amber-400/90'
         } ${radius.card}`}
@@ -733,6 +735,7 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
             <img
               src={imgUrl}
               alt={product.name}
+              referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
               loading="lazy"
             />
@@ -742,23 +745,23 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
             </div>
           )}
           {badges.length > 0 && (
-            <div className="absolute top-2 left-2 right-2 flex flex-wrap gap-1">
+            <div className="absolute top-2 left-2 right-2 flex flex-wrap gap-1 max-w-full overflow-hidden">
               {badges.map((b, i) => renderBadgePill(b, i, true))}
             </div>
           )}
         </div>
-        <div className="p-2.5 space-y-1 flex-1 flex flex-col justify-between">
-          <div>
+        <div className="p-2.5 space-y-1 flex-1 flex flex-col justify-between min-w-0">
+          <div className="min-w-0">
             <h4
               style={{ fontFamily: titleFontCss }}
-              className={`text-[12.5px] font-bold leading-snug line-clamp-2 ${
+              className={`text-[12.5px] font-bold leading-snug line-clamp-2 break-words ${
                 config.display.titleCase === 'mayusculas' ? 'uppercase' : ''
               }`}
             >
               {product.name}
             </h4>
             {fieldsCfg.showShortDescription && product.description && (
-              <p className={`text-[11px] line-clamp-2 mt-0.5 ${mutedText}`}>{product.description}</p>
+              <p className={`text-[11px] line-clamp-2 break-words mt-0.5 ${mutedText}`}>{product.description}</p>
             )}
           </div>
           <div className="pt-1 flex items-baseline gap-1.5">
@@ -861,7 +864,7 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
             onClick={(e) => e.stopPropagation()}
             className={`w-full ${isMobileFrame ? '' : 'sm:max-w-[400px]'} h-full flex flex-col overflow-hidden shadow-2xl ${surfaceBg}`}
           >
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden">
               <div className="relative w-full h-56 bg-slate-100">
                 {selectedProduct.imageUrl || (selectedProduct.images && selectedProduct.images[0]) ? (
                   <img
@@ -1091,7 +1094,7 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`w-full ${isMobileFrame ? '' : 'sm:max-w-[400px]'} h-full overflow-y-auto flex flex-col shadow-2xl ${surfaceBg}`}
+            className={`w-full ${isMobileFrame ? '' : 'sm:max-w-[400px]'} h-full overflow-y-auto overflow-x-hidden flex flex-col shadow-2xl ${surfaceBg}`}
           >
             <div className="px-4 py-3 border-b border-slate-200/80 flex items-center justify-between">
               <div className="flex items-center gap-2">

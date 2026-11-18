@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { createContext, useContext, useRef, useState } from 'react';
 import type { Config, CustomField, Slot } from '@measured/puck';
 import { FieldLabel } from '@measured/puck';
 import { useStorefrontContext } from './StorefrontContext';
@@ -207,6 +207,8 @@ const YES_NO_OPTIONS = [
   { label: 'Ocultar', value: false },
 ];
 
+const ColumnSlotContext = createContext(false);
+
 const StoreHeaderBlock: React.FC<LidiniPuckProps['StoreHeader']> = ({
   showBanner,
   titleOverride,
@@ -250,7 +252,7 @@ const StoreHeaderBlock: React.FC<LidiniPuckProps['StoreHeader']> = ({
   const bannerVisible = showBanner && config.sections.cover.visible !== false;
 
   return (
-    <section className="w-full">
+    <section className="w-full overflow-x-hidden">
       {bannerVisible && (
         <div
           className={`relative w-full overflow-hidden ${isMobileFrame ? 'h-[116px]' : 'h-[168px]'}`}
@@ -261,7 +263,12 @@ const StoreHeaderBlock: React.FC<LidiniPuckProps['StoreHeader']> = ({
           }}
         >
           {bannerSrc && (
-            <img src={bannerSrc} alt={displayTitle} className="w-full h-full object-cover" />
+            <img
+              src={bannerSrc}
+              alt={displayTitle}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
           )}
 
           {showDarkModeToggle && (
@@ -295,7 +302,7 @@ const StoreHeaderBlock: React.FC<LidiniPuckProps['StoreHeader']> = ({
         }`}
       >
         <div
-          className={`flex gap-3 ${
+          className={`flex gap-3 min-w-0 ${
             config.design.logoPosition === 'center'
               ? 'flex-col items-center text-center'
               : isMobileFrame
@@ -304,16 +311,16 @@ const StoreHeaderBlock: React.FC<LidiniPuckProps['StoreHeader']> = ({
           }`}
         >
           <div
-            className={`flex gap-3.5 min-w-0 ${
+            className={`flex gap-3.5 min-w-0 flex-1 ${
               config.design.logoPosition === 'center'
-                ? 'flex-col items-center'
+                ? 'flex-col items-center w-full'
                 : isMobileFrame
                   ? 'flex-col items-start w-full'
                   : 'items-end'
             }`}
           >
             <div
-              className={`flex items-end justify-between ${
+              className={`flex items-end justify-between shrink-0 ${
                 isMobileFrame && config.design.logoPosition !== 'center' ? 'w-full' : ''
               }`}
             >
@@ -329,12 +336,14 @@ const StoreHeaderBlock: React.FC<LidiniPuckProps['StoreHeader']> = ({
                   <img
                     src={config.design.longLogoUrl}
                     alt={displayTitle}
+                    referrerPolicy="no-referrer"
                     className="w-full h-full object-contain p-1.5 bg-white"
                   />
                 ) : config.design.logoUrl ? (
                   <img
                     src={config.design.logoUrl}
                     alt={displayTitle}
+                    referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />
                 ) : (
@@ -350,7 +359,7 @@ const StoreHeaderBlock: React.FC<LidiniPuckProps['StoreHeader']> = ({
                     e.stopPropagation();
                     notifyAction('Botón directo a WhatsApp en lidini.com');
                   }}
-                  className="w-9 h-9 rounded-full bg-[#25D366] text-white flex items-center justify-center shadow-sm cursor-pointer"
+                  className="w-9 h-9 rounded-full bg-[#25D366] text-white flex items-center justify-center shadow-sm shrink-0 cursor-pointer"
                   title="WhatsApp"
                 >
                   <IoLogoWhatsapp className="w-5 h-5" />
@@ -358,33 +367,37 @@ const StoreHeaderBlock: React.FC<LidiniPuckProps['StoreHeader']> = ({
               )}
             </div>
 
-            <div className="min-w-0 pt-1">
-              <div className="flex items-center gap-2 flex-wrap">
+            <div className="min-w-0 flex-1 pt-1 max-w-full">
+              <div
+                className={`flex items-center gap-2 flex-wrap ${
+                  config.design.logoPosition === 'center' ? 'justify-center' : ''
+                }`}
+              >
                 <h1
                   style={{ fontFamily: titleFontCss }}
                   className={`${
                     isMobileFrame ? 'text-[17px]' : 'text-[22px]'
-                  } font-extrabold tracking-tight leading-tight`}
+                  } font-extrabold tracking-tight leading-tight break-words max-w-full`}
                 >
                   {displayTitle}
                 </h1>
                 {showStatusBadge && (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-semibold">
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-semibold max-w-full truncate">
                     {statusText}
                   </span>
                 )}
               </div>
 
               {showDescription && displaySubtitle && (
-                <p className={`text-[12px] mt-1 leading-snug line-clamp-2 ${mutedText}`}>
+                <p className={`text-[12px] mt-1 leading-snug line-clamp-2 break-words ${mutedText}`}>
                   {displaySubtitle}
                 </p>
               )}
 
               {showLocation && settings.country && (
-                <p className={`inline-flex items-center gap-1 text-[11px] mt-1 ${mutedText}`}>
-                  <IoLocationOutline className="w-3.5 h-3.5" />
-                  <span>{settings.country}</span>
+                <p className={`inline-flex items-center gap-1 text-[11px] mt-1 max-w-full truncate ${mutedText}`}>
+                  <IoLocationOutline className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{settings.country}</span>
                 </p>
               )}
             </div>
@@ -417,25 +430,27 @@ const AnnouncementBarBlock: React.FC<LidiniPuckProps['AnnouncementBar']> = ({
   const { viewport, effectiveDark, primaryColor, radius } = useStorefrontContext();
   const isMobileFrame = viewport === 'mobile';
   return (
-    <div className={`max-w-5xl mx-auto px-4 ${isMobileFrame ? 'mb-2.5' : 'md:px-6 mb-3'}`}>
+    <div className={`w-full max-w-5xl mx-auto px-4 ${isMobileFrame ? 'mb-2.5' : 'md:px-6 mb-3'}`}>
       <div
         style={{
           backgroundColor: effectiveDark ? '#122620' : `${primaryColor}12`,
           color: effectiveDark ? '#a7f3d0' : primaryColor,
         }}
-        className={`w-full px-4 py-2 text-[12px] font-semibold flex items-center gap-2 ${
+        className={`w-full px-3.5 py-2 text-[12px] font-semibold flex items-center flex-wrap gap-2 overflow-hidden ${
           align === 'left' ? 'justify-start text-left' : 'justify-center text-center'
         } ${radius.card}`}
       >
         {badge && (
           <span
             style={{ backgroundColor: primaryColor }}
-            className="px-2 py-0.5 text-white text-[10px] font-bold rounded uppercase tracking-wider shrink-0"
+            className="px-2 py-0.5 text-white text-[10px] font-bold rounded uppercase tracking-wider shrink-0 max-w-full truncate"
           >
             {badge}
           </span>
         )}
-        <span className="truncate">{text || '¡Bienvenido a nuestra tienda online!'}</span>
+        <span className="min-w-0 break-words leading-snug">
+          {text || '¡Bienvenido a nuestra tienda online!'}
+        </span>
       </div>
     </div>
   );
@@ -687,18 +702,18 @@ const CatalogGridBlock: React.FC<LidiniPuckProps['CatalogGrid']> = ({
   return (
     <section
       id="storefront-catalog"
-      className={`w-full max-w-5xl mx-auto px-4 ${isMobileFrame ? 'pb-5' : 'md:px-6 pb-6'}`}
+      className={`w-full max-w-5xl mx-auto px-4 overflow-hidden ${isMobileFrame ? 'pb-5' : 'md:px-6 pb-6'}`}
     >
       {showSearchAndCats && (
         <div
-          className={`flex items-center border overflow-hidden shadow-2xs ${inputBg} ${radius.input}`}
+          className={`flex items-center border overflow-hidden shadow-2xs min-w-0 w-full ${inputBg} ${radius.input}`}
         >
-          <div className="relative shrink-0">
+          <div className="relative shrink-0 max-w-[130px] sm:max-w-[180px]">
             <select
               value={activeCategory}
               onChange={(e) => setActiveCategory(e.target.value)}
               aria-label="Filtrar categoría"
-              className={`appearance-none bg-transparent pl-3 pr-7 py-2.5 text-[12.5px] font-semibold outline-none cursor-pointer ${
+              className={`w-full truncate appearance-none bg-transparent pl-3 pr-7 py-2.5 text-[12.5px] font-semibold outline-none cursor-pointer ${
                 effectiveDark ? 'text-slate-100' : 'text-slate-700'
               }`}
             >
@@ -723,7 +738,7 @@ const CatalogGridBlock: React.FC<LidiniPuckProps['CatalogGrid']> = ({
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder={config.sections.catalog.searchPlaceholder || 'Buscar...'}
-              className="w-full bg-transparent pl-9 pr-3 py-2.5 text-[12.5px] outline-none"
+              className="w-full min-w-0 bg-transparent pl-9 pr-3 py-2.5 text-[12.5px] outline-none"
             />
           </div>
         </div>
@@ -817,7 +832,7 @@ const CatalogGridBlock: React.FC<LidiniPuckProps['CatalogGrid']> = ({
                         />
                       )}
                       <div>
-                        <p className="text-[11.5px] font-bold whitespace-nowrap">{cat.name}</p>
+                        <p className="text-[11.5px] font-bold truncate max-w-[140px]">{cat.name}</p>
                         <p className={`text-[10px] ${mutedText}`}>{cat.count} prod.</p>
                       </div>
                     </button>
@@ -837,7 +852,7 @@ const CatalogGridBlock: React.FC<LidiniPuckProps['CatalogGrid']> = ({
           </p>
         </div>
       ) : useAccordionGroups ? (
-        <div className="mt-4 space-y-3.5">
+        <div className="mt-4 space-y-3.5 min-w-0">
           {resolvedCategories.map((cat, idx) => {
             const catProds = scopedProducts.filter((p) => (p.category || '').trim() === cat.name);
             if (catProds.length === 0) return null;
@@ -847,7 +862,7 @@ const CatalogGridBlock: React.FC<LidiniPuckProps['CatalogGrid']> = ({
                 ? collapsedCategories[cat.id]
                 : defaultCollapsed;
             return (
-              <div key={cat.id} className={`border overflow-hidden ${surfaceBg} ${radius.card}`}>
+              <div key={cat.id} className={`border overflow-hidden min-w-0 ${surfaceBg} ${radius.card}`}>
                 <button
                   type="button"
                   onClick={() =>
@@ -863,6 +878,7 @@ const CatalogGridBlock: React.FC<LidiniPuckProps['CatalogGrid']> = ({
                       src={cat.thumb}
                       alt=""
                       aria-hidden="true"
+                      referrerPolicy="no-referrer"
                       style={{
                         maskImage: 'linear-gradient(to left, rgba(0,0,0,0.45), transparent)',
                         WebkitMaskImage: 'linear-gradient(to left, rgba(0,0,0,0.45), transparent)',
@@ -870,7 +886,7 @@ const CatalogGridBlock: React.FC<LidiniPuckProps['CatalogGrid']> = ({
                       className="absolute right-8 top-0 bottom-0 w-44 object-cover opacity-35 pointer-events-none"
                     />
                   )}
-                  <div className="flex items-center gap-2.5 min-w-0 relative z-10">
+                  <div className="flex items-center gap-2.5 flex-1 min-w-0 relative z-10">
                     <span
                       className={`w-6 h-6 rounded-md text-[11px] font-bold flex items-center justify-center shrink-0 ${
                         effectiveDark
@@ -887,7 +903,7 @@ const CatalogGridBlock: React.FC<LidiniPuckProps['CatalogGrid']> = ({
                       {cat.name}
                     </span>
                   </div>
-                  <span className="relative z-10 text-slate-400">
+                  <span className="relative z-10 text-slate-400 shrink-0">
                     {isCollapsed ? (
                       <IoChevronDownOutline className="w-4 h-4" />
                     ) : (
@@ -897,7 +913,7 @@ const CatalogGridBlock: React.FC<LidiniPuckProps['CatalogGrid']> = ({
                 </button>
 
                 {!isCollapsed && (
-                  <div className={`px-3 pb-3 pt-1 grid gap-2.5 ${gridColsClass}`}>
+                  <div className={`px-3 pb-3 pt-1 grid gap-2.5 min-w-0 w-full ${gridColsClass}`}>
                     {catProds.map((p) => renderProductCard(p, cardProps))}
                   </div>
                 )}
@@ -912,20 +928,20 @@ const CatalogGridBlock: React.FC<LidiniPuckProps['CatalogGrid']> = ({
             );
             if (uncategorized.length === 0) return null;
             return (
-              <div className={`grid gap-2.5 pt-1 ${gridColsClass}`}>
+              <div className={`grid gap-2.5 pt-1 min-w-0 w-full ${gridColsClass}`}>
                 {uncategorized.map((p) => renderProductCard(p, cardProps))}
               </div>
             );
           })()}
         </div>
       ) : (
-        <div className="mt-4 space-y-2.5">
+        <div className="mt-4 space-y-2.5 min-w-0">
           {(title || config.sections.catalog.title) && (
-            <h3 style={{ fontFamily: titleFontCss }} className="text-[14px] font-extrabold">
+            <h3 style={{ fontFamily: titleFontCss }} className="text-[14px] font-extrabold break-words">
               {title || config.sections.catalog.title}
             </h3>
           )}
-          <div className={`grid gap-2.5 ${gridColsClass}`}>
+          <div className={`grid gap-2.5 min-w-0 w-full ${gridColsClass}`}>
             {scopedProducts.map((p) => renderProductCard(p, cardProps))}
           </div>
         </div>
@@ -948,26 +964,33 @@ const ShippingPaymentsBlock: React.FC<LidiniPuckProps['ShippingPaymentsInfo']> =
     manualMethods.length > 0 ||
     Boolean(settings.paymentConfig?.mercadoPagoConnected);
 
+  const inColumnSlot = useContext(ColumnSlotContext);
   if (autoHideIfEmpty && !hasCfg && !editMode) return null;
 
   return (
-    <section className={`w-full max-w-5xl mx-auto px-4 pb-5 ${isMobileFrame ? '' : 'md:px-6'}`}>
-      <div className={`border p-4 space-y-3 ${surfaceBg} ${radius.card}`}>
-        <h4 style={{ fontFamily: titleFontCss }} className="text-[13.5px] font-extrabold">
+    <section
+      className={
+        inColumnSlot
+          ? 'w-full h-full min-w-0'
+          : `w-full max-w-5xl mx-auto px-4 pb-5 ${isMobileFrame ? '' : 'md:px-6'}`
+      }
+    >
+      <div className={`border p-4 space-y-3 h-full overflow-hidden ${surfaceBg} ${radius.card}`}>
+        <h4 style={{ fontFamily: titleFontCss }} className="text-[13.5px] font-extrabold break-words">
           {title || 'Envíos y medios de pago'}
         </h4>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <p className="font-bold flex items-center gap-1.5">
-              <IoCarOutline className="w-4 h-4" style={{ color: primaryColor }} />
-              <span>Cobertura y entregas</span>
+              <IoCarOutline className="w-4 h-4 shrink-0" style={{ color: primaryColor }} />
+              <span className="truncate">Cobertura y entregas</span>
             </p>
             {activeZones.length > 0 ? (
               <div className="flex flex-wrap gap-1.5">
                 {activeZones.map((z) => (
                   <span
                     key={z.id}
-                    className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium"
+                    className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium max-w-full break-words"
                   >
                     {z.name}
                   </span>
@@ -978,21 +1001,21 @@ const ShippingPaymentsBlock: React.FC<LidiniPuckProps['ShippingPaymentsInfo']> =
             )}
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <p className="font-bold flex items-center gap-1.5">
-              <IoShieldCheckmarkOutline className="w-4 h-4" style={{ color: primaryColor }} />
-              <span>Medios de pago aceptados</span>
+              <IoShieldCheckmarkOutline className="w-4 h-4 shrink-0" style={{ color: primaryColor }} />
+              <span className="truncate">Medios de pago aceptados</span>
             </p>
             <div className="flex flex-wrap gap-1.5">
               {settings.paymentConfig?.mercadoPagoConnected && (
-                <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[11px] font-semibold">
+                <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[11px] font-semibold max-w-full break-words">
                   Mercado Pago
                 </span>
               )}
               {manualMethods.map((m) => (
                 <span
                   key={m.id}
-                  className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold"
+                  className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold max-w-full break-words"
                 >
                   {m.name}
                 </span>
@@ -1051,14 +1074,15 @@ const CustomHeroBlock: React.FC<LidiniPuckProps['CustomHero']> = ({
             src={imageUrl}
             alt=""
             aria-hidden="true"
+            referrerPolicy="no-referrer"
             className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none"
           />
         )}
-        <div className="space-y-1 min-w-0 relative z-10">
+        <div className="space-y-1 min-w-0 flex-1 relative z-10">
           {badge && (
             <span
               style={isSoft ? { backgroundColor: primaryColor, color: '#ffffff' } : undefined}
-              className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider ${
+              className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider max-w-full truncate ${
                 isSoft ? '' : 'bg-white/20 text-white'
               }`}
             >
@@ -1067,7 +1091,7 @@ const CustomHeroBlock: React.FC<LidiniPuckProps['CustomHero']> = ({
           )}
           <h3
             style={{ fontFamily: titleFontCss }}
-            className={`text-[15px] sm:text-[17px] font-extrabold leading-tight ${
+            className={`text-[15px] sm:text-[17px] font-extrabold leading-tight break-words ${
               isSoft && effectiveDark ? 'text-white' : ''
             }`}
           >
@@ -1075,7 +1099,7 @@ const CustomHeroBlock: React.FC<LidiniPuckProps['CustomHero']> = ({
           </h3>
           {subtitle && (
             <p
-              className={`text-[12px] leading-snug ${
+              className={`text-[12px] leading-snug break-words ${
                 isSoft ? (effectiveDark ? 'text-slate-300' : 'text-slate-600') : 'text-white/85'
               }`}
             >
@@ -1162,33 +1186,53 @@ const RichBannerBlock: React.FC<LidiniPuckProps['RichBanner']> = ({
 }) => {
   const { viewport, surfaceBg, radius, primaryColor, titleFontCss, mutedText } =
     useStorefrontContext();
+  const inColumnSlot = useContext(ColumnSlotContext);
   const isMobileFrame = viewport === 'mobile';
+  const stackImage = inColumnSlot || isMobileFrame;
 
   return (
-    <section className={`w-full max-w-5xl mx-auto px-4 pb-5 ${isMobileFrame ? '' : 'md:px-6'}`}>
+    <section
+      className={
+        inColumnSlot
+          ? 'w-full h-full min-w-0'
+          : `w-full max-w-5xl mx-auto px-4 pb-5 ${isMobileFrame ? '' : 'md:px-6'}`
+      }
+    >
       <div
-        className={`border overflow-hidden grid ${
-          isMobileFrame ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'
+        className={`border overflow-hidden grid min-w-0 ${
+          stackImage ? 'grid-cols-1 h-full' : 'grid-cols-1 md:grid-cols-2'
         } ${surfaceBg} ${radius.card}`}
       >
-        {imageUrl && imagePosition === 'left' && (
-          <div className="h-44 md:h-auto min-h-[160px] bg-slate-100">
-            <img src={imageUrl} alt={heading} className="w-full h-full object-cover" />
+        {imageUrl && (imagePosition === 'left' || inColumnSlot) && (
+          <div
+            className={`${
+              inColumnSlot ? 'h-36' : 'h-44 md:h-auto min-h-[160px]'
+            } bg-slate-100 overflow-hidden`}
+          >
+            <img
+              src={imageUrl}
+              alt={heading}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
           </div>
         )}
-        <div className="p-4 sm:p-5 flex flex-col justify-center space-y-2">
+        <div className="p-4 sm:p-5 flex flex-col justify-center space-y-2 min-w-0">
           {eyebrow && (
             <span
-              className="text-[10.5px] font-extrabold uppercase tracking-wider"
+              className="text-[10.5px] font-extrabold uppercase tracking-wider break-words"
               style={{ color: primaryColor }}
             >
               {eyebrow}
             </span>
           )}
-          <h3 style={{ fontFamily: titleFontCss }} className="text-[16px] font-extrabold leading-snug">
+          <h3
+            style={{ fontFamily: titleFontCss }}
+            className="text-[16px] font-extrabold leading-snug break-words"
+          >
             {heading || 'Nuestra historia'}
           </h3>
-          {body && <p className={`text-[12px] leading-relaxed ${mutedText}`}>{body}</p>}
+          {body && <p className={`text-[12px] leading-relaxed break-words ${mutedText}`}>{body}</p>}
           {buttonText && (
             <div className="pt-1">
               <button
@@ -1197,16 +1241,21 @@ const RichBannerBlock: React.FC<LidiniPuckProps['RichBanner']> = ({
                   document.getElementById('storefront-catalog')?.scrollIntoView({ behavior: 'smooth' })
                 }
                 style={{ backgroundColor: primaryColor }}
-                className={`px-3.5 py-2 text-white text-[12px] font-bold cursor-pointer hover:brightness-110 ${radius.button}`}
+                className={`px-3.5 py-2 text-white text-[12px] font-bold cursor-pointer hover:brightness-110 max-w-full truncate ${radius.button}`}
               >
                 {buttonText}
               </button>
             </div>
           )}
         </div>
-        {imageUrl && imagePosition === 'right' && (
-          <div className="h-44 md:h-auto min-h-[160px] bg-slate-100">
-            <img src={imageUrl} alt={heading} className="w-full h-full object-cover" />
+        {imageUrl && !inColumnSlot && imagePosition === 'right' && (
+          <div className="h-44 md:h-auto min-h-[160px] bg-slate-100 overflow-hidden">
+            <img
+              src={imageUrl}
+              alt={heading}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
           </div>
         )}
       </div>
@@ -1310,7 +1359,7 @@ const SocialChannelsBlock: React.FC<LidiniPuckProps['SocialChannels']> = ({
           </div>
         ) : null}
 
-        <p className="font-medium">
+        <p className="font-medium max-w-full break-words">
           {customFooterNote?.trim() ||
             `${settings.businessName || settings.username} · lidini.com/${
               settings.username || 'tienda'
@@ -1326,9 +1375,9 @@ const RootShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return (
     <div
       style={{ fontFamily: bodyFontCss }}
-      className={`min-h-full flex flex-col relative transition-colors ${pageBg}`}
+      className={`min-h-full w-full max-w-full overflow-x-hidden flex flex-col relative transition-colors ${pageBg}`}
     >
-      <main className="flex-1 flex flex-col">{children}</main>
+      <main className="flex-1 min-w-0 w-full flex flex-col">{children}</main>
     </div>
   );
 };
@@ -1754,21 +1803,23 @@ export function createLidiniPuckConfig(categoryNames: string[]): LidiniPuckConfi
           const gridClass =
             columns === 3 ? 'grid-cols-1 md:grid-cols-3' : 'grid-cols-1 md:grid-cols-2';
           return (
-            <section className="w-full max-w-5xl mx-auto px-4 md:px-6 pb-4">
-              <div className={`grid ${gridClass} ${gapClass}`}>
-                <div className="min-w-0">
-                  <ColA />
-                </div>
-                <div className="min-w-0">
-                  <ColB />
-                </div>
-                {columns === 3 && (
-                  <div className="min-w-0">
-                    <ColC />
+            <ColumnSlotContext.Provider value={true}>
+              <section className="w-full max-w-5xl mx-auto px-4 md:px-6 pb-4 overflow-hidden">
+                <div className={`grid ${gridClass} ${gapClass} min-w-0`}>
+                  <div className="min-w-0 overflow-hidden" data-lidini-slot="true">
+                    <ColA />
                   </div>
-                )}
-              </div>
-            </section>
+                  <div className="min-w-0 overflow-hidden" data-lidini-slot="true">
+                    <ColB />
+                  </div>
+                  {columns === 3 && (
+                    <div className="min-w-0 overflow-hidden" data-lidini-slot="true">
+                      <ColC />
+                    </div>
+                  )}
+                </div>
+              </section>
+            </ColumnSlotContext.Provider>
           );
         },
       },

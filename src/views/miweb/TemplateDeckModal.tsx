@@ -982,7 +982,7 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
 
             <div className="flex-1 min-h-0 bg-slate-100 p-4 sm:p-6 flex items-center justify-center overflow-hidden">
               {previewViewport === 'mobile' ? (
-                <div className="w-[375px] h-full max-h-[700px] bg-white rounded-[24px] shadow-2xl border border-slate-200 overflow-y-auto">
+                <div className="w-full max-w-[375px] h-full max-h-[700px] bg-white rounded-[24px] shadow-2xl border border-slate-200 overflow-y-auto overflow-x-hidden">
                   <StorefrontRenderer
                     settings={settings}
                     products={products}
@@ -994,7 +994,7 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
                   />
                 </div>
               ) : (
-                <div className="w-full max-w-[900px] h-full bg-white rounded-xl shadow-xl border border-slate-200 overflow-y-auto">
+                <div className="w-full max-w-[900px] h-full bg-white rounded-xl shadow-xl border border-slate-200 overflow-y-auto overflow-x-hidden">
                   <StorefrontRenderer
                     settings={settings}
                     products={products}
@@ -1035,7 +1035,7 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
                   return (
                     <article
                       key={tpl.id}
-                      className={`group rounded-xl border bg-white p-4 flex flex-col justify-between gap-3.5 transition-all ${
+                      className={`group min-w-0 overflow-hidden rounded-xl border bg-white p-4 flex flex-col justify-between gap-3.5 transition-all ${
                         isActive
                           ? 'border-[#164e43] ring-2 ring-[#164e43]/15 shadow-sm'
                           : 'border-slate-200 hover:border-slate-300 hover:shadow-md'

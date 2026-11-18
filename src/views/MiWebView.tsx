@@ -1493,7 +1493,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
               <p className="font-bold text-slate-800">Configuración DNS:</p>
               <p>Crea un registro CNAME apuntando tu subdominio a:</p>
-              <code className="block px-2 py-1 bg-white rounded border border-slate-200 text-[#164e43] font-mono">
+              <code className="block px-2 py-1 bg-white rounded border border-slate-200 text-[#164e43] font-mono break-all">
                 cname.lidini.com
               </code>
             </div>
@@ -2100,14 +2100,14 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             onClick={() => setSettingsDrill('domain')}
             className="w-full p-3 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-2 text-left cursor-pointer hover:border-[#164e43]/50"
           >
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-[13px] font-bold">Dominio propio</p>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 truncate">
                 {draft.customDomain || 'Sin dominio conectado'}
               </p>
             </div>
-            <div className="flex items-center gap-1.5">
-              <span className="px-2 py-0.5 rounded-md bg-[#ecfdf5] text-[#164e43] text-[11px] font-bold">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="px-2 py-0.5 rounded-md bg-[#ecfdf5] text-[#164e43] text-[11px] font-bold whitespace-nowrap">
                 {draft.customDomain ? 'Conectado' : 'Conectar'}
               </span>
               <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
@@ -2122,9 +2122,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             onClick={() => setSettingsDrill('channels')}
             className="w-full p-3 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-2 text-left cursor-pointer hover:border-[#164e43]/50"
           >
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-[13px] font-bold">Dónde te piden</p>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 truncate">
                 {[
                   draft.channels.webChat && 'Chat web',
                   draft.channels.whatsapp && 'WhatsApp',
@@ -2142,9 +2142,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             onClick={() => setSettingsDrill('checkout')}
             className="w-full p-3 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-2 text-left cursor-pointer hover:border-[#164e43]/50"
           >
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-[13px] font-bold">Finalizar compra</p>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 truncate">
                 {draft.checkout.enabled ? 'Activo' : 'Solo por chat'} ·{' '}
                 {draft.checkout.coordinatePayment ? 'Pago por coordinar' : 'Solo online'}
               </p>
@@ -2160,14 +2160,14 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             onClick={() => setSettingsDrill('product-sort')}
             className="w-full p-3 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-2 text-left cursor-pointer hover:border-[#164e43]/50"
           >
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-[13px] font-bold">Orden de los productos</p>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 truncate">
                 {PRODUCT_SORT_OPTIONS.find((o) => o.id === draft.display.productSort)?.label ||
                   'Relevancia'}
               </p>
             </div>
-            <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+            <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
 
           <div className="p-3 rounded-xl border border-slate-200 bg-white space-y-2">
@@ -2271,26 +2271,26 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       {/* ===================================================================
           DESKTOP / LAPTOP TOP BAR (hidden on mobile)
           =================================================================== */}
-      <div className="hidden md:flex items-center justify-between gap-4 px-5 py-3 bg-white border-b border-slate-200 shrink-0 relative">
-        <div>
-          <h1 className="text-[17px] font-bold text-slate-900 leading-tight">Mi web</h1>
-          <div className="flex items-center gap-1.5 text-[12px] text-slate-500 mt-0.5">
+      <div className="hidden md:flex items-center justify-between gap-3 px-4 lg:px-5 py-2.5 bg-white border-b border-slate-200 shrink-0 relative min-w-0">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[17px] font-bold text-slate-900 leading-tight truncate">Mi web</h1>
+          <div className="flex items-center gap-1.5 text-[12px] text-slate-500 mt-0.5 min-w-0">
             <span
-              className={`w-2 h-2 rounded-full ${
+              className={`w-2 h-2 rounded-full shrink-0 ${
                 pendingChangesCount > 0 ? 'bg-amber-500' : 'bg-emerald-500'
               }`}
             />
-            <span>{statusText}</span>
+            <span className="truncate">{statusText}</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
           {/* Readiness Checklist Pill */}
-          <div className="relative">
+          <div className="relative shrink-0">
             <button
               type="button"
               onClick={() => setIsReadinessOpen((o) => !o)}
-              className="px-3 py-1.5 rounded-xl bg-[#ecfdf5] text-[#164e43] hover:bg-emerald-100 text-[12px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="px-3 py-1.5 rounded-xl bg-[#ecfdf5] text-[#164e43] hover:bg-emerald-100 text-[12px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0"
             >
               <span>
                 Lista para vender · {readiness.completedCount} de {readiness.totalCount}
@@ -2298,7 +2298,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             </button>
 
             {isReadinessOpen && (
-              <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-slate-200 p-4 z-50 space-y-3">
+              <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-xl border border-slate-200 p-4 z-50 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[13px] font-bold text-slate-900">
                     Checklist de tu web
@@ -2347,29 +2347,29 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           </div>
 
           {/* Device Switcher */}
-          <div className="inline-flex items-center p-1 rounded-xl border border-slate-200 bg-slate-50">
+          <div className="inline-flex items-center p-1 rounded-xl border border-slate-200 bg-slate-50 shrink-0">
             <button
               type="button"
               onClick={() => setViewport('mobile')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[12px] font-semibold cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1 rounded-lg text-[12px] font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                 viewport === 'mobile'
                   ? 'bg-white text-slate-900 shadow-2xs'
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              <IoPhonePortraitOutline className="w-3.5 h-3.5" />
+              <IoPhonePortraitOutline className="w-3.5 h-3.5 shrink-0" />
               <span>Celular</span>
             </button>
             <button
               type="button"
               onClick={() => setViewport('desktop')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[12px] font-semibold cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1 rounded-lg text-[12px] font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                 viewport === 'desktop'
                   ? 'bg-white text-slate-900 shadow-2xs'
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              <DesktopLaptopIcon className="w-3.5 h-3.5" />
+              <DesktopLaptopIcon className="w-3.5 h-3.5 shrink-0" />
               <span>Computadora</span>
             </button>
           </div>
@@ -2378,9 +2378,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             href={fullPublicUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[12px] font-bold text-slate-800 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[12px] font-bold text-slate-800 transition-colors whitespace-nowrap shrink-0"
           >
-            <IoOpenOutline className="w-3.5 h-3.5" />
+            <IoOpenOutline className="w-3.5 h-3.5 shrink-0" />
             <span>Ver mi web</span>
           </a>
 
@@ -2388,7 +2388,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             type="button"
             onClick={handlePublish}
             disabled={isPublishing}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-70"
+            className="inline-flex items-center gap-2 px-3.5 lg:px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-70 whitespace-nowrap shrink-0"
           >
             <span>{isPublishing ? 'Publicando...' : 'Publicar'}</span>
             {pendingChangesCount > 0 && (
@@ -2464,7 +2464,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             {/* Center Preview Stage */}
             <div className="flex-1 min-w-0 bg-[#f5f6f8] p-5 flex flex-col items-center justify-center relative overflow-hidden">
               {viewport === 'mobile' ? (
-                <div className="w-[390px] h-full max-h-[760px] bg-white rounded-[26px] shadow-2xl border border-slate-200/90 overflow-y-auto relative transform-gpu">
+                <div className="w-full max-w-[390px] h-full max-h-[760px] bg-white rounded-[26px] shadow-2xl border border-slate-200/90 overflow-y-auto overflow-x-hidden relative transform-gpu">
                   <StorefrontRenderer
                     settings={settings}
                     products={products}
@@ -2476,7 +2476,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   />
                 </div>
               ) : (
-                <div className="w-full max-w-[960px] h-full bg-white rounded-2xl shadow-xl border border-slate-200 overflow-y-auto relative transform-gpu">
+                <div className="w-full max-w-[960px] h-full bg-white rounded-2xl shadow-xl border border-slate-200 overflow-y-auto overflow-x-hidden relative transform-gpu">
                   <StorefrontRenderer
                     settings={settings}
                     products={products}

@@ -115,21 +115,21 @@ const PuckToolbarHeader: React.FC<PuckToolbarProps> = ({
   const rightVisible = appState.ui.rightSideBarVisible;
 
   return (
-    <div className="bg-white border-b border-slate-200 px-3 py-2 flex items-center justify-between gap-2 flex-wrap shrink-0 z-30">
-      <div className="flex items-center gap-1.5">
+    <div className="bg-white border-b border-slate-200 px-3 py-2 flex items-center justify-between gap-2 min-w-0 w-full overflow-x-auto no-scrollbar shrink-0 z-30">
+      <div className="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
           onClick={() =>
             dispatch({ type: 'setUi', ui: { leftSideBarVisible: !leftVisible } })
           }
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-semibold border transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             leftVisible
               ? 'bg-[#ecfdf5] text-[#164e43] border-emerald-200'
               : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
           }`}
           title="Mostrar u ocultar barra de bloques y capas"
         >
-          <IoLayersOutline className="w-3.5 h-3.5" />
+          <IoLayersOutline className="w-3.5 h-3.5 shrink-0" />
           <span>Bloques</span>
         </button>
 
@@ -138,25 +138,25 @@ const PuckToolbarHeader: React.FC<PuckToolbarProps> = ({
           onClick={() =>
             dispatch({ type: 'setUi', ui: { rightSideBarVisible: !rightVisible } })
           }
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-semibold border transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             rightVisible
               ? 'bg-[#ecfdf5] text-[#164e43] border-emerald-200'
               : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
           }`}
           title="Mostrar u ocultar inspector de campos"
         >
-          <IoOptionsOutline className="w-3.5 h-3.5" />
+          <IoOptionsOutline className="w-3.5 h-3.5 shrink-0" />
           <span className="hidden sm:inline">Propiedades</span>
         </button>
 
-        <div className="h-4 w-px bg-slate-200 mx-0.5" />
+        <div className="h-4 w-px bg-slate-200 mx-0.5 shrink-0" />
 
         <button
           type="button"
           disabled={!history.hasPast}
           onClick={() => history.back()}
           title="Deshacer"
-          className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+          className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
         >
           <UndoIcon className="w-3.5 h-3.5" />
         </button>
@@ -165,19 +165,19 @@ const PuckToolbarHeader: React.FC<PuckToolbarProps> = ({
           disabled={!history.hasFuture}
           onClick={() => history.forward()}
           title="Rehacer"
-          className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+          className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
         >
           <RedoIcon className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap">
+      <div className="flex items-center gap-2 shrink-0">
         {/* Edit vs Interactive test mode */}
-        <div className="inline-flex items-center p-0.5 rounded-lg border border-slate-200 bg-slate-50">
+        <div className="inline-flex items-center p-0.5 rounded-lg border border-slate-200 bg-slate-50 shrink-0">
           <button
             type="button"
             onClick={() => dispatch({ type: 'setUi', ui: { previewMode: 'edit' } })}
-            className={`px-2.5 py-1 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer ${
+            className={`px-2.5 py-1 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               !isInteractive
                 ? 'bg-white text-slate-900 shadow-2xs'
                 : 'text-slate-500 hover:text-slate-800'
@@ -188,13 +188,13 @@ const PuckToolbarHeader: React.FC<PuckToolbarProps> = ({
           <button
             type="button"
             onClick={() => dispatch({ type: 'setUi', ui: { previewMode: 'interactive' } })}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               isInteractive
                 ? 'bg-white text-[#164e43] shadow-2xs'
                 : 'text-slate-500 hover:text-slate-800'
             }`}
           >
-            <IoEyeOutline className="w-3.5 h-3.5" />
+            <IoEyeOutline className="w-3.5 h-3.5 shrink-0" />
             <span>Probar tienda</span>
           </button>
         </div>
@@ -203,16 +203,16 @@ const PuckToolbarHeader: React.FC<PuckToolbarProps> = ({
           type="button"
           onClick={onAiFill}
           disabled={isAiFilling}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#062019] hover:bg-[#123e35] text-white text-[11.5px] font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#062019] hover:bg-[#123e35] text-white text-[11.5px] font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
         >
-          <IoSparklesOutline className="w-3.5 h-3.5 text-emerald-300" />
+          <IoSparklesOutline className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
           <span>{isAiFilling ? 'Generando...' : 'Rellenar con IA'}</span>
         </button>
 
         <button
           type="button"
           onClick={onOpenTemplateDeck}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:border-[#164e43] hover:text-[#164e43] text-[11.5px] font-semibold transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:border-[#164e43] hover:text-[#164e43] text-[11.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
           <span>Plantillas y temas</span>
         </button>
@@ -221,9 +221,9 @@ const PuckToolbarHeader: React.FC<PuckToolbarProps> = ({
           <button
             type="button"
             onClick={onCloseMobile}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11.5px] font-bold cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11.5px] font-bold cursor-pointer whitespace-nowrap shrink-0"
           >
-            <IoCloseOutline className="w-3.5 h-3.5" />
+            <IoCloseOutline className="w-3.5 h-3.5 shrink-0" />
             <span>Listo</span>
           </button>
         )}
