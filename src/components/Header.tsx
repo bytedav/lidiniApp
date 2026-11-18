@@ -644,6 +644,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       : activeSubTab === 'envios-plazos'
         ? 'Envíos y plazos'
         : 'Métodos de pago';
+  const hideUnifiedHeaderOnMobile =
+    (activeTab === 'chatbot' && activeSubTab !== 'canal-whatsapp') ||
+    (activeTab === 'inicio' && activeSubTab === 'pedidos') ||
+    activeTab === 'productos' ||
+    activeTab === 'caja' ||
+    activeTab === 'contactos';
 
   const headerBreadcrumb: {
     parent?: string;
@@ -2869,9 +2875,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             : ''
         }`}
       >
-        {/* Unified Top Header across ALL store routes (mobile + laptop/desktop), except Mi web studio */}
+        {/* Unified Top Header across store routes (hidden on mobile for Conversaciones, Pedidos, Productos y relacionados, and Mi web studio) */}
         {isDefaultStoreNav && activeTab !== 'mi-web' && (
-          <header className="sticky top-0 z-30 h-12 bg-white/95 backdrop-blur-xs border-b border-slate-200/70 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0">
+          <header
+            className={`sticky top-0 z-30 h-12 bg-white/95 backdrop-blur-xs border-b border-slate-200/70 px-3 sm:px-5 ${
+              hideUnifiedHeaderOnMobile ? 'hidden md:flex' : 'flex'
+            } items-center justify-between gap-2 shrink-0`}
+          >
             {/* Left: Sidebar Toggle + Page Title or Breadcrumb */}
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <button

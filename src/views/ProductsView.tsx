@@ -2156,7 +2156,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       {!isDrawerOpen && (
         <>
           {/* Header & Controls (pinned on mobile from search bar upwards, fixed above scroll area on desktop) */}
-          <div className={`sticky top-12 z-20 md:static bg-[#f8fafc]/95 backdrop-blur-xs md:bg-transparent md:backdrop-blur-none -mx-3 px-3 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 pt-2.5 pb-2.5 md:pt-0 md:pb-0 border-b border-slate-200/70 md:border-b-0 ${hasOrderChanges ? 'mb-2 md:mb-3' : 'mb-2.5 md:mb-4'} space-y-2 md:space-y-3 shrink-0`}>
+          <div className={`sticky top-0 z-30 md:static bg-[#f8fafc]/95 backdrop-blur-xs md:bg-transparent md:backdrop-blur-none -mx-3 px-3 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 pt-2.5 pb-2.5 md:pt-0 md:pb-0 border-b border-slate-200/70 md:border-b-0 ${hasOrderChanges ? 'mb-2 md:mb-3' : 'mb-2.5 md:mb-4'} space-y-2 md:space-y-3 shrink-0`}>
             {/* Mobile Header */}
             <div className="flex md:hidden items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
