@@ -157,7 +157,7 @@ export const EmojiPickerPopover: React.FC<EmojiPickerPopoverProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className={`w-[295px] sm:w-[320px] rounded-2xl bg-[#18191c] text-white border border-slate-700/80 shadow-2xl overflow-hidden ${
+      className={`w-[295px] sm:w-[320px] max-w-[calc(100vw-24px)] rounded-2xl bg-[#18191c] text-white border border-slate-700/80 shadow-2xl overflow-hidden ${
         align === 'right' ? 'right-0' : 'left-0'
       }`}
     >

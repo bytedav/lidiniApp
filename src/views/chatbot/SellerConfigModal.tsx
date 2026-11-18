@@ -146,11 +146,11 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
       aria-modal="true"
       aria-labelledby="seller-config-modal-title"
       onClick={onClose}
-      className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[125] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-0 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-none sm:rounded-2xl max-w-none sm:max-w-[600px] w-full h-[100dvh] sm:h-auto sm:max-h-[88vh] flex flex-col shadow-2xl border-0 sm:border sm:border-slate-200 overflow-hidden animate-scale-in"
+        className="bg-white rounded-none sm:rounded-2xl max-w-none sm:max-w-[600px] w-full h-[100dvh] sm:h-auto sm:max-h-[88dvh] flex flex-col shadow-2xl border-0 sm:border sm:border-slate-200 overflow-hidden animate-scale-in"
       >
         {/* Cabecera */}
         <div className="px-5 sm:px-6 pt-[max(1.25rem,env(safe-area-inset-top))] sm:pt-5 pb-3 flex items-start justify-between gap-4 shrink-0">

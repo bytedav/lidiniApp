@@ -791,7 +791,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
       {selectedLog && (
         <div
           onClick={() => setSelectedLog(null)}
-          className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in"
+          className="fixed inset-0 z-[100] overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}

@@ -2592,7 +2592,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
           onClick={() => setMobileNewSheetOpen(false)}
         >
           <div
-            className="w-full bg-white rounded-t-3xl p-5 space-y-3"
+            className="w-full max-h-[88dvh] overflow-y-auto bg-white rounded-t-3xl p-5 space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-1" />
@@ -2652,7 +2652,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
           onClick={() => setMobileMoreSheetOpen(false)}
         >
           <div
-            className="w-full bg-white rounded-t-3xl p-5 space-y-2.5"
+            className="w-full max-h-[88dvh] overflow-y-auto bg-white rounded-t-3xl p-5 space-y-2.5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-1" />
@@ -2911,7 +2911,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             onClick={() => setMobileCarrierOrderId(null)}
           >
             <div
-              className="w-full bg-white rounded-t-3xl p-5 space-y-2.5"
+              className="w-full max-h-[88dvh] overflow-y-auto bg-white rounded-t-3xl p-5 space-y-2.5"
               onClick={(e) => e.stopPropagation()}
             >
               <h3 className="text-base font-bold text-slate-900">
@@ -3019,11 +3019,13 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
           ): React.CSSProperties => {
             const rawLeft = alignRight ? r.right - width : r.left;
             const left = Math.min(vw - width - 10, Math.max(10, rawLeft));
-            const fitsBelow = r.bottom + estHeight + 12 <= vh;
+            const maxHeight = Math.max(120, vh - 20);
+            const clampedEst = Math.min(estHeight, maxHeight);
+            const fitsBelow = r.bottom + clampedEst + 12 <= vh;
             const top = fitsBelow
               ? r.bottom + 6
-              : Math.max(10, r.top - estHeight - 6);
-            return { position: 'fixed', top, left, zIndex: 130 };
+              : Math.max(10, Math.min(r.top - clampedEst - 6, vh - clampedEst - 10));
+            return { position: 'fixed', top, left, maxHeight, overflowY: 'auto', zIndex: 130 };
           };
 
           if (rowMenu.kind === 'payment') {

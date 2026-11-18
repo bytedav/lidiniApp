@@ -1295,7 +1295,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
           {/* Mobile Bell Popover */}
           {showMobileNotifications && (
-            <div className="lg:hidden absolute top-14 right-3.5 z-40 w-72 max-w-[calc(100vw-1.75rem)] bg-white rounded-2xl border border-slate-200 shadow-xl p-3.5 animate-scale-in">
+            <div className="lg:hidden absolute top-14 right-3.5 z-[65] w-72 max-w-[calc(100vw-1.75rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white rounded-2xl border border-slate-200 shadow-xl p-3.5 animate-scale-in">
               <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                 <span className="text-[13.5px] font-bold text-slate-900">Notificaciones</span>
                 <button
@@ -1744,7 +1744,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
           {/* POPOVER: Cliente (Right below Customer row on Mobile, above footer on Desktop) */}
           {activePopover === 'customer' && (
-            <div className="lg:absolute lg:bottom-[174px] lg:left-3 lg:right-3 z-30 bg-white rounded-2xl border border-slate-200/95 shadow-[0_14px_40px_rgba(15,23,42,0.14)] p-4 animate-scale-in">
+            <div className="lg:absolute lg:bottom-[174px] lg:left-3 lg:right-3 lg:max-h-[calc(100dvh-200px)] lg:overflow-y-auto z-40 bg-white rounded-2xl border border-slate-200/95 shadow-[0_14px_40px_rgba(15,23,42,0.14)] p-4 animate-scale-in">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-[15px] font-bold text-slate-950">Cliente</h3>
                 <button
@@ -1929,7 +1929,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
           {/* POPOVER: Cómo pagó (Right below Payment row on Mobile, above footer on Desktop) */}
           {activePopover === 'payment' && (
-            <div className="lg:absolute lg:bottom-[114px] lg:left-3 lg:right-3 z-30 bg-white rounded-2xl border border-slate-200/95 shadow-[0_14px_40px_rgba(15,23,42,0.14)] p-4 animate-scale-in">
+            <div className="lg:absolute lg:bottom-[114px] lg:left-3 lg:right-3 lg:max-h-[calc(100dvh-140px)] lg:overflow-y-auto z-40 bg-white rounded-2xl border border-slate-200/95 shadow-[0_14px_40px_rgba(15,23,42,0.14)] p-4 animate-scale-in">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-1.5 relative">
                   <h3 className="text-[15px] font-bold text-slate-950">Cómo pagó</h3>
@@ -1942,7 +1942,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
                     <IoInformationCircleOutline className="w-4 h-4" />
                   </button>
                   {paymentInfoOpen && (
-                    <div className="absolute left-0 top-6 z-40 w-56 max-w-[calc(100vw-3rem)] p-2.5 rounded-xl bg-slate-900 text-white text-[11.5px] leading-snug shadow-lg">
+                    <div className="absolute left-0 top-6 z-50 w-56 max-w-[calc(100vw-3rem)] p-2.5 rounded-xl bg-slate-900 text-white text-[11.5px] leading-snug shadow-lg">
                       Elige el medio de pago recibido en mostrador para registrarlo en el pedido.
                     </div>
                   )}
@@ -2027,7 +2027,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
       {/* FLOATING TOP-RIGHT / MOBILE TOP ORDER TOAST (matching 151545 & 154738) */}
       {saleToast && (
-        <div className="fixed top-3 left-3 right-3 lg:left-auto lg:top-4 lg:right-4 z-[85] lg:w-80 bg-white rounded-2xl border border-slate-200 shadow-xl p-3.5 flex items-start gap-3 animate-fade-in">
+        <div className="fixed top-3 left-3 right-3 lg:left-auto lg:top-4 lg:right-4 z-[135] lg:w-80 bg-white rounded-2xl border border-slate-200 shadow-xl p-3.5 flex items-start gap-3 animate-fade-in">
           <div className="w-9 h-9 rounded-full bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
             <IoBagHandleOutline className="w-4 h-4" />
           </div>
@@ -2067,17 +2067,17 @@ export const CajaView: React.FC<CajaViewProps> = ({
       {/* MODAL 1: Product Quantity / Variant (Bottom sheet on mobile, Centered modal on desktop) */}
       {productModalState && (
         <div
-          className="fixed inset-0 z-[70] bg-black/45 flex items-end lg:items-center justify-center p-0 lg:p-4 animate-fade-in"
+          className="fixed inset-0 z-[110] bg-black/45 flex items-end lg:items-center justify-center p-0 lg:p-4 animate-fade-in"
           onClick={() => setProductModalState(null)}
         >
           <div
-            className="bg-white rounded-t-3xl lg:rounded-2xl max-w-[500px] w-full shadow-2xl border border-slate-200/80 overflow-hidden animate-scale-in"
+            className="bg-white rounded-t-3xl lg:rounded-2xl max-w-[500px] w-full max-h-[90dvh] flex flex-col shadow-2xl border border-slate-200/80 overflow-hidden animate-scale-in"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="lg:hidden pt-2.5 pb-1 flex justify-center">
+            <div className="lg:hidden pt-2.5 pb-1 flex justify-center shrink-0">
               <span className="w-10 h-1 rounded-full bg-slate-200" />
             </div>
-            <div className="px-5 lg:px-6 pt-3 lg:pt-5 pb-4 flex items-center justify-between gap-4">
+            <div className="px-5 lg:px-6 pt-3 lg:pt-5 pb-4 flex items-center justify-between gap-4 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-[#f1f2f3] flex items-center justify-center shrink-0 overflow-hidden">
                   {productModalState.product.imageUrl || productModalState.product.images?.[0] ? (
@@ -2114,7 +2114,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
               </div>
             </div>
 
-            <div className="px-6 pb-5 space-y-4">
+            <div className="px-6 pb-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
               {/* Optional Variants if product defines them */}
               {productModalState.product.variants &&
                 productModalState.product.variants.length > 0 && (
@@ -2243,7 +2243,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
               </div>
             </div>
 
-            <div className="px-5 lg:px-6 pt-2 pb-5 lg:py-4 lg:border-t lg:border-slate-100 flex justify-end">
+            <div className="px-5 lg:px-6 pt-2 pb-5 lg:py-4 lg:border-t lg:border-slate-100 flex justify-end shrink-0">
               <button
                 type="button"
                 disabled={
@@ -2277,11 +2277,11 @@ export const CajaView: React.FC<CajaViewProps> = ({
       {/* MODAL 2: Campos del pedido (151356) */}
       {showFieldsModal && (
         <div
-          className="fixed inset-0 z-[70] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 z-[110] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
           onClick={() => setShowFieldsModal(false)}
         >
           <div
-            className="bg-white rounded-2xl max-w-[440px] w-full p-6 shadow-2xl border border-slate-200/80 animate-scale-in"
+            className="bg-white rounded-2xl max-w-[440px] w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200/80 animate-scale-in"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
@@ -2345,7 +2345,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
       {/* MODAL 3: Optional Close Order Extra Fields (when Correo / Observación / missing Nombre are enabled) */}
       {showCloseOrderFieldsModal && (
         <div
-          className="fixed inset-0 z-[75] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 z-[115] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
           onClick={() => !isSubmittingSale && setShowCloseOrderFieldsModal(false)}
         >
           <form
@@ -2357,7 +2357,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 notes: checkoutNotes,
               });
             }}
-            className="bg-white rounded-2xl max-w-[440px] w-full p-6 shadow-2xl border border-slate-200/80 space-y-4 animate-scale-in"
+            className="bg-white rounded-2xl max-w-[440px] w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200/80 space-y-4 animate-scale-in"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -2439,11 +2439,11 @@ export const CajaView: React.FC<CajaViewProps> = ({
       {/* MODAL 4: Así vendes en el mostrador (151517) */}
       {showHelpModal && (
         <div
-          className="fixed inset-0 z-[70] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 z-[110] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
           onClick={() => setShowHelpModal(false)}
         >
           <div
-            className="bg-white rounded-2xl max-w-[440px] w-full p-6 shadow-2xl border border-slate-200/80 animate-scale-in"
+            className="bg-white rounded-2xl max-w-[440px] w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200/80 animate-scale-in"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-5">
@@ -2492,11 +2492,11 @@ export const CajaView: React.FC<CajaViewProps> = ({
       {/* MODAL 5: ¿Descartar esta venta? (151445) */}
       {discardModalMode && (
         <div
-          className="fixed inset-0 z-[75] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 z-[120] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
           onClick={() => setDiscardModalMode(null)}
         >
           <div
-            className="bg-white rounded-2xl max-w-[440px] w-full p-6 shadow-2xl border border-slate-200/80 animate-scale-in"
+            className="bg-white rounded-2xl max-w-[440px] w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200/80 animate-scale-in"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-[17px] font-bold text-slate-950">
@@ -2528,8 +2528,8 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
       {/* MODAL 6: Venta registrada (Full-screen on mobile 154738/154746, modal on desktop 151545) */}
       {completedSale && (
-        <div className="fixed inset-0 z-[80] bg-white lg:bg-black/45 flex flex-col lg:items-center lg:justify-center p-5 lg:p-4 animate-fade-in">
-          <div className="flex-1 lg:flex-none flex flex-col justify-between lg:justify-start bg-white lg:rounded-2xl max-w-[440px] w-full mx-auto lg:p-6 lg:shadow-2xl lg:border lg:border-slate-200/80 relative text-center animate-scale-in">
+        <div className="fixed inset-0 z-[120] bg-white lg:bg-black/45 flex flex-col lg:items-center lg:justify-center p-5 lg:p-4 animate-fade-in overflow-y-auto">
+          <div className="flex-1 lg:flex-none flex flex-col justify-between lg:justify-start bg-white lg:rounded-2xl max-w-[440px] w-full lg:max-h-[90dvh] lg:overflow-y-auto mx-auto lg:p-6 lg:shadow-2xl lg:border lg:border-slate-200/80 relative text-center animate-scale-in">
             <button
               type="button"
               onClick={() => setCompletedSale(null)}
@@ -2614,7 +2614,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
       {/* MODAL 7: Escanear etiquetas (Unified full-screen dark camera UI for Laptop & Mobile) */}
       {showScanModal && (
-        <div className="fixed inset-0 z-[75] bg-[#0b0b0d] text-white flex flex-col justify-between p-4 sm:p-5 pb-6 animate-fade-in">
+        <div className="fixed inset-0 z-[115] bg-[#0b0b0d] text-white flex flex-col justify-between p-4 sm:p-5 pb-6 overflow-y-auto animate-fade-in">
           <div>
             <div className="relative flex items-center justify-center h-10">
               <button
@@ -2716,11 +2716,11 @@ export const CajaView: React.FC<CajaViewProps> = ({
       {/* MOBILE BOTTOM SHEET: Más opciones (154420) */}
       {showMobileMoreMenu && (
         <div
-          className="lg:hidden fixed inset-0 z-[75] bg-black/45 flex items-end justify-center animate-fade-in"
+          className="lg:hidden fixed inset-0 z-[110] bg-black/45 flex items-end justify-center animate-fade-in"
           onClick={() => setShowMobileMoreMenu(false)}
         >
           <div
-            className="bg-white rounded-t-3xl w-full px-5 pt-3 pb-7 shadow-2xl space-y-4 animate-scale-in"
+            className="bg-white rounded-t-3xl w-full max-h-[88dvh] overflow-y-auto px-5 pt-3 pb-7 shadow-2xl space-y-4 animate-scale-in"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex justify-center">

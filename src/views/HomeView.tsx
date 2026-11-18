@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   InicioSubTab, 
   StoreSettings,
@@ -946,8 +947,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
       }
     >
       {/* Plan Upgrade & Payment Modal (Right-side attached drawer) */}
-      {showPlanModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex justify-end">
+      {showPlanModal && createPortal(
+        <div className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-xs flex justify-end">
           {/* Backdrop click to close */}
           <div 
             className="absolute inset-0"
@@ -1598,13 +1599,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Feedback Modal matching screenshot 10 */}
-      {showFeedbackModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full p-6 relative border border-slate-200">
+      {showFeedbackModal && createPortal(
+        <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-6 relative border border-slate-200">
             <button
               onClick={() => setShowFeedbackModal(false)}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer"
@@ -1653,12 +1655,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Novedades Slide-Over Right Drawer matching image_59855007.png & image_39bd55ec.png */}
-      {showNewsModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in">
+      {showNewsModal && createPortal(
+        <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in">
           <div className="bg-white shadow-2xl w-full max-w-md h-full flex flex-col relative border-l border-slate-200">
             {/* Drawer Header */}
             <div className="flex items-center justify-between p-6 pb-4 border-b border-slate-100">
@@ -1747,13 +1750,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Modal de confirmación para eliminar pedido matching image_7fef2fd6.png */}
-      {orderToDelete && (
-        <div className="fixed inset-0 z-70 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
+      {orderToDelete && createPortal(
+        <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
             {/* Header: Title and Close button */}
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-slate-900 tracking-tight">
@@ -1806,7 +1810,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {subTab !== 'pedidos' && (
@@ -2136,9 +2141,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {/* Modal: Confirmación Dar de baja de plan */}
-      {showCancelPlanModal && (
-        <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
+      {showCancelPlanModal && createPortal(
+        <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
             <div className="flex items-start justify-between">
               <div className="w-12 h-12 rounded-xl bg-rose-100 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
                 <IoAlertCircleOutline className="w-7 h-7" />
@@ -2199,7 +2204,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
     </div>

@@ -71,7 +71,7 @@ export const TemplatesDrawer: React.FC<TemplatesDrawerProps> = ({
       aria-modal="true"
       aria-labelledby="templates-drawer-title"
       onClick={onClose}
-      className="fixed inset-0 z-[9998] bg-black/40 backdrop-blur-[1px] flex items-end md:items-stretch md:justify-end animate-fade-in"
+      className="fixed inset-0 z-[115] bg-black/40 backdrop-blur-[1px] flex items-end md:items-stretch md:justify-end animate-fade-in"
     >
       <div
         onClick={(e) => {

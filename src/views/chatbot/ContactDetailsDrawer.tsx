@@ -196,7 +196,7 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
       aria-modal="true"
       aria-labelledby="contact-drawer-title"
       onClick={onClose}
-      className="fixed inset-0 z-[9998] bg-black/40 backdrop-blur-[1px] flex items-end md:items-stretch md:justify-end animate-fade-in"
+      className="fixed inset-0 z-[115] bg-black/40 backdrop-blur-[1px] flex items-end md:items-stretch md:justify-end animate-fade-in"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -225,7 +225,7 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-5 pb-6 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-6 space-y-4">
           {/* Identity Header */}
           <div className="flex items-start gap-3.5">
             <div className="w-12 h-12 rounded-full bg-[#ecfdf5] text-[#164e43] border border-emerald-200/70 flex items-center justify-center text-lg font-bold shrink-0">

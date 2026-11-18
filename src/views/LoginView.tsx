@@ -247,8 +247,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
     <main className="min-h-screen flex-1 bg-[#eff5f2] flex flex-col justify-center items-center px-0 sm:px-4 py-16 sm:py-20 relative">
       {/* Forgot Password Modal */}
       {showForgotModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-6 text-slate-800 space-y-4 border border-slate-100">
+        <div className="fixed inset-0 z-[130] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 text-slate-800 space-y-4 border border-slate-100">
             <h3 className="text-lg md:text-xl font-bold text-slate-900">
               Recuperar contraseña
             </h3>

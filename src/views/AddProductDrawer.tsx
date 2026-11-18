@@ -1,20 +1,55 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { Product, ProductVariant } from '../types';
 import { availableBadges } from '../mockData';
-import { 
-  IoCloseOutline, 
-  IoAddOutline, 
-  IoHelpCircleOutline, 
-  IoEyeOutline, 
-  IoEyeOffOutline, 
-  IoChevronDownOutline, 
-  IoChevronUpOutline, 
+import {
+  IoCloseOutline,
+  IoAddOutline,
+  IoEyeOutline,
+  IoEyeOffOutline,
+  IoChevronDownOutline,
+  IoChevronBackOutline,
+  IoChevronForwardOutline,
   IoTrashOutline,
-  IoAlertCircleOutline
+  IoAlertCircleOutline,
+  IoArrowBackOutline,
+  IoRemoveOutline,
+  IoCheckmarkOutline,
+  IoRefreshOutline,
 } from '../components/Icons';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
-import { AnchoredPopover } from '../components/AnchoredPopover';
+import { notifyAction } from '../components/ActionToast';
+
+const generateAutoBarcode = (): string => {
+  const timePart = String(Date.now()).slice(-6);
+  const randPart = String(Math.floor(100 + Math.random() * 900));
+  const base12 = `200${timePart}${randPart}`;
+  let sum = 0;
+  for (let i = 0; i < 12; i++) {
+    const digit = parseInt(base12[i], 10);
+    sum += i % 2 === 0 ? digit : digit * 3;
+  }
+  const checkDigit = (10 - (sum % 10)) % 10;
+  return `${base12}${checkDigit}`;
+};
+
+const CameraPlusIcon: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M14.5 4h-5L7.8 6.5H5a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5a2 2 0 0 0-2-2h-2.8L14.5 4Z" />
+    <circle cx="12" cy="13" r="3.2" />
+    <path d="M18.5 3.5v4M16.5 5.5h4" />
+  </svg>
+);
 
 interface AddProductDrawerProps {
   isOpen: boolean;
@@ -26,6 +61,8 @@ interface AddProductDrawerProps {
   isLimitReached?: boolean;
   effectiveLimit?: number | null;
 }
+
+type MoreOptionsPage = 'menu' | 'variants' | 'dimensions' | 'codes';
 
 export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   isOpen,
@@ -39,6 +76,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 }) => {
   const isCreatingNew = !initialProduct || isDuplicating;
   const fileInputRef = useRef<HTMLInputElement>(null);
+
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
@@ -46,17 +84,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const [category, setCategory] = useState(
     initialProduct?.category || (existingCategories.length > 0 ? existingCategories[0] : '')
   );
-  const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
-  const categoryPickerRef = useRef<HTMLDivElement>(null);
   const [isAvailable, setIsAvailable] = useState('Disponible:');
   const [hasStock, setHasStock] = useState(false);
   const [stockQuantity, setStockQuantity] = useState('');
   const [isFeatured, setIsFeatured] = useState(false);
   const [selectedBadges, setSelectedBadges] = useState<string[]>(
-    initialProduct ? (initialProduct.badges || []) : ['Nuevo']
+    initialProduct ? initialProduct.badges || [] : ['Nuevo']
   );
-  const [showDimensions, setShowDimensions] = useState(false);
-  const [showCodes, setShowCodes] = useState(false);
 
   // Dimensions state
   const [weight, setWeight] = useState('');
@@ -70,12 +104,25 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
   // Multi-image state
   const [images, setImages] = useState<string[]>([]);
+  const [activePreviewIdx, setActivePreviewIdx] = useState(0);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [isDraggingPhoto, setIsDraggingPhoto] = useState(false);
   const pendingUploadedImagesRef = useRef<Set<string>>(new Set());
-  
-  // Variants state & collapse management (default collapsed when editing existing variants)
+
+  // Variants state & toggle
   const [variants, setVariants] = useState<ProductVariant[]>([]);
+  const [variantsEnabled, setVariantsEnabled] = useState(false);
   const [collapsedVariants, setCollapsedVariants] = useState<Record<string, boolean>>({});
+
+  // Inline Categoría combobox state
+  const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
+  const [categorySearchQuery, setCategorySearchQuery] = useState('');
+  const categoryComboboxRef = useRef<HTMLDivElement>(null);
+  const categoryInputRef = useRef<HTMLInputElement>(null);
+
+  // Más opciones modal/bottom-sheet state
+  const [showMoreOptionsModal, setShowMoreOptionsModal] = useState(false);
+  const [moreOptionsPage, setMoreOptionsPage] = useState<MoreOptionsPage>('menu');
 
   // Dirty state tracking for close confirmation modal
   const [isDirty, setIsDirty] = useState(false);
@@ -98,10 +145,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     pendingUploadedImagesRef.current.clear();
   };
 
-  // Modal único de "Cambios sin guardar" (compartido con el resto de la app).
   useUnsavedGuard({
     isDirty,
-    // "Aceptar" en el modal = guardar el producto (con la misma validación del formulario).
     save: async () => {
       const form = formRef.current;
       if (!form) return false;
@@ -114,17 +159,29 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     },
   });
 
-  // Load product if editing
+  // Load product if editing or reset when creating
   useEffect(() => {
     setSaveError(null);
+    setShowMoreOptionsModal(false);
+    setMoreOptionsPage('menu');
+    setIsCategoryMenuOpen(false);
+    setCategorySearchQuery('');
+    setActivePreviewIdx(0);
     pendingUploadedImagesRef.current.clear();
+
     if (initialProduct) {
       setName(initialProduct.name || '');
       setDescription(initialProduct.description || '');
       setPrice(initialProduct.price !== undefined ? initialProduct.price.toString() : '');
-      setPreviousPrice(initialProduct.previousPrice !== undefined ? initialProduct.previousPrice.toString() : '');
-      setCategory(initialProduct.category || (existingCategories.length > 0 ? existingCategories[0] : ''));
-      setIsAvailable(initialProduct.productType || (initialProduct.isAvailable ? 'Disponible:' : 'Sin stock:'));
+      setPreviousPrice(
+        initialProduct.previousPrice !== undefined ? initialProduct.previousPrice.toString() : ''
+      );
+      setCategory(
+        initialProduct.category || (existingCategories.length > 0 ? existingCategories[0] : '')
+      );
+      setIsAvailable(
+        initialProduct.productType || (initialProduct.isAvailable ? 'Disponible:' : 'Sin stock:')
+      );
       const isManaged =
         Boolean(initialProduct.manageStock) ||
         (Boolean(initialProduct.hasStock) &&
@@ -142,13 +199,20 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setDepth(initialProduct.depth || '');
       setHeight(initialProduct.height || '');
       setWidth(initialProduct.width || '');
-      setShowDimensions(Boolean(initialProduct.weight || initialProduct.depth || initialProduct.height || initialProduct.width));
       setSku(initialProduct.sku || '');
-      setBarcode(initialProduct.barcode || '');
-      setShowCodes(Boolean(initialProduct.sku || initialProduct.barcode));
+      setBarcode(
+        isDuplicating
+          ? generateAutoBarcode()
+          : initialProduct.barcode?.trim() || generateAutoBarcode()
+      );
+
       const rawImgs = Array.isArray(initialProduct.images) ? initialProduct.images : [];
       const cleanImgs = rawImgs.filter(
-        (img) => typeof img === 'string' && img.trim() && !img.startsWith('blob:') && !img.startsWith('data:')
+        (img) =>
+          typeof img === 'string' &&
+          img.trim() &&
+          !img.startsWith('blob:') &&
+          !img.startsWith('data:')
       );
       if (cleanImgs.length > 0) {
         setImages(cleanImgs);
@@ -162,6 +226,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       } else {
         setImages([]);
       }
+
       if (initialProduct.variants && initialProduct.variants.length > 0) {
         const now = Date.now();
         const clonedVariants = isDuplicating
@@ -175,7 +240,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             }))
           : initialProduct.variants;
         setVariants(clonedVariants);
-        // Cuando volvemos a editar, las variantes agregadas previamente vienen colapsadas por defecto
+        setVariantsEnabled(true);
         const defaultCollapsedMap: Record<string, boolean> = {};
         clonedVariants.forEach((v) => {
           defaultCollapsedMap[v.id] = true;
@@ -183,11 +248,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         setCollapsedVariants(defaultCollapsedMap);
       } else {
         setVariants([]);
+        setVariantsEnabled(false);
         setCollapsedVariants({});
       }
       setIsDirty(false);
     } else {
-      // Default creation state: all deactivated, collapsed, or empty
       setName('');
       setDescription('');
       setPrice('');
@@ -198,20 +263,54 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setStockQuantity('');
       setIsFeatured(false);
       setSelectedBadges(['Nuevo']);
-      setShowDimensions(false);
       setWeight('');
       setDepth('');
       setHeight('');
       setWidth('');
-      setShowCodes(false);
       setSku('');
-      setBarcode('');
+      setBarcode(generateAutoBarcode());
       setImages([]);
       setVariants([]);
+      setVariantsEnabled(false);
       setCollapsedVariants({});
       setIsDirty(false);
     }
   }, [initialProduct, isDuplicating, isOpen]);
+
+  useEffect(() => {
+    if (!isCategoryMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        categoryComboboxRef.current &&
+        !categoryComboboxRef.current.contains(event.target as Node)
+      ) {
+        setIsCategoryMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isCategoryMenuOpen]);
+
+  const savedCategoryList = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of existingCategories) {
+      const clean = (c || '').trim();
+      if (clean && !map.has(clean.toLowerCase())) {
+        map.set(clean.toLowerCase(), clean);
+      }
+    }
+    return Array.from(map.values());
+  }, [existingCategories]);
+
+  const trimmedCategory = category.trim();
+  const hasExactSavedCategory = savedCategoryList.some(
+    (c) => c.toLowerCase() === trimmedCategory.toLowerCase()
+  );
+  const filteredCategoryOptions = useMemo(() => {
+    const q = categorySearchQuery.trim().toLowerCase();
+    if (!q) return savedCategoryList;
+    return savedCategoryList.filter((c) => c.toLowerCase().includes(q));
+  }, [savedCategoryList, categorySearchQuery]);
 
   if (!isOpen) return null;
 
@@ -221,17 +320,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     setIsDirty(true);
     if (selectedBadges.includes(badgeLabel)) {
       setSelectedBadges(selectedBadges.filter((b) => b !== badgeLabel));
-    } else {
-      if (selectedBadges.length < 3) {
-        setSelectedBadges([...selectedBadges, badgeLabel]);
-      }
+    } else if (selectedBadges.length < 3) {
+      setSelectedBadges([...selectedBadges, badgeLabel]);
     }
   };
 
   const handleAddImage = () => {
-    if (fileInputRef.current) {
-      fileInputRef.current.click();
-    }
+    fileInputRef.current?.click();
   };
 
   const uploadProductImageFile = async (readyFile: File) => {
@@ -239,15 +334,29 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     setIsUploadingImage(true);
     try {
       const res = await uploadImageToR2(readyFile, 'products');
-      if (res && res.success && res.url && !res.url.startsWith('blob:') && !res.url.startsWith('data:')) {
+      if (
+        res &&
+        res.success &&
+        res.url &&
+        !res.url.startsWith('blob:') &&
+        !res.url.startsWith('data:')
+      ) {
         pendingUploadedImagesRef.current.add(res.url);
-        setImages((prev) => [...prev, res.url]);
+        setImages((prev) => {
+          const next = [...prev, res.url];
+          setActivePreviewIdx(next.length - 1);
+          return next;
+        });
       } else {
-        alert('Error al subir la imagen a Cloudflare R2: ' + (res?.error || 'No se pudo completar la subida.'));
+        const msg = res?.error || 'No se pudo completar la subida de la imagen.';
+        setSaveError(msg);
+        notifyAction(msg, 'error');
       }
     } catch (err: any) {
       console.error('Error subiendo imagen a R2:', err);
-      alert('Error al subir imagen a Cloudflare R2: ' + (err?.message || 'Error de red'));
+      const msg = err?.message || 'Error de red al subir la imagen.';
+      setSaveError(msg);
+      notifyAction(msg, 'error');
     } finally {
       setIsUploadingImage(false);
     }
@@ -255,25 +364,43 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
   const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.currentTarget;
-    const file = input.files?.[0];
-    if (!file) return;
+    const files = Array.from(input.files || []);
+    if (files.length === 0) return;
     try {
-      if (file.size > 25 * 1024 * 1024) {
-        alert('La imagen no debe superar los 25MB.');
-        return;
+      for (const file of files) {
+        if (file.size > 25 * 1024 * 1024) {
+          notifyAction(`"${file.name}" supera los 25MB permitidos.`, 'error');
+          continue;
+        }
+        await uploadProductImageFile(file);
       }
-      await uploadProductImageFile(file);
     } finally {
       input.value = '';
+    }
+  };
+
+  const handlePhotoDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingPhoto(false);
+    const files = Array.from(e.dataTransfer.files || []).filter((f) => f.type.startsWith('image/'));
+    for (const file of files) {
+      if (file.size > 25 * 1024 * 1024) {
+        notifyAction(`"${file.name}" supera los 25MB permitidos.`, 'error');
+        continue;
+      }
+      await uploadProductImageFile(file);
     }
   };
 
   const handleRemoveImage = (index: number) => {
     setIsDirty(true);
     const targetImage = images[index];
-    setImages(images.filter((_, i) => i !== index));
-    // Solo borrar inmediatamente si fue subida en esta sesión y nunca se guardó en BD.
-    // Si ya pertenecía al producto guardado, el servidor la limpiará tras confirmar Guardar.
+    setImages((prev) => {
+      const next = prev.filter((_, i) => i !== index);
+      setActivePreviewIdx((curr) => Math.max(0, Math.min(curr, next.length - 1)));
+      return next;
+    });
     if (targetImage && pendingUploadedImagesRef.current.has(targetImage)) {
       pendingUploadedImagesRef.current.delete(targetImage);
       deleteImageFromR2(targetImage);
@@ -284,7 +411,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     setIsDirty(true);
     const updated = [...variants];
     updated[variantIndex].options.push({
-      id: `opt-${Date.now()}`,
+      id: `opt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       name: '',
       price: 0,
       hasStock: false,
@@ -310,54 +437,86 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
   const handleAddVariant = () => {
     setIsDirty(true);
-    const newVariantId = `v-${Date.now()}`;
-    setVariants([
-      ...variants,
+    const newVariantId = `v-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    setVariants((prev) => [
+      ...prev,
       {
         id: newVariantId,
         title: '',
         isRequired: true,
         selectionType: 'una',
         options: [
-          { id: `opt-${Date.now()}-1`, name: '', price: 0, hasStock: false, stockQuantity: undefined, visible: true },
+          {
+            id: `opt-${Date.now()}-1`,
+            name: '',
+            price: 0,
+            hasStock: false,
+            stockQuantity: undefined,
+            visible: true,
+          },
         ],
       },
     ]);
-    // The newly created variant is expanded by default so user can edit it immediately
     setCollapsedVariants((prev) => ({
       ...prev,
       [newVariantId]: false,
     }));
   };
 
+  const handleToggleVariantsSwitch = (nextChecked: boolean) => {
+    setVariantsEnabled(nextChecked);
+    setIsDirty(true);
+    if (nextChecked && variants.length === 0) {
+      handleAddVariant();
+    }
+  };
+
+  const parsedQty = stockQuantity === '' ? 0 : Math.max(0, parseInt(stockQuantity, 10) || 0);
+  const handleStepStock = (delta: number) => {
+    const next = Math.max(0, parsedQty + delta);
+    setStockQuantity(String(next));
+    setIsDirty(true);
+  };
+
   const performSave = async (): Promise<boolean> => {
     if (isSaving) return false;
     setSaveError(null);
     if (isCreatingNew && isLimitReached) {
-      setSaveError(`Has alcanzado el límite de ${effectiveLimit || ''} productos de tu plan. No puedes agregar más productos sin ampliar tu plan.`);
+      setSaveError(
+        `Has alcanzado el límite de ${effectiveLimit || ''} productos de tu plan. No puedes agregar más productos sin ampliar tu plan.`
+      );
       return false;
     }
 
     const now = Date.now();
     const rand = Math.random().toString(36).slice(2, 6);
-    const cleanedVariants = variants
-      .map((v, vIdx) => ({
-        ...v,
-        id: isDuplicating ? `v-${now}-${rand}-${vIdx}` : v.id,
-        title: v.title.trim(),
-        options: v.options
-          .filter((o) => o.name.trim().length > 0 || o.price > 0)
-          .map((o, oIdx) => ({
-            ...o,
-            id: isDuplicating ? `opt-${now}-${rand}-${vIdx}-${oIdx}` : o.id,
-            name: o.name.trim(),
-            stockQuantity: o.hasStock && o.stockQuantity !== undefined && o.stockQuantity !== null ? Number(o.stockQuantity) : undefined,
-          })),
-      }))
-      .filter((v) => v.title.length > 0 || v.options.length > 0);
+    const cleanedVariants = variantsEnabled
+      ? variants
+          .map((v, vIdx) => ({
+            ...v,
+            id: isDuplicating ? `v-${now}-${rand}-${vIdx}` : v.id,
+            title: v.title.trim(),
+            options: v.options
+              .filter((o) => o.name.trim().length > 0 || o.price > 0)
+              .map((o, oIdx) => ({
+                ...o,
+                id: isDuplicating ? `opt-${now}-${rand}-${vIdx}-${oIdx}` : o.id,
+                name: o.name.trim(),
+                stockQuantity:
+                  o.hasStock && o.stockQuantity !== undefined && o.stockQuantity !== null
+                    ? Number(o.stockQuantity)
+                    : undefined,
+              })),
+          }))
+          .filter((v) => v.title.length > 0 || v.options.length > 0)
+      : [];
 
     const cleanImgs = images.filter(
-      (img) => typeof img === 'string' && img.trim() && !img.startsWith('blob:') && !img.startsWith('data:')
+      (img) =>
+        typeof img === 'string' &&
+        img.trim() &&
+        !img.startsWith('blob:') &&
+        !img.startsWith('data:')
     );
 
     const isConsult = isAvailable === 'A consultar:';
@@ -369,9 +528,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     const newProduct: Product = {
       id: !isCreatingNew && initialProduct?.id ? initialProduct.id : `prod-${now}-${rand}`,
       name: name.trim() || 'Nuevo Producto',
-      price: isConsult ? 0 : (Number.isFinite(parsedPrice) ? parsedPrice : 0),
+      price: isConsult ? 0 : Number.isFinite(parsedPrice) ? parsedPrice : 0,
       previousPrice:
-        isAvailable === 'Promocional:' && parsedPrevPrice !== undefined && Number.isFinite(parsedPrevPrice)
+        isAvailable === 'Promocional:' &&
+        parsedPrevPrice !== undefined &&
+        Number.isFinite(parsedPrevPrice)
           ? parsedPrevPrice
           : undefined,
       category: category.trim() || 'General',
@@ -383,12 +544,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         isAvailable === 'Disponible:' ||
         isAvailable === 'Promocional:' ||
         isAvailable === 'Variante:',
-      // Con cantidad => el producto CONTROLA stock (se descuenta por pedido). Sin cantidad => ilimitado.
-      hasStock: hideStockControl ? false : (hasStock && !(stockQuantity !== '' && parseInt(stockQuantity, 10) === 0)),
+      hasStock: hideStockControl
+        ? false
+        : hasStock && !(stockQuantity !== '' && parseInt(stockQuantity, 10) === 0),
       stockQuantity: hideStockControl
         ? undefined
-        : (hasStock && stockQuantity !== '' && !isNaN(parseInt(stockQuantity, 10)) ? parseInt(stockQuantity, 10) : undefined),
-      manageStock: hideStockControl ? false : (hasStock && stockQuantity !== '' && !isNaN(parseInt(stockQuantity, 10))),
+        : hasStock && stockQuantity !== '' && !isNaN(parseInt(stockQuantity, 10))
+          ? parseInt(stockQuantity, 10)
+          : undefined,
+      manageStock: hideStockControl
+        ? false
+        : hasStock && stockQuantity !== '' && !isNaN(parseInt(stockQuantity, 10)),
       isFeatured,
       badges: selectedBadges,
       variants: cleanedVariants,
@@ -397,7 +563,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       height,
       width,
       sku: sku.trim() || undefined,
-      barcode: barcode.trim() || undefined,
+      barcode: barcode.trim() || generateAutoBarcode(),
     };
 
     setIsSaving(true);
@@ -414,7 +580,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       onClose();
       return true;
     } catch (err: any) {
-      setSaveError(err?.message || 'No se pudo guardar el producto. Verifica tu sesión o conexión e intenta nuevamente.');
+      setSaveError(
+        err?.message ||
+          'No se pudo guardar el producto. Verifica tu sesión o conexión e intenta nuevamente.'
+      );
       return false;
     } finally {
       setIsSaving(false);
@@ -426,836 +595,83 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     await performSave();
   };
 
+  const hideStockSection = isAvailable === 'A consultar:' || isAvailable === 'Sin stock:';
+  const viewTitle = isDuplicating
+    ? 'Duplicar producto'
+    : initialProduct
+      ? 'Editar producto'
+      : 'Nuevo producto';
+
+  const dimensionsSummary =
+    weight || depth || height || width
+      ? [weight ? `${weight} kg` : '', depth && height && width ? `${depth}×${height}×${width} cm` : '']
+          .filter(Boolean)
+          .join(' · ')
+      : 'Opcional';
+
+  const codesSummary =
+    sku || barcode
+      ? [barcode ? `Cód.: ${barcode}` : '', sku ? `SKU: ${sku}` : ''].filter(Boolean).join(' · ')
+      : 'Código automático';
+
+  const variantsSummary =
+    variantsEnabled && variants.length > 0
+      ? `${variants.length} ${variants.length === 1 ? 'grupo' : 'grupos'}`
+      : 'Opcional';
+
+  const moreOptionsSummary = [
+    variantsEnabled && variants.length > 0
+      ? `${variants.length} ${variants.length === 1 ? 'variante' : 'variantes'}`
+      : 'Variantes',
+    weight || depth || height || width ? 'Dimensiones' : 'Peso y dimensiones',
+    barcode.trim() ? `Cód.: ${barcode.trim()}` : 'Código automático',
+  ].join(' · ');
+
+  const previewImageUrl = images[activePreviewIdx] || images[0] || '';
+
   return (
-    <>
-      <div className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in">
-        <div className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col justify-between overflow-y-auto overflow-x-hidden">
-          
-          {/* Header */}
-          <div className="p-4 sm:p-6 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-20">
-            <h2 className="text-lg md:text-xl font-bold text-slate-900">
-              {isDuplicating ? 'Duplicar producto' : (initialProduct ? 'Editar producto' : 'Agregar producto')}
-            </h2>
+    <div className="fixed inset-0 z-[105] bg-white flex flex-col overflow-hidden md:static md:inset-auto md:z-auto md:bg-white md:rounded-2xl md:border md:border-slate-200/80 md:min-h-[calc(100dvh-2rem)] md:overflow-visible animate-fade-in">
+      <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+        {/* Top Action Header: Desktop (Title + Cancelar / Guardar) & Mobile (<- Title | Guardar) */}
+        <header className="sticky top-0 z-20 bg-white border-b border-slate-200/80 shrink-0">
+          {/* Mobile Header */}
+          <div className="flex md:hidden items-center justify-between h-14 px-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={handleRequestClose}
+                className="p-1.5 -ml-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
+                aria-label="Volver"
+              >
+                <IoArrowBackOutline className="w-5 h-5" />
+              </button>
+              <h2 className="text-base font-bold text-slate-900 truncate">{viewTitle}</h2>
+            </div>
+
             <button
-              onClick={handleRequestClose}
-              className="text-slate-400 hover:text-slate-700 cursor-pointer p-1 rounded-md hover:bg-slate-100 transition-colors"
+              type="submit"
+              disabled={isSaving || (isCreatingNew && isLimitReached)}
+              className="text-sm font-semibold text-[#1b4d3e] hover:text-[#153e32] disabled:opacity-50 cursor-pointer px-2 py-1 rounded-lg"
             >
-              <IoCloseOutline className="w-6 h-6" />
+              {isSaving ? 'Guardando...' : 'Guardar'}
             </button>
           </div>
 
-          {/* Form Body */}
-          <form ref={formRef} onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 sm:space-y-6 flex-1 text-xs overflow-x-hidden">
-            
-            {/* Limit Reached Warning banner */}
-            {!initialProduct && isLimitReached && (
-              <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-3 text-amber-900 animate-fade-in">
-                <IoAlertCircleOutline className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <p className="font-bold text-xs">Límite de productos alcanzado</p>
-                  <p className="text-xs text-amber-800 leading-relaxed">
-                    Tu plan actual permite hasta {effectiveLimit} productos y ya has alcanzado la capacidad máxima. Para agregar nuevos productos a tu catálogo, debes mejorar tu plan.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* 1. Imágenes con soporte multi-imagen */}
-            <div>
-              <label className="block font-bold text-slate-800 mb-2">Imagen</label>
-              <div className="flex items-center gap-3 flex-wrap">
-                {images.map((imgUrl, idx) => (
-                  <div key={idx} className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-200 group bg-white">
-                    <img 
-                      src={imgUrl} 
-                      alt={`Product ${idx + 1}`} 
-                      className="w-full h-full object-contain" 
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" fill="%2394a3b8" viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>';
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveImage(idx)}
-                      className="absolute inset-0 bg-black/50 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                      title="Eliminar imagen"
-                    >
-                      <IoTrashOutline className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
-
-                {/* Botón '+' para agregar más imágenes */}
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  accept="image/*"
-                  onChange={handleImageFileChange}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddImage}
-                  disabled={isUploadingImage}
-                  className="w-16 h-16 sm:w-20 sm:h-20 bg-[#edf2f7] border-2 border-dashed border-slate-300 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-200 hover:border-slate-400 cursor-pointer transition-colors disabled:opacity-60"
-                  title="Subir imagen"
-                >
-                  {isUploadingImage ? (
-                    <div className="w-5 h-5 border-2 border-slate-400 border-t-[#1b4d3e] rounded-full animate-spin" />
-                  ) : (
-                    <IoAddOutline className="w-6 h-6 text-slate-400" />
-                  )}
-                </button>
-              </div>
-              <p className="mt-2 text-xs text-slate-500">
-                Tamaño recomendado 600x600
-              </p>
-            </div>
-
-            {/* 2. Nombre */}
-            <div>
-              <label className="block font-bold text-slate-800 mb-1.5">
-                Nombre <span className="text-emerald-600 font-bold">*</span>
-              </label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  setIsDirty(true);
-                }}
-                placeholder="Nombre del producto"
-                className="w-full px-3 py-2 bg-white rounded-md border border-emerald-600/70 focus:border-emerald-600 text-slate-900 outline-none shadow-2xs"
-                required
-              />
-            </div>
-
-            {/* 3. Descripción */}
-            <div>
-              <label className="block font-bold text-slate-800 mb-1.5">Descripción</label>
-              <textarea
-                value={description}
-                onChange={(e) => {
-                  setDescription(e.target.value);
-                  setIsDirty(true);
-                }}
-                placeholder="Descripción del producto..."
-                rows={3}
-                maxLength={1400}
-                className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-slate-900 outline-none resize-y"
-              />
-              <p className="mt-1 text-xs text-slate-500">Máximo 1400 caracteres</p>
-            </div>
-
-            {/* 4. Tipo & Stock con lista completa de opciones */}
-            <div className="space-y-3">
-              <div>
-                <label className="flex items-center gap-1 font-bold text-slate-800 mb-1.5">
-                  Tipo <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" /> <span className="text-emerald-600 font-bold">*</span>
-                </label>
-                <select
-                  value={isAvailable}
-                  onChange={(e) => {
-                    setIsAvailable(e.target.value);
-                    setIsDirty(true);
-                  }}
-                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md text-slate-800 border border-transparent focus:border-slate-300 outline-none cursor-pointer"
-                >
-                  <option value="Disponible:">Disponible:</option>
-                  <option value="Sin stock:">Sin stock:</option>
-                  <option value="Promocional:">Promocional:</option>
-                  <option value="A consultar:">A consultar:</option>
-                  <option value="Variante:">Variante:</option>
-                  <option value="Oculto:">Oculto:</option>
-                </select>
-              </div>
-
-              {/* Incluir stock disponible Toggle (oculto en tipo "A consultar:" y "Sin stock:") */}
-              {isAvailable !== 'A consultar:' && isAvailable !== 'Sin stock:' && (
-                <>
-                  <div className="flex items-center gap-3 pt-1">
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={hasStock}
-                        onChange={(e) => {
-                          setHasStock(e.target.checked);
-                          setIsDirty(true);
-                        }}
-                        className="sr-only peer"
-                      />
-                      <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-                    </label>
-                    <span className="text-xs text-slate-700 font-medium">Incluir stock disponible</span>
-                  </div>
-
-                  {/* Cantidad en stock (aparece cuando hasStock está activado) */}
-                  {hasStock && (
-                    <div className="space-y-1.5 animate-fade-in pl-1 pt-1 bg-slate-50/70 p-3 rounded-lg border border-slate-200">
-                      <label className="block font-bold text-slate-800 text-xs">
-                        Cantidad en stock <span className="text-emerald-600 font-bold">*</span>
-                      </label>
-                      <input
-                        type="number"
-                        value={stockQuantity}
-                        onChange={(e) => {
-                          setStockQuantity(e.target.value);
-                          setIsDirty(true);
-                        }}
-                        placeholder="0"
-                        className="w-32 px-3 py-1.5 bg-white rounded-md font-semibold text-slate-800 outline-none border border-slate-300 focus:border-[#1b4d3e]"
-                        min="0"
-                      />
-                      <p className="text-xs text-slate-500 leading-tight">
-                        Se descontará luego de cada pedido. Si no lo completás vamos a considerar que el stock es ilimitado.
-                      </p>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-
-            {/* 5. Precio & Precio original si es promocional (oculto en tipo "A consultar:") */}
-            {isAvailable !== 'A consultar:' && (
-              <div className={isAvailable === 'Promocional:' ? 'grid grid-cols-2 gap-3' : ''}>
-                <div>
-                  <label className="block font-bold text-slate-800 mb-1.5">
-                    Precio <span className="text-emerald-600 font-bold">*</span>
-                  </label>
-                  <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
-                    <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
-                    <input
-                      type="number"
-                      step="any"
-                      min="0"
-                      value={price}
-                      onChange={(e) => {
-                        setPrice(e.target.value);
-                        setIsDirty(true);
-                      }}
-                      className="w-full bg-transparent text-slate-900 outline-none"
-                      placeholder="0"
-                      required
-                    />
-                  </div>
-                  <p className="mt-1 text-xs text-slate-500">Precio base</p>
-                </div>
-
-                {/* Precio original para tipo Promocional */}
-                {isAvailable === 'Promocional:' && (
-                  <div className="animate-fade-in">
-                    <label className="block font-bold text-slate-800 mb-1.5">
-                      Precio original <span className="text-emerald-600 font-bold">*</span>
-                    </label>
-                    <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
-                      <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
-                      <input
-                        type="number"
-                        step="any"
-                        min="0"
-                        value={previousPrice}
-                        onChange={(e) => {
-                          setPreviousPrice(e.target.value);
-                          setIsDirty(true);
-                        }}
-                        className="w-full bg-transparent text-slate-900 outline-none"
-                        placeholder="0"
-                        required
-                      />
-                    </div>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Valor sin promoción
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* 6. Peso y dimensiones con cubo 3D */}
-            <div className="border border-slate-200 rounded-xl p-4 bg-[#fbfdfc] space-y-3.5">
+          {/* Desktop Header */}
+          <div className="hidden md:flex items-center justify-between h-[72px] px-8">
+            <h2 className="text-xl font-bold tracking-tight text-slate-900">{viewTitle}</h2>
+            <div className="flex items-center gap-2.5 shrink-0">
               <button
                 type="button"
-                onClick={() => setShowDimensions(!showDimensions)}
-                className="w-full flex items-center justify-between font-bold text-slate-800 hover:text-slate-900 cursor-pointer"
+                onClick={handleRequestClose}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 transition-colors cursor-pointer"
               >
-                <span className="flex items-center gap-1.5 text-sm">
-                  Peso y dimensiones <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
-                </span>
-                <span className="p-1 rounded-md border border-slate-200 bg-white">
-                  {showDimensions ? <IoChevronUpOutline className="w-3.5 h-3.5 text-slate-600" /> : <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-600" />}
-                </span>
+                Cancelar
               </button>
-
-              {showDimensions && (
-                <div className="space-y-4 pt-1 animate-fade-in">
-                  <p className="text-xs text-slate-500 leading-relaxed">
-                    Las dimensiones y el peso son campos obligatorios para activar la opción de envío a través de terceros. Permiten calcular el costo y la disponibilidad de las empresas para hacer el envío. Asegúrate de brindar la información correcta.
-                  </p>
-
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                    {/* Left: Peso */}
-                    <div className="md:col-span-7 space-y-1">
-                      <label className="block font-bold text-slate-700">Peso</label>
-                      <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
-                        <input
-                          type="text"
-                          value={weight}
-                          onChange={(e) => {
-                            setWeight(e.target.value);
-                            setIsDirty(true);
-                          }}
-                          placeholder="0,500"
-                          className="flex-1 px-3 py-2 bg-transparent text-slate-900 outline-none"
-                        />
-                        <span className="bg-[#1e5144] text-white px-3 py-2 font-bold text-xs flex items-center justify-center shrink-0">
-                          Kg.
-                        </span>
-                      </div>
-                      <span className="text-xs text-slate-400 block pt-0.5">Ej: 0,500 Kg</span>
-                    </div>
-
-                    {/* Right: 3D Box Cube Diagram */}
-                    <div className="md:col-span-5 flex justify-center py-1">
-                      <svg className="w-28 h-20 text-[#1e5144]" viewBox="0 0 120 90" fill="none" stroke="currentColor">
-                        <path d="M60 10 L100 30 L60 50 L20 30 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.05)" />
-                        <path d="M20 30 L60 50 L60 85 L20 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.1)" />
-                        <path d="M100 30 L60 50 L60 85 L100 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.15)" />
-                        <line x1="12" y1="35" x2="12" y2="60" stroke="#64748b" strokeDasharray="2 2" strokeWidth="1" />
-                        <text x="5" y="48" fontSize="8" fill="#64748b" fontFamily="sans-serif">Alto</text>
-                        <line x1="22" y1="72" x2="52" y2="88" stroke="#64748b" strokeDasharray="2 2" strokeWidth="1" />
-                        <text x="18" y="86" fontSize="8" fill="#64748b" fontFamily="sans-serif">Ancho</text>
-                        <line x1="68" y1="88" x2="98" y2="72" stroke="#64748b" strokeDasharray="2 2" strokeWidth="1" />
-                        <text x="75" y="86" fontSize="8" fill="#64748b" fontFamily="sans-serif">Profundidad</text>
-                      </svg>
-                    </div>
-                  </div>
-
-                  {/* Profundidad, Altura, Ancho */}
-                  <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
-                    <div className="space-y-1 min-w-0">
-                      <label className="block font-bold text-slate-700 text-xs truncate">Profundidad</label>
-                      <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
-                        <input
-                          type="text"
-                          value={depth}
-                          onChange={(e) => {
-                            setDepth(e.target.value);
-                            setIsDirty(true);
-                          }}
-                          placeholder="10"
-                          className="w-full min-w-0 px-1.5 sm:px-2 py-2 bg-transparent text-slate-900 outline-none"
-                        />
-                        <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-2 font-bold text-xs flex items-center justify-center shrink-0">
-                          Cm.
-                        </span>
-                      </div>
-                      <span className="text-xs text-slate-400 block pt-0.5">Ej: 10 cm</span>
-                    </div>
-
-                    <div className="space-y-1 min-w-0">
-                      <label className="block font-bold text-slate-700 text-xs truncate">Altura</label>
-                      <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
-                        <input
-                          type="text"
-                          value={height}
-                          onChange={(e) => {
-                            setHeight(e.target.value);
-                            setIsDirty(true);
-                          }}
-                          placeholder="30"
-                          className="w-full min-w-0 px-1.5 sm:px-2 py-2 bg-transparent text-slate-900 outline-none"
-                        />
-                        <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-2 font-bold text-xs flex items-center justify-center shrink-0">
-                          Cm.
-                        </span>
-                      </div>
-                      <span className="text-xs text-slate-400 block pt-0.5">Ej: 30 cm</span>
-                    </div>
-
-                    <div className="space-y-1 min-w-0">
-                      <label className="block font-bold text-slate-700 text-xs truncate">Ancho</label>
-                      <div className="flex rounded-lg overflow-hidden border border-slate-200 bg-[#edf2f7]">
-                        <input
-                          type="text"
-                          value={width}
-                          onChange={(e) => {
-                            setWidth(e.target.value);
-                            setIsDirty(true);
-                          }}
-                          placeholder="20"
-                          className="w-full min-w-0 px-1.5 sm:px-2 py-2 bg-transparent text-slate-900 outline-none"
-                        />
-                        <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-2 font-bold text-xs flex items-center justify-center shrink-0">
-                          Cm.
-                        </span>
-                      </div>
-                      <span className="text-xs text-slate-400 block pt-0.5">Ej: 20 cm</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* 6b. Código de barras y SKU (para Caja POS) */}
-            <div className="border border-slate-200 rounded-xl p-4 bg-[#fbfdfc] space-y-3.5">
-              <button
-                type="button"
-                onClick={() => setShowCodes(!showCodes)}
-                className="w-full flex items-center justify-between font-bold text-slate-800 hover:text-slate-900 cursor-pointer"
-              >
-                <span className="flex items-center gap-1.5 text-sm">
-                  Código de barras y SKU <span className="text-[11px] font-medium text-slate-400">(Caja)</span>
-                </span>
-                <span className="p-1 rounded-md border border-slate-200 bg-white">
-                  {showCodes ? <IoChevronUpOutline className="w-3.5 h-3.5 text-slate-600" /> : <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-600" />}
-                </span>
-              </button>
-
-              {showCodes && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 animate-fade-in">
-                  <div className="space-y-1">
-                    <label className="block font-bold text-slate-700 text-xs">Código de barras</label>
-                    <input
-                      type="text"
-                      value={barcode}
-                      onChange={(e) => {
-                        setBarcode(e.target.value);
-                        setIsDirty(true);
-                      }}
-                      placeholder="Ej: 7751234567890"
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:bg-white focus:border-slate-300 text-slate-900 outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="block font-bold text-slate-700 text-xs">SKU</label>
-                    <input
-                      type="text"
-                      value={sku}
-                      onChange={(e) => {
-                        setSku(e.target.value);
-                        setIsDirty(true);
-                      }}
-                      placeholder="Ej: POLO-NEG-M"
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:bg-white focus:border-slate-300 text-slate-900 outline-none"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* 7. Categoría con Input + 'Elegir' Dropdown */}
-            <div className="relative">
-              <label className="block font-bold text-slate-800 mb-1.5">
-                Categoría <span className="text-emerald-600 font-bold">*</span>
-              </label>
-              <div className="relative">
-                <div
-                  ref={categoryPickerRef}
-                  className="flex rounded-lg border border-emerald-600/70 overflow-hidden bg-white shadow-2xs"
-                >
-                  <input
-                    type="text"
-                    value={category}
-                    onChange={(e) => {
-                      setCategory(e.target.value);
-                      setIsDirty(true);
-                    }}
-                    placeholder="01. Nombre de la categoría"
-                    className="flex-1 min-w-0 px-3 py-2 text-slate-900 outline-none bg-transparent"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setIsCategoryDropdownOpen((v) => !v)}
-                    className="bg-[#edf2f7] hover:bg-slate-200 text-slate-700 px-3 py-2 font-semibold text-xs border-l border-slate-200 flex items-center gap-1.5 cursor-pointer shrink-0"
-                  >
-                    <span>Elegir</span>
-                    <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500" />
-                  </button>
-                </div>
-
-                <AnchoredPopover
-                  open={isCategoryDropdownOpen}
-                  anchorRef={categoryPickerRef}
-                  onClose={() => setIsCategoryDropdownOpen(false)}
-                  placement="bottom-end"
-                  zIndex={10010}
-                  className="w-52 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 animate-scale-in"
-                >
-                  <div className="px-3 py-1.5 text-xs font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
-                    Categorías
-                  </div>
-                  {existingCategories.map((catItem) => (
-                    <button
-                      key={catItem}
-                      type="button"
-                      onClick={() => {
-                        setCategory(catItem);
-                        setIsCategoryDropdownOpen(false);
-                        setIsDirty(true);
-                      }}
-                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 font-medium cursor-pointer"
-                    >
-                      {catItem}
-                    </button>
-                  ))}
-                </AnchoredPopover>
-              </div>
-
-              <p className="mt-1 text-xs text-slate-500">
-                Numera tus categorías para ordenarlas como quieras
-              </p>
-
-              <div className="flex items-center gap-3 mt-3">
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={isFeatured}
-                    onChange={(e) => {
-                      setIsFeatured(e.target.checked);
-                      setIsDirty(true);
-                    }}
-                    className="sr-only peer"
-                  />
-                  <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-                </label>
-                <span className="text-xs text-slate-700 font-medium">Destacar</span>
-              </div>
-            </div>
-
-            {/* 8. Insignias */}
-            <div>
-              <label className="block font-bold text-slate-800 mb-1.5">Insignias</label>
-              <div className="flex flex-wrap gap-1.5">
-                {availableBadges.map((badge) => {
-                  const isSelected = selectedBadges.includes(badge.label);
-                  return (
-                    <button
-                      key={badge.id}
-                      type="button"
-                      onClick={() => handleToggleBadge(badge.label)}
-                      className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                      }`}
-                    >
-                      <span>{badge.emoji}</span>
-                      <span>{badge.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="mt-2 text-xs text-slate-500">
-                Se muestran sobre el nombre del producto en tu tienda. Puedes elegir hasta 3.
-              </p>
-            </div>
-
-            {/* 9. Variantes con 'Definir' Min/Max y Stock */}
-            <div className="space-y-4 pt-2">
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1 font-bold text-slate-800 text-sm">
-                  Variantes <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
-                </span>
-              </div>
-
-              {variants.map((v, vIdx) => {
-                const isCollapsed = Boolean(collapsedVariants[v.id]);
-
-                return (
-                  <div key={v.id} className="border border-slate-200 rounded-xl p-3 sm:p-4 bg-[#f8fafc] space-y-3 overflow-hidden transition-all duration-200">
-                    <div className="flex items-center justify-between gap-2">
-                      <input
-                        type="text"
-                        value={v.title}
-                        placeholder="Ej.: Talla, Color, Sabor"
-                        onChange={(e) => {
-                          const updated = [...variants];
-                          updated[vIdx].title = e.target.value;
-                          setVariants(updated);
-                          setIsDirty(true);
-                        }}
-                        className="font-bold bg-white px-2.5 py-1.5 rounded border border-slate-300 text-slate-800 flex-1 min-w-0 placeholder:font-normal placeholder:text-slate-400"
-                      />
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const updated = variants.filter((_, idx) => idx !== vIdx);
-                            setVariants(updated);
-                            setIsDirty(true);
-                          }}
-                          className="text-slate-400 hover:text-red-500 cursor-pointer p-1 shrink-0 rounded hover:bg-slate-200/50"
-                          title="Eliminar variante"
-                        >
-                          <IoCloseOutline className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Collapsed summary preview */}
-                    {isCollapsed ? (
-                      <div
-                        onClick={() => handleToggleVariantCollapse(v.id)}
-                        className="flex items-center justify-between text-xs text-slate-500 cursor-pointer hover:bg-slate-100/80 -mx-1 px-2 py-1.5 rounded-lg transition-colors border-t border-slate-200/50 pt-2"
-                      >
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="px-2 py-0.5 bg-slate-200/80 rounded font-medium text-slate-700">
-                            {v.options.length} {v.options.length === 1 ? 'opción' : 'opciones'}
-                          </span>
-                          <span className={`px-2 py-0.5 rounded font-medium ${v.isRequired ? 'bg-emerald-100 text-[#1b4d3e]' : 'bg-slate-200/50 text-slate-600'}`}>
-                            {v.isRequired ? 'Obligatorio' : 'Opcional'}
-                          </span>
-                          <span className="capitalize text-slate-600">
-                            Elección: {v.selectionType}
-                          </span>
-                        </div>
-                        <span className="text-[#1b4d3e] font-semibold text-xs hover:underline shrink-0 flex items-center gap-0.5">
-                          <span>Editar</span>
-                          <IoChevronDownOutline className="w-3 h-3" />
-                        </span>
-                      </div>
-                    ) : (
-                      /* Expanded full variant details (matching image_63427ecd.png) */
-                      <div className="space-y-3 pt-1 border-t border-slate-200/60 animate-fade-in">
-                        <p className="text-xs text-slate-500">
-                          Recomendamos utilizar solo 1 palabra. Ej.: Elegir color
-                        </p>
-
-                        {/* Obligatorio toggle */}
-                        <div className="flex items-center gap-3">
-                          <label className="relative inline-flex items-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={v.isRequired}
-                              onChange={(e) => {
-                                const updated = [...variants];
-                                updated[vIdx].isRequired = e.target.checked;
-                                setVariants(updated);
-                                setIsDirty(true);
-                              }}
-                              className="sr-only peer"
-                            />
-                            <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-                          </label>
-                          <span className="text-xs text-slate-700 font-semibold">Obligatorio</span>
-                        </div>
-                        <p className="text-xs text-slate-500">
-                          Al activarlo, el usuario deberá indicar su elección para continuar.
-                        </p>
-
-                        {/* Cuántas opciones podrá elegir */}
-                        <div className="pt-2">
-                          <span className="block font-bold text-slate-800 mb-2">
-                            ¿Cuántas opciones podrá elegir? <span className="text-emerald-600 font-bold">*</span>
-                          </span>
-                          <div className="flex gap-2">
-                            {(['una', 'ilimitadas', 'definir'] as const).map((opt) => (
-                              <button
-                                key={opt}
-                                type="button"
-                                onClick={() => {
-                                  const updated = [...variants];
-                                  updated[vIdx].selectionType = opt;
-                                  setVariants(updated);
-                                  setIsDirty(true);
-                                }}
-                                className={`px-3 py-1.5 rounded-md text-xs font-semibold capitalize transition-colors cursor-pointer border ${
-                                  v.selectionType === opt
-                                    ? 'bg-white border-[#1b4d3e] text-[#1b4d3e] shadow-xs'
-                                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                                }`}
-                              >
-                                {opt}
-                              </button>
-                            ))}
-                          </div>
-
-                          {/* Definir Mínimo y Máximo */}
-                          {v.selectionType === 'definir' && (
-                            <div className="grid grid-cols-2 gap-3 pt-3 animate-fade-in bg-white p-3 rounded-lg border border-slate-200 mt-2">
-                              <div>
-                                <label className="block font-bold text-slate-700 text-xs mb-1">
-                                  Mínimo de opciones <span className="text-emerald-600">*</span>
-                                </label>
-                                <input
-                                  type="number"
-                                  value={v.minSelections ?? 1}
-                                  onChange={(e) => {
-                                    const updated = [...variants];
-                                    updated[vIdx].minSelections = parseInt(e.target.value) || 1;
-                                    setVariants(updated);
-                                    setIsDirty(true);
-                                  }}
-                                  min="1"
-                                  className="w-full px-2.5 py-1.5 bg-[#edf2f7] border border-slate-200 rounded outline-none"
-                                />
-                              </div>
-                              <div>
-                                <label className="block font-bold text-slate-700 text-xs mb-1">
-                                  Máximo de opciones <span className="text-emerald-600">*</span>
-                                </label>
-                                <input
-                                  type="number"
-                                  value={v.maxSelections ?? 3}
-                                  onChange={(e) => {
-                                    const updated = [...variants];
-                                    updated[vIdx].maxSelections = parseInt(e.target.value) || 1;
-                                    setVariants(updated);
-                                    setIsDirty(true);
-                                  }}
-                                  min="1"
-                                  className="w-full px-2.5 py-1.5 bg-[#edf2f7] border border-slate-200 rounded outline-none"
-                                />
-                              </div>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Opciones list con 'Incluir stock disponible' */}
-                        <div className="space-y-3 pt-2">
-                          <span className="block font-bold text-slate-800">Opciones</span>
-                          {v.options.map((opt, oIdx) => (
-                            <div key={opt.id} className="bg-white p-2.5 sm:p-3 rounded-lg border border-slate-200 space-y-2.5 overflow-hidden">
-                              <div className="flex items-center gap-1.5 sm:gap-2">
-                                <input
-                                  type="text"
-                                  value={opt.name}
-                                  placeholder="Ej.: M, Rojo, 250ml"
-                                  onChange={(e) => {
-                                    const updated = [...variants];
-                                    updated[vIdx].options[oIdx].name = e.target.value;
-                                    setVariants(updated);
-                                    setIsDirty(true);
-                                  }}
-                                  className="flex-1 min-w-0 px-2 sm:px-2.5 py-1.5 bg-[#edf2f7] rounded border border-transparent focus:bg-white focus:border-slate-300 outline-none placeholder:text-slate-400"
-                                />
-                                <div className="flex items-center bg-[#edf2f7] rounded px-1.5 sm:px-2 py-1.5 shrink-0">
-                                  <span className="text-slate-400 mr-1 text-xs font-medium">S/</span>
-                                  <input
-                                    type="number"
-                                    step="any"
-                                    value={opt.price === 0 ? '' : opt.price}
-                                    placeholder="0"
-                                    onChange={(e) => {
-                                      const updated = [...variants];
-                                      const val = e.target.value;
-                                      updated[vIdx].options[oIdx].price = val === '' ? 0 : parseFloat(val) || 0;
-                                      setVariants(updated);
-                                      setIsDirty(true);
-                                    }}
-                                    className="w-10 sm:w-14 bg-transparent text-slate-800 outline-none"
-                                  />
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const updated = [...variants];
-                                    updated[vIdx].options[oIdx].visible = !opt.visible;
-                                    setVariants(updated);
-                                    setIsDirty(true);
-                                  }}
-                                  className="text-slate-400 hover:text-slate-700 cursor-pointer p-1 shrink-0"
-                                  title="Visibilidad"
-                                >
-                                  {opt.visible ? <IoEyeOutline className="w-4 h-4 text-emerald-700" /> : <IoEyeOffOutline className="w-4 h-4 text-slate-400" />}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveOption(vIdx, oIdx)}
-                                  className="text-slate-400 hover:text-red-500 cursor-pointer p-1 shrink-0"
-                                  title="Eliminar opción"
-                                >
-                                  <IoCloseOutline className="w-4 h-4" />
-                                </button>
-                              </div>
-
-                              {/* Stock disponible Toggle + Input */}
-                              <div className="space-y-1.5 pt-1 border-t border-slate-100">
-                                <div className="flex items-center gap-2">
-                                  <label className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                      type="checkbox"
-                                      checked={opt.hasStock}
-                                      onChange={(e) => {
-                                        const updated = [...variants];
-                                        updated[vIdx].options[oIdx].hasStock = e.target.checked;
-                                        setVariants(updated);
-                                        setIsDirty(true);
-                                      }}
-                                      className="sr-only peer"
-                                    />
-                                    <div className="w-8 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-                                  </label>
-                                  <span className="text-xs text-slate-700 font-medium">Incluir stock disponible</span>
-                                </div>
-
-                                {opt.hasStock && (
-                                  <div className="space-y-1 animate-fade-in pl-1">
-                                    <input
-                                      type="number"
-                                      value={opt.stockQuantity ?? ''}
-                                      placeholder="Ilimitado"
-                                      onChange={(e) => {
-                                        const updated = [...variants];
-                                        const raw = e.target.value.trim();
-                                        updated[vIdx].options[oIdx].stockQuantity = raw === '' ? undefined : Math.max(0, parseInt(raw, 10) || 0);
-                                        setVariants(updated);
-                                        setIsDirty(true);
-                                      }}
-                                      className="w-24 px-2.5 py-1 bg-[#edf2f7] rounded border border-slate-200 font-semibold text-slate-800 outline-none"
-                                      min="0"
-                                    />
-                                    <p className="text-xs text-slate-500 leading-tight">
-                                      Se descontará luego de cada pedido. Si no lo completás vamos a considerar que el stock es ilimitado.
-                                    </p>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-
-                          <p className="text-xs text-slate-500">
-                            El precio que ingreses se sumará al valor base del producto.
-                          </p>
-
-                          <button
-                            type="button"
-                            onClick={() => handleAddOption(vIdx)}
-                            className="flex items-center gap-1 text-xs font-bold text-[#1b4d3e] hover:underline cursor-pointer pt-1"
-                          >
-                            <IoAddOutline className="w-4 h-4 stroke-[3]" />
-                            <span>Agregar opción</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-
-              <button
-                type="button"
-                onClick={handleAddVariant}
-                className="w-full py-2.5 border-2 border-[#1b4d3e] text-[#1b4d3e] font-bold rounded-lg hover:bg-emerald-50 transition-colors flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <IoAddOutline className="w-4 h-4 stroke-[3]" />
-                <span>Agregar variante</span>
-              </button>
-            </div>
-
-            {/* Submit button inside drawer */}
-            <div className="pt-6 pb-6 border-t border-slate-100 mt-6 space-y-3">
-              {saveError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2.5 text-rose-800 text-xs">
-                  <IoAlertCircleOutline className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span>{saveError}</span>
-                </div>
-              )}
               <button
                 type="submit"
                 disabled={isSaving || (isCreatingNew && isLimitReached)}
-                className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md transition-colors shadow-sm cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold transition-colors shadow-2xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {isSaving ? (
                   <>
@@ -1263,16 +679,1263 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     <span>Guardando...</span>
                   </>
                 ) : (
-                  isDuplicating
-                    ? (isLimitReached ? 'Límite de productos alcanzado' : 'Guardar producto')
-                    : (initialProduct ? 'Guardar cambios' : (isLimitReached ? 'Límite de productos alcanzado' : 'Agregar producto'))
+                  'Guardar'
                 )}
               </button>
             </div>
-          </form>
-        </div>
-      </div>
+          </div>
+        </header>
 
-    </>
+        {/* Scrollable Content Body */}
+        <div className="flex-1 overflow-y-auto md:overflow-visible px-4 py-5 sm:px-8 sm:py-8">
+          <div className="max-w-5xl mx-auto space-y-5">
+            {/* Limit Reached Warning */}
+            {!initialProduct && isLimitReached && (
+              <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-3 text-amber-900">
+                <IoAlertCircleOutline className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-bold text-xs sm:text-sm">Límite de productos alcanzado</p>
+                  <p className="text-xs text-amber-800 leading-relaxed">
+                    Tu plan actual permite hasta {effectiveLimit} productos y ya alcanzaste el máximo. Mejora tu plan para seguir publicando.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Save Error Alert */}
+            {saveError && (
+              <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl flex items-start gap-2.5 text-rose-800 text-xs sm:text-sm">
+                <IoAlertCircleOutline className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                <span>{saveError}</span>
+              </div>
+            )}
+
+            {/* 2-Column Split on Desktop, 1-Column Stack on Mobile */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10 items-start">
+              {/* Left Column: Photo Uploader */}
+              <div className="md:col-span-5 space-y-3">
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  accept="image/*"
+                  multiple
+                  onChange={handleImageFileChange}
+                  className="hidden"
+                />
+
+                {images.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={handleAddImage}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setIsDraggingPhoto(true);
+                    }}
+                    onDragLeave={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setIsDraggingPhoto(false);
+                    }}
+                    onDrop={handlePhotoDrop}
+                    disabled={isUploadingImage}
+                    className={`w-full h-44 md:aspect-square md:h-auto rounded-2xl flex flex-col items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60 border ${
+                      isDraggingPhoto
+                        ? 'bg-[#ecfdf5] border-[#1b4d3e] border-dashed'
+                        : 'bg-[#f4f4f5] hover:bg-[#ececee] border-transparent hover:border-slate-200'
+                    }`}
+                  >
+                    {isUploadingImage ? (
+                      <div className="w-7 h-7 border-2 border-slate-300 border-t-[#1b4d3e] rounded-full animate-spin" />
+                    ) : (
+                      <CameraPlusIcon className="w-7 h-7 text-slate-800" />
+                    )}
+                    <span className="text-sm font-bold text-slate-900">
+                      {isUploadingImage ? 'Subiendo foto...' : 'Agregar fotos'}
+                    </span>
+                  </button>
+                ) : (
+                  <div className="space-y-3">
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setIsDraggingPhoto(true);
+                      }}
+                      onDragLeave={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setIsDraggingPhoto(false);
+                      }}
+                      onDrop={handlePhotoDrop}
+                      className={`relative w-full h-56 md:aspect-square md:h-auto rounded-2xl bg-[#f4f4f5] border overflow-hidden flex items-center justify-center p-4 transition-colors ${
+                        isDraggingPhoto ? 'border-[#1b4d3e] bg-[#ecfdf5]' : 'border-slate-200/80'
+                      }`}
+                    >
+                      <img
+                        src={previewImageUrl}
+                        alt={name || 'Foto del producto'}
+                        className="max-w-full max-h-full object-contain rounded-lg"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveImage(activePreviewIdx)}
+                        className="absolute top-3 right-3 p-2 rounded-xl bg-white/95 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200/90 shadow-xs cursor-pointer transition-colors"
+                        title="Eliminar foto"
+                      >
+                        <IoTrashOutline className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Multi-image Thumbnail Strip */}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {images.map((imgUrl, idx) => (
+                        <div
+                          key={`${imgUrl}-${idx}`}
+                          onClick={() => setActivePreviewIdx(idx)}
+                          className={`relative w-14 h-14 rounded-xl overflow-hidden border bg-white cursor-pointer group transition-all ${
+                            idx === activePreviewIdx
+                              ? 'border-[#1b4d3e] ring-2 ring-[#1b4d3e]/20'
+                              : 'border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <img
+                            src={imgUrl}
+                            alt={`Miniatura ${idx + 1}`}
+                            className="w-full h-full object-contain p-0.5"
+                          />
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveImage(idx);
+                            }}
+                            className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-slate-900/80 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                            title="Quitar imagen"
+                          >
+                            <IoCloseOutline className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+
+                      <button
+                        type="button"
+                        onClick={handleAddImage}
+                        disabled={isUploadingImage}
+                        className="w-14 h-14 rounded-xl bg-[#f4f4f5] hover:bg-slate-200/80 border border-dashed border-slate-300 flex items-center justify-center text-slate-600 cursor-pointer transition-colors disabled:opacity-50"
+                        title="Agregar otra foto"
+                      >
+                        {isUploadingImage ? (
+                          <div className="w-4 h-4 border-2 border-slate-300 border-t-[#1b4d3e] rounded-full animate-spin" />
+                        ) : (
+                          <IoAddOutline className="w-5 h-5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <p className="text-xs text-slate-400">
+                  Tamaño recomendado 600x600 · Arrastra o sube varias fotos
+                </p>
+              </div>
+
+              {/* Right Column: Main Product Form Fields */}
+              <div className="md:col-span-7 space-y-4">
+                {/* 1. Nombre del producto */}
+                <div>
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setIsDirty(true);
+                    }}
+                    placeholder="Nombre del producto"
+                    className="w-full px-4 py-3 bg-white rounded-xl border border-slate-300 focus:border-[#1b4d3e] focus:ring-2 focus:ring-[#1b4d3e]/10 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all"
+                    required
+                  />
+                </div>
+
+                {/* 2. Descripción */}
+                <div>
+                  <textarea
+                    value={description}
+                    onChange={(e) => {
+                      setDescription(e.target.value);
+                      setIsDirty(true);
+                    }}
+                    placeholder="Descripción"
+                    rows={2}
+                    maxLength={1400}
+                    className="w-full px-4 py-3 bg-white rounded-xl border border-slate-300 focus:border-[#1b4d3e] focus:ring-2 focus:ring-[#1b4d3e]/10 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all resize-y min-h-[50px]"
+                  />
+                </div>
+
+                {/* 3. Tipo y Precio por unidad (+ Precio original si Promocional) */}
+                <div className="space-y-3">
+                  <div
+                    className={
+                      isAvailable !== 'Promocional:' && isAvailable !== 'A consultar:'
+                        ? 'grid grid-cols-1 sm:grid-cols-2 gap-3'
+                        : ''
+                    }
+                  >
+                    <div className="relative flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-4 py-3 transition-all">
+                      <span className="text-xs font-semibold text-slate-400 mr-2 shrink-0">
+                        Tipo
+                      </span>
+                      <select
+                        value={isAvailable}
+                        onChange={(e) => {
+                          setIsAvailable(e.target.value);
+                          setIsDirty(true);
+                        }}
+                        aria-label="Tipo y disponibilidad del producto"
+                        className="w-full min-w-0 bg-transparent text-sm font-medium text-slate-900 outline-none cursor-pointer appearance-none pr-6"
+                      >
+                        <option value="Disponible:">Disponible</option>
+                        <option value="Promocional:">Promocional</option>
+                        <option value="A consultar:">A consultar</option>
+                        <option value="Sin stock:">Sin stock</option>
+                        <option value="Variante:">Variante</option>
+                        <option value="Oculto:">Oculto</option>
+                      </select>
+                      <IoChevronDownOutline className="w-4 h-4 text-slate-500 pointer-events-none absolute right-3.5" />
+                    </div>
+
+                    {isAvailable !== 'Promocional:' && isAvailable !== 'A consultar:' && (
+                      <div className="flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-4 py-3 transition-all">
+                        {price !== '' && (
+                          <span className="text-sm font-medium text-slate-500 mr-1.5 shrink-0">
+                            S/
+                          </span>
+                        )}
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          value={price}
+                          onChange={(e) => {
+                            setPrice(e.target.value);
+                            setIsDirty(true);
+                          }}
+                          placeholder="Precio por unidad"
+                          className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none tabular-nums"
+                          required
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {isAvailable === 'Promocional:' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-fade-in">
+                      <div className="flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-4 py-3 transition-all">
+                        {price !== '' && (
+                          <span className="text-sm font-medium text-slate-500 mr-1.5 shrink-0">
+                            S/
+                          </span>
+                        )}
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          value={price}
+                          onChange={(e) => {
+                            setPrice(e.target.value);
+                            setIsDirty(true);
+                          }}
+                          placeholder="Precio promocional"
+                          className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none tabular-nums"
+                          required
+                        />
+                      </div>
+
+                      <div className="flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-4 py-3 transition-all">
+                        {previousPrice !== '' && (
+                          <span className="text-sm font-medium text-slate-500 mr-1.5 shrink-0">
+                            S/
+                          </span>
+                        )}
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          value={previousPrice}
+                          onChange={(e) => {
+                            setPreviousPrice(e.target.value);
+                            setIsDirty(true);
+                          }}
+                          placeholder="Precio original (tachado)"
+                          className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none tabular-nums"
+                          required
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {isAvailable === 'A consultar:' && (
+                    <div className="px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                      El precio se muestra como <strong>A consultar</strong> (se coordina con el cliente).
+                    </div>
+                  )}
+                </div>
+
+                {/* 4. Categoría (seleccionar, cambiar o crear nueva directamente aquí) */}
+                <div ref={categoryComboboxRef} className="relative">
+                  <div
+                    className={`flex items-center gap-1.5 bg-white rounded-xl border px-4 py-3 transition-all ${
+                      isCategoryMenuOpen
+                        ? 'border-[#1b4d3e] ring-2 ring-[#1b4d3e]/10'
+                        : 'border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10'
+                    }`}
+                  >
+                    <input
+                      ref={categoryInputRef}
+                      type="text"
+                      value={category}
+                      onFocus={() => {
+                        setCategorySearchQuery('');
+                        setIsCategoryMenuOpen(true);
+                      }}
+                      onClick={() => setIsCategoryMenuOpen(true)}
+                      onChange={(e) => {
+                        setCategory(e.target.value);
+                        setCategorySearchQuery(e.target.value);
+                        setIsCategoryMenuOpen(true);
+                        setIsDirty(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && isCategoryMenuOpen) {
+                          e.preventDefault();
+                          setIsCategoryMenuOpen(false);
+                        } else if (e.key === 'Escape') {
+                          setIsCategoryMenuOpen(false);
+                        }
+                      }}
+                      placeholder="Categoría (elige o escribe una nueva)"
+                      aria-label="Categoría del producto"
+                      className="w-full min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+                    />
+
+                    {trimmedCategory && !hasExactSavedCategory && (
+                      <span className="shrink-0 px-2 py-0.5 rounded-md bg-[#ecfdf5] text-[#1b4d3e] text-[11px] font-semibold">
+                        Nueva
+                      </span>
+                    )}
+
+                    {category !== '' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCategory('');
+                          setCategorySearchQuery('');
+                          setIsCategoryMenuOpen(true);
+                          setIsDirty(true);
+                          categoryInputRef.current?.focus();
+                        }}
+                        className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0 transition-colors"
+                        title="Cambiar o limpiar categoría"
+                        aria-label="Limpiar categoría"
+                      >
+                        <IoCloseOutline className="w-4 h-4" />
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCategorySearchQuery('');
+                        setIsCategoryMenuOpen((prev) => !prev);
+                      }}
+                      className="p-1 -mr-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer shrink-0 transition-colors"
+                      title="Ver categorías"
+                      aria-label="Ver categorías"
+                    >
+                      <IoChevronDownOutline
+                        className={`w-4 h-4 transition-transform ${
+                          isCategoryMenuOpen ? 'rotate-180 text-[#1b4d3e]' : ''
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {isCategoryMenuOpen && (
+                    <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden animate-fade-in">
+                      {trimmedCategory && !hasExactSavedCategory && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCategory(trimmedCategory);
+                            setCategorySearchQuery('');
+                            setIsCategoryMenuOpen(false);
+                            setIsDirty(true);
+                          }}
+                          className="w-full flex items-center gap-2 px-3.5 py-2.5 text-sm font-semibold text-[#1b4d3e] bg-[#ecfdf5]/70 hover:bg-[#ecfdf5] border-b border-slate-100 text-left cursor-pointer transition-colors"
+                        >
+                          <IoAddOutline className="w-4 h-4 shrink-0" />
+                          <span className="truncate">Crear categoría “{trimmedCategory}”</span>
+                        </button>
+                      )}
+
+                      {filteredCategoryOptions.length > 0 ? (
+                        <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
+                          {filteredCategoryOptions.map((catItem) => {
+                            const selected =
+                              catItem.trim().toLowerCase() === trimmedCategory.toLowerCase();
+                            return (
+                              <button
+                                key={catItem}
+                                type="button"
+                                onClick={() => {
+                                  setCategory(catItem);
+                                  setCategorySearchQuery('');
+                                  setIsCategoryMenuOpen(false);
+                                  setIsDirty(true);
+                                }}
+                                className={`w-full flex items-center justify-between px-3.5 py-2.5 text-sm text-left cursor-pointer transition-colors ${
+                                  selected
+                                    ? 'bg-[#ecfdf5] text-[#1b4d3e] font-semibold'
+                                    : 'hover:bg-slate-50 text-slate-700'
+                                }`}
+                              >
+                                <span className="truncate">{catItem}</span>
+                                {selected && <IoCheckmarkOutline className="w-4 h-4 shrink-0" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        !trimmedCategory && (
+                          <div className="px-3.5 py-3 text-xs text-slate-500">
+                            Aún no tienes categorías. Escribe arriba el nombre para crear la primera.
+                          </div>
+                        )
+                      )}
+
+                      {(trimmedCategory === '' || hasExactSavedCategory) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCategory('');
+                            setCategorySearchQuery('');
+                            setIsCategoryMenuOpen(true);
+                            setIsDirty(true);
+                            categoryInputRef.current?.focus();
+                          }}
+                          className="w-full flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-[#1b4d3e] hover:bg-slate-50 border-t border-slate-100 text-left cursor-pointer transition-colors"
+                        >
+                          <IoAddOutline className="w-4 h-4 shrink-0" />
+                          <span>Agregar nueva categoría</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* 5. Destacar producto (primer plano) */}
+                <div className="flex items-center justify-between gap-4 py-1">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-900">Destacar producto</div>
+                    <div className="text-xs text-slate-500">
+                      Aparecerá primero en tu tienda pública
+                    </div>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={isFeatured}
+                      onChange={(e) => {
+                        setIsFeatured(e.target.checked);
+                        setIsDirty(true);
+                      }}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#1b4d3e]" />
+                  </label>
+                </div>
+
+                {/* 6. Insignias (primer plano - hasta 3) */}
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-sm font-semibold text-slate-900">Insignias</span>
+                    <span className="text-xs text-slate-400">
+                      {selectedBadges.length}/3 seleccionadas · opcional
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {availableBadges.map((badge) => {
+                      const isSelected = selectedBadges.includes(badge.label);
+                      return (
+                        <button
+                          key={badge.id}
+                          type="button"
+                          onClick={() => handleToggleBadge(badge.label)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span>{badge.emoji}</span>
+                          <span>{badge.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 5. Stock opcional (Sin cantidad / Con cantidad + stepper Cantidad) */}
+                {!hideStockSection ? (
+                  <div className="pt-2 space-y-3">
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="text-base font-bold text-slate-900">Stock</span>
+                      <span className="text-xs font-normal text-slate-500">opcional</span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHasStock(false);
+                          setIsDirty(true);
+                        }}
+                        className={`py-2.5 px-4 rounded-full text-sm transition-colors cursor-pointer border ${
+                          !hasStock
+                            ? 'bg-[#ecfdf5] border-[#1b4d3e] text-[#1b4d3e] font-semibold'
+                            : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50 font-medium'
+                        }`}
+                      >
+                        Sin cantidad
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHasStock(true);
+                          if (stockQuantity === '') setStockQuantity('0');
+                          setIsDirty(true);
+                        }}
+                        className={`py-2.5 px-4 rounded-full text-sm transition-colors cursor-pointer border ${
+                          hasStock
+                            ? 'bg-[#ecfdf5] border-[#1b4d3e] text-[#1b4d3e] font-semibold'
+                            : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50 font-medium'
+                        }`}
+                      >
+                        Con cantidad
+                      </button>
+                    </div>
+
+                    {hasStock && (
+                      <div className="flex items-center justify-between gap-4 pt-1 animate-fade-in">
+                        <div>
+                          <div className="text-sm font-semibold text-slate-900">Cantidad</div>
+                          <div className="text-xs text-slate-400">
+                            Se descuenta luego de cada pedido
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleStepStock(-1)}
+                            disabled={parsedQty <= 0}
+                            aria-label="Disminuir stock"
+                            className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 flex items-center justify-center text-slate-700 cursor-pointer transition-colors"
+                          >
+                            <IoRemoveOutline className="w-4 h-4" />
+                          </button>
+                          <input
+                            type="number"
+                            min="0"
+                            value={stockQuantity === '' ? '0' : stockQuantity}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              if (raw === '') {
+                                setStockQuantity('');
+                              } else {
+                                setStockQuantity(String(Math.max(0, parseInt(raw, 10) || 0)));
+                              }
+                              setIsDirty(true);
+                            }}
+                            className="w-14 h-10 text-center text-sm font-semibold text-slate-900 tabular-nums outline-none bg-transparent border border-transparent focus:border-slate-300 rounded-xl"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleStepStock(1)}
+                            aria-label="Aumentar stock"
+                            className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 cursor-pointer transition-colors"
+                          >
+                            <IoAddOutline className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="pt-1">
+                    <div className="px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                      Stock desactivado porque el tipo actual es{' '}
+                      <strong>{isAvailable.replace(':', '')}</strong>.
+                    </div>
+                  </div>
+                )}
+
+                {/* 6. Más opciones clickable row */}
+                <div className="border-t border-slate-200 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreOptionsPage('menu');
+                      setShowMoreOptionsModal(true);
+                    }}
+                    className="w-full flex items-center justify-between gap-3 py-2 px-1 -mx-1 rounded-xl hover:bg-slate-50 text-left group cursor-pointer transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-900 group-hover:text-[#1b4d3e] transition-colors">
+                        Más opciones
+                      </div>
+                      <div className="text-xs text-slate-500 truncate mt-0.5">
+                        {moreOptionsSummary}
+                      </div>
+                    </div>
+                    <IoChevronForwardOutline className="w-4 h-4 text-slate-400 group-hover:text-slate-700 shrink-0" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </form>
+
+      {/* ====================================================================
+          MODAL / BOTTOM SHEET: MÁS OPCIONES (Categorías, Estado/Insignias, Peso/Dimensiones, Códigos POS)
+          ==================================================================== */}
+      {showMoreOptionsModal &&
+        createPortal(
+          <div
+            onClick={() => setShowMoreOptionsModal(false)}
+            className="fixed inset-0 z-[125] bg-black/50 backdrop-blur-xs flex items-end md:items-center justify-center md:p-4 animate-fade-in"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white w-full md:max-w-lg rounded-t-3xl md:rounded-2xl shadow-2xl border border-slate-100 max-h-[88dvh] flex flex-col overflow-hidden animate-scale-in"
+            >
+              {/* Mobile grab handle */}
+              <div className="md:hidden w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
+
+              {/* Header */}
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+                <h3 className="text-base font-bold text-slate-900">
+                  {moreOptionsPage === 'menu'
+                    ? 'Más opciones'
+                    : moreOptionsPage === 'variants'
+                      ? 'Variantes'
+                      : moreOptionsPage === 'dimensions'
+                        ? 'Peso y dimensiones'
+                        : 'Código de barras y SKU'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowMoreOptionsModal(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
+                  aria-label="Cerrar"
+                >
+                  <IoCloseOutline className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Scrollable Body */}
+              <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4">
+                {moreOptionsPage !== 'menu' && (
+                  <button
+                    type="button"
+                    onClick={() => setMoreOptionsPage('menu')}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer mb-4"
+                  >
+                    <IoChevronBackOutline className="w-3.5 h-3.5" />
+                    <span>Más opciones</span>
+                  </button>
+                )}
+
+                {moreOptionsPage === 'menu' && (
+                  <div className="divide-y divide-slate-100 -my-2">
+                    <button
+                      type="button"
+                      onClick={() => setMoreOptionsPage('variants')}
+                      className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-slate-900">
+                          Tallas, colores y variantes
+                        </div>
+                        <div className="text-xs text-slate-500 truncate mt-0.5">
+                          {variantsSummary}
+                        </div>
+                      </div>
+                      <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setMoreOptionsPage('dimensions')}
+                      className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-slate-900">
+                          Peso y dimensiones
+                        </div>
+                        <div className="text-xs text-slate-500 truncate mt-0.5">
+                          {dimensionsSummary}
+                        </div>
+                      </div>
+                      <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setMoreOptionsPage('codes')}
+                      className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-slate-900">
+                          Código de barras y SKU
+                        </div>
+                        <div className="text-xs text-slate-500 truncate mt-0.5">
+                          {codesSummary}
+                        </div>
+                      </div>
+                      <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                    </button>
+                  </div>
+                )}
+
+                {moreOptionsPage === 'variants' && (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-4 py-1">
+                      <div>
+                        <div className="text-sm font-semibold text-slate-900">
+                          Activar variantes
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          Agrega tallas, colores, sabores u opciones personalizables
+                        </div>
+                      </div>
+                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={variantsEnabled}
+                          onChange={(e) => handleToggleVariantsSwitch(e.target.checked)}
+                          className="sr-only peer"
+                        />
+                        <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#1b4d3e]" />
+                      </label>
+                    </div>
+
+                    {variantsEnabled && (
+                      <div className="space-y-3 animate-fade-in">
+                        {variants.map((v, vIdx) => {
+                          const isCollapsed = Boolean(collapsedVariants[v.id]);
+                          return (
+                            <div
+                              key={v.id}
+                              className="border border-slate-200 rounded-2xl p-3.5 bg-[#f8fafc] space-y-3"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <input
+                                  type="text"
+                                  value={v.title}
+                                  placeholder="Ej.: Talla, Color, Sabor"
+                                  onChange={(e) => {
+                                    const updated = [...variants];
+                                    updated[vIdx].title = e.target.value;
+                                    setVariants(updated);
+                                    setIsDirty(true);
+                                  }}
+                                  className="font-semibold text-sm bg-white px-3 py-2 rounded-xl border border-slate-200 focus:border-[#1b4d3e] text-slate-900 flex-1 min-w-0 outline-none placeholder:font-normal placeholder:text-slate-400"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const updated = variants.filter((_, idx) => idx !== vIdx);
+                                    setVariants(updated);
+                                    if (updated.length === 0) setVariantsEnabled(false);
+                                    setIsDirty(true);
+                                  }}
+                                  className="text-slate-400 hover:text-rose-600 cursor-pointer p-1.5 shrink-0 rounded-lg hover:bg-slate-200/60 transition-colors"
+                                  title="Eliminar variante"
+                                >
+                                  <IoCloseOutline className="w-4 h-4" />
+                                </button>
+                              </div>
+
+                              {isCollapsed ? (
+                                <div
+                                  onClick={() => handleToggleVariantCollapse(v.id)}
+                                  className="flex items-center justify-between text-xs text-slate-600 cursor-pointer hover:bg-slate-100 px-2.5 py-2 rounded-xl transition-colors border-t border-slate-200/60"
+                                >
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="font-medium text-slate-800">
+                                      {v.options.length}{' '}
+                                      {v.options.length === 1 ? 'opción' : 'opciones'}
+                                    </span>
+                                    <span aria-hidden="true">·</span>
+                                    <span
+                                      className={
+                                        v.isRequired
+                                          ? 'text-[#1b4d3e] font-semibold'
+                                          : 'text-slate-500'
+                                      }
+                                    >
+                                      {v.isRequired ? 'Obligatorio' : 'Opcional'}
+                                    </span>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="capitalize">Elección: {v.selectionType}</span>
+                                  </div>
+                                  <span className="text-[#1b4d3e] font-semibold flex items-center gap-0.5 shrink-0">
+                                    <span>Editar</span>
+                                    <IoChevronDownOutline className="w-3.5 h-3.5" />
+                                  </span>
+                                </div>
+                              ) : (
+                                <div className="space-y-3 pt-2 border-t border-slate-200/70 animate-fade-in text-xs">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2.5">
+                                      <label className="relative inline-flex items-center cursor-pointer">
+                                        <input
+                                          type="checkbox"
+                                          checked={v.isRequired}
+                                          onChange={(e) => {
+                                            const updated = [...variants];
+                                            updated[vIdx].isRequired = e.target.checked;
+                                            setVariants(updated);
+                                            setIsDirty(true);
+                                          }}
+                                          className="sr-only peer"
+                                        />
+                                        <div className="w-9 h-5 bg-slate-200 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]" />
+                                      </label>
+                                      <span className="font-semibold text-slate-800">
+                                        Obligatorio
+                                      </span>
+                                    </div>
+
+                                    {variants.length > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleVariantCollapse(v.id)}
+                                        className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                                      >
+                                        Contraer
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  <div>
+                                    <span className="block font-semibold text-slate-800 mb-1.5">
+                                      ¿Cuántas opciones podrá elegir?
+                                    </span>
+                                    <div className="flex gap-2 flex-wrap">
+                                      {(['una', 'ilimitadas', 'definir'] as const).map((opt) => (
+                                        <button
+                                          key={opt}
+                                          type="button"
+                                          onClick={() => {
+                                            const updated = [...variants];
+                                            updated[vIdx].selectionType = opt;
+                                            setVariants(updated);
+                                            setIsDirty(true);
+                                          }}
+                                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors cursor-pointer border ${
+                                            v.selectionType === opt
+                                              ? 'bg-[#ecfdf5] border-[#1b4d3e] text-[#1b4d3e]'
+                                              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                                          }`}
+                                        >
+                                          {opt}
+                                        </button>
+                                      ))}
+                                    </div>
+
+                                    {v.selectionType === 'definir' && (
+                                      <div className="grid grid-cols-2 gap-3 pt-2.5 mt-2 bg-white p-3 rounded-xl border border-slate-200">
+                                        <div>
+                                          <label className="block font-semibold text-slate-700 mb-1">
+                                            Mínimo
+                                          </label>
+                                          <input
+                                            type="number"
+                                            min="1"
+                                            value={v.minSelections ?? 1}
+                                            onChange={(e) => {
+                                              const updated = [...variants];
+                                              updated[vIdx].minSelections =
+                                                parseInt(e.target.value, 10) || 1;
+                                              setVariants(updated);
+                                              setIsDirty(true);
+                                            }}
+                                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-[#1b4d3e]"
+                                          />
+                                        </div>
+                                        <div>
+                                          <label className="block font-semibold text-slate-700 mb-1">
+                                            Máximo
+                                          </label>
+                                          <input
+                                            type="number"
+                                            min="1"
+                                            value={v.maxSelections ?? 3}
+                                            onChange={(e) => {
+                                              const updated = [...variants];
+                                              updated[vIdx].maxSelections =
+                                                parseInt(e.target.value, 10) || 1;
+                                              setVariants(updated);
+                                              setIsDirty(true);
+                                            }}
+                                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-[#1b4d3e]"
+                                          />
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <div className="space-y-2.5 pt-1">
+                                    <span className="block font-semibold text-slate-800">
+                                      Opciones
+                                    </span>
+                                    {v.options.map((opt, oIdx) => (
+                                      <div
+                                        key={opt.id}
+                                        className="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2"
+                                      >
+                                        <div className="flex items-center gap-1.5">
+                                          <input
+                                            type="text"
+                                            value={opt.name}
+                                            placeholder="Ej.: M, Rojo, 250ml"
+                                            onChange={(e) => {
+                                              const updated = [...variants];
+                                              updated[vIdx].options[oIdx].name = e.target.value;
+                                              setVariants(updated);
+                                              setIsDirty(true);
+                                            }}
+                                            className="flex-1 min-w-0 px-2.5 py-1.5 bg-slate-50 rounded-lg border border-slate-200 focus:bg-white focus:border-[#1b4d3e] outline-none placeholder:text-slate-400"
+                                          />
+                                          <div className="flex items-center bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 shrink-0">
+                                            <span className="text-slate-400 mr-1 text-xs font-medium">
+                                              +S/
+                                            </span>
+                                            <input
+                                              type="number"
+                                              step="any"
+                                              value={opt.price === 0 ? '' : opt.price}
+                                              placeholder="0"
+                                              onChange={(e) => {
+                                                const updated = [...variants];
+                                                const val = e.target.value;
+                                                updated[vIdx].options[oIdx].price =
+                                                  val === '' ? 0 : parseFloat(val) || 0;
+                                                setVariants(updated);
+                                                setIsDirty(true);
+                                              }}
+                                              className="w-12 bg-transparent text-slate-800 outline-none tabular-nums"
+                                            />
+                                          </div>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const updated = [...variants];
+                                              updated[vIdx].options[oIdx].visible = !opt.visible;
+                                              setVariants(updated);
+                                              setIsDirty(true);
+                                            }}
+                                            className="text-slate-400 hover:text-slate-700 cursor-pointer p-1 shrink-0"
+                                            title={opt.visible ? 'Visible' : 'Oculta'}
+                                          >
+                                            {opt.visible ? (
+                                              <IoEyeOutline className="w-4 h-4 text-[#1b4d3e]" />
+                                            ) : (
+                                              <IoEyeOffOutline className="w-4 h-4 text-slate-400" />
+                                            )}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => handleRemoveOption(vIdx, oIdx)}
+                                            className="text-slate-400 hover:text-rose-600 cursor-pointer p-1 shrink-0"
+                                            title="Eliminar opción"
+                                          >
+                                            <IoCloseOutline className="w-4 h-4" />
+                                          </button>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+                                          <div className="flex items-center gap-2">
+                                            <label className="relative inline-flex items-center cursor-pointer">
+                                              <input
+                                                type="checkbox"
+                                                checked={opt.hasStock}
+                                                onChange={(e) => {
+                                                  const updated = [...variants];
+                                                  updated[vIdx].options[oIdx].hasStock =
+                                                    e.target.checked;
+                                                  setVariants(updated);
+                                                  setIsDirty(true);
+                                                }}
+                                                className="sr-only peer"
+                                              />
+                                              <div className="w-8 h-4 bg-slate-200 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]" />
+                                            </label>
+                                            <span className="text-xs text-slate-600 font-medium">
+                                              Stock por opción
+                                            </span>
+                                          </div>
+
+                                          {opt.hasStock && (
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              value={opt.stockQuantity ?? ''}
+                                              placeholder="Ilimitado"
+                                              onChange={(e) => {
+                                                const updated = [...variants];
+                                                const raw = e.target.value.trim();
+                                                updated[vIdx].options[oIdx].stockQuantity =
+                                                  raw === ''
+                                                    ? undefined
+                                                    : Math.max(0, parseInt(raw, 10) || 0);
+                                                setVariants(updated);
+                                                setIsDirty(true);
+                                              }}
+                                              className="w-24 px-2.5 py-1 bg-slate-50 rounded-lg border border-slate-200 font-semibold text-slate-800 outline-none tabular-nums"
+                                            />
+                                          )}
+                                        </div>
+                                      </div>
+                                    ))}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAddOption(vIdx)}
+                                      className="inline-flex items-center gap-1 text-xs font-bold text-[#1b4d3e] hover:underline cursor-pointer pt-1"
+                                    >
+                                      <IoAddOutline className="w-4 h-4" />
+                                      <span>Agregar opción</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+
+                        <button
+                          type="button"
+                          onClick={handleAddVariant}
+                          className="w-full py-2.5 border border-[#1b4d3e] text-[#1b4d3e] font-semibold text-xs sm:text-sm rounded-xl hover:bg-[#ecfdf5] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <IoAddOutline className="w-4 h-4" />
+                          <span>Agregar otro grupo de variantes</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {moreOptionsPage === 'dimensions' && (
+                  <div className="space-y-4">
+                    <p className="text-xs text-slate-500 leading-relaxed">
+                      Las dimensiones y el peso permiten calcular el costo y la disponibilidad para envíos por terceros.
+                    </p>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                      <div className="sm:col-span-7 space-y-1">
+                        <label className="block text-xs font-semibold text-slate-700">Peso</label>
+                        <div className="flex rounded-xl overflow-hidden border border-slate-300 focus-within:border-[#1b4d3e] bg-white">
+                          <input
+                            type="text"
+                            value={weight}
+                            onChange={(e) => {
+                              setWeight(e.target.value);
+                              setIsDirty(true);
+                            }}
+                            placeholder="0,500"
+                            className="flex-1 min-w-0 px-3 py-2 text-sm text-slate-900 outline-none"
+                          />
+                          <span className="bg-[#1b4d3e] text-white px-3 py-2 font-bold text-xs flex items-center justify-center shrink-0">
+                            Kg.
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="sm:col-span-5 flex justify-center">
+                        <svg
+                          className="w-28 h-20 text-[#1b4d3e]"
+                          viewBox="0 0 120 90"
+                          fill="none"
+                          stroke="currentColor"
+                        >
+                          <path
+                            d="M60 10 L100 30 L60 50 L20 30 Z"
+                            strokeWidth="2"
+                            fill="rgba(27, 77, 62, 0.05)"
+                          />
+                          <path
+                            d="M20 30 L60 50 L60 85 L20 65 Z"
+                            strokeWidth="2"
+                            fill="rgba(27, 77, 62, 0.1)"
+                          />
+                          <path
+                            d="M100 30 L60 50 L60 85 L100 65 Z"
+                            strokeWidth="2"
+                            fill="rgba(27, 77, 62, 0.15)"
+                          />
+                          <text x="4" y="48" fontSize="8" fill="#64748b" fontFamily="sans-serif">
+                            Alto
+                          </text>
+                          <text x="16" y="86" fontSize="8" fill="#64748b" fontFamily="sans-serif">
+                            Ancho
+                          </text>
+                          <text x="74" y="86" fontSize="8" fill="#64748b" fontFamily="sans-serif">
+                            Prof.
+                          </text>
+                        </svg>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="space-y-1 min-w-0">
+                        <label className="block text-xs font-semibold text-slate-700 truncate">
+                          Profundidad
+                        </label>
+                        <div className="flex rounded-xl overflow-hidden border border-slate-300 bg-white">
+                          <input
+                            type="text"
+                            value={depth}
+                            onChange={(e) => {
+                              setDepth(e.target.value);
+                              setIsDirty(true);
+                            }}
+                            placeholder="10"
+                            className="w-full min-w-0 px-2 py-2 text-sm text-slate-900 outline-none"
+                          />
+                          <span className="bg-[#1b4d3e] text-white px-2 py-2 font-bold text-xs flex items-center shrink-0">
+                            Cm
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1 min-w-0">
+                        <label className="block text-xs font-semibold text-slate-700 truncate">
+                          Altura
+                        </label>
+                        <div className="flex rounded-xl overflow-hidden border border-slate-300 bg-white">
+                          <input
+                            type="text"
+                            value={height}
+                            onChange={(e) => {
+                              setHeight(e.target.value);
+                              setIsDirty(true);
+                            }}
+                            placeholder="30"
+                            className="w-full min-w-0 px-2 py-2 text-sm text-slate-900 outline-none"
+                          />
+                          <span className="bg-[#1b4d3e] text-white px-2 py-2 font-bold text-xs flex items-center shrink-0">
+                            Cm
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1 min-w-0">
+                        <label className="block text-xs font-semibold text-slate-700 truncate">
+                          Ancho
+                        </label>
+                        <div className="flex rounded-xl overflow-hidden border border-slate-300 bg-white">
+                          <input
+                            type="text"
+                            value={width}
+                            onChange={(e) => {
+                              setWidth(e.target.value);
+                              setIsDirty(true);
+                            }}
+                            placeholder="20"
+                            className="w-full min-w-0 px-2 py-2 text-sm text-slate-900 outline-none"
+                          />
+                          <span className="bg-[#1b4d3e] text-white px-2 py-2 font-bold text-xs flex items-center shrink-0">
+                            Cm
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {moreOptionsPage === 'codes' && (
+                  <div className="space-y-4">
+                    <p className="text-xs text-slate-500">
+                      El código de barras se genera automáticamente para que puedas escanear o buscar productos rápido en Caja POS.
+                    </p>
+                    <div className="space-y-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="block text-xs font-semibold text-slate-700">
+                            Código de barras
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBarcode(generateAutoBarcode());
+                              setIsDirty(true);
+                            }}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
+                          >
+                            <IoRefreshOutline className="w-3.5 h-3.5" />
+                            <span>Regenerar</span>
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          value={barcode}
+                          onChange={(e) => {
+                            setBarcode(e.target.value);
+                            setIsDirty(true);
+                          }}
+                          placeholder="Generado automáticamente"
+                          className="w-full px-3.5 py-2.5 bg-white rounded-xl border border-slate-300 focus:border-[#1b4d3e] text-sm text-slate-900 tabular-nums outline-none"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          SKU <span className="font-normal text-slate-400">(opcional)</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={sku}
+                          onChange={(e) => {
+                            setSku(e.target.value);
+                            setIsDirty(true);
+                          }}
+                          placeholder="Ej: POLO-NEG-M"
+                          className="w-full px-3.5 py-2.5 bg-white rounded-xl border border-slate-300 focus:border-[#1b4d3e] text-sm text-slate-900 outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="px-5 py-3.5 border-t border-slate-100 flex justify-end shrink-0 bg-white">
+                <button
+                  type="button"
+                  onClick={() => setShowMoreOptionsModal(false)}
+                  className="w-full md:w-auto px-6 py-2.5 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold cursor-pointer transition-colors"
+                >
+                  Listo
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
   );
 };

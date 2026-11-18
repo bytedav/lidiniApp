@@ -931,8 +931,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 1. Modal: Ajustar / Acreditar Saldo Manual (+/-) estilo Admin Clientes */}
       {storeForBalance && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-100 w-full max-w-md max-h-[90dvh] overflow-y-auto animate-scale-up">
             <div className="px-5 pt-5 pb-3 flex items-center justify-between">
               <div>
                 <h4 className="font-bold text-slate-900 text-base">
@@ -1104,8 +1104,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 2. Modal: Suspender / Activar Tienda */}
       {storeForToggle && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md max-h-[90dvh] overflow-y-auto animate-scale-up">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <h4 className="font-bold text-slate-800 text-sm">
                 {isAdminSuspendedStore(storeForToggle) ? 'Reactivar Tienda' : 'Suspender Tienda'}
@@ -1169,8 +1169,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 3. Modal: Eliminar Tienda */}
       {storeForDelete && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
-          <div className="bg-white rounded-xl shadow-xl border border-rose-200 w-full max-w-md overflow-hidden animate-scale-up">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-xl shadow-xl border border-rose-200 w-full max-w-md max-h-[90dvh] overflow-y-auto animate-scale-up">
             <div className="p-4 border-b border-rose-100 flex items-center justify-between bg-rose-50">
               <h4 className="font-bold text-rose-900 text-sm">
                 Confirmar Eliminación de Empresa
@@ -1218,9 +1218,9 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 4. Modal: Visualización de Voucher */}
       {viewingReceiptUrl && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-2xs animate-fade-in">
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-100 max-w-lg w-full overflow-hidden animate-scale-up">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-100 max-w-lg w-full max-h-[90dvh] flex flex-col overflow-hidden animate-scale-up">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
               <h4 className="font-bold text-slate-800 text-sm">
                 Comprobante: {viewingReceiptTitle}
               </h4>
@@ -1232,12 +1232,12 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               </button>
             </div>
 
-            <div className="p-4 max-h-[70vh] overflow-auto flex items-center justify-center bg-slate-100/50">
+            <div className="p-4 flex-1 min-h-0 max-h-[65dvh] overflow-auto flex items-center justify-center bg-slate-100/50">
               {resolvedViewingReceiptUrl || !isPrivateMediaUrl(viewingReceiptUrl) ? (
                 <img
                   src={resolvedViewingReceiptUrl || viewingReceiptUrl}
                   alt="Comprobante de Pago"
-                  className="max-h-[60vh] max-w-full rounded-lg object-contain shadow-2xs"
+                  className="max-h-[60dvh] max-w-full rounded-lg object-contain shadow-2xs"
                 />
               ) : (
                 <div className="py-12 text-xs text-slate-500">
@@ -1248,7 +1248,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               )}
             </div>
 
-            <div className="p-3 bg-slate-50 border-t border-slate-100 flex justify-between items-center">
+            <div className="p-3 bg-slate-50 border-t border-slate-100 flex justify-between items-center shrink-0">
               <a
                 href={resolvedViewingReceiptUrl || viewingReceiptUrl}
                 target="_blank"
@@ -1276,8 +1276,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 5. Modal: Aprobar / Rechazar Recarga */}
       {txForReview && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md max-h-[90dvh] overflow-y-auto animate-scale-up">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <h4 className="font-bold text-slate-800 text-sm">
                 {reviewIsApprove ? 'Aprobar Recarga de Saldo' : 'Rechazar Comprobante de Recarga'}
@@ -1400,9 +1400,9 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 6. Modal: Editar Plan */}
       {planForEdit && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-lg overflow-hidden animate-scale-up">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden animate-scale-up">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
               <h4 className="font-bold text-slate-800 text-sm">
                 Editar Tarifas y Beneficios: {planForEdit.name}
               </h4>
@@ -1414,7 +1414,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               </button>
             </div>
 
-            <div className="p-4 space-y-3 max-h-[75vh] overflow-y-auto">
+            <div className="p-4 space-y-3 flex-1 min-h-0 overflow-y-auto">
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">Nombre Público:</label>
                 <input
@@ -1548,7 +1548,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               )}
             </div>
 
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex flex-wrap justify-end gap-2">
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex flex-wrap justify-end gap-2 shrink-0">
               <button
                 onClick={() => setPlanForEdit(null)}
                 className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition"
@@ -1576,8 +1576,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 7. Modal: Crear Novedad */}
       {isCreateNewsOpen && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-100 w-full max-w-md max-h-[90dvh] overflow-y-auto animate-scale-up">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <div className="flex items-center gap-2">
                 <IoMegaphoneOutline className="w-5 h-5 text-[#164e43]" />
@@ -1686,8 +1686,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 8. Modal: Confirmar Eliminación de Novedad */}
       {newsToDelete && (
-        <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-4">
+        <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-100 relative space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <IoMegaphoneOutline className="w-5 h-5 text-rose-600" />
@@ -1761,8 +1761,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 9. Modal: Gestionar Plan / Suscripción Manual estilo Admin Clientes */}
       {storeForSubscription && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-100 w-full max-w-md overflow-hidden animate-scale-up">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-100 w-full max-w-md max-h-[90dvh] overflow-y-auto animate-scale-up">
             <div className="px-5 pt-5 pb-3 flex items-center justify-between">
               <div>
                 <h4 className="font-bold text-slate-900 text-base">

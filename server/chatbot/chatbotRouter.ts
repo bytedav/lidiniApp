@@ -54,7 +54,6 @@ import {
   createStoreTemplate,
   deleteStoreTag,
   deleteStoreTemplate,
-  extractCrmMeta,
   findMessageByExternalId,
   formatChatbotMessagePreview,
   getConversationById,
@@ -65,7 +64,6 @@ import {
   listConversationsForStore,
   listTagsForStore,
   listTemplatesForStore,
-  mergeCartCrmMeta,
   normalizeExcludedPhonesList,
   preserveCartCrmMeta,
   purgeExpiredChatbotData,
@@ -1839,15 +1837,17 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         ? computeAutoResumeAt(cfg.rules.handoffResumeMode)
         : null;
       const targetMode: 'IA' | 'PERSONAL' = shouldPauseOnHandoff ? 'PERSONAL' : conv.mode;
-      const nextCartData = shouldPauseOnHandoff
-        ? mergeCartCrmMeta(preserveCartCrmMeta(currentCartData, turn.nextState), { pauseReason: 'handoff' })
-        : preserveCartCrmMeta(currentCartData, turn.nextState);
+      const nextCartData = preserveCartCrmMeta(currentCartData, turn.nextState);
       conv.mode = targetMode;
       conv.cartData = nextCartData;
+      if (shouldPauseOnHandoff) {
+        conv.pauseReason = 'handoff';
+      }
       await updateConversationFields(prisma, conv.id, {
         mode: targetMode,
         autoResumeAt: handoffResumeAt,
         cartData: nextCartData,
+        ...(shouldPauseOnHandoff ? { pauseReason: 'handoff' as const } : {}),
       });
       publishStoreEvent({
         type: 'conversation:updated',
@@ -1934,17 +1934,20 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
         const shouldPauseOnSale = cfg.rules.saleWhenOccurs === 'El vendedor se pausa';
         const nextSaleMode: 'IA' | 'PERSONAL' = shouldPauseOnSale ? 'PERSONAL' : conv.mode;
-        const saleCartData = mergeCartCrmMeta(preserveCartCrmMeta(currentCartData, createEmptyCartState()), {
-          isSale: true,
-          ...(shouldPauseOnSale ? { pauseReason: 'sale' } : {}),
-        });
+        const saleCartData = preserveCartCrmMeta(currentCartData, createEmptyCartState());
         conv.completed = true;
         conv.mode = nextSaleMode;
+        conv.isSale = true;
+        if (shouldPauseOnSale) {
+          conv.pauseReason = 'sale';
+        }
         conv.cartData = saleCartData;
         await updateConversationFields(prisma, conv.id, {
           completed: true,
           mode: nextSaleMode,
           unreadCount: 0,
+          isSale: true,
+          ...(shouldPauseOnSale ? { pauseReason: 'sale' as const } : {}),
           cartData: saleCartData,
           cartUpdatedAt: null,
         });
@@ -2810,10 +2813,15 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         leadTemperature?: ChatbotLeadTemperatureType | null;
         adSource?: string | null;
         adTitle?: string | null;
-        cartData?: any;
+        isSale?: boolean;
+        pauseReason?: ChatbotPauseReasonType | null;
+        unsubscribed?: boolean;
+        contactEmail?: string | null;
+        contactCountry?: string | null;
+        contactLanguage?: string | null;
+        contactPermission?: boolean;
       } = {};
       const eventPatch: Record<string, any> = {};
-      const crmPatch: Record<string, any> = {};
 
       if ('leadTemperature' in body) {
         const rawTemp = body.leadTemperature;
@@ -2853,8 +2861,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       }
 
       if ('isSale' in body) {
-        crmPatch.isSale = Boolean(body.isSale);
-        eventPatch.isSale = Boolean(body.isSale);
+        updateData.isSale = Boolean(body.isSale);
+        eventPatch.isSale = updateData.isSale;
       }
 
       if ('pauseReason' in body) {
@@ -2863,46 +2871,42 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           pr === 'manual' || pr === 'handoff' || pr === 'sale' || pr === 'cell_reply' || pr === 'history'
             ? pr
             : null;
-        crmPatch.pauseReason = validPr;
+        updateData.pauseReason = validPr;
         eventPatch.pauseReason = validPr;
       }
 
       if ('unsubscribed' in body) {
-        crmPatch.unsubscribed = Boolean(body.unsubscribed);
-        eventPatch.unsubscribed = Boolean(body.unsubscribed);
+        updateData.unsubscribed = Boolean(body.unsubscribed);
+        eventPatch.unsubscribed = updateData.unsubscribed;
       }
 
       if ('contactEmail' in body) {
-        crmPatch.contactEmail =
+        updateData.contactEmail =
           typeof body.contactEmail === 'string' && body.contactEmail.trim()
             ? body.contactEmail.trim().slice(0, 160)
             : null;
-        eventPatch.contactEmail = crmPatch.contactEmail;
+        eventPatch.contactEmail = updateData.contactEmail;
       }
 
       if ('contactCountry' in body) {
-        crmPatch.contactCountry =
+        updateData.contactCountry =
           typeof body.contactCountry === 'string' && body.contactCountry.trim()
             ? body.contactCountry.trim().slice(0, 100)
             : null;
-        eventPatch.contactCountry = crmPatch.contactCountry;
+        eventPatch.contactCountry = updateData.contactCountry;
       }
 
       if ('contactLanguage' in body) {
-        crmPatch.contactLanguage =
+        updateData.contactLanguage =
           typeof body.contactLanguage === 'string' && body.contactLanguage.trim()
             ? body.contactLanguage.trim().slice(0, 80)
             : null;
-        eventPatch.contactLanguage = crmPatch.contactLanguage;
+        eventPatch.contactLanguage = updateData.contactLanguage;
       }
 
       if ('contactPermission' in body) {
-        crmPatch.contactPermission = Boolean(body.contactPermission);
-        eventPatch.contactPermission = crmPatch.contactPermission;
-      }
-
-      if (Object.keys(crmPatch).length > 0) {
-        updateData.cartData = mergeCartCrmMeta(conv.cartData, crmPatch);
+        updateData.contactPermission = Boolean(body.contactPermission);
+        eventPatch.contactPermission = updateData.contactPermission;
       }
 
       if (Object.keys(updateData).length > 0) {
@@ -2929,7 +2933,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
             'customerName' in body
               ? updateData.customerName || phoneDigits
               : conv.customerName || phoneDigits;
-          const existingMeta = extractCrmMeta(updateData.cartData || conv.cartData);
+          const resolvedEmail =
+            'contactEmail' in body ? updateData.contactEmail ?? null : conv.contactEmail ?? null;
           const existingCust = await prisma.storeCustomer
             .findFirst({
               where: { storeId: store.id, phone: phoneDigits },
@@ -2944,7 +2949,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
                   ...('customerName' in body && updateData.customerName
                     ? { name: updateData.customerName }
                     : {}),
-                  ...('contactEmail' in body ? { email: existingMeta.contactEmail } : {}),
+                  ...('contactEmail' in body ? { email: resolvedEmail } : {}),
                 },
               })
               .catch(() => {});
@@ -2955,7 +2960,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
                   storeId: store.id,
                   phone: phoneDigits,
                   name: nextName,
-                  email: existingMeta.contactEmail,
+                  email: resolvedEmail,
                 },
               })
               .catch(() => {});
@@ -3237,7 +3242,6 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
       let nextAutoResumeAt: Date | null = null;
       const nextPauseReason: ChatbotPauseReasonType | null =
         nextMode === 'PERSONAL' ? 'manual' : null;
-      const nextCartData = mergeCartCrmMeta(conv.cartData, { pauseReason: nextPauseReason });
 
       if (nextMode === 'PERSONAL') {
         cancelPendingDebounce(store.id, conv.customerPhone, conv.realPhone);
@@ -3260,7 +3264,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
         mode: nextMode,
         unreadCount: 0,
         autoResumeAt: nextAutoResumeAt,
-        cartData: nextCartData,
+        pauseReason: nextPauseReason,
       });
       const autoResumeAtIso = nextAutoResumeAt ? nextAutoResumeAt.toISOString() : null;
       publishStoreEvent({
@@ -4376,6 +4380,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
                 completed: false,
                 unreadCount: 0,
                 autoResumeAt: nextCellAutoResumeAt,
+                ...(shouldPauseOnCellReply ? { pauseReason: 'cell_reply' as const } : {}),
               });
             }
 
@@ -4392,6 +4397,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
                 completed: false,
                 unreadCount: 0,
                 autoResumeAt: nextCellAutoResumeAt ? nextCellAutoResumeAt.toISOString() : null,
+                ...(shouldPauseOnCellReply ? { pauseReason: 'cell_reply' } : {}),
                 lastMessageAt: savedStoreMsg.createdAt,
                 lastMessagePreview: formatChatbotMessagePreview(
                   savedStoreMsg.text,

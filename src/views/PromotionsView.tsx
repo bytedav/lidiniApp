@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Product,
   Promotion,
@@ -2093,9 +2094,9 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       )}
 
       {/* Guía modal */}
-      {isGuideOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in">
+      {isGuideOpen && createPortal(
+        <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in">
             <button
               type="button"
               onClick={() => setIsGuideOpen(false)}
@@ -2158,7 +2159,8 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

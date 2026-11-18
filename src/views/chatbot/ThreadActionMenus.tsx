@@ -255,7 +255,7 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
       role="dialog"
       aria-modal="true"
       onClick={onClose}
-      className="fixed inset-0 z-[9998] bg-black/45 flex items-end animate-fade-in"
+      className="fixed inset-0 z-[115] bg-black/45 flex items-end animate-fade-in"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -499,11 +499,11 @@ export const PauseStatusSheet: React.FC<PauseStatusSheetProps> = ({
       role="dialog"
       aria-modal="true"
       onClick={onClose}
-      className="fixed inset-0 z-[9998] bg-black/45 flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in"
+      className="fixed inset-0 z-[115] bg-black/45 flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-[400px] bg-white rounded-t-3xl md:rounded-2xl px-5 pt-3 pb-6 shadow-2xl"
+        className="w-full md:max-w-[400px] max-h-[90dvh] overflow-y-auto bg-white rounded-t-3xl md:rounded-2xl px-5 pt-3 pb-6 shadow-2xl"
       >
         <div className="md:hidden w-10 h-1 rounded-full bg-slate-200 mx-auto mb-3" />
 
@@ -613,11 +613,11 @@ export const AnalyzeChatModal: React.FC<AnalyzeChatModalProps> = ({
       role="dialog"
       aria-modal="true"
       onClick={onClose}
-      className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[1px] flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in"
+      className="fixed inset-0 z-[125] bg-slate-900/50 backdrop-blur-[1px] flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-[460px] bg-white rounded-t-3xl md:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
+        className="w-full md:max-w-[460px] max-h-[90dvh] flex flex-col bg-white rounded-t-3xl md:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
       >
         <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -641,7 +641,7 @@ export const AnalyzeChatModal: React.FC<AnalyzeChatModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-3.5 text-sm">
+        <div className="p-5 space-y-3.5 text-sm flex-1 min-h-0 overflow-y-auto">
           {loading ? (
             <div className="py-10 flex flex-col items-center gap-3 text-slate-500">
               <div className="w-7 h-7 border-2 border-slate-200 border-t-[#164e43] rounded-full animate-spin" />
@@ -732,11 +732,11 @@ export const Window24hInfoModal: React.FC<Window24hInfoModalProps> = ({
       role="dialog"
       aria-modal="true"
       onClick={onClose}
-      className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[1px] flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in"
+      className="fixed inset-0 z-[125] bg-slate-900/50 backdrop-blur-[1px] flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-[420px] bg-white rounded-t-3xl md:rounded-2xl shadow-2xl border border-slate-200 p-5 space-y-4"
+        className="w-full md:max-w-[420px] max-h-[90dvh] overflow-y-auto bg-white rounded-t-3xl md:rounded-2xl shadow-2xl border border-slate-200 p-5 space-y-4"
       >
         <div className="flex items-start justify-between gap-2">
           <h3 className="text-base font-bold text-slate-900">

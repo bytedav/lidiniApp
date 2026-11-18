@@ -527,6 +527,25 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   }, [morePopover]);
 
   useLayoutEffect(() => {
+    if (!teamPopover || !teamPopoverRef.current) return;
+    const clampPosition = () => {
+      if (!teamPopoverRef.current) return;
+      const rect = teamPopoverRef.current.getBoundingClientRect();
+      const margin = 12;
+      const maxTop = Math.max(margin, window.innerHeight - rect.height - margin);
+      const triggerRect = teamTriggerRef.current?.getBoundingClientRect();
+      const desiredTop = triggerRect ? triggerRect.top : teamPopover.top;
+      const clampedTop = Math.min(Math.max(margin, desiredTop), maxTop);
+      if (Math.abs(clampedTop - teamPopover.top) > 1) {
+        setTeamPopover((prev) => (prev ? { ...prev, top: clampedTop } : null));
+      }
+    };
+    clampPosition();
+    window.addEventListener('resize', clampPosition);
+    return () => window.removeEventListener('resize', clampPosition);
+  }, [teamPopover]);
+
+  useLayoutEffect(() => {
     if (sidebarCollapsed && navRef.current) {
       navRef.current.scrollTop = 0;
     }
@@ -1909,8 +1928,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   onClose={() => setIsAccountMenuOpen(false)}
                   placement="top-start"
                   offset={8}
-                  zIndex={110}
-                  className="hidden md:block w-72 bg-white rounded-2xl border border-slate-200/90 shadow-2xl overflow-hidden animate-scale-in"
+                  zIndex={70}
+                  className="hidden md:block w-72 bg-white rounded-2xl border border-slate-200/90 shadow-2xl animate-scale-in"
                 >
                   {/* Header: Account Name + ID + Email */}
                   <div className="px-4 py-3.5 border-b border-slate-100">
@@ -2044,7 +2063,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         <div
           ref={teamPopoverRef}
           style={{ top: `${teamPopover.top}px`, left: `${teamPopover.left}px` }}
-          className="hidden md:block fixed z-50 w-76 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3.5 animate-scale-in"
+          className="hidden md:block fixed z-[60] w-76 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3.5 animate-scale-in"
         >
           <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-3">
             TU EQUIPO
@@ -2125,7 +2144,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             top: sidebarCollapsed ? '48px' : '16px',
             left: `${Math.max(12, Math.min(sidebarCollapsed ? 76 : 256, typeof window !== 'undefined' ? window.innerWidth - 332 : 256))}px`,
           }}
-          className="hidden md:flex flex-col fixed z-50 w-80 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl animate-scale-in"
+          className="hidden md:flex flex-col fixed z-[60] w-80 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl animate-scale-in"
         >
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
             <span className="text-[14px] font-bold text-slate-900">Notificaciones</span>
@@ -2233,7 +2252,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {sidebarCollapsed && isSearchOpen && (
         <div
           onClick={() => setIsSearchOpen(false)}
-          className="hidden md:flex fixed inset-0 z-50 bg-slate-950/45 items-start justify-center pt-16 sm:pt-20 px-4 animate-fade-in"
+          className="hidden md:flex fixed inset-0 z-[80] bg-slate-950/45 items-start justify-center pt-16 sm:pt-20 px-4 animate-fade-in"
         >
           <div
             ref={collapsedSearchPopoverRef}
@@ -2387,7 +2406,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             left: `${collapsedTooltip.left}px`,
             transform: 'translateY(-50%)',
           }}
-          className="hidden md:block fixed z-[55] pointer-events-none px-3 py-1.5 rounded-xl bg-white text-slate-900 text-[13px] font-medium border border-slate-200/80 shadow-lg whitespace-nowrap"
+          className="hidden md:block fixed z-[45] pointer-events-none px-3 py-1.5 rounded-xl bg-white text-slate-900 text-[13px] font-medium border border-slate-200/80 shadow-lg whitespace-nowrap"
         >
           {collapsedTooltip.label}
         </div>
@@ -2398,7 +2417,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         <div
           ref={collapsedFlyoutRef}
           style={{ left: `${collapsedFlyout!.left}px` }}
-          className="hidden md:flex flex-col fixed top-2 bottom-2 z-50 w-[264px] max-w-[calc(100vw-24px)] bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3 overflow-y-auto animate-scale-in"
+          className="hidden md:flex flex-col fixed top-2 bottom-2 z-[60] w-[264px] max-w-[calc(100vw-24px)] bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3 overflow-y-auto animate-scale-in"
         >
           <div className="flex items-center gap-2.5 px-2 py-2 mb-2 text-[14.5px] font-bold text-slate-900 shrink-0">
             <span className="text-[#164e43] shrink-0">{activeCollapsedFlyoutEntry.icon}</span>
@@ -2499,7 +2518,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         <div
           ref={morePopoverRef}
           style={{ top: `${morePopover.top}px`, left: `${morePopover.left}px` }}
-          className="hidden md:block fixed z-50 w-64 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2 animate-scale-in"
+          className="hidden md:block fixed z-[60] w-64 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2 animate-scale-in"
         >
           <div className="space-y-0.5">
             <button
@@ -2659,7 +2678,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       <div
         className={`flex-1 flex flex-col min-w-0 min-h-0 bg-[#f8fafc] ${
           isDefaultStoreNav
-            ? (activeTab === 'inicio' && activeSubTab === 'pedidos') || hideMobileBottomNav
+            ? (activeTab === 'inicio' && activeSubTab === 'pedidos') || activeTab === 'chatbot' || hideMobileBottomNav
               ? 'pb-0'
               : 'pb-24 md:pb-0'
             : ''
@@ -2768,7 +2787,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
       {/* Full Mobile Menu Bottom Sheet (< md) matching reference without purple */}
       {isDefaultStoreNav && isMobileSheetOpen && (
-        <div className="md:hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px] flex flex-col justify-end animate-fade-in">
+        <div className="md:hidden fixed inset-0 z-[80] bg-black/45 backdrop-blur-[1px] flex flex-col justify-end animate-fade-in">
           <div className="flex-1" onClick={() => setIsMobileSheetOpen(false)} />
           <div className="bg-white w-full max-h-[92dvh] rounded-t-3xl shadow-2xl border-t border-slate-200 flex flex-col overflow-hidden">
             {/* Top drag handle */}

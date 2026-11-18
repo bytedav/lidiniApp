@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   IoWalletOutline, 
   IoCloseOutline, 
@@ -286,8 +287,8 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end">
+  return createPortal(
+    <div className="fixed inset-0 z-[140] bg-black/60 backdrop-blur-xs flex justify-end">
       {/* Click outside backdrop */}
       <div className="absolute inset-0" onClick={handleCloseModal} />
 
@@ -795,26 +796,26 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
       {/* RECEIPT LIGHTBOX MODAL */}
       {viewingReceipt && (
-        <div className="fixed inset-0 z-60 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl space-y-3 p-4 relative">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h4 className="font-bold text-sm text-slate-800">
+        <div className="fixed inset-0 z-[150] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl space-y-3 p-4 relative">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100 shrink-0">
+              <h4 className="font-bold text-sm text-slate-800 truncate pr-2">
                 {viewingReceipt.name}
               </h4>
               <button
                 type="button"
                 onClick={() => setViewingReceipt(null)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-lg"
+                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-lg shrink-0"
               >
                 <IoCloseOutline className="w-5 h-5" />
               </button>
             </div>
-            <div className="max-h-[70vh] overflow-auto flex items-center justify-center bg-slate-100 rounded-xl p-2">
+            <div className="max-h-[65dvh] overflow-auto flex items-center justify-center bg-slate-100 rounded-xl p-2 flex-1 min-h-0">
               {resolvedViewingReceiptUrl || !isPrivateMediaUrl(viewingReceipt.url) ? (
                 <img
                   src={resolvedViewingReceiptUrl || viewingReceipt.url}
                   alt="Comprobante completo"
-                  className="max-h-[65vh] object-contain rounded-lg"
+                  className="max-h-[60dvh] object-contain rounded-lg"
                 />
               ) : (
                 <div className="py-12 text-xs text-slate-500">
@@ -824,7 +825,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                 </div>
               )}
             </div>
-            <div className="text-right">
+            <div className="text-right shrink-0">
               <button
                 type="button"
                 onClick={() => setViewingReceipt(null)}
@@ -836,6 +837,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </div>,
+    document.body
   );
 };

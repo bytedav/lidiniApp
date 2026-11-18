@@ -1,5 +1,6 @@
 import { useUnsavedChanges } from './hooks/useUnsavedChanges';
 import React, { useState, useEffect, useRef, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import { useLiveSync } from './hooks/useLiveSync';
 import { processAuthRedirect, isAuthRedirect } from './services/authRedirect';
 import { 
@@ -1113,7 +1114,7 @@ export default function App() {
       } flex flex-col bg-[#f8fafc] text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900`}
     >
       {isLoggingOut && (
-        <div className="fixed inset-0 z-[100] bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center gap-3">
+        <div className="fixed inset-0 z-[200] bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center gap-3">
           <div className="w-10 h-10 rounded-full border-4 border-[#1e5144]/20 border-t-[#1e5144] animate-spin" />
           <p className="text-sm font-semibold text-slate-700">Cerrando sesión...</p>
         </div>
@@ -1354,7 +1355,7 @@ export default function App() {
           <main
             className={
               activeTab === 'chatbot' && chatbotSubTab !== 'canal-whatsapp'
-                ? 'flex-1 flex flex-col min-h-0 overflow-y-auto md:overflow-hidden pb-0'
+                ? 'flex-1 flex flex-col min-h-0 overflow-hidden pb-0'
                 : activeTab === 'chatbot' && chatbotSubTab === 'canal-whatsapp'
                   ? 'flex-1 flex flex-col min-h-0 overflow-y-auto pb-0'
                   : activeTab === 'inicio' && inicioSubTab === 'pedidos'
@@ -1695,9 +1696,9 @@ export default function App() {
       )}
 
       {/* Help Modal */}
-      {isHelpModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
+      {isHelpModalOpen && createPortal(
+        <div className="fixed inset-0 z-[130] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
             <button
               onClick={() => setIsHelpModalOpen(false)}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-full hover:bg-slate-100"
@@ -1740,12 +1741,13 @@ export default function App() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
       {/* Global Feedback Modal ("Danos tu opinión") */}
-      {isFeedbackModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full p-6 relative border border-slate-200 animate-scale-in">
+      {isFeedbackModalOpen && createPortal(
+        <div className="fixed inset-0 z-[130] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-6 relative border border-slate-200 animate-scale-in">
             <button
               type="button"
               onClick={() => setIsFeedbackModalOpen(false)}
@@ -1801,7 +1803,8 @@ export default function App() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       <ActionToastHost />

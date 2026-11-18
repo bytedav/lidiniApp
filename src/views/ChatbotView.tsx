@@ -2713,7 +2713,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
         {/* COLUMNA DERECHA: Estado vacío / Flujo conexión / Hilo de conversación */}
         <section
-          className={`flex-1 flex flex-col bg-white min-w-0 min-h-0 h-full overflow-hidden md:rounded-r-2xl relative ${
+          className={`flex-1 flex flex-col bg-white min-w-0 min-h-0 md:h-full overflow-hidden md:rounded-r-2xl relative ${
             !mobileShowRightPane ? 'hidden md:flex' : 'flex'
           }`}
         >
@@ -3251,7 +3251,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           </div>
                         </div>
                       ) : (
-                        <form onSubmit={handleSendReply} className="p-2 sm:p-2.5 relative">
+                        <form onSubmit={handleSendReply} className="p-1.5 sm:p-2.5 relative">
                           <input
                             ref={fileInputRef}
                             type="file"
@@ -3315,7 +3315,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                             />
                           </AnchoredPopover>
 
-                          <div className="flex items-center gap-1.5 sm:gap-2 md:border-2 md:border-[#164e43]/25 md:focus-within:border-[#164e43] md:rounded-2xl md:px-2.5 md:py-1.5 bg-white transition-colors">
+                          <div className="flex items-center gap-1 sm:gap-2 md:border-2 md:border-[#164e43]/25 md:focus-within:border-[#164e43] md:rounded-2xl md:px-2.5 md:py-1.5 bg-white transition-colors">
                             <button
                               ref={attachBtnRef}
                               type="button"
@@ -3326,9 +3326,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                               }}
                               title="Adjuntar"
                               aria-label="Adjuntar archivo"
-                              className="w-8 h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
                             >
-                              <IoAddOutline className="w-5 h-5" />
+                              <IoAddOutline className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                             </button>
 
                             <button
@@ -3340,11 +3340,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                               }}
                               title="Gestionar plantillas"
                               aria-label="Plantillas"
-                              className="w-8 h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
                             >
                               <svg
                                 viewBox="0 0 24 24"
-                                className="w-[18px] h-[18px]"
+                                className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px]"
                                 fill="none"
                                 stroke="currentColor"
                                 strokeWidth="1.8"
@@ -3364,11 +3364,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                               }}
                               title="Emojis"
                               aria-label="Insertar emoji"
-                              className="w-8 h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
                             >
                               <svg
                                 viewBox="0 0 24 24"
-                                className="w-[18px] h-[18px]"
+                                className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px]"
                                 fill="none"
                                 stroke="currentColor"
                                 strokeWidth="1.8"
@@ -3389,7 +3389,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                                   ? 'Agrega un texto opcional...'
                                   : 'Escribe un mensaje...'
                               }
-                              className="flex-1 min-w-0 h-10 md:h-9 px-3 md:px-1.5 rounded-full md:rounded-none bg-slate-100/80 md:bg-transparent text-sm text-slate-900 placeholder-slate-400 outline-none"
+                              className="flex-1 min-w-0 h-9 px-2.5 sm:px-3 md:px-1.5 rounded-full md:rounded-none bg-slate-100/80 md:bg-transparent text-sm text-slate-900 placeholder-slate-400 outline-none"
                             />
 
                             {lastClientMsg && (
@@ -3397,7 +3397,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                                 type="button"
                                 onClick={() => setIs24hModalOpen(true)}
                                 title={`Quedan ${hoursLeft24} horas de ventana activa`}
-                                className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-xs font-semibold text-[#164e43] hover:bg-[#ecfdf5] tabular-nums shrink-0 cursor-pointer"
+                                className="inline-flex items-center gap-0.5 sm:gap-1 px-1 sm:px-1.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold text-[#164e43] hover:bg-[#ecfdf5] tabular-nums shrink-0 cursor-pointer"
                               >
                                 <span aria-hidden="true">🕒</span>
                                 <span>{hoursLeft24}h</span>
@@ -3410,9 +3410,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                                 onClick={() => void handleStartVoiceRecording()}
                                 title="Grabar nota de voz"
                                 aria-label="Grabar nota de voz"
-                                className="w-8 h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
                               >
-                                <IoMicOutline className="w-5 h-5" />
+                                <IoMicOutline className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                               </button>
                             )}
 
@@ -3420,7 +3420,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                               type="submit"
                               disabled={!replyDraft.trim() && !pendingAttachment}
                               aria-label="Enviar mensaje"
-                              className={`w-9 h-9 rounded-full text-white flex items-center justify-center transition-colors shrink-0 ${
+                              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full text-white flex items-center justify-center transition-colors shrink-0 ${
                                 replyDraft.trim() || pendingAttachment
                                   ? 'bg-[#164e43] hover:bg-[#123e35] cursor-pointer shadow-2xs'
                                   : 'bg-[#9db2ac] cursor-not-allowed'
@@ -3726,11 +3726,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             aria-modal="true"
             aria-labelledby="chatbot-guide-title"
             onClick={() => setIsGuideOpen(false)}
-            className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+            className="fixed inset-0 z-[125] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl max-w-[480px] w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
+              className="bg-white rounded-2xl max-w-[480px] w-full max-h-[90dvh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
             >
               {/* Cabecera */}
               <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
@@ -3858,11 +3858,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             aria-modal="true"
             aria-labelledby="chatbot-terms-title"
             onClick={() => setIsTermsOpen(false)}
-            className="fixed inset-0 z-[9999] bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+            className="fixed inset-0 z-[125] bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl max-w-[390px] w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
+              className="bg-white rounded-2xl max-w-[390px] w-full max-h-[90dvh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
             >
               {/* Cabecera */}
               <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100">
@@ -3970,7 +3970,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             aria-modal="true"
             aria-labelledby="chatbot-excluded-title"
             onClick={() => setIsExcludedModalOpen(false)}
-            className="fixed inset-0 z-[9999] overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in"
+            className="fixed inset-0 z-[125] overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in"
           >
             <div
               onClick={(e) => e.stopPropagation()}
@@ -4088,7 +4088,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             role="dialog"
             aria-modal="true"
             onClick={() => setLightboxImageUrl(null)}
-            className="fixed inset-0 z-[10000] bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+            className="fixed inset-0 z-[150] bg-black/85 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
           >
             <button
               type="button"
@@ -4103,7 +4103,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                 src={resolvedLightboxUrl || lightboxImageUrl}
                 alt="Vista ampliada"
                 onClick={(e) => e.stopPropagation()}
-                className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
+                className="max-w-full max-h-[90dvh] object-contain rounded-lg shadow-2xl"
               />
             ) : (
               <div className="text-sm text-white/80">
@@ -4129,11 +4129,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             aria-modal="true"
             aria-labelledby="disconnect-guide-title"
             onClick={() => setIsDisconnectGuideOpen(false)}
-            className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+            className="fixed inset-0 z-[125] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl max-w-[460px] w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
+              className="bg-white rounded-2xl max-w-[460px] w-full max-h-[90dvh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
             >
               <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
                 <div className="flex items-center gap-2.5">

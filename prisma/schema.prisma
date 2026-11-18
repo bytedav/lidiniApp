@@ -89,6 +89,9 @@ model Store {
   chatbotChannelConfigs   ChatbotChannelConfig[]
   chatbotPauseRules       ChatbotPauseRule[]
   chatbotTags             ChatbotTag[]
+  chatbotTemplates        ChatbotTemplate[]
+  promotions              Promotion[]
+  promotionHistory        PromotionHistory[]
   shippingIntegrations    StoreShippingIntegration[]
 
   @@index([userId])
@@ -880,6 +883,13 @@ model ChatbotConversation {
   adSource              String?
   adTitle               String?
   autoResumeAt          DateTime?
+  isSale                Boolean                  @default(false)
+  pauseReason           ChatbotPauseRuleKey?
+  unsubscribed          Boolean                  @default(false)
+  contactEmail          String?
+  contactCountry        String?
+  contactLanguage       String?
+  contactPermission     Boolean                  @default(true)
   cartData              Json                     @default("{\"items\":[],\"checkout\":{},\"step\":\"menu\"}")
   cartUpdatedAt         DateTime?
   rateLimitWindowStart  DateTime?
@@ -898,7 +908,71 @@ model ChatbotConversation {
   @@index([storeId, realPhone])
   @@index([storeId, channel])
   @@index([storeId, leadTemperature])
+  @@index([storeId, isSale])
   @@map("chatbot_conversations")
+}
+
+/// TENANT: Plantillas de respuesta rápida del Chatbot por tienda.
+model ChatbotTemplate {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId   String
+  name      String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt])
+  @@map("chatbot_templates")
+}
+
+/// TENANT: Reglas de promociones y descuentos por tienda.
+model Promotion {
+  id                 String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId            String
+  name               String
+  type               String   @default("descuento")
+  discountMode       String?  @default("porcentaje")
+  discountValue      Decimal? @default(0) @db.Decimal(10, 2)
+  minPurchase        Decimal? @db.Decimal(10, 2)
+  maxDiscountCap     Decimal? @db.Decimal(10, 2)
+  buyQuantity        Int?
+  payQuantity        Int?
+  giftDescription    String?
+  scope              String   @default("todo_catalogo")
+  productIds         Json     @default("[]")
+  tagFilterMode      String   @default("todos")
+  categoryNames      Json     @default("[]")
+  excludedProductIds Json     @default("[]")
+  firstPurchaseOnly  Boolean  @default(false)
+  code               String?
+  startDate          String?
+  endDate            String?
+  maxTotalUses       Int?
+  maxUsesPerCustomer Int?
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  store              Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt(sort: Desc)], map: "promotions_store_idx")
+  @@map("promotions")
+}
+
+/// TENANT: Historial de cambios recientes en promociones para deshacer acciones.
+model PromotionHistory {
+  id                String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId           String
+  action            String
+  summary           String
+  actorLabel        String   @default("Tú · desde el panel")
+  targetPromotionId String
+  previousPromotion Json?
+  createdAt         DateTime @default(now()) @db.Timestamptz(6)
+  store             Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt(sort: Desc)], map: "promotion_history_store_idx")
+  @@map("promotion_history")
 }
 
 /// TENANT: Mensajes individuales dentro de una conversación del Chatbot.

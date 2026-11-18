@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   ConfiguracionSubTab, 
   StoreSettings, 
@@ -1532,7 +1533,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                 type="email"
                 value={email}
                 readOnly
-                className="flex-1 px-3 py-2 bg-[#edf2f7] rounded-md md:text-sm outline-none text-slate-700 font-normal"
+                className="flex-1 min-w-0 px-3 py-2 bg-[#edf2f7] rounded-md md:text-sm outline-none text-slate-700 font-normal"
               />
               <button
                 type="button"
@@ -1543,7 +1544,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   setEmailChangeSentTo(null);
                   setShowEmailModal(true);
                 }}
-                className="px-4 py-2 bg-[#1b4d3e] text-white text-xs font-semibold rounded hover:bg-[#164034] transition-colors cursor-pointer"
+                className="px-4 py-2 bg-[#1b4d3e] text-white text-xs font-semibold rounded hover:bg-[#164034] transition-colors cursor-pointer shrink-0"
               >
                 Modificar
               </button>
@@ -1596,9 +1597,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           </div>
 
           {/* Modal Cambiar E-mail matching image_a41cfbe3.png */}
-          {showEmailModal && (
-            <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-              <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
+          {showEmailModal && createPortal(
+            <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+              <div className="bg-white rounded-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
                 <button
                   onClick={() => setShowEmailModal(false)}
                   className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded border border-slate-200"
@@ -1699,13 +1700,14 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   </>
                 )}
               </div>
-            </div>
+            </div>,
+            document.body
           )}
 
           {/* Modal Habilitar Cuenta matching image_e9bdd890.png and image_44cbb6b6.png */}
-          {showEnableAccountModal && (
-            <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-              <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
+          {showEnableAccountModal && createPortal(
+            <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+              <div className="bg-white rounded-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
                 <button
                   type="button"
                   disabled={isTogglingAccount}
@@ -1766,13 +1768,14 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   </button>
                 </div>
               </div>
-            </div>
+            </div>,
+            document.body
           )}
 
           {/* Modal Deshabilitar Cuenta */}
-          {showDisableAccountModal && (
-            <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-              <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
+          {showDisableAccountModal && createPortal(
+            <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+              <div className="bg-white rounded-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
                 <button
                   type="button"
                   disabled={isTogglingAccount}
@@ -1836,7 +1839,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                   </button>
                 </div>
               </div>
-            </div>
+            </div>,
+            document.body
           )}
 
         </div>

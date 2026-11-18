@@ -6080,72 +6080,8 @@ app.post('/api/coupons/delete', async (req, res) => {
   }
 });
 
-let promotionsTablesReady = false;
-let promotionsTablesPromise: Promise<void> | null = null;
 const memoryPromotionsByStore = new Map<string, any[]>();
 const memoryPromotionHistoryByStore = new Map<string, any[]>();
-
-async function ensurePromotionsTables(): Promise<void> {
-  if (!process.env.DATABASE_URL || promotionsTablesReady) return;
-  if (promotionsTablesPromise) return promotionsTablesPromise;
-  promotionsTablesPromise = (async () => {
-    try {
-      await prisma.$executeRawUnsafe(`
-        CREATE TABLE IF NOT EXISTS "promotions" (
-          "id" text PRIMARY KEY,
-          "storeId" text NOT NULL,
-          "name" text NOT NULL,
-          "type" text NOT NULL DEFAULT 'descuento',
-          "discountMode" text DEFAULT 'porcentaje',
-          "discountValue" numeric(10,2) DEFAULT 0,
-          "minPurchase" numeric(10,2),
-          "maxDiscountCap" numeric(10,2),
-          "buyQuantity" integer,
-          "payQuantity" integer,
-          "giftDescription" text,
-          "scope" text NOT NULL DEFAULT 'todo_catalogo',
-          "productIds" jsonb NOT NULL DEFAULT '[]'::jsonb,
-          "tagFilterMode" text NOT NULL DEFAULT 'todos',
-          "categoryNames" jsonb NOT NULL DEFAULT '[]'::jsonb,
-          "excludedProductIds" jsonb NOT NULL DEFAULT '[]'::jsonb,
-          "firstPurchaseOnly" boolean NOT NULL DEFAULT false,
-          "code" text,
-          "startDate" text,
-          "endDate" text,
-          "maxTotalUses" integer,
-          "maxUsesPerCustomer" integer,
-          "isActive" boolean NOT NULL DEFAULT true,
-          "createdAt" timestamptz NOT NULL DEFAULT now(),
-          "updatedAt" timestamptz NOT NULL DEFAULT now()
-        )
-      `);
-      await prisma.$executeRawUnsafe(`
-        CREATE INDEX IF NOT EXISTS "promotions_store_idx" ON "promotions" ("storeId", "createdAt" DESC)
-      `);
-      await prisma.$executeRawUnsafe(`
-        CREATE TABLE IF NOT EXISTS "promotion_history" (
-          "id" text PRIMARY KEY,
-          "storeId" text NOT NULL,
-          "action" text NOT NULL,
-          "summary" text NOT NULL,
-          "actorLabel" text NOT NULL DEFAULT 'Tú · desde el panel',
-          "targetPromotionId" text NOT NULL,
-          "previousPromotion" jsonb,
-          "createdAt" timestamptz NOT NULL DEFAULT now()
-        )
-      `);
-      await prisma.$executeRawUnsafe(`
-        CREATE INDEX IF NOT EXISTS "promotion_history_store_idx" ON "promotion_history" ("storeId", "createdAt" DESC)
-      `);
-      promotionsTablesReady = true;
-    } catch (e: any) {
-      console.warn('[Promotions] Error asegurando tablas:', e?.message || e);
-    } finally {
-      promotionsTablesPromise = null;
-    }
-  })();
-  return promotionsTablesPromise;
-}
 
 function mapDbPromotionRow(row: any) {
   if (!row) return null;
@@ -6218,16 +6154,16 @@ async function listStorePromotionsAndHistory(storeId: string) {
       history: [...(memoryPromotionHistoryByStore.get(storeId) || [])],
     };
   }
-  await ensurePromotionsTables();
   const [promoRows, histRows] = await Promise.all([
-    prisma.$queryRawUnsafe<any[]>(
-      `SELECT * FROM "promotions" WHERE "storeId" = $1 ORDER BY "createdAt" DESC`,
-      storeId
-    ),
-    prisma.$queryRawUnsafe<any[]>(
-      `SELECT * FROM "promotion_history" WHERE "storeId" = $1 ORDER BY "createdAt" DESC LIMIT 10`,
-      storeId
-    ),
+    prisma.promotion.findMany({
+      where: { storeId },
+      orderBy: { createdAt: 'desc' },
+    }),
+    prisma.promotionHistory.findMany({
+      where: { storeId },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+    }),
   ]);
   return {
     promotions: (promoRows || []).map(mapDbPromotionRow).filter(Boolean),
@@ -6278,69 +6214,41 @@ async function upsertPromotionRecord(storeId: string, p: any) {
     return normalized;
   }
 
-  await ensurePromotionsTables();
-  await prisma.$executeRawUnsafe(
-    `INSERT INTO "promotions" (
-       "id", "storeId", "name", "type", "discountMode", "discountValue",
-       "minPurchase", "maxDiscountCap", "buyQuantity", "payQuantity", "giftDescription",
-       "scope", "productIds", "tagFilterMode", "categoryNames", "excludedProductIds",
-       "firstPurchaseOnly", "code", "startDate", "endDate", "maxTotalUses", "maxUsesPerCustomer",
-       "isActive", "createdAt", "updatedAt"
-     ) VALUES (
-       $1, $2, $3, $4, $5, $6::numeric(10,2),
-       $7::numeric(10,2), $8::numeric(10,2), $9::integer, $10::integer, $11,
-       $12, $13::jsonb, $14, $15::jsonb, $16::jsonb,
-       $17::boolean, $18, $19, $20, $21::integer, $22::integer,
-       $23::boolean, $24::timestamptz, now()
-     )
-     ON CONFLICT ("id") DO UPDATE SET
-       "name" = EXCLUDED."name",
-       "type" = EXCLUDED."type",
-       "discountMode" = EXCLUDED."discountMode",
-       "discountValue" = EXCLUDED."discountValue",
-       "minPurchase" = EXCLUDED."minPurchase",
-       "maxDiscountCap" = EXCLUDED."maxDiscountCap",
-       "buyQuantity" = EXCLUDED."buyQuantity",
-       "payQuantity" = EXCLUDED."payQuantity",
-       "giftDescription" = EXCLUDED."giftDescription",
-       "scope" = EXCLUDED."scope",
-       "productIds" = EXCLUDED."productIds",
-       "tagFilterMode" = EXCLUDED."tagFilterMode",
-       "categoryNames" = EXCLUDED."categoryNames",
-       "excludedProductIds" = EXCLUDED."excludedProductIds",
-       "firstPurchaseOnly" = EXCLUDED."firstPurchaseOnly",
-       "code" = EXCLUDED."code",
-       "startDate" = EXCLUDED."startDate",
-       "endDate" = EXCLUDED."endDate",
-       "maxTotalUses" = EXCLUDED."maxTotalUses",
-       "maxUsesPerCustomer" = EXCLUDED."maxUsesPerCustomer",
-       "isActive" = EXCLUDED."isActive",
-       "updatedAt" = now()`,
-    normalized.id,
-    storeId,
-    normalized.name,
-    normalized.type,
-    normalized.discountMode,
-    normalized.discountValue,
-    normalized.minPurchase,
-    normalized.maxDiscountCap,
-    normalized.buyQuantity,
-    normalized.payQuantity,
-    normalized.giftDescription,
-    normalized.scope,
-    JSON.stringify(normalized.productIds),
-    normalized.tagFilterMode,
-    JSON.stringify(normalized.categoryNames),
-    JSON.stringify(normalized.excludedProductIds),
-    normalized.firstPurchaseOnly,
-    normalized.code,
-    normalized.startDate,
-    normalized.endDate,
-    normalized.maxTotalUses,
-    normalized.maxUsesPerCustomer,
-    normalized.isActive,
-    normalized.createdAt
-  );
+  const updateFields = {
+    name: normalized.name,
+    type: normalized.type,
+    discountMode: normalized.discountMode,
+    discountValue: normalized.discountValue,
+    minPurchase: normalized.minPurchase,
+    maxDiscountCap: normalized.maxDiscountCap,
+    buyQuantity: normalized.buyQuantity,
+    payQuantity: normalized.payQuantity,
+    giftDescription: normalized.giftDescription,
+    scope: normalized.scope,
+    productIds: normalized.productIds as any,
+    tagFilterMode: normalized.tagFilterMode,
+    categoryNames: normalized.categoryNames as any,
+    excludedProductIds: normalized.excludedProductIds as any,
+    firstPurchaseOnly: normalized.firstPurchaseOnly,
+    code: normalized.code,
+    startDate: normalized.startDate,
+    endDate: normalized.endDate,
+    maxTotalUses: normalized.maxTotalUses,
+    maxUsesPerCustomer: normalized.maxUsesPerCustomer,
+    isActive: normalized.isActive,
+  };
+
+  const createdDate = new Date(normalized.createdAt);
+  await prisma.promotion.upsert({
+    where: { id: normalized.id },
+    create: {
+      id: normalized.id,
+      storeId,
+      ...updateFields,
+      createdAt: Number.isNaN(createdDate.getTime()) ? new Date() : createdDate,
+    },
+    update: updateFields,
+  });
   return normalized;
 }
 
@@ -6371,19 +6279,17 @@ async function appendPromotionHistory(
     return histEntry;
   }
 
-  await ensurePromotionsTables();
-  await prisma.$executeRawUnsafe(
-    `INSERT INTO "promotion_history" (
-       "id", "storeId", "action", "summary", "actorLabel", "targetPromotionId", "previousPromotion", "createdAt"
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, now())`,
-    histEntry.id,
-    storeId,
-    histEntry.action,
-    histEntry.summary,
-    histEntry.actorLabel,
-    histEntry.targetPromotionId,
-    histEntry.previousPromotion ? JSON.stringify(histEntry.previousPromotion) : null
-  );
+  await prisma.promotionHistory.create({
+    data: {
+      id: histEntry.id,
+      storeId,
+      action: histEntry.action,
+      summary: histEntry.summary,
+      actorLabel: histEntry.actorLabel,
+      targetPromotionId: histEntry.targetPromotionId,
+      previousPromotion: histEntry.previousPromotion ?? undefined,
+    },
+  });
   return histEntry;
 }
 
@@ -6474,12 +6380,9 @@ app.post('/api/promotions/undo', async (req, res) => {
           list.filter((item) => item.id !== entry.targetPromotionId)
         );
       } else {
-        await ensurePromotionsTables();
-        await prisma.$executeRawUnsafe(
-          `DELETE FROM "promotions" WHERE "storeId" = $1 AND "id" = $2`,
-          store.id,
-          entry.targetPromotionId
-        );
+        await prisma.promotion.deleteMany({
+          where: { storeId: store.id, id: entry.targetPromotionId },
+        });
       }
     } else if (entry.previousPromotion) {
       await upsertPromotionRecord(store.id, entry.previousPromotion);
@@ -6492,11 +6395,9 @@ app.post('/api/promotions/undo', async (req, res) => {
         hist.filter((h) => h.id !== historyId)
       );
     } else {
-      await prisma.$executeRawUnsafe(
-        `DELETE FROM "promotion_history" WHERE "storeId" = $1 AND "id" = $2`,
-        store.id,
-        historyId
-      );
+      await prisma.promotionHistory.deleteMany({
+        where: { storeId: store.id, id: historyId },
+      });
     }
 
     const updated = await listStorePromotionsAndHistory(store.id);
@@ -6570,12 +6471,9 @@ app.delete('/api/promotions/:id', async (req, res) => {
         list.filter((item) => item.id !== promoId)
       );
     } else {
-      await ensurePromotionsTables();
-      await prisma.$executeRawUnsafe(
-        `DELETE FROM "promotions" WHERE "storeId" = $1 AND "id" = $2`,
-        store.id,
-        promoId
-      );
+      await prisma.promotion.deleteMany({
+        where: { storeId: store.id, id: promoId },
+      });
     }
 
     await appendPromotionHistory(store.id, {

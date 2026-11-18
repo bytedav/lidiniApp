@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BalanceTransaction,
   PLANS_CONFIG,
@@ -952,11 +953,11 @@ export const PlansView: React.FC<PlansViewProps> = ({
           <h2 className="text-lg font-bold text-slate-900">Todos los planes</h2>
 
           {/* Billing Cycle Segmented Control */}
-          <div className="inline-flex items-center p-1 rounded-full bg-white border border-slate-200/90 shadow-2xs self-start sm:self-auto">
+          <div className="inline-flex items-center p-1 rounded-full bg-white border border-slate-200/90 shadow-2xs self-start sm:self-auto max-w-full overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setBillingCycle('mensual')}
-              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-3 sm:px-4 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 billingCycle === 'mensual'
                   ? 'bg-[#164e43] text-white'
                   : 'text-slate-600 hover:text-slate-900'
@@ -968,7 +969,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
             <button
               type="button"
               onClick={() => setBillingCycle('trimestral')}
-              className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 billingCycle === 'trimestral'
                   ? 'bg-[#164e43] text-white'
                   : 'text-slate-600 hover:text-slate-900'
@@ -1369,8 +1370,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
       </section>
 
       {/* Checkout Drawer (Real balance payment flow) */}
-      {checkoutPlan && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex justify-end">
+      {checkoutPlan && createPortal(
+        <div className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-xs flex justify-end">
           <div
             className="absolute inset-0"
             onClick={() => {
@@ -1577,13 +1578,14 @@ export const PlansView: React.FC<PlansViewProps> = ({
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Cancel Subscription Modal */}
-      {showCancelModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+      {showCancelModal && createPortal(
+        <div className="fixed inset-0 z-[120] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900">Dar de baja suscripción</h3>
               <button
@@ -1622,7 +1624,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
