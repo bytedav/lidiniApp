@@ -2659,7 +2659,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       <div
         className={`flex-1 flex flex-col min-w-0 min-h-0 bg-[#f8fafc] ${
           isDefaultStoreNav
-            ? activeTab === 'inicio' && activeSubTab === 'pedidos'
+            ? (activeTab === 'inicio' && activeSubTab === 'pedidos') || hideMobileBottomNav
               ? 'pb-0'
               : 'pb-24 md:pb-0'
             : ''
