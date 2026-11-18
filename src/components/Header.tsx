@@ -708,7 +708,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         icon: <MenuVendedorIcon className="w-[21px] h-[21px]" />,
         isActive:
           activeTab === 'configuracion' &&
-          (activeSubTab === 'informacion-general' || activeSubTab === 'metodos-pago'),
+          (activeSubTab === 'informacion-general' ||
+            activeSubTab === 'envios-plazos' ||
+            activeSubTab === 'metodos-pago'),
         subItems: [
           {
             id: 'tu-negocio',
@@ -721,8 +723,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             id: 'envios-plazos',
             label: 'Envíos y plazos',
             icon: <IoCarOutline className="w-4 h-4" />,
-            badgeText: 'Pronto',
-            comingSoon: true,
+            isActive: activeTab === 'configuracion' && activeSubTab === 'envios-plazos',
+            onClick: () => navigateTo('configuracion', 'envios-plazos'),
           },
           {
             id: 'metodos-pago',
@@ -1237,13 +1239,16 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 toggleCollapsedFlyout(entry, e.currentTarget);
                 return;
               }
-              if (entry.onClick) {
-                entry.onClick();
-              } else if (!sidebarCollapsed && hasSubItems) {
+              if (!sidebarCollapsed && hasSubItems) {
                 setExpandedSubmenus((prev) => ({
                   ...prev,
-                  [entry.id]: !prev[entry.id],
+                  [entry.id]: entry.onClick && !entry.isActive ? true : !prev[entry.id],
                 }));
+                entry.onClick?.();
+                return;
+              }
+              if (entry.onClick) {
+                entry.onClick();
               }
             }}
             aria-label={entry.label}

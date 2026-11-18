@@ -28,6 +28,7 @@ export type ReportesSubTab =
 
 export type ConfiguracionSubTab = 
   | 'informacion-general' 
+  | 'envios-plazos'
   | 'cuenta' 
   | 'personalizacion' 
   | 'campos-adicionales' 
@@ -244,6 +245,103 @@ export interface StoreSettings {
   cajaAskName?: boolean;
   cajaAskEmail?: boolean;
   cajaAskNote?: boolean;
+  targetAudience?: string;
+  websiteUrl?: string;
+  lastPublishedAt?: string;
+  shippingZones?: ShippingZone[];
+  shalomIntegration?: ShalomIntegrationConfig;
+}
+
+export type ShippingDeliveryTemplate =
+  | 'motorizado'
+  | 'shalom'
+  | 'olva'
+  | 'recojo_tienda'
+  | 'personalizado';
+
+export type ShippingCostMode = 'gratis' | 'fijo' | 'rango' | 'transportista';
+
+export type ShippingDeliveryDaysMode =
+  | 'Todos los días'
+  | 'Lunes a Viernes'
+  | 'Lunes a Sábado'
+  | 'Personalizado';
+
+export interface ShippingSchedulePromise {
+  id: string;
+  from: string;
+  to: string;
+  promise: string;
+}
+
+export interface PickupTimeSlot {
+  id: string;
+  open: string;
+  close: string;
+}
+
+export interface PickupDaySchedule {
+  day: 'Lun' | 'Mar' | 'Mié' | 'Jue' | 'Vie' | 'Sáb' | 'Dom';
+  isOpen: boolean;
+  slots: PickupTimeSlot[];
+}
+
+export type ShippingRequiredFieldKey =
+  | 'nombre'
+  | 'telefono'
+  | 'correo'
+  | 'dni'
+  | 'direccion'
+  | 'ciudad_departamento'
+  | 'ubicacion'
+  | 'agencia_recojo';
+
+export interface ShippingDeliveryType {
+  id: string;
+  template: ShippingDeliveryTemplate;
+  customName?: string;
+  isReady?: boolean;
+  costMode: ShippingCostMode;
+  fixedCost?: string;
+  minCost?: string;
+  maxCost?: string;
+  freeShippingFrom?: string;
+  carrierReference?: string;
+  deliveryDaysMode: ShippingDeliveryDaysMode;
+  deliverySchedules: ShippingSchedulePromise[];
+  otherSchedulesNote?: string;
+  pickupPointName?: string;
+  pickupAddress?: string;
+  pickupMapsUrl?: string;
+  pickupHours?: PickupDaySchedule[];
+  pickupReadyValue?: string;
+  pickupReadyUnit?: 'minutos' | 'horas' | 'días';
+  pickupCutoffTime?: string;
+  pickupPromiseText?: string;
+  pickupPromiseAuto?: boolean;
+  paymentAhead: boolean;
+  paymentOnDelivery: boolean;
+  allowPartialPayments: boolean;
+  partialPaymentUnit: '%' | 'S/';
+  partialPaymentMin?: string;
+  requiredFields: ShippingRequiredFieldKey[];
+  customGuideField?: string;
+  additionalRules?: string;
+}
+
+export interface ShippingZone {
+  id: string;
+  name: string;
+  isActive: boolean;
+  regions: string[];
+  deliveryTypes: ShippingDeliveryType[];
+}
+
+export interface ShalomIntegrationConfig {
+  isConnected: boolean;
+  accountUser?: string;
+  originAgency?: string;
+  connectedAt?: string | null;
 }
 
 export interface CajaOrderFieldsConfig {

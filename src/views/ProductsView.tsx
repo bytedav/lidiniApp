@@ -277,7 +277,48 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   type StockFilter = 'all' | 'unlimited' | 'in_stock' | 'out_of_stock';
   type AvailabilityFilter = 'all' | 'Disponible:' | 'Promocional:' | 'A consultar:' | 'Sin stock:' | 'Oculto:';
 
-  const [sortBy, setSortBy] = useState<SortOption>('recent');
+  const VALID_SORT_OPTIONS: SortOption[] = [
+    'recent',
+    'oldest',
+    'price_asc',
+    'price_desc',
+    'name_asc',
+    'name_desc',
+    'stock_asc',
+    'stock_desc',
+    'manual',
+  ];
+  const sortStorageKey = `lidini_products_sort_${
+    (storeSlug || getActiveSession()?.slug || 'default').trim() || 'default'
+  }`;
+  const lastSortStorageKeyRef = useRef(sortStorageKey);
+
+  const [sortBy, setSortBy] = useState<SortOption>(() => {
+    try {
+      const saved = window.localStorage.getItem(sortStorageKey) as SortOption | null;
+      return saved && VALID_SORT_OPTIONS.includes(saved) ? saved : 'recent';
+    } catch {
+      return 'recent';
+    }
+  });
+
+  useEffect(() => {
+    if (lastSortStorageKeyRef.current !== sortStorageKey) {
+      lastSortStorageKeyRef.current = sortStorageKey;
+      try {
+        const saved = window.localStorage.getItem(sortStorageKey) as SortOption | null;
+        setSortBy(saved && VALID_SORT_OPTIONS.includes(saved) ? saved : 'recent');
+      } catch {
+        setSortBy('recent');
+      }
+      return;
+    }
+    try {
+      window.localStorage.setItem(sortStorageKey, sortBy);
+    } catch {
+      // ignore storage errors
+    }
+  }, [sortBy, sortStorageKey]);
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [sortMenuAnchorEl, setSortMenuAnchorEl] = useState<HTMLElement | null>(null);
   const [showFiltersRow, setShowFiltersRow] = useState(false);

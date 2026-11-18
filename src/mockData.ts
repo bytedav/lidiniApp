@@ -8,8 +8,13 @@ import {
   MinimumOrderConfig, 
   DaySchedule, 
   BalanceTransaction,
-  Order
+  Order,
+  PickupDaySchedule,
+  ShippingDeliveryTemplate,
+  ShippingDeliveryType,
+  ShippingZone
 } from './types';
+import { LIMA_METROPOLITANA_DISTRICTS, LIMA_PROVINCIAS, PROVINCIAS_DEPARTAMENTOS } from './data/peruRegions';
 
 export const initialSchedule: DaySchedule[] = [
   {
@@ -375,6 +380,155 @@ export const initialSubscriptionData = {
   productLimit: 25,
 };
 
+export const DEFAULT_PICKUP_HOURS: PickupDaySchedule[] = [
+  { day: 'Lun', isOpen: true, slots: [{ id: 'pk-lun-1', open: '09:00', close: '18:00' }] },
+  { day: 'Mar', isOpen: true, slots: [{ id: 'pk-mar-1', open: '09:00', close: '18:00' }] },
+  { day: 'Mié', isOpen: true, slots: [{ id: 'pk-mie-1', open: '09:00', close: '18:00' }] },
+  { day: 'Jue', isOpen: true, slots: [{ id: 'pk-jue-1', open: '09:00', close: '18:00' }] },
+  { day: 'Vie', isOpen: true, slots: [{ id: 'pk-vie-1', open: '09:00', close: '18:00' }] },
+  { day: 'Sáb', isOpen: true, slots: [{ id: 'pk-sab-1', open: '09:00', close: '18:00' }] },
+  { day: 'Dom', isOpen: false, slots: [{ id: 'pk-dom-1', open: '09:00', close: '18:00' }] },
+];
+
+export const createDefaultDeliveryType = (template: ShippingDeliveryTemplate = 'motorizado'): ShippingDeliveryType => {
+  const id = `dt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const defaultSchedules = [
+    { id: `sp-${id}-1`, from: '00:00', to: '13:00', promise: 'Llega hoy antes de las 6pm' },
+    { id: `sp-${id}-2`, from: '13:00', to: '00:00', promise: 'Llega al día siguiente' },
+  ];
+
+  if (template === 'recojo_tienda') {
+    return {
+      id,
+      template: 'recojo_tienda',
+      isReady: false,
+      costMode: 'gratis',
+      deliveryDaysMode: 'Todos los días',
+      deliverySchedules: defaultSchedules,
+      pickupPointName: '',
+      pickupAddress: '',
+      pickupMapsUrl: '',
+      pickupHours: JSON.parse(JSON.stringify(DEFAULT_PICKUP_HOURS)),
+      pickupReadyValue: '2',
+      pickupReadyUnit: 'horas',
+      pickupCutoffTime: 'Sin hora de corte',
+      pickupPromiseText: 'Tu pedido queda listo en 2 horas dentro de nuestro horario de atención.',
+      pickupPromiseAuto: true,
+      paymentAhead: true,
+      paymentOnDelivery: false,
+      allowPartialPayments: false,
+      partialPaymentUnit: '%',
+      partialPaymentMin: '',
+      requiredFields: ['nombre', 'telefono'],
+      customGuideField: '',
+      additionalRules: '',
+    };
+  }
+
+  if (template === 'shalom') {
+    return {
+      id,
+      template: 'shalom',
+      isReady: false,
+      costMode: 'transportista',
+      fixedCost: '',
+      minCost: '',
+      maxCost: '',
+      freeShippingFrom: '',
+      carrierReference: '',
+      deliveryDaysMode: 'Todos los días',
+      deliverySchedules: defaultSchedules,
+      otherSchedulesNote: '',
+      paymentAhead: true,
+      paymentOnDelivery: false,
+      allowPartialPayments: false,
+      partialPaymentUnit: '%',
+      partialPaymentMin: '',
+      requiredFields: ['nombre', 'telefono', 'dni', 'ciudad_departamento', 'agencia_recojo'],
+      customGuideField: '',
+      additionalRules: '',
+    };
+  }
+
+  if (template === 'olva') {
+    return {
+      id,
+      template: 'olva',
+      isReady: false,
+      costMode: 'fijo',
+      fixedCost: '15',
+      minCost: '',
+      maxCost: '',
+      freeShippingFrom: '',
+      carrierReference: '',
+      deliveryDaysMode: 'Todos los días',
+      deliverySchedules: defaultSchedules,
+      otherSchedulesNote: '',
+      paymentAhead: true,
+      paymentOnDelivery: false,
+      allowPartialPayments: false,
+      partialPaymentUnit: '%',
+      partialPaymentMin: '',
+      requiredFields: ['nombre', 'telefono', 'dni', 'direccion', 'ciudad_departamento'],
+      customGuideField: '',
+      additionalRules: '',
+    };
+  }
+
+  return {
+    id,
+    template,
+    customName: template === 'personalizado' ? '' : undefined,
+    isReady: false,
+    costMode: 'fijo',
+    fixedCost: '10',
+    minCost: '',
+    maxCost: '',
+    freeShippingFrom: '',
+    carrierReference: '',
+    deliveryDaysMode: 'Todos los días',
+    deliverySchedules: defaultSchedules,
+    otherSchedulesNote: '',
+    paymentAhead: false,
+    paymentOnDelivery: true,
+    allowPartialPayments: false,
+    partialPaymentUnit: '%',
+    partialPaymentMin: '',
+    requiredFields: ['nombre', 'telefono', 'direccion', 'ubicacion'],
+    customGuideField: '',
+    additionalRules: '',
+  };
+};
+
+export const createDefaultShippingZones = (): ShippingZone[] => [
+  {
+    id: 'zone-lima-default',
+    name: 'Lima',
+    isActive: true,
+    regions: [...LIMA_METROPOLITANA_DISTRICTS],
+    deliveryTypes: [
+      {
+        ...createDefaultDeliveryType('motorizado'),
+        id: 'dt-lima-motorizado',
+        isReady: true,
+      },
+    ],
+  },
+  {
+    id: 'zone-provincias-default',
+    name: 'Provincias',
+    isActive: true,
+    regions: [...LIMA_PROVINCIAS, ...PROVINCIAS_DEPARTAMENTOS],
+    deliveryTypes: [
+      {
+        ...createDefaultDeliveryType('shalom'),
+        id: 'dt-prov-shalom',
+        isReady: true,
+      },
+    ],
+  },
+];
+
 export const initialSettings: StoreSettings = {
   businessName: '',
   username: '',
@@ -396,6 +550,11 @@ export const initialSettings: StoreSettings = {
   instagramUser: '',
   twitterUser: '',
   tiktokUser: '',
+  targetAudience: '',
+  websiteUrl: '',
+  lastPublishedAt: '',
+  shippingZones: createDefaultShippingZones(),
+  shalomIntegration: { isConnected: false, accountUser: '', originAgency: '', connectedAt: null },
   primaryColor: '#1e5144',
   isDarkMode: false,
   hideDecimals: false,

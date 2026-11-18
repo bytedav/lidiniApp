@@ -60,7 +60,7 @@ interface CajaViewProps {
   onEditPaymentMethods: () => void;
   onOpenPlans?: () => void;
   onOpenHelp?: () => void;
-  onOpenYago?: () => void;
+  onOpenMaya?: () => void;
   onOpenPendingOrders?: () => void;
   onCreateOrder: (
     order: Order
@@ -251,7 +251,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
   onEditPaymentMethods,
   onOpenPlans,
   onOpenHelp,
-  onOpenYago,
+  onOpenMaya,
   onOpenPendingOrders,
   onCreateOrder,
   onOpenOrderInTerminados,
@@ -2898,8 +2898,8 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 type="button"
                 onClick={() => {
                   setShowMobileMoreMenu(false);
-                  if (onOpenYago) {
-                    onOpenYago();
+                  if (onOpenMaya) {
+                    onOpenMaya();
                   } else {
                     onClose();
                   }
@@ -2907,7 +2907,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
               >
                 <IoSparklesOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
-                <span>Yago</span>
+                <span>Maya</span>
               </button>
 
               <button

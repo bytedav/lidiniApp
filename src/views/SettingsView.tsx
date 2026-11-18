@@ -10,19 +10,20 @@ import {
   PaymentAdjustmentOption,
   PaymentAdjustmentUnit,
   DaySchedule,
-  DayScheduleMode,
-  TimeRange
+  ShippingZone,
+  ShalomIntegrationConfig
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { notifyAction } from '../components/ActionToast';
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { OrderFieldsEditor, sanitizeOrderFields } from './OrderFieldsEditor';
+import { TuNegocioView } from './settings/TuNegocioView';
+import { EnviosYPlazosView } from './settings/EnviosYPlazosView';
+import { SaveSyncStatus, formatPublishedTimestamp } from './settings/SellerPageHeader';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
-import { useLiveSync } from '../hooks/useLiveSync';
-import { colorPalette, DEFAULT_BUSINESS_CATEGORIES, ensureDefaultOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, normalizeBusinessHoursSchedule } from '../mockData';
+import { colorPalette, ensureDefaultOrderFields, initialCoupons, initialPaymentMethods, initialMinOrder, normalizeBusinessHoursSchedule, createDefaultShippingZones } from '../mockData';
 import { 
   deleteOrderFieldFromSupabase, 
-  loadBusinessCategories,
   translateAuthError
 } from '../services/storeService';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
@@ -37,12 +38,6 @@ import {
   IoChevronUpOutline, 
   IoCardOutline, 
   IoOpenOutline,
-  IoLogoFacebook,
-  IoLogoInstagram,
-  IoLogoTwitter,
-  IoCallOutline,
-  IoLocationOutline,
-  IoTimeOutline,
   IoLayersOutline,
   IoGridOutline,
   IoTrashOutline,
@@ -118,6 +113,7 @@ interface SettingsViewProps {
   onUpdateSettings: (newSettings: Partial<StoreSettings>) => Promise<{ success: boolean; error?: string; newUsername?: string }> | void;
   defaultSubTab?: ConfiguracionSubTab;
   onActiveSubTabChange?: (tab: ConfiguracionSubTab) => void;
+  productsCount?: number;
 }
 
 interface SettingsViewInnerProps extends SettingsViewProps {
@@ -152,6 +148,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   defaultSubTab = 'informacion-general',
   onSubTabChange,
   onResetForm,
+  productsCount = 0,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(defaultSubTab);
   const { requestLeave } = useUnsavedChanges();
@@ -189,30 +186,23 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [isPersonalPhoneVerified, setIsPersonalPhoneVerified] = useState(settings.isPersonalPhoneVerified ?? false);
   const [address, setAddress] = useState(settings.address);
   const [highlightMessage, setHighlightMessage] = useState(settings.highlightMessage);
+  const [targetAudience, setTargetAudience] = useState(settings.targetAudience || '');
+  const [websiteUrl, setWebsiteUrl] = useState(settings.websiteUrl || '');
+  const [lastPublishedAt, setLastPublishedAt] = useState(settings.lastPublishedAt || '');
+  const [shippingZones, setShippingZones] = useState<ShippingZone[]>(() =>
+    settings.shippingZones && settings.shippingZones.length > 0
+      ? JSON.parse(JSON.stringify(settings.shippingZones))
+      : createDefaultShippingZones()
+  );
+  const [shalomIntegration, setShalomIntegration] = useState<ShalomIntegrationConfig>(
+    () => settings.shalomIntegration || { connected: false }
+  );
+  const [saveSyncStatus, setSaveSyncStatus] = useState<SaveSyncStatus>('synced');
+  const savedNowTimerRef = useRef<number | null>(null);
+  const autoSaveTimerRef = useRef<number | null>(null);
+
   const [category, setCategory] = useState(settings.category);
-  const [businessCategories, setBusinessCategories] = useState<string[]>(DEFAULT_BUSINESS_CATEGORIES);
   const [keywords, setKeywords] = useState(settings.keywords);
-
-  const refreshBusinessCategories = async () => {
-    const cats = await loadBusinessCategories();
-    if (cats.length > 0) setBusinessCategories(cats);
-  };
-
-  useEffect(() => {
-    if (activeSubTab === 'informacion-general') {
-      void refreshBusinessCategories();
-    }
-  }, [activeSubTab]);
-
-  useLiveSync({
-    enabled: true,
-    channelName: 'settings-rubros-live',
-    tables: [{ table: 'business_categories' }],
-    onSync: refreshBusinessCategories,
-    syncOnMount: false,
-    pollMs: 20000,
-    safetyPollMs: 60000,
-  });
   const [country, setCountry] = useState(settings.country);
   const [hasBusinessHours, setHasBusinessHours] = useState(settings.hasBusinessHours ?? false);
   const [businessHoursTimezone, setBusinessHoursTimezone] = useState(
@@ -231,6 +221,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     orderFields: string;
     paymentMethods: string;
     coupons: string;
+    shippingZones: string;
   }>({
     schedule: JSON.stringify(normalizeBusinessHoursSchedule(settings.businessHoursSchedule)),
     orderFields: JSON.stringify(
@@ -244,10 +235,16 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     ),
     paymentMethods: JSON.stringify(settings.paymentMethods || initialPaymentMethods),
     coupons: JSON.stringify(settings.coupons || initialCoupons),
+    shippingZones: JSON.stringify(
+      settings.shippingZones && settings.shippingZones.length > 0
+        ? settings.shippingZones
+        : createDefaultShippingZones()
+    ),
   });
   const markFormDirty = () => {
     dirtyRef.current = true;
     setHasUnsavedFieldChanges(true);
+    setSaveSyncStatus('unsaved');
   };
 
   // Sincronizar estados locales cuando settings se cargan desde Supabase/BD
@@ -333,6 +330,15 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       setCoordinateAmount(settings.paymentMethods.coordinate?.fieldConfig?.amount || '');
       setCoordinateNote(settings.paymentMethods.coordinate?.fieldConfig?.clientNote || '');
     }
+    setTargetAudience(settings.targetAudience || '');
+    setWebsiteUrl(settings.websiteUrl || '');
+    setLastPublishedAt(settings.lastPublishedAt || '');
+    const nextZones =
+      settings.shippingZones && settings.shippingZones.length > 0
+        ? JSON.parse(JSON.stringify(settings.shippingZones))
+        : createDefaultShippingZones();
+    setShippingZones(nextZones);
+    setShalomIntegration(settings.shalomIntegration || { connected: false });
     if (settings.minOrder) {
       setMinOrder(settings.minOrder);
     }
@@ -341,79 +347,16 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       orderFields: nextOrderFieldsSnapshot,
       paymentMethods: nextPmSnapshot,
       coupons: nextCouponsSnapshot,
+      shippingZones: JSON.stringify(nextZones),
     };
   }, [settings]);
 
-  const handleDayModeChange = (dayName: string, mode: DayScheduleMode) => {
-    markFormDirty();
-    setBusinessHoursSchedule((prev) =>
-      prev.map((d) => {
-        if (d.day !== dayName) return d;
-        const ranges =
-          mode === 'con-horarios' && (!d.ranges || d.ranges.length === 0)
-            ? [{ id: `r-${Date.now()}`, open: '09:00', close: '18:00' }]
-            : d.ranges;
-        return { ...d, mode, ranges };
-      })
-    );
-  };
-
-  const handleRangeChange = (
-    dayName: string,
-    rangeId: string,
-    field: 'open' | 'close',
-    value: string
-  ) => {
-    markFormDirty();
-    setBusinessHoursSchedule((prev) =>
-      prev.map((d) => {
-        if (d.day !== dayName) return d;
-        return {
-          ...d,
-          ranges: d.ranges.map((r) =>
-            r.id === rangeId ? { ...r, [field]: value } : r
-          ),
-        };
-      })
-    );
-  };
-
-  const handleAddRange = (dayName: string) => {
-    markFormDirty();
-    setBusinessHoursSchedule((prev) =>
-      prev.map((d) => {
-        if (d.day !== dayName) return d;
-        const newRange: TimeRange = {
-          id: `r-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-          open: '09:00',
-          close: '18:00',
-        };
-        return {
-          ...d,
-          ranges: [...d.ranges, newRange],
-        };
-      })
-    );
-  };
-
-  const handleRemoveRange = (dayName: string, rangeId: string) => {
-    markFormDirty();
-    setBusinessHoursSchedule((prev) =>
-      prev.map((d) => {
-        if (d.day !== dayName) return d;
-        if (d.ranges.length <= 1) {
-          return {
-            ...d,
-            ranges: [{ id: `r-${Date.now()}`, open: '09:00', close: '18:00' }],
-          };
-        }
-        return {
-          ...d,
-          ranges: d.ranges.filter((r) => r.id !== rangeId),
-        };
-      })
-    );
-  };
+  useEffect(() => {
+    return () => {
+      if (savedNowTimerRef.current !== null) window.clearTimeout(savedNowTimerRef.current);
+      if (autoSaveTimerRef.current !== null) window.clearTimeout(autoSaveTimerRef.current);
+    };
+  }, []);
 
   const [facebookPage, setFacebookPage] = useState(settings.facebookPage);
   const [instagramUser, setInstagramUser] = useState(settings.instagramUser);
@@ -740,9 +683,13 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [newCouponMin, setNewCouponMin] = useState<number>(0);
   const [newCouponExpDate, setNewCouponExpDate] = useState<string>('');
 
-  const triggerSaveNotification = async (buttonId: string = 'unsaved-modal'): Promise<boolean> => {
+  const triggerSaveNotification = async (
+    buttonId: string = 'unsaved-modal',
+    options?: { silent?: boolean; publishTimestamp?: string }
+  ): Promise<boolean> => {
     if (savingButtonId !== null) return false;
     setSavingButtonId(buttonId);
+    setSaveSyncStatus('saving');
     try {
       const updatedPaymentMethods: PaymentMethodsConfig = {
         ...paymentMethods,
@@ -801,11 +748,18 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       const orderFieldsJson = JSON.stringify(sanitizedOrderFields);
       const pmJson = JSON.stringify(updatedPaymentMethods);
       const couponsJson = JSON.stringify(coupons);
+      const shippingZonesJson = JSON.stringify(shippingZones);
+      const nextPublishedAt = options?.publishTimestamp || lastPublishedAt;
 
       const settingsPayload: Partial<StoreSettings> = {};
       if (businessName !== (settings.businessName || '')) settingsPayload.businessName = businessName;
       if (username !== (settings.username || '')) settingsPayload.username = username;
       if (description !== (settings.description || '')) settingsPayload.description = description;
+      if (targetAudience !== (settings.targetAudience || '')) settingsPayload.targetAudience = targetAudience;
+      if (websiteUrl !== (settings.websiteUrl || '')) settingsPayload.websiteUrl = websiteUrl;
+      if (nextPublishedAt && nextPublishedAt !== (settings.lastPublishedAt || '')) {
+        settingsPayload.lastPublishedAt = nextPublishedAt;
+      }
       if (whatsappNumber !== (settings.whatsappNumber || '')) settingsPayload.whatsappNumber = whatsappNumber;
       if (isWhatsappVerified !== (settings.isWhatsappVerified ?? false)) settingsPayload.isWhatsappVerified = isWhatsappVerified;
       if (personalPhone !== (settings.personalPhone || '')) settingsPayload.personalPhone = personalPhone;
@@ -846,20 +800,30 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       if (couponsJson !== savedRelationalSnapshotRef.current.coupons) {
         settingsPayload.coupons = coupons;
       }
+      if (shippingZonesJson !== savedRelationalSnapshotRef.current.shippingZones) {
+        settingsPayload.shippingZones = shippingZones;
+      }
 
       if (Object.keys(settingsPayload).length > 0) {
         const res: any = await Promise.resolve(onUpdateSettings(settingsPayload));
 
         if (res && res.success === false) {
-          notifyAction(res.error || 'No se pudieron guardar los cambios.', 'error', {
-            title: 'Error al guardar',
-          });
+          setSaveSyncStatus('unsaved');
+          if (!options?.silent) {
+            notifyAction(res.error || 'No se pudieron guardar los cambios.', 'error', {
+              title: 'Error al guardar',
+            });
+          }
           return false;
         }
 
         if (res?.newUsername) {
           setUsername(res.newUsername);
         }
+      }
+
+      if (options?.publishTimestamp) {
+        setLastPublishedAt(options.publishTimestamp);
       }
 
       const activeSavedMedia = new Set([bannerUrl, mobileBannerUrl, logoUrl].filter(Boolean));
@@ -875,14 +839,77 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         orderFields: orderFieldsJson,
         paymentMethods: pmJson,
         coupons: couponsJson,
+        shippingZones: shippingZonesJson,
       };
       dirtyRef.current = false;
       setHasUnsavedFieldChanges(false);
-      notifyAction('Cambios guardados con éxito', 'success');
+      setSaveSyncStatus('saved-now');
+      if (savedNowTimerRef.current !== null) window.clearTimeout(savedNowTimerRef.current);
+      savedNowTimerRef.current = window.setTimeout(() => {
+        setSaveSyncStatus('synced');
+      }, 3500);
+      if (!options?.silent) {
+        notifyAction(
+          options?.publishTimestamp ? 'Cambios publicados correctamente' : 'Cambios guardados con éxito',
+          'success'
+        );
+      }
       return true;
     } finally {
       setSavingButtonId(null);
     }
+  };
+
+  // Auto-guardado suave en Mi negocio y Envíos y plazos para reflejar "Guardado ahora" -> "Al día"
+  useEffect(() => {
+    if (activeSubTab !== 'informacion-general' && activeSubTab !== 'envios-plazos') return;
+    if (!hasUnsavedFieldChanges) return;
+
+    if (activeSubTab === 'envios-plazos') {
+      const hasInvalidZoneName = shippingZones.some((z) => !z.name.trim());
+      const hasMissingPickupAddress = shippingZones.some((z) =>
+        z.deliveryTypes.some((d) => d.template === 'recojo_tienda' && !d.pickupAddress?.trim())
+      );
+      if (hasInvalidZoneName || hasMissingPickupAddress) {
+        return;
+      }
+    }
+
+    if (autoSaveTimerRef.current !== null) window.clearTimeout(autoSaveTimerRef.current);
+    autoSaveTimerRef.current = window.setTimeout(() => {
+      void triggerSaveNotification('auto-save', { silent: true });
+    }, 900);
+
+    return () => {
+      if (autoSaveTimerRef.current !== null) {
+        window.clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+    };
+  }, [
+    activeSubTab,
+    hasUnsavedFieldChanges,
+    businessName,
+    description,
+    targetAudience,
+    websiteUrl,
+    instagramUser,
+    tiktokUser,
+    facebookPage,
+    shippingZones,
+  ]);
+
+  const handlePublishSellerSection = async () => {
+    if (activeSubTab === 'envios-plazos') {
+      const invalidZone = shippingZones.find((z) => !z.name.trim());
+      if (invalidZone) {
+        notifyAction('El nombre de la zona es obligatorio.', 'error');
+        return;
+      }
+    }
+    await triggerSaveNotification('publish', {
+      publishTimestamp: formatPublishedTimestamp(new Date()),
+    });
   };
 
   // Cualquier edición en un campo de Configuración marca el formulario como "sin guardar"
@@ -895,6 +922,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) {
         dirtyRef.current = true;
         setHasUnsavedFieldChanges(true);
+        setSaveSyncStatus('unsaved');
       }
     };
     document.addEventListener('input', markDirty, true);
@@ -962,558 +990,86 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     onUpdateSettings({ coupons: updated });
   };
 
+  const isModernSellerPage = activeSubTab === 'informacion-general' || activeSubTab === 'envios-plazos';
+
   return (
-    <div ref={rootRef} className="w-full px-3 sm:px-5 pt-1 pb-6 space-y-6">
-      {/* Horizontal Subtabs Scrollbar */}
-      <SubTabsNav<ConfiguracionSubTab>
-        activeTab={activeSubTab}
-        onChange={handleSubTabChange}
-        labelClassName="text-base sm:text-lg"
-        tabs={[
-          { id: 'informacion-general', label: 'Información general' },
-          { id: 'cuenta', label: 'Cuenta' },
-          { id: 'personalizacion', label: 'Personalización' },
-          { id: 'campos-adicionales', label: 'Campos adicionales' },
-          { id: 'metodos-pago', label: 'Métodos de pago' },
-          { id: 'cupones', label: 'Cupones y monto mínimo' },
-        ]}
-      />
+    <div
+      ref={rootRef}
+      className={
+        isModernSellerPage
+          ? 'w-full px-3 sm:px-6 lg:px-8 pt-2 sm:pt-3 pb-10'
+          : 'w-full px-3 sm:px-5 pt-1 pb-6 space-y-6'
+      }
+    >
+      {/* Horizontal Subtabs Scrollbar (hidden on Tu negocio & Envíos y plazos) */}
+      {!isModernSellerPage && (
+        <SubTabsNav<ConfiguracionSubTab>
+          activeTab={activeSubTab}
+          onChange={handleSubTabChange}
+          labelClassName="text-base sm:text-lg"
+          tabs={[
+            { id: 'informacion-general', label: 'Tu negocio' },
+            { id: 'envios-plazos', label: 'Envíos y plazos' },
+            { id: 'cuenta', label: 'Cuenta' },
+            { id: 'personalizacion', label: 'Personalización' },
+            { id: 'campos-adicionales', label: 'Campos adicionales' },
+            { id: 'metodos-pago', label: 'Métodos de pago' },
+            { id: 'cupones', label: 'Cupones y monto mínimo' },
+          ]}
+        />
+      )}
 
       {/* ========================================================
-          SUBTAB 1: INFORMACIÓN GENERAL (screenshots 20, 21, 22, 23, 24)
+          SUBTAB 1: TU NEGOCIO / MI NEGOCIO
           ======================================================== */}
       {activeSubTab === 'informacion-general' && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg md:text-xl font-bold text-slate-900">
-              Información del comercio
-            </h2>
-            <button
-              type="button"
-              onClick={() => triggerSaveNotification('info-general')}
-              disabled={savingButtonId !== null}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-xl transition-colors shadow-2xs cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
-            >
-              {savingButtonId === 'info-general' ? (
-                <>
-                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Guardando...</span>
-                </>
-              ) : (
-                'Guardar'
-              )}
-            </button>
-          </div>
+        <TuNegocioView
+          businessName={businessName}
+          setBusinessName={setBusinessName}
+          description={description}
+          setDescription={setDescription}
+          targetAudience={targetAudience}
+          setTargetAudience={setTargetAudience}
+          websiteUrl={websiteUrl}
+          setWebsiteUrl={setWebsiteUrl}
+          instagramUser={instagramUser}
+          setInstagramUser={setInstagramUser}
+          tiktokUser={tiktokUser}
+          setTiktokUser={setTiktokUser}
+          facebookPage={facebookPage}
+          setFacebookPage={setFacebookPage}
+          lastPublishedAt={lastPublishedAt}
+          saveStatus={saveSyncStatus}
+          hasPendingChanges={hasUnsavedFieldChanges}
+          onPublish={handlePublishSellerSection}
+          settings={settings}
+          productsCount={productsCount}
+          onNavigateSubTab={handleSubTabChange}
+          markDirty={markFormDirty}
+        />
+      )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Left Column Form */}
-            <div className="lg:col-span-7 space-y-6 text-xs text-slate-800">
-              <p className="text-xs text-slate-600">
-                La ven tus clientes en tu sitio. Te dejamos una imagen como referencia.
-              </p>
-
-              {/* Nombre de tu negocio */}
-              <div>
-                <label className="block font-bold mb-1.5">
-                  Nombre de tu negocio <span className="text-emerald-600 font-bold">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={businessName}
-                  onChange={(e) => setBusinessName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-[#edf2f7] rounded-xl border border-transparent focus:border-slate-300 focus:bg-white md:text-sm outline-none"
-                />
-                <p className="mt-1 text-xs text-slate-500">Solo el nombre, sin slogan</p>
-              </div>
-
-              {/* Nombre de usuario */}
-              <div>
-                <label className="block font-bold mb-1.5">
-                  Nombre de usuario <span className="text-emerald-600 font-bold">*</span>
-                </label>
-                <div className="flex rounded-xl overflow-hidden bg-[#edf2f7] border border-transparent focus-within:border-slate-300 focus-within:bg-white">
-                  <span className="inline-flex items-center px-3 text-xs text-slate-600 bg-slate-200/70 border-r border-slate-200 font-medium">
-                    https://lidini.com/
-                  </span>
-                  <input
-                    type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    className="w-full px-3 py-2.5 md:text-sm text-slate-900 bg-transparent outline-none"
-                  />
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Tu dirección será: https://lidini.com/{username || 'mitienda'}
-                </p>
-              </div>
-
-              {/* Descripción */}
-              <div>
-                <label className="block font-bold mb-1.5">Descripción</label>
-                <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  rows={2}
-                  maxLength={256}
-                  className="w-full px-3.5 py-2.5 bg-[#edf2f7] rounded-xl border border-transparent focus:border-slate-300 focus:bg-white md:text-xs outline-none"
-                />
-                <p className="mt-1 text-xs text-slate-500">Máximo 256 caracteres</p>
-              </div>
-
-              {/* WhatsApp */}
-              <div>
-                <label className="block font-bold mb-1.5">
-                  Número de WhatsApp <span className="text-emerald-600 font-bold">*</span>
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={whatsappNumber}
-                    onChange={(e) => setWhatsappNumber(e.target.value)}
-                    className="flex-1 px-3.5 py-2.5 bg-[#edf2f7] rounded-xl md:text-sm outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = !isWhatsappVerified;
-                      setIsWhatsappVerified(next);
-                      onUpdateSettings({ whatsappNumber, isWhatsappVerified: next });
-                    }}
-                    className={`px-4 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer ${
-                      isWhatsappVerified
-                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                        : 'bg-[#1b4d3e] text-white hover:bg-[#164034]'
-                    }`}
-                  >
-                    {isWhatsappVerified ? '✓ Verificado' : 'Verificar'}
-                  </button>
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Código país + teléfono. Ej: 51987654321 (Perú)
-                </p>
-              </div>
-
-              {/* Telefono personal */}
-              <div>
-                <label className="block font-bold mb-1.5">
-                  Telefono personal <span className="text-emerald-600 font-bold">*</span>
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={personalPhone}
-                    onChange={(e) => setPersonalPhone(e.target.value)}
-                    className="flex-1 px-3.5 py-2.5 bg-[#edf2f7] rounded-xl md:text-sm outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = !isPersonalPhoneVerified;
-                      setIsPersonalPhoneVerified(next);
-                      onUpdateSettings({ personalPhone, isPersonalPhoneVerified: next });
-                    }}
-                    className={`px-4 py-2 text-xs font-semibold rounded transition-colors cursor-pointer ${
-                      isPersonalPhoneVerified
-                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                        : 'bg-[#1b4d3e] text-white hover:bg-[#164034]'
-                    }`}
-                  >
-                    {isPersonalPhoneVerified ? '✓ Verificado' : 'Verificar'}
-                  </button>
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Este telefono puede ser igual que el del comercio
-                </p>
-              </div>
-
-              {/* Dirección */}
-              <div>
-                <label className="block font-bold mb-1.5">Dirección</label>
-                <input
-                  type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Av. Eduardo Madero 470"
-                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md md:text-sm outline-none"
-                />
-                <p className="mt-1 text-xs text-slate-500">
-                  Muestra a tus clientes la ubicación (o ciudad) de tu negocio
-                </p>
-              </div>
-
-              {/* Mensaje destacado */}
-              <div>
-                <label className="block font-bold mb-1.5">Mensaje destacado</label>
-                <input
-                  type="text"
-                  value={highlightMessage}
-                  onChange={(e) => setHighlightMessage(e.target.value)}
-                  placeholder="Despachamos pedidos de lunes a viernes entre las 9 y las 18hs"
-                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md md:text-sm outline-none"
-                />
-                <p className="mt-1 text-xs text-slate-500">
-                  Se mostrará debajo de la descripción
-                </p>
-              </div>
-
-              {/* Section: Información adicional */}
-              <div className="pt-6 border-t border-slate-200 space-y-4">
-                <h3 className="text-base font-bold text-slate-900">
-                  Información adicional
-                </h3>
-                <p className="text-xs text-slate-500">
-                  No aparece en tu sitio. Esta información ayuda a que más clientes puedan encontrar tu sitio.
-                </p>
-
-                <div>
-                  <label className="block font-bold mb-1.5">
-                    Rubro al que perteneces <span className="text-emerald-600 font-bold">*</span>
-                  </label>
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-[#edf2f7] rounded-md md:text-xs outline-none cursor-pointer"
-                  >
-                    {!businessCategories.includes(category) && category && (
-                      <option value={category}>{category}</option>
-                    )}
-                    {businessCategories.map((rubro) => (
-                      <option key={rubro} value={rubro}>
-                        {rubro}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Selecciona el rubro más acorde a tu actividad comercial
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block font-bold mb-1.5">Palabras claves</label>
-                  <input
-                    type="text"
-                    value={keywords}
-                    onChange={(e) => setKeywords(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#edf2f7] rounded-md md:text-xs outline-none"
-                  />
-                  <p className="mt-1 text-xs text-slate-500">
-                    Ingresa cuatro palabras que describan qué ofrece tu negocio, separadas por comas
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block font-bold mb-1.5">
-                    País <span className="text-emerald-600 font-bold">*</span>
-                  </label>
-                  <select
-                    value={country}
-                    onChange={(e) => setCountry(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-[#edf2f7] rounded-md md:text-xs outline-none cursor-pointer font-semibold text-slate-800"
-                  >
-                    <option value="Perú">Perú 🇵🇪</option>
-                  </select>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Moneda oficial de la plataforma: Soles (PEN). Precios, saldo y pagos fijados en PEN.
-                  </p>
-                </div>
-              </div>
-
-              {/* Section: Horario de atención (image.png, image (1).png, image (2).png) */}
-              <div className="pt-6 border-t border-slate-200 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold text-slate-900">
-                    Mi tienda tiene horario de atención
-                  </h3>
-                  <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-4">
-                    <input
-                      type="checkbox"
-                      checked={hasBusinessHours}
-                      onChange={(e) => setHasBusinessHours(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-12 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#2563eb]"></div>
-                  </label>
-                </div>
-
-                <p className="text-xs sm:text-sm text-slate-500 leading-relaxed -mt-2">
-                  Si lo desactivas, tu tienda estará disponible a toda hora. Los días que no configures quedarán abiertos las 24 horas.
-                </p>
-
-                {hasBusinessHours && (
-                  <div className="pt-2 space-y-3">
-                    <div className="text-xs sm:text-sm font-normal text-slate-600">
-                      Zona horaria: <span className="font-semibold text-slate-800">{businessHoursTimezone}</span>
-                    </div>
-
-                    <div className="space-y-3">
-                      {businessHoursSchedule.map((dayItem) => {
-                        const isConHorarios = dayItem.mode === 'con-horarios';
-                        const isAbierto24h = dayItem.mode === 'abierto-24h';
-                        const isCerrado = dayItem.mode === 'cerrado';
-
-                        return (
-                          <div
-                            key={dayItem.day}
-                            className="bg-white rounded-lg border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs space-y-3 transition-all"
-                          >
-                            {/* Day Header & Segmented control */}
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                              <span className="font-bold text-slate-900 text-sm sm:text-base">
-                                {dayItem.day}
-                              </span>
-
-                              {/* Segmented control matching image.png */}
-                              <div className="inline-flex max-w-full overflow-x-auto no-scrollbar rounded-md border border-slate-200 bg-white text-xs sm:text-sm font-semibold shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => handleDayModeChange(dayItem.day, 'con-horarios')}
-                                  className={`px-3 py-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer border-r border-slate-200 ${
-                                    isConHorarios
-                                      ? 'bg-[#1b4d3e] text-white'
-                                      : 'text-slate-800 hover:bg-slate-50'
-                                  }`}
-                                >
-                                  Con horarios
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDayModeChange(dayItem.day, 'abierto-24h')}
-                                  className={`px-3 py-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer border-r border-slate-200 ${
-                                    isAbierto24h
-                                      ? 'bg-[#1b4d3e] text-white'
-                                      : 'text-slate-800 hover:bg-slate-50'
-                                  }`}
-                                >
-                                  Abierto 24 h
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDayModeChange(dayItem.day, 'cerrado')}
-                                  className={`px-3 py-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                                    isCerrado
-                                      ? 'bg-[#1b4d3e] text-white'
-                                      : 'text-slate-800 hover:bg-slate-50'
-                                  }`}
-                                >
-                                  Cerrado
-                                </button>
-                              </div>
-                            </div>
-
-                            {/* When Con horarios is selected, show time ranges and add button (image (1).png) */}
-                            {isConHorarios && (
-                              <div className="pt-2 space-y-2.5">
-                                {/* Labels */}
-                                <div className="grid grid-cols-2 gap-3 max-w-[280px] sm:max-w-[320px]">
-                                  <span className="text-xs font-bold text-slate-900">
-                                    Apertura
-                                  </span>
-                                  <span className="text-xs font-bold text-slate-900">
-                                    Cierre
-                                  </span>
-                                </div>
-
-                                {/* Ranges */}
-                                <div className="space-y-2">
-                                  {dayItem.ranges.map((range) => (
-                                    <div
-                                      key={range.id}
-                                      className="flex items-center gap-2 max-w-[340px] sm:max-w-[380px]"
-                                    >
-                                      {/* Apertura input */}
-                                      <div className="flex-1 flex items-center justify-between bg-[#f1f5f9] hover:bg-slate-200/60 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#1b4d3e]/20 rounded-md px-3 py-2 transition-all">
-                                        <input
-                                          type="time"
-                                          value={range.open}
-                                          onChange={(e) =>
-                                            handleRangeChange(dayItem.day, range.id, 'open', e.target.value)
-                                          }
-                                          className="w-full bg-transparent md:text-sm font-semibold text-slate-900 outline-none cursor-pointer"
-                                        />
-                                        <IoTimeOutline className="w-4 h-4 text-slate-800 pointer-events-none shrink-0 ml-1" />
-                                      </div>
-
-                                      {/* Cierre input */}
-                                      <div className="flex-1 flex items-center justify-between bg-[#f1f5f9] hover:bg-slate-200/60 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#1b4d3e]/20 rounded-md px-3 py-2 transition-all">
-                                        <input
-                                          type="time"
-                                          value={range.close}
-                                          onChange={(e) =>
-                                            handleRangeChange(dayItem.day, range.id, 'close', e.target.value)
-                                          }
-                                          className="w-full bg-transparent md:text-sm font-semibold text-slate-900 outline-none cursor-pointer"
-                                        />
-                                        <IoTimeOutline className="w-4 h-4 text-slate-800 pointer-events-none shrink-0 ml-1" />
-                                      </div>
-
-                                      {/* Trash remove range button */}
-                                      <button
-                                        type="button"
-                                        onClick={() => handleRemoveRange(dayItem.day, range.id)}
-                                        className="p-1.5 text-slate-400 hover:text-red-500 rounded transition-colors cursor-pointer shrink-0 ml-1"
-                                        title="Eliminar rango"
-                                      >
-                                        <IoTrashOutline className="w-4 h-4" />
-                                      </button>
-                                    </div>
-                                  ))}
-                                </div>
-
-                                {/* Button + Añadir rango */}
-                                <button
-                                  type="button"
-                                  onClick={() => handleAddRange(dayItem.day)}
-                                  className="w-full py-2 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 rounded-md text-center text-xs sm:text-sm font-bold text-slate-900 transition-colors cursor-pointer mt-1"
-                                >
-                                  + Añadir rango
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Section: Redes Sociales */}
-              <div className="pt-6 border-t border-slate-200 space-y-4">
-                <h3 className="text-base font-bold text-slate-900">
-                  Redes Sociales
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Comparte las redes sociales de tu negocio fácilmente. Solo serán visibles los íconos de las redes que añadas.
-                </p>
-
-                {/* Facebook */}
-                <div>
-                  <label className="block font-bold mb-1">Página de Facebook</label>
-                  <div className="flex rounded-md overflow-hidden bg-[#edf2f7]">
-                    <span className="inline-flex items-center px-3 text-xs text-slate-600 bg-slate-200/70 font-medium">
-                      facebook.com/
-                    </span>
-                    <input
-                      type="text"
-                      value={facebookPage}
-                      onChange={(e) => setFacebookPage(e.target.value)}
-                      className="w-full px-3 py-2 md:text-xs bg-transparent outline-none"
-                    />
-                  </div>
-                </div>
-
-                {/* Instagram */}
-                <div>
-                  <label className="block font-bold mb-1">Usuario de Instagram</label>
-                  <div className="flex rounded-md overflow-hidden bg-[#edf2f7]">
-                    <span className="inline-flex items-center px-3 text-xs text-slate-600 bg-slate-200/70 font-medium">
-                      instagram.com/
-                    </span>
-                    <input
-                      type="text"
-                      value={instagramUser}
-                      onChange={(e) => setInstagramUser(e.target.value)}
-                      className="w-full px-3 py-2 md:text-xs bg-transparent outline-none"
-                    />
-                  </div>
-                </div>
-
-                {/* Twitter */}
-                <div>
-                  <label className="block font-bold mb-1">Usuario de Twitter</label>
-                  <div className="flex rounded-md overflow-hidden bg-[#edf2f7]">
-                    <span className="inline-flex items-center px-3 text-xs text-slate-600 bg-slate-200/70 font-medium">
-                      twitter.com/
-                    </span>
-                    <input
-                      type="text"
-                      value={twitterUser}
-                      onChange={(e) => setTwitterUser(e.target.value)}
-                      className="w-full px-3 py-2 md:text-xs bg-transparent outline-none"
-                    />
-                  </div>
-                </div>
-
-                {/* TikTok */}
-                <div>
-                  <label className="block font-bold mb-1">Usuario de TikTok</label>
-                  <div className="flex rounded-md overflow-hidden bg-[#edf2f7]">
-                    <span className="inline-flex items-center px-3 text-xs text-slate-600 bg-slate-200/70 font-medium">
-                      tiktok.com/
-                    </span>
-                    <input
-                      type="text"
-                      value={tiktokUser}
-                      onChange={(e) => setTiktokUser(e.target.value)}
-                      className="w-full px-3 py-2 md:text-xs bg-transparent outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Column: Phone Mockup matching screenshot 20/23 */}
-            <div className="lg:col-span-5 sticky top-24 flex justify-center">
-              <div className="w-[300px] bg-white rounded-3xl shadow-xl border-4 border-slate-800 overflow-hidden text-slate-900">
-                {/* Phone Notch/Header */}
-                <div className="bg-slate-100 h-6 flex items-center justify-center">
-                  <div className="w-16 h-3 bg-slate-300 rounded-full" />
-                </div>
-
-                {/* Mockup Storefront Header */}
-                <div className="relative">
-                  <div className="h-28 bg-gradient-to-r from-amber-700 to-amber-900 overflow-hidden flex items-center justify-center text-white/40 text-xs font-bold">
-                    Imagen de portada
-                  </div>
-                  <div className="absolute -bottom-6 left-4">
-                    <div className="w-14 h-14 rounded-full bg-slate-700 text-white flex items-center justify-center text-xs font-bold shadow-md border-2 border-white">
-                      LOGO
-                    </div>
-                  </div>
-                  {/* Social icons row */}
-                  <div className="flex items-center justify-end gap-1.5 p-2 pr-4 text-slate-600">
-                    <IoLogoFacebook className="w-4 h-4 text-blue-600" />
-                    <IoLogoInstagram className="w-4 h-4 text-pink-600" />
-                    <IoLogoTwitter className="w-4 h-4 text-sky-500" />
-                    <IoCallOutline className="w-4 h-4 text-emerald-600" />
-                  </div>
-                </div>
-
-                {/* Storefront Info */}
-                <div className="p-4 pt-4 space-y-2">
-                  <div className="font-bold text-sm text-slate-900">
-                    {businessName || 'Nombre de tu negocio'}
-                  </div>
-                  <div className="text-xs text-slate-500 line-clamp-2">
-                    {description || 'Descripción'}
-                  </div>
-                  <div className="flex items-center gap-1 text-xs text-slate-600">
-                    <IoLocationOutline className="w-3 h-3 text-emerald-600" />
-                    <span>{address || 'Dirección'}</span>
-                  </div>
-
-                  {/* Highlight message */}
-                  <div className="bg-[#eff7f3] border border-emerald-200 text-emerald-900 text-xs font-semibold p-2 rounded text-center">
-                    {highlightMessage || 'Mensaje destacado'}
-                  </div>
-
-                  {/* Product section tease */}
-                  <div className="pt-2 border-t border-slate-100">
-                    <div className="text-xs font-bold text-slate-800 mb-2">Destacados</div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="bg-slate-100 rounded h-16 flex items-center justify-center text-xs text-slate-400">
-                        Producto 1
-                      </div>
-                      <div className="bg-slate-100 rounded h-16 flex items-center justify-center text-xs text-slate-400">
-                        Producto 2
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+      {/* ========================================================
+          SUBTAB 1B: ENVÍOS Y PLAZOS
+          ======================================================== */}
+      {activeSubTab === 'envios-plazos' && (
+        <EnviosYPlazosView
+          zones={shippingZones}
+          setZones={setShippingZones}
+          shalomIntegration={shalomIntegration}
+          setShalomIntegration={(next) => {
+            setShalomIntegration(next);
+            void onUpdateSettings({ shalomIntegration: next });
+          }}
+          lastPublishedAt={lastPublishedAt}
+          saveStatus={saveSyncStatus}
+          hasPendingChanges={hasUnsavedFieldChanges}
+          onPublish={handlePublishSellerSection}
+          settings={{ ...settings, shippingZones }}
+          productsCount={productsCount}
+          onNavigateSubTab={handleSubTabChange}
+          markDirty={markFormDirty}
+        />
       )}
 
       {/* ========================================================

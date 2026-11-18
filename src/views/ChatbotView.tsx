@@ -2239,7 +2239,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     }
   };
 
-  const handleAnalyzeWithYago = async (conv: ChatbotConversationDTO) => {
+  const handleAnalyzeWithMaya = async (conv: ChatbotConversationDTO) => {
     setIsAnalyzeModalOpen(true);
     setAnalyzingChat(true);
     setAnalysisResult(null);
@@ -2358,10 +2358,10 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       /* =================================================================
           WORKSPACE SPLIT DE CONVERSACIONES (2 COLUMNAS)
          ================================================================= */
-      <div className="flex-1 min-h-0 bg-white border-t md:border border-slate-200/90 rounded-none md:rounded-2xl flex flex-col md:flex-row relative shadow-2xs">
+      <div className="flex-1 min-h-0 bg-white border-t md:border border-slate-200/90 rounded-none md:rounded-2xl md:overflow-hidden flex flex-col md:flex-row relative shadow-2xs">
         {/* COLUMNA IZQUIERDA: Filtros + Buscador + Estado WhatsApp / Lista */}
         <aside
-          className={`w-full md:w-[325px] lg:w-[350px] border-b md:border-b-0 md:border-r border-slate-200/80 flex-col bg-white shrink-0 min-h-0 md:rounded-l-2xl relative ${
+          className={`w-full md:w-[325px] lg:w-[350px] border-b md:border-b-0 md:border-r border-slate-200/80 flex-col bg-white shrink-0 min-h-0 md:rounded-l-2xl md:overflow-hidden relative ${
             mobileShowRightPane ? 'hidden md:flex' : 'flex flex-1 md:flex-none'
           }`}
         >
@@ -3025,8 +3025,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           onCopyLink={() =>
                             void handleCopyConversationLink(selectedConversation)
                           }
-                          onAnalyzeWithYago={() =>
-                            void handleAnalyzeWithYago(selectedConversation)
+                          onAnalyzeWithMaya={() =>
+                            void handleAnalyzeWithMaya(selectedConversation)
                           }
                           onOpenContactDrawer={() => setIsContactDrawerOpen(true)}
                           onToggleNeverReply={() => {
@@ -4265,7 +4265,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             onOpenNewOrder={() => setIsOrderDrawerOpen(true)}
             onToggleTag={(convId, tagId) => void handleToggleConversationTag(convId, tagId)}
             onCopyLink={() => void handleCopyConversationLink(selectedConversation)}
-            onAnalyzeWithYago={() => void handleAnalyzeWithYago(selectedConversation)}
+            onAnalyzeWithMaya={() => void handleAnalyzeWithMaya(selectedConversation)}
             onOpenContactDrawer={() => setIsContactDrawerOpen(true)}
             onToggleComplete={() => {
               if (selectedConversation.completed) void handleReopen(selectedConversation);

@@ -46,7 +46,7 @@ interface DesktopThreadMoreMenuProps {
   isExcluded: boolean;
   onToggleTag: (convId: string, tagId: string) => void;
   onCopyLink: () => void;
-  onAnalyzeWithYago: () => void;
+  onAnalyzeWithMaya: () => void;
   onOpenContactDrawer: () => void;
   onToggleNeverReply: () => void;
   onToggleComplete: () => void;
@@ -62,7 +62,7 @@ export const DesktopThreadMoreMenu: React.FC<DesktopThreadMoreMenuProps> = ({
   isExcluded,
   onToggleTag,
   onCopyLink,
-  onAnalyzeWithYago,
+  onAnalyzeWithMaya,
   onOpenContactDrawer,
   onToggleNeverReply,
   onToggleComplete,
@@ -110,11 +110,11 @@ export const DesktopThreadMoreMenu: React.FC<DesktopThreadMoreMenuProps> = ({
               type="button"
               onClick={() => {
                 onClose();
-                onAnalyzeWithYago();
+                onAnalyzeWithMaya();
               }}
               className="w-full px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer transition-colors"
             >
-              Analizar este chat con Yago
+              Analizar este chat con Maya
             </button>
           </div>
           <div className="py-1">
@@ -213,7 +213,7 @@ interface MobileThreadMoreSheetProps {
   onOpenNewOrder: () => void;
   onToggleTag: (convId: string, tagId: string) => void;
   onCopyLink: () => void;
-  onAnalyzeWithYago: () => void;
+  onAnalyzeWithMaya: () => void;
   onOpenContactDrawer: () => void;
   onToggleComplete: () => void;
 }
@@ -232,7 +232,7 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
   onOpenNewOrder,
   onToggleTag,
   onCopyLink,
-  onAnalyzeWithYago,
+  onAnalyzeWithMaya,
   onOpenContactDrawer,
   onToggleComplete,
 }) => {
@@ -378,12 +378,12 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
                 type="button"
                 onClick={() => {
                   onClose();
-                  onAnalyzeWithYago();
+                  onAnalyzeWithMaya();
                 }}
                 className="w-full px-3.5 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
               >
                 <IoSparklesOutline className="w-5 h-5 text-[#164e43] shrink-0" />
-                <span>Analizar este chat con Yago</span>
+                <span>Analizar este chat con Maya</span>
               </button>
 
               <button
@@ -587,7 +587,7 @@ export const PauseStatusSheet: React.FC<PauseStatusSheetProps> = ({
 };
 
 /* ============================================================================
-   4. ANALYZE CHAT WITH YAGO MODAL
+   4. ANALYZE CHAT WITH MAYA MODAL
    ============================================================================ */
 interface AnalyzeChatModalProps {
   isOpen: boolean;
@@ -626,7 +626,7 @@ export const AnalyzeChatModal: React.FC<AnalyzeChatModalProps> = ({
             </span>
             <div>
               <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                Análisis del chat con Yago
+                Análisis del chat con Maya
               </h3>
               <p className="text-[11px] text-slate-500">Resumen e intención de compra</p>
             </div>

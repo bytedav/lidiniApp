@@ -2162,7 +2162,21 @@ const FULL_STORE_SUBQUERIES_SQL = `
       ) ORDER BY sc."ordersCount" DESC, sc."updatedAt" DESC
     )
     FROM (SELECT * FROM store_customers WHERE "storeId" = s.id ORDER BY "ordersCount" DESC, "updatedAt" DESC LIMIT 500) sc
-  ), '[]'::json) AS customers
+  ), '[]'::json) AS customers,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'provider', ssi.provider,
+        'isConnected', ssi."isConnected",
+        'accountUser', ssi."accountUser",
+        'originAgency', ssi."originAgency",
+        'connectedAt', CASE WHEN ssi."connectedAt" IS NOT NULL THEN to_char(ssi."connectedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
+        'config', CASE WHEN ssi.provider = 'shalom' THEN '{}'::jsonb ELSE ssi.config END
+      )
+    )
+    FROM store_shipping_integrations ssi
+    WHERE ssi."storeId" = s.id
+  ), '[]'::json) AS "shippingIntegrations"
 `;
 
 const ALL_DB_DAYS = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado', 'Domingo'] as const;
@@ -2200,6 +2214,7 @@ function mapSqlRowToFullStore(r: any) {
     orders: r.orders || [],
     visits: r.visits || [],
     customers: r.customers || [],
+    shippingIntegrations: r.shippingIntegrations || [],
   };
 }
 
@@ -2253,12 +2268,21 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
         },
         visits: { orderBy: { visitedAt: 'desc' }, take: 10000, select: { id: true, visitedAt: true } },
         customers: { orderBy: [{ ordersCount: 'desc' }, { updatedAt: 'desc' }], take: 500 },
+        shippingIntegrations: true,
       },
     });
     if (!fallbackStore) return null;
     const { adminNotes: _omitAdminNotes, ...safeFallbackStore } = fallbackStore as any;
     return {
       ...safeFallbackStore,
+      shippingIntegrations: (fallbackStore.shippingIntegrations || []).map((ssi: any) => ({
+        provider: ssi.provider,
+        isConnected: ssi.isConnected,
+        accountUser: ssi.accountUser,
+        originAgency: ssi.originAgency,
+        connectedAt: ssi.connectedAt,
+        config: ssi.provider === 'shalom' ? {} : ssi.config,
+      })),
       schedules: normalizeServerSchedules(fallbackStore.schedules || []),
       products: fallbackStore.products.map((pr: any) => ({
         ...pr,
@@ -2951,6 +2975,53 @@ app.post('/api/store/settings', async (req, res) => {
       );
     }
 
+    // Perfil adicional de Tu negocio (¿A quién le vendes?, Sitio web, Última publicación)
+    const hasTuNegocioExtras =
+      updatedSettings.targetAudience !== undefined ||
+      updatedSettings.websiteUrl !== undefined ||
+      updatedSettings.lastPublishedAt !== undefined;
+    if (hasTuNegocioExtras && hasDatabase) {
+      tasks.push(
+        (async () => {
+          const existingProfile = await prisma.storeShippingIntegration.findUnique({
+            where: { storeId_provider: { storeId: store.id, provider: 'tu_negocio_profile' } },
+          });
+          const prevCfg = (existingProfile?.config && typeof existingProfile.config === 'object')
+            ? (existingProfile.config as Record<string, any>)
+            : {};
+          const nextCfg = {
+            ...prevCfg,
+            ...(updatedSettings.targetAudience !== undefined ? { targetAudience: String(updatedSettings.targetAudience || '') } : {}),
+            ...(updatedSettings.websiteUrl !== undefined ? { websiteUrl: String(updatedSettings.websiteUrl || '') } : {}),
+            ...(updatedSettings.lastPublishedAt !== undefined ? { lastPublishedAt: String(updatedSettings.lastPublishedAt || '') } : {}),
+          };
+          await prisma.storeShippingIntegration.upsert({
+            where: { storeId_provider: { storeId: store.id, provider: 'tu_negocio_profile' } },
+            update: { config: nextCfg, isConnected: true },
+            create: { storeId: store.id, provider: 'tu_negocio_profile', isConnected: true, config: nextCfg },
+          });
+        })().catch((e: any) => console.warn('Error saving tu_negocio_profile:', e?.message))
+      );
+    }
+
+    // Zonas de envío y plazos (Envíos y plazos)
+    if (updatedSettings.shippingZones !== undefined && Array.isArray(updatedSettings.shippingZones) && hasDatabase) {
+      tasks.push(
+        prisma.storeShippingIntegration
+          .upsert({
+            where: { storeId_provider: { storeId: store.id, provider: 'envios_plazos' } },
+            update: { config: { zones: updatedSettings.shippingZones }, isConnected: true },
+            create: {
+              storeId: store.id,
+              provider: 'envios_plazos',
+              isConnected: true,
+              config: { zones: updatedSettings.shippingZones },
+            },
+          })
+          .catch((e: any) => console.warn('Error saving envios_plazos:', e?.message))
+      );
+    }
+
     if (tasks.length > 0) {
       await Promise.all(tasks);
     }
@@ -2987,6 +3058,99 @@ app.post('/api/store/settings', async (req, res) => {
     console.error('Error in /api/store/settings:', err);
     const status = err?.statusCode || 500;
     return res.status(status).json({ success: false, error: err?.message || 'Error al actualizar configuración' });
+  }
+});
+
+// Integración Shalom Pro (Conectar / Desconectar)
+app.post('/api/store/integrations/shalom', async (req, res) => {
+  try {
+    const { storeSlug, action, accountUser, password, originAgency } = req.body || {};
+    if (!storeSlug) {
+      return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+    }
+    const cleanSlug = String(storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+    const [store, auth] = await Promise.all([
+      getCachedStoreSummary(cleanSlug),
+      getVerifiedAuth(req, res),
+    ]);
+    if (!store) {
+      return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    }
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+    }
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    }
+
+    if (action === 'disconnect') {
+      await prisma.storeShippingIntegration.upsert({
+        where: { storeId_provider: { storeId: store.id, provider: 'shalom' } },
+        update: {
+          isConnected: false,
+          accountUser: null,
+          originAgency: null,
+          connectedAt: null,
+          config: {},
+        },
+        create: {
+          storeId: store.id,
+          provider: 'shalom',
+          isConnected: false,
+          config: {},
+        },
+      });
+      return res.json({
+        success: true,
+        integration: { isConnected: false, accountUser: '', originAgency: '', connectedAt: null },
+      });
+    }
+
+    const cleanUser = String(accountUser || '').trim();
+    const cleanPass = String(password || '');
+    if (!cleanUser) {
+      return res.status(400).json({ success: false, error: 'Ingresa tu usuario o correo de Shalom Pro.' });
+    }
+    if (cleanPass.length < 4) {
+      return res.status(400).json({ success: false, error: 'Ingresa tu contraseña de Shalom Pro.' });
+    }
+
+    const salt = crypto.randomBytes(16).toString('hex');
+    const derived = crypto.scryptSync(cleanPass, salt, 32).toString('hex');
+    const now = new Date();
+
+    await prisma.storeShippingIntegration.upsert({
+      where: { storeId_provider: { storeId: store.id, provider: 'shalom' } },
+      update: {
+        isConnected: true,
+        accountUser: cleanUser,
+        originAgency: originAgency ? String(originAgency).trim() : null,
+        connectedAt: now,
+        config: { passwordHash: `${salt}:${derived}` },
+      },
+      create: {
+        storeId: store.id,
+        provider: 'shalom',
+        isConnected: true,
+        accountUser: cleanUser,
+        originAgency: originAgency ? String(originAgency).trim() : null,
+        connectedAt: now,
+        config: { passwordHash: `${salt}:${derived}` },
+      },
+    });
+
+    return res.json({
+      success: true,
+      integration: {
+        isConnected: true,
+        accountUser: cleanUser,
+        originAgency: originAgency ? String(originAgency).trim() : '',
+        connectedAt: now.toISOString(),
+      },
+    });
+  } catch (err: any) {
+    console.error('Error in /api/store/integrations/shalom:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error conectando con Shalom Pro' });
   }
 });
 

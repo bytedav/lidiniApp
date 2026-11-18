@@ -3125,7 +3125,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
           const rawJson = await aiProvider.completeJson(
             {
               system:
-                'Eres Yago, asistente estratégico de ventas de LIDINI. Analiza esta conversación de WhatsApp/chat con un cliente y devuelve ÚNICAMENTE JSON válido en español, conciso y accionable para ayudar al dueño a cerrar la venta.',
+                'Eres Maya, asistente estratégico de ventas de LIDINI. Analiza esta conversación de WhatsApp/chat con un cliente y devuelve ÚNICAMENTE JSON válido en español, conciso y accionable para ayudar al dueño a cerrar la venta.',
               user: `Cliente: ${clientName}\nEstado actual: ${conv.completed ? 'Completado' : conv.mode}\nMarca de venta: ${conv.isSale ? 'Sí' : 'No'}\n\nMensajes:\n${transcript}`,
               jsonSchema: {
                 type: 'object',

@@ -418,8 +418,10 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     setPeriodEnd(null);
   };
 
-  const isOrderFinalized = (order: Order): boolean =>
-    getEffectiveWorkflowStage(order) === 'finalizado';
+  const isOrderFinalized = (order: Order): boolean => {
+    const st = getEffectiveWorkflowStage(order);
+    return st === 'finalizado' || st === 'cancelado';
+  };
 
   const openRowMenu = (
     e: React.MouseEvent<HTMLElement>,
@@ -450,7 +452,12 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
   const handleStageTransition = async (order: Order, nextStage: OrderWorkflowStage) => {
     setRowMenu(null);
     if (isOrderFinalized(order)) {
-      notifyAction('Un pedido finalizado es de solo vista y no se puede editar.');
+      const st = getEffectiveWorkflowStage(order);
+      notifyAction(
+        st === 'cancelado'
+          ? 'Un pedido cancelado es de solo lectura y no se puede editar.'
+          : 'Un pedido finalizado es de solo vista y no se puede editar.'
+      );
       return;
     }
     if (nextStage === 'rechazado') {
@@ -601,7 +608,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     if (pickedOrders.length === 0) return;
     const editableOrders = pickedOrders.filter((o) => !isOrderFinalized(o));
     if (editableOrders.length === 0) {
-      notifyAction('Los pedidos finalizados son de solo vista y no se pueden modificar.');
+      notifyAction('Los pedidos finalizados o cancelados son de solo lectura y no se pueden modificar.');
       return;
     }
     if (targetStage === 'rechazado') {
@@ -619,7 +626,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
       const skippedCount = pickedOrders.length - editableOrders.length;
       notifyAction(
         skippedCount > 0
-          ? `${editableOrders.length} movidos a ${STAGE_META[targetStage].label} (${skippedCount} finalizados omitidos)`
+          ? `${editableOrders.length} movidos a ${STAGE_META[targetStage].label} (${skippedCount} omitidos)`
           : `${editableOrders.length} pedidos movidos a ${STAGE_META[targetStage].label}`
       );
       setSelectedIds([]);
@@ -1743,7 +1750,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                       {tableOrders.map((order) => {
                         const checked = selectedIds.includes(order.id);
                         const stage = getEffectiveWorkflowStage(order);
-                        const orderIsFinalized = stage === 'finalizado';
+                        const orderIsFinalized = stage === 'finalizado' || stage === 'cancelado';
                         const sMeta = STAGE_META[stage];
                         const pCond = getEffectivePaymentCondition(order);
                         const pMeta = PAYMENT_CONDITION_META[pCond];
@@ -2369,7 +2376,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                       <span>
                         {units} {units === 1 ? 'unidad' : 'unidades'}
                       </span>
-                      {stage === 'finalizado' ? (
+                      {stage === 'finalizado' || stage === 'cancelado' ? (
                         <span className="truncate text-slate-400 font-medium">
                           {carrier || 'Sin envío'}
                         </span>
@@ -2542,7 +2549,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                         </span>
                       </div>
 
-                      {stage === 'finalizado' ? (
+                      {stage === 'finalizado' || stage === 'cancelado' ? (
                         <span className="text-[11px] font-medium text-slate-400 shrink-0">
                           {carrier || 'Sin envío'}
                         </span>

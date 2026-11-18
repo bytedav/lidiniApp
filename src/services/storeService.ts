@@ -32,6 +32,7 @@ import {
   initialSchedule,
   normalizeBusinessHoursSchedule,
   DEFAULT_BUSINESS_CATEGORIES,
+  createDefaultShippingZones,
 } from '../mockData';
 
 // Limpieza absoluta de todo rastro histórico de localStorage
@@ -983,9 +984,36 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     paymentMethods: JSON.parse(JSON.stringify(initialPaymentMethods)),
     orderFields: JSON.parse(JSON.stringify(initialOrderFields)),
     coupons: JSON.parse(JSON.stringify(initialCoupons)),
+    targetAudience: '',
+    websiteUrl: '',
+    lastPublishedAt: '',
+    shippingZones: createDefaultShippingZones(),
+    shalomIntegration: { isConnected: false, accountUser: '', originAgency: '', connectedAt: null },
     transactions: [],
     links: [],
   };
+
+  if (Array.isArray(storeRow.shippingIntegrations)) {
+    for (const ssi of storeRow.shippingIntegrations) {
+      if (!ssi || !ssi.provider) continue;
+      if (ssi.provider === 'tu_negocio_profile' && ssi.config && typeof ssi.config === 'object') {
+        baseSettings.targetAudience = String(ssi.config.targetAudience || '');
+        baseSettings.websiteUrl = String(ssi.config.websiteUrl || '');
+        baseSettings.lastPublishedAt = String(ssi.config.lastPublishedAt || '');
+      } else if (ssi.provider === 'envios_plazos' && ssi.config && typeof ssi.config === 'object') {
+        if (Array.isArray(ssi.config.zones)) {
+          baseSettings.shippingZones = ssi.config.zones;
+        }
+      } else if (ssi.provider === 'shalom') {
+        baseSettings.shalomIntegration = {
+          isConnected: Boolean(ssi.isConnected),
+          accountUser: ssi.accountUser || '',
+          originAgency: ssi.originAgency || '',
+          connectedAt: ssi.connectedAt ? String(ssi.connectedAt) : null,
+        };
+      }
+    }
+  }
 
   baseSettings.businessHoursSchedule = normalizeBusinessHoursSchedule(storeRow.schedules);
 
@@ -1380,6 +1408,11 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
     paymentMethods: JSON.parse(JSON.stringify(initialPaymentMethods)),
     orderFields: JSON.parse(JSON.stringify(initialOrderFields)),
     coupons: JSON.parse(JSON.stringify(initialCoupons)),
+    targetAudience: '',
+    websiteUrl: '',
+    lastPublishedAt: '',
+    shippingZones: createDefaultShippingZones(),
+    shalomIntegration: { isConnected: false, accountUser: '', originAgency: '', connectedAt: null },
     transactions: [],
     links: [],
   };
@@ -1715,6 +1748,33 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
       if (!resolvedSettings.minOrder) {
         resolvedSettings.minOrder = JSON.parse(JSON.stringify(initialMinOrder));
       }
+
+      try {
+        const { data: ssiData } = await supabase
+          .from('store_shipping_integrations')
+          .select('provider, isConnected, accountUser, originAgency, connectedAt, config')
+          .eq('storeId', storeId);
+        if (Array.isArray(ssiData)) {
+          for (const ssi of ssiData) {
+            if (ssi.provider === 'tu_negocio_profile' && ssi.config && typeof ssi.config === 'object') {
+              resolvedSettings.targetAudience = String((ssi.config as any).targetAudience || '');
+              resolvedSettings.websiteUrl = String((ssi.config as any).websiteUrl || '');
+              resolvedSettings.lastPublishedAt = String((ssi.config as any).lastPublishedAt || '');
+            } else if (ssi.provider === 'envios_plazos' && ssi.config && typeof ssi.config === 'object') {
+              if (Array.isArray((ssi.config as any).zones)) {
+                resolvedSettings.shippingZones = (ssi.config as any).zones;
+              }
+            } else if (ssi.provider === 'shalom') {
+              resolvedSettings.shalomIntegration = {
+                isConnected: Boolean(ssi.isConnected),
+                accountUser: ssi.accountUser || '',
+                originAgency: ssi.originAgency || '',
+                connectedAt: ssi.connectedAt ? String(ssi.connectedAt) : null,
+              };
+            }
+          }
+        }
+      } catch {}
 
       let resolvedCustomers: StoreCustomer[] = [];
       try {
@@ -2162,6 +2222,48 @@ export async function syncStoreSettingsToSupabase(
     }
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al guardar configuración.' };
+  }
+}
+
+export async function connectShalomIntegrationApi(
+  storeSlug: string,
+  payload: { action?: 'connect' | 'disconnect'; accountUser?: string; password?: string; originAgency?: string }
+): Promise<{ success: boolean; error?: string; integration?: StoreSettings['shalomIntegration'] }> {
+  try {
+    const cleanSlug = sanitizeSlug(storeSlug);
+    if (!cleanSlug) return { success: false, error: 'Tienda no identificada' };
+    let authHeader = await getClientAuthHeader();
+    let res = await fetch('/api/store/integrations/shalom', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authHeader ? { Authorization: authHeader } : {}),
+      },
+      body: JSON.stringify({ storeSlug: cleanSlug, ...payload }),
+    });
+    if (res.status === 401) {
+      const refreshed = await refreshClientSessionToken();
+      if (refreshed && refreshed !== authHeader) {
+        authHeader = refreshed;
+        res = await fetch('/api/store/integrations/shalom', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: refreshed,
+          },
+          body: JSON.stringify({ storeSlug: cleanSlug, ...payload }),
+        });
+      }
+    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.success) {
+      return { success: false, error: data?.error || 'No se pudo actualizar la integración con Shalom Pro.' };
+    }
+    return { success: true, integration: data.integration };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de conexión con Shalom Pro' };
   }
 }
 

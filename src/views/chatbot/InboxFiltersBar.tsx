@@ -756,7 +756,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   };
 
   return (
-    <div ref={containerRef} className="px-3.5 pt-3.5 pb-3 border-b border-slate-100 bg-white relative z-20 shrink-0">
+    <div ref={containerRef} className="px-3.5 pt-3.5 pb-3 border-b border-slate-100 bg-white md:rounded-tl-2xl relative z-20 shrink-0">
       {/* =====================================================================
           MOBILE INBOX HEADER (< md) — Referencia móvil exacta en verde LIDINI
          ===================================================================== */}

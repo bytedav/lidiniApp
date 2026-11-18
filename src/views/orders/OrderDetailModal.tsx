@@ -248,10 +248,15 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   );
   const isTerminal = stage === 'rechazado' || stage === 'cancelado' || stage === 'finalizado';
   const isFinalized = stage === 'finalizado';
+  const isCancelled = stage === 'cancelado';
+  const isReadOnly = isFinalized || isCancelled;
+  const readOnlyLabel = isCancelled
+    ? 'Pedido cancelado (solo lectura)'
+    : 'Pedido finalizado (solo vista)';
 
   const handleStageSelect = async (newStage: OrderWorkflowStage) => {
     setStatusMenuOpen(false);
-    if (isFinalized) return;
+    if (isReadOnly) return;
     if (newStage === 'rechazado') {
       onRequestReject(order);
       return;
@@ -266,7 +271,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   };
 
   const handleSavePaymentCondition = async (condOverride?: OrderPaymentCondition) => {
-    if (isFinalized) return;
+    if (isReadOnly) return;
     const targetCond = condOverride ?? paymentDraftCond;
     setSavingPayment(true);
     try {
@@ -301,7 +306,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   };
 
   const handleSaveCarrierAndTracking = async (nextCarrier?: string) => {
-    if (isFinalized) return;
+    if (isReadOnly) return;
     const c = (nextCarrier ?? carrierDraft).trim();
     const res = await onPatchOrder(order.id, {
       shippingCarrier: c || null,
@@ -314,7 +319,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   };
 
   const handleSaveCustomerInfo = async () => {
-    if (isFinalized) return;
+    if (isReadOnly) return;
     const res = await onPatchOrder(order.id, {
       customerName: custNameDraft.trim() || null,
       customerPhone: custPhoneDraft.trim() || null,
@@ -332,7 +337,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   };
 
   const handleSaveBillingInfo = async () => {
-    if (isFinalized) return;
+    if (isReadOnly) return;
     const res = await onPatchOrder(order.id, {
       billingType: billingTypeDraft,
       billingCountry: billingCountryDraft.trim() || 'Perú',
@@ -347,7 +352,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   };
 
   const handleSaveItemsAndTotals = async () => {
-    if (isFinalized || editItems.length === 0) return;
+    if (isReadOnly || editItems.length === 0) return;
     setIsSavingItems(true);
     try {
       const res = await onPatchOrder(order.id, {
@@ -450,9 +455,9 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              disabled={isFinalized}
+              disabled={isReadOnly}
               onClick={async () => {
-                if (isFinalized) return;
+                if (isReadOnly) return;
                 const nextVal = !order.isTestOrder;
                 const res = await onPatchOrder(order.id, { isTestOrder: nextVal });
                 if (res.success) {
@@ -460,14 +465,14 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 }
               }}
               title={
-                isFinalized
-                  ? 'Pedido finalizado (solo vista)'
+                isReadOnly
+                  ? readOnlyLabel
                   : order.isTestOrder
                     ? 'Quitar marca de prueba'
                     : 'Marcar como prueba'
               }
               className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
-                isFinalized
+                isReadOnly
                   ? 'opacity-50 cursor-not-allowed'
                   : 'cursor-pointer'
               } ${
@@ -543,14 +548,14 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
 
             <button
               type="button"
-              disabled={isFinalized}
+              disabled={isReadOnly}
               onClick={() => {
-                if (!isFinalized) onRequestDelete(order);
+                if (!isReadOnly) onRequestDelete(order);
               }}
               aria-label="Eliminar pedido"
-              title={isFinalized ? 'Pedido finalizado (solo vista)' : 'Eliminar pedido'}
+              title={isReadOnly ? readOnlyLabel : 'Eliminar pedido'}
               className={`w-8 h-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center transition-colors ${
-                isFinalized
+                isReadOnly
                   ? 'text-slate-300 opacity-50 cursor-not-allowed'
                   : 'hover:bg-rose-50 hover:border-rose-200 text-slate-500 hover:text-rose-600 cursor-pointer'
               }`}
@@ -576,10 +581,10 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               </div>
 
               <div className="relative">
-                {isFinalized ? (
+                {isReadOnly ? (
                   <span
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold cursor-default ${stageMeta.badgeClass}`}
-                    title="Pedido finalizado (solo vista)"
+                    title={readOnlyLabel}
                   >
                     <StageIcon stage={stage} className="w-3.5 h-3.5" />
                     <span>{stageMeta.label}</span>
@@ -625,18 +630,18 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   <button
                     key={stKey}
                     type="button"
-                    disabled={isFinalized}
+                    disabled={isReadOnly}
                     onClick={() => {
-                      if (!isFinalized) void handleStageSelect(stKey);
+                      if (!isReadOnly) void handleStageSelect(stKey);
                     }}
-                    title={isFinalized ? undefined : `Cambiar a ${STAGE_META[stKey].label}`}
-                    className={`text-left group ${isFinalized ? 'cursor-default' : 'cursor-pointer'}`}
+                    title={isReadOnly ? undefined : `Cambiar a ${STAGE_META[stKey].label}`}
+                    className={`text-left group ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}
                   >
                     <div
                       className={`h-1.5 rounded-full transition-colors ${
                         reached
                           ? 'bg-[#164e43]'
-                          : isFinalized
+                          : isReadOnly
                             ? 'bg-slate-200'
                             : 'bg-slate-200 group-hover:bg-slate-300'
                       }`}
@@ -683,9 +688,9 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               {!editMode && (
                 <button
                   type="button"
-                  disabled={isFinalized}
+                  disabled={isReadOnly}
                   onClick={() => {
-                    if (isFinalized) return;
+                    if (isReadOnly) return;
                     setEditItems(order.items || []);
                     setEditShippingCostStr(String(order.shippingCost ?? 0));
                     setEditPromoId(order.promotionId || '');
@@ -697,7 +702,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     setProductsExpanded(true);
                   }}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 ${
-                    isFinalized
+                    isReadOnly
                       ? 'opacity-45 cursor-not-allowed'
                       : 'hover:bg-slate-50 cursor-pointer'
                   }`}
@@ -708,7 +713,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               )}
             </div>
 
-            {productsExpanded && (!editMode || isFinalized) && (
+            {productsExpanded && (!editMode || isReadOnly) && (
               <div className="space-y-2">
                 <div className="border border-slate-200 rounded-2xl divide-y divide-slate-100 overflow-hidden">
                   {(order.items || []).map((item) => {
@@ -764,7 +769,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               </div>
             )}
 
-            {productsExpanded && editMode && !isFinalized && (
+            {productsExpanded && editMode && !isReadOnly && (
               <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/50 p-3.5">
                 {reviewChangesStep ? (
                   <div className="space-y-3 bg-white rounded-xl border border-slate-200 p-4">
@@ -1056,9 +1061,9 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 </label>
                 <select
                   value={carrierDraft}
-                  disabled={isFinalized}
+                  disabled={isReadOnly}
                   onChange={(e) => {
-                    if (isFinalized) return;
+                    if (isReadOnly) return;
                     setCarrierDraft(e.target.value);
                     void handleSaveCarrierAndTracking(e.target.value);
                   }}
@@ -1081,14 +1086,14 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   <input
                     type="text"
                     value={trackingDraft}
-                    disabled={isFinalized}
+                    disabled={isReadOnly}
                     onChange={(e) => setTrackingDraft(e.target.value)}
-                    placeholder={isFinalized ? 'Sin código registrado' : 'Ej: SHL-004821'}
+                    placeholder={isReadOnly ? 'Sin código registrado' : 'Ej: SHL-004821'}
                     className="flex-1 h-9 px-3 rounded-xl border border-slate-200 text-xs text-slate-900 tabular-nums disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
                   />
                   <button
                     type="button"
-                    disabled={isFinalized}
+                    disabled={isReadOnly}
                     onClick={() => void handleSaveCarrierAndTracking()}
                     className="px-3 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white text-xs font-bold text-slate-800 cursor-pointer"
                   >
@@ -1127,13 +1132,13 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     <label
                       key={opt.key}
                       className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm transition-colors ${
-                        isFinalized
+                        isReadOnly
                           ? 'cursor-not-allowed opacity-70'
                           : 'cursor-pointer'
                       } ${
                         selected
                           ? 'border-[#164e43] bg-[#ecfdf5]/60 text-slate-900 font-semibold'
-                          : isFinalized
+                          : isReadOnly
                             ? 'border-slate-200 bg-slate-50/70 text-slate-500'
                             : 'border-slate-200 hover:border-slate-300 text-slate-700'
                       }`}
@@ -1142,10 +1147,10 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                       <input
                         type="radio"
                         name="detail_payment_cond"
-                        disabled={isFinalized}
+                        disabled={isReadOnly}
                         checked={selected}
                         onChange={() => {
-                          if (isFinalized) return;
+                          if (isReadOnly) return;
                           setPaymentDraftCond(opt.key);
                           if (opt.key === 'parcial') {
                             setPartialModalOpen(true);
@@ -1179,7 +1184,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     type="number"
                     min="0"
                     step="0.01"
-                    disabled={isFinalized}
+                    disabled={isReadOnly}
                     value={paymentDraftPendingStr}
                     onChange={(e) => setPaymentDraftPendingStr(e.target.value)}
                     placeholder="0.00"
@@ -1191,7 +1196,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
                 <select
                   value={paymentDraftMethod}
-                  disabled={isFinalized}
+                  disabled={isReadOnly}
                   onChange={(e) => setPaymentDraftMethod(e.target.value)}
                   className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
                 >
@@ -1205,7 +1210,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleSavePaymentCondition()}
-                  disabled={isFinalized || savingPayment}
+                  disabled={isReadOnly || savingPayment}
                   className="px-4 h-9 rounded-xl bg-[#18181b] hover:bg-zinc-800 disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-[#18181b] text-white text-xs font-bold cursor-pointer"
                 >
                   {savingPayment ? 'Guardando...' : 'Guardar cambios'}
@@ -1223,21 +1228,21 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               </div>
               <button
                 type="button"
-                disabled={isFinalized}
+                disabled={isReadOnly}
                 onClick={() => {
-                  if (!isFinalized) setEditingCustomer((v) => !v);
+                  if (!isReadOnly) setEditingCustomer((v) => !v);
                 }}
                 className={`text-xs font-semibold ${
-                  isFinalized
+                  isReadOnly
                     ? 'text-slate-400 opacity-50 cursor-not-allowed'
                     : 'text-[#164e43] hover:underline cursor-pointer'
                 }`}
               >
-                {editingCustomer && !isFinalized ? 'Cancelar' : 'Editar'}
+                {editingCustomer && !isReadOnly ? 'Cancelar' : 'Editar'}
               </button>
             </div>
 
-            {editingCustomer && !isFinalized ? (
+            {editingCustomer && !isReadOnly ? (
               <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <input
@@ -1359,21 +1364,21 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 </div>
                 <button
                   type="button"
-                  disabled={isFinalized}
+                  disabled={isReadOnly}
                   onClick={() => {
-                    if (!isFinalized) setEditingBilling((v) => !v);
+                    if (!isReadOnly) setEditingBilling((v) => !v);
                   }}
                   className={`text-xs font-semibold ${
-                    isFinalized
+                    isReadOnly
                       ? 'text-slate-400 opacity-50 cursor-not-allowed'
                       : 'text-[#164e43] hover:underline cursor-pointer'
                   }`}
                 >
-                  {editingBilling && !isFinalized ? 'Cancelar' : order.billingType ? 'Editar' : 'Agregar'}
+                  {editingBilling && !isReadOnly ? 'Cancelar' : order.billingType ? 'Editar' : 'Agregar'}
                 </button>
               </div>
 
-              {editingBilling && !isFinalized ? (
+              {editingBilling && !isReadOnly ? (
                 <div className="space-y-2.5 pt-1">
                   <div className="grid grid-cols-3 gap-1.5">
                     {(['Boleta', 'Factura', 'Nota de venta'] as const).map((bt) => (
@@ -1508,7 +1513,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
       </div>
 
       {/* Sub-modal: Agregar / Cambiar producto */}
-      {pickerMode !== 'none' && !isFinalized && (
+      {pickerMode !== 'none' && !isReadOnly && (
         <div
           className="fixed inset-0 z-[130] bg-black/50 flex items-end md:items-center justify-center p-0 md:p-4"
           onClick={() => setPickerMode('none')}
@@ -1601,7 +1606,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
         </div>
       )}
       {/* Modal Pago pendiente al elegir Pago parcial */}
-      {partialModalOpen && !isFinalized && (
+      {partialModalOpen && !isReadOnly && (
         <div
           className="fixed inset-0 z-[125] bg-black/35 flex items-center justify-center p-4"
           onClick={() => setPartialModalOpen(false)}

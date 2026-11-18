@@ -1231,7 +1231,7 @@ export default function App() {
           }}
           onOpenPlans={() => handleOpenUpgradePlanFromBanner()}
           onOpenHelp={() => setIsHelpModalOpen(true)}
-          onOpenYago={() => setActiveTab('chatbot')}
+          onOpenMaya={() => setActiveTab('chatbot')}
           onOpenPendingOrders={() => {
             setOrdersInitialTab('por-confirmar');
             setInicioSubTab('pedidos');
@@ -1533,6 +1533,7 @@ export default function App() {
                 onUpdateSettings={handleUpdateSettings}
                 defaultSubTab={settingsSubTab}
                 onActiveSubTabChange={setSettingsSubTab}
+                productsCount={products.length}
               />
             )}
             {activeTab === 'promocionar' && (
