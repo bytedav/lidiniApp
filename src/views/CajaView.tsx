@@ -1233,13 +1233,15 @@ export const CajaView: React.FC<CajaViewProps> = ({
   const canCharge = Boolean(selectedPaymentMethod) && cartItems.length > 0 && !isSubmittingSale;
 
   return (
-    <div className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden w-full max-w-full overflow-x-hidden flex flex-col lg:flex-row bg-[#fcfcfd] text-slate-900 select-none">
+    <div className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden w-full max-w-full overflow-x-clip flex flex-col lg:flex-row bg-[#fcfcfd] text-slate-900 select-none">
       {/* LEFT MAIN PANE: Header + Search/Scan + Product Grid (hidden on mobile when step === 'checkout') */}
       <div
         className={`${
           mobileStep === 'checkout' ? 'hidden lg:flex' : 'flex'
         } flex-1 flex-col min-w-0 min-h-0 w-full bg-white lg:bg-[#fcfcfd]`}
       >
+        {/* Pinned Top Header + Search/Scan Bar on mobile */}
+        <div className="sticky top-0 z-30 lg:static bg-white/95 backdrop-blur-xs lg:bg-transparent lg:backdrop-blur-none border-b border-slate-200/70 lg:border-b-0 shrink-0">
         {/* Top Bar */}
         <header className="px-3.5 sm:px-7 pt-3.5 sm:pt-5 pb-3 sm:pb-3.5 flex items-center justify-between gap-2 sm:gap-4 shrink-0 relative min-w-0 w-full">
           <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
@@ -1367,7 +1369,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
         </header>
 
         {/* Search + Scan Bar */}
-        <div className="px-3.5 sm:px-7 pb-4 flex items-center gap-2 sm:gap-3 shrink-0 min-w-0 w-full">
+        <div className="px-3.5 sm:px-7 pb-3 lg:pb-4 flex items-center gap-2 sm:gap-3 shrink-0 min-w-0 w-full">
           <div className="flex-1 min-w-0 flex items-center gap-2 px-3 sm:px-3.5 py-2.5 bg-white border border-slate-200/95 rounded-xl focus-within:border-[#164e43] focus-within:ring-2 focus-within:ring-[#164e43]/15 transition-all">
             <IoSearchOutline className="w-[18px] h-[18px] text-slate-400 shrink-0" />
             <input
@@ -1405,9 +1407,10 @@ export const CajaView: React.FC<CajaViewProps> = ({
             <span>Escanear</span>
           </button>
         </div>
+        </div>
 
         {/* Product Grid */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-7 pb-28 lg:pb-6">
+        <div className="flex-1 lg:overflow-y-auto px-4 sm:px-7 pt-3 lg:pt-0 pb-28 lg:pb-6">
           {visibleProducts.length === 0 ? (
             searchQuery.trim() ? (
               <>
