@@ -1,5 +1,5 @@
+import { MiWebConfig, MiWebLiveDbContext, StoreCategoryItem } from '../types';
 import { fetchWithAuthRetry } from './storeService';
-import { MiWebConfig, StoreCategoryItem } from '../types';
 
 export interface PublishMiWebPayload {
   storeSlug: string;
@@ -74,6 +74,52 @@ export async function saveMiWebCategoriesApi(
     return { success: true, categories: data.categories };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error de red al guardar categorías.' };
+  }
+}
+
+export async function fetchMiWebLiveContextApi(storeSlug: string): Promise<{
+  success: boolean;
+  context?: MiWebLiveDbContext;
+  error?: string;
+}> {
+  try {
+    const res = await fetchWithAuthRetry(
+      `/api/mi-web/live-context?storeSlug=${encodeURIComponent(storeSlug)}`,
+      { method: 'GET' }
+    );
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.success || !data?.context) {
+      return { success: false, error: data?.error || 'No se pudo consultar la base de datos.' };
+    }
+    return { success: true, context: data.context };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de conexión.' };
+  }
+}
+
+export async function updateMiWebOrderFieldApi(payload: {
+  storeSlug: string;
+  fieldId: string;
+  isActive?: boolean;
+  isRequired?: boolean;
+}): Promise<{
+  success: boolean;
+  orderFields?: MiWebLiveDbContext['orderFields'];
+  error?: string;
+}> {
+  try {
+    const res = await fetchWithAuthRetry('/api/mi-web/order-fields', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.success) {
+      return { success: false, error: data?.error || 'No se pudo actualizar el campo.' };
+    }
+    return { success: true, orderFields: data.orderFields };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de red al actualizar campo.' };
   }
 }
 

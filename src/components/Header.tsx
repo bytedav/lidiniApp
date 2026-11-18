@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { playNotificationSound } from '../utils/notificationSound';
 import {
   MenuInicioIcon,
   MenuConversacionesIcon,
@@ -644,7 +645,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       : activeSubTab === 'envios-plazos'
         ? 'Envíos y plazos'
         : 'Métodos de pago';
-  const hideUnifiedHeaderOnMobile =
+  const hideUnifiedHeader =
     (activeTab === 'chatbot' && activeSubTab !== 'canal-whatsapp') ||
     (activeTab === 'inicio' && activeSubTab === 'pedidos') ||
     activeTab === 'productos' ||
@@ -1036,9 +1037,51 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       } catch {
         // ignore
       }
+      if (next) {
+        playNotificationSound('success', true);
+      }
       return next;
     });
   };
+
+  const prevOrdersCountRef = useRef<number | null>(null);
+  const prevPendingCountRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (prevOrdersCountRef.current === null) {
+      prevOrdersCountRef.current = pendingOrdersCount;
+    } else if (pendingOrdersCount > prevOrdersCountRef.current) {
+      prevOrdersCountRef.current = pendingOrdersCount;
+      if (notificationSoundEnabled) {
+        playNotificationSound('order');
+      }
+      if (
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          new Notification('Nuevo pedido pendiente en Lidini', {
+            body: `Tienes ${pendingOrdersCount} pedido${pendingOrdersCount === 1 ? '' : 's'} por validar.`,
+          });
+        } catch {
+          // ignore
+        }
+      }
+    } else {
+      prevOrdersCountRef.current = pendingOrdersCount;
+    }
+
+    if (prevPendingCountRef.current === null) {
+      prevPendingCountRef.current = pendingCount;
+    } else if (pendingCount > prevPendingCountRef.current) {
+      prevPendingCountRef.current = pendingCount;
+      if (notificationSoundEnabled) {
+        playNotificationSound('info');
+      }
+    } else {
+      prevPendingCountRef.current = pendingCount;
+    }
+  }, [pendingOrdersCount, pendingCount, notificationSoundEnabled]);
 
   const requestBrowserNotifications = async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -2839,11 +2882,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
       )}
 
-      {/* Dedicated vertical rail for sidebar toggle ONLY on full-bleed studio / admin views */}
-      {(!isDefaultStoreNav || activeTab === 'mi-web') && (
+      {/* Dedicated vertical rail for sidebar toggle ONLY (no top bar) on Conversaciones, Pedidos, Productos, Contactos, Mi web studio, or Admin */}
+      {(!isDefaultStoreNav || activeTab === 'mi-web' || hideUnifiedHeader) && (
         <div
           className={`hidden md:flex flex-col items-center w-10 shrink-0 self-start sticky top-0 h-[100dvh] pt-3.5 z-20 ${
-            isWhiteSellerCanvas ? 'bg-white border-l border-slate-200/80' : 'bg-[#f8fafc]'
+            isWhiteSellerCanvas || activeTab === 'contactos'
+              ? 'bg-white'
+              : 'bg-[#f8fafc]'
           }`}
         >
           <button
@@ -2875,12 +2920,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             : ''
         }`}
       >
-        {/* Unified Top Header across store routes (hidden on mobile for Conversaciones, Pedidos, Productos y relacionados, and Mi web studio) */}
-        {isDefaultStoreNav && activeTab !== 'mi-web' && (
+        {/* Unified Top Header across store dashboard routes (removed completely on Conversaciones, Pedidos, Productos, Contactos, and Mi web) */}
+        {isDefaultStoreNav && activeTab !== 'mi-web' && !hideUnifiedHeader && (
           <header
-            className={`sticky top-0 z-30 h-12 bg-white/95 backdrop-blur-xs border-b border-slate-200/70 px-3 sm:px-5 ${
-              hideUnifiedHeaderOnMobile ? 'hidden md:flex' : 'flex'
-            } items-center justify-between gap-2 shrink-0`}
+            className="sticky top-0 z-30 h-12 bg-white/95 backdrop-blur-xs border-b border-slate-200/70 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0"
           >
             {/* Left: Sidebar Toggle + Page Title or Breadcrumb */}
             <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -3048,7 +3091,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         )}
 
         <div
-          className={`flex-1 flex flex-col min-w-0 min-h-0 md:pt-1.5 ${
+          className={`flex-1 flex flex-col min-w-0 min-h-0 ${
+            hideUnifiedHeader ? 'pt-0' : 'md:pt-1.5'
+          } ${
             isWhiteSellerCanvas || activeTab === 'contactos' || activeTab === 'campanas'
               ? 'bg-white'
               : 'bg-[#f8fafc]'

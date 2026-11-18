@@ -329,6 +329,157 @@ export interface StoreCategoryItem {
   imageUrl?: string | null;
 }
 
+export type MiWebBlockType =
+  | 'store_header'
+  | 'announcement_bar'
+  | 'promo_banner'
+  | 'featured_carousel'
+  | 'catalog_grid'
+  | 'shipping_payments_info'
+  | 'promises_grid'
+  | 'social_channels'
+  | 'custom_hero';
+
+export type MiWebDbSource =
+  | 'store'
+  | 'featured_products'
+  | 'products'
+  | 'categories'
+  | 'promotions'
+  | 'shipping_zones'
+  | 'payment_methods'
+  | 'order_fields'
+  | 'schedules'
+  | 'custom';
+
+export type MiWebDbCondition =
+  | 'always'
+  | 'has_records'
+  | 'if_featured_products'
+  | 'if_promotions_active'
+  | 'if_store_open'
+  | 'if_shipping_active';
+
+export interface MiWebBlockProps {
+  title?: string;
+  subtitle?: string;
+  ctaText?: string;
+  badge?: string;
+  imageUrl?: string;
+  columnsDesktop?: 2 | 3 | 4;
+  showStatusBadge?: boolean;
+  showDescription?: boolean;
+  showLocation?: boolean;
+  showWhatsappButton?: boolean;
+  showDarkModeToggle?: boolean;
+  showSearchBar?: boolean;
+  showCategoryFilter?: boolean;
+  showBadges?: boolean;
+  showPreviousPrice?: boolean;
+  showStockWarning?: boolean;
+  showCategoryHeaderImage?: boolean;
+  allowCouponsInCart?: boolean;
+}
+
+export interface MiWebBlock {
+  id: string;
+  type: MiWebBlockType;
+  label: string;
+  enabled: boolean;
+  dbBinding: {
+    source: MiWebDbSource;
+    autoHideIfEmpty: boolean;
+    condition?: MiWebDbCondition;
+    filterCategory?: string;
+    onlyDiscounted?: boolean;
+    maxItems?: number;
+  };
+  props?: MiWebBlockProps;
+}
+
+export interface MiWebTemplate {
+  id: string;
+  name: string;
+  description: string;
+  isBuiltIn?: boolean;
+  createdAt?: string;
+  configSnapshot: {
+    blocks: MiWebBlock[];
+    design?: Partial<MiWebConfig['design']>;
+    display?: Partial<MiWebConfig['display']>;
+    storefrontFields?: Partial<MiWebStorefrontFields>;
+  };
+}
+
+export interface MiWebStorefrontFields {
+  showStatusBadge: boolean;
+  showDescription: boolean;
+  showLocation: boolean;
+  showWhatsappButton: boolean;
+  showDarkModeToggle: boolean;
+  showDestacado: boolean;
+  showBadges: boolean;
+  showPreviousPrice: boolean;
+  showStockWarning: boolean;
+  showShortDescription: boolean;
+  showCategoryThumb: boolean;
+  allowCouponsInCart: boolean;
+  desktopColumns: 2 | 3 | 4;
+}
+
+export interface MiWebLiveDbContext {
+  storeId: string;
+  username: string;
+  products: {
+    total: number;
+    available: number;
+    featured: number;
+    discounted: number;
+    outOfStock: number;
+    consult: number;
+  };
+  categories: {
+    total: number;
+    visible: number;
+  };
+  promotions: {
+    activeCount: number;
+    items: Array<{ id: string; name: string; discountType?: string; discountValue?: number }>;
+  };
+  coupons: {
+    activeCount: number;
+    codes: string[];
+  };
+  shipping: {
+    zonesCount: number;
+    deliveryTypesCount: number;
+  };
+  payments: {
+    manualCount: number;
+    activeMethodsCount: number;
+    mercadoPagoConnected: boolean;
+  };
+  orderFields: Array<{
+    id: string;
+    name: string;
+    systemKey?: string | null;
+    isActive: boolean;
+    isRequired: boolean;
+    type?: string | null;
+    options: string[];
+  }>;
+  schedules: {
+    hasBusinessHours: boolean;
+    isOpenNow: boolean;
+    statusLabel: string;
+  };
+  channels: {
+    hasWhatsapp: boolean;
+    hasInstagram: boolean;
+    hasTiktok: boolean;
+  };
+}
+
 export interface MiWebConfig {
   sectionOrder: MiWebSectionKey[];
   sections: {
@@ -388,7 +539,13 @@ export interface MiWebConfig {
     titleCase: MiWebTitleCase;
     cardSize: MiWebCardSize;
     groupBySubcategory: boolean;
+    groupingMode?: GroupingMode;
+    layoutBlock?: LayoutBlock;
   };
+  blocks?: MiWebBlock[];
+  savedTemplates?: MiWebTemplate[];
+  activeTemplateId?: string;
+  storefrontFields?: MiWebStorefrontFields;
   customDomain: string;
   marketplaceEnabled: boolean;
 }

@@ -7426,6 +7426,239 @@ app.post('/api/mi-web/categories', async (req, res) => {
   }
 });
 
+// Mi web: Contexto vivo de base de datos para automatizar reglas de activación en cada bloque
+app.get('/api/mi-web/live-context', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado' });
+    }
+    const cleanSlug = String(req.query.storeSlug || '').toLowerCase().trim();
+    if (!cleanSlug) {
+      return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+    }
+    const storeSummary = await getCachedStoreSummary(cleanSlug);
+    if (!storeSummary) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, storeSummary.userId)) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    }
+
+    const store = await prisma.store.findUnique({
+      where: { id: storeSummary.id },
+      select: {
+        id: true,
+        username: true,
+        userId: true,
+        hasBusinessHours: true,
+        whatsappNumber: true,
+        instagramUser: true,
+        tiktokUser: true,
+      },
+    });
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+
+    const [
+      productsList,
+      categoriesList,
+      promotionsList,
+      couponsList,
+      shippingZonesList,
+      paymentMethodsList,
+      manualPaymentMethodsList,
+      paymentConfigRow,
+      orderFieldsList,
+      schedulesList,
+    ] = await Promise.all([
+      prisma.product.findMany({
+        where: { storeId: store.id, isArchived: false },
+        select: {
+          id: true,
+          isAvailable: true,
+          isFeatured: true,
+          price: true,
+          previousPrice: true,
+          productType: true,
+        },
+      }),
+      prisma.category.findMany({
+        where: { storeId: store.id },
+        select: { id: true, isVisible: true },
+      }),
+      prisma.promotion.findMany({
+        where: { storeId: store.id, isActive: true },
+        select: { id: true, name: true, discountMode: true, discountValue: true },
+      }),
+      prisma.coupon.findMany({
+        where: { storeId: store.id, isActive: true },
+        select: { id: true, code: true },
+      }),
+      prisma.shippingZone.findMany({
+        where: { storeId: store.id, isActive: true },
+        include: { deliveryTypes: { select: { id: true } } },
+      }),
+      prisma.storePaymentMethod.findMany({
+        where: { storeId: store.id, isActive: true },
+        select: { id: true },
+      }),
+      prisma.storeManualPaymentMethod.findMany({
+        where: { storeId: store.id, isActive: true },
+        select: { id: true },
+      }),
+      prisma.storePaymentConfig.findUnique({
+        where: { storeId: store.id },
+        select: { mercadoPagoConnected: true },
+      }),
+      prisma.orderField.findMany({
+        where: { storeId: store.id },
+        orderBy: { sortOrder: 'asc' },
+      }),
+      prisma.daySchedule.findMany({
+        where: { storeId: store.id },
+        include: { ranges: true },
+      }),
+    ]);
+
+    const visibleProds = productsList.filter((p) => p.productType !== 'Oculto:');
+    const featuredCount = visibleProds.filter((p) => p.isFeatured).length;
+    const discountedCount = visibleProds.filter(
+      (p) => p.previousPrice !== null && Number(p.previousPrice) > Number(p.price)
+    ).length;
+    const outOfStockCount = visibleProds.filter((p) => p.productType === 'Sin stock:').length;
+    const consultCount = visibleProds.filter((p) => p.productType === 'A consultar:').length;
+
+    const deliveryTypesCount = shippingZonesList.reduce(
+      (sum, z) => sum + (z.deliveryTypes?.length || 0),
+      0
+    );
+
+    const anyOpen24h = schedulesList.some((d) => d.mode === 'abierto_24h');
+    const allClosed = schedulesList.length > 0 && schedulesList.every((d) => d.mode === 'cerrado');
+    const statusLabel = !store.hasBusinessHours
+      ? 'Abierto 24 horas'
+      : allClosed
+        ? 'Cerrado temporalmente'
+        : anyOpen24h
+          ? 'Abierto 24 horas'
+          : 'Abierto ahora';
+
+    return res.json({
+      success: true,
+      context: {
+        storeId: store.id,
+        username: store.username,
+        products: {
+          total: visibleProds.length,
+          available: visibleProds.filter((p) => p.isAvailable !== false && p.productType !== 'Sin stock:').length,
+          featured: featuredCount,
+          discounted: discountedCount,
+          outOfStock: outOfStockCount,
+          consult: consultCount,
+        },
+        categories: {
+          total: categoriesList.length,
+          visible: categoriesList.filter((c) => c.isVisible !== false).length,
+        },
+        promotions: {
+          activeCount: promotionsList.length,
+          items: promotionsList.map((pr) => ({
+            id: pr.id,
+            name: pr.name,
+            discountType: pr.discountMode || undefined,
+            discountValue: pr.discountValue != null ? Number(pr.discountValue) : undefined,
+          })),
+        },
+        coupons: {
+          activeCount: couponsList.length,
+          codes: couponsList.map((c) => c.code),
+        },
+        shipping: {
+          zonesCount: shippingZonesList.length,
+          deliveryTypesCount,
+        },
+        payments: {
+          manualCount: manualPaymentMethodsList.length,
+          activeMethodsCount: paymentMethodsList.length + manualPaymentMethodsList.length,
+          mercadoPagoConnected: Boolean(paymentConfigRow?.mercadoPagoConnected),
+        },
+        orderFields: orderFieldsList.map((f) => ({
+          id: f.id,
+          name: f.name,
+          systemKey: resolveOrderFieldSystemKey(f),
+          isActive: Boolean(f.isActive),
+          isRequired: Boolean(f.isRequired),
+          type: f.type,
+          options: resolveOrderFieldOptions(f),
+        })),
+        schedules: {
+          hasBusinessHours: Boolean(store.hasBusinessHours),
+          isOpenNow: !allClosed,
+          statusLabel,
+        },
+        channels: {
+          hasWhatsapp: Boolean((store.whatsappNumber || '').trim()),
+          hasInstagram: Boolean((store.instagramUser || '').trim()),
+          hasTiktok: Boolean((store.tiktokUser || '').trim()),
+        },
+      },
+    });
+  } catch (err: any) {
+    console.error('Error in GET /api/mi-web/live-context:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al consultar contexto de BD' });
+  }
+});
+
+// Mi web: Activar/desactivar campos del pedido directamente desde el constructor
+app.post('/api/mi-web/order-fields', async (req, res) => {
+  try {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: 'No autenticado' });
+    }
+    const { storeSlug, fieldId, isActive, isRequired } = req.body || {};
+    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+    if (!cleanSlug || !fieldId) {
+      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+    }
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      return res.status(403).json({ success: false, error: 'Acceso denegado' });
+    }
+
+    const updateData: any = {};
+    if (typeof isActive === 'boolean') updateData.isActive = isActive;
+    if (typeof isRequired === 'boolean') updateData.isRequired = isRequired;
+
+    await prisma.orderField.updateMany({
+      where: { id: String(fieldId), storeId: store.id },
+      data: updateData,
+    });
+
+    const updatedFields = await prisma.orderField.findMany({
+      where: { storeId: store.id },
+      orderBy: { sortOrder: 'asc' },
+    });
+
+    invalidateStoreLookupCache(cleanSlug);
+    invalidateStoreLookupCache(store.id);
+    return res.json({
+      success: true,
+      orderFields: updatedFields.map((f) => ({
+        id: f.id,
+        name: f.name,
+        systemKey: resolveOrderFieldSystemKey(f),
+        isActive: Boolean(f.isActive),
+        isRequired: Boolean(f.isRequired),
+        type: f.type,
+        options: resolveOrderFieldOptions(f),
+      })),
+    });
+  } catch (err: any) {
+    console.error('Error in POST /api/mi-web/order-fields:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar campo' });
+  }
+});
+
 // Mi web: Rellenar secciones con Gemini AI (server-side @google/genai)
 app.post('/api/mi-web/ai-fill', async (req, res) => {
   try {

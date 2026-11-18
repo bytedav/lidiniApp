@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
+import { playNotificationSound } from '../utils/notificationSound';
 import {
   IoLogoWhatsapp,
   IoLogoInstagram,
@@ -933,8 +934,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             ...(isCurrentlyViewing && event.message.sender === 'client' ? { unreadCount: 0 } : {}),
           };
           appendOrReconcileMessage(event.conversationId, event.message, patch);
-          if (isCurrentlyViewing && event.message.sender === 'client') {
-            void markConversationRead(event.conversationId, storeSlug, storeId);
+          if (event.message.sender === 'client') {
+            playNotificationSound('message');
+            if (isCurrentlyViewing) {
+              void markConversationRead(event.conversationId, storeSlug, storeId);
+            }
           }
         } else if (event.type === 'message:status') {
           setConversations((prev) =>

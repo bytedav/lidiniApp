@@ -5,6 +5,7 @@ import {
   IoCloseOutline,
   IoSparklesOutline,
 } from './Icons';
+import { playNotificationSound } from '../utils/notificationSound';
 
 export type ActionToastVariant = 'success' | 'error' | 'info' | 'pronto';
 
@@ -46,6 +47,7 @@ export function notifyAction(
     durationMs?: number;
     actionLabel?: string;
     onAction?: () => void;
+    silent?: boolean;
   }
 ): void {
   const cleanText = String(text || '').trim();
@@ -70,6 +72,9 @@ export function notifyAction(
   };
 
   emitToast(payload);
+  if (!options?.silent) {
+    playNotificationSound(variant);
+  }
 
   if (typeof window !== 'undefined' && durationMs > 0) {
     autoHideTimer = window.setTimeout(() => {
