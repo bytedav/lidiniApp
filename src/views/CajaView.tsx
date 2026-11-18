@@ -1714,14 +1714,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
             type="button"
             onClick={() => {
               setCustomerPopoverMode('search');
-              setShowCustomerExtraAccordion(
-                Boolean(
-                  fieldsConfig.correo ||
-                    fieldsConfig.observacion ||
-                    checkoutEmail.trim() ||
-                    checkoutNotes.trim()
-                )
-              );
+              setShowCustomerExtraAccordion(false);
               setActivePopover((prev) => (prev === 'customer' ? null : 'customer'));
             }}
             className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200/95 bg-white hover:bg-slate-50/70 flex items-center justify-between gap-3 transition-colors cursor-pointer text-left"

@@ -2680,19 +2680,17 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           isDefaultStoreNav
             ? (activeTab === 'inicio' && activeSubTab === 'pedidos') || activeTab === 'chatbot' || hideMobileBottomNav
               ? 'pb-0'
-              : activeTab === 'productos'
-                ? 'pb-[70px] md:pb-0'
-                : 'pb-24 md:pb-0'
+              : 'pb-24 md:pb-0'
             : ''
         }`}
       >
         <div
           className={`flex-1 flex flex-col min-w-0 min-h-0 bg-[#f8fafc] md:pt-1.5 ${
-            activeTab === 'chatbot' ||
-            (activeTab === 'inicio' && activeSubTab === 'pedidos') ||
-            activeTab === 'productos'
+            activeTab === 'chatbot' || (activeTab === 'inicio' && activeSubTab === 'pedidos')
               ? 'overflow-hidden'
-              : 'md:overflow-x-clip'
+              : activeTab === 'productos'
+                ? 'md:overflow-hidden'
+                : 'md:overflow-x-clip'
           }`}
         >
           {/* Optional desktop PWA install action (takes zero space when hidden) */}

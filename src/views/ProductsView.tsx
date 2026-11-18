@@ -839,7 +839,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   const effectiveSlug = (storeSlug || getActiveSession()?.slug || '').trim();
   const publicCatalogUrl = effectiveSlug ? `${getDomainBase()}/${effectiveSlug}` : getDomainBase();
-  const publicCatalogRelativeHref = effectiveSlug ? `/${effectiveSlug}` : '/';
 
   const handleCopyProductLink = async (prodId: string) => {
     const baseDomain = getDomainBase();
@@ -2110,7 +2109,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       className={
         isDrawerOpen
           ? 'w-full flex-1 min-h-0 min-w-0 flex flex-col md:px-6 md:py-3 overflow-hidden'
-          : 'w-full flex-1 min-h-0 min-w-0 flex flex-col px-3 sm:px-6 pt-2.5 md:pt-3 pb-1 md:pb-4 overflow-hidden'
+          : 'w-full flex-1 min-h-0 min-w-0 flex flex-col px-3 sm:px-6 pt-2.5 md:pt-3 pb-2 md:pb-4 md:overflow-hidden'
       }
     >
       {!isDrawerOpen && (
@@ -2949,7 +2948,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
           ) : sortBy === 'manual' ? (
             /* Manual Category Drag & Drop Mode */
-            <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+            <div className="flex-1 min-h-0 flex flex-col gap-3 md:overflow-hidden">
               <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#f2f7f4] border border-[#dcebe2] px-4 py-2.5">
                 <div className="flex items-center gap-2 text-xs sm:text-sm text-[#164e43] font-medium">
                   <GripDotsIcon className="w-4 h-4 shrink-0" />
@@ -3011,7 +3010,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 return (
                   <div
                     ref={listContainerRef}
-                    className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-0.5 pb-2 select-none sm:select-auto"
+                    className="md:flex-1 md:min-h-0 md:overflow-y-auto space-y-4 pr-0.5 pb-2 select-none sm:select-auto"
                   >
                     {visibleGroups.map(({ cat, catProducts }) => {
                       const isExpanded = isSearching || expandedCategories[cat] !== false;
@@ -3253,7 +3252,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               </button>
             </div>
           ) : (
-            <div className="flex-1 min-h-0 flex flex-col gap-2 md:gap-3 overflow-hidden">
+            <div className="flex-1 min-h-0 flex flex-col gap-2 md:gap-3 md:overflow-hidden">
               {/* Bulk Selection Action Bar */}
               {selectedIds.size > 0 && (
                 <div className="shrink-0 flex items-center justify-between gap-2 rounded-xl border border-rose-200/80 bg-rose-50/60 px-3 py-1.5 text-slate-700 animate-fade-in">
@@ -3585,19 +3584,24 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </div>
               </div>
 
-              {/* MOBILE PRODUCT CARDS (scrollable list with fixed header & total footer) */}
-              <div className="md:hidden flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
-                <label className="shrink-0 inline-flex items-center gap-2.5 px-1 py-0.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={allMobileSelected}
-                    onChange={toggleSelectAllMobile}
-                    className="w-4 h-4 rounded border-slate-300 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
-                  />
-                  <span className="text-sm font-medium text-slate-800">Seleccionar todos</span>
-                </label>
+              {/* MOBILE PRODUCT CARDS (full natural page scroll with top bar) */}
+              <div className="md:hidden flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2 px-1 py-0.5">
+                  <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={allMobileSelected}
+                      onChange={toggleSelectAllMobile}
+                      className="w-4 h-4 rounded border-slate-300 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                    />
+                    <span className="text-sm font-medium text-slate-800">Seleccionar todos</span>
+                  </label>
+                  <span className="text-xs text-slate-500 tabular-nums">
+                    Total de <strong className="font-semibold text-slate-800">{filteredAndSortedProducts.length}</strong> productos
+                  </span>
+                </div>
 
-                <div className="flex-1 min-h-0 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white divide-y divide-slate-100">
+                <div className="rounded-2xl border border-slate-200/90 bg-white divide-y divide-slate-100">
                   {filteredAndSortedProducts.map((prod) => {
                     const isArchived = Boolean(prod.isArchived);
                     const statusInfo = getProductStatusInfo(prod);
@@ -3765,11 +3769,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       </div>
                     );
                   })}
-                </div>
-
-                {/* Mobile Total Footer (pinned at bottom) */}
-                <div className="shrink-0 pt-0.5 text-xs text-slate-600">
-                  Total de <strong className="font-semibold text-slate-900">{filteredAndSortedProducts.length}</strong> productos
                 </div>
               </div>
             </div>
@@ -5260,7 +5259,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1">
               <a
-                href={publicCatalogRelativeHref}
+                href={publicCatalogUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full sm:flex-1 py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
