@@ -630,7 +630,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const previewImageUrl = images[activePreviewIdx] || images[0] || '';
 
   return (
-    <div className="fixed inset-0 z-[105] bg-white flex flex-col overflow-hidden md:static md:inset-auto md:z-auto md:bg-white md:rounded-2xl md:border md:border-slate-200/80 md:min-h-[calc(100dvh-2rem)] md:overflow-visible animate-fade-in">
+    <div className="fixed inset-0 z-[105] bg-white flex flex-col overflow-hidden md:static md:inset-auto md:z-auto md:flex-1 md:min-h-0 md:bg-white md:rounded-2xl md:border md:border-slate-200/80 md:overflow-hidden animate-fade-in">
       <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
         {/* Top Action Header: Desktop (Title + Cancelar / Guardar) & Mobile (<- Title | Guardar) */}
         <header className="sticky top-0 z-20 bg-white border-b border-slate-200/80 shrink-0">
@@ -687,7 +687,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         </header>
 
         {/* Scrollable Content Body */}
-        <div className="flex-1 overflow-y-auto md:overflow-visible px-4 py-5 sm:px-8 sm:py-8">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-5 pb-12 sm:px-8 sm:py-8">
           <div className="max-w-5xl mx-auto space-y-5">
             {/* Limit Reached Warning */}
             {!initialProduct && isLimitReached && (

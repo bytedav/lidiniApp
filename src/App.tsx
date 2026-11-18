@@ -1106,11 +1106,12 @@ export default function App() {
     !isSystemSuspended &&
     activeTab === 'inicio' &&
     inicioSubTab === 'pedidos';
+  const isProductsTab = screen === 'dashboard' && !isSystemSuspended && activeTab === 'productos';
 
   return (
     <div
       className={`${
-        isChatbotTab || isOrdersTab ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
+        isChatbotTab || isOrdersTab || isProductsTab ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
       } flex flex-col bg-[#f8fafc] text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900`}
     >
       {isLoggingOut && (
@@ -1358,8 +1359,8 @@ export default function App() {
                 ? 'flex-1 flex flex-col min-h-0 overflow-hidden pb-0'
                 : activeTab === 'chatbot' && chatbotSubTab === 'canal-whatsapp'
                   ? 'flex-1 flex flex-col min-h-0 overflow-y-auto pb-0'
-                  : activeTab === 'inicio' && inicioSubTab === 'pedidos'
-                    ? 'flex-1 flex flex-col min-h-0 overflow-hidden pb-0 md:pb-2'
+                  : (activeTab === 'inicio' && inicioSubTab === 'pedidos') || activeTab === 'productos'
+                    ? 'flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden pb-0 md:pb-2'
                     : 'flex-1 pb-16'
             }
           >

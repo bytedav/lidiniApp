@@ -2122,11 +2122,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     : null;
 
   return (
-    <div className={isDrawerOpen ? 'w-full' : 'w-full px-3 sm:px-6 pt-3 pb-8'}>
+    <div
+      className={
+        isDrawerOpen
+          ? 'w-full flex-1 min-h-0 min-w-0 flex flex-col md:px-6 md:py-3 overflow-hidden'
+          : 'w-full flex-1 min-h-0 min-w-0 flex flex-col px-3 sm:px-6 pt-3 pb-2 md:pb-4 overflow-hidden'
+      }
+    >
       {!isDrawerOpen && (
         <>
-          {/* Header & Controls */}
-          <div className={`${hasOrderChanges ? 'mb-3' : 'mb-5'} space-y-3.5`}>
+          {/* Header & Controls (pinned - never scrolls away) */}
+          <div className={`${hasOrderChanges ? 'mb-3' : 'mb-4'} space-y-3 shrink-0`}>
             {/* Mobile Header */}
             <div className="flex md:hidden items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -2884,7 +2890,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
           {/* Barra oscura para guardar o descartar cambios de orden manual */}
           {hasOrderChanges && (
-            <div className="sticky top-2 z-30 mb-5 w-fit ml-auto sm:w-full sm:ml-0 rounded-2xl bg-[#263238] text-white px-3 py-2 sm:px-4 sm:py-2.5 shadow-lg animate-fade-in">
+            <div className="shrink-0 mb-3 w-fit ml-auto sm:w-full sm:ml-0 rounded-2xl bg-[#263238] text-white px-3 py-2 sm:px-4 sm:py-2.5 shadow-lg animate-fade-in">
               <div className="flex items-center justify-end sm:justify-between gap-3">
                 <span className="hidden sm:inline text-sm font-semibold leading-snug">
                   Tenés cambios de orden sin guardar
@@ -2959,8 +2965,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
           ) : sortBy === 'manual' ? (
             /* Manual Category Drag & Drop Mode */
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#f2f7f4] border border-[#dcebe2] px-4 py-2.5">
+            <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+              <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#f2f7f4] border border-[#dcebe2] px-4 py-2.5">
                 <div className="flex items-center gap-2 text-xs sm:text-sm text-[#164e43] font-medium">
                   <GripDotsIcon className="w-4 h-4 shrink-0" />
                   <span>
@@ -3019,7 +3025,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 }
 
                 return (
-                  <div ref={listContainerRef} className="space-y-4 select-none sm:select-auto">
+                  <div
+                    ref={listContainerRef}
+                    className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-0.5 pb-2 select-none sm:select-auto"
+                  >
                     {visibleGroups.map(({ cat, catProducts }) => {
                       const isExpanded = isSearching || expandedCategories[cat] !== false;
                       const isDraggingThisCat =
@@ -3260,10 +3269,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               </button>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
               {/* Bulk Selection Action Bar */}
               {selectedIds.size > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-[#164e43] text-white px-4 py-2.5 shadow-sm animate-fade-in">
+                <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-[#164e43] text-white px-4 py-2.5 shadow-sm animate-fade-in">
                   <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
                     <span>{selectedIds.size} seleccionado(s)</span>
                     <button
@@ -3311,12 +3320,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </div>
               )}
 
-              {/* DESKTOP TABLE (matching image_a9ec3c5e.png with LIDINI green) */}
-              <div className="hidden md:block rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-100 bg-slate-50/50 text-xs font-medium text-slate-500">
+              {/* DESKTOP TABLE (scrolls inside while header, filters, and pagination stay fixed) */}
+              <div className="hidden md:flex md:flex-col md:flex-1 md:min-h-0 rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+                <div className="flex-1 min-h-0 overflow-auto">
+                  <table className="w-full min-w-[780px] text-left border-collapse">
+                    <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-100">
+                      <tr className="text-xs font-medium text-slate-500">
                         <th className="w-11 py-3.5 pl-4 pr-2">
                           <input
                             type="checkbox"
@@ -3328,9 +3337,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         </th>
                         <th className="w-14 py-3.5 px-2" />
                         <th className="py-3.5 px-3 font-medium">Producto</th>
-                        <th className="py-3.5 px-3 font-medium">Categorías</th>
-                        <th className="py-3.5 px-3 font-medium">Precio</th>
-                        <th className="py-3.5 px-3 font-medium">Stock</th>
+                        <th className="py-3.5 px-3 font-medium whitespace-nowrap">Categorías</th>
+                        <th className="py-3.5 px-3 font-medium whitespace-nowrap">Precio</th>
+                        <th className="py-3.5 px-3 font-medium whitespace-nowrap">Stock</th>
                         <th className="py-3.5 px-3 font-medium w-36" />
                         <th className="py-3.5 px-2 font-medium w-20" />
                         <th className="py-3.5 pr-4 pl-1 w-10" />
@@ -3458,17 +3467,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               )}
                             </td>
 
-                            <td className="py-3.5 px-3 align-middle text-sm text-slate-600">
+                            <td className="py-3.5 px-3 align-middle text-sm text-slate-600 max-w-[180px] truncate">
                               {prod.category?.trim() ? prod.category : '-'}
                             </td>
 
-                            <td className="py-3.5 px-3 align-middle">
+                            <td className="py-3.5 px-3 align-middle whitespace-nowrap">
                               {prod.productType === 'A consultar:' ? (
                                 <span className="text-sm font-medium text-sky-700">A consultar</span>
                               ) : (
                                 <div className="flex flex-col">
                                   <span
-                                    className={`text-sm font-semibold tabular-nums ${
+                                    className={`text-sm font-semibold tabular-nums whitespace-nowrap ${
                                       isArchived ? 'text-slate-400 line-through' : 'text-slate-900'
                                     }`}
                                   >
@@ -3477,7 +3486,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                   {prod.productType === 'Promocional:' &&
                                     typeof prod.previousPrice === 'number' &&
                                     prod.previousPrice > prod.price && (
-                                      <span className="text-xs text-slate-400 line-through tabular-nums">
+                                      <span className="text-xs text-slate-400 line-through tabular-nums whitespace-nowrap">
                                         S/ {prod.previousPrice.toFixed(2)}
                                       </span>
                                     )}
@@ -3485,7 +3494,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               )}
                             </td>
 
-                            <td className="py-3.5 px-3 align-middle text-sm font-medium text-slate-800 tabular-nums">
+                            <td className="py-3.5 px-3 align-middle text-sm font-medium text-slate-800 tabular-nums whitespace-nowrap">
                               {stockText}
                             </td>
 
@@ -3512,7 +3521,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               </button>
                             </td>
 
-                            <td className="py-3.5 px-2 align-middle text-right">
+                            <td className="py-3.5 px-2 align-middle text-right whitespace-nowrap">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -3530,7 +3539,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               </button>
                             </td>
 
-                            <td className="py-3.5 pr-4 pl-1 align-middle text-right">
+                            <td className="py-3.5 pr-4 pl-1 align-middle text-right whitespace-nowrap">
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -3552,8 +3561,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </table>
                 </div>
 
-                {/* Desktop Pagination Footer */}
-                <div className="flex items-center justify-between gap-4 px-4 py-3 border-t border-slate-100 bg-white text-sm text-slate-600">
+                {/* Desktop Pagination Footer (pinned at bottom) */}
+                <div className="shrink-0 flex items-center justify-between gap-4 px-4 py-3 border-t border-slate-100 bg-white text-sm text-slate-600">
                   <div>
                     Total de <strong className="font-semibold text-slate-900">{filteredAndSortedProducts.length}</strong> productos
                   </div>
@@ -3615,9 +3624,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </div>
               </div>
 
-              {/* MOBILE PRODUCT CARDS (matching image_ede0062c.png with LIDINI green) */}
-              <div className="md:hidden space-y-3">
-                <label className="inline-flex items-center gap-2.5 px-1 py-0.5 cursor-pointer select-none">
+              {/* MOBILE PRODUCT CARDS (scrollable list with fixed header & pagination) */}
+              <div className="md:hidden flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden">
+                <label className="shrink-0 inline-flex items-center gap-2.5 px-1 py-0.5 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={allOnPageSelected}
@@ -3627,7 +3636,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   <span className="text-sm font-medium text-slate-800">Seleccionar todos</span>
                 </label>
 
-                <div className="rounded-2xl border border-slate-200/90 bg-white divide-y divide-slate-100 overflow-hidden">
+                <div className="flex-1 min-h-0 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white divide-y divide-slate-100">
                   {paginatedProducts.map((prod) => {
                     const isArchived = Boolean(prod.isArchived);
                     const statusInfo = getProductStatusInfo(prod);
@@ -3797,8 +3806,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   })}
                 </div>
 
-                {/* Mobile Pagination Footer */}
-                <div className="space-y-2.5 pt-1 text-xs text-slate-600">
+                {/* Mobile Pagination Footer (pinned at bottom) */}
+                <div className="shrink-0 space-y-2 pt-1 text-xs text-slate-600">
                   <div>
                     Total de <strong className="font-semibold text-slate-900">{filteredAndSortedProducts.length}</strong> productos
                   </div>
