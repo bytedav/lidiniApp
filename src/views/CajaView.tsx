@@ -10,7 +10,7 @@ import {
 } from '../types';
 import { saveCajaCustomerToDB } from '../services/storeService';
 import { printOrderPdf } from '../utils/orderPdfGenerator';
-import { getOrderDisplayNumber, PAYMENT_METHODS_LIST } from './orders/orderHelpers';
+import { getMergedPaymentOptions, getOrderDisplayNumber } from './orders/orderHelpers';
 import { notifyAction } from '../components/ActionToast';
 import {
   IoAddOutline,
@@ -496,15 +496,11 @@ export const CajaView: React.FC<CajaViewProps> = ({
     });
   }, [allCustomers, customerSearch]);
 
-  // Payment methods: combine core list with store's active paymentMethods
-  const paymentMethods = useMemo(() => {
-    const list: string[] = [...PAYMENT_METHODS_LIST];
-    if (settings.paymentMethods?.yapePlin?.isActive) {
-      if (!list.includes('Yape')) list.unshift('Yape');
-      if (!list.includes('Plin')) list.splice(1, 0, 'Plin');
-    }
-    return list;
-  }, [settings.paymentMethods]);
+  // Payment methods: unified helper combining manualMethods, onlinePaymentEnabled, legacy paymentMethods, and fallback list
+  const paymentMethods = useMemo(
+    () => getMergedPaymentOptions(settings),
+    [settings.paymentConfig, settings.paymentMethods]
+  );
 
   // Available catalog products filtered by search (name, category, id, sku, barcode, variant option sku/barcode)
   const visibleProducts = useMemo(() => {

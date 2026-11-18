@@ -297,42 +297,25 @@ export function extractCrmMeta(cartData: any): {
 
 export function mergeCartCrmMeta(
   existingCartData: any,
-  crmPatch: Partial<ChatbotConversationCrmMeta>
+  _crmPatch: Partial<ChatbotConversationCrmMeta>
 ): any {
   const baseCart =
     existingCartData && typeof existingCartData === 'object'
       ? { ...existingCartData }
       : createEmptyCartState();
-  const prevMeta = extractCrmMeta(baseCart);
-  return {
-    ...baseCart,
-    crmMeta: {
-      ...prevMeta,
-      ...crmPatch,
-    },
-  };
+  delete baseCart.crmMeta;
+  return baseCart;
 }
 
-export function preserveCartCrmMeta(existingCartData: any, nextCartData: any): any {
+export function preserveCartCrmMeta(_existingCartData: any, nextCartData: any): any {
   const nextBase =
     nextCartData && typeof nextCartData === 'object'
       ? { ...nextCartData }
       : createEmptyCartState();
-  if (nextBase.crmMeta && typeof nextBase.crmMeta === 'object') {
-    return nextBase;
+  if ('crmMeta' in nextBase) {
+    delete nextBase.crmMeta;
   }
-  const existingMeta =
-    existingCartData &&
-    typeof existingCartData === 'object' &&
-    existingCartData.crmMeta &&
-    typeof existingCartData.crmMeta === 'object'
-      ? existingCartData.crmMeta
-      : null;
-  if (!existingMeta) return nextBase;
-  return {
-    ...nextBase,
-    crmMeta: { ...existingMeta },
-  };
+  return nextBase;
 }
 
 export function purgeInMemoryChatbotStore(storeId: string): void {

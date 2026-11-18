@@ -1878,6 +1878,38 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
 
       try {
         if (process.env.DATABASE_URL) {
+          const cleanAiPhone = String(conv.realPhone || payload.customerPhone || conv.customerPhone || '').replace(/\D/g, '');
+          const cleanAiName = String(payload.customerName || conv.customerName || '').trim();
+          let aiCustomerId: string | null = null;
+          if (cleanAiPhone || cleanAiName) {
+            const foundCust = cleanAiPhone
+              ? await prisma.storeCustomer.findFirst({
+                  where: { storeId: ctx.storeId, phone: cleanAiPhone },
+                  select: { id: true },
+                })
+              : await prisma.storeCustomer.findFirst({
+                  where: { storeId: ctx.storeId, name: { equals: cleanAiName, mode: 'insensitive' } },
+                  select: { id: true },
+                });
+            if (foundCust) {
+              aiCustomerId = foundCust.id;
+            } else if (cleanAiPhone) {
+              const createdCust = await prisma.storeCustomer.create({
+                data: {
+                  storeId: ctx.storeId,
+                  name: cleanAiName,
+                  phone: cleanAiPhone,
+                  countryCode: '+51',
+                  ordersCount: 0,
+                  totalSpent: 0,
+                  lastActivityAt: new Date(),
+                },
+                select: { id: true },
+              });
+              aiCustomerId = createdCust.id;
+            }
+          }
+
           const numericSuffix = String(Math.floor(177500 + (Date.now() % 80000)));
           const created = await prisma.order.create({
             data: {
@@ -1893,6 +1925,7 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
                 : 'pendiente',
               salesChannel: 'WhatsApp',
               orderOrigin: 'Atención de IA',
+              customerId: aiCustomerId,
               customerName: payload.customerName,
               customerPhone: payload.customerPhone,
               paymentMethod: payload.paymentMethod,

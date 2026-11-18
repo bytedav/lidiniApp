@@ -18,9 +18,10 @@ model User {
   role                 Role                 @default(user)
   adminLogs            AdminAuditLog[]
   approvedTransactions BalanceTransaction[] @relation("AdminBalanceTransactions")
-  feedbacks            Feedback[]
-  authoredNews         NewsItem[]
-  stores               Store[]
+  feedbacks               Feedback[]
+  authoredNews            NewsItem[]
+  stores                  Store[]
+  reviewedChatbotPayments ChatbotPaymentRequest[] @relation("ReviewedChatbotPayments")
 
   @@map("users")
 }
@@ -106,6 +107,7 @@ model Store {
   campaigns               Campaign[]
   campaignTemplates       CampaignTemplate[]
   campaignCustomColumns   CampaignCustomColumn[]
+  customerEvents          StoreCustomerEvent[]
 
   @@index([userId])
   @@index([deletedAt])
@@ -163,8 +165,9 @@ model Category {
   sortOrder Int       @default(0)
   isVisible Boolean   @default(true)
   imageUrl  String?
-  store     Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  products  Product[]
+  store               Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  products            Product[]
+  promotionCategories PromotionCategory[]
 
   @@unique([storeId, name])
   @@map("categories")
@@ -197,10 +200,11 @@ model Product {
   createdAt     DateTime         @default(now())
   sortOrder     Int              @default(0)
   updatedAt     DateTime         @updatedAt
-  orderItems    OrderItem[]
-  variants      ProductVariant[]
-  category      Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  store         Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orderItems        OrderItem[]
+  variants          ProductVariant[]
+  promotionProducts PromotionProduct[]
+  category          Category?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  store             Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, name])
   @@index([storeId, categoryId])
@@ -467,6 +471,7 @@ model StoreCustomerEvent {
   details    String?
   occurredAt DateTime      @default(now())
   createdAt  DateTime      @default(now())
+  store      Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
   customer   StoreCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
   @@index([customerId, occurredAt])
@@ -1013,8 +1018,10 @@ model ChatbotPaymentRequest {
   createdAt        DateTime                 @default(now())
   updatedAt        DateTime                 @default(now()) @updatedAt
   store            Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  reviewedByUser   User?                    @relation("ReviewedChatbotPayments", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
 
   @@index([storeId, status])
+  @@index([reviewedByUserId])
   @@map("chatbot_payment_requests")
 }
 
@@ -1113,11 +1120,44 @@ model Promotion {
   isActive           Boolean  @default(true)
   createdAt          DateTime @default(now()) @db.Timestamptz(6)
   updatedAt          DateTime @default(now()) @updatedAt @db.Timestamptz(6)
-  store              Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store              Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
   orders             Order[]
+  promotionProducts  PromotionProduct[]
+  promotionCategories PromotionCategory[]
 
   @@index([storeId, createdAt(sort: Desc)], map: "promotions_store_idx")
   @@map("promotions")
+}
+
+/// TENANT (vía Promotion): Relación normalizada N:M entre promociones y productos incluidos/excluidos.
+model PromotionProduct {
+  id          String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  promotionId String
+  productId   String
+  isExcluded  Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([promotionId, productId])
+  @@index([promotionId, isExcluded])
+  @@index([productId])
+  @@map("promotion_products")
+}
+
+/// TENANT (vía Promotion): Relación normalizada N:M entre promociones y categorías objetivo.
+model PromotionCategory {
+  id          String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  promotionId String
+  categoryId  String
+  createdAt   DateTime  @default(now())
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  category    Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([promotionId, categoryId])
+  @@index([promotionId])
+  @@index([categoryId])
+  @@map("promotion_categories")
 }
 
 /// TENANT: Historial de cambios recientes en promociones para deshacer acciones.
@@ -1133,6 +1173,7 @@ model PromotionHistory {
   store             Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, createdAt(sort: Desc)], map: "promotion_history_store_idx")
+  @@index([targetPromotionId])
   @@map("promotion_history")
 }
 

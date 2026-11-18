@@ -2021,7 +2021,17 @@ const FULL_STORE_SUBQUERIES_SQL = `
   COALESCE((SELECT json_agg(row_to_json(pm)) FROM store_payment_methods pm WHERE pm."storeId" = s.id), '[]'::json) AS "paymentMethods",
   COALESCE((SELECT json_agg(row_to_json(ofld) ORDER BY ofld."sortOrder" ASC) FROM order_fields ofld WHERE ofld."storeId" = s.id), '[]'::json) AS "orderFields",
   COALESCE((SELECT json_agg(row_to_json(cp)) FROM coupons cp WHERE cp."storeId" = s.id), '[]'::json) AS coupons,
-  COALESCE((SELECT json_agg(row_to_json(prmt) ORDER BY prmt."createdAt" DESC) FROM promotions prmt WHERE prmt."storeId" = s.id), '[]'::json) AS promotions,
+  COALESCE((
+    SELECT json_agg(
+      (to_jsonb(prmt) || jsonb_build_object(
+        'normalizedProductIds', COALESCE((SELECT json_agg(pp."productId") FROM promotion_products pp WHERE pp."promotionId" = prmt.id AND pp."isExcluded" = false), '[]'::json),
+        'normalizedExcludedProductIds', COALESCE((SELECT json_agg(pp."productId") FROM promotion_products pp WHERE pp."promotionId" = prmt.id AND pp."isExcluded" = true), '[]'::json),
+        'normalizedCategoryNames', COALESCE((SELECT json_agg(cat.name) FROM promotion_categories pc JOIN categories cat ON cat.id = pc."categoryId" WHERE pc."promotionId" = prmt.id), '[]'::json)
+      ))
+      ORDER BY prmt."createdAt" DESC
+    )
+    FROM promotions prmt WHERE prmt."storeId" = s.id
+  ), '[]'::json) AS promotions,
   (
     SELECT json_build_object(
       'id', sub.id,
@@ -2392,7 +2402,13 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
         paymentMethods: true,
         orderFields: { orderBy: { sortOrder: 'asc' } },
         coupons: true,
-        promotions: { orderBy: { createdAt: 'desc' } },
+        promotions: {
+          orderBy: { createdAt: 'desc' },
+          include: {
+            promotionProducts: { select: { productId: true, isExcluded: true } },
+            promotionCategories: { include: { category: { select: { name: true } } } },
+          },
+        },
         subscription: { include: { planConfig: true } },
         transactions: { orderBy: { createdAt: 'desc' }, take: 50 },
         orders: {
@@ -2934,8 +2950,8 @@ app.post('/api/store/settings', async (req, res) => {
 
       if (pmList.length > 0 && hasDatabase) {
         tasks.push(
-          prisma
-            .$executeRawUnsafe(
+          (async () => {
+            await prisma.$executeRawUnsafe(
               `INSERT INTO "store_payment_methods" (
                  "id", "storeId", "methodKey", "name", "isActive",
                  "instructions", "bankName", "accountHolder", "accountNumber", "cciOrAlias", "phone",
@@ -2978,8 +2994,57 @@ app.post('/api/store/settings', async (req, res) => {
               pmList.map((i) => i.unit),
               pmList.map((i) => i.amt),
               pmList.map((i) => i.note)
-            )
-            .catch((e: any) => console.warn('Error bulk upserting payment methods:', e?.message))
+            );
+            // Mantener sincronizada la tabla normalizada cuando solo se actualiza paymentMethods
+            if (updatedSettings.paymentConfig === undefined) {
+              const cfg = await prisma.storePaymentConfig.upsert({
+                where: { storeId: store.id },
+                update: {},
+                create: { id: `paycfg_${store.id}`, storeId: store.id },
+              });
+              const existingManual = await prisma.storeManualPaymentMethod.findMany({
+                where: { storeId: store.id },
+                select: { id: true, name: true, category: true },
+              });
+              for (const item of pmList) {
+                const pattern =
+                  item.key === 'yapePlin'
+                    ? /yape|plin/i
+                    : item.key === 'cash'
+                      ? /efectivo|cash/i
+                      : item.key === 'transfer'
+                        ? /transfer|banco/i
+                        : /coordinar/i;
+                const matched = existingManual.filter((m) => pattern.test(m.name) || (item.key === 'cash' && m.category === 'Efectivo'));
+                if (matched.length > 0) {
+                  await prisma.storeManualPaymentMethod.updateMany({
+                    where: { id: { in: matched.map((m) => m.id) } },
+                    data: { isActive: item.isAct },
+                  });
+                } else if (existingManual.length === 0) {
+                  await prisma.storeManualPaymentMethod.create({
+                    data: {
+                      id: `pm_man_${store.id}_${item.key}`,
+                      storeId: store.id,
+                      paymentConfigId: cfg.id,
+                      name: item.name,
+                      instructions: item.inst || item.ph || item.num || '',
+                      category:
+                        item.key === 'yapePlin'
+                          ? 'Billetera digital'
+                          : item.key === 'transfer'
+                            ? 'Transferencia bancaria'
+                            : item.key === 'cash'
+                              ? 'Efectivo'
+                              : 'Otro',
+                      isActive: item.isAct,
+                      sortOrder: pmList.indexOf(item),
+                    },
+                  });
+                }
+              }
+            }
+          })().catch((e: any) => console.warn('Error bulk upserting payment methods:', e?.message))
         );
       }
     }
@@ -3404,6 +3469,32 @@ app.post('/api/store/settings', async (req, res) => {
                     };
                   }),
                 });
+              }
+              // Mantener sincronizada la tabla heredada store_payment_methods para evitar desfases
+              if (!updatedSettings.paymentMethods) {
+                const activeYapePlin = rawMethods.some((m: any) => m?.isActive !== false && (/yape|plin/i.test(String(m?.name || '')) || m?.category === 'Billetera digital'));
+                const activeCash = rawMethods.some((m: any) => m?.isActive !== false && (/efectivo|cash/i.test(String(m?.name || '')) || m?.category === 'Efectivo'));
+                const activeTransfer = rawMethods.some((m: any) => m?.isActive !== false && (/transfer|bcp|bbva|interbank|scotiabank|banco/i.test(String(m?.name || '')) || m?.category === 'Transferencia bancaria'));
+                const activeCoord = rawMethods.some((m: any) => m?.isActive !== false && /coordinar/i.test(String(m?.name || '')));
+                const syncKeys: Array<{ key: string; name: string; active: boolean }> = [
+                  { key: 'yapePlin', name: 'Yape / Plin', active: activeYapePlin },
+                  { key: 'cash', name: 'Efectivo', active: activeCash },
+                  { key: 'transfer', name: 'Transferencia', active: activeTransfer },
+                  { key: 'coordinate', name: 'A coordinar', active: activeCoord },
+                ];
+                for (const sk of syncKeys) {
+                  await tx.storePaymentMethod.upsert({
+                    where: { storeId_methodKey: { storeId: store.id, methodKey: sk.key } },
+                    update: { isActive: sk.active },
+                    create: {
+                      id: `${store.id}_pm_${sk.key}`,
+                      storeId: store.id,
+                      methodKey: sk.key,
+                      name: sk.name,
+                      isActive: sk.active,
+                    },
+                  });
+                }
               }
             }
           });
@@ -5002,12 +5093,24 @@ app.post('/api/orders', async (req, res) => {
       let paymentAdjustment = 0;
       if (paymentMethod) {
         const cleanPayMethod = String(paymentMethod).trim();
+        const lowerPay = cleanPayMethod.toLowerCase();
+        const aliasKey =
+          /yape|plin/.test(lowerPay)
+            ? 'yapePlin'
+            : /efectivo|cash|contra entrega/.test(lowerPay)
+              ? 'cash'
+              : /transfer|banco|bcp|bbva|interbank|scotiabank/.test(lowerPay)
+                ? 'transfer'
+                : /coordinar/.test(lowerPay)
+                  ? 'coordinate'
+                  : cleanPayMethod;
         const pm = await prisma.storePaymentMethod.findFirst({
           where: {
             storeId: targetStoreId,
             isActive: true,
             OR: [
               { methodKey: { equals: cleanPayMethod, mode: 'insensitive' } },
+              { methodKey: { equals: aliasKey, mode: 'insensitive' } },
               { name: { equals: cleanPayMethod, mode: 'insensitive' } },
             ],
           },
@@ -5201,9 +5304,6 @@ app.post('/api/orders', async (req, res) => {
             await prisma.storeCustomer.update({
               where: { id: matchedById.id },
               data: {
-                ordersCount: { increment: 1 },
-                totalSpent: { increment: calculatedAmount },
-                lastOrderAt: new Date(),
                 lastActivityAt: new Date(),
                 ...(cleanCustName && !isGenericCounterName && !matchedById.name ? { name: cleanCustName } : {}),
                 ...(cleanCustEmail && !matchedById.email ? { email: cleanCustEmail } : {}),
@@ -5230,9 +5330,6 @@ app.post('/api/orders', async (req, res) => {
             await prisma.storeCustomer.update({
               where: { id: existingCust.id },
               data: {
-                ordersCount: { increment: 1 },
-                totalSpent: { increment: calculatedAmount },
-                lastOrderAt: new Date(),
                 lastActivityAt: new Date(),
                 ...(cleanCustName && !isGenericCounterName && (!existingCust.name || existingCust.name === existingCust.phone)
                   ? { name: cleanCustName }
@@ -5242,6 +5339,7 @@ app.post('/api/orders', async (req, res) => {
             });
           } else {
             const nowCust = new Date();
+            // ordersCount, totalSpent y lastOrderAt se calculan automáticamente vía trg_orders_sync_customer_stats
             const newCust = await prisma.storeCustomer.create({
               data: {
                 storeId: targetStoreId,
@@ -5251,9 +5349,9 @@ app.post('/api/orders', async (req, res) => {
                 email: cleanCustEmail || null,
                 docType: customerDocType ? String(customerDocType).trim() : null,
                 docNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
-                ordersCount: 1,
-                totalSpent: calculatedAmount,
-                lastOrderAt: nowCust,
+                ordersCount: 0,
+                totalSpent: 0,
+                lastOrderAt: null,
                 lastActivityAt: nowCust,
               },
             });
@@ -6512,9 +6610,37 @@ app.post('/api/categories/rename', async (req, res) => {
     if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
     if (!auth.isAdmin && isStoreAdminSuspended(store)) return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
 
-    await prisma.category.updateMany({
-      where: { storeId: store.id, name: cleanOld },
-      data: { name: cleanNew },
+    await prisma.$transaction(async (tx) => {
+      await tx.category.updateMany({
+        where: { storeId: store.id, name: cleanOld },
+        data: { name: cleanNew },
+      });
+      // Mantener categoryNames en promociones sincronizado con el renombre de categoría
+      const impactedPromos = await tx.promotion.findMany({
+        where: { storeId: store.id },
+        select: {
+          id: true,
+          categoryNames: true,
+          promotionCategories: { include: { category: { select: { name: true } } } },
+        },
+      });
+      for (const pr of impactedPromos) {
+        const relNames = pr.promotionCategories.map((pc) => pc.category.name).filter(Boolean);
+        const currentJsonNames = Array.isArray(pr.categoryNames) ? (pr.categoryNames as any[]).map(String) : [];
+        const hasOld = currentJsonNames.some((n) => n.toLowerCase() === cleanOld.toLowerCase());
+        if (relNames.length > 0 || hasOld) {
+          const updatedList = Array.from(
+            new Set([
+              ...relNames,
+              ...currentJsonNames.map((n) => (n.toLowerCase() === cleanOld.toLowerCase() ? cleanNew : n)),
+            ])
+          ).filter((n) => n.toLowerCase() !== cleanOld.toLowerCase() || n === cleanNew);
+          await tx.promotion.update({
+            where: { id: pr.id },
+            data: { categoryNames: updatedList as any },
+          });
+        }
+      }
     });
     return res.json({ success: true });
   } catch (err: any) {
@@ -6760,6 +6886,29 @@ function mapDbPromotionRow(row: any) {
     }
     return [];
   };
+  const relProductIds = Array.isArray(row.promotionProducts)
+    ? row.promotionProducts.filter((pp: any) => !pp.isExcluded).map((pp: any) => String(pp.productId))
+    : Array.isArray(row.normalizedProductIds)
+      ? row.normalizedProductIds.map(String)
+      : null;
+  const relExcludedIds = Array.isArray(row.promotionProducts)
+    ? row.promotionProducts.filter((pp: any) => pp.isExcluded).map((pp: any) => String(pp.productId))
+    : Array.isArray(row.normalizedExcludedProductIds)
+      ? row.normalizedExcludedProductIds.map(String)
+      : null;
+  const relCategoryNames = Array.isArray(row.promotionCategories)
+    ? row.promotionCategories.map((pc: any) => String(pc?.category?.name || '')).filter(Boolean)
+    : Array.isArray(row.normalizedCategoryNames)
+      ? row.normalizedCategoryNames.map(String).filter(Boolean)
+      : null;
+
+  const productIds =
+    relProductIds && relProductIds.length > 0 ? relProductIds : parseArr(row.productIds);
+  const excludedProductIds =
+    relExcludedIds && relExcludedIds.length > 0 ? relExcludedIds : parseArr(row.excludedProductIds);
+  const categoryNames =
+    relCategoryNames && relCategoryNames.length > 0 ? relCategoryNames : parseArr(row.categoryNames);
+
   return {
     id: String(row.id),
     storeId: String(row.storeId || ''),
@@ -6773,10 +6922,10 @@ function mapDbPromotionRow(row: any) {
     payQuantity: row.payQuantity != null ? Number(row.payQuantity) : undefined,
     giftDescription: row.giftDescription != null ? String(row.giftDescription) : undefined,
     scope: String(row.scope || 'todo_catalogo'),
-    productIds: parseArr(row.productIds),
+    productIds,
     tagFilterMode: String(row.tagFilterMode || 'todos'),
-    categoryNames: parseArr(row.categoryNames),
-    excludedProductIds: parseArr(row.excludedProductIds),
+    categoryNames,
+    excludedProductIds,
     firstPurchaseOnly: Boolean(row.firstPurchaseOnly),
     code: row.code ? String(row.code) : null,
     startDate: row.startDate ? String(row.startDate) : null,
@@ -6878,6 +7027,10 @@ async function listStorePromotionsAndHistory(storeId: string) {
     prisma.promotion.findMany({
       where: { storeId },
       orderBy: { createdAt: 'desc' },
+      include: {
+        promotionProducts: { select: { productId: true, isExcluded: true } },
+        promotionCategories: { include: { category: { select: { name: true } } } },
+      },
     }),
     prisma.promotionHistory.findMany({
       where: { storeId },
@@ -6958,18 +7111,91 @@ async function upsertPromotionRecord(storeId: string, p: any) {
     isActive: normalized.isActive,
   };
 
+  const requestedProductIds = Array.from(
+    new Set<string>((normalized.productIds as unknown[]).map((id) => String(id)).filter(Boolean))
+  );
+  const requestedExcludedIds = Array.from(
+    new Set<string>(
+      (normalized.excludedProductIds as unknown[])
+        .map((id) => String(id))
+        .filter((id) => Boolean(id) && !requestedProductIds.includes(id))
+    )
+  );
+  const allCandidateProdIds = [...requestedProductIds, ...requestedExcludedIds];
+
+  const [validProdRows, storeCats] = await Promise.all([
+    allCandidateProdIds.length > 0
+      ? prisma.product.findMany({
+          where: { storeId, id: { in: allCandidateProdIds } },
+          select: { id: true },
+        })
+      : Promise.resolve([]),
+    normalized.categoryNames.length > 0
+      ? prisma.category.findMany({
+          where: { storeId },
+          select: { id: true, name: true },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const validProdSet = new Set(validProdRows.map((pr) => pr.id));
+  const syncedProductIds = requestedProductIds.filter((id) => validProdSet.has(id));
+  const syncedExcludedIds = requestedExcludedIds.filter((id) => validProdSet.has(id));
+
+  const catByLowerName = new Map(storeCats.map((c) => [c.name.trim().toLowerCase(), c]));
+  const matchedCatRows: Array<{ id: string; name: string }> = [];
+  const seenCatIds = new Set<string>();
+  for (const rawName of normalized.categoryNames) {
+    const matched = catByLowerName.get(String(rawName || '').trim().toLowerCase());
+    if (matched && !seenCatIds.has(matched.id)) {
+      seenCatIds.add(matched.id);
+      matchedCatRows.push(matched);
+    }
+  }
+
+  const syncedCategoryNames = matchedCatRows.length > 0 ? matchedCatRows.map((c) => c.name) : normalized.categoryNames;
+  const syncedUpdateFields = {
+    ...updateFields,
+    productIds: syncedProductIds as any,
+    excludedProductIds: syncedExcludedIds as any,
+    categoryNames: syncedCategoryNames as any,
+  };
+
   const createdDate = new Date(normalized.createdAt);
-  await prisma.promotion.upsert({
-    where: { id: normalized.id },
-    create: {
-      id: normalized.id,
-      storeId,
-      ...updateFields,
-      createdAt: Number.isNaN(createdDate.getTime()) ? new Date() : createdDate,
-    },
-    update: updateFields,
+  await prisma.$transaction(async (tx) => {
+    await tx.promotion.upsert({
+      where: { id: normalized.id },
+      create: {
+        id: normalized.id,
+        storeId,
+        ...syncedUpdateFields,
+        createdAt: Number.isNaN(createdDate.getTime()) ? new Date() : createdDate,
+      },
+      update: syncedUpdateFields,
+    });
+    await tx.promotionProduct.deleteMany({ where: { promotionId: normalized.id } });
+    await tx.promotionCategory.deleteMany({ where: { promotionId: normalized.id } });
+    const ppRows = [
+      ...syncedProductIds.map((productId) => ({ promotionId: normalized.id, productId, isExcluded: false })),
+      ...syncedExcludedIds.map((productId) => ({ promotionId: normalized.id, productId, isExcluded: true })),
+    ];
+    if (ppRows.length > 0) {
+      await tx.promotionProduct.createMany({ data: ppRows, skipDuplicates: true });
+    }
+    if (matchedCatRows.length > 0) {
+      await tx.promotionCategory.createMany({
+        data: matchedCatRows.map((c) => ({ promotionId: normalized.id, categoryId: c.id })),
+        skipDuplicates: true,
+      });
+    }
   });
-  return normalized;
+
+  return {
+    ...normalized,
+    productIds: syncedProductIds,
+    excludedProductIds: syncedExcludedIds,
+    categoryNames: syncedCategoryNames,
+  };
 }
 
 async function appendPromotionHistory(
@@ -7577,7 +7803,9 @@ app.get('/api/mi-web/live-context', async (req, res) => {
         },
         payments: {
           manualCount: manualPaymentMethodsList.length,
-          activeMethodsCount: paymentMethodsList.length + manualPaymentMethodsList.length,
+          activeMethodsCount:
+            (manualPaymentMethodsList.length > 0 ? manualPaymentMethodsList.length : paymentMethodsList.length) +
+            (paymentConfigRow?.mercadoPagoConnected ? 1 : 0),
           mercadoPagoConnected: Boolean(paymentConfigRow?.mercadoPagoConnected),
         },
         orderFields: orderFieldsList.map((f) => ({
