@@ -2110,13 +2110,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       className={
         isDrawerOpen
           ? 'w-full flex-1 min-h-0 min-w-0 flex flex-col md:px-6 md:py-3 overflow-hidden'
-          : 'w-full flex-1 min-h-0 min-w-0 flex flex-col px-3 sm:px-6 pt-3 pb-2 md:pb-4 overflow-hidden'
+          : 'w-full flex-1 min-h-0 min-w-0 flex flex-col px-3 sm:px-6 pt-2.5 md:pt-3 pb-1 md:pb-4 overflow-hidden'
       }
     >
       {!isDrawerOpen && (
         <>
           {/* Header & Controls (pinned - never scrolls away) */}
-          <div className={`${hasOrderChanges ? 'mb-3' : 'mb-4'} space-y-3 shrink-0`}>
+          <div className={`${hasOrderChanges ? 'mb-2 md:mb-3' : 'mb-2.5 md:mb-4'} space-y-2 md:space-y-3 shrink-0`}>
             {/* Mobile Header */}
             <div className="flex md:hidden items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -3253,7 +3253,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               </button>
             </div>
           ) : (
-            <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+            <div className="flex-1 min-h-0 flex flex-col gap-2 md:gap-3 overflow-hidden">
               {/* Bulk Selection Action Bar */}
               {selectedIds.size > 0 && (
                 <div className="shrink-0 flex items-center justify-between gap-2 rounded-xl border border-rose-200/80 bg-rose-50/60 px-3 py-1.5 text-slate-700 animate-fade-in">
@@ -3586,7 +3586,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               </div>
 
               {/* MOBILE PRODUCT CARDS (scrollable list with fixed header & total footer) */}
-              <div className="md:hidden flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden">
+              <div className="md:hidden flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
                 <label className="shrink-0 inline-flex items-center gap-2.5 px-1 py-0.5 cursor-pointer select-none">
                   <input
                     type="checkbox"
@@ -3768,7 +3768,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </div>
 
                 {/* Mobile Total Footer (pinned at bottom) */}
-                <div className="shrink-0 pt-1 text-xs text-slate-600">
+                <div className="shrink-0 pt-0.5 text-xs text-slate-600">
                   Total de <strong className="font-semibold text-slate-900">{filteredAndSortedProducts.length}</strong> productos
                 </div>
               </div>
