@@ -37,6 +37,7 @@ import {
 import { Order, Product, StoreCustomer, StoreSettings } from '../types';
 import { notifyAction } from '../components/ActionToast';
 import { AnchoredPopover } from '../components/AnchoredPopover';
+import { ChatbotSplitSkeleton, Skeleton } from '../components/Skeleton';
 import { useLiveSync } from '../hooks/useLiveSync';
 import {
   analyzeConversationApi,
@@ -1898,15 +1899,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   }, [mobileShowRightPane, onMobileThreadOpenChange]);
 
   if (loading) {
-    return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
-        <div className="bg-white border border-slate-200 rounded-2xl p-8 space-y-4 animate-pulse">
-          <div className="h-6 w-56 bg-slate-200 rounded" />
-          <div className="h-4 w-80 bg-slate-100 rounded" />
-          <div className="h-64 bg-slate-100 rounded-xl" />
-        </div>
-      </div>
-    );
+    return <ChatbotSplitSkeleton />;
   }
 
   const pausedConversations = conversations.filter((c) => !c.completed && c.mode === 'PERSONAL');
@@ -3456,8 +3449,26 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                         className="w-52 h-52 sm:w-56 sm:h-56 object-contain select-none"
                       />
                     ) : (
-                      <div className="w-52 h-52 sm:w-56 sm:h-56 flex items-center justify-center">
-                        <div className="w-7 h-7 border-[2.5px] border-slate-200 border-t-[#164e43] rounded-full animate-spin" />
+                      <div className="w-52 h-52 sm:w-56 sm:h-56 p-3 flex flex-col justify-between">
+                        <div className="flex justify-between">
+                          <Skeleton className="w-14 h-14 rounded-lg" />
+                          <Skeleton className="w-12 h-12 rounded-md" />
+                          <Skeleton className="w-14 h-14 rounded-lg" />
+                        </div>
+                        <div className="grid grid-cols-4 gap-2 my-auto">
+                          <Skeleton className="h-6 rounded" />
+                          <Skeleton className="h-6 rounded" />
+                          <Skeleton className="h-6 rounded" />
+                          <Skeleton className="h-6 rounded" />
+                          <Skeleton className="h-6 rounded" />
+                          <Skeleton className="h-6 rounded" />
+                          <Skeleton className="h-6 rounded" />
+                          <Skeleton className="h-6 rounded" />
+                        </div>
+                        <div className="flex justify-between items-end">
+                          <Skeleton className="w-14 h-14 rounded-lg" />
+                          <Skeleton className="w-24 h-10 rounded-md" />
+                        </div>
                       </div>
                     )}
                   </div>

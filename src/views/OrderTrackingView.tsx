@@ -8,6 +8,7 @@ import {
   IoTimeOutline,
   IoStorefrontOutline,
 } from '../components/Icons';
+import { Skeleton } from '../components/Skeleton';
 
 interface TrackedOrderItem {
   id: string;
@@ -149,9 +150,32 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
 
       <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-6 sm:py-8 space-y-5">
         {loading && !order ? (
-          <div className="bg-white border border-slate-200 rounded-2xl p-10 flex flex-col items-center justify-center gap-3">
-            <div className="w-9 h-9 rounded-full border-4 border-emerald-900/20 border-t-[#1b4d3e] animate-spin" />
-            <p className="text-xs font-medium text-slate-500">Consultando pedido #{orderId}...</p>
+          <div className="space-y-4">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-2">
+                  <Skeleton className="w-28 h-3 rounded" />
+                  <Skeleton className="w-36 h-7 rounded-lg" />
+                </div>
+                <Skeleton className="w-24 h-7 rounded-full" />
+              </div>
+              <div className="grid grid-cols-4 gap-2 pt-2">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="space-y-2">
+                    <Skeleton className="w-full h-2 rounded-full" />
+                    <Skeleton className="w-14 h-3 rounded mx-auto" />
+                  </div>
+                ))}
+              </div>
+              <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                {[0, 1, 2].map((row) => (
+                  <div key={row} className="flex items-center justify-between gap-3">
+                    <Skeleton className="w-44 h-4 rounded" />
+                    <Skeleton className="w-16 h-4 rounded" />
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         ) : error ? (
           <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-4">

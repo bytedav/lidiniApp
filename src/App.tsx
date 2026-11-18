@@ -64,6 +64,7 @@ import {
 import { BalanceModal } from './components/BalanceModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
+import { AdminShellSkeleton, DashboardShellSkeleton, Skeleton } from './components/Skeleton';
 import { HomeView } from './views/HomeView';
 import { CajaView } from './views/CajaView';
 import { getEffectiveWorkflowStage, OrderTableTab } from './views/orders/orderHelpers';
@@ -1093,11 +1094,7 @@ export default function App() {
   }
 
   if (booting) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#eff5f2]">
-        <div className="w-10 h-10 rounded-full border-4 border-[#1e5144]/20 border-t-[#1e5144] animate-spin" />
-      </div>
-    );
+    return <DashboardShellSkeleton />;
   }
 
   const isChatbotTab = screen === 'dashboard' && !isSystemSuspended && activeTab === 'chatbot';
@@ -1674,13 +1671,7 @@ export default function App() {
       )}
 
       {screen === 'admin' && (
-        <Suspense
-          fallback={
-            <div className="min-h-screen flex items-center justify-center bg-[#f8fafc]">
-              <div className="w-10 h-10 rounded-full border-4 border-[#1e5144]/20 border-t-[#1e5144] animate-spin" />
-            </div>
-          }
-        >
+        <Suspense fallback={<AdminShellSkeleton />}>
           <AdminPortalView
             onNavigateToCatalog={handleNavigateToCatalog}
             onNavigateToLogin={() => {
@@ -1732,11 +1723,14 @@ export default function App() {
                 <span>WhatsApp de Soporte</span>
                 <span className="font-bold">{supportWhatsapp}</span>
               </a>
-            ) : (
+            ) : supportConfigLoaded ? (
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-600 text-xs">
-                {supportConfigLoaded
-                  ? 'Aún no se ha configurado un número de WhatsApp de soporte en la plataforma.'
-                  : 'Cargando canal de soporte...'}
+                Aún no se ha configurado un número de WhatsApp de soporte en la plataforma.
+              </div>
+            ) : (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between gap-3">
+                <Skeleton className="w-32 h-3.5 rounded" />
+                <Skeleton className="w-20 h-3.5 rounded" />
               </div>
             )}
             <div className="flex justify-end pt-2">

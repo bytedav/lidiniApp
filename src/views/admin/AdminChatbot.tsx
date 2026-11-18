@@ -8,6 +8,7 @@ import {
   ChatbotConnectionStatus,
   fetchAdminChatbotOverview,
 } from '../../services/chatbotService';
+import { TableRowsSkeleton } from '../../components/Skeleton';
 
 interface AdminChatbotConfigRow {
   id: string;
@@ -187,7 +188,21 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast }) => {
         </div>
 
         {isLoading ? (
-          <div className="p-8 text-center text-xs text-slate-500">Cargando instancias...</div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-bold text-slate-600">
+                  <th className="py-2.5 px-4">Empresa</th>
+                  <th className="py-2.5 px-4">Instancia</th>
+                  <th className="py-2.5 px-4">Conexión WA</th>
+                  <th className="py-2.5 px-4">Servicio</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 text-xs">
+                <TableRowsSkeleton rows={5} cols={4} />
+              </tbody>
+            </table>
+          </div>
         ) : filteredConfigs.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500">
             No hay instancias de WhatsApp activas en Evolution Go.

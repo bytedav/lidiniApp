@@ -11,6 +11,7 @@ import {
   IoChevronForwardOutline,
 } from '../../components/Icons';
 import { AdminNewsItem, NEWS_BADGE_CONFIG } from '../../services/adminService';
+import { TableRowsSkeleton } from '../../components/Skeleton';
 
 interface AdminNovedadesProps {
   newsList: AdminNewsItem[];
@@ -74,14 +75,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {isLoading ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400">
-                    <div className="flex items-center justify-center gap-2">
-                      <IoRefreshOutline className="w-5 h-5 animate-spin text-[#164e43]" />
-                      <span>Cargando novedades...</span>
-                    </div>
-                  </td>
-                </tr>
+                <TableRowsSkeleton rows={5} cols={5} />
               ) : newsList.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-slate-400">

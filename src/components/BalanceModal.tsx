@@ -20,6 +20,7 @@ import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { fetchSaasConfig, SaasConfig } from '../services/saasPublicService';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { isPrivateMediaUrl, usePrivateMediaStatus, usePrivateMediaUrl } from '../utils/privateMedia';
+import { Skeleton } from './Skeleton';
 
 interface BalanceModalProps {
   isOpen: boolean;
@@ -487,8 +488,23 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               </div>
             </>
           ) : isLoadingConfig ? (
-            <div className="py-16 text-center text-xs text-slate-400">
-              Cargando medios de pago disponibles...
+            <div className="space-y-4 py-2">
+              <div className="space-y-2">
+                <Skeleton className="w-36 h-3.5 rounded" />
+                <div className="grid grid-cols-2 gap-2">
+                  <Skeleton className="h-14 rounded-xl" />
+                  <Skeleton className="h-14 rounded-xl" />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Skeleton className="w-40 h-3.5 rounded" />
+                <div className="grid grid-cols-3 gap-2">
+                  <Skeleton className="h-12 rounded-xl" />
+                  <Skeleton className="h-12 rounded-xl" />
+                  <Skeleton className="h-12 rounded-xl" />
+                </div>
+              </div>
+              <Skeleton className="w-full h-24 rounded-xl" />
             </div>
           ) : !yapeEnabled && !transferEnabled ? (
             <div className="p-5 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-2">
@@ -817,12 +833,12 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                   alt="Comprobante completo"
                   className="max-h-[60dvh] object-contain rounded-lg"
                 />
-              ) : (
+              ) : viewingReceiptStatus === 'expired' || viewingReceiptStatus === 'error' ? (
                 <div className="py-12 text-xs text-slate-500">
-                  {viewingReceiptStatus === 'expired' || viewingReceiptStatus === 'error'
-                    ? 'Comprobante no disponible'
-                    : 'Cargando comprobante...'}
+                  Comprobante no disponible
                 </div>
+              ) : (
+                <Skeleton className="w-56 h-72 rounded-xl my-4" />
               )}
             </div>
             <div className="text-right shrink-0">

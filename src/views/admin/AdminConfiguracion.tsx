@@ -26,6 +26,7 @@ import {
   updateAdminUserRole,
 } from '../../services/adminService';
 import { useLiveSync } from '../../hooks/useLiveSync';
+import { Skeleton, TableRowsSkeleton } from '../../components/Skeleton';
 
 interface AdminConfiguracionProps {
   adminRole: string;
@@ -348,9 +349,25 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
           </div>
 
           {loadingConfig ? (
-            <div className="py-12 text-center text-xs text-slate-400">
-              <IoRefreshOutline className="w-6 h-6 animate-spin mx-auto mb-2 text-[#1b4d3e]" />
-              Cargando configuración...
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-6 space-y-4">
+                {[0, 1].map((i) => (
+                  <div key={i} className="rounded-lg bg-white border border-slate-200 p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <Skeleton className="w-32 h-5 rounded" />
+                      <Skeleton className="w-12 h-6 rounded-full" />
+                    </div>
+                    <Skeleton className="w-full h-9 rounded-md" />
+                    <Skeleton className="w-3/4 h-9 rounded-md" />
+                  </div>
+                ))}
+              </div>
+              <div className="lg:col-span-6 space-y-4">
+                <div className="rounded-lg bg-white border border-slate-200 p-4 space-y-3">
+                  <Skeleton className="w-40 h-5 rounded" />
+                  <Skeleton className="w-full h-24 rounded-md" />
+                </div>
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start text-xs text-slate-800">
@@ -777,7 +794,26 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
           {/* Lista estilo Campos adicionales */}
           <div className="space-y-2.5">
             {loadingRubros ? (
-              <div className="py-10 text-center text-xs text-slate-400">Cargando rubros...</div>
+              <div className="space-y-2.5">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <div
+                    key={i}
+                    className="bg-white rounded-lg p-3.5 px-4 flex items-center justify-between gap-3 border border-slate-200"
+                  >
+                    <div className="flex items-center gap-3 flex-1">
+                      <Skeleton className="w-7 h-7 rounded-md shrink-0" />
+                      <div className="space-y-1.5 flex-1 max-w-xs">
+                        <Skeleton className="w-36 h-3.5 rounded" />
+                        <Skeleton className="w-24 h-2.5 rounded" />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Skeleton className="w-16 h-6 rounded-md" />
+                      <Skeleton className="w-7 h-7 rounded-md" />
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : rubros.length === 0 ? (
               <div className="py-10 text-center text-xs text-slate-400 bg-white rounded-lg border border-slate-200">
                 No hay rubros registrados.
@@ -944,11 +980,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
                   {loadingUsers ? (
-                    <tr>
-                      <td colSpan={4} className="py-10 text-center text-slate-400 text-xs">
-                        Cargando usuarios...
-                      </td>
-                    </tr>
+                    <TableRowsSkeleton rows={5} cols={4} />
                   ) : users.length === 0 ? (
                     <tr>
                       <td colSpan={4} className="py-10 text-center text-slate-400 text-xs">

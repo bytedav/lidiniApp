@@ -23,6 +23,7 @@ import {
   IoArrowUpCircleOutline,
   IoArrowDownCircleOutline,
 } from '../../components/Icons';
+import { Skeleton, TableRowsSkeleton } from '../../components/Skeleton';
 import {
   AdminStoreItem,
   downloadCsv,
@@ -319,14 +320,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {isLoading ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400">
-                    <div className="flex items-center justify-center gap-2">
-                      <IoRefreshOutline className="w-5 h-5 animate-spin text-[#1b4d3e]" />
-                      <span>Cargando directorio de comercios...</span>
-                    </div>
-                  </td>
-                </tr>
+                <TableRowsSkeleton rows={6} cols={5} />
               ) : displayedStores.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-slate-400">
@@ -673,7 +667,20 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 </div>
 
                 {historyLoading ? (
-                  <div className="py-4 text-center text-slate-400">Cargando movimientos...</div>
+                  <div className="space-y-2.5 py-2">
+                    {[0, 1, 2].map((i) => (
+                      <div key={i} className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          <Skeleton className="w-6 h-6 rounded-full" />
+                          <div className="space-y-1">
+                            <Skeleton className="w-28 h-3 rounded" />
+                            <Skeleton className="w-20 h-2.5 rounded" />
+                          </div>
+                        </div>
+                        <Skeleton className="w-16 h-3.5 rounded" />
+                      </div>
+                    ))}
+                  </div>
                 ) : storeHistory.length === 0 ? (
                   <div className="py-4 text-center text-slate-400 italic">
                     Sin transacciones registradas.

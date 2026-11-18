@@ -22,6 +22,7 @@ import {
   runAdminR2Audit,
 } from '../../services/adminService';
 import { SubTabsNav } from '../../components/SubTabsNav';
+import { TableRowsSkeleton } from '../../components/Skeleton';
 
 interface AdminAuditoriaProps {
   logs: AdminAuditLogItem[];
@@ -252,14 +253,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {isLoading ? (
-                  <tr>
-                    <td colSpan={4} className="py-12 text-center text-slate-400">
-                      <div className="flex items-center justify-center gap-2">
-                        <IoRefreshOutline className="w-5 h-5 animate-spin text-[#164e43]" />
-                        <span>Cargando registros de auditoría...</span>
-                      </div>
-                    </td>
-                  </tr>
+                  <TableRowsSkeleton rows={6} cols={4} />
                 ) : logs.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="py-12 text-center text-slate-400">

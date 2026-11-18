@@ -8,6 +8,7 @@ import {
   IoChevronForwardOutline,
 } from '../../components/Icons';
 import { AdminPlanItem } from '../../services/adminService';
+import { Skeleton } from '../../components/Skeleton';
 
 interface AdminPlanesProps {
   plans: AdminPlanItem[];
@@ -52,10 +53,23 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
       {/* Tarjetas resumidas: solo datos importantes, detalle completo y beneficios en ventana lateral */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {isLoading ? (
-          <div className="col-span-full py-16 text-center text-slate-400">
-            <IoRefreshOutline className="w-6 h-6 animate-spin mx-auto mb-2 text-[#164e43]" />
-            <span>Cargando planes...</span>
-          </div>
+          [0, 1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="bg-white rounded-xl border border-slate-100 shadow-2xs p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <Skeleton className="w-24 h-6 rounded-md" />
+                <Skeleton className="w-16 h-5 rounded-full" />
+              </div>
+              <Skeleton className="w-28 h-8 rounded-lg" />
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                <Skeleton className="w-full h-3 rounded" />
+                <Skeleton className="w-5/6 h-3 rounded" />
+                <Skeleton className="w-2/3 h-3 rounded" />
+              </div>
+            </div>
+          ))
         ) : (
           plans.map((plan) => {
             const isFreePlan = plan.planKey === 'gratuito' || Number(plan.monthlyRatePEN || 0) === 0;

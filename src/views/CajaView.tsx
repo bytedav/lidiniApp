@@ -340,6 +340,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
   // Sale registration state + toast
   const [isSubmittingSale, setIsSubmittingSale] = useState(false);
+  const [isPrintingReceipt, setIsPrintingReceipt] = useState(false);
   const [completedSale, setCompletedSale] = useState<{
     order: Order;
     total: number;
@@ -2725,11 +2726,33 @@ export const CajaView: React.FC<CajaViewProps> = ({
             <div className="mt-6 lg:mt-5 flex flex-col-reverse lg:grid lg:grid-cols-2 gap-2.5 pb-2 lg:pb-0">
               <button
                 type="button"
-                onClick={() => printOrderPdf(completedSale.order, settings)}
-                className="py-3 lg:py-2.5 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13.5px] font-semibold text-slate-900 cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5"
+                disabled={isPrintingReceipt}
+                onClick={async () => {
+                  if (isPrintingReceipt) return;
+                  setIsPrintingReceipt(true);
+                  try {
+                    await printOrderPdf(completedSale.order, settings);
+                  } finally {
+                    setIsPrintingReceipt(false);
+                  }
+                }}
+                className={`py-3 lg:py-2.5 px-4 rounded-xl border text-[13.5px] font-semibold transition-colors inline-flex items-center justify-center gap-2 ${
+                  isPrintingReceipt
+                    ? 'border-[#164e43]/30 bg-[#f0fdf4] text-[#164e43] cursor-wait'
+                    : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-900 cursor-pointer'
+                }`}
               >
-                <IoPrintOutline className="hidden lg:inline w-4 h-4 text-slate-600 shrink-0" />
-                <span>Imprimir comprobante</span>
+                {isPrintingReceipt ? (
+                  <>
+                    <span className="w-4 h-4 rounded-full border-2 border-[#164e43]/25 border-t-[#164e43] animate-spin shrink-0" />
+                    <span>Imprimiendo...</span>
+                  </>
+                ) : (
+                  <>
+                    <IoPrintOutline className="hidden lg:inline w-4 h-4 text-slate-600 shrink-0" />
+                    <span>Imprimir comprobante</span>
+                  </>
+                )}
               </button>
               <button
                 type="button"

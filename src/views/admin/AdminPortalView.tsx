@@ -20,6 +20,7 @@ import {
 } from '../../components/Icons';
 import { DashboardLayout } from '../../components/Header';
 import { notifyAction } from '../../components/ActionToast';
+import { AdminShellSkeleton, Skeleton } from '../../components/Skeleton';
 import { useLiveSync } from '../../hooks/useLiveSync';
 import {
   isPrivateMediaUrl,
@@ -732,12 +733,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
   // Pantalla de carga mientras se verifica el rol
   if (isCheckingAuth) {
-    return (
-      <div className="min-h-screen bg-[#f8fafc] flex flex-col items-center justify-center p-4">
-        <div className="w-12 h-12 rounded-full border-4 border-[#164e43]/20 border-t-[#164e43] animate-spin mb-4" />
-        <h3 className="text-base font-bold text-slate-800">Verificando acceso...</h3>
-      </div>
-    );
+    return <AdminShellSkeleton />;
   }
 
   // Pantalla de acceso denegado si no es admin
@@ -1239,12 +1235,12 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   alt="Comprobante de Pago"
                   className="max-h-[60dvh] max-w-full rounded-lg object-contain shadow-2xs"
                 />
-              ) : (
+              ) : viewingReceiptStatus === 'expired' || viewingReceiptStatus === 'error' ? (
                 <div className="py-12 text-xs text-slate-500">
-                  {viewingReceiptStatus === 'expired' || viewingReceiptStatus === 'error'
-                    ? 'Comprobante no disponible'
-                    : 'Cargando comprobante...'}
+                  Comprobante no disponible
                 </div>
+              ) : (
+                <Skeleton className="w-56 h-72 rounded-xl my-4" />
               )}
             </div>
 

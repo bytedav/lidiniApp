@@ -17,6 +17,7 @@ import {
 } from '../../components/Icons';
 import { InboxTagItem } from './InboxFiltersBar';
 import { AnchoredPopover } from '../../components/AnchoredPopover';
+import { Skeleton } from '../../components/Skeleton';
 
 function getPauseHeadline(reason?: ChatbotPauseReasonType | null): string {
   switch (reason) {
@@ -643,9 +644,20 @@ export const AnalyzeChatModal: React.FC<AnalyzeChatModalProps> = ({
 
         <div className="p-5 space-y-3.5 text-sm flex-1 min-h-0 overflow-y-auto">
           {loading ? (
-            <div className="py-10 flex flex-col items-center gap-3 text-slate-500">
-              <div className="w-7 h-7 border-2 border-slate-200 border-t-[#164e43] rounded-full animate-spin" />
-              <p className="text-xs font-medium">Analizando mensajes de la conversación...</p>
+            <div className="space-y-3 py-1">
+              <div className="flex items-center justify-between gap-2">
+                <Skeleton className="w-32 h-3.5 rounded" />
+                <Skeleton className="w-20 h-6 rounded-full" />
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2">
+                <Skeleton className="w-16 h-3 rounded" />
+                <Skeleton className="w-full h-3.5 rounded" />
+                <Skeleton className="w-5/6 h-3.5 rounded" />
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2">
+                <Skeleton className="w-28 h-3 rounded" />
+                <Skeleton className="w-3/4 h-3.5 rounded" />
+              </div>
             </div>
           ) : error ? (
             <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">

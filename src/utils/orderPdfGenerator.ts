@@ -373,7 +373,7 @@ export async function downloadOrderPdf(order: Order, settings?: StoreSettings): 
     pdf.save(`Pedido_${order.id}.pdf`);
   } catch (err) {
     console.error('Error generando PDF con html2canvas, usando método de impresión nativo:', err);
-    printOrderPdf(order, settings);
+    await printOrderPdf(order, settings);
   } finally {
     if (document.body.contains(tempDiv)) {
       document.body.removeChild(tempDiv);
@@ -384,52 +384,82 @@ export async function downloadOrderPdf(order: Order, settings?: StoreSettings): 
 /**
  * Abre el diálogo de impresión nativo del navegador para el comprobante
  */
-export function printOrderPdf(order: Order, settings?: StoreSettings): void {
-  const htmlContent = generateOrderReceiptHtml(order, settings);
-  const iframe = document.createElement('iframe');
-  iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
-  iframe.style.border = '0';
-  document.body.appendChild(iframe);
+export function printOrderPdf(order: Order, settings?: StoreSettings): Promise<void> {
+  return new Promise((resolve) => {
+    const htmlContent = generateOrderReceiptHtml(order, settings);
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
 
-  const doc = iframe.contentWindow?.document;
-  if (!doc) return;
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
 
-  doc.open();
-  doc.write(`
-    <!DOCTYPE html>
-    <html lang="es">
-      <head>
-        <meta charset="utf-8" />
-        <title>Pedido ${order.id}</title>
-        <style>
-          @page { size: auto; margin: 10mm; }
-          body { margin: 0; padding: 0; background: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
-        </style>
-      </head>
-      <body>
-        ${htmlContent}
-        <script>
-          window.onload = function() {
-            setTimeout(function() {
-              window.focus();
-              window.print();
-            }, 300);
-          };
-        </script>
-      </body>
-    </html>
-  `);
-  doc.close();
-
-  setTimeout(() => {
-    if (document.body.contains(iframe)) {
-      document.body.removeChild(iframe);
+    const doc = iframe.contentWindow?.document;
+    const win = iframe.contentWindow;
+    if (!doc || !win) {
+      if (document.body.contains(iframe)) document.body.removeChild(iframe);
+      finish();
+      return;
     }
-  }, 60000);
+
+    const safetyTimeout = window.setTimeout(() => {
+      finish();
+    }, 8000);
+
+    const triggerPrint = () => {
+      window.setTimeout(() => {
+        try {
+          win.onafterprint = () => {
+            window.clearTimeout(safetyTimeout);
+            finish();
+          };
+          win.focus();
+          win.print();
+        } catch {
+          // ignore
+        } finally {
+          window.clearTimeout(safetyTimeout);
+          window.setTimeout(finish, 900);
+        }
+      }, 300);
+    };
+
+    iframe.onload = triggerPrint;
+
+    doc.open();
+    doc.write(`
+      <!DOCTYPE html>
+      <html lang="es">
+        <head>
+          <meta charset="utf-8" />
+          <title>Pedido ${order.id}</title>
+          <style>
+            @page { size: auto; margin: 10mm; }
+            body { margin: 0; padding: 0; background: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+          </style>
+        </head>
+        <body>
+          ${htmlContent}
+        </body>
+      </html>
+    `);
+    doc.close();
+
+    window.setTimeout(() => {
+      if (document.body.contains(iframe)) {
+        document.body.removeChild(iframe);
+      }
+    }, 60000);
+  });
 }
 
 /**

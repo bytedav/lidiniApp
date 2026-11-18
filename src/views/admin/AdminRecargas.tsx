@@ -19,6 +19,7 @@ import {
   triggerPrivateMediaAction,
   usePrivateMediaStatus,
 } from '../../utils/privateMedia';
+import { Skeleton, TableRowsSkeleton } from '../../components/Skeleton';
 
 interface AdminRecargasProps {
   recharges: any[];
@@ -258,14 +259,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {isLoading ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400">
-                    <div className="flex items-center justify-center gap-2">
-                      <IoRefreshOutline className="w-5 h-5 animate-spin text-[#1b4d3e]" />
-                      <span>Cargando comprobantes de recarga...</span>
-                    </div>
-                  </td>
-                </tr>
+                <TableRowsSkeleton rows={6} cols={5} />
               ) : filteredRecharges.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-slate-400">
@@ -529,12 +523,12 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                         alt="Comprobante de recarga"
                         className="max-h-72 w-auto object-contain"
                       />
-                    ) : (
+                    ) : selectedReceiptStatus === 'expired' || selectedReceiptStatus === 'error' ? (
                       <div className="py-10 text-xs text-slate-500">
-                        {selectedReceiptStatus === 'expired' || selectedReceiptStatus === 'error'
-                          ? 'Comprobante no disponible'
-                          : 'Cargando comprobante...'}
+                        Comprobante no disponible
                       </div>
+                    ) : (
+                      <Skeleton className="w-44 h-52 rounded-lg my-3" />
                     )}
                   </div>
                 ) : (

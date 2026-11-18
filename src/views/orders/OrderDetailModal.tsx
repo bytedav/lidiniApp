@@ -93,6 +93,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
 }) => {
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [printMenuOpen, setPrintMenuOpen] = useState(false);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const printBtnRef = useRef<HTMLButtonElement | null>(null);
   const statusBtnRef = useRef<HTMLButtonElement | null>(null);
   const [productsExpanded, setProductsExpanded] = useState(true);
@@ -489,11 +490,26 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               <button
                 ref={printBtnRef}
                 type="button"
-                onClick={() => setPrintMenuOpen((v) => !v)}
-                aria-label="Imprimir"
-                className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center cursor-pointer"
+                disabled={isGeneratingPdf}
+                onClick={() => {
+                  if (!isGeneratingPdf) setPrintMenuOpen((v) => !v);
+                }}
+                aria-label={isGeneratingPdf ? 'Imprimiendo comprobante' : 'Imprimir'}
+                title={isGeneratingPdf ? 'Imprimiendo...' : 'Imprimir o descargar PDF'}
+                className={`h-8 rounded-lg border flex items-center justify-center gap-1.5 transition-colors ${
+                  isGeneratingPdf
+                    ? 'px-2.5 border-[#164e43]/30 bg-[#f0fdf4] text-[#164e43] cursor-wait'
+                    : 'w-8 border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer'
+                }`}
               >
-                <IoPrintOutline className="w-4 h-4" />
+                {isGeneratingPdf ? (
+                  <>
+                    <span className="w-3.5 h-3.5 rounded-full border-2 border-[#164e43]/25 border-t-[#164e43] animate-spin shrink-0" />
+                    <span className="hidden sm:inline text-[11px] font-semibold">Imprimiendo...</span>
+                  </>
+                ) : (
+                  <IoPrintOutline className="w-4 h-4" />
+                )}
               </button>
               <AnchoredPopover
                 open={printMenuOpen}
@@ -505,41 +521,65 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               >
                 <button
                   type="button"
-                  onClick={() => {
+                  disabled={isGeneratingPdf}
+                  onClick={async () => {
                     setPrintMenuOpen(false);
-                    void downloadComandaTicket(order, settings);
+                    setIsGeneratingPdf(true);
+                    try {
+                      await downloadComandaTicket(order, settings);
+                    } finally {
+                      setIsGeneratingPdf(false);
+                    }
                   }}
-                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
                 >
                   Ticket térmico 80mm
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
+                  disabled={isGeneratingPdf}
+                  onClick={async () => {
                     setPrintMenuOpen(false);
-                    void downloadComandaA4(order, settings);
+                    setIsGeneratingPdf(true);
+                    try {
+                      await downloadComandaA4(order, settings);
+                    } finally {
+                      setIsGeneratingPdf(false);
+                    }
                   }}
-                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
                 >
                   Comanda A4
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
+                  disabled={isGeneratingPdf}
+                  onClick={async () => {
                     setPrintMenuOpen(false);
-                    void downloadOrderPdf(order, settings);
+                    setIsGeneratingPdf(true);
+                    try {
+                      await downloadOrderPdf(order, settings);
+                    } finally {
+                      setIsGeneratingPdf(false);
+                    }
                   }}
-                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
                 >
                   Comprobante PDF
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
+                  disabled={isGeneratingPdf}
+                  onClick={async () => {
                     setPrintMenuOpen(false);
-                    void downloadOrdersDispatchPdf([order], settings);
+                    setIsGeneratingPdf(true);
+                    try {
+                      await downloadOrdersDispatchPdf([order], settings);
+                    } finally {
+                      setIsGeneratingPdf(false);
+                    }
                   }}
-                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
                 >
                   Guía para despachar PDF
                 </button>

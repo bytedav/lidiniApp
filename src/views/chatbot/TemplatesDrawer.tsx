@@ -4,6 +4,7 @@ import { ChatbotTemplateDTO } from '../../services/chatbotService';
 import { IoCloseOutline, IoTrashOutline } from '../../components/Icons';
 import { EmojiPickerPopover } from './EmojiPickerPopover';
 import { AnchoredPopover } from '../../components/AnchoredPopover';
+import { Skeleton } from '../../components/Skeleton';
 
 interface TemplatesDrawerProps {
   isOpen: boolean;
@@ -108,7 +109,15 @@ export const TemplatesDrawer: React.FC<TemplatesDrawerProps> = ({
           <div>
             <h3 className="text-sm font-bold text-slate-900 mb-2.5">Tus plantillas</h3>
             {loading ? (
-              <div className="py-6 text-center text-xs text-slate-400">Cargando plantillas...</div>
+              <div className="space-y-2 py-1">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="rounded-xl border border-slate-200/80 p-3 space-y-2">
+                    <Skeleton className="w-28 h-3.5 rounded" />
+                    <Skeleton className="w-full h-3 rounded" />
+                    <Skeleton className="w-3/4 h-3 rounded" />
+                  </div>
+                ))}
+              </div>
             ) : templates.length === 0 ? (
               <div className="py-10 text-center text-xs sm:text-sm text-slate-500">
                 Crea una nueva plantilla para empezar
