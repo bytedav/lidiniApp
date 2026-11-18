@@ -22,6 +22,7 @@ import {
 import { colorPalette } from '../mockData';
 import {
   applyMiWebPreset,
+  buildPersonalizedThemeDeck,
   BUILT_IN_TEMPLATES,
   computeMiWebReadiness,
   countMiWebPendingChanges,
@@ -218,6 +219,11 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const [isAiFilling, setIsAiFilling] = useState(false);
   const [templateDeckOpen, setTemplateDeckOpen] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+
+  const personalizedDeck = useMemo(
+    () => buildPersonalizedThemeDeck(settings, products, draftCategories, liveDbContext),
+    [settings, products, draftCategories, liveDbContext]
+  );
 
   const refreshLiveDbContext = useCallback(async () => {
     const slug = settings.username;
@@ -650,7 +656,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <div className="min-w-0">
               <p className="text-[11px] font-semibold text-slate-500">Tema aplicado</p>
               <p className="text-[13px] font-bold text-slate-900 truncate">
-                {[...(draft.savedTemplates || []), ...BUILT_IN_TEMPLATES].find(
+                {[...(draft.savedTemplates || []), ...personalizedDeck, ...BUILT_IN_TEMPLATES].find(
                   (t) => t.id === draft.activeTemplateId
                 )?.name || 'Tema personalizado'}
               </p>

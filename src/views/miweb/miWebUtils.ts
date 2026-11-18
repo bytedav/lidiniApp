@@ -12,6 +12,7 @@ import {
   MiWebStorefrontFields,
   MiWebTemplate,
   Product,
+  StoreCategoryItem,
   StoreSettings,
 } from '../../types';
 import { colorPalette } from '../../mockData';
@@ -267,1053 +268,1366 @@ export const BLOCK_LIBRARY_CATALOG: Array<{
   },
 ];
 
-export const BUILT_IN_TEMPLATES: MiWebTemplate[] = [
-  {
-    id: 'tpl-lidini-clasico',
-    name: 'Lidini Clásico',
-    category: 'Catálogo Express',
-    tagline: 'Equilibrado y directo para vender todo tipo de catálogo diario',
-    description:
-      'Portada limpia, barra de bienvenida, carrusel Destacado y tarjetas horizontales de 2 columnas pensadas para lectura rápida.',
-    accentColor: '#164e43',
-    surfaceTone: 'light',
-    structureSummary: ['Cabecera y portada', 'Barra de avisos', 'Carrusel destacado', 'Catálogo horizontal', 'Canales'],
-    isBuiltIn: true,
-    configSnapshot: {
-      design: {
-        primaryColor: '#164e43',
-        colorMode: 'automatico',
-        titleFont: 'Directa',
-        bodyFont: 'Moderna',
-        borders: 'suave',
-        logoPosition: 'left',
-      },
-      display: {
-        groupingMode: 'fluida',
-        groupBySubcategory: false,
-        layoutBlock: 'horizontal',
-        cardSize: 'estandar',
-        photoRatio: 'estandar',
-        categoryDisplay: 'sellos',
-      },
-      storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 2 },
-      blocks: [
-        {
-          id: 'blk-header',
-          type: 'store_header',
-          label: 'Cabecera y portada de tienda',
-          enabled: true,
-          dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
-          props: { showStatusBadge: true, showDescription: true, showLocation: true, showWhatsappButton: true, showDarkModeToggle: true },
+export function formatStoreCurrency(val: number, settings: StoreSettings, hideDecimals?: boolean): string {
+  const map: Record<string, string> = {
+    Perú: 'S/',
+    Peru: 'S/',
+    México: '$',
+    Mexico: '$',
+    Colombia: '$',
+    Chile: '$',
+    Argentina: '$',
+    Ecuador: '$',
+    España: '€',
+    Spain: '€',
+    'Estados Unidos': '$',
+  };
+  const sym = map[settings.country || 'Perú'] || 'S/';
+  const num = Number(val) || 0;
+  return hideDecimals ? `${sym} ${Math.round(num)}` : `${sym} ${num.toFixed(2)}`;
+}
+
+export function buildPersonalizedThemeDeck(
+  settings: StoreSettings,
+  products: Product[],
+  categoriesFull?: StoreCategoryItem[],
+  dbContext?: MiWebLiveDbContext | null
+): MiWebTemplate[] {
+  const storeName = (settings.businessName || settings.username || 'Tu tienda').trim();
+  const storeDesc = (settings.description || '').trim();
+  const storeRubro = (settings.category || '').trim();
+  const highlightMsg = (settings.highlightMessage || '').trim();
+  const hideDec = Boolean(settings.hideDecimals);
+
+  const visibleProds = products.filter((p) => !p.isArchived && p.productType !== 'Oculto:');
+  const featuredProds = visibleProds.filter((p) => p.isFeatured);
+  const discountedProds = visibleProds.filter(
+    (p) => p.previousPrice && Number(p.previousPrice) > Number(p.price)
+  );
+
+  // Rank visible real categories by product count
+  const catStatsMap = new Map<string, { name: string; count: number; thumb: string }>();
+  for (const p of visibleProds) {
+    const cName = (p.category || '').trim();
+    if (!cName) continue;
+    const prev = catStatsMap.get(cName) || { name: cName, count: 0, thumb: '' };
+    const img = p.imageUrl || (p.images && p.images[0]) || '';
+    catStatsMap.set(cName, {
+      name: cName,
+      count: prev.count + 1,
+      thumb: prev.thumb || img,
+    });
+  }
+  if (categoriesFull && categoriesFull.length > 0) {
+    for (const c of categoriesFull) {
+      if (c.isVisible === false) {
+        catStatsMap.delete(c.name);
+        continue;
+      }
+      const existing = catStatsMap.get(c.name);
+      if (existing && c.imageUrl) {
+        existing.thumb = c.imageUrl;
+      }
+    }
+  }
+  const topCategories = Array.from(catStatsMap.values()).sort((a, b) => b.count - a.count);
+  const topCat1 = topCategories[0];
+  const topCat2 = topCategories[1];
+
+  const spotlightProd = featuredProds[0] || discountedProds[0] || visibleProds[0] || null;
+  const secondaryProd = featuredProds[1] || visibleProds[1] || null;
+  const heroPhoto =
+    settings.bannerUrl ||
+    settings.mobileBannerUrl ||
+    spotlightProd?.imageUrl ||
+    spotlightProd?.images?.[0] ||
+    '';
+
+  const activePromos =
+    dbContext?.promotions.items ||
+    (settings.promotions || [])
+      .filter((p) => p.isActive)
+      .map((p) => ({ id: p.id, name: p.name }));
+  const activeCoupons =
+    dbContext?.coupons.codes ||
+    (settings.coupons || []).filter((c) => c.isActive).map((c) => c.code);
+  const activeZones = (settings.shippingZones || []).filter((z) => z.isActive);
+  const manualMethods = (settings.paymentConfig?.manualMethods || []).filter((m) => m.isActive);
+  const paymentLabels = [
+    ...(settings.paymentConfig?.mercadoPagoConnected ? ['Mercado Pago'] : []),
+    ...manualMethods.map((m) => m.name),
+  ];
+
+  const zonesLine = activeZones.map((z) => z.name).slice(0, 3).join(' · ');
+  const paymentsLine = paymentLabels.slice(0, 3).join(' · ');
+  const scheduleLabel =
+    dbContext?.schedules.statusLabel ||
+    (settings.hasBusinessHours ? 'Horario comercial activo' : 'Catálogo abierto 24h');
+
+  // Trust items derived strictly from configured store capabilities
+  const realTrustItems: Array<{
+    icon: 'shipping' | 'whatsapp' | 'shield' | 'sparkles';
+    title: string;
+    description: string;
+  }> = [];
+  if (activeZones.length > 0) {
+    realTrustItems.push({
+      icon: 'shipping',
+      title: `Cobertura: ${activeZones.map((z) => z.name).slice(0, 2).join(', ')}`,
+      description: `${activeZones.reduce((acc, z) => acc + z.deliveryTypes.length, 0) || activeZones.length} modalidad(es) de entrega configuradas.`,
+    });
+  }
+  if (settings.whatsappNumber) {
+    realTrustItems.push({
+      icon: 'whatsapp',
+      title: 'Pedidos por WhatsApp',
+      description: `Atención directa al ${settings.whatsappNumber}.`,
+    });
+  }
+  if (paymentLabels.length > 0) {
+    realTrustItems.push({
+      icon: 'shield',
+      title: 'Medios de pago activos',
+      description: paymentLabels.join(', '),
+    });
+  }
+  if (realTrustItems.length === 0) {
+    realTrustItems.push({
+      icon: 'sparkles',
+      title: storeName,
+      description: storeDesc || `${visibleProds.length} productos en línea.`,
+    });
+  }
+
+  return [
+    // 1. Clásico Directo
+    {
+      id: 'tpl-lidini-clasico',
+      name: 'Clásico Directo',
+      category: 'Clásico',
+      tagline: `${visibleProds.length} productos en lectura horizontal rápida`,
+      description:
+        highlightMsg
+          ? `Portada de ${storeName} con tu aviso "${highlightMsg}" y catálogo horizontal de 2 columnas.`
+          : `Portada de ${storeName}, carrusel destacado y tarjetas horizontales de 2 columnas.`,
+      accentColor: settings.primaryColor || '#164e43',
+      surfaceTone: 'light',
+      structureSummary: ['Cabecera', highlightMsg ? 'Tu aviso' : 'Bienvenida', 'Destacados', 'Catálogo 2 cols', 'Canales'],
+      isBuiltIn: true,
+      configSnapshot: {
+        design: {
+          primaryColor: settings.primaryColor || '#164e43',
+          colorMode: 'automatico',
+          titleFont: 'Directa',
+          bodyFont: 'Moderna',
+          borders: 'suave',
+          logoPosition: 'left',
         },
-        {
-          id: 'blk-announcement',
-          type: 'announcement_bar',
-          label: 'Barra de bienvenida / aviso',
-          enabled: true,
-          dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
+        display: {
+          groupingMode: 'fluida',
+          groupBySubcategory: false,
+          layoutBlock: 'horizontal',
+          cardSize: 'estandar',
+          photoRatio: 'estandar',
+          categoryDisplay: 'sellos',
         },
-        {
-          id: 'blk-featured',
-          type: 'featured_carousel',
-          label: 'Carrusel Destacado (BD)',
-          enabled: true,
-          dbBinding: { source: 'featured_products', autoHideIfEmpty: true, condition: 'if_featured_products', maxItems: 10 },
-          props: { title: 'Destacado' },
-        },
-        {
-          id: 'blk-catalog',
-          type: 'catalog_grid',
-          label: 'Catálogo de productos y categorías',
-          enabled: true,
-          dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
-          props: { columnsDesktop: 2, showSearchBar: true, showCategoryFilter: true, showBadges: true, showPreviousPrice: true, showStockWarning: true, showCategoryHeaderImage: true },
-        },
-        {
-          id: 'blk-social',
-          type: 'social_channels',
-          label: 'Canales de atención',
-          enabled: true,
-          dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
-        },
-      ],
-      puckData: {
-        root: { props: { title: 'Mi tienda online' } },
-        content: [
+        storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 2 },
+        blocks: [
           {
-            type: 'StoreHeader',
-            props: {
-              id: 'cls-header',
-              showBanner: true,
-              titleOverride: '',
-              subtitleOverride: '',
-              showStatusBadge: true,
-              showDescription: true,
-              showLocation: true,
-              showWhatsappButton: true,
-              showDarkModeToggle: true,
-            },
+            id: 'blk-header',
+            type: 'store_header',
+            label: 'Cabecera y portada de tienda',
+            enabled: true,
+            dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'AnnouncementBar',
-            props: {
-              id: 'cls-ann',
-              badge: '',
-              text: '¡Bienvenido! Pide directo desde nuestro catálogo con atención al instante.',
-              align: 'center',
-            },
+            id: 'blk-announcement',
+            type: 'announcement_bar',
+            label: 'Barra de aviso',
+            enabled: true,
+            dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'FeaturedCarousel',
-            props: {
-              id: 'cls-feat',
-              title: 'Destacados de hoy',
-              maxItems: 10,
-              showBadges: true,
-              autoHideIfEmpty: true,
-            },
+            id: 'blk-featured',
+            type: 'featured_carousel',
+            label: 'Carrusel Destacado (BD)',
+            enabled: true,
+            dbBinding: { source: 'featured_products', autoHideIfEmpty: true, condition: 'if_featured_products', maxItems: 10 },
           },
           {
-            type: 'CatalogGrid',
-            props: {
-              id: 'cls-cat',
-              title: 'Nuestros productos',
-              columnsDesktop: 2,
-              filterCategory: '',
-              onlyDiscounted: false,
-              showSearchBar: true,
-              showCategoryFilter: true,
-              showBadges: true,
-              showPreviousPrice: true,
-              showStockWarning: true,
-              showShortDescription: true,
-              showCategoryHeaderImage: true,
-            },
+            id: 'blk-catalog',
+            type: 'catalog_grid',
+            label: 'Catálogo de productos',
+            enabled: true,
+            dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'SocialChannels',
-            props: {
-              id: 'cls-footer',
-              showChannelPills: true,
-              customFooterNote: '',
-            },
+            id: 'blk-social',
+            type: 'social_channels',
+            label: 'Canales de atención',
+            enabled: true,
+            dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
           },
         ],
-        zones: {},
+        puckData: {
+          root: { props: { title: storeName } },
+          content: [
+            {
+              type: 'StoreHeader',
+              props: {
+                id: 'cls-header',
+                showBanner: true,
+                titleOverride: '',
+                subtitleOverride: '',
+                showStatusBadge: true,
+                showDescription: true,
+                showLocation: true,
+                showWhatsappButton: true,
+                showDarkModeToggle: true,
+              },
+            },
+            {
+              type: 'AnnouncementBar',
+              props: {
+                id: 'cls-ann',
+                badge: storeRubro ? storeRubro.toUpperCase().slice(0, 14) : '',
+                text:
+                  highlightMsg ||
+                  storeDesc ||
+                  `${storeName} · ${visibleProds.length} productos disponibles`,
+                align: 'center',
+              },
+            },
+            {
+              type: 'FeaturedCarousel',
+              props: {
+                id: 'cls-feat',
+                title: 'Destacados',
+                maxItems: 10,
+                showBadges: true,
+                autoHideIfEmpty: true,
+              },
+            },
+            {
+              type: 'CatalogGrid',
+              props: {
+                id: 'cls-cat',
+                title: 'Catálogo',
+                columnsDesktop: 2,
+                filterCategory: '',
+                onlyDiscounted: false,
+                showSearchBar: true,
+                showCategoryFilter: true,
+                showBadges: true,
+                showPreviousPrice: true,
+                showStockWarning: true,
+                showShortDescription: true,
+                showCategoryHeaderImage: true,
+              },
+            },
+            {
+              type: 'SocialChannels',
+              props: {
+                id: 'cls-footer',
+                showChannelPills: true,
+                customFooterNote: '',
+              },
+            },
+          ],
+          zones: {},
+        },
       },
     },
-  },
-  {
-    id: 'tpl-boutique-vertical',
-    name: 'Boutique Editorial',
-    category: 'Moda y Boutique',
-    tagline: 'Estética visual 3:4, tipografía serif elegante y 4 columnas para moda',
-    description:
-      'Portada centrada, grilla vertical de 4 columnas con fotografías 3:4, promociones vigentes y preguntas frecuentes de tallas y envíos.',
-    accentColor: '#7c2d12',
-    surfaceTone: 'warm',
-    structureSummary: ['Portada centrada', 'Promociones BD', 'Destacados', 'Catálogo 4 cols 3:4', 'FAQ tallas y cambios', 'Pie'],
-    isBuiltIn: true,
-    configSnapshot: {
-      design: {
-        primaryColor: '#7c2d12',
-        colorMode: 'automatico',
-        titleFont: 'Elegante',
-        bodyFont: 'Geométrica',
-        borders: 'recto',
-        logoPosition: 'center',
-      },
-      display: {
-        groupingMode: 'fluida',
-        groupBySubcategory: false,
-        layoutBlock: 'vertical',
-        cardSize: 'grande',
-        photoRatio: 'vertical',
-        categoryDisplay: 'sellos',
-      },
-      storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 4 },
-      blocks: [
-        {
-          id: 'blk-header',
-          type: 'store_header',
-          label: 'Cabecera y portada de tienda',
-          enabled: true,
-          dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
-          props: { showStatusBadge: true, showDescription: true, showLocation: true, showWhatsappButton: true, showDarkModeToggle: true },
-        },
-        {
-          id: 'blk-promos',
-          type: 'promo_banner',
-          label: 'Promociones y cupones (BD)',
-          enabled: true,
-          dbBinding: { source: 'promotions', autoHideIfEmpty: true, condition: 'if_promotions_active' },
-          props: { title: 'Beneficios de temporada' },
-        },
-        {
-          id: 'blk-featured',
-          type: 'featured_carousel',
-          label: 'Carrusel Destacado (BD)',
-          enabled: true,
-          dbBinding: { source: 'featured_products', autoHideIfEmpty: true, condition: 'if_featured_products', maxItems: 12 },
-          props: { title: 'Selección de temporada' },
-        },
-        {
-          id: 'blk-catalog',
-          type: 'catalog_grid',
-          label: 'Catálogo de productos y categorías',
-          enabled: true,
-          dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
-          props: { columnsDesktop: 4, showSearchBar: true, showCategoryFilter: true, showBadges: true, showPreviousPrice: true, showStockWarning: true, showCategoryHeaderImage: true },
-        },
-        {
-          id: 'blk-social',
-          type: 'social_channels',
-          label: 'Canales de atención',
-          enabled: true,
-          dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
-        },
+
+    // 2. Vitrina por Colecciones Reales (usa ColumnsLayout + tus categorías reales)
+    {
+      id: 'tpl-colecciones-reales',
+      name: topCat1 ? `Colecciones: ${topCat1.name}` : 'Vitrina por Colecciones',
+      category: 'Multi-sección',
+      tagline:
+        topCat1 && topCat2
+          ? `Columnas dobles con ${topCat1.name} y ${topCat2.name} + grilla 3 cols`
+          : 'Columnas dobles en Puck combinando tu catálogo y envíos reales',
+      description:
+        topCat1 && topCat2
+          ? `Estructura de 2 columnas enfocada en tus categorías reales (${topCat1.name} y ${topCat2.name}) más el catálogo completo.`
+          : `Usa columnas dobles para presentar lo mejor de ${storeName} junto a tus medios de entrega y catálogo.`,
+      accentColor: '#0f766e',
+      surfaceTone: 'warm',
+      structureSummary: [
+        'Portada centrada',
+        topCat1 && topCat2 ? `Columnas: ${topCat1.name} | ${topCat2.name}` : 'Columnas dobles',
+        topCat1 ? `Vitrina ${topCat1.name}` : 'Destacados',
+        'Catálogo 3 cols',
       ],
-      puckData: {
-        root: { props: { title: 'Boutique Editorial' } },
-        content: [
+      isBuiltIn: true,
+      configSnapshot: {
+        design: {
+          primaryColor: '#0f766e',
+          colorMode: 'automatico',
+          titleFont: 'Directa',
+          bodyFont: 'Limpia',
+          borders: 'suave',
+          logoPosition: 'center',
+        },
+        display: {
+          groupingMode: 'fluida',
+          groupBySubcategory: false,
+          layoutBlock: 'vertical',
+          cardSize: 'grande',
+          photoRatio: 'estandar',
+          categoryDisplay: 'tarjetas',
+        },
+        storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 3 },
+        blocks: [
           {
-            type: 'StoreHeader',
-            props: {
-              id: 'btq-header',
-              showBanner: true,
-              titleOverride: '',
-              subtitleOverride: '',
-              showStatusBadge: true,
-              showDescription: true,
-              showLocation: true,
-              showWhatsappButton: true,
-              showDarkModeToggle: true,
-            },
+            id: 'blk-header',
+            type: 'store_header',
+            label: 'Cabecera y portada de tienda',
+            enabled: true,
+            dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'PromoBanner',
-            props: {
-              id: 'btq-promo',
-              title: 'Nueva colección y beneficios vigentes',
-              autoHideIfEmpty: true,
-            },
+            id: 'blk-catalog',
+            type: 'catalog_grid',
+            label: 'Catálogo de productos',
+            enabled: true,
+            dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'FeaturedCarousel',
-            props: {
-              id: 'btq-feat',
-              title: 'Piezas destacadas',
-              maxItems: 12,
-              showBadges: true,
-              autoHideIfEmpty: true,
-            },
-          },
-          {
-            type: 'CatalogGrid',
-            props: {
-              id: 'btq-cat',
-              title: 'Colección completa',
-              columnsDesktop: 4,
-              filterCategory: '',
-              onlyDiscounted: false,
-              showSearchBar: true,
-              showCategoryFilter: true,
-              showBadges: true,
-              showPreviousPrice: true,
-              showStockWarning: true,
-              showShortDescription: false,
-              showCategoryHeaderImage: true,
-            },
-          },
-          {
-            type: 'FaqAccordion',
-            props: {
-              id: 'btq-faq',
-              title: 'Guía de compra, tallas y cambios',
-              items: [
-                {
-                  question: '¿Cómo elijo mi talla ideal?',
-                  answer: 'Escríbenos por WhatsApp con tus medidas y te asesoramos antes de confirmar tu pedido.',
-                },
-                {
-                  question: '¿Realizan cambios de talla o prenda?',
-                  answer: 'Sí, aceptamos cambios dentro de los primeros 7 días manteniendo la prenda con etiqueta.',
-                },
-                {
-                  question: '¿Cuánto demora el despacho?',
-                  answer: 'Los pedidos confirmados antes de las 4:00 p. m. se programan para despacho el mismo día.',
-                },
-              ],
-            },
-          },
-          {
-            type: 'SocialChannels',
-            props: {
-              id: 'btq-footer',
-              showChannelPills: true,
-              customFooterNote: '',
-            },
+            id: 'blk-social',
+            type: 'social_channels',
+            label: 'Canales de atención',
+            enabled: true,
+            dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
           },
         ],
-        zones: {},
+        puckData: {
+          root: { props: { title: storeName } },
+          content: [
+            {
+              type: 'StoreHeader',
+              props: {
+                id: 'col-header',
+                showBanner: true,
+                titleOverride: '',
+                subtitleOverride: '',
+                showStatusBadge: true,
+                showDescription: true,
+                showLocation: true,
+                showWhatsappButton: true,
+                showDarkModeToggle: true,
+              },
+            },
+            {
+              type: 'ColumnsLayout',
+              props: {
+                id: 'col-split',
+                columns: 2,
+                gap: 'md',
+                colA: [
+                  {
+                    type: 'RichBanner',
+                    props: {
+                      id: 'col-card-a',
+                      eyebrow: topCat1 ? `${topCat1.count} productos` : storeRubro || storeName,
+                      heading: topCat1 ? topCat1.name : spotlightProd?.name || storeName,
+                      body: topCat1
+                        ? `Explora la categoría ${topCat1.name} de ${storeName}.`
+                        : storeDesc || scheduleLabel,
+                      imageUrl: topCat1?.thumb || spotlightProd?.imageUrl || '',
+                      imagePosition: 'left',
+                      buttonText: topCat1 ? `Ver ${topCat1.name}` : 'Ver catálogo',
+                    },
+                  },
+                ],
+                colB: [
+                  topCat2
+                    ? {
+                        type: 'RichBanner',
+                        props: {
+                          id: 'col-card-b',
+                          eyebrow: `${topCat2.count} productos`,
+                          heading: topCat2.name,
+                          body: `Descubre lo disponible en ${topCat2.name}.`,
+                          imageUrl: topCat2.thumb || '',
+                          imagePosition: 'left',
+                          buttonText: `Ver ${topCat2.name}`,
+                        },
+                      }
+                    : {
+                        type: 'ShippingPaymentsInfo',
+                        props: {
+                          id: 'col-ship-b',
+                          title: 'Entregas y medios de pago',
+                          autoHideIfEmpty: false,
+                        },
+                      },
+                ],
+                colC: [],
+              },
+            },
+            ...(topCat1
+              ? [
+                  {
+                    type: 'CatalogGrid',
+                    props: {
+                      id: 'col-cat-focus',
+                      title: topCat1.name,
+                      columnsDesktop: 3,
+                      filterCategory: topCat1.name,
+                      onlyDiscounted: false,
+                      showSearchBar: false,
+                      showCategoryFilter: false,
+                      showBadges: true,
+                      showPreviousPrice: true,
+                      showStockWarning: true,
+                      showShortDescription: false,
+                      showCategoryHeaderImage: false,
+                    },
+                  },
+                ]
+              : []),
+            {
+              type: 'CatalogGrid',
+              props: {
+                id: 'col-cat-all',
+                title: `Catálogo completo (${visibleProds.length})`,
+                columnsDesktop: 3,
+                filterCategory: '',
+                onlyDiscounted: false,
+                showSearchBar: true,
+                showCategoryFilter: true,
+                showBadges: true,
+                showPreviousPrice: true,
+                showStockWarning: true,
+                showShortDescription: true,
+                showCategoryHeaderImage: true,
+              },
+            },
+            {
+              type: 'SocialChannels',
+              props: {
+                id: 'col-footer',
+                showChannelPills: true,
+                customFooterNote: '',
+              },
+            },
+          ],
+          zones: {},
+        },
       },
     },
-  },
-  {
-    id: 'tpl-menu-express',
-    name: 'Menú & Delivery Express',
-    category: 'Comida y Bebidas',
-    tagline: 'Categorías en círculos visuales, pedidos ágiles y costos de envío visibles',
-    description:
-      'Pensado para restaurantes, cafeterías, dark kitchens y pastelerías con navegación circular por categorías y entregas claras.',
-    accentColor: '#b45309',
-    surfaceTone: 'warm',
-    structureSummary: ['Portada con horario', 'Aviso entrega hoy', 'Catálogo círculos horizontal', 'Envíos y pagos BD', 'Canales'],
-    isBuiltIn: true,
-    configSnapshot: {
-      design: {
-        primaryColor: '#b45309',
-        colorMode: 'automatico',
-        titleFont: 'Directa',
-        bodyFont: 'Limpia',
-        borders: 'redondo',
-        logoPosition: 'left',
-      },
-      display: {
-        groupingMode: 'fluida',
-        groupBySubcategory: false,
-        layoutBlock: 'horizontal',
-        cardSize: 'estandar',
-        photoRatio: 'estandar',
-        categoryDisplay: 'circulos',
-      },
-      storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 2 },
-      blocks: [
-        {
-          id: 'blk-header',
-          type: 'store_header',
-          label: 'Cabecera y portada de tienda',
-          enabled: true,
-          dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
-          props: { showStatusBadge: true, showDescription: true, showLocation: true, showWhatsappButton: true, showDarkModeToggle: true },
-        },
-        {
-          id: 'blk-announcement',
-          type: 'announcement_bar',
-          label: 'Barra de bienvenida / aviso',
-          enabled: true,
-          dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
-        },
-        {
-          id: 'blk-featured',
-          type: 'featured_carousel',
-          label: 'Carrusel Destacado (BD)',
-          enabled: true,
-          dbBinding: { source: 'featured_products', autoHideIfEmpty: true, condition: 'if_featured_products', maxItems: 8 },
-          props: { title: 'Favoritos de la casa' },
-        },
-        {
-          id: 'blk-catalog',
-          type: 'catalog_grid',
-          label: 'Catálogo de productos y categorías',
-          enabled: true,
-          dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
-          props: { columnsDesktop: 2, showSearchBar: true, showCategoryFilter: true, showBadges: true, showPreviousPrice: true, showStockWarning: true, showCategoryHeaderImage: true },
-        },
-        {
-          id: 'blk-shipping-payments',
-          type: 'shipping_payments_info',
-          label: 'Zonas de envío y métodos de pago (BD)',
-          enabled: true,
-          dbBinding: { source: 'shipping_zones', autoHideIfEmpty: true, condition: 'if_shipping_active' },
-          props: { title: 'Zonas de reparto y pagos' },
-        },
-        {
-          id: 'blk-social',
-          type: 'social_channels',
-          label: 'Canales de atención',
-          enabled: true,
-          dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
-        },
+
+    // 3. Producto Estrella + Ficha Comercial
+    {
+      id: 'tpl-producto-estrella',
+      name: spotlightProd ? `Enfoque: ${spotlightProd.name.slice(0, 22)}` : 'Producto Estrella',
+      category: 'Visual y Galería',
+      tagline: spotlightProd
+        ? `Destaca "${spotlightProd.name}" (${formatStoreCurrency(spotlightProd.price, settings, hideDec)}) arriba`
+        : 'Vitrina editorial con ficha principal de producto y envíos',
+      description: spotlightProd
+        ? `Abre tu tienda destacando "${spotlightProd.name}" con su foto real y precio, seguido de entregas y catálogo en 3 columnas.`
+        : `Portada con bloque editorial real de ${storeName}, envíos configurados y catálogo 3 columnas.`,
+      accentColor: '#1e293b',
+      surfaceTone: 'light',
+      structureSummary: [
+        'Cabecera',
+        spotlightProd ? `Estrella: ${spotlightProd.name.slice(0, 18)}` : 'Ficha destacada',
+        'Envíos y pagos',
+        'Catálogo 3 cols',
       ],
-      puckData: {
-        root: { props: { title: 'Menú & Delivery Express' } },
-        content: [
+      isBuiltIn: true,
+      configSnapshot: {
+        design: {
+          primaryColor: '#1e293b',
+          colorMode: 'automatico',
+          titleFont: 'Elegante',
+          bodyFont: 'Limpia',
+          borders: 'suave',
+          logoPosition: 'left',
+        },
+        display: {
+          groupingMode: 'fluida',
+          groupBySubcategory: false,
+          layoutBlock: 'vertical',
+          cardSize: 'grande',
+          photoRatio: 'vertical',
+          categoryDisplay: 'tarjetas',
+        },
+        storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 3 },
+        blocks: [
           {
-            type: 'StoreHeader',
-            props: {
-              id: 'fd-header',
-              showBanner: true,
-              titleOverride: '',
-              subtitleOverride: '',
-              showStatusBadge: true,
-              showDescription: true,
-              showLocation: true,
-              showWhatsappButton: true,
-              showDarkModeToggle: true,
-            },
+            id: 'blk-header',
+            type: 'store_header',
+            label: 'Cabecera y portada de tienda',
+            enabled: true,
+            dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'AnnouncementBar',
-            props: {
-              id: 'fd-ann',
-              badge: 'HOY',
-              text: 'Preparado al momento · Pide para delivery o recojo en local.',
-              align: 'center',
-            },
+            id: 'blk-shipping-payments',
+            type: 'shipping_payments_info',
+            label: 'Zonas de envío y pagos (BD)',
+            enabled: true,
+            dbBinding: { source: 'shipping_zones', autoHideIfEmpty: true, condition: 'if_shipping_active' },
           },
           {
-            type: 'FeaturedCarousel',
-            props: {
-              id: 'fd-feat',
-              title: 'Los más pedidos',
-              maxItems: 8,
-              showBadges: true,
-              autoHideIfEmpty: true,
-            },
+            id: 'blk-catalog',
+            type: 'catalog_grid',
+            label: 'Catálogo de productos',
+            enabled: true,
+            dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'CatalogGrid',
-            props: {
-              id: 'fd-cat',
-              title: 'Nuestra carta',
-              columnsDesktop: 2,
-              filterCategory: '',
-              onlyDiscounted: false,
-              showSearchBar: true,
-              showCategoryFilter: true,
-              showBadges: true,
-              showPreviousPrice: true,
-              showStockWarning: true,
-              showShortDescription: true,
-              showCategoryHeaderImage: true,
-            },
-          },
-          {
-            type: 'ShippingPaymentsInfo',
-            props: {
-              id: 'fd-ship',
-              title: 'Zonas de reparto y medios de pago',
-              autoHideIfEmpty: true,
-            },
-          },
-          {
-            type: 'SocialChannels',
-            props: {
-              id: 'fd-footer',
-              showChannelPills: true,
-              customFooterNote: '',
-            },
+            id: 'blk-social',
+            type: 'social_channels',
+            label: 'Canales de atención',
+            enabled: true,
+            dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
           },
         ],
-        zones: {},
+        puckData: {
+          root: { props: { title: storeName } },
+          content: [
+            {
+              type: 'StoreHeader',
+              props: {
+                id: 'star-header',
+                showBanner: true,
+                titleOverride: '',
+                subtitleOverride: '',
+                showStatusBadge: true,
+                showDescription: true,
+                showLocation: true,
+                showWhatsappButton: true,
+                showDarkModeToggle: true,
+              },
+            },
+            {
+              type: 'RichBanner',
+              props: {
+                id: 'star-hero',
+                eyebrow: spotlightProd
+                  ? `${spotlightProd.category || storeRubro || 'Producto'} · ${formatStoreCurrency(spotlightProd.price, settings, hideDec)}`
+                  : storeRubro || storeName,
+                heading: spotlightProd ? spotlightProd.name : storeName,
+                body:
+                  spotlightProd?.description?.trim() ||
+                  storeDesc ||
+                  `${visibleProds.length} productos disponibles en ${storeName}.`,
+                imageUrl:
+                  spotlightProd?.imageUrl ||
+                  spotlightProd?.images?.[0] ||
+                  secondaryProd?.imageUrl ||
+                  settings.bannerUrl ||
+                  '',
+                imagePosition: 'right',
+                buttonText: 'Ver en el catálogo',
+              },
+            },
+            {
+              type: 'ShippingPaymentsInfo',
+              props: {
+                id: 'star-ship',
+                title: 'Cobertura y medios de pago',
+                autoHideIfEmpty: true,
+              },
+            },
+            {
+              type: 'CatalogGrid',
+              props: {
+                id: 'star-cat',
+                title: 'Todos los productos',
+                columnsDesktop: 3,
+                filterCategory: '',
+                onlyDiscounted: false,
+                showSearchBar: true,
+                showCategoryFilter: true,
+                showBadges: true,
+                showPreviousPrice: true,
+                showStockWarning: true,
+                showShortDescription: true,
+                showCategoryHeaderImage: true,
+              },
+            },
+            {
+              type: 'SocialChannels',
+              props: {
+                id: 'star-footer',
+                showChannelPills: true,
+                customFooterNote: '',
+              },
+            },
+          ],
+          zones: {},
+        },
       },
     },
-  },
-  {
-    id: 'tpl-showroom-nocturno',
-    name: 'Showroom Nocturno',
-    category: 'Tech y Gadgets',
-    tagline: 'Modo oscuro nativo, bordes técnicos rectos y vitrina de lanzamientos',
-    description:
-      'Diseñado para tecnología, audio, accesorios, gaming o marcas premium que destacan mejor sobre superficies oscuras.',
-    accentColor: '#0f766e',
-    surfaceTone: 'dark',
-    structureSummary: ['Cabecera dark', 'Hero lanzamiento', 'Destacados', 'Catálogo 3 cols', 'Garantías', 'Pie'],
-    isBuiltIn: true,
-    configSnapshot: {
-      design: {
-        primaryColor: '#0f766e',
-        colorMode: 'oscuro',
-        titleFont: 'Geométrica',
-        bodyFont: 'Limpia',
-        borders: 'recto',
-        logoPosition: 'left',
-      },
-      display: {
-        groupingMode: 'fluida',
-        groupBySubcategory: false,
-        layoutBlock: 'vertical',
-        cardSize: 'grande',
-        photoRatio: 'estandar',
-        categoryDisplay: 'tarjetas',
-      },
-      storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 3 },
-      blocks: [
-        {
-          id: 'blk-header',
-          type: 'store_header',
-          label: 'Cabecera y portada de tienda',
-          enabled: true,
-          dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
-          props: { showStatusBadge: true, showDescription: true, showLocation: true, showWhatsappButton: true, showDarkModeToggle: true },
+
+    // 4. Lookbook Galería 4 Columnas
+    {
+      id: 'tpl-boutique-vertical',
+      name: 'Galería Visual 4 Cols',
+      category: 'Visual y Galería',
+      tagline: 'Logo centrado, fotos 3:4 y 4 columnas sin distracciones',
+      description:
+        'Maximiza el tamaño de tus fotografías reales en formato 3:4 con portada centrada y grilla de 4 columnas.',
+      accentColor: '#7c2d12',
+      surfaceTone: 'warm',
+      structureSummary: ['Portada centrada', 'Promociones BD', 'Destacados', 'Catálogo 4 cols 3:4', 'Canales'],
+      isBuiltIn: true,
+      configSnapshot: {
+        design: {
+          primaryColor: '#7c2d12',
+          colorMode: 'automatico',
+          titleFont: 'Elegante',
+          bodyFont: 'Geométrica',
+          borders: 'recto',
+          logoPosition: 'center',
         },
-        {
-          id: 'blk-hero-cta',
-          type: 'custom_hero',
-          label: 'Hero Showroom',
-          enabled: true,
-          dbBinding: { source: 'custom', autoHideIfEmpty: false, condition: 'always' },
-          props: {
-            badge: 'EDICIÓN PRO',
-            title: 'Equipamiento seleccionado con garantía oficial',
-            subtitle: 'Stock verificado en tiempo real y despacho asegurado a nivel nacional.',
-            ctaText: 'Explorar catálogo',
-          },
+        display: {
+          groupingMode: 'fluida',
+          groupBySubcategory: false,
+          layoutBlock: 'vertical',
+          cardSize: 'grande',
+          photoRatio: 'vertical',
+          categoryDisplay: 'sellos',
         },
-        {
-          id: 'blk-featured',
-          type: 'featured_carousel',
-          label: 'Carrusel Destacado (BD)',
-          enabled: true,
-          dbBinding: { source: 'featured_products', autoHideIfEmpty: true, condition: 'if_featured_products', maxItems: 10 },
-          props: { title: 'Lo más buscado' },
-        },
-        {
-          id: 'blk-catalog',
-          type: 'catalog_grid',
-          label: 'Catálogo de productos y categorías',
-          enabled: true,
-          dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
-          props: { columnsDesktop: 3, showSearchBar: true, showCategoryFilter: true, showBadges: true, showPreviousPrice: true, showStockWarning: true, showCategoryHeaderImage: true },
-        },
-        {
-          id: 'blk-promises',
-          type: 'promises_grid',
-          label: 'Promesas y beneficios',
-          enabled: true,
-          dbBinding: { source: 'custom', autoHideIfEmpty: false, condition: 'always' },
-        },
-        {
-          id: 'blk-social',
-          type: 'social_channels',
-          label: 'Canales de atención',
-          enabled: true,
-          dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
-        },
-      ],
-      puckData: {
-        root: { props: { title: 'Showroom Nocturno' } },
-        content: [
+        storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 4 },
+        blocks: [
           {
-            type: 'StoreHeader',
-            props: {
-              id: 'drk-header',
-              showBanner: true,
-              titleOverride: '',
-              subtitleOverride: '',
-              showStatusBadge: true,
-              showDescription: true,
-              showLocation: true,
-              showWhatsappButton: true,
-              showDarkModeToggle: true,
-            },
+            id: 'blk-header',
+            type: 'store_header',
+            label: 'Cabecera y portada de tienda',
+            enabled: true,
+            dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'CustomHero',
-            props: {
-              id: 'drk-hero',
-              badge: 'NUEVA LÍNEA',
-              title: 'Equipamiento seleccionado con garantía',
-              subtitle: 'Stock verificado en tiempo real y asesoría directa por WhatsApp antes de tu compra.',
-              ctaText: 'Ver catálogo',
-              ctaHref: '#storefront-catalog',
-              imageUrl: '',
-              styleVariant: 'dark',
-            },
+            id: 'blk-promos',
+            type: 'promo_banner',
+            label: 'Promociones y cupones (BD)',
+            enabled: true,
+            dbBinding: { source: 'promotions', autoHideIfEmpty: true, condition: 'if_promotions_active' },
           },
           {
-            type: 'FeaturedCarousel',
-            props: {
-              id: 'drk-feat',
-              title: 'Top lanzamientos',
-              maxItems: 10,
-              showBadges: true,
-              autoHideIfEmpty: true,
-            },
+            id: 'blk-featured',
+            type: 'featured_carousel',
+            label: 'Carrusel Destacado (BD)',
+            enabled: true,
+            dbBinding: { source: 'featured_products', autoHideIfEmpty: true, condition: 'if_featured_products', maxItems: 12 },
           },
           {
-            type: 'CatalogGrid',
-            props: {
-              id: 'drk-cat',
-              title: 'Catálogo técnico',
-              columnsDesktop: 3,
-              filterCategory: '',
-              onlyDiscounted: false,
-              showSearchBar: true,
-              showCategoryFilter: true,
-              showBadges: true,
-              showPreviousPrice: true,
-              showStockWarning: true,
-              showShortDescription: true,
-              showCategoryHeaderImage: true,
-            },
+            id: 'blk-catalog',
+            type: 'catalog_grid',
+            label: 'Catálogo de productos',
+            enabled: true,
+            dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'PromisesGrid',
-            props: {
-              id: 'drk-prom',
-              columns: 3,
-              items: [
-                { icon: 'shield', title: 'Garantía directa', description: 'Productos originales respaldados con comprobante y soporte.' },
-                { icon: 'shipping', title: 'Envío asegurado', description: 'Empaque reforzado con seguimiento hasta tu domicilio o agencia.' },
-                { icon: 'whatsapp', title: 'Asesoría técnica', description: 'Confirmamos compatibilidad y stock real antes de despachar.' },
-              ],
-            },
-          },
-          {
-            type: 'SocialChannels',
-            props: {
-              id: 'drk-footer',
-              showChannelPills: true,
-              customFooterNote: '',
-            },
+            id: 'blk-social',
+            type: 'social_channels',
+            label: 'Canales de atención',
+            enabled: true,
+            dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
           },
         ],
-        zones: {},
+        puckData: {
+          root: { props: { title: storeName } },
+          content: [
+            {
+              type: 'StoreHeader',
+              props: {
+                id: 'btq-header',
+                showBanner: true,
+                titleOverride: '',
+                subtitleOverride: '',
+                showStatusBadge: true,
+                showDescription: true,
+                showLocation: true,
+                showWhatsappButton: true,
+                showDarkModeToggle: true,
+              },
+            },
+            {
+              type: 'PromoBanner',
+              props: {
+                id: 'btq-promo',
+                title: activePromos[0]?.name || 'Promociones vigentes',
+                autoHideIfEmpty: true,
+              },
+            },
+            {
+              type: 'FeaturedCarousel',
+              props: {
+                id: 'btq-feat',
+                title: 'Destacados',
+                maxItems: 12,
+                showBadges: true,
+                autoHideIfEmpty: true,
+              },
+            },
+            {
+              type: 'CatalogGrid',
+              props: {
+                id: 'btq-cat',
+                title: 'Catálogo',
+                columnsDesktop: 4,
+                filterCategory: '',
+                onlyDiscounted: false,
+                showSearchBar: true,
+                showCategoryFilter: true,
+                showBadges: true,
+                showPreviousPrice: true,
+                showStockWarning: true,
+                showShortDescription: false,
+                showCategoryHeaderImage: true,
+              },
+            },
+            {
+              type: 'SocialChannels',
+              props: {
+                id: 'btq-footer',
+                showChannelPills: true,
+                customFooterNote: '',
+              },
+            },
+          ],
+          zones: {},
+        },
       },
     },
-  },
-  {
-    id: 'tpl-rapido-colapsado',
-    name: 'Catálogo Rápido (+50)',
-    category: 'Catálogo Express',
-    tagline: 'Categorías colapsadas por defecto para encontrar referencias en segundos',
-    description:
-      'Ideal para farmacias, ferreterías, repuestos, librerías o mayoristas con gran variedad de ítems y búsqueda prioritaria.',
-    accentColor: '#1e3a8a',
-    surfaceTone: 'slate',
-    structureSummary: ['Cabecera compacta', 'Catálogo colapsado', 'Envíos y pagos BD', 'Canales'],
-    isBuiltIn: true,
-    configSnapshot: {
-      design: {
-        primaryColor: '#1e3a8a',
-        colorMode: 'automatico',
-        titleFont: 'Directa',
-        bodyFont: 'Moderna',
-        borders: 'suave',
-        logoPosition: 'left',
-      },
-      display: {
-        groupingMode: 'colapsada',
-        groupBySubcategory: true,
-        layoutBlock: 'horizontal',
-        cardSize: 'compacta',
-        photoRatio: 'estandar',
-        categoryDisplay: 'sellos',
-      },
-      storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 2 },
-      blocks: [
-        {
-          id: 'blk-header',
-          type: 'store_header',
-          label: 'Cabecera y portada de tienda',
-          enabled: true,
-          dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
-          props: { showStatusBadge: true, showDescription: true, showLocation: true, showWhatsappButton: true, showDarkModeToggle: true },
+
+    // 5. Showroom Nocturno (Dark Mode)
+    {
+      id: 'tpl-showroom-nocturno',
+      name: 'Showroom Nocturno',
+      category: 'Oscuro',
+      tagline: 'Fondo oscuro nativo, hero con tu foto real y tus datos verificados',
+      description:
+        `Superficie oscura con contraste alto para ${storeName}, mostrando tu banner/producto estrella y tus canales o entregas reales.`,
+      accentColor: '#115e59',
+      surfaceTone: 'dark',
+      structureSummary: ['Cabecera dark', 'Hero con tus datos', 'Destacados', 'Catálogo 3 cols', 'Datos de tienda'],
+      isBuiltIn: true,
+      configSnapshot: {
+        design: {
+          primaryColor: '#115e59',
+          colorMode: 'oscuro',
+          titleFont: 'Geométrica',
+          bodyFont: 'Limpia',
+          borders: 'recto',
+          logoPosition: 'left',
         },
-        {
-          id: 'blk-catalog',
-          type: 'catalog_grid',
-          label: 'Catálogo de productos y categorías',
-          enabled: true,
-          dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
-          props: { columnsDesktop: 2, showSearchBar: true, showCategoryFilter: true, showBadges: true, showPreviousPrice: true, showStockWarning: true, showCategoryHeaderImage: true },
+        display: {
+          groupingMode: 'fluida',
+          groupBySubcategory: false,
+          layoutBlock: 'vertical',
+          cardSize: 'grande',
+          photoRatio: 'estandar',
+          categoryDisplay: 'tarjetas',
         },
-        {
-          id: 'blk-shipping-payments',
-          type: 'shipping_payments_info',
-          label: 'Zonas de envío y métodos de pago (BD)',
-          enabled: true,
-          dbBinding: { source: 'shipping_zones', autoHideIfEmpty: true, condition: 'if_shipping_active' },
-          props: { title: 'Envíos y medios de pago' },
-        },
-        {
-          id: 'blk-social',
-          type: 'social_channels',
-          label: 'Canales de atención',
-          enabled: true,
-          dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
-        },
-      ],
-      puckData: {
-        root: { props: { title: 'Catálogo Rápido' } },
-        content: [
+        storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 3 },
+        blocks: [
           {
-            type: 'StoreHeader',
-            props: {
-              id: 'rap-header',
-              showBanner: false,
-              titleOverride: '',
-              subtitleOverride: '',
-              showStatusBadge: true,
-              showDescription: true,
-              showLocation: true,
-              showWhatsappButton: true,
-              showDarkModeToggle: true,
-            },
+            id: 'blk-header',
+            type: 'store_header',
+            label: 'Cabecera y portada de tienda',
+            enabled: true,
+            dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'CatalogGrid',
-            props: {
-              id: 'rap-cat',
-              title: 'Índice por categorías',
-              columnsDesktop: 2,
-              filterCategory: '',
-              onlyDiscounted: false,
-              showSearchBar: true,
-              showCategoryFilter: true,
-              showBadges: true,
-              showPreviousPrice: true,
-              showStockWarning: true,
-              showShortDescription: false,
-              showCategoryHeaderImage: true,
-            },
+            id: 'blk-hero-cta',
+            type: 'custom_hero',
+            label: 'Hero Showroom',
+            enabled: true,
+            dbBinding: { source: 'custom', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'ShippingPaymentsInfo',
-            props: {
-              id: 'rap-ship',
-              title: 'Despacho y medios de pago',
-              autoHideIfEmpty: true,
-            },
+            id: 'blk-featured',
+            type: 'featured_carousel',
+            label: 'Carrusel Destacado (BD)',
+            enabled: true,
+            dbBinding: { source: 'featured_products', autoHideIfEmpty: true, condition: 'if_featured_products', maxItems: 10 },
           },
           {
-            type: 'SocialChannels',
-            props: {
-              id: 'rap-footer',
-              showChannelPills: true,
-              customFooterNote: '',
-            },
+            id: 'blk-catalog',
+            type: 'catalog_grid',
+            label: 'Catálogo de productos',
+            enabled: true,
+            dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
+          },
+          {
+            id: 'blk-promises',
+            type: 'promises_grid',
+            label: 'Datos clave de atención',
+            enabled: true,
+            dbBinding: { source: 'custom', autoHideIfEmpty: false, condition: 'always' },
+          },
+          {
+            id: 'blk-social',
+            type: 'social_channels',
+            label: 'Canales de atención',
+            enabled: true,
+            dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
           },
         ],
-        zones: {},
+        puckData: {
+          root: { props: { title: storeName } },
+          content: [
+            {
+              type: 'StoreHeader',
+              props: {
+                id: 'drk-header',
+                showBanner: true,
+                titleOverride: '',
+                subtitleOverride: '',
+                showStatusBadge: true,
+                showDescription: true,
+                showLocation: true,
+                showWhatsappButton: true,
+                showDarkModeToggle: true,
+              },
+            },
+            {
+              type: 'CustomHero',
+              props: {
+                id: 'drk-hero',
+                badge: storeRubro ? storeRubro.toUpperCase() : scheduleLabel,
+                title: storeName,
+                subtitle:
+                  storeDesc ||
+                  `${visibleProds.length} productos disponibles${zonesLine ? ` · Envíos: ${zonesLine}` : ''}`,
+                ctaText: 'Ver catálogo',
+                ctaHref: '#storefront-catalog',
+                imageUrl: heroPhoto,
+                styleVariant: 'dark',
+              },
+            },
+            {
+              type: 'FeaturedCarousel',
+              props: {
+                id: 'drk-feat',
+                title: 'Destacados',
+                maxItems: 10,
+                showBadges: true,
+                autoHideIfEmpty: true,
+              },
+            },
+            {
+              type: 'CatalogGrid',
+              props: {
+                id: 'drk-cat',
+                title: 'Productos',
+                columnsDesktop: 3,
+                filterCategory: '',
+                onlyDiscounted: false,
+                showSearchBar: true,
+                showCategoryFilter: true,
+                showBadges: true,
+                showPreviousPrice: true,
+                showStockWarning: true,
+                showShortDescription: true,
+                showCategoryHeaderImage: true,
+              },
+            },
+            {
+              type: 'PromisesGrid',
+              props: {
+                id: 'drk-prom',
+                columns: Math.min(3, Math.max(1, realTrustItems.length)) as 1 | 2 | 3,
+                items: realTrustItems,
+              },
+            },
+            {
+              type: 'SocialChannels',
+              props: {
+                id: 'drk-footer',
+                showChannelPills: true,
+                customFooterNote: '',
+              },
+            },
+          ],
+          zones: {},
+        },
       },
     },
-  },
-  {
-    id: 'tpl-campana-promo',
-    name: 'Campaña y Ofertas',
-    category: 'Promociones',
-    tagline: 'Hero promocional arriba, banda de cupones BD y vitrina de descuentos',
-    description:
-      'Enfocado en conversión rápida para temporadas, liquidaciones o lanzamientos con cupones activos y bloque de ofertas.',
-    accentColor: '#be123c',
-    surfaceTone: 'light',
-    structureSummary: ['Portada', 'Hero campaña', 'Promos BD', 'Grilla ofertas', 'Catálogo 4 cols', 'Beneficios'],
-    isBuiltIn: true,
-    configSnapshot: {
-      design: {
-        primaryColor: '#be123c',
-        colorMode: 'automatico',
-        titleFont: 'Directa',
-        bodyFont: 'Moderna',
-        borders: 'redondo',
-        logoPosition: 'left',
-      },
-      display: {
-        groupingMode: 'fluida',
-        groupBySubcategory: false,
-        layoutBlock: 'vertical',
-        cardSize: 'grande',
-        photoRatio: 'estandar',
-        categoryDisplay: 'circulos',
-      },
-      storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 4 },
-      blocks: [
-        {
-          id: 'blk-header',
-          type: 'store_header',
-          label: 'Cabecera y portada de tienda',
-          enabled: true,
-          dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
-          props: { showStatusBadge: true, showDescription: true, showLocation: true, showWhatsappButton: true, showDarkModeToggle: true },
-        },
-        {
-          id: 'blk-hero-cta',
-          type: 'custom_hero',
-          label: 'Hero Campaña Especial',
-          enabled: true,
-          dbBinding: { source: 'custom', autoHideIfEmpty: false, condition: 'always' },
-          props: {
-            badge: 'CAMPAÑA',
-            title: 'Descuentos por tiempo limitado',
-            subtitle: 'Aprovecha precios especiales y coordina tu entrega directo por WhatsApp.',
-            ctaText: 'Ver ofertas',
-          },
-        },
-        {
-          id: 'blk-promos',
-          type: 'promo_banner',
-          label: 'Promociones y cupones (BD)',
-          enabled: true,
-          dbBinding: { source: 'promotions', autoHideIfEmpty: true, condition: 'if_promotions_active' },
-          props: { title: 'Promos y cupones activos' },
-        },
-        {
-          id: 'blk-featured',
-          type: 'featured_carousel',
-          label: 'Carrusel Destacado (BD)',
-          enabled: true,
-          dbBinding: { source: 'featured_products', autoHideIfEmpty: true, condition: 'if_featured_products', maxItems: 10 },
-          props: { title: 'Destacado' },
-        },
-        {
-          id: 'blk-catalog',
-          type: 'catalog_grid',
-          label: 'Catálogo de productos y categorías',
-          enabled: true,
-          dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
-          props: { columnsDesktop: 4, showSearchBar: true, showCategoryFilter: true, showBadges: true, showPreviousPrice: true, showStockWarning: true, showCategoryHeaderImage: true },
-        },
-        {
-          id: 'blk-promises',
-          type: 'promises_grid',
-          label: 'Promesas y beneficios',
-          enabled: true,
-          dbBinding: { source: 'custom', autoHideIfEmpty: false, condition: 'always' },
-        },
+
+    // 6. Radar de Ofertas & Cupones (usa tus descuentos/promos/cupones reales)
+    {
+      id: 'tpl-campana-promo',
+      name:
+        activeCoupons[0]
+          ? `Ofertas · Cupón ${activeCoupons[0]}`
+          : discountedProds.length > 0
+            ? `Ofertas (${discountedProds.length} rebajados)`
+            : 'Vitrina Promocional',
+      category: 'Ofertas y Promos',
+      tagline:
+        activePromos[0]?.name ||
+        (discountedProds.length > 0
+          ? `${discountedProds.length} productos con precio anterior rebajado arriba del catálogo`
+          : 'Prepara promociones y cupones reactivos conectados a tu BD'),
+      description:
+        discountedProds.length > 0 || activePromos.length > 0 || activeCoupons.length > 0
+          ? `Resalta tus promociones reales${activeCoupons[0] ? ` (cupón ${activeCoupons[0]})` : ''}${discountedProds.length > 0 ? ` y ${discountedProds.length} producto(s) con descuento` : ''}.`
+          : `Estructura lista para campañas de ${storeName}: hero superior, banda de promos/cupones BD y grilla 4 columnas.`,
+      accentColor: '#be123c',
+      surfaceTone: 'light',
+      structureSummary: [
+        'Cabecera',
+        activeCoupons[0] ? `Hero ${activeCoupons[0]}` : 'Hero campaña',
+        'Promos BD',
+        ...(discountedProds.length > 0 ? [`Solo ofertas (${discountedProds.length})`] : []),
+        'Catálogo 4 cols',
       ],
-      puckData: {
-        root: { props: { title: 'Campaña y Ofertas' } },
-        content: [
+      isBuiltIn: true,
+      configSnapshot: {
+        design: {
+          primaryColor: '#be123c',
+          colorMode: 'automatico',
+          titleFont: 'Directa',
+          bodyFont: 'Moderna',
+          borders: 'redondo',
+          logoPosition: 'left',
+        },
+        display: {
+          groupingMode: 'fluida',
+          groupBySubcategory: false,
+          layoutBlock: 'vertical',
+          cardSize: 'grande',
+          photoRatio: 'estandar',
+          categoryDisplay: 'circulos',
+        },
+        storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 4 },
+        blocks: [
           {
-            type: 'StoreHeader',
-            props: {
-              id: 'cmp-header',
-              showBanner: true,
-              titleOverride: '',
-              subtitleOverride: '',
-              showStatusBadge: true,
-              showDescription: true,
-              showLocation: true,
-              showWhatsappButton: true,
-              showDarkModeToggle: true,
-            },
+            id: 'blk-header',
+            type: 'store_header',
+            label: 'Cabecera y portada de tienda',
+            enabled: true,
+            dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'CustomHero',
-            props: {
-              id: 'cmp-hero',
-              badge: 'TEMPORADA',
-              title: 'Descuentos por tiempo limitado',
-              subtitle: 'Aprovecha promociones vigentes y aplica tu cupón directamente en el carrito.',
-              ctaText: 'Ver ofertas',
-              ctaHref: '#storefront-catalog',
-              imageUrl: '',
-              styleVariant: 'brand',
-            },
+            id: 'blk-hero-cta',
+            type: 'custom_hero',
+            label: 'Hero Promocional',
+            enabled: true,
+            dbBinding: { source: 'custom', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'PromoBanner',
-            props: {
-              id: 'cmp-promo',
-              title: 'Cupones y promociones vigentes',
-              autoHideIfEmpty: true,
-            },
+            id: 'blk-promos',
+            type: 'promo_banner',
+            label: 'Promociones y cupones (BD)',
+            enabled: true,
+            dbBinding: { source: 'promotions', autoHideIfEmpty: true, condition: 'if_promotions_active' },
           },
           {
-            type: 'FeaturedCarousel',
-            props: {
-              id: 'cmp-feat',
-              title: 'Imperdibles de la semana',
-              maxItems: 10,
-              showBadges: true,
-              autoHideIfEmpty: true,
-            },
+            id: 'blk-catalog',
+            type: 'catalog_grid',
+            label: 'Catálogo de productos',
+            enabled: true,
+            dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'CatalogGrid',
-            props: {
-              id: 'cmp-cat',
-              title: 'Todo el catálogo',
-              columnsDesktop: 4,
-              filterCategory: '',
-              onlyDiscounted: false,
-              showSearchBar: true,
-              showCategoryFilter: true,
-              showBadges: true,
-              showPreviousPrice: true,
-              showStockWarning: true,
-              showShortDescription: false,
-              showCategoryHeaderImage: true,
-            },
-          },
-          {
-            type: 'PromisesGrid',
-            props: {
-              id: 'cmp-prom',
-              columns: 3,
-              items: DEFAULT_PROMISES.map((p) => ({
-                icon: p.icon,
-                title: p.title,
-                description: p.description,
-              })),
-            },
-          },
-          {
-            type: 'SocialChannels',
-            props: {
-              id: 'cmp-footer',
-              showChannelPills: true,
-              customFooterNote: '',
-            },
+            id: 'blk-social',
+            type: 'social_channels',
+            label: 'Canales de atención',
+            enabled: true,
+            dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
           },
         ],
-        zones: {},
+        puckData: {
+          root: { props: { title: storeName } },
+          content: [
+            {
+              type: 'StoreHeader',
+              props: {
+                id: 'cmp-header',
+                showBanner: true,
+                titleOverride: '',
+                subtitleOverride: '',
+                showStatusBadge: true,
+                showDescription: true,
+                showLocation: true,
+                showWhatsappButton: true,
+                showDarkModeToggle: true,
+              },
+            },
+            {
+              type: 'CustomHero',
+              props: {
+                id: 'cmp-hero',
+                badge: activeCoupons[0]
+                  ? `CUPÓN ${activeCoupons[0]}`
+                  : discountedProds.length > 0
+                    ? `${discountedProds.length} EN OFERTA`
+                    : storeRubro || storeName,
+                title: activePromos[0]?.name || (discountedProds.length > 0 ? `Ofertas vigentes en ${storeName}` : storeName),
+                subtitle:
+                  activeCoupons[0]
+                    ? `Aplica el código ${activeCoupons[0]} en tu carrito antes de enviar tu pedido.`
+                    : storeDesc || `${visibleProds.length} productos disponibles en tienda.`,
+                ctaText: 'Ver ofertas',
+                ctaHref: '#storefront-catalog',
+                imageUrl: discountedProds[0]?.imageUrl || heroPhoto,
+                styleVariant: 'brand',
+              },
+            },
+            {
+              type: 'PromoBanner',
+              props: {
+                id: 'cmp-promo',
+                title: activePromos[0]?.name || 'Promociones y cupones vigentes',
+                autoHideIfEmpty: true,
+              },
+            },
+            ...(discountedProds.length > 0
+              ? [
+                  {
+                    type: 'CatalogGrid',
+                    props: {
+                      id: 'cmp-cat-discounted',
+                      title: `Rebajados ahora (${discountedProds.length})`,
+                      columnsDesktop: 4,
+                      filterCategory: '',
+                      onlyDiscounted: true,
+                      showSearchBar: false,
+                      showCategoryFilter: false,
+                      showBadges: true,
+                      showPreviousPrice: true,
+                      showStockWarning: true,
+                      showShortDescription: false,
+                      showCategoryHeaderImage: false,
+                    },
+                  },
+                ]
+              : [
+                  {
+                    type: 'FeaturedCarousel',
+                    props: {
+                      id: 'cmp-feat',
+                      title: 'Destacados',
+                      maxItems: 10,
+                      showBadges: true,
+                      autoHideIfEmpty: true,
+                    },
+                  },
+                ]),
+            {
+              type: 'CatalogGrid',
+              props: {
+                id: 'cmp-cat',
+                title: 'Catálogo completo',
+                columnsDesktop: 4,
+                filterCategory: '',
+                onlyDiscounted: false,
+                showSearchBar: true,
+                showCategoryFilter: true,
+                showBadges: true,
+                showPreviousPrice: true,
+                showStockWarning: true,
+                showShortDescription: false,
+                showCategoryHeaderImage: true,
+              },
+            },
+            {
+              type: 'SocialChannels',
+              props: {
+                id: 'cmp-footer',
+                showChannelPills: true,
+                customFooterNote: '',
+              },
+            },
+          ],
+          zones: {},
+        },
       },
     },
-  },
-  {
-    id: 'tpl-belleza-minimal',
-    name: 'Skincare & Bienestar Minimal',
-    category: 'Belleza y Salud',
-    tagline: 'Estética limpia, tarjetas de categoría, bloque editorial y FAQ de uso',
-    description:
-      'Diseñado para cosmética, cuidado personal, bienestar o marcas artesanales que comunican ingredientes, rutinas y confianza.',
-    accentColor: '#047857',
-    surfaceTone: 'light',
-    structureSummary: ['Portada limpia', 'Destacados', 'Catálogo tarjetas 3 cols', 'Historia / rutina', 'FAQ', 'Pie'],
-    isBuiltIn: true,
-    configSnapshot: {
-      design: {
-        primaryColor: '#047857',
-        colorMode: 'automatico',
-        titleFont: 'Limpia',
-        bodyFont: 'Limpia',
-        borders: 'suave',
-        logoPosition: 'center',
-      },
-      display: {
-        groupingMode: 'fluida',
-        groupBySubcategory: false,
-        layoutBlock: 'vertical',
-        cardSize: 'grande',
-        photoRatio: 'vertical',
-        categoryDisplay: 'tarjetas',
-      },
-      storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 3 },
-      blocks: [
-        {
-          id: 'blk-header',
-          type: 'store_header',
-          label: 'Cabecera y portada de tienda',
-          enabled: true,
-          dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
-          props: { showStatusBadge: true, showDescription: true, showLocation: true, showWhatsappButton: true, showDarkModeToggle: true },
+
+    // 7. Círculos & Entregas Express
+    {
+      id: 'tpl-menu-express',
+      name: 'Círculos & Entregas',
+      category: 'Clásico',
+      tagline:
+        zonesLine
+          ? `Categorías circulares, lista horizontal y envíos (${zonesLine})`
+          : 'Categorías circulares con fotos reales, vista rápida y pagos',
+      description:
+        `Navegación visual por círculos con las categorías de ${storeName}, tarjetas horizontales y tus datos reales de reparto y pago.`,
+      accentColor: '#b45309',
+      surfaceTone: 'warm',
+      structureSummary: ['Portada con horario', 'Aviso horario/envío', 'Catálogo círculos horizontal', 'Envíos y pagos BD'],
+      isBuiltIn: true,
+      configSnapshot: {
+        design: {
+          primaryColor: '#b45309',
+          colorMode: 'automatico',
+          titleFont: 'Directa',
+          bodyFont: 'Limpia',
+          borders: 'redondo',
+          logoPosition: 'left',
         },
-        {
-          id: 'blk-featured',
-          type: 'featured_carousel',
-          label: 'Carrusel Destacado (BD)',
-          enabled: true,
-          dbBinding: { source: 'featured_products', autoHideIfEmpty: true, condition: 'if_featured_products', maxItems: 8 },
-          props: { title: 'Esenciales recomendados' },
+        display: {
+          groupingMode: 'fluida',
+          groupBySubcategory: false,
+          layoutBlock: 'horizontal',
+          cardSize: 'estandar',
+          photoRatio: 'estandar',
+          categoryDisplay: 'circulos',
         },
-        {
-          id: 'blk-catalog',
-          type: 'catalog_grid',
-          label: 'Catálogo de productos y categorías',
-          enabled: true,
-          dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
-          props: { columnsDesktop: 3, showSearchBar: true, showCategoryFilter: true, showBadges: true, showPreviousPrice: true, showStockWarning: true, showCategoryHeaderImage: true },
-        },
-        {
-          id: 'blk-social',
-          type: 'social_channels',
-          label: 'Canales de atención',
-          enabled: true,
-          dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
-        },
-      ],
-      puckData: {
-        root: { props: { title: 'Skincare & Bienestar Minimal' } },
-        content: [
+        storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 2 },
+        blocks: [
           {
-            type: 'StoreHeader',
-            props: {
-              id: 'skn-header',
-              showBanner: true,
-              titleOverride: '',
-              subtitleOverride: '',
-              showStatusBadge: true,
-              showDescription: true,
-              showLocation: true,
-              showWhatsappButton: true,
-              showDarkModeToggle: true,
-            },
+            id: 'blk-header',
+            type: 'store_header',
+            label: 'Cabecera y portada de tienda',
+            enabled: true,
+            dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'FeaturedCarousel',
-            props: {
-              id: 'skn-feat',
-              title: 'Favoritos de rutina',
-              maxItems: 8,
-              showBadges: true,
-              autoHideIfEmpty: true,
-            },
+            id: 'blk-announcement',
+            type: 'announcement_bar',
+            label: 'Barra de aviso',
+            enabled: true,
+            dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'CatalogGrid',
-            props: {
-              id: 'skn-cat',
-              title: 'Nuestra línea',
-              columnsDesktop: 3,
-              filterCategory: '',
-              onlyDiscounted: false,
-              showSearchBar: true,
-              showCategoryFilter: true,
-              showBadges: true,
-              showPreviousPrice: true,
-              showStockWarning: true,
-              showShortDescription: true,
-              showCategoryHeaderImage: true,
-            },
+            id: 'blk-featured',
+            type: 'featured_carousel',
+            label: 'Carrusel Destacado (BD)',
+            enabled: true,
+            dbBinding: { source: 'featured_products', autoHideIfEmpty: true, condition: 'if_featured_products', maxItems: 8 },
           },
           {
-            type: 'RichBanner',
-            props: {
-              id: 'skn-story',
-              kicker: 'Nuestra filosofía',
-              heading: 'Fórmulas honestas pensadas para tu rutina diaria',
-              body: 'Cuéntales a tus clientes qué hace especial a tus productos, tus ingredientes principales o cómo armar su rutina ideal.',
-              imageUrl: '',
-              imagePosition: 'left',
-              buttonText: 'Asesoría por WhatsApp',
-              buttonHref: '#storefront-catalog',
-            },
+            id: 'blk-catalog',
+            type: 'catalog_grid',
+            label: 'Catálogo de productos',
+            enabled: true,
+            dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            type: 'FaqAccordion',
-            props: {
-              id: 'skn-faq',
-              title: 'Preguntas frecuentes',
-              items: [
-                {
-                  question: '¿Cómo saber qué producto va con mi tipo de piel?',
-                  answer: 'Escríbenos directamente por el botón de WhatsApp y te armamos una rutina personalizada.',
-                },
-                {
-                  question: '¿Los envíos tienen seguimiento?',
-                  answer: 'Sí, enviamos tu código de seguimiento apenas sale tu pedido.',
-                },
-              ],
-            },
+            id: 'blk-shipping-payments',
+            type: 'shipping_payments_info',
+            label: 'Zonas de envío y pagos (BD)',
+            enabled: true,
+            dbBinding: { source: 'shipping_zones', autoHideIfEmpty: true, condition: 'if_shipping_active' },
           },
           {
-            type: 'SocialChannels',
-            props: {
-              id: 'skn-footer',
-              showChannelPills: true,
-              customFooterNote: '',
-            },
+            id: 'blk-social',
+            type: 'social_channels',
+            label: 'Canales de atención',
+            enabled: true,
+            dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
           },
         ],
-        zones: {},
+        puckData: {
+          root: { props: { title: storeName } },
+          content: [
+            {
+              type: 'StoreHeader',
+              props: {
+                id: 'fd-header',
+                showBanner: true,
+                titleOverride: '',
+                subtitleOverride: '',
+                showStatusBadge: true,
+                showDescription: true,
+                showLocation: true,
+                showWhatsappButton: true,
+                showDarkModeToggle: true,
+              },
+            },
+            {
+              type: 'AnnouncementBar',
+              props: {
+                id: 'fd-ann',
+                badge: scheduleLabel.slice(0, 14).toUpperCase(),
+                text:
+                  highlightMsg ||
+                  (zonesLine
+                    ? `Entregas en: ${zonesLine}${paymentsLine ? ` · Pagos: ${paymentsLine}` : ''}`
+                    : `${storeName}${paymentsLine ? ` · Pagos: ${paymentsLine}` : ''}`),
+                align: 'center',
+              },
+            },
+            {
+              type: 'FeaturedCarousel',
+              props: {
+                id: 'fd-feat',
+                title: 'Destacados',
+                maxItems: 8,
+                showBadges: true,
+                autoHideIfEmpty: true,
+              },
+            },
+            {
+              type: 'CatalogGrid',
+              props: {
+                id: 'fd-cat',
+                title: 'Categorías y productos',
+                columnsDesktop: 2,
+                filterCategory: '',
+                onlyDiscounted: false,
+                showSearchBar: true,
+                showCategoryFilter: true,
+                showBadges: true,
+                showPreviousPrice: true,
+                showStockWarning: true,
+                showShortDescription: true,
+                showCategoryHeaderImage: true,
+              },
+            },
+            {
+              type: 'ShippingPaymentsInfo',
+              props: {
+                id: 'fd-ship',
+                title: 'Zonas de reparto y medios de pago',
+                autoHideIfEmpty: true,
+              },
+            },
+            {
+              type: 'SocialChannels',
+              props: {
+                id: 'fd-footer',
+                showChannelPills: true,
+                customFooterNote: '',
+              },
+            },
+          ],
+          zones: {},
+        },
       },
     },
-  },
-];
+
+    // 8. Catálogo Rápido Colapsado (+50 productos)
+    {
+      id: 'tpl-rapido-colapsado',
+      name: 'Catálogo Rápido',
+      category: 'Catálogo Rápido',
+      tagline: `${topCategories.length || 'Tus'} categorías colapsadas + búsqueda inmediata`,
+      description:
+        `Oculta el banner superior para ir directo al buscador y a tus ${topCategories.length} categorías colapsadas (${visibleProds.length} ítems).`,
+      accentColor: '#1e3a8a',
+      surfaceTone: 'slate',
+      structureSummary: ['Cabecera compacta', `Categorías colapsadas (${topCategories.length})`, 'Envíos y pagos BD', 'Canales'],
+      isBuiltIn: true,
+      configSnapshot: {
+        design: {
+          primaryColor: '#1e3a8a',
+          colorMode: 'automatico',
+          titleFont: 'Directa',
+          bodyFont: 'Moderna',
+          borders: 'suave',
+          logoPosition: 'left',
+        },
+        display: {
+          groupingMode: 'colapsada',
+          groupBySubcategory: true,
+          layoutBlock: 'horizontal',
+          cardSize: 'compacta',
+          photoRatio: 'estandar',
+          categoryDisplay: 'sellos',
+        },
+        storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 2 },
+        blocks: [
+          {
+            id: 'blk-header',
+            type: 'store_header',
+            label: 'Cabecera de tienda',
+            enabled: true,
+            dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
+          },
+          {
+            id: 'blk-catalog',
+            type: 'catalog_grid',
+            label: 'Catálogo colapsado',
+            enabled: true,
+            dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
+          },
+          {
+            id: 'blk-shipping-payments',
+            type: 'shipping_payments_info',
+            label: 'Zonas de envío y pagos (BD)',
+            enabled: true,
+            dbBinding: { source: 'shipping_zones', autoHideIfEmpty: true, condition: 'if_shipping_active' },
+          },
+          {
+            id: 'blk-social',
+            type: 'social_channels',
+            label: 'Canales de atención',
+            enabled: true,
+            dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
+          },
+        ],
+        puckData: {
+          root: { props: { title: storeName } },
+          content: [
+            {
+              type: 'StoreHeader',
+              props: {
+                id: 'rap-header',
+                showBanner: false,
+                titleOverride: '',
+                subtitleOverride: '',
+                showStatusBadge: true,
+                showDescription: true,
+                showLocation: true,
+                showWhatsappButton: true,
+                showDarkModeToggle: true,
+              },
+            },
+            {
+              type: 'CatalogGrid',
+              props: {
+                id: 'rap-cat',
+                title: 'Índice por categorías',
+                columnsDesktop: 2,
+                filterCategory: '',
+                onlyDiscounted: false,
+                showSearchBar: true,
+                showCategoryFilter: true,
+                showBadges: true,
+                showPreviousPrice: true,
+                showStockWarning: true,
+                showShortDescription: false,
+                showCategoryHeaderImage: true,
+              },
+            },
+            {
+              type: 'ShippingPaymentsInfo',
+              props: {
+                id: 'rap-ship',
+                title: 'Despacho y medios de pago',
+                autoHideIfEmpty: true,
+              },
+            },
+            {
+              type: 'SocialChannels',
+              props: {
+                id: 'rap-footer',
+                showChannelPills: true,
+                customFooterNote: '',
+              },
+            },
+          ],
+          zones: {},
+        },
+      },
+    },
+  ];
+}
+
+export const BUILT_IN_TEMPLATES: MiWebTemplate[] = buildPersonalizedThemeDeck(
+  {
+    username: 'tienda',
+    businessName: 'Mi tienda',
+    country: 'Perú',
+    hasBusinessHours: false,
+  } as StoreSettings,
+  []
+);
 
 export interface BlockDbEvaluation {
   visible: boolean;
@@ -1635,6 +1949,11 @@ export function applyTemplateToConfig(config: MiWebConfig, template: MiWebTempla
 
   const hasAnnBlock = clonedBlocks.some((b) => b.type === 'announcement_bar' && b.enabled);
   const hasPromisesBlock = clonedBlocks.some((b) => b.type === 'promises_grid' && b.enabled);
+  const puckHeader = snap.puckData?.content?.find((c) => c.type === 'StoreHeader');
+  const resolvedCoverVisible =
+    puckHeader && typeof puckHeader.props?.showBanner === 'boolean'
+      ? puckHeader.props.showBanner
+      : config.sections.cover.visible;
 
   return {
     ...config,
@@ -1645,6 +1964,10 @@ export function applyTemplateToConfig(config: MiWebConfig, template: MiWebTempla
     storefrontFields: nextFields,
     sections: {
       ...config.sections,
+      cover: {
+        ...config.sections.cover,
+        visible: resolvedCoverVisible,
+      },
       announcement: {
         ...config.sections.announcement,
         visible: hasAnnBlock,

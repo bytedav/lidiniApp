@@ -402,12 +402,12 @@ export interface MiWebTemplate {
   name: string;
   description: string;
   category?:
-    | 'Moda y Boutique'
-    | 'Comida y Bebidas'
-    | 'Tech y Gadgets'
-    | 'Belleza y Salud'
-    | 'Catálogo Express'
-    | 'Promociones'
+    | 'Clásico'
+    | 'Visual y Galería'
+    | 'Multi-sección'
+    | 'Ofertas y Promos'
+    | 'Oscuro'
+    | 'Catálogo Rápido'
     | 'Personalizada';
   tagline?: string;
   accentColor?: string;

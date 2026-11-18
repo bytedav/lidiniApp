@@ -7,7 +7,11 @@ import {
   StoreCategoryItem,
   StoreSettings,
 } from '../../types';
-import { BUILT_IN_TEMPLATES, applyTemplateToConfig } from './miWebUtils';
+import {
+  applyTemplateToConfig,
+  buildPersonalizedThemeDeck,
+  formatStoreCurrency,
+} from './miWebUtils';
 import { StorefrontRenderer } from './StorefrontRenderer';
 import {
   IoCheckmarkOutline,
@@ -32,12 +36,12 @@ interface TemplateDeckModalProps {
 
 const DECK_CATEGORIES: Array<{ id: string; label: string }> = [
   { id: 'all', label: 'Todos los temas' },
-  { id: 'Moda y Boutique', label: 'Moda y Boutique' },
-  { id: 'Comida y Bebidas', label: 'Comida y Bebidas' },
-  { id: 'Tech y Gadgets', label: 'Tech y Gadgets' },
-  { id: 'Belleza y Salud', label: 'Belleza y Salud' },
-  { id: 'Catálogo Express', label: 'Catálogo Express' },
-  { id: 'Promociones', label: 'Promociones' },
+  { id: 'Clásico', label: 'Clásico' },
+  { id: 'Visual y Galería', label: 'Visual y Galería' },
+  { id: 'Multi-sección', label: 'Multi-sección' },
+  { id: 'Ofertas y Promos', label: 'Ofertas y Promos' },
+  { id: 'Oscuro', label: 'Oscuro' },
+  { id: 'Catálogo Rápido', label: 'Catálogo Rápido' },
   { id: 'custom', label: 'Mis plantillas' },
 ];
 
@@ -57,7 +61,66 @@ const DesktopMonitorIcon: React.FC<{ className?: string }> = ({ className = 'w-3
   </svg>
 );
 
-const ThemeWireframePreview: React.FC<{ template: MiWebTemplate }> = ({ template }) => {
+interface MiniThumbProps {
+  src?: string;
+  label: string;
+  accent: string;
+  isDark?: boolean;
+  className?: string;
+}
+
+const MiniThumb: React.FC<MiniThumbProps> = ({
+  src,
+  label,
+  accent,
+  isDark = false,
+  className = '',
+}) => {
+  const [failed, setFailed] = useState(false);
+  const initial = (label || 'T').trim().slice(0, 1).toUpperCase();
+
+  if (src && !failed) {
+    return (
+      <img
+        src={src}
+        alt={label}
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className={`object-cover ${className}`}
+      />
+    );
+  }
+
+  return (
+    <div
+      style={{
+        backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : `${accent}16`,
+        color: isDark ? '#e2e8f0' : accent,
+      }}
+      className={`flex items-center justify-center font-bold text-[10px] select-none ${className}`}
+    >
+      {initial}
+    </div>
+  );
+};
+
+interface RealDataPreviewProps {
+  template: MiWebTemplate;
+  settings: StoreSettings;
+  products: Product[];
+  categoriesFull?: StoreCategoryItem[];
+  dbContext?: MiWebLiveDbContext | null;
+  config: MiWebConfig;
+}
+
+const RealDataThemeMiniPreview: React.FC<RealDataPreviewProps> = ({
+  template,
+  settings,
+  products,
+  categoriesFull,
+  dbContext,
+  config,
+}) => {
   const snap = template.configSnapshot;
   const accent = snap.design?.primaryColor || template.accentColor || '#164e43';
   const isDark = snap.design?.colorMode === 'oscuro' || template.surfaceTone === 'dark';
@@ -65,6 +128,8 @@ const ThemeWireframePreview: React.FC<{ template: MiWebTemplate }> = ({ template
   const isVertical = snap.display?.layoutBlock === 'vertical';
   const isCollapsed = snap.display?.groupingMode === 'colapsada';
   const catStyle = snap.display?.categoryDisplay || 'sellos';
+  const hideDec = Boolean(config.design.hideDecimals ?? settings.hideDecimals);
+
   const radiusClass =
     snap.design?.borders === 'recto'
       ? 'rounded-none'
@@ -72,167 +137,601 @@ const ThemeWireframePreview: React.FC<{ template: MiWebTemplate }> = ({ template
         ? 'rounded-xl'
         : 'rounded-md';
 
-  const blockTypes = (
-    snap.puckData?.content?.map((c) => c.type) ||
-    snap.blocks.filter((b) => b.enabled).map((b) => b.type)
-  ).map((t) => t.toLowerCase());
+  const storeName = (settings.businessName || settings.username || 'Tu tienda').trim();
+  const logoUrl = config.design.logoUrl || settings.logoUrl || '';
+  const bannerUrl =
+    config.sections.cover.desktopBannerUrl ||
+    settings.bannerUrl ||
+    settings.mobileBannerUrl ||
+    '';
 
-  const hasHero = blockTypes.some((t) => t.includes('hero'));
-  const hasPromo = blockTypes.some((t) => t.includes('promo'));
-  const hasFeatured = blockTypes.some((t) => t.includes('featured'));
-  const hasRich = blockTypes.some((t) => t.includes('rich'));
-  const hasFaq = blockTypes.some((t) => t.includes('faq'));
+  const visibleProds = useMemo(
+    () => products.filter((p) => !p.isArchived && p.productType !== 'Oculto:'),
+    [products]
+  );
+  const featuredProds = useMemo(
+    () => visibleProds.filter((p) => p.isFeatured),
+    [visibleProds]
+  );
+  const discountedProds = useMemo(
+    () =>
+      visibleProds.filter(
+        (p) => p.previousPrice && Number(p.previousPrice) > Number(p.price)
+      ),
+    [visibleProds]
+  );
+
+  const topCategories = useMemo(() => {
+    const map = new Map<string, { name: string; count: number; thumb: string }>();
+    for (const p of visibleProds) {
+      const cName = (p.category || '').trim();
+      if (!cName) continue;
+      const prev = map.get(cName) || { name: cName, count: 0, thumb: '' };
+      map.set(cName, {
+        name: cName,
+        count: prev.count + 1,
+        thumb: prev.thumb || p.imageUrl || p.images?.[0] || '',
+      });
+    }
+    if (categoriesFull && categoriesFull.length > 0) {
+      for (const c of categoriesFull) {
+        if (c.isVisible === false) {
+          map.delete(c.name);
+          continue;
+        }
+        const entry = map.get(c.name);
+        if (entry && c.imageUrl) {
+          entry.thumb = c.imageUrl;
+        }
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.count - a.count);
+  }, [visibleProds, categoriesFull]);
+
+  const topCat1 = topCategories[0];
+  const topCat2 = topCategories[1];
+  const spotlightProd = featuredProds[0] || discountedProds[0] || visibleProds[0] || null;
+  const activeCoupons =
+    dbContext?.coupons.codes ||
+    (settings.coupons || []).filter((c) => c.isActive).map((c) => c.code);
+  const activePromos =
+    dbContext?.promotions.items ||
+    (settings.promotions || []).filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name }));
+  const activeZones = (settings.shippingZones || []).filter((z) => z.isActive);
+  const paymentLabels = [
+    ...(settings.paymentConfig?.mercadoPagoConnected ? ['Mercado Pago'] : []),
+    ...((settings.paymentConfig?.manualMethods || []).filter((m) => m.isActive).map((m) => m.name)),
+  ];
+
+  const puckHeader = snap.puckData?.content?.find((c) => c.type === 'StoreHeader');
+  const showBanner = puckHeader ? puckHeader.props?.showBanner !== false : true;
+  const colsDesktop = snap.storefrontFields?.desktopColumns || 3;
 
   const bgCanvas = isDark
-    ? 'bg-[#0b1210] border-emerald-950/80'
+    ? 'bg-[#0b1210] border-emerald-950/80 text-slate-100'
     : template.surfaceTone === 'warm'
-      ? 'bg-[#faf8f5] border-stone-200'
-      : 'bg-slate-50 border-slate-200';
-  const cardBg = isDark ? 'bg-[#121c18] border-emerald-900/50' : 'bg-white border-slate-200/80';
-  const lineBg = isDark ? 'bg-slate-700' : 'bg-slate-200';
-  const softLineBg = isDark ? 'bg-slate-800' : 'bg-slate-100';
+      ? 'bg-[#faf8f5] border-stone-200 text-slate-900'
+      : 'bg-slate-50 border-slate-200 text-slate-900';
+  const cardBg = isDark
+    ? 'bg-[#121c18] border-emerald-900/50 text-slate-100'
+    : 'bg-white border-slate-200/85 text-slate-900';
+  const mutedText = isDark ? 'text-slate-400' : 'text-slate-500';
+
+  const sampleProds = useMemo(() => {
+    if (template.id === 'tpl-campana-promo' && discountedProds.length > 0) {
+      return [...discountedProds, ...visibleProds.filter((p) => !discountedProds.includes(p))].slice(
+        0,
+        4
+      );
+    }
+    if (template.id === 'tpl-colecciones-reales' && topCat1) {
+      const inCat1 = visibleProds.filter(
+        (p) => (p.category || '').trim().toLowerCase() === topCat1.name.toLowerCase()
+      );
+      if (inCat1.length > 0) return inCat1.slice(0, 3);
+    }
+    return (featuredProds.length > 0 ? featuredProds : visibleProds).slice(0, 4);
+  }, [template.id, discountedProds, visibleProds, featuredProds, topCat1]);
+
+  const scheduleStatus =
+    dbContext?.schedules.statusLabel ||
+    (settings.hasBusinessHours ? 'Horario activo' : 'Abierto 24h');
+
+  const compactHeader = (
+    <div className={`border overflow-hidden shrink-0 ${cardBg} ${radiusClass}`}>
+      {showBanner && bannerUrl && (
+        <div className="h-5 w-full overflow-hidden relative">
+          <MiniThumb
+            src={bannerUrl}
+            label={storeName}
+            accent={accent}
+            isDark={isDark}
+            className="w-full h-full"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/10 to-black/35" />
+        </div>
+      )}
+      <div
+        className={`px-2 py-1.5 flex items-center gap-1.5 ${
+          isCentered ? 'justify-center text-center' : 'justify-between'
+        }`}
+      >
+        <div className={`flex items-center gap-1.5 min-w-0 ${isCentered ? 'flex-col gap-0.5' : ''}`}>
+          <MiniThumb
+            src={logoUrl}
+            label={storeName}
+            accent={accent}
+            isDark={isDark}
+            className="w-4.5 h-4.5 rounded-full shrink-0 border border-white/60"
+          />
+          <div className="min-w-0">
+            <p className="text-[9.5px] font-bold leading-none truncate max-w-[140px]">
+              {storeName}
+            </p>
+            {!isCentered && (
+              <p className={`text-[7.5px] leading-tight truncate max-w-[130px] ${mutedText}`}>
+                {settings.category || scheduleStatus}
+              </p>
+            )}
+          </div>
+        </div>
+        {!isCentered && (
+          <span
+            style={{ backgroundColor: accent }}
+            className={`px-1.5 py-0.5 text-[7px] font-bold text-white shrink-0 ${radiusClass}`}
+          >
+            {visibleProds.length} ítems
+          </span>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <div
-      className={`w-full h-44 border overflow-hidden p-2.5 flex flex-col gap-1.5 select-none transition-transform duration-200 group-hover:scale-[1.01] ${bgCanvas} ${radiusClass}`}
+      className={`w-full h-48 border overflow-hidden p-2 flex flex-col gap-1.5 select-none transition-transform duration-200 group-hover:scale-[1.01] ${bgCanvas} ${radiusClass}`}
     >
-      {/* Store Header Wireframe */}
-      <div className={`border p-2 shrink-0 ${cardBg} ${radiusClass}`}>
-        <div
-          className={`flex items-center gap-2 ${
-            isCentered ? 'flex-col text-center' : 'justify-between'
-          }`}
-        >
-          <div className={`flex items-center gap-1.5 ${isCentered ? 'flex-col' : ''}`}>
-            <div
-              style={{ backgroundColor: accent }}
-              className="w-5 h-5 rounded-full shrink-0 border border-white/40"
-            />
-            <div className={`space-y-1 ${isCentered ? 'flex flex-col items-center' : ''}`}>
-              <div className={`h-2 w-16 rounded-xs ${lineBg}`} />
-              <div className={`h-1.5 w-10 rounded-xs ${softLineBg}`} />
-            </div>
-          </div>
-          {!isCentered && (
-            <div style={{ backgroundColor: accent }} className="w-4 h-4 rounded-full opacity-85" />
-          )}
-        </div>
-      </div>
+      {compactHeader}
 
-      {/* Optional Hero or Promo Strip */}
-      {hasHero ? (
-        <div
-          style={{ backgroundColor: accent }}
-          className={`px-2.5 py-2 shrink-0 flex items-center justify-between ${radiusClass}`}
-        >
-          <div className="space-y-1">
-            <div className="h-1.5 w-20 bg-white/90 rounded-xs" />
-            <div className="h-1 w-14 bg-white/55 rounded-xs" />
-          </div>
-          <div className={`h-3 w-8 bg-white/95 ${radiusClass}`} />
-        </div>
-      ) : hasPromo ? (
-        <div
-          style={{ backgroundColor: `${accent}20`, borderColor: `${accent}45` }}
-          className={`border px-2 py-1 shrink-0 flex items-center justify-between ${radiusClass}`}
-        >
-          <div style={{ backgroundColor: accent }} className="h-1.5 w-20 rounded-xs opacity-80" />
-          <div style={{ backgroundColor: accent }} className="h-2.5 w-6 rounded-xs" />
-        </div>
-      ) : null}
-
-      {/* Categories Strip */}
-      {catStyle === 'circulos' && (
-        <div className="flex items-center gap-1.5 px-0.5 shrink-0">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              style={i === 0 ? { borderColor: accent } : undefined}
-              className={`w-4 h-4 rounded-full border ${
-                i === 0 ? '' : isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-white'
-              }`}
-            />
-          ))}
-        </div>
-      )}
-      {catStyle === 'tarjetas' && (
-        <div className="grid grid-cols-3 gap-1 shrink-0">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className={`h-3.5 border px-1 flex items-center ${cardBg} ${radiusClass}`}>
-              <div className={`h-1 w-full rounded-xs ${lineBg}`} />
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Featured Row if present and not hero */}
-      {hasFeatured && !hasHero && (
-        <div className="grid grid-cols-3 gap-1 shrink-0">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className={`h-6 border p-1 flex flex-col justify-between ${cardBg} ${radiusClass}`}>
-              <div className={`h-2.5 w-full rounded-xs ${softLineBg}`} />
-              <div style={{ backgroundColor: accent }} className="h-1 w-6 rounded-xs opacity-70" />
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Catalog Grid Structure */}
-      <div className="flex-1 min-h-0 overflow-hidden">
-        {isCollapsed ? (
-          <div className="space-y-1">
-            {[0, 1, 2].map((i) => (
+      {/* Layout 1: ColumnsLayout Split by Real Top Categories */}
+      {template.id === 'tpl-colecciones-reales' && (
+        <>
+          <div className="grid grid-cols-2 gap-1.5 shrink-0">
+            {[topCat1, topCat2].map((cat, idx) => (
               <div
-                key={i}
+                key={idx}
+                className={`border p-1.5 flex items-center gap-1.5 min-w-0 ${cardBg} ${radiusClass}`}
+              >
+                <MiniThumb
+                  src={cat?.thumb || spotlightProd?.imageUrl || ''}
+                  label={cat?.name || storeName}
+                  accent={accent}
+                  isDark={isDark}
+                  className={`w-7 h-7 shrink-0 ${radiusClass}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[8.5px] font-bold truncate leading-tight">
+                    {cat ? cat.name : idx === 1 && activeZones[0] ? activeZones[0].name : storeName}
+                  </p>
+                  <p className={`text-[7.5px] truncate ${mutedText}`}>
+                    {cat ? `${cat.count} prod.` : 'Envíos activos'}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 flex-1 min-h-0">
+            {sampleProds.slice(0, 3).map((p) => (
+              <div
+                key={p.id}
+                className={`border p-1 flex flex-col justify-between min-h-0 overflow-hidden ${cardBg} ${radiusClass}`}
+              >
+                <MiniThumb
+                  src={p.imageUrl || p.images?.[0]}
+                  label={p.name}
+                  accent={accent}
+                  isDark={isDark}
+                  className={`w-full flex-1 min-h-0 ${radiusClass}`}
+                />
+                <div className="pt-1 shrink-0">
+                  <p className="text-[7.5px] font-semibold truncate leading-tight">{p.name}</p>
+                  <p style={{ color: accent }} className="text-[7.5px] font-bold tabular-nums">
+                    {formatStoreCurrency(p.price, settings, hideDec)}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {/* Layout 2: Spotlight Hero Product */}
+      {template.id === 'tpl-producto-estrella' && (
+        <>
+          <div className={`border p-1.5 flex items-center gap-2 shrink-0 ${cardBg} ${radiusClass}`}>
+            <div className="flex-1 min-w-0 space-y-0.5">
+              <p
+                style={{ color: accent }}
+                className="text-[7px] font-extrabold uppercase tracking-wider truncate"
+              >
+                {spotlightProd?.category || settings.category || 'Destacado'}
+              </p>
+              <p className="text-[9.5px] font-bold leading-tight truncate">
+                {spotlightProd?.name || storeName}
+              </p>
+              <p className={`text-[7.5px] truncate ${mutedText}`}>
+                {spotlightProd
+                  ? `${formatStoreCurrency(spotlightProd.price, settings, hideDec)}${
+                      activeZones[0] ? ` · ${activeZones[0].name}` : ''
+                    }`
+                  : settings.description || scheduleStatus}
+              </p>
+            </div>
+            <MiniThumb
+              src={spotlightProd?.imageUrl || spotlightProd?.images?.[0] || bannerUrl}
+              label={spotlightProd?.name || storeName}
+              accent={accent}
+              isDark={isDark}
+              className={`w-12 h-11 shrink-0 ${radiusClass}`}
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 flex-1 min-h-0">
+            {sampleProds.slice(0, 3).map((p) => (
+              <div
+                key={p.id}
+                className={`border p-1 flex flex-col justify-between min-h-0 overflow-hidden ${cardBg} ${radiusClass}`}
+              >
+                <MiniThumb
+                  src={p.imageUrl || p.images?.[0]}
+                  label={p.name}
+                  accent={accent}
+                  isDark={isDark}
+                  className={`w-full flex-1 min-h-0 ${radiusClass}`}
+                />
+                <div className="pt-0.5 shrink-0">
+                  <p className="text-[7.5px] font-semibold truncate">{p.name}</p>
+                  <p style={{ color: accent }} className="text-[7.5px] font-bold tabular-nums">
+                    {formatStoreCurrency(p.price, settings, hideDec)}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {/* Layout 3: Showroom Nocturno (Dark Mode with Hero Backdrop) */}
+      {template.id === 'tpl-showroom-nocturno' && (
+        <>
+          <div
+            className={`relative border border-emerald-900/60 overflow-hidden px-2.5 py-2 shrink-0 flex items-center justify-between gap-2 bg-[#101c17] ${radiusClass}`}
+          >
+            {(bannerUrl || spotlightProd?.imageUrl) && (
+              <img
+                src={bannerUrl || spotlightProd?.imageUrl}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
+              />
+            )}
+            <div className="relative z-10 min-w-0">
+              <p className="text-[7px] font-bold uppercase tracking-wider text-emerald-300 truncate">
+                {settings.category || scheduleStatus}
+              </p>
+              <p className="text-[10px] font-bold text-white truncate">{storeName}</p>
+              <p className="text-[7.5px] text-slate-300 truncate">
+                {activeZones.length > 0
+                  ? `${activeZones.map((z) => z.name).slice(0, 2).join(' · ')}`
+                  : `${visibleProds.length} productos`}
+              </p>
+            </div>
+            <span
+              style={{ backgroundColor: accent }}
+              className={`relative z-10 px-2 py-1 text-[7.5px] font-bold text-white shrink-0 ${radiusClass}`}
+            >
+              Ver catálogo
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 flex-1 min-h-0">
+            {sampleProds.slice(0, 3).map((p) => (
+              <div
+                key={p.id}
+                className={`border p-1 flex flex-col justify-between min-h-0 overflow-hidden ${cardBg} ${radiusClass}`}
+              >
+                <MiniThumb
+                  src={p.imageUrl || p.images?.[0]}
+                  label={p.name}
+                  accent={accent}
+                  isDark
+                  className={`w-full flex-1 min-h-0 ${radiusClass}`}
+                />
+                <div className="pt-0.5 shrink-0">
+                  <p className="text-[7.5px] font-semibold truncate text-slate-100">{p.name}</p>
+                  <p className="text-[7.5px] font-bold text-emerald-300 tabular-nums">
+                    {formatStoreCurrency(p.price, settings, hideDec)}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {/* Layout 4: Ofertas & Cupones Reales */}
+      {template.id === 'tpl-campana-promo' && (
+        <>
+          <div
+            style={{ backgroundColor: accent }}
+            className={`px-2.5 py-1.5 text-white shrink-0 flex items-center justify-between gap-2 ${radiusClass}`}
+          >
+            <div className="min-w-0">
+              <p className="text-[7px] font-extrabold uppercase tracking-wider text-white/85 truncate">
+                {activeCoupons[0]
+                  ? `CUPÓN ${activeCoupons[0]}`
+                  : discountedProds.length > 0
+                    ? `${discountedProds.length} PRODUCTOS EN OFERTA`
+                    : settings.category || storeName}
+              </p>
+              <p className="text-[9px] font-bold truncate">
+                {activePromos[0]?.name || `Promociones de ${storeName}`}
+              </p>
+            </div>
+            <MiniThumb
+              src={discountedProds[0]?.imageUrl || spotlightProd?.imageUrl || ''}
+              label={storeName}
+              accent="#ffffff"
+              isDark
+              className={`w-7 h-7 shrink-0 border border-white/40 ${radiusClass}`}
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 flex-1 min-h-0">
+            {sampleProds.slice(0, 3).map((p) => {
+              const hasDisc = p.previousPrice && Number(p.previousPrice) > Number(p.price);
+              return (
+                <div
+                  key={p.id}
+                  className={`border p-1 flex flex-col justify-between min-h-0 overflow-hidden ${cardBg} ${radiusClass}`}
+                >
+                  <MiniThumb
+                    src={p.imageUrl || p.images?.[0]}
+                    label={p.name}
+                    accent={accent}
+                    isDark={isDark}
+                    className={`w-full flex-1 min-h-0 ${radiusClass}`}
+                  />
+                  <div className="pt-0.5 shrink-0">
+                    <p className="text-[7.5px] font-semibold truncate">{p.name}</p>
+                    <div className="flex items-center gap-1">
+                      <span style={{ color: accent }} className="text-[7.5px] font-bold tabular-nums">
+                        {formatStoreCurrency(p.price, settings, hideDec)}
+                      </span>
+                      {hasDisc && (
+                        <span className="text-[6.5px] line-through text-slate-400 tabular-nums">
+                          {formatStoreCurrency(p.previousPrice!, settings, hideDec)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {/* Layout 5: Galería Visual 4 Cols (3:4 Photos) */}
+      {template.id === 'tpl-boutique-vertical' && (
+        <div className="grid grid-cols-4 gap-1 flex-1 min-h-0">
+          {sampleProds.slice(0, 4).map((p) => (
+            <div
+              key={p.id}
+              className={`border p-0.5 flex flex-col justify-between min-h-0 overflow-hidden ${cardBg} ${radiusClass}`}
+            >
+              <MiniThumb
+                src={p.imageUrl || p.images?.[0]}
+                label={p.name}
+                accent={accent}
+                isDark={isDark}
+                className="w-full flex-1 min-h-0"
+              />
+              <div className="px-0.5 py-0.5 shrink-0">
+                <p className="text-[7px] font-semibold truncate">{p.name}</p>
+                <p style={{ color: accent }} className="text-[7px] font-bold tabular-nums">
+                  {formatStoreCurrency(p.price, settings, hideDec)}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Layout 6: Círculos & Entregas Express */}
+      {template.id === 'tpl-menu-express' && (
+        <>
+          {topCategories.length > 0 && (
+            <div className="flex items-center gap-2 px-0.5 shrink-0 overflow-hidden">
+              {topCategories.slice(0, 5).map((c) => (
+                <div key={c.name} className="flex flex-col items-center gap-0.5 w-9 shrink-0">
+                  <MiniThumb
+                    src={c.thumb}
+                    label={c.name}
+                    accent={accent}
+                    isDark={isDark}
+                    className="w-6 h-6 rounded-full border border-slate-200"
+                  />
+                  <span className="text-[6.5px] font-medium truncate w-full text-center">
+                    {c.name}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="space-y-1 flex-1 min-h-0 overflow-hidden">
+            {sampleProds.slice(0, 2).map((p) => (
+              <div
+                key={p.id}
+                className={`border p-1 flex items-center gap-2 ${cardBg} ${radiusClass}`}
+              >
+                <MiniThumb
+                  src={p.imageUrl || p.images?.[0]}
+                  label={p.name}
+                  accent={accent}
+                  isDark={isDark}
+                  className={`w-8 h-7 shrink-0 ${radiusClass}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[8px] font-semibold truncate">{p.name}</p>
+                  <p style={{ color: accent }} className="text-[7.5px] font-bold tabular-nums">
+                    {formatStoreCurrency(p.price, settings, hideDec)}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+          {(activeZones.length > 0 || paymentLabels.length > 0) && (
+            <p className={`text-[7px] truncate shrink-0 ${mutedText}`}>
+              {activeZones.length > 0 ? `Envíos: ${activeZones.map((z) => z.name).slice(0, 2).join(', ')}` : ''}
+              {activeZones.length > 0 && paymentLabels.length > 0 ? ' · ' : ''}
+              {paymentLabels.length > 0 ? paymentLabels.slice(0, 2).join(', ') : ''}
+            </p>
+          )}
+        </>
+      )}
+
+      {/* Layout 7: Catálogo Rápido Colapsado */}
+      {template.id === 'tpl-rapido-colapsado' && (
+        <>
+          <div className={`border px-2 py-1 text-[7.5px] flex items-center justify-between shrink-0 ${cardBg} ${radiusClass} ${mutedText}`}>
+            <span className="truncate">Buscar entre {visibleProds.length} productos...</span>
+            <span>{topCategories.length} cat.</span>
+          </div>
+          <div className="space-y-1 flex-1 min-h-0 overflow-hidden">
+            {(topCategories.length > 0
+              ? topCategories.slice(0, 3)
+              : [{ name: storeName, count: visibleProds.length, thumb: spotlightProd?.imageUrl || '' }]
+            ).map((c, idx) => (
+              <div
+                key={c.name}
                 className={`border px-2 py-1.5 flex items-center justify-between ${cardBg} ${radiusClass}`}
               >
-                <div className="flex items-center gap-1.5">
-                  <div className={`w-2.5 h-2.5 rounded-xs ${softLineBg}`} />
-                  <div className={`h-1.5 w-20 rounded-xs ${lineBg}`} />
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <MiniThumb
+                    src={c.thumb}
+                    label={c.name}
+                    accent={accent}
+                    isDark={isDark}
+                    className={`w-4 h-4 shrink-0 ${radiusClass}`}
+                  />
+                  <span className="text-[8px] font-bold truncate">{c.name}</span>
                 </div>
-                <div className={`w-1.5 h-1.5 rounded-full ${lineBg}`} />
+                <span className={`text-[7.5px] tabular-nums shrink-0 ${mutedText}`}>
+                  {c.count} {idx === 0 ? '▾' : '▸'}
+                </span>
               </div>
             ))}
           </div>
-        ) : isVertical ? (
-          <div className="grid grid-cols-3 gap-1.5 h-full">
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className={`border p-1 flex flex-col justify-between ${cardBg} ${radiusClass}`}
-              >
-                <div className={`flex-1 w-full rounded-xs ${softLineBg}`} />
-                <div className="pt-1 space-y-0.5">
-                  <div className={`h-1.5 w-full rounded-xs ${lineBg}`} />
-                  <div style={{ backgroundColor: accent }} className="h-1 w-1/2 rounded-xs opacity-80" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="space-y-1">
-            {[0, 1].map((i) => (
-              <div
-                key={i}
-                className={`border p-1.5 flex items-center gap-2 ${cardBg} ${radiusClass}`}
-              >
-                <div className={`w-7 h-6 shrink-0 rounded-xs ${softLineBg}`} />
-                <div className="flex-1 space-y-1">
-                  <div className={`h-1.5 w-4/5 rounded-xs ${lineBg}`} />
-                  <div style={{ backgroundColor: accent }} className="h-1 w-1/3 rounded-xs opacity-75" />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+        </>
+      )}
 
-      {/* Footer / Rich / FAQ hint */}
-      {(hasRich || hasFaq) && (
-        <div className={`h-2 border px-1.5 flex items-center justify-between shrink-0 ${cardBg} ${radiusClass}`}>
-          <div className={`h-1 w-12 rounded-xs ${lineBg}`} />
-          <div className={`h-1 w-6 rounded-xs ${softLineBg}`} />
-        </div>
+      {/* Layout 8: Clásico Directo + Any Custom Saved Template */}
+      {![
+        'tpl-colecciones-reales',
+        'tpl-producto-estrella',
+        'tpl-showroom-nocturno',
+        'tpl-campana-promo',
+        'tpl-boutique-vertical',
+        'tpl-menu-express',
+        'tpl-rapido-colapsado',
+      ].includes(template.id) && (
+        <>
+          {(settings.highlightMessage || settings.description) && (
+            <div
+              style={{ backgroundColor: `${accent}14`, borderColor: `${accent}30` }}
+              className={`border px-2 py-1 shrink-0 ${radiusClass}`}
+            >
+              <p style={{ color: accent }} className="text-[7.5px] font-semibold truncate">
+                {settings.highlightMessage || settings.description}
+              </p>
+            </div>
+          )}
+
+          {catStyle === 'circulos' && topCategories.length > 0 && (
+            <div className="flex items-center gap-1.5 px-0.5 shrink-0 overflow-hidden">
+              {topCategories.slice(0, 5).map((c) => (
+                <MiniThumb
+                  key={c.name}
+                  src={c.thumb}
+                  label={c.name}
+                  accent={accent}
+                  isDark={isDark}
+                  className="w-5 h-5 rounded-full border border-slate-200 shrink-0"
+                />
+              ))}
+            </div>
+          )}
+
+          {isCollapsed ? (
+            <div className="space-y-1 flex-1 min-h-0 overflow-hidden">
+              {topCategories.slice(0, 3).map((c) => (
+                <div
+                  key={c.name}
+                  className={`border px-2 py-1 flex items-center justify-between ${cardBg} ${radiusClass}`}
+                >
+                  <span className="text-[8px] font-semibold truncate">{c.name}</span>
+                  <span className={`text-[7.5px] ${mutedText}`}>{c.count}</span>
+                </div>
+              ))}
+            </div>
+          ) : isVertical ? (
+            <div
+              className={`grid ${colsDesktop >= 4 ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5 flex-1 min-h-0`}
+            >
+              {sampleProds.slice(0, colsDesktop >= 4 ? 4 : 3).map((p) => (
+                <div
+                  key={p.id}
+                  className={`border p-1 flex flex-col justify-between min-h-0 overflow-hidden ${cardBg} ${radiusClass}`}
+                >
+                  <MiniThumb
+                    src={p.imageUrl || p.images?.[0]}
+                    label={p.name}
+                    accent={accent}
+                    isDark={isDark}
+                    className={`w-full flex-1 min-h-0 ${radiusClass}`}
+                  />
+                  <div className="pt-0.5 shrink-0">
+                    <p className="text-[7.5px] font-semibold truncate">{p.name}</p>
+                    <p style={{ color: accent }} className="text-[7.5px] font-bold tabular-nums">
+                      {formatStoreCurrency(p.price, settings, hideDec)}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-1 flex-1 min-h-0 overflow-hidden">
+              {sampleProds.slice(0, 2).map((p) => (
+                <div
+                  key={p.id}
+                  className={`border p-1 flex items-center gap-2 ${cardBg} ${radiusClass}`}
+                >
+                  <MiniThumb
+                    src={p.imageUrl || p.images?.[0]}
+                    label={p.name}
+                    accent={accent}
+                    isDark={isDark}
+                    className={`w-8 h-7 shrink-0 ${radiusClass}`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[8px] font-semibold truncate">{p.name}</p>
+                    <p style={{ color: accent }} className="text-[7.5px] font-bold tabular-nums">
+                      {formatStoreCurrency(p.price, settings, hideDec)}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -257,14 +756,19 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
 
+  const personalizedBuiltIn = useMemo(
+    () => buildPersonalizedThemeDeck(settings, products, categoriesFull, dbContext),
+    [settings, products, categoriesFull, dbContext]
+  );
+
   const allTemplates = useMemo(() => {
     const custom = (config.savedTemplates || []).map((t) => ({
       ...t,
       category: t.category || ('Personalizada' as const),
       isBuiltIn: false,
     }));
-    return { builtIn: BUILT_IN_TEMPLATES, custom };
-  }, [config.savedTemplates]);
+    return { builtIn: personalizedBuiltIn, custom };
+  }, [config.savedTemplates, personalizedBuiltIn]);
 
   const filteredTemplates = useMemo(() => {
     if (selectedCategory === 'custom') return allTemplates.custom;
@@ -294,14 +798,14 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
       aria-label="Baraja de plantillas web"
     >
       <div className="bg-white w-full max-w-[1220px] h-[92dvh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
-        {/* Clean Header */}
         <header className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-4 shrink-0 bg-white">
           <div className="min-w-0">
             <h2 className="text-[17px] font-bold text-slate-900 leading-tight truncate">
               Baraja de plantillas web
             </h2>
             <p className="text-[12px] text-slate-500 mt-0.5 truncate">
-              Estructuras de temas listos para tu tienda. Tu logo, productos y enlaces se mantienen intactos.
+              Temas generados con tus productos, categorías, promociones y envíos reales de{' '}
+              {settings.businessName || settings.username || 'tu tienda'}.
             </p>
           </div>
 
@@ -324,7 +828,6 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
           </div>
         </header>
 
-        {/* Save current design drawer row */}
         {saveOpen && (
           <div className="px-5 py-3 bg-[#f0fdf4]/70 border-b border-emerald-200/70 flex flex-wrap items-center gap-2.5 shrink-0">
             <input
@@ -359,7 +862,6 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
           </div>
         )}
 
-        {/* Filter Bar */}
         <div className="px-5 py-2.5 border-b border-slate-100 bg-slate-50/70 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
           {DECK_CATEGORIES.map((cat) => {
             const isAct = selectedCategory === cat.id;
@@ -387,10 +889,8 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
           })}
         </div>
 
-        {/* Main Content: Deck Grid OR Live Storefront Preview Split */}
         {previewTemplate && previewConfig ? (
           <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-            {/* Left summary column */}
             <div className="w-full lg:w-[340px] border-b lg:border-b-0 lg:border-r border-slate-200 p-5 flex flex-col justify-between gap-4 bg-white shrink-0 overflow-y-auto">
               <div className="space-y-4">
                 <button
@@ -480,7 +980,6 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
               </div>
             </div>
 
-            {/* Right Live Preview Stage using merchant's real products */}
             <div className="flex-1 min-h-0 bg-slate-100 p-4 sm:p-6 flex items-center justify-center overflow-hidden">
               {previewViewport === 'mobile' ? (
                 <div className="w-[375px] h-full max-h-[700px] bg-white rounded-[24px] shadow-2xl border border-slate-200 overflow-y-auto">
@@ -543,9 +1042,15 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
                       }`}
                     >
                       <div className="space-y-3">
-                        {/* Visual Wireframe Preview */}
                         <div className="relative">
-                          <ThemeWireframePreview template={tpl} />
+                          <RealDataThemeMiniPreview
+                            template={tpl}
+                            settings={settings}
+                            products={products}
+                            categoriesFull={categoriesFull}
+                            dbContext={dbContext}
+                            config={config}
+                          />
                           {!tpl.isBuiltIn && (
                             <button
                               type="button"
@@ -558,7 +1063,6 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
                           )}
                         </div>
 
-                        {/* Clean Typographic Metadata (no pill boxes) */}
                         <div className="space-y-1">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5 text-[11px] text-slate-500 truncate">
@@ -593,7 +1097,6 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
                         )}
                       </div>
 
-                      {/* Actions */}
                       <div className="flex items-center gap-2 pt-1">
                         <button
                           type="button"
