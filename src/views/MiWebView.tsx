@@ -54,6 +54,14 @@ import {
   evaluateBlockDbStatus,
   MI_WEB_FONT_OPTIONS,
 } from './miweb/miWebUtils';
+import type { Data as PuckData } from '@measured/puck';
+import { MiWebPuckEditor } from './miweb/MiWebPuckEditor';
+import {
+  applyAiFillToPuckData,
+  applyTemplateWithPuck,
+  miWebConfigToPuckData,
+  syncPuckDataToMiWebConfig,
+} from './miweb/puckAdapter';
 import { StorefrontRenderer } from './miweb/StorefrontRenderer';
 import {
   fetchMiWebLiveContextApi,
@@ -320,13 +328,16 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       setDraftDisabledReason(settings.disabledReason || '');
       setDraftCategories(buildInitialCategories());
       setCategoriesDirty(false);
+      setPuckSessionKey((k) => k + 1);
     }
   }, [settings.id]);
 
   // UI Navigation states
   const [viewport, setViewport] = useState<'mobile' | 'desktop'>('mobile');
-  const [activeRail, setActiveRail] = useState<RailTab | null>('diseno');
+  const [activeRail, setActiveRail] = useState<RailTab | null>('secciones');
   const [mobileSheetTab, setMobileSheetTab] = useState<RailTab | null>(null);
+  const [mobilePuckOpen, setMobilePuckOpen] = useState<boolean>(false);
+  const [puckSessionKey, setPuckSessionKey] = useState<number>(0);
   const [selectedSectionEditor, setSelectedSectionEditor] = useState<MiWebSectionKey | null>(null);
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
   const [seccionesSubTab, setSeccionesSubTab] = useState<'bloques' | 'plantillas'>('bloques');
@@ -427,30 +438,45 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     notifyAction('Bloque eliminado del lienzo');
   };
 
+  const handlePuckDataChange = useCallback((nextPuckData: PuckData) => {
+    setDraft((prev) => syncPuckDataToMiWebConfig(prev, nextPuckData));
+  }, []);
+
   const handleApplyTemplate = (tpl: MiWebTemplate) => {
-    setDraft((prev) => applyTemplateToConfig(prev, tpl));
+    setDraft((prev) => applyTemplateWithPuck(prev, tpl, settings));
     setSelectedBlockId(null);
+    setPuckSessionKey((k) => k + 1);
     notifyAction(`Plantilla "${tpl.name}" aplicada`);
   };
 
-  const handleSaveCustomTemplate = () => {
-    const cleanName = newTemplateName.trim();
+  const handleSaveCustomTemplate = (
+    customName?: string,
+    customDesc?: string,
+    customPuckData?: PuckData
+  ) => {
+    const cleanName = (customName ?? newTemplateName).trim();
     if (!cleanName) {
       notifyAction('Escribe un nombre para tu plantilla', 'error');
       return;
     }
+    const resolvedDesc = (customDesc ?? newTemplateDesc).trim();
+    const effectivePuck = customPuckData || miWebConfigToPuckData(draft, settings);
+    const syncedDraft = syncPuckDataToMiWebConfig(draft, effectivePuck);
     const newTpl: MiWebTemplate = {
       id: `tpl-custom-${Date.now()}`,
       name: cleanName,
       description:
-        newTemplateDesc.trim() ||
-        `${activeBlocks.filter((b) => b.enabled).length} bloques · ${
+        resolvedDesc ||
+        `${effectivePuck.content.length} bloques · ${
           draft.display.layoutBlock === 'vertical' ? 'Vertical' : 'Horizontal'
         }`,
       isBuiltIn: false,
       createdAt: new Date().toISOString(),
       configSnapshot: {
         blocks: JSON.parse(JSON.stringify(activeBlocks)),
+        puckData: syncedDraft.puckData
+          ? JSON.parse(JSON.stringify(syncedDraft.puckData))
+          : null,
         design: {
           borders: draft.design.borders,
           titleFont: draft.design.titleFont,
@@ -469,12 +495,23 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     };
     setDraft((prev) => ({
       ...prev,
+      puckData: syncedDraft.puckData,
       activeTemplateId: newTpl.id,
       savedTemplates: [newTpl, ...(prev.savedTemplates || [])],
     }));
-    setNewTemplateName('');
-    setNewTemplateDesc('');
+    if (customName === undefined) {
+      setNewTemplateName('');
+      setNewTemplateDesc('');
+    }
     notifyAction(`Plantilla "${cleanName}" guardada`);
+  };
+
+  const handleDeleteCustomTemplate = (templateId: string) => {
+    setDraft((prev) => ({
+      ...prev,
+      savedTemplates: (prev.savedTemplates || []).filter((t) => t.id !== templateId),
+    }));
+    notifyAction('Plantilla eliminada');
   };
 
   const handleToggleOrderFieldDb = async (
@@ -617,38 +654,46 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         return;
       }
       const g = res.generated;
-      setDraft((prev) => ({
-        ...prev,
-        sections: {
-          ...prev.sections,
-          announcement: {
-            ...prev.sections.announcement,
-            visible: true,
-            text: g.announcementText,
+      setDraft((prev) => {
+        const nextWithSections: MiWebConfig = {
+          ...prev,
+          sections: {
+            ...prev.sections,
+            announcement: {
+              ...prev.sections.announcement,
+              visible: true,
+              text: g.announcementText,
+            },
+            cover: {
+              ...prev.sections.cover,
+              visible: true,
+              title: g.coverTitle,
+              subtitle: g.coverSubtitle,
+              ctaText: g.coverCtaText,
+            },
+            catalog: {
+              ...prev.sections.catalog,
+              title: g.catalogTitle,
+            },
+            promises: {
+              ...prev.sections.promises,
+              visible: true,
+              items: g.promises.map((item, idx) => ({
+                id: `prom-ai-${Date.now()}-${idx}`,
+                icon: item.icon,
+                title: item.title,
+                description: item.description,
+              })),
+            },
           },
-          cover: {
-            ...prev.sections.cover,
-            visible: true,
-            title: g.coverTitle,
-            subtitle: g.coverSubtitle,
-            ctaText: g.coverCtaText,
-          },
-          catalog: {
-            ...prev.sections.catalog,
-            title: g.catalogTitle,
-          },
-          promises: {
-            ...prev.sections.promises,
-            visible: true,
-            items: g.promises.map((item, idx) => ({
-              id: `prom-ai-${Date.now()}-${idx}`,
-              icon: item.icon,
-              title: item.title,
-              description: item.description,
-            })),
-          },
-        },
-      }));
+        };
+        const nextPuck = applyAiFillToPuckData(
+          miWebConfigToPuckData(nextWithSections, settings),
+          g
+        );
+        return syncPuckDataToMiWebConfig(nextWithSections, nextPuck);
+      });
+      setPuckSessionKey((k) => k + 1);
       notifyAction('Secciones rellenadas con IA. Revisa y pulsa Publicar.');
     } finally {
       setIsAiFilling(false);
@@ -1433,6 +1478,20 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             </button>
           </div>
 
+          {isMobileSheet && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheetTab(null);
+                setMobilePuckOpen(true);
+              }}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-bold flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+            >
+              <IoLayersOutline className="w-4 h-4" />
+              <span>Abrir Editor Visual (Puck)</span>
+            </button>
+          )}
+
           {/* Sub-Tabs: Bloques vs Plantillas */}
           <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 text-[12px] font-bold">
             <button
@@ -1575,7 +1634,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 />
                 <button
                   type="button"
-                  onClick={handleSaveCustomTemplate}
+                  onClick={() => handleSaveCustomTemplate()}
                   className="w-full py-2 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-bold cursor-pointer transition-colors"
                 >
                   Guardar nueva plantilla
@@ -1787,6 +1846,16 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                                 visible: true,
                               },
                             },
+                            puckData: prev.puckData
+                              ? {
+                                  ...prev.puckData,
+                                  content: prev.puckData.content.map((c) =>
+                                    c.type === 'StoreHeader'
+                                      ? { ...c, props: { ...c.props, showBanner: true } }
+                                      : c
+                                  ),
+                                }
+                              : prev.puckData,
                           }))
                       );
                     }}
@@ -2069,6 +2138,16 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                           ? { ...b, props: { ...(b.props || {}), columnsDesktop: 4 } }
                           : b
                       ),
+                      puckData: prev.puckData
+                        ? {
+                            ...prev.puckData,
+                            content: prev.puckData.content.map((c) =>
+                              c.type === 'CatalogGrid'
+                                ? { ...c, props: { ...c.props, columnsDesktop: 4 } }
+                                : c
+                            ),
+                          }
+                        : prev.puckData,
                     }))
                   }
                   className={`bg-[#edf2f7] p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col items-center text-center ${
@@ -2116,6 +2195,16 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                           ? { ...b, props: { ...(b.props || {}), columnsDesktop: 2 } }
                           : b
                       ),
+                      puckData: prev.puckData
+                        ? {
+                            ...prev.puckData,
+                            content: prev.puckData.content.map((c) =>
+                              c.type === 'CatalogGrid'
+                                ? { ...c, props: { ...c.props, columnsDesktop: 2 } }
+                                : c
+                            ),
+                          }
+                        : prev.puckData,
                     }))
                   }
                   className={`bg-[#edf2f7] p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col items-center text-center ${
@@ -3490,58 +3579,79 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           </button>
         </aside>
 
-        {/* Center Preview Stage */}
-        <div className="flex-1 min-w-0 bg-[#f5f6f8] p-5 flex flex-col items-center justify-center relative overflow-hidden">
-          {viewport === 'mobile' ? (
-            <div className="w-[390px] h-full max-h-[760px] bg-white rounded-[26px] shadow-2xl border border-slate-200/90 overflow-y-auto relative">
-              <StorefrontRenderer
-                settings={settings}
-                products={products}
-                config={draft}
-                categoriesFull={draftCategories}
-                dbContext={liveDbContext}
-                viewport="mobile"
-                editMode
-                selectedSection={selectedSectionEditor}
-                selectedBlockId={selectedBlockId}
-                onSelectSection={handleSelectSectionFromCanvas}
-                onSelectBlock={handleSelectBlockFromCanvas}
-              />
-            </div>
-          ) : (
-            <div className="w-full max-w-[960px] h-full bg-white rounded-2xl shadow-xl border border-slate-200 overflow-y-auto relative">
-              <StorefrontRenderer
-                settings={settings}
-                products={products}
-                config={draft}
-                categoriesFull={draftCategories}
-                dbContext={liveDbContext}
-                viewport="desktop"
-                editMode
-                selectedSection={selectedSectionEditor}
-                selectedBlockId={selectedBlockId}
-                onSelectSection={handleSelectSectionFromCanvas}
-                onSelectBlock={handleSelectBlockFromCanvas}
-              />
-            </div>
-          )}
+        {/* Main Stage / Puck Visual Editor */}
+        {activeRail === 'secciones' ? (
+          <MiWebPuckEditor
+            key={puckSessionKey}
+            settings={settings}
+            products={products}
+            config={draft}
+            categoriesFull={draftCategories}
+            dbContext={liveDbContext}
+            viewport={viewport}
+            isAiFilling={isAiFilling}
+            onAiFill={handleAiFill}
+            onChangeData={handlePuckDataChange}
+            onApplyTemplate={handleApplyTemplate}
+            onSaveCustomTemplate={handleSaveCustomTemplate}
+            onDeleteCustomTemplate={handleDeleteCustomTemplate}
+          />
+        ) : (
+          <>
+            {/* Center Preview Stage */}
+            <div className="flex-1 min-w-0 bg-[#f5f6f8] p-5 flex flex-col items-center justify-center relative overflow-hidden">
+              {viewport === 'mobile' ? (
+                <div className="w-[390px] h-full max-h-[760px] bg-white rounded-[26px] shadow-2xl border border-slate-200/90 overflow-y-auto relative transform-gpu">
+                  <StorefrontRenderer
+                    settings={settings}
+                    products={products}
+                    config={draft}
+                    categoriesFull={draftCategories}
+                    dbContext={liveDbContext}
+                    viewport="mobile"
+                    editMode={false}
+                    selectedSection={selectedSectionEditor}
+                    selectedBlockId={selectedBlockId}
+                    onSelectSection={handleSelectSectionFromCanvas}
+                    onSelectBlock={handleSelectBlockFromCanvas}
+                  />
+                </div>
+              ) : (
+                <div className="w-full max-w-[960px] h-full bg-white rounded-2xl shadow-xl border border-slate-200 overflow-y-auto relative transform-gpu">
+                  <StorefrontRenderer
+                    settings={settings}
+                    products={products}
+                    config={draft}
+                    categoriesFull={draftCategories}
+                    dbContext={liveDbContext}
+                    viewport="desktop"
+                    editMode={false}
+                    selectedSection={selectedSectionEditor}
+                    selectedBlockId={selectedBlockId}
+                    onSelectSection={handleSelectSectionFromCanvas}
+                    onSelectBlock={handleSelectBlockFromCanvas}
+                  />
+                </div>
+              )}
 
-          {showSectionHint && (
-            <button
-              type="button"
-              onClick={() => setShowSectionHint(false)}
-              className="mt-3 px-4 py-1.5 rounded-full bg-slate-900/85 text-white text-[12px] font-medium shadow-lg backdrop-blur-xs cursor-pointer hover:bg-slate-900"
-            >
-              Toca una sección o bloque para editarlo
-            </button>
-          )}
-        </div>
+              {showSectionHint && (
+                <button
+                  type="button"
+                  onClick={() => setShowSectionHint(false)}
+                  className="mt-3 px-4 py-1.5 rounded-full bg-slate-900/85 text-white text-[12px] font-medium shadow-lg backdrop-blur-xs cursor-pointer hover:bg-slate-900"
+                >
+                  Cambia a Secciones para arrastrar y editar bloques con Puck
+                </button>
+              )}
+            </div>
 
-        {/* Right Inspector */}
-        {activeRail && (
-          <aside className="w-[350px] lg:w-[390px] bg-white border-l border-slate-200 overflow-y-auto shrink-0">
-            {renderInspectorContent(activeRail, false)}
-          </aside>
+            {/* Right Inspector */}
+            {activeRail && (
+              <aside className="w-[350px] lg:w-[390px] bg-white border-l border-slate-200 overflow-y-auto shrink-0">
+                {renderInspectorContent(activeRail, false)}
+              </aside>
+            )}
+          </>
         )}
       </div>
 
@@ -3667,6 +3777,28 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             )}
           </button>
         </nav>
+
+        {/* Mobile Fullscreen Puck Editor */}
+        {mobilePuckOpen && (
+          <div className="fixed inset-0 z-50 bg-white flex flex-col">
+            <MiWebPuckEditor
+              key={puckSessionKey}
+              settings={settings}
+              products={products}
+              config={draft}
+              categoriesFull={draftCategories}
+              dbContext={liveDbContext}
+              viewport="mobile"
+              isAiFilling={isAiFilling}
+              onAiFill={handleAiFill}
+              onChangeData={handlePuckDataChange}
+              onApplyTemplate={handleApplyTemplate}
+              onSaveCustomTemplate={handleSaveCustomTemplate}
+              onDeleteCustomTemplate={handleDeleteCustomTemplate}
+              onCloseMobile={() => setMobilePuckOpen(false)}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

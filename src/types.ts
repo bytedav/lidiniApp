@@ -405,6 +405,7 @@ export interface MiWebTemplate {
   createdAt?: string;
   configSnapshot: {
     blocks: MiWebBlock[];
+    puckData?: MiWebPuckData | null;
     design?: Partial<MiWebConfig['design']>;
     display?: Partial<MiWebConfig['display']>;
     storefrontFields?: Partial<MiWebStorefrontFields>;
@@ -480,6 +481,27 @@ export interface MiWebLiveDbContext {
   };
 }
 
+export interface MiWebPuckComponentItem {
+  type: string;
+  props: {
+    id: string;
+    [key: string]: any;
+  };
+  readOnly?: Partial<Record<string, boolean>>;
+}
+
+export interface MiWebPuckData {
+  root: {
+    props?: {
+      title?: string;
+      [key: string]: any;
+    };
+    [key: string]: any;
+  };
+  content: MiWebPuckComponentItem[];
+  zones?: Record<string, MiWebPuckComponentItem[]>;
+}
+
 export interface MiWebConfig {
   sectionOrder: MiWebSectionKey[];
   sections: {
@@ -543,6 +565,7 @@ export interface MiWebConfig {
     layoutBlock?: LayoutBlock;
   };
   blocks?: MiWebBlock[];
+  puckData?: MiWebPuckData | null;
   savedTemplates?: MiWebTemplate[];
   activeTemplateId?: string;
   storefrontFields?: MiWebStorefrontFields;
