@@ -2574,6 +2574,33 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 )}
               </div>
             )}
+
+            {/* Mobile Sticky Bulk Selection Bar (remains pinned below search when products are selected) */}
+            {selectedIds.size > 0 && sortBy !== 'manual' && filteredAndSortedProducts.length > 0 && (
+              <div className="flex md:hidden items-center justify-between gap-2 rounded-xl border border-rose-200/80 bg-rose-50/85 px-3 py-1.5 text-slate-700 animate-fade-in">
+                <span className="text-xs font-medium text-slate-700 truncate">
+                  <strong className="font-semibold text-slate-900">{selectedIds.size}</strong> seleccionado(s)
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds(new Set())}
+                    className="text-xs font-medium text-slate-500 hover:text-slate-800 px-1.5 py-1 cursor-pointer transition-colors"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBulkProcessing}
+                    onClick={() => setShowBulkDeleteModal(true)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    <IoTrashOutline className="w-3.5 h-3.5" />
+                    <span>Eliminar</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Mobile Public Catalog Banner Card (scrolls with list) */}
@@ -3294,9 +3321,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
           ) : (
             <div className="flex-1 min-h-0 flex flex-col gap-2 md:gap-3 md:overflow-hidden">
-              {/* Bulk Selection Action Bar */}
+              {/* Desktop Bulk Selection Action Bar */}
               {selectedIds.size > 0 && (
-                <div className="shrink-0 flex items-center justify-between gap-2 rounded-xl border border-rose-200/80 bg-rose-50/60 px-3 py-1.5 text-slate-700 animate-fade-in">
+                <div className="hidden md:flex shrink-0 items-center justify-between gap-2 rounded-xl border border-rose-200/80 bg-rose-50/60 px-3 py-1.5 text-slate-700 animate-fade-in">
                   <span className="text-xs sm:text-sm font-medium text-slate-700 truncate">
                     <strong className="font-semibold text-slate-900">{selectedIds.size}</strong> seleccionado(s)
                   </span>

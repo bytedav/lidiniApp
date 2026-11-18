@@ -411,7 +411,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       activeTab === 'configuracion' &&
       (activeSubTab === 'informacion-general' || activeSubTab === 'envios-plazos' || activeSubTab === 'metodos-pago')
     ) {
-      setExpandedSubmenus((prev) => (prev.vendedor ? prev : { ...prev, vendedor: true }));
+      setExpandedSubmenus((prev) => (prev.vendedor ? prev : { vendedor: true }));
     }
   }, [activeTab, activeSubTab]);
 
@@ -1264,14 +1264,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 return;
               }
               if (!sidebarCollapsed && hasSubItems) {
-                setExpandedSubmenus((prev) => ({
-                  ...prev,
-                  [entry.id]: entry.onClick && !entry.isActive ? true : !prev[entry.id],
-                }));
+                setExpandedSubmenus((prev) => {
+                  const shouldOpen = entry.onClick && !entry.isActive ? true : !prev[entry.id];
+                  return shouldOpen ? { [entry.id]: true } : {};
+                });
                 entry.onClick?.();
                 return;
               }
               if (entry.onClick) {
+                setExpandedSubmenus({});
                 entry.onClick();
               }
             }}
@@ -1305,11 +1306,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   return;
                 }
                 if (hasSubItems) {
-                  setExpandedSubmenus((prev) => ({
-                    ...prev,
-                    [entry.id]: !prev[entry.id],
-                  }));
+                  setExpandedSubmenus((prev) => (prev[entry.id] ? {} : { [entry.id]: true }));
                 } else if (entry.onClick) {
+                  setExpandedSubmenus({});
                   entry.onClick();
                 }
               }}
@@ -1354,7 +1353,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     onClick={() => {
                       if (hasNested) {
                         setExpandedSubmenus((prev) => ({
-                          ...prev,
+                          [entry.id]: true,
                           [sub.id]: !prev[sub.id],
                         }));
                         return;
@@ -1469,7 +1468,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <button
             type="button"
             onClick={() => {
-              setExpandedSubmenus((prev) => ({ ...prev, vendedor: true }));
+              setExpandedSubmenus({ vendedor: true });
               setMobileSheetSearchOpen(false);
               setMobileSheetSearchQuery('');
               setIsMobileSheetOpen(true);
@@ -1530,7 +1529,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             <button
               type="button"
               onClick={() => {
-                setExpandedSubmenus((prev) => ({ ...prev, vendedor: true }));
+                setExpandedSubmenus({ vendedor: true });
                 setMobileSheetSearchOpen(false);
                 setMobileSheetSearchQuery('');
                 setIsMobileSheetOpen(true);
@@ -2542,7 +2541,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     onClick={() => {
                       if (hasNested) {
                         setExpandedSubmenus((prev) => ({
-                          ...prev,
+                          [activeCollapsedFlyoutEntry.id]: true,
                           [sub.id]: !prev[sub.id],
                         }));
                         return;
@@ -3069,12 +3068,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                                   return;
                                 }
                                 if (hasSubItems) {
-                                  setExpandedSubmenus((prev) => ({
-                                    ...prev,
-                                    [entry.id]: !prev[entry.id],
-                                  }));
+                                  setExpandedSubmenus((prev) => (prev[entry.id] ? {} : { [entry.id]: true }));
                                   return;
                                 }
+                                setExpandedSubmenus({});
                                 entry.onClick?.();
                                 setIsMobileSheetOpen(false);
                               }}
@@ -3094,11 +3091,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                                   return;
                                 }
                                 if (hasSubItems) {
-                                  setExpandedSubmenus((prev) => ({
-                                    ...prev,
-                                    [entry.id]: !prev[entry.id],
-                                  }));
+                                  setExpandedSubmenus((prev) => (prev[entry.id] ? {} : { [entry.id]: true }));
                                 } else {
+                                  setExpandedSubmenus({});
                                   entry.onClick?.();
                                   setIsMobileSheetOpen(false);
                                 }
