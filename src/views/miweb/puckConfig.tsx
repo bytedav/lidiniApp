@@ -118,7 +118,6 @@ export type LidiniPuckProps = {
   };
   PromoBanner: {
     title: string;
-    allowCouponsInCart: boolean;
     autoHideIfEmpty: boolean;
   };
   FeaturedCarousel: {
@@ -1440,16 +1439,10 @@ export function createLidiniPuckConfig(categoryNames: string[]): LidiniPuckConfi
         label: 'Promociones y cupones (BD)',
         defaultProps: {
           title: 'Promociones vigentes',
-          allowCouponsInCart: true,
           autoHideIfEmpty: true,
         },
         fields: {
           title: { type: 'text', label: 'Título de la banda' },
-          allowCouponsInCart: {
-            type: 'radio',
-            label: 'Permitir cupones en carrito',
-            options: YES_NO_OPTIONS,
-          },
           autoHideIfEmpty: {
             type: 'radio',
             label: 'Auto-ocultar si no hay promos',

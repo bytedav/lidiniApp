@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   Puck,
   usePuck,
@@ -10,7 +10,6 @@ import '@measured/puck/no-external.css';
 import {
   MiWebConfig,
   MiWebLiveDbContext,
-  MiWebTemplate,
   Product,
   StoreCategoryItem,
   StoreSettings,
@@ -18,16 +17,12 @@ import {
 import { StorefrontProvider } from './StorefrontContext';
 import { createLidiniPuckConfig, LidiniPuckConfig } from './puckConfig';
 import { miWebConfigToPuckData } from './puckAdapter';
-import { BUILT_IN_TEMPLATES } from './miWebUtils';
 import {
-  IoCheckmarkOutline,
-  IoChevronDownOutline,
   IoCloseOutline,
   IoEyeOutline,
   IoLayersOutline,
   IoOptionsOutline,
   IoSparklesOutline,
-  IoTrashOutline,
 } from '../../components/Icons';
 
 interface MiWebPuckEditorProps {
@@ -40,9 +35,7 @@ interface MiWebPuckEditorProps {
   isAiFilling: boolean;
   onAiFill: () => void;
   onChangeData: (nextData: Data) => void;
-  onApplyTemplate: (tpl: MiWebTemplate) => void;
-  onSaveCustomTemplate: (name: string, desc: string, currentPuckData: Data) => void;
-  onDeleteCustomTemplate: (templateId: string) => void;
+  onOpenTemplateDeck: () => void;
   onCloseMobile?: () => void;
 }
 
@@ -86,30 +79,20 @@ const RedoIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' 
 
 interface PuckToolbarProps {
   viewport: 'mobile' | 'desktop';
-  config: MiWebConfig;
   isAiFilling: boolean;
   onAiFill: () => void;
-  onApplyTemplate: (tpl: MiWebTemplate) => void;
-  onSaveCustomTemplate: (name: string, desc: string, currentPuckData: Data) => void;
-  onDeleteCustomTemplate: (templateId: string) => void;
+  onOpenTemplateDeck: () => void;
   onCloseMobile?: () => void;
 }
 
 const PuckToolbarHeader: React.FC<PuckToolbarProps> = ({
   viewport,
-  config,
   isAiFilling,
   onAiFill,
-  onApplyTemplate,
-  onSaveCustomTemplate,
-  onDeleteCustomTemplate,
+  onOpenTemplateDeck,
   onCloseMobile,
 }) => {
   const { appState, dispatch, history } = usePuck<LidiniPuckConfig>();
-  const [templatesOpen, setTemplatesOpen] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newDesc, setNewDesc] = useState('');
-  const popoverRef = useRef<HTMLDivElement | null>(null);
 
   const targetWidth = viewport === 'mobile' ? 390 : 1120;
   useEffect(() => {
@@ -126,17 +109,6 @@ const PuckToolbarHeader: React.FC<PuckToolbarProps> = ({
       }),
     });
   }, [targetWidth, dispatch]);
-
-  useEffect(() => {
-    if (!templatesOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-        setTemplatesOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, [templatesOpen]);
 
   const isInteractive = appState.ui.previewMode === 'interactive';
   const leftVisible = appState.ui.leftSideBarVisible;
@@ -237,169 +209,13 @@ const PuckToolbarHeader: React.FC<PuckToolbarProps> = ({
           <span>{isAiFilling ? 'Generando...' : 'Rellenar con IA'}</span>
         </button>
 
-        {/* Templates Popover */}
-        <div className="relative" ref={popoverRef}>
-          <button
-            type="button"
-            onClick={() => setTemplatesOpen((o) => !o)}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11.5px] font-semibold transition-colors cursor-pointer ${
-              templatesOpen
-                ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <span>Plantillas</span>
-            <IoChevronDownOutline className="w-3.5 h-3.5" />
-          </button>
-
-          {templatesOpen && (
-            <div className="absolute right-0 mt-2 w-80 max-h-[70vh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-slate-200 p-3.5 z-50 space-y-3.5">
-              <div className="flex items-center justify-between pb-1 border-b border-slate-100">
-                <span className="text-[12.5px] font-bold text-slate-900">
-                  Plantillas del editor
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setTemplatesOpen(false)}
-                  className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Save current */}
-              <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5">
-                <p className="text-[11.5px] font-bold text-slate-800">
-                  Guardar diseño actual
-                </p>
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Nombre de tu plantilla..."
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[12px] outline-none focus:border-[#164e43]"
-                />
-                <input
-                  type="text"
-                  value={newDesc}
-                  onChange={(e) => setNewDesc(e.target.value)}
-                  placeholder="Descripción breve (opcional)"
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] outline-none focus:border-[#164e43]"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!newName.trim()) return;
-                    onSaveCustomTemplate(newName, newDesc, appState.data as Data);
-                    setNewName('');
-                    setNewDesc('');
-                  }}
-                  className="w-full py-1.5 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[11.5px] font-bold cursor-pointer"
-                >
-                  Guardar nueva plantilla
-                </button>
-              </div>
-
-              {(config.savedTemplates || []).length > 0 && (
-                <div className="space-y-1.5">
-                  <p className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">
-                    Mis plantillas
-                  </p>
-                  {(config.savedTemplates || []).map((tpl) => {
-                    const isAct = config.activeTemplateId === tpl.id;
-                    return (
-                      <div
-                        key={tpl.id}
-                        className={`p-2.5 rounded-xl border space-y-1.5 ${
-                          isAct
-                            ? 'border-[#164e43] bg-[#f0fdf4]/60'
-                            : 'border-slate-200 bg-white'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-[12px] font-bold text-slate-900 truncate">
-                              {tpl.name}
-                            </p>
-                            <p className="text-[11px] text-slate-500 line-clamp-2">
-                              {tpl.description}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteCustomTemplate(tpl.id)}
-                            className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-                            title="Eliminar"
-                          >
-                            <IoTrashOutline className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onApplyTemplate(tpl);
-                            setTemplatesOpen(false);
-                          }}
-                          className="w-full py-1 rounded-lg border border-[#164e43] text-[#164e43] hover:bg-[#ecfdf5] text-[11px] font-bold cursor-pointer"
-                        >
-                          {isAct ? 'Reaplicar' : 'Usar plantilla'}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <p className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">
-                  Plantillas predefinidas Lidini
-                </p>
-                {BUILT_IN_TEMPLATES.map((tpl) => {
-                  const isAct = config.activeTemplateId === tpl.id;
-                  return (
-                    <div
-                      key={tpl.id}
-                      className={`p-2.5 rounded-xl border space-y-1.5 ${
-                        isAct
-                          ? 'border-[#164e43] bg-[#f0fdf4]/60'
-                          : 'border-slate-200 bg-white'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[12px] font-bold text-slate-900">
-                          {tpl.name}
-                        </span>
-                        {isAct && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#164e43] text-white text-[9.5px] font-bold">
-                            <IoCheckmarkOutline className="w-2.5 h-2.5" />
-                            Activa
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500 leading-snug">
-                        {tpl.description}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onApplyTemplate(tpl);
-                          setTemplatesOpen(false);
-                        }}
-                        className={`w-full py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                          isAct
-                            ? 'bg-[#ecfdf5] text-[#164e43]'
-                            : 'bg-[#164e43] hover:bg-[#123e35] text-white'
-                        }`}
-                      >
-                        {isAct ? 'Reaplicar plantilla' : 'Aplicar plantilla'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={onOpenTemplateDeck}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:border-[#164e43] hover:text-[#164e43] text-[11.5px] font-semibold transition-colors cursor-pointer"
+        >
+          <span>Plantillas y temas</span>
+        </button>
 
         {onCloseMobile && (
           <button
@@ -426,9 +242,7 @@ export const MiWebPuckEditor: React.FC<MiWebPuckEditorProps> = ({
   isAiFilling,
   onAiFill,
   onChangeData,
-  onApplyTemplate,
-  onSaveCustomTemplate,
-  onDeleteCustomTemplate,
+  onOpenTemplateDeck,
   onCloseMobile,
 }) => {
   const categoryNames = useMemo(() => {
@@ -465,7 +279,7 @@ export const MiWebPuckEditor: React.FC<MiWebPuckEditorProps> = ({
           width: viewport === 'mobile' ? 390 : 1120,
           height: 'auto' as const,
         },
-        controlsVisible: true,
+        controlsVisible: false,
         options: PUCK_VIEWPORTS,
       },
     }),
@@ -478,24 +292,18 @@ export const MiWebPuckEditor: React.FC<MiWebPuckEditorProps> = ({
       header: () => (
         <PuckToolbarHeader
           viewport={viewport}
-          config={config}
           isAiFilling={isAiFilling}
           onAiFill={onAiFill}
-          onApplyTemplate={onApplyTemplate}
-          onSaveCustomTemplate={onSaveCustomTemplate}
-          onDeleteCustomTemplate={onDeleteCustomTemplate}
+          onOpenTemplateDeck={onOpenTemplateDeck}
           onCloseMobile={onCloseMobile}
         />
       ),
     }),
     [
       viewport,
-      config,
       isAiFilling,
       onAiFill,
-      onApplyTemplate,
-      onSaveCustomTemplate,
-      onDeleteCustomTemplate,
+      onOpenTemplateDeck,
       onCloseMobile,
     ]
   );

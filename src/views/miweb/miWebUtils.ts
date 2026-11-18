@@ -270,10 +270,24 @@ export const BLOCK_LIBRARY_CATALOG: Array<{
 export const BUILT_IN_TEMPLATES: MiWebTemplate[] = [
   {
     id: 'tpl-lidini-clasico',
-    name: 'Lidini Clásico (Horizontal)',
-    description: 'Portada limpia, barra bienvenida, carrusel Destacado y tarjetas horizontales de 2 columnas.',
+    name: 'Lidini Clásico',
+    category: 'Catálogo Express',
+    tagline: 'Equilibrado y directo para vender todo tipo de catálogo diario',
+    description:
+      'Portada limpia, barra de bienvenida, carrusel Destacado y tarjetas horizontales de 2 columnas pensadas para lectura rápida.',
+    accentColor: '#164e43',
+    surfaceTone: 'light',
+    structureSummary: ['Cabecera y portada', 'Barra de avisos', 'Carrusel destacado', 'Catálogo horizontal', 'Canales'],
     isBuiltIn: true,
     configSnapshot: {
+      design: {
+        primaryColor: '#164e43',
+        colorMode: 'automatico',
+        titleFont: 'Directa',
+        bodyFont: 'Moderna',
+        borders: 'suave',
+        logoPosition: 'left',
+      },
       display: {
         groupingMode: 'fluida',
         groupBySubcategory: false,
@@ -282,7 +296,6 @@ export const BUILT_IN_TEMPLATES: MiWebTemplate[] = [
         photoRatio: 'estandar',
         categoryDisplay: 'sellos',
       },
-      design: { borders: 'suave' },
       storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 2 },
       blocks: [
         {
@@ -324,14 +337,92 @@ export const BUILT_IN_TEMPLATES: MiWebTemplate[] = [
           dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
         },
       ],
+      puckData: {
+        root: { props: { title: 'Mi tienda online' } },
+        content: [
+          {
+            type: 'StoreHeader',
+            props: {
+              id: 'cls-header',
+              showBanner: true,
+              titleOverride: '',
+              subtitleOverride: '',
+              showStatusBadge: true,
+              showDescription: true,
+              showLocation: true,
+              showWhatsappButton: true,
+              showDarkModeToggle: true,
+            },
+          },
+          {
+            type: 'AnnouncementBar',
+            props: {
+              id: 'cls-ann',
+              badge: '',
+              text: '¡Bienvenido! Pide directo desde nuestro catálogo con atención al instante.',
+              align: 'center',
+            },
+          },
+          {
+            type: 'FeaturedCarousel',
+            props: {
+              id: 'cls-feat',
+              title: 'Destacados de hoy',
+              maxItems: 10,
+              showBadges: true,
+              autoHideIfEmpty: true,
+            },
+          },
+          {
+            type: 'CatalogGrid',
+            props: {
+              id: 'cls-cat',
+              title: 'Nuestros productos',
+              columnsDesktop: 2,
+              filterCategory: '',
+              onlyDiscounted: false,
+              showSearchBar: true,
+              showCategoryFilter: true,
+              showBadges: true,
+              showPreviousPrice: true,
+              showStockWarning: true,
+              showShortDescription: true,
+              showCategoryHeaderImage: true,
+            },
+          },
+          {
+            type: 'SocialChannels',
+            props: {
+              id: 'cls-footer',
+              showChannelPills: true,
+              customFooterNote: '',
+            },
+          },
+        ],
+        zones: {},
+      },
     },
   },
   {
     id: 'tpl-boutique-vertical',
-    name: 'Boutique Visual (4 Columnas)',
-    description: 'Tarjetas verticales grandes en 4 columnas con badges superpuestos, destacados en marco dorado y promos BD.',
+    name: 'Boutique Editorial',
+    category: 'Moda y Boutique',
+    tagline: 'Estética visual 3:4, tipografía serif elegante y 4 columnas para moda',
+    description:
+      'Portada centrada, grilla vertical de 4 columnas con fotografías 3:4, promociones vigentes y preguntas frecuentes de tallas y envíos.',
+    accentColor: '#7c2d12',
+    surfaceTone: 'warm',
+    structureSummary: ['Portada centrada', 'Promociones BD', 'Destacados', 'Catálogo 4 cols 3:4', 'FAQ tallas y cambios', 'Pie'],
     isBuiltIn: true,
     configSnapshot: {
+      design: {
+        primaryColor: '#7c2d12',
+        colorMode: 'automatico',
+        titleFont: 'Elegante',
+        bodyFont: 'Geométrica',
+        borders: 'recto',
+        logoPosition: 'center',
+      },
       display: {
         groupingMode: 'fluida',
         groupBySubcategory: false,
@@ -340,7 +431,6 @@ export const BUILT_IN_TEMPLATES: MiWebTemplate[] = [
         photoRatio: 'vertical',
         categoryDisplay: 'sellos',
       },
-      design: { borders: 'suave' },
       storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 4 },
       blocks: [
         {
@@ -357,7 +447,7 @@ export const BUILT_IN_TEMPLATES: MiWebTemplate[] = [
           label: 'Promociones y cupones (BD)',
           enabled: true,
           dbBinding: { source: 'promotions', autoHideIfEmpty: true, condition: 'if_promotions_active' },
-          props: { title: 'Promociones vigentes', allowCouponsInCart: true },
+          props: { title: 'Beneficios de temporada' },
         },
         {
           id: 'blk-featured',
@@ -365,7 +455,7 @@ export const BUILT_IN_TEMPLATES: MiWebTemplate[] = [
           label: 'Carrusel Destacado (BD)',
           enabled: true,
           dbBinding: { source: 'featured_products', autoHideIfEmpty: true, condition: 'if_featured_products', maxItems: 12 },
-          props: { title: 'Destacado' },
+          props: { title: 'Selección de temporada' },
         },
         {
           id: 'blk-catalog',
@@ -383,23 +473,435 @@ export const BUILT_IN_TEMPLATES: MiWebTemplate[] = [
           dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
         },
       ],
+      puckData: {
+        root: { props: { title: 'Boutique Editorial' } },
+        content: [
+          {
+            type: 'StoreHeader',
+            props: {
+              id: 'btq-header',
+              showBanner: true,
+              titleOverride: '',
+              subtitleOverride: '',
+              showStatusBadge: true,
+              showDescription: true,
+              showLocation: true,
+              showWhatsappButton: true,
+              showDarkModeToggle: true,
+            },
+          },
+          {
+            type: 'PromoBanner',
+            props: {
+              id: 'btq-promo',
+              title: 'Nueva colección y beneficios vigentes',
+              autoHideIfEmpty: true,
+            },
+          },
+          {
+            type: 'FeaturedCarousel',
+            props: {
+              id: 'btq-feat',
+              title: 'Piezas destacadas',
+              maxItems: 12,
+              showBadges: true,
+              autoHideIfEmpty: true,
+            },
+          },
+          {
+            type: 'CatalogGrid',
+            props: {
+              id: 'btq-cat',
+              title: 'Colección completa',
+              columnsDesktop: 4,
+              filterCategory: '',
+              onlyDiscounted: false,
+              showSearchBar: true,
+              showCategoryFilter: true,
+              showBadges: true,
+              showPreviousPrice: true,
+              showStockWarning: true,
+              showShortDescription: false,
+              showCategoryHeaderImage: true,
+            },
+          },
+          {
+            type: 'FaqAccordion',
+            props: {
+              id: 'btq-faq',
+              title: 'Guía de compra, tallas y cambios',
+              items: [
+                {
+                  question: '¿Cómo elijo mi talla ideal?',
+                  answer: 'Escríbenos por WhatsApp con tus medidas y te asesoramos antes de confirmar tu pedido.',
+                },
+                {
+                  question: '¿Realizan cambios de talla o prenda?',
+                  answer: 'Sí, aceptamos cambios dentro de los primeros 7 días manteniendo la prenda con etiqueta.',
+                },
+                {
+                  question: '¿Cuánto demora el despacho?',
+                  answer: 'Los pedidos confirmados antes de las 4:00 p. m. se programan para despacho el mismo día.',
+                },
+              ],
+            },
+          },
+          {
+            type: 'SocialChannels',
+            props: {
+              id: 'btq-footer',
+              showChannelPills: true,
+              customFooterNote: '',
+            },
+          },
+        ],
+        zones: {},
+      },
+    },
+  },
+  {
+    id: 'tpl-menu-express',
+    name: 'Menú & Delivery Express',
+    category: 'Comida y Bebidas',
+    tagline: 'Categorías en círculos visuales, pedidos ágiles y costos de envío visibles',
+    description:
+      'Pensado para restaurantes, cafeterías, dark kitchens y pastelerías con navegación circular por categorías y entregas claras.',
+    accentColor: '#b45309',
+    surfaceTone: 'warm',
+    structureSummary: ['Portada con horario', 'Aviso entrega hoy', 'Catálogo círculos horizontal', 'Envíos y pagos BD', 'Canales'],
+    isBuiltIn: true,
+    configSnapshot: {
+      design: {
+        primaryColor: '#b45309',
+        colorMode: 'automatico',
+        titleFont: 'Directa',
+        bodyFont: 'Limpia',
+        borders: 'redondo',
+        logoPosition: 'left',
+      },
+      display: {
+        groupingMode: 'fluida',
+        groupBySubcategory: false,
+        layoutBlock: 'horizontal',
+        cardSize: 'estandar',
+        photoRatio: 'estandar',
+        categoryDisplay: 'circulos',
+      },
+      storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 2 },
+      blocks: [
+        {
+          id: 'blk-header',
+          type: 'store_header',
+          label: 'Cabecera y portada de tienda',
+          enabled: true,
+          dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
+          props: { showStatusBadge: true, showDescription: true, showLocation: true, showWhatsappButton: true, showDarkModeToggle: true },
+        },
+        {
+          id: 'blk-announcement',
+          type: 'announcement_bar',
+          label: 'Barra de bienvenida / aviso',
+          enabled: true,
+          dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
+        },
+        {
+          id: 'blk-featured',
+          type: 'featured_carousel',
+          label: 'Carrusel Destacado (BD)',
+          enabled: true,
+          dbBinding: { source: 'featured_products', autoHideIfEmpty: true, condition: 'if_featured_products', maxItems: 8 },
+          props: { title: 'Favoritos de la casa' },
+        },
+        {
+          id: 'blk-catalog',
+          type: 'catalog_grid',
+          label: 'Catálogo de productos y categorías',
+          enabled: true,
+          dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
+          props: { columnsDesktop: 2, showSearchBar: true, showCategoryFilter: true, showBadges: true, showPreviousPrice: true, showStockWarning: true, showCategoryHeaderImage: true },
+        },
+        {
+          id: 'blk-shipping-payments',
+          type: 'shipping_payments_info',
+          label: 'Zonas de envío y métodos de pago (BD)',
+          enabled: true,
+          dbBinding: { source: 'shipping_zones', autoHideIfEmpty: true, condition: 'if_shipping_active' },
+          props: { title: 'Zonas de reparto y pagos' },
+        },
+        {
+          id: 'blk-social',
+          type: 'social_channels',
+          label: 'Canales de atención',
+          enabled: true,
+          dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
+        },
+      ],
+      puckData: {
+        root: { props: { title: 'Menú & Delivery Express' } },
+        content: [
+          {
+            type: 'StoreHeader',
+            props: {
+              id: 'fd-header',
+              showBanner: true,
+              titleOverride: '',
+              subtitleOverride: '',
+              showStatusBadge: true,
+              showDescription: true,
+              showLocation: true,
+              showWhatsappButton: true,
+              showDarkModeToggle: true,
+            },
+          },
+          {
+            type: 'AnnouncementBar',
+            props: {
+              id: 'fd-ann',
+              badge: 'HOY',
+              text: 'Preparado al momento · Pide para delivery o recojo en local.',
+              align: 'center',
+            },
+          },
+          {
+            type: 'FeaturedCarousel',
+            props: {
+              id: 'fd-feat',
+              title: 'Los más pedidos',
+              maxItems: 8,
+              showBadges: true,
+              autoHideIfEmpty: true,
+            },
+          },
+          {
+            type: 'CatalogGrid',
+            props: {
+              id: 'fd-cat',
+              title: 'Nuestra carta',
+              columnsDesktop: 2,
+              filterCategory: '',
+              onlyDiscounted: false,
+              showSearchBar: true,
+              showCategoryFilter: true,
+              showBadges: true,
+              showPreviousPrice: true,
+              showStockWarning: true,
+              showShortDescription: true,
+              showCategoryHeaderImage: true,
+            },
+          },
+          {
+            type: 'ShippingPaymentsInfo',
+            props: {
+              id: 'fd-ship',
+              title: 'Zonas de reparto y medios de pago',
+              autoHideIfEmpty: true,
+            },
+          },
+          {
+            type: 'SocialChannels',
+            props: {
+              id: 'fd-footer',
+              showChannelPills: true,
+              customFooterNote: '',
+            },
+          },
+        ],
+        zones: {},
+      },
+    },
+  },
+  {
+    id: 'tpl-showroom-nocturno',
+    name: 'Showroom Nocturno',
+    category: 'Tech y Gadgets',
+    tagline: 'Modo oscuro nativo, bordes técnicos rectos y vitrina de lanzamientos',
+    description:
+      'Diseñado para tecnología, audio, accesorios, gaming o marcas premium que destacan mejor sobre superficies oscuras.',
+    accentColor: '#0f766e',
+    surfaceTone: 'dark',
+    structureSummary: ['Cabecera dark', 'Hero lanzamiento', 'Destacados', 'Catálogo 3 cols', 'Garantías', 'Pie'],
+    isBuiltIn: true,
+    configSnapshot: {
+      design: {
+        primaryColor: '#0f766e',
+        colorMode: 'oscuro',
+        titleFont: 'Geométrica',
+        bodyFont: 'Limpia',
+        borders: 'recto',
+        logoPosition: 'left',
+      },
+      display: {
+        groupingMode: 'fluida',
+        groupBySubcategory: false,
+        layoutBlock: 'vertical',
+        cardSize: 'grande',
+        photoRatio: 'estandar',
+        categoryDisplay: 'tarjetas',
+      },
+      storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 3 },
+      blocks: [
+        {
+          id: 'blk-header',
+          type: 'store_header',
+          label: 'Cabecera y portada de tienda',
+          enabled: true,
+          dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
+          props: { showStatusBadge: true, showDescription: true, showLocation: true, showWhatsappButton: true, showDarkModeToggle: true },
+        },
+        {
+          id: 'blk-hero-cta',
+          type: 'custom_hero',
+          label: 'Hero Showroom',
+          enabled: true,
+          dbBinding: { source: 'custom', autoHideIfEmpty: false, condition: 'always' },
+          props: {
+            badge: 'EDICIÓN PRO',
+            title: 'Equipamiento seleccionado con garantía oficial',
+            subtitle: 'Stock verificado en tiempo real y despacho asegurado a nivel nacional.',
+            ctaText: 'Explorar catálogo',
+          },
+        },
+        {
+          id: 'blk-featured',
+          type: 'featured_carousel',
+          label: 'Carrusel Destacado (BD)',
+          enabled: true,
+          dbBinding: { source: 'featured_products', autoHideIfEmpty: true, condition: 'if_featured_products', maxItems: 10 },
+          props: { title: 'Lo más buscado' },
+        },
+        {
+          id: 'blk-catalog',
+          type: 'catalog_grid',
+          label: 'Catálogo de productos y categorías',
+          enabled: true,
+          dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
+          props: { columnsDesktop: 3, showSearchBar: true, showCategoryFilter: true, showBadges: true, showPreviousPrice: true, showStockWarning: true, showCategoryHeaderImage: true },
+        },
+        {
+          id: 'blk-promises',
+          type: 'promises_grid',
+          label: 'Promesas y beneficios',
+          enabled: true,
+          dbBinding: { source: 'custom', autoHideIfEmpty: false, condition: 'always' },
+        },
+        {
+          id: 'blk-social',
+          type: 'social_channels',
+          label: 'Canales de atención',
+          enabled: true,
+          dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
+        },
+      ],
+      puckData: {
+        root: { props: { title: 'Showroom Nocturno' } },
+        content: [
+          {
+            type: 'StoreHeader',
+            props: {
+              id: 'drk-header',
+              showBanner: true,
+              titleOverride: '',
+              subtitleOverride: '',
+              showStatusBadge: true,
+              showDescription: true,
+              showLocation: true,
+              showWhatsappButton: true,
+              showDarkModeToggle: true,
+            },
+          },
+          {
+            type: 'CustomHero',
+            props: {
+              id: 'drk-hero',
+              badge: 'NUEVA LÍNEA',
+              title: 'Equipamiento seleccionado con garantía',
+              subtitle: 'Stock verificado en tiempo real y asesoría directa por WhatsApp antes de tu compra.',
+              ctaText: 'Ver catálogo',
+              ctaHref: '#storefront-catalog',
+              imageUrl: '',
+              styleVariant: 'dark',
+            },
+          },
+          {
+            type: 'FeaturedCarousel',
+            props: {
+              id: 'drk-feat',
+              title: 'Top lanzamientos',
+              maxItems: 10,
+              showBadges: true,
+              autoHideIfEmpty: true,
+            },
+          },
+          {
+            type: 'CatalogGrid',
+            props: {
+              id: 'drk-cat',
+              title: 'Catálogo técnico',
+              columnsDesktop: 3,
+              filterCategory: '',
+              onlyDiscounted: false,
+              showSearchBar: true,
+              showCategoryFilter: true,
+              showBadges: true,
+              showPreviousPrice: true,
+              showStockWarning: true,
+              showShortDescription: true,
+              showCategoryHeaderImage: true,
+            },
+          },
+          {
+            type: 'PromisesGrid',
+            props: {
+              id: 'drk-prom',
+              columns: 3,
+              items: [
+                { icon: 'shield', title: 'Garantía directa', description: 'Productos originales respaldados con comprobante y soporte.' },
+                { icon: 'shipping', title: 'Envío asegurado', description: 'Empaque reforzado con seguimiento hasta tu domicilio o agencia.' },
+                { icon: 'whatsapp', title: 'Asesoría técnica', description: 'Confirmamos compatibilidad y stock real antes de despachar.' },
+              ],
+            },
+          },
+          {
+            type: 'SocialChannels',
+            props: {
+              id: 'drk-footer',
+              showChannelPills: true,
+              customFooterNote: '',
+            },
+          },
+        ],
+        zones: {},
+      },
     },
   },
   {
     id: 'tpl-rapido-colapsado',
-    name: 'Catálogo Rápido (+50 productos)',
-    description: 'Categorías colapsadas por defecto, buscador inmediato e información de envíos y pagos.',
+    name: 'Catálogo Rápido (+50)',
+    category: 'Catálogo Express',
+    tagline: 'Categorías colapsadas por defecto para encontrar referencias en segundos',
+    description:
+      'Ideal para farmacias, ferreterías, repuestos, librerías o mayoristas con gran variedad de ítems y búsqueda prioritaria.',
+    accentColor: '#1e3a8a',
+    surfaceTone: 'slate',
+    structureSummary: ['Cabecera compacta', 'Catálogo colapsado', 'Envíos y pagos BD', 'Canales'],
     isBuiltIn: true,
     configSnapshot: {
+      design: {
+        primaryColor: '#1e3a8a',
+        colorMode: 'automatico',
+        titleFont: 'Directa',
+        bodyFont: 'Moderna',
+        borders: 'suave',
+        logoPosition: 'left',
+      },
       display: {
         groupingMode: 'colapsada',
         groupBySubcategory: true,
         layoutBlock: 'horizontal',
-        cardSize: 'estandar',
+        cardSize: 'compacta',
         photoRatio: 'estandar',
         categoryDisplay: 'sellos',
       },
-      design: { borders: 'suave' },
       storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 2 },
       blocks: [
         {
@@ -434,14 +936,81 @@ export const BUILT_IN_TEMPLATES: MiWebTemplate[] = [
           dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
         },
       ],
+      puckData: {
+        root: { props: { title: 'Catálogo Rápido' } },
+        content: [
+          {
+            type: 'StoreHeader',
+            props: {
+              id: 'rap-header',
+              showBanner: false,
+              titleOverride: '',
+              subtitleOverride: '',
+              showStatusBadge: true,
+              showDescription: true,
+              showLocation: true,
+              showWhatsappButton: true,
+              showDarkModeToggle: true,
+            },
+          },
+          {
+            type: 'CatalogGrid',
+            props: {
+              id: 'rap-cat',
+              title: 'Índice por categorías',
+              columnsDesktop: 2,
+              filterCategory: '',
+              onlyDiscounted: false,
+              showSearchBar: true,
+              showCategoryFilter: true,
+              showBadges: true,
+              showPreviousPrice: true,
+              showStockWarning: true,
+              showShortDescription: false,
+              showCategoryHeaderImage: true,
+            },
+          },
+          {
+            type: 'ShippingPaymentsInfo',
+            props: {
+              id: 'rap-ship',
+              title: 'Despacho y medios de pago',
+              autoHideIfEmpty: true,
+            },
+          },
+          {
+            type: 'SocialChannels',
+            props: {
+              id: 'rap-footer',
+              showChannelPills: true,
+              customFooterNote: '',
+            },
+          },
+        ],
+        zones: {},
+      },
     },
   },
   {
     id: 'tpl-campana-promo',
-    name: 'Campaña y Ofertas Activas',
-    description: 'Hero promocional arriba, banda reactiva de promociones BD, productos con descuento y beneficios.',
+    name: 'Campaña y Ofertas',
+    category: 'Promociones',
+    tagline: 'Hero promocional arriba, banda de cupones BD y vitrina de descuentos',
+    description:
+      'Enfocado en conversión rápida para temporadas, liquidaciones o lanzamientos con cupones activos y bloque de ofertas.',
+    accentColor: '#be123c',
+    surfaceTone: 'light',
+    structureSummary: ['Portada', 'Hero campaña', 'Promos BD', 'Grilla ofertas', 'Catálogo 4 cols', 'Beneficios'],
     isBuiltIn: true,
     configSnapshot: {
+      design: {
+        primaryColor: '#be123c',
+        colorMode: 'automatico',
+        titleFont: 'Directa',
+        bodyFont: 'Moderna',
+        borders: 'redondo',
+        logoPosition: 'left',
+      },
       display: {
         groupingMode: 'fluida',
         groupBySubcategory: false,
@@ -450,7 +1019,6 @@ export const BUILT_IN_TEMPLATES: MiWebTemplate[] = [
         photoRatio: 'estandar',
         categoryDisplay: 'circulos',
       },
-      design: { borders: 'redondo' },
       storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 4 },
       blocks: [
         {
@@ -480,7 +1048,7 @@ export const BUILT_IN_TEMPLATES: MiWebTemplate[] = [
           label: 'Promociones y cupones (BD)',
           enabled: true,
           dbBinding: { source: 'promotions', autoHideIfEmpty: true, condition: 'if_promotions_active' },
-          props: { title: 'Promos y cupones activos', allowCouponsInCart: true },
+          props: { title: 'Promos y cupones activos' },
         },
         {
           id: 'blk-featured',
@@ -506,6 +1074,243 @@ export const BUILT_IN_TEMPLATES: MiWebTemplate[] = [
           dbBinding: { source: 'custom', autoHideIfEmpty: false, condition: 'always' },
         },
       ],
+      puckData: {
+        root: { props: { title: 'Campaña y Ofertas' } },
+        content: [
+          {
+            type: 'StoreHeader',
+            props: {
+              id: 'cmp-header',
+              showBanner: true,
+              titleOverride: '',
+              subtitleOverride: '',
+              showStatusBadge: true,
+              showDescription: true,
+              showLocation: true,
+              showWhatsappButton: true,
+              showDarkModeToggle: true,
+            },
+          },
+          {
+            type: 'CustomHero',
+            props: {
+              id: 'cmp-hero',
+              badge: 'TEMPORADA',
+              title: 'Descuentos por tiempo limitado',
+              subtitle: 'Aprovecha promociones vigentes y aplica tu cupón directamente en el carrito.',
+              ctaText: 'Ver ofertas',
+              ctaHref: '#storefront-catalog',
+              imageUrl: '',
+              styleVariant: 'brand',
+            },
+          },
+          {
+            type: 'PromoBanner',
+            props: {
+              id: 'cmp-promo',
+              title: 'Cupones y promociones vigentes',
+              autoHideIfEmpty: true,
+            },
+          },
+          {
+            type: 'FeaturedCarousel',
+            props: {
+              id: 'cmp-feat',
+              title: 'Imperdibles de la semana',
+              maxItems: 10,
+              showBadges: true,
+              autoHideIfEmpty: true,
+            },
+          },
+          {
+            type: 'CatalogGrid',
+            props: {
+              id: 'cmp-cat',
+              title: 'Todo el catálogo',
+              columnsDesktop: 4,
+              filterCategory: '',
+              onlyDiscounted: false,
+              showSearchBar: true,
+              showCategoryFilter: true,
+              showBadges: true,
+              showPreviousPrice: true,
+              showStockWarning: true,
+              showShortDescription: false,
+              showCategoryHeaderImage: true,
+            },
+          },
+          {
+            type: 'PromisesGrid',
+            props: {
+              id: 'cmp-prom',
+              columns: 3,
+              items: DEFAULT_PROMISES.map((p) => ({
+                icon: p.icon,
+                title: p.title,
+                description: p.description,
+              })),
+            },
+          },
+          {
+            type: 'SocialChannels',
+            props: {
+              id: 'cmp-footer',
+              showChannelPills: true,
+              customFooterNote: '',
+            },
+          },
+        ],
+        zones: {},
+      },
+    },
+  },
+  {
+    id: 'tpl-belleza-minimal',
+    name: 'Skincare & Bienestar Minimal',
+    category: 'Belleza y Salud',
+    tagline: 'Estética limpia, tarjetas de categoría, bloque editorial y FAQ de uso',
+    description:
+      'Diseñado para cosmética, cuidado personal, bienestar o marcas artesanales que comunican ingredientes, rutinas y confianza.',
+    accentColor: '#047857',
+    surfaceTone: 'light',
+    structureSummary: ['Portada limpia', 'Destacados', 'Catálogo tarjetas 3 cols', 'Historia / rutina', 'FAQ', 'Pie'],
+    isBuiltIn: true,
+    configSnapshot: {
+      design: {
+        primaryColor: '#047857',
+        colorMode: 'automatico',
+        titleFont: 'Limpia',
+        bodyFont: 'Limpia',
+        borders: 'suave',
+        logoPosition: 'center',
+      },
+      display: {
+        groupingMode: 'fluida',
+        groupBySubcategory: false,
+        layoutBlock: 'vertical',
+        cardSize: 'grande',
+        photoRatio: 'vertical',
+        categoryDisplay: 'tarjetas',
+      },
+      storefrontFields: { ...DEFAULT_STOREFRONT_FIELDS, desktopColumns: 3 },
+      blocks: [
+        {
+          id: 'blk-header',
+          type: 'store_header',
+          label: 'Cabecera y portada de tienda',
+          enabled: true,
+          dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
+          props: { showStatusBadge: true, showDescription: true, showLocation: true, showWhatsappButton: true, showDarkModeToggle: true },
+        },
+        {
+          id: 'blk-featured',
+          type: 'featured_carousel',
+          label: 'Carrusel Destacado (BD)',
+          enabled: true,
+          dbBinding: { source: 'featured_products', autoHideIfEmpty: true, condition: 'if_featured_products', maxItems: 8 },
+          props: { title: 'Esenciales recomendados' },
+        },
+        {
+          id: 'blk-catalog',
+          type: 'catalog_grid',
+          label: 'Catálogo de productos y categorías',
+          enabled: true,
+          dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
+          props: { columnsDesktop: 3, showSearchBar: true, showCategoryFilter: true, showBadges: true, showPreviousPrice: true, showStockWarning: true, showCategoryHeaderImage: true },
+        },
+        {
+          id: 'blk-social',
+          type: 'social_channels',
+          label: 'Canales de atención',
+          enabled: true,
+          dbBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
+        },
+      ],
+      puckData: {
+        root: { props: { title: 'Skincare & Bienestar Minimal' } },
+        content: [
+          {
+            type: 'StoreHeader',
+            props: {
+              id: 'skn-header',
+              showBanner: true,
+              titleOverride: '',
+              subtitleOverride: '',
+              showStatusBadge: true,
+              showDescription: true,
+              showLocation: true,
+              showWhatsappButton: true,
+              showDarkModeToggle: true,
+            },
+          },
+          {
+            type: 'FeaturedCarousel',
+            props: {
+              id: 'skn-feat',
+              title: 'Favoritos de rutina',
+              maxItems: 8,
+              showBadges: true,
+              autoHideIfEmpty: true,
+            },
+          },
+          {
+            type: 'CatalogGrid',
+            props: {
+              id: 'skn-cat',
+              title: 'Nuestra línea',
+              columnsDesktop: 3,
+              filterCategory: '',
+              onlyDiscounted: false,
+              showSearchBar: true,
+              showCategoryFilter: true,
+              showBadges: true,
+              showPreviousPrice: true,
+              showStockWarning: true,
+              showShortDescription: true,
+              showCategoryHeaderImage: true,
+            },
+          },
+          {
+            type: 'RichBanner',
+            props: {
+              id: 'skn-story',
+              kicker: 'Nuestra filosofía',
+              heading: 'Fórmulas honestas pensadas para tu rutina diaria',
+              body: 'Cuéntales a tus clientes qué hace especial a tus productos, tus ingredientes principales o cómo armar su rutina ideal.',
+              imageUrl: '',
+              imagePosition: 'left',
+              buttonText: 'Asesoría por WhatsApp',
+              buttonHref: '#storefront-catalog',
+            },
+          },
+          {
+            type: 'FaqAccordion',
+            props: {
+              id: 'skn-faq',
+              title: 'Preguntas frecuentes',
+              items: [
+                {
+                  question: '¿Cómo saber qué producto va con mi tipo de piel?',
+                  answer: 'Escríbenos directamente por el botón de WhatsApp y te armamos una rutina personalizada.',
+                },
+                {
+                  question: '¿Los envíos tienen seguimiento?',
+                  answer: 'Sí, enviamos tu código de seguimiento apenas sale tu pedido.',
+                },
+              ],
+            },
+          },
+          {
+            type: 'SocialChannels',
+            props: {
+              id: 'skn-footer',
+              showChannelPills: true,
+              customFooterNote: '',
+            },
+          },
+        ],
+        zones: {},
+      },
     },
   },
 ];
@@ -819,6 +1624,15 @@ export function applyTemplateToConfig(config: MiWebConfig, template: MiWebTempla
     ...(snap.storefrontFields || {}),
   };
 
+  // Preserve merchant-uploaded logo assets while applying theme styling
+  const snapDesign = snap.design || {};
+  const nextDesign: MiWebConfig['design'] = {
+    ...config.design,
+    ...snapDesign,
+    logoUrl: config.design.logoUrl,
+    longLogoUrl: config.design.longLogoUrl,
+  };
+
   const hasAnnBlock = clonedBlocks.some((b) => b.type === 'announcement_bar' && b.enabled);
   const hasPromisesBlock = clonedBlocks.some((b) => b.type === 'promises_grid' && b.enabled);
 
@@ -826,10 +1640,7 @@ export function applyTemplateToConfig(config: MiWebConfig, template: MiWebTempla
     ...config,
     activeTemplateId: template.id,
     blocks: clonedBlocks,
-    design: {
-      ...config.design,
-      ...(snap.design || {}),
-    },
+    design: nextDesign,
     display: nextDisplay,
     storefrontFields: nextFields,
     sections: {

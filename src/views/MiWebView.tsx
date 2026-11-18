@@ -1,38 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  DndContext,
-  closestCenter,
-  DragEndEvent,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core';
-import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
-import {
   ConfiguracionSubTab,
   GroupingMode,
   LayoutBlock,
-  MiWebBlock,
-  MiWebBlockType,
   MiWebBorderStyle,
   MiWebCardSize,
   MiWebCategoryDisplay,
   MiWebCategorySort,
   MiWebConfig,
-  MiWebDbCondition,
   MiWebFontPreset,
   MiWebLiveDbContext,
   MiWebPhotoRatio,
   MiWebProductSort,
-  MiWebSectionKey,
   MiWebStorefrontFields,
   MiWebTemplate,
   MiWebTitleCase,
@@ -43,19 +22,17 @@ import {
 import { colorPalette } from '../mockData';
 import {
   applyMiWebPreset,
-  applyTemplateToConfig,
-  BLOCK_LIBRARY_CATALOG,
   BUILT_IN_TEMPLATES,
   computeMiWebReadiness,
   countMiWebPendingChanges,
   createDefaultBlocks,
   createDefaultMiWebConfig,
   DEFAULT_STOREFRONT_FIELDS,
-  evaluateBlockDbStatus,
   MI_WEB_FONT_OPTIONS,
 } from './miweb/miWebUtils';
 import type { Data as PuckData } from '@measured/puck';
 import { MiWebPuckEditor } from './miweb/MiWebPuckEditor';
+import { TemplateDeckModal } from './miweb/TemplateDeckModal';
 import {
   applyAiFillToPuckData,
   applyTemplateWithPuck,
@@ -73,10 +50,8 @@ import {
 import { uploadImageToR2 } from '../services/r2Service';
 import { notifyAction } from '../components/ActionToast';
 import {
-  IoAddCircleOutline,
   IoArrowDownCircleOutline,
   IoArrowUpCircleOutline,
-  IoCheckmarkCircle,
   IoCheckmarkOutline,
   IoChevronBackOutline,
   IoChevronForwardOutline,
@@ -86,17 +61,11 @@ import {
   IoCopyOutline,
   IoEyeOffOutline,
   IoEyeOutline,
-  IoGlobeOutline,
   IoHelpCircleOutline,
-  IoInformationCircleOutline,
   IoLayersOutline,
   IoOpenOutline,
   IoPhonePortraitOutline,
-  IoRefreshOutline,
   IoSettingsOutline,
-  IoSparklesOutline,
-  IoStorefrontOutline,
-  IoTrashOutline,
 } from '../components/Icons';
 
 type RailTab = 'secciones' | 'diseno' | 'ajustes';
@@ -137,17 +106,6 @@ const DesktopLaptopIcon: React.FC<{ className?: string }> = ({ className = 'w-4 
   </svg>
 );
 
-const DragGripIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <circle cx="9" cy="6" r="1.5" />
-    <circle cx="15" cy="6" r="1.5" />
-    <circle cx="9" cy="12" r="1.5" />
-    <circle cx="15" cy="12" r="1.5" />
-    <circle cx="9" cy="18" r="1.5" />
-    <circle cx="15" cy="18" r="1.5" />
-  </svg>
-);
-
 const EmeraldSwitch: React.FC<{
   checked: boolean;
   onChange: (next: boolean) => void;
@@ -175,94 +133,6 @@ const EmeraldSwitch: React.FC<{
     />
   </button>
 );
-
-interface SortableBlockCardProps {
-  block: MiWebBlock;
-  isSelected: boolean;
-  dbEval: { visible: boolean; reason: string; tone: 'emerald' | 'amber' | 'slate' };
-  onSelect: () => void;
-  onToggleEnabled: (next: boolean) => void;
-}
-
-const SortableBlockCard: React.FC<SortableBlockCardProps> = ({
-  block,
-  isSelected,
-  dbEval,
-  onSelect,
-  onToggleEnabled,
-}) => {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: block.id,
-  });
-
-  const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    zIndex: isDragging ? 20 : undefined,
-  };
-
-  const badgeTone =
-    dbEval.tone === 'emerald'
-      ? 'bg-[#ecfdf5] text-[#164e43] border-emerald-200/80'
-      : dbEval.tone === 'amber'
-        ? 'bg-amber-50 text-amber-800 border-amber-200'
-        : 'bg-slate-100 text-slate-500 border-slate-200';
-
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      onClick={onSelect}
-      className={`p-3 rounded-xl border bg-white flex items-center gap-2.5 cursor-pointer transition-all ${
-        isDragging
-          ? 'shadow-lg border-[#164e43] opacity-90'
-          : isSelected
-            ? 'border-[#164e43] ring-1 ring-[#164e43]/25 bg-[#f0fdf4]/40'
-            : 'border-slate-200 hover:border-[#164e43]/45'
-      }`}
-    >
-      <button
-        type="button"
-        {...attributes}
-        {...listeners}
-        onClick={(e) => e.stopPropagation()}
-        className="p-1 text-slate-400 hover:text-slate-700 cursor-grab active:cursor-grabbing shrink-0 touch-none"
-        title="Arrastrar para reordenar"
-      >
-        <DragGripIcon className="w-4 h-4" />
-      </button>
-
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-[12.5px] font-bold text-slate-900 truncate">{block.label}</span>
-        </div>
-        <span
-          className={`mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold leading-none ${badgeTone}`}
-        >
-          <span
-            className={`w-1.5 h-1.5 rounded-full ${
-              dbEval.tone === 'emerald'
-                ? 'bg-emerald-500'
-                : dbEval.tone === 'amber'
-                  ? 'bg-amber-500'
-                  : 'bg-slate-400'
-            }`}
-          />
-          <span className="truncate max-w-[175px]">{dbEval.reason}</span>
-        </span>
-      </div>
-
-      <div className="flex items-center gap-1.5 shrink-0">
-        <EmeraldSwitch
-          checked={block.enabled}
-          label={`Activar ${block.label}`}
-          onChange={onToggleEnabled}
-        />
-        <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-      </div>
-    </div>
-  );
-};
 
 const PRODUCT_SORT_OPTIONS: Array<{ id: MiWebProductSort; label: string }> = [
   { id: 'relevancia', label: 'Relevancia' },
@@ -338,14 +208,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const [mobileSheetTab, setMobileSheetTab] = useState<RailTab | null>(null);
   const [mobilePuckOpen, setMobilePuckOpen] = useState<boolean>(false);
   const [puckSessionKey, setPuckSessionKey] = useState<number>(0);
-  const [selectedSectionEditor, setSelectedSectionEditor] = useState<MiWebSectionKey | null>(null);
-  const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
-  const [seccionesSubTab, setSeccionesSubTab] = useState<'bloques' | 'plantillas'>('bloques');
-  const [showBlockLibrary, setShowBlockLibrary] = useState<boolean>(false);
-  const [newTemplateName, setNewTemplateName] = useState<string>('');
-  const [newTemplateDesc, setNewTemplateDesc] = useState<string>('');
   const [liveDbContext, setLiveDbContext] = useState<MiWebLiveDbContext | null>(null);
-  const [loadingDbContext, setLoadingDbContext] = useState<boolean>(false);
   const [savingFieldId, setSavingFieldId] = useState<string | null>(null);
   const [settingsDrill, setSettingsDrill] = useState<SettingsDrill>(null);
   const [fontTarget, setFontTarget] = useState<'title' | 'body'>('title');
@@ -353,24 +216,19 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const [showSectionHint, setShowSectionHint] = useState(true);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isAiFilling, setIsAiFilling] = useState(false);
+  const [templateDeckOpen, setTemplateDeckOpen] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
-  );
 
   const refreshLiveDbContext = useCallback(async () => {
     const slug = settings.username;
     if (!slug) return;
-    setLoadingDbContext(true);
     try {
       const res = await fetchMiWebLiveContextApi(slug);
       if (res.success && res.context) {
         setLiveDbContext(res.context);
       }
-    } finally {
-      setLoadingDbContext(false);
+    } catch {
+      // ignore transient telemetry fetch error
     }
   }, [settings.username]);
 
@@ -391,60 +249,12 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     [draft.storefrontFields]
   );
 
-  const handleDragEndBlock = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const oldIndex = activeBlocks.findIndex((b) => b.id === active.id);
-    const newIndex = activeBlocks.findIndex((b) => b.id === over.id);
-    if (oldIndex < 0 || newIndex < 0) return;
-    const reordered = arrayMove(activeBlocks, oldIndex, newIndex);
-    setDraft((prev) => ({ ...prev, blocks: reordered }));
-  };
-
-  const handleAddBlockFromLibrary = (item: (typeof BLOCK_LIBRARY_CATALOG)[number]) => {
-    const nextBlock: MiWebBlock = {
-      id: `blk-${item.type}-${Date.now()}`,
-      type: item.type,
-      label: item.label,
-      enabled: true,
-      dbBinding: { ...item.defaultBinding },
-      props: item.defaultProps ? { ...item.defaultProps } : {},
-    };
-    setDraft((prev) => {
-      const base = prev.blocks && prev.blocks.length > 0 ? prev.blocks : createDefaultBlocks(settings);
-      return { ...prev, blocks: [...base, nextBlock] };
-    });
-    setSelectedBlockId(nextBlock.id);
-    setShowBlockLibrary(false);
-    notifyAction(`Bloque "${item.label}" añadido`);
-  };
-
-  const handleUpdateBlock = (blockId: string, updater: (prev: MiWebBlock) => MiWebBlock) => {
-    setDraft((prev) => {
-      const base = prev.blocks && prev.blocks.length > 0 ? prev.blocks : createDefaultBlocks(settings);
-      return {
-        ...prev,
-        blocks: base.map((b) => (b.id === blockId ? updater(b) : b)),
-      };
-    });
-  };
-
-  const handleRemoveBlock = (blockId: string) => {
-    setDraft((prev) => {
-      const base = prev.blocks && prev.blocks.length > 0 ? prev.blocks : createDefaultBlocks(settings);
-      return { ...prev, blocks: base.filter((b) => b.id !== blockId) };
-    });
-    setSelectedBlockId(null);
-    notifyAction('Bloque eliminado del lienzo');
-  };
-
   const handlePuckDataChange = useCallback((nextPuckData: PuckData) => {
     setDraft((prev) => syncPuckDataToMiWebConfig(prev, nextPuckData));
   }, []);
 
   const handleApplyTemplate = (tpl: MiWebTemplate) => {
     setDraft((prev) => applyTemplateWithPuck(prev, tpl, settings));
-    setSelectedBlockId(null);
     setPuckSessionKey((k) => k + 1);
     notifyAction(`Plantilla "${tpl.name}" aplicada`);
   };
@@ -454,22 +264,25 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     customDesc?: string,
     customPuckData?: PuckData
   ) => {
-    const cleanName = (customName ?? newTemplateName).trim();
+    const cleanName = (customName ?? '').trim();
     if (!cleanName) {
       notifyAction('Escribe un nombre para tu plantilla', 'error');
       return;
     }
-    const resolvedDesc = (customDesc ?? newTemplateDesc).trim();
+    const resolvedDesc = (customDesc ?? '').trim();
     const effectivePuck = customPuckData || miWebConfigToPuckData(draft, settings);
     const syncedDraft = syncPuckDataToMiWebConfig(draft, effectivePuck);
     const newTpl: MiWebTemplate = {
       id: `tpl-custom-${Date.now()}`,
       name: cleanName,
+      category: 'Personalizada',
       description:
         resolvedDesc ||
         `${effectivePuck.content.length} bloques · ${
           draft.display.layoutBlock === 'vertical' ? 'Vertical' : 'Horizontal'
         }`,
+      accentColor: draft.design.primaryColor,
+      surfaceTone: draft.design.colorMode === 'oscuro' ? 'dark' : 'light',
       isBuiltIn: false,
       createdAt: new Date().toISOString(),
       configSnapshot: {
@@ -478,6 +291,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           ? JSON.parse(JSON.stringify(syncedDraft.puckData))
           : null,
         design: {
+          primaryColor: draft.design.primaryColor,
+          colorMode: draft.design.colorMode,
+          logoPosition: draft.design.logoPosition,
           borders: draft.design.borders,
           titleFont: draft.design.titleFont,
           bodyFont: draft.design.bodyFont,
@@ -499,10 +315,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       activeTemplateId: newTpl.id,
       savedTemplates: [newTpl, ...(prev.savedTemplates || [])],
     }));
-    if (customName === undefined) {
-      setNewTemplateName('');
-      setNewTemplateDesc('');
-    }
     notifyAction(`Plantilla "${cleanName}" guardada`);
   };
 
@@ -539,8 +351,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       setSavingFieldId(null);
     }
   };
-
-  const currentPanelTab = activeRail || mobileSheetTab || 'secciones';
 
   const pendingChangesCount = useMemo(() => {
     const baseDiff = countMiWebPendingChanges(
@@ -624,14 +434,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     } finally {
       setUploadingKey(null);
     }
-  };
-
-  const handleMoveSection = (index: number, delta: -1 | 1) => {
-    const nextOrder = [...draft.sectionOrder];
-    const targetIdx = index + delta;
-    if (targetIdx < 0 || targetIdx >= nextOrder.length) return;
-    [nextOrder[index], nextOrder[targetIdx]] = [nextOrder[targetIdx], nextOrder[index]];
-    setDraft((prev) => ({ ...prev, sectionOrder: nextOrder }));
   };
 
   const handleMoveCategory = (index: number, delta: -1 | 1) => {
@@ -796,29 +598,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     }
   };
 
-  const handleSelectSectionFromCanvas = (section: MiWebSectionKey) => {
-    setShowSectionHint(false);
-    setSelectedSectionEditor(section);
-    setSelectedBlockId(null);
-    setSettingsDrill(null);
-    setActiveRail('secciones');
-    if (typeof window !== 'undefined' && window.innerWidth < 768) {
-      setMobileSheetTab('secciones');
-    }
-  };
-
-  const handleSelectBlockFromCanvas = (blk: MiWebBlock) => {
-    setShowSectionHint(false);
-    setSelectedSectionEditor(null);
-    setSelectedBlockId(blk.id);
-    setSeccionesSubTab('bloques');
-    setSettingsDrill(null);
-    setActiveRail('secciones');
-    if (typeof window !== 'undefined' && window.innerWidth < 768) {
-      setMobileSheetTab('secciones');
-    }
-  };
-
   const activeDeliveryTypesCount = useMemo(
     () =>
       (settings.shippingZones || [])
@@ -827,9 +606,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     [settings.shippingZones]
   );
 
-  // =========================================================================
-  // RENDER RIGHT INSPECTOR / MOBILE DRAWER CONTENT
-  // =========================================================================
   const renderInspectorContent = (tab: RailTab, isMobileSheet: boolean) => {
     const closeInspector = () => {
       if (isMobileSheet) {
@@ -837,910 +613,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       } else {
         setActiveRail(null);
       }
-      setSelectedSectionEditor(null);
-      setSelectedBlockId(null);
       setSettingsDrill(null);
     };
-
-    // ------------------- SECCIONES -------------------
-    if (tab === 'secciones') {
-      const editedBlock = selectedBlockId
-        ? activeBlocks.find((b) => b.id === selectedBlockId) || null
-        : null;
-
-      if (editedBlock) {
-        const evalResult = evaluateBlockDbStatus(editedBlock, liveDbContext, settings, products);
-        const canRemove = editedBlock.type !== 'store_header';
-        const bProps = editedBlock.props || {};
-        const updateProps = (patch: Partial<NonNullable<MiWebBlock['props']>>) =>
-          handleUpdateBlock(editedBlock.id, (prev) => ({
-            ...prev,
-            props: { ...(prev.props || {}), ...patch },
-          }));
-
-        return (
-          <div className="p-4 space-y-4 text-[13px] text-slate-900">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <button
-                type="button"
-                onClick={() => setSelectedBlockId(null)}
-                className="inline-flex items-center gap-1.5 font-bold text-slate-900 hover:text-[#164e43] cursor-pointer min-w-0"
-              >
-                <span className="w-7 h-7 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
-                  <IoChevronBackOutline className="w-4 h-4" />
-                </span>
-                <span className="truncate">{editedBlock.label}</span>
-              </button>
-              <button
-                type="button"
-                onClick={closeInspector}
-                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
-              >
-                <IoCloseOutline className="w-4.5 h-4.5" />
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-slate-50/60">
-              <div>
-                <p className="font-semibold">Bloque habilitado</p>
-                <p className="text-[11px] text-slate-500">{evalResult.reason}</p>
-              </div>
-              <EmeraldSwitch
-                checked={editedBlock.enabled}
-                onChange={(v) => handleUpdateBlock(editedBlock.id, (p) => ({ ...p, enabled: v }))}
-              />
-            </div>
-
-            <div>
-              <label className="block text-[12px] font-semibold text-slate-700 mb-1">
-                Nombre interno del bloque
-              </label>
-              <input
-                type="text"
-                value={editedBlock.label}
-                onChange={(e) =>
-                  handleUpdateBlock(editedBlock.id, (p) => ({ ...p, label: e.target.value }))
-                }
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-[12.5px] outline-none focus:border-[#164e43]"
-              />
-            </div>
-
-            {/* DB Automation Card */}
-            <div className="p-3 rounded-xl border border-emerald-200/80 bg-[#f0fdf4]/70 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#164e43]">
-                  Automatización con Base de Datos
-                </span>
-                <button
-                  type="button"
-                  onClick={refreshLiveDbContext}
-                  className="text-[11px] font-semibold text-[#164e43] hover:underline flex items-center gap-1 cursor-pointer"
-                >
-                  <IoRefreshOutline className={`w-3.5 h-3.5 ${loadingDbContext ? 'animate-spin' : ''}`} />
-                  <span>Sincronizar</span>
-                </button>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Regla de activación automática
-                </label>
-                <select
-                  value={editedBlock.dbBinding?.condition || 'always'}
-                  onChange={(e) =>
-                    handleUpdateBlock(editedBlock.id, (p) => ({
-                      ...p,
-                      dbBinding: {
-                        ...p.dbBinding,
-                        condition: e.target.value as MiWebDbCondition,
-                      },
-                    }))
-                  }
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[12px] outline-none focus:border-[#164e43]"
-                >
-                  <option value="always">Siempre visible mientras esté habilitado</option>
-                  <option value="if_featured_products">Si existen productos Destacados en BD</option>
-                  <option value="if_promotions_active">Si hay Promociones o Cupones activos en BD</option>
-                  <option value="if_shipping_active">Si hay Zonas de Envío / Pagos en BD</option>
-                  <option value="if_store_open">Solo cuando la tienda esté Abierta (Horario BD)</option>
-                  <option value="has_records">Si el filtro tiene productos en BD</option>
-                </select>
-              </div>
-
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-[11.5px] font-medium text-slate-700">
-                  Auto-ocultar si la BD está vacía
-                </span>
-                <EmeraldSwitch
-                  checked={Boolean(editedBlock.dbBinding?.autoHideIfEmpty)}
-                  onChange={(v) =>
-                    handleUpdateBlock(editedBlock.id, (p) => ({
-                      ...p,
-                      dbBinding: { ...p.dbBinding, autoHideIfEmpty: v },
-                    }))
-                  }
-                />
-              </div>
-            </div>
-
-            {/* Specific Props Editors by Block Type */}
-            {editedBlock.type === 'store_header' && (
-              <div className="space-y-2 pt-1">
-                <p className="text-[11.5px] font-bold text-slate-500 uppercase tracking-wider">
-                  Campos visibles en cabecera
-                </p>
-                {[
-                  { key: 'showStatusBadge' as const, label: 'Estado horario BD (Abierto ahora / 24h)' },
-                  { key: 'showDescription' as const, label: 'Descripción de tienda' },
-                  { key: 'showLocation' as const, label: 'Ubicación / País en tarjeta' },
-                  { key: 'showWhatsappButton' as const, label: 'Botón flotante WhatsApp' },
-                  { key: 'showDarkModeToggle' as const, label: 'Switch Modo Oscuro para visitante' },
-                ].map((f) => {
-                  const isOn = bProps[f.key] ?? currentStorefrontFields[f.key];
-                  return (
-                    <div
-                      key={f.key}
-                      className="p-2.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-2"
-                    >
-                      <span className="text-[12px] font-medium text-slate-800">{f.label}</span>
-                      <EmeraldSwitch
-                        checked={isOn}
-                        onChange={(v) => {
-                          updateProps({ [f.key]: v });
-                          setDraft((prev) => ({
-                            ...prev,
-                            storefrontFields: { ...currentStorefrontFields, [f.key]: v },
-                          }));
-                        }}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {editedBlock.type === 'announcement_bar' && (
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
-                    Etiqueta (opcional)
-                  </label>
-                  <input
-                    type="text"
-                    value={bProps.badge ?? draft.sections.announcement.badge ?? ''}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      updateProps({ badge: val });
-                      setDraft((prev) => ({
-                        ...prev,
-                        sections: {
-                          ...prev.sections,
-                          announcement: { ...prev.sections.announcement, badge: val },
-                        },
-                      }));
-                    }}
-                    placeholder="Ej: NUEVO · ENVÍO GRATIS"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-[12.5px] outline-none focus:border-[#164e43]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
-                    Mensaje del aviso
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={bProps.title ?? draft.sections.announcement.text}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      updateProps({ title: val });
-                      setDraft((prev) => ({
-                        ...prev,
-                        sections: {
-                          ...prev.sections,
-                          announcement: { ...prev.sections.announcement, text: val },
-                        },
-                      }));
-                    }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-[12.5px] resize-none outline-none focus:border-[#164e43]"
-                  />
-                </div>
-              </div>
-            )}
-
-            {editedBlock.type === 'promo_banner' && (
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
-                    Título de la banda
-                  </label>
-                  <input
-                    type="text"
-                    value={bProps.title || ''}
-                    onChange={(e) => updateProps({ title: e.target.value })}
-                    placeholder="Promociones vigentes"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-[12.5px]"
-                  />
-                </div>
-                <div className="p-2.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between">
-                  <span className="text-[12px] font-medium">Permitir cupones BD en el carrito</span>
-                  <EmeraldSwitch
-                    checked={bProps.allowCouponsInCart ?? currentStorefrontFields.allowCouponsInCart}
-                    onChange={(v) => {
-                      updateProps({ allowCouponsInCart: v });
-                      setDraft((prev) => ({
-                        ...prev,
-                        storefrontFields: { ...currentStorefrontFields, allowCouponsInCart: v },
-                      }));
-                    }}
-                  />
-                </div>
-                {liveDbContext && (
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
-                    <p className="font-bold text-slate-800">Resumen BD actual:</p>
-                    <p>Promociones activas: {liveDbContext.promotions.activeCount}</p>
-                    <p>
-                      Cupones activos: {liveDbContext.coupons.activeCount}{' '}
-                      {liveDbContext.coupons.codes.length > 0 &&
-                        `(${liveDbContext.coupons.codes.join(', ')})`}
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {editedBlock.type === 'featured_carousel' && (
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
-                    Título del carrusel
-                  </label>
-                  <input
-                    type="text"
-                    value={bProps.title ?? 'Destacado'}
-                    onChange={(e) => updateProps({ title: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-[12.5px]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
-                    Máximo de productos destacados
-                  </label>
-                  <input
-                    type="number"
-                    min={2}
-                    max={24}
-                    value={editedBlock.dbBinding.maxItems ?? 10}
-                    onChange={(e) =>
-                      handleUpdateBlock(editedBlock.id, (p) => ({
-                        ...p,
-                        dbBinding: {
-                          ...p.dbBinding,
-                          maxItems: Math.max(2, Number(e.target.value) || 10),
-                        },
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-[12.5px]"
-                  />
-                </div>
-              </div>
-            )}
-
-            {editedBlock.type === 'catalog_grid' && (
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
-                    Columnas en laptop / computadora
-                  </label>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {([2, 3, 4] as const).map((cols) => {
-                      const activeCols =
-                        bProps.columnsDesktop || currentStorefrontFields.desktopColumns || 4;
-                      return (
-                        <button
-                          key={cols}
-                          type="button"
-                          onClick={() => {
-                            updateProps({ columnsDesktop: cols });
-                            setDraft((prev) => ({
-                              ...prev,
-                              storefrontFields: { ...currentStorefrontFields, desktopColumns: cols },
-                            }));
-                          }}
-                          className={`py-2 rounded-lg border text-[12px] font-bold cursor-pointer ${
-                            activeCols === cols
-                              ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
-                              : 'border-slate-200 bg-white text-slate-600'
-                          }`}
-                        >
-                          {cols} columnas
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
-                    Filtrar categoría específica (BD)
-                  </label>
-                  <select
-                    value={editedBlock.dbBinding.filterCategory || ''}
-                    onChange={(e) =>
-                      handleUpdateBlock(editedBlock.id, (p) => ({
-                        ...p,
-                        dbBinding: {
-                          ...p.dbBinding,
-                          filterCategory: e.target.value || undefined,
-                        },
-                      }))
-                    }
-                    className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-[12px]"
-                  >
-                    <option value="">Todas las categorías visibles</option>
-                    {draftCategories.map((c) => (
-                      <option key={c.id} value={c.name}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="p-2.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between">
-                  <span className="text-[12px] font-medium">Solo productos con descuento BD</span>
-                  <EmeraldSwitch
-                    checked={Boolean(editedBlock.dbBinding.onlyDiscounted)}
-                    onChange={(v) =>
-                      handleUpdateBlock(editedBlock.id, (p) => ({
-                        ...p,
-                        dbBinding: { ...p.dbBinding, onlyDiscounted: v },
-                      }))
-                    }
-                  />
-                </div>
-
-                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider pt-1">
-                  Campos visibles en tarjetas
-                </p>
-                {[
-                  { key: 'showBadges' as const, label: 'Badges (Nuevo, % DTO, A consultar)' },
-                  { key: 'showPreviousPrice' as const, label: 'Precio anterior tachado' },
-                  { key: 'showStockWarning' as const, label: 'Alertas de stock bajo / Sin stock' },
-                  { key: 'showShortDescription' as const, label: 'Descripción breve del producto' },
-                  { key: 'showCategoryThumb' as const, label: 'Miniatura difuminada en encabezado' },
-                ].map((f) => {
-                  const val = currentStorefrontFields[f.key];
-                  return (
-                    <div
-                      key={f.key}
-                      className="p-2.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between"
-                    >
-                      <span className="text-[12px] font-medium">{f.label}</span>
-                      <EmeraldSwitch
-                        checked={val}
-                        onChange={(v) => {
-                          setDraft((prev) => ({
-                            ...prev,
-                            storefrontFields: { ...currentStorefrontFields, [f.key]: v },
-                          }));
-                          if (f.key === 'showBadges' || f.key === 'showPreviousPrice' || f.key === 'showStockWarning') {
-                            updateProps({ [f.key]: v });
-                          }
-                        }}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {editedBlock.type === 'custom_hero' && (
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">Etiqueta</label>
-                  <input
-                    type="text"
-                    value={bProps.badge || ''}
-                    onChange={(e) => updateProps({ badge: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-[12.5px]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">Título</label>
-                  <input
-                    type="text"
-                    value={bProps.title || ''}
-                    onChange={(e) => updateProps({ title: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-[12.5px]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">Subtítulo</label>
-                  <textarea
-                    rows={2}
-                    value={bProps.subtitle || ''}
-                    onChange={(e) => updateProps({ subtitle: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-[12.5px] resize-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">Texto botón CTA</label>
-                  <input
-                    type="text"
-                    value={bProps.ctaText || ''}
-                    onChange={(e) => updateProps({ ctaText: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-[12.5px]"
-                  />
-                </div>
-              </div>
-            )}
-
-            {editedBlock.type === 'promises_grid' && (
-              <div className="space-y-2.5">
-                {draft.sections.promises.items.map((item, idx) => (
-                  <div key={item.id} className="p-2.5 rounded-xl border border-slate-200 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-slate-500">Promesa {idx + 1}</span>
-                      <select
-                        value={item.icon}
-                        onChange={(e) => {
-                          const nextItems = [...draft.sections.promises.items];
-                          nextItems[idx] = { ...item, icon: e.target.value as any };
-                          setDraft((prev) => ({
-                            ...prev,
-                            sections: {
-                              ...prev.sections,
-                              promises: { ...prev.sections.promises, items: nextItems },
-                            },
-                          }));
-                        }}
-                        className="text-[11px] border border-slate-200 rounded px-1.5 py-0.5 bg-white"
-                      >
-                        <option value="shipping">Envío</option>
-                        <option value="whatsapp">WhatsApp</option>
-                        <option value="shield">Seguridad</option>
-                        <option value="sparkles">Calidad</option>
-                      </select>
-                    </div>
-                    <input
-                      type="text"
-                      value={item.title}
-                      onChange={(e) => {
-                        const nextItems = [...draft.sections.promises.items];
-                        nextItems[idx] = { ...item, title: e.target.value };
-                        setDraft((prev) => ({
-                          ...prev,
-                          sections: {
-                            ...prev.sections,
-                            promises: { ...prev.sections.promises, items: nextItems },
-                          },
-                        }));
-                      }}
-                      className="w-full px-2.5 py-1 rounded-lg border border-slate-200 text-[12px] font-semibold"
-                    />
-                    <input
-                      type="text"
-                      value={item.description}
-                      onChange={(e) => {
-                        const nextItems = [...draft.sections.promises.items];
-                        nextItems[idx] = { ...item, description: e.target.value };
-                        setDraft((prev) => ({
-                          ...prev,
-                          sections: {
-                            ...prev.sections,
-                            promises: { ...prev.sections.promises, items: nextItems },
-                          },
-                        }));
-                      }}
-                      className="w-full px-2.5 py-1 rounded-lg border border-slate-200 text-[11.5px]"
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {canRemove && (
-              <button
-                type="button"
-                onClick={() => handleRemoveBlock(editedBlock.id)}
-                className="w-full py-2.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-[12px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <IoTrashOutline className="w-4 h-4" />
-                <span>Eliminar este bloque</span>
-              </button>
-            )}
-          </div>
-        );
-      }
-
-      if (selectedSectionEditor === 'cover') {
-        return (
-          <div className="p-4 space-y-4 text-[13px] text-slate-900">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <button
-                type="button"
-                onClick={() => setSelectedSectionEditor(null)}
-                className="inline-flex items-center gap-1.5 font-bold text-slate-900 hover:text-[#164e43] cursor-pointer"
-              >
-                <span className="w-7 h-7 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center">
-                  <IoChevronBackOutline className="w-4 h-4" />
-                </span>
-                <span>Portada</span>
-              </button>
-              <button type="button" onClick={closeInspector} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
-                <IoCloseOutline className="w-4.5 h-4.5" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <span className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Imagen computadora
-                </span>
-                <label className="block border border-dashed border-slate-300 rounded-xl h-20 overflow-hidden cursor-pointer hover:border-[#164e43] relative bg-slate-50">
-                  {draft.sections.cover.desktopBannerUrl ? (
-                    <img
-                      src={draft.sections.cover.desktopBannerUrl}
-                      alt="Portada desktop"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center text-[11px] text-slate-500 gap-1">
-                      <IoCloudUploadOutline className="w-4 h-4" />
-                      <span>{uploadingKey === 'cover-desktop' ? 'Subiendo...' : 'Subir'}</span>
-                    </div>
-                  )}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      handleUploadAsset(
-                        f,
-                        'cover-desktop',
-                        draft.sections.cover.desktopBannerUrl,
-                        (url) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            sections: {
-                              ...prev.sections,
-                              cover: { ...prev.sections.cover, desktopBannerUrl: url, visible: true },
-                            },
-                          }))
-                      );
-                    }}
-                  />
-                </label>
-              </div>
-              <div>
-                <span className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Imagen celular
-                </span>
-                <label className="block border border-dashed border-slate-300 rounded-xl h-20 overflow-hidden cursor-pointer hover:border-[#164e43] relative bg-slate-50">
-                  {draft.sections.cover.mobileBannerUrl ? (
-                    <img
-                      src={draft.sections.cover.mobileBannerUrl}
-                      alt="Portada móvil"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center text-[11px] text-slate-500 gap-1">
-                      <IoCloudUploadOutline className="w-4 h-4" />
-                      <span>{uploadingKey === 'cover-mobile' ? 'Subiendo...' : 'Subir'}</span>
-                    </div>
-                  )}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      handleUploadAsset(
-                        f,
-                        'cover-mobile',
-                        draft.sections.cover.mobileBannerUrl,
-                        (url) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            sections: {
-                              ...prev.sections,
-                              cover: { ...prev.sections.cover, mobileBannerUrl: url, visible: true },
-                            },
-                          }))
-                      );
-                    }}
-                  />
-                </label>
-              </div>
-            </div>
-          </div>
-        );
-      }
-
-      // Main Constructor: Bloques (DnD + DB reactivity) | Plantillas flexibles
-      return (
-        <div className="p-4 space-y-4 text-slate-900">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className="text-[15px] font-bold">Constructor Web</h3>
-              <p className="text-[11.5px] text-slate-500 mt-0.5">
-                Bloques conectados a BD y plantillas flexibles.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={closeInspector}
-              className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-            >
-              <IoCloseOutline className="w-4.5 h-4.5" />
-            </button>
-          </div>
-
-          {isMobileSheet && (
-            <button
-              type="button"
-              onClick={() => {
-                setMobileSheetTab(null);
-                setMobilePuckOpen(true);
-              }}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-bold flex items-center justify-center gap-2 shadow-xs cursor-pointer"
-            >
-              <IoLayersOutline className="w-4 h-4" />
-              <span>Abrir Editor Visual (Puck)</span>
-            </button>
-          )}
-
-          {/* Sub-Tabs: Bloques vs Plantillas */}
-          <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 text-[12px] font-bold">
-            <button
-              type="button"
-              onClick={() => setSeccionesSubTab('bloques')}
-              className={`py-1.5 rounded-lg transition-all cursor-pointer ${
-                seccionesSubTab === 'bloques'
-                  ? 'bg-white text-[#164e43] shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              Bloques ({activeBlocks.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setSeccionesSubTab('plantillas')}
-              className={`py-1.5 rounded-lg transition-all cursor-pointer ${
-                seccionesSubTab === 'plantillas'
-                  ? 'bg-white text-[#164e43] shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              Plantillas
-            </button>
-          </div>
-
-          {seccionesSubTab === 'bloques' ? (
-            <div className="space-y-3">
-              {/* Live DB Telemetry Strip */}
-              <div className="p-2.5 rounded-xl bg-[#f0fdf4] border border-emerald-200/80 flex items-center justify-between gap-2 text-[11px]">
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[#164e43] font-semibold">
-                  <span>{liveDbContext?.products.available ?? products.length} prod.</span>
-                  <span>· {liveDbContext?.products.featured ?? 0} dest.</span>
-                  <span>
-                    · {(liveDbContext?.promotions.activeCount ?? 0) + (liveDbContext?.coupons.activeCount ?? 0)} promos
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={refreshLiveDbContext}
-                  title="Actualizar desde base de datos"
-                  className="p-1 rounded-lg hover:bg-emerald-100 text-[#164e43] cursor-pointer shrink-0"
-                >
-                  <IoRefreshOutline className={`w-3.5 h-3.5 ${loadingDbContext ? 'animate-spin' : ''}`} />
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleAiFill}
-                disabled={isAiFilling}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#062019] hover:bg-[#123e35] text-white text-[12.5px] font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-70"
-              >
-                <IoSparklesOutline className="w-4 h-4 text-emerald-300" />
-                <span>{isAiFilling ? 'Generando textos...' : 'Rellenar textos con IA'}</span>
-              </button>
-
-              {/* Draggable @dnd-kit Block List */}
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                onDragEnd={handleDragEndBlock}
-              >
-                <SortableContext
-                  items={activeBlocks.map((b) => b.id)}
-                  strategy={verticalListSortingStrategy}
-                >
-                  <div className="space-y-2">
-                    {activeBlocks.map((blk) => (
-                      <SortableBlockCard
-                        key={blk.id}
-                        block={blk}
-                        isSelected={selectedBlockId === blk.id}
-                        dbEval={evaluateBlockDbStatus(blk, liveDbContext, settings, products)}
-                        onSelect={() => setSelectedBlockId(blk.id)}
-                        onToggleEnabled={(v) =>
-                          handleUpdateBlock(blk.id, (prev) => ({ ...prev, enabled: v }))
-                        }
-                      />
-                    ))}
-                  </div>
-                </SortableContext>
-              </DndContext>
-
-              {/* Add Block Drawer / Library */}
-              <button
-                type="button"
-                onClick={() => setShowBlockLibrary((s) => !s)}
-                className="w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-[#164e43]/35 hover:border-[#164e43] text-[#164e43] bg-[#ecfdf5]/40 text-[12.5px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-              >
-                <IoAddCircleOutline className="w-4.5 h-4.5" />
-                <span>{showBlockLibrary ? 'Cerrar biblioteca de bloques' : 'Agregar bloque con BD'}</span>
-              </button>
-
-              {showBlockLibrary && (
-                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
-                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    Biblioteca de bloques flexibles
-                  </p>
-                  {BLOCK_LIBRARY_CATALOG.map((item) => (
-                    <button
-                      key={item.type + item.label}
-                      type="button"
-                      onClick={() => handleAddBlockFromLibrary(item)}
-                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white hover:border-[#164e43] text-left cursor-pointer transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[12px] font-bold text-slate-900">{item.label}</span>
-                        <span className="text-[11px] font-bold text-[#164e43]">+ Añadir</span>
-                      </div>
-                      <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                        {item.description}
-                      </p>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : (
-            /* Plantillas Flexibles */
-            <div className="space-y-4">
-              {/* Save Current As Custom Template */}
-              <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2">
-                <p className="text-[12px] font-bold text-slate-800">
-                  Guardar diseño actual como plantilla
-                </p>
-                <input
-                  type="text"
-                  value={newTemplateName}
-                  onChange={(e) => setNewTemplateName(e.target.value)}
-                  placeholder="Ej: Mi plantilla Navidad"
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-[12px] outline-none focus:border-[#164e43]"
-                />
-                <input
-                  type="text"
-                  value={newTemplateDesc}
-                  onChange={(e) => setNewTemplateDesc(e.target.value)}
-                  placeholder="Descripción breve (opcional)"
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-[11.5px] outline-none focus:border-[#164e43]"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleSaveCustomTemplate()}
-                  className="w-full py-2 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-bold cursor-pointer transition-colors"
-                >
-                  Guardar nueva plantilla
-                </button>
-              </div>
-
-              {(draft.savedTemplates || []).length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                    Mis plantillas guardadas
-                  </p>
-                  {(draft.savedTemplates || []).map((tpl) => {
-                    const isAct = draft.activeTemplateId === tpl.id;
-                    return (
-                      <div
-                        key={tpl.id}
-                        className={`p-3 rounded-xl border space-y-2 ${
-                          isAct ? 'border-[#164e43] bg-[#f0fdf4]/50' : 'border-slate-200 bg-white'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="text-[12.5px] font-bold text-slate-900">{tpl.name}</p>
-                            <p className="text-[11px] text-slate-500 mt-0.5">{tpl.description}</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDraft((prev) => ({
-                                ...prev,
-                                savedTemplates: (prev.savedTemplates || []).filter(
-                                  (t) => t.id !== tpl.id
-                                ),
-                              }))
-                            }
-                            className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-                            title="Eliminar plantilla"
-                          >
-                            <IoTrashOutline className="w-4 h-4" />
-                          </button>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleApplyTemplate(tpl)}
-                          className="w-full py-1.5 rounded-lg border border-[#164e43] text-[#164e43] hover:bg-[#ecfdf5] text-[11.5px] font-bold cursor-pointer"
-                        >
-                          {isAct ? 'Plantilla activa' : 'Aplicar plantilla'}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="space-y-2">
-                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                  Plantillas predefinidas Lidini
-                </p>
-                {BUILT_IN_TEMPLATES.map((tpl) => {
-                  const isAct = draft.activeTemplateId === tpl.id;
-                  return (
-                    <div
-                      key={tpl.id}
-                      className={`p-3 rounded-xl border space-y-2 transition-colors ${
-                        isAct ? 'border-[#164e43] bg-[#f0fdf4]/50' : 'border-slate-200 bg-white'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[12.5px] font-bold text-slate-900">{tpl.name}</span>
-                        {isAct && (
-                          <span className="px-2 py-0.5 rounded bg-[#164e43] text-white text-[10px] font-bold">
-                            Activa
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500 leading-snug">{tpl.description}</p>
-                      <div className="flex flex-wrap gap-1">
-                        {tpl.configSnapshot.blocks.map((b) => (
-                          <span
-                            key={b.id}
-                            className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium"
-                          >
-                            {b.label.replace(' (BD)', '')}
-                          </span>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleApplyTemplate(tpl)}
-                        className={`w-full py-1.5 rounded-lg text-[11.5px] font-bold cursor-pointer transition-colors ${
-                          isAct
-                            ? 'bg-[#ecfdf5] text-[#164e43]'
-                            : 'bg-[#164e43] hover:bg-[#123e35] text-white'
-                        }`}
-                      >
-                        {isAct ? 'Reaplicar plantilla' : 'Usar esta plantilla'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      );
-    }
 
     // ------------------- DISEÑO -------------------
     if (tab === 'diseno') {
@@ -1754,32 +628,40 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
       return (
         <div className="p-4 space-y-6 text-slate-900 text-[13px]">
-          {/* Header matching Diseño: Personaliza tu cuenta Lidini + Guardar */}
           <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className="text-[17px] font-bold tracking-tight text-slate-900">Diseño</h3>
               <p className="text-[12px] text-slate-500 mt-0.5">
-                Personaliza tu cuenta Lidini
+                Identidad visual, estructura y estilos de tu tienda.
               </p>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={handlePublish}
-                disabled={isPublishing}
-                className="px-3.5 py-1.5 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-bold cursor-pointer transition-colors disabled:opacity-60"
-              >
-                {isPublishing ? 'Guardando...' : 'Guardar'}
-              </button>
-              <button
-                type="button"
-                onClick={closeInspector}
-                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                aria-label="Cerrar panel"
-              >
-                <IoCloseOutline className="w-4.5 h-4.5" />
-              </button>
+            <button
+              type="button"
+              onClick={closeInspector}
+              className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              aria-label="Cerrar panel"
+            >
+              <IoCloseOutline className="w-4.5 h-4.5" />
+            </button>
+          </div>
+
+          {/* Active Theme Structure Baraja Entry */}
+          <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold text-slate-500">Tema aplicado</p>
+              <p className="text-[13px] font-bold text-slate-900 truncate">
+                {[...(draft.savedTemplates || []), ...BUILT_IN_TEMPLATES].find(
+                  (t) => t.id === draft.activeTemplateId
+                )?.name || 'Tema personalizado'}
+              </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setTemplateDeckOpen(true)}
+              className="px-3 py-1.5 rounded-lg border border-[#164e43] bg-white hover:bg-[#ecfdf5] text-[#164e43] text-[11.5px] font-bold cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              Baraja de temas
+            </button>
           </div>
 
           {/* Logo e imagen de cabecera (Banner 1120x224 + Overlapping Logo 600x600) */}
@@ -2299,16 +1181,16 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 </div>
               </div>
 
-              {/* Textos */}
+              {/* Textos (Tipografía títulos y cuerpo) */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[12px] font-bold">Textos</span>
-                  <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
+                  <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
                     <button
                       type="button"
                       onClick={() => setFontTarget('title')}
-                      className={`px-2 py-0.5 rounded-md cursor-pointer ${
-                        fontTarget === 'title' ? 'bg-white shadow-2xs text-[#164e43]' : 'text-slate-600'
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer ${
+                        fontTarget === 'title' ? 'bg-white shadow-2xs text-slate-900' : 'text-slate-500'
                       }`}
                     >
                       Títulos
@@ -2316,8 +1198,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setFontTarget('body')}
-                      className={`px-2 py-0.5 rounded-md cursor-pointer ${
-                        fontTarget === 'body' ? 'bg-white shadow-2xs text-[#164e43]' : 'text-slate-600'
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer ${
+                        fontTarget === 'body' ? 'bg-white shadow-2xs text-slate-900' : 'text-slate-500'
                       }`}
                     >
                       Cuerpo
@@ -2325,13 +1207,13 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {MI_WEB_FONT_OPTIONS.map((f) => {
-                    const currentVal =
+                  {MI_WEB_FONT_OPTIONS.map((opt) => {
+                    const activeFont =
                       fontTarget === 'title' ? draft.design.titleFont : draft.design.bodyFont;
-                    const isSel = currentVal === f.id;
+                    const isSel = activeFont === opt.id;
                     return (
                       <button
-                        key={f.id}
+                        key={opt.id}
                         type="button"
                         onClick={() =>
                           setDraft((prev) => ({
@@ -2339,20 +1221,18 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                             design: {
                               ...prev.design,
                               [fontTarget === 'title' ? 'titleFont' : 'bodyFont']:
-                                f.id as MiWebFontPreset,
+                                opt.id as MiWebFontPreset,
                             },
                           }))
                         }
-                        className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                        style={{ fontFamily: opt.fontFamily }}
+                        className={`py-1.5 px-2.5 rounded-lg border text-left text-[11.5px] font-semibold cursor-pointer ${
                           isSel
-                            ? 'border-[#164e43] bg-[#f0fdf4]'
-                            : 'border-slate-200 bg-white hover:bg-slate-50'
+                            ? 'border-[#164e43] bg-[#f0fdf4] text-[#164e43]'
+                            : 'border-slate-200 bg-white text-slate-700'
                         }`}
                       >
-                        <p style={{ fontFamily: f.fontFamily }} className="text-[13px] font-bold">
-                          Aa Bb
-                        </p>
-                        <p className="text-[10.5px] text-slate-600">{f.label}</p>
+                        {opt.label}
                       </button>
                     );
                   })}
@@ -2362,11 +1242,11 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               {/* Bordes */}
               <div className="space-y-1.5">
                 <span className="block text-[12px] font-bold">Bordes</span>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-1.5">
                   {[
-                    { id: 'redondo' as MiWebBorderStyle, label: 'Redondo' },
-                    { id: 'suave' as MiWebBorderStyle, label: 'Suave' },
                     { id: 'recto' as MiWebBorderStyle, label: 'Recto' },
+                    { id: 'estandar' as MiWebBorderStyle, label: 'Estándar' },
+                    { id: 'redondo' as MiWebBorderStyle, label: 'Redondo' },
                   ].map((b) => (
                     <button
                       key={b.id}
@@ -2377,7 +1257,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                           design: { ...prev.design, borders: b.id },
                         }))
                       }
-                      className={`py-1.5 px-2 rounded-xl border text-[11.5px] font-semibold cursor-pointer ${
+                      className={`py-1.5 px-2 rounded-lg border text-[11px] font-semibold cursor-pointer ${
                         draft.design.borders === b.id
                           ? 'border-[#164e43] bg-[#f0fdf4] text-[#164e43]'
                           : 'border-slate-200 bg-white text-slate-700'
@@ -2388,6 +1268,123 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   ))}
                 </div>
               </div>
+
+              <div className="space-y-1.5">
+                <span className="block text-[12px] font-bold">Vista de categorías</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'circulos' as MiWebCategoryDisplay, label: 'Círculos' },
+                    { id: 'sellos' as MiWebCategoryDisplay, label: 'Sellos' },
+                    { id: 'tarjetas' as MiWebCategoryDisplay, label: 'Tarjetas' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          display: { ...prev.display, categoryDisplay: opt.id },
+                        }))
+                      }
+                      className={`py-1.5 px-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                        draft.display.categoryDisplay === opt.id
+                          ? 'border-[#164e43] bg-[#f0fdf4] text-[#164e43]'
+                          : 'border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1.5">
+                  <span className="block text-[12px] font-bold">Foto de productos</span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {[
+                      { id: 'estandar' as MiWebPhotoRatio, label: '1:1' },
+                      { id: 'vertical' as MiWebPhotoRatio, label: '3:4' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            display: { ...prev.display, photoRatio: opt.id },
+                          }))
+                        }
+                        className={`py-1.5 rounded-lg border text-[11.5px] font-semibold cursor-pointer ${
+                          draft.display.photoRatio === opt.id
+                            ? 'border-[#164e43] bg-[#f0fdf4] text-[#164e43]'
+                            : 'border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="block text-[12px] font-bold">Nombres</span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {[
+                      { id: 'normales' as MiWebTitleCase, label: 'Normal' },
+                      { id: 'mayusculas' as MiWebTitleCase, label: 'MAYÚS' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            display: { ...prev.display, titleCase: opt.id },
+                          }))
+                        }
+                        className={`py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                          draft.display.titleCase === opt.id
+                            ? 'border-[#164e43] bg-[#f0fdf4] text-[#164e43]'
+                            : 'border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {currentBlock === 'horizontal' && (
+                <div className="space-y-1.5">
+                  <span className="block text-[12px] font-bold">Densidad de tarjeta horizontal</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { id: 'estandar' as MiWebCardSize, label: 'Estándar' },
+                      { id: 'compacta' as MiWebCardSize, label: 'Compacta' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            display: { ...prev.display, cardSize: opt.id },
+                          }))
+                        }
+                        className={`py-1.5 px-2 rounded-lg border text-[11.5px] font-semibold cursor-pointer ${
+                          (draft.display.cardSize === 'compacta' ? 'compacta' : 'estandar') === opt.id
+                            ? 'border-[#164e43] bg-[#f0fdf4] text-[#164e43]'
+                            : 'border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </details>
         </div>
@@ -3196,147 +2193,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             </div>
           </div>
 
-          <div className="p-3 rounded-xl border border-slate-200 bg-white space-y-2">
-            <p className="text-[12px] font-bold">Categorías</p>
-            <div className="grid grid-cols-3 gap-1.5">
-              {[
-                { id: 'circulos' as MiWebCategoryDisplay, label: 'Círculos' },
-                { id: 'sellos' as MiWebCategoryDisplay, label: 'Sellos' },
-                { id: 'tarjetas' as MiWebCategoryDisplay, label: 'Tarjetas' },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      display: { ...prev.display, categoryDisplay: opt.id },
-                    }))
-                  }
-                  className={`py-1.5 px-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer ${
-                    draft.display.categoryDisplay === opt.id
-                      ? 'border-[#164e43] bg-[#f0fdf4] text-[#164e43]'
-                      : 'border-slate-200 text-slate-600'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="p-3 rounded-xl border border-slate-200 bg-white space-y-2">
-            <p className="text-[12px] font-bold">Foto de los productos</p>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { id: 'estandar' as MiWebPhotoRatio, label: 'Estándar' },
-                { id: 'vertical' as MiWebPhotoRatio, label: 'Vertical' },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      display: { ...prev.display, photoRatio: opt.id },
-                    }))
-                  }
-                  className={`py-2 px-2 rounded-lg border text-[12px] font-semibold cursor-pointer ${
-                    draft.display.photoRatio === opt.id
-                      ? 'border-[#164e43] bg-[#f0fdf4] text-[#164e43]'
-                      : 'border-slate-200 text-slate-600'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="p-3 rounded-xl border border-slate-200 bg-white space-y-2">
-            <p className="text-[12px] font-bold">Nombres de los productos</p>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { id: 'normales' as MiWebTitleCase, label: 'Normales' },
-                { id: 'mayusculas' as MiWebTitleCase, label: 'En mayúsculas' },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      display: { ...prev.display, titleCase: opt.id },
-                    }))
-                  }
-                  className={`py-2 px-2 rounded-lg border text-[12px] font-semibold cursor-pointer ${
-                    draft.display.titleCase === opt.id
-                      ? 'border-[#164e43] bg-[#f0fdf4] text-[#164e43]'
-                      : 'border-slate-200 text-slate-600'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="p-3 rounded-xl border border-slate-200 bg-white space-y-2">
-            <p className="text-[12px] font-bold">Tarjeta de los productos</p>
-            <div className="grid grid-cols-3 gap-1.5">
-              {[
-                { id: 'estandar' as MiWebCardSize, label: 'Estándar' },
-                { id: 'compacta' as MiWebCardSize, label: 'Compacta' },
-                { id: 'grande' as MiWebCardSize, label: 'Grande' },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      display: {
-                        ...prev.display,
-                        cardSize: opt.id,
-                        layoutBlock: opt.id === 'grande' ? 'vertical' : 'horizontal',
-                      },
-                    }))
-                  }
-                  className={`py-1.5 px-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer ${
-                    draft.display.cardSize === opt.id
-                      ? 'border-[#164e43] bg-[#f0fdf4] text-[#164e43]'
-                      : 'border-slate-200 text-slate-600'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="p-3 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-2">
-            <div>
-              <p className="text-[12px] font-bold">Agrupación colapsada</p>
-              <p className="text-[11px] text-slate-500">Muestra las categorías plegadas por defecto</p>
-            </div>
-            <EmeraldSwitch
-              checked={
-                (draft.display.groupingMode ||
-                  (draft.display.groupBySubcategory ? 'colapsada' : 'fluida')) === 'colapsada'
-              }
-              onChange={(v) =>
-                setDraft((prev) => ({
-                  ...prev,
-                  display: {
-                    ...prev.display,
-                    groupBySubcategory: v,
-                    groupingMode: v ? 'colapsada' : 'fluida',
-                  },
-                }))
-              }
-            />
-          </div>
-
           <button
             type="button"
             onClick={() => setSettingsDrill('categories-manager')}
@@ -3456,8 +2312,12 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                       type="button"
                       onClick={() => {
                         setIsReadinessOpen(false);
-                        setActiveRail(item.target.panel);
-                        setSettingsDrill((item.target.drill as SettingsDrill) || null);
+                        if (item.target.panel === 'secciones' && typeof window !== 'undefined' && window.innerWidth < 768) {
+                          setMobilePuckOpen(true);
+                        } else {
+                          setActiveRail(item.target.panel);
+                          setSettingsDrill((item.target.drill as SettingsDrill) || null);
+                        }
                       }}
                       className="w-full p-2.5 rounded-xl border border-slate-100 hover:border-[#164e43]/40 flex items-center gap-2.5 text-left cursor-pointer"
                     >
@@ -3554,7 +2414,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   onClick={() => {
                     setActiveRail(isAct ? null : id);
                     setSettingsDrill(null);
-                    setSelectedSectionEditor(null);
                   }}
                   className={`w-full py-2.5 rounded-xl flex flex-col items-center gap-1 transition-colors cursor-pointer ${
                     isAct
@@ -3592,9 +2451,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             isAiFilling={isAiFilling}
             onAiFill={handleAiFill}
             onChangeData={handlePuckDataChange}
-            onApplyTemplate={handleApplyTemplate}
-            onSaveCustomTemplate={handleSaveCustomTemplate}
-            onDeleteCustomTemplate={handleDeleteCustomTemplate}
+            onOpenTemplateDeck={() => setTemplateDeckOpen(true)}
           />
         ) : (
           <>
@@ -3610,10 +2467,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     dbContext={liveDbContext}
                     viewport="mobile"
                     editMode={false}
-                    selectedSection={selectedSectionEditor}
-                    selectedBlockId={selectedBlockId}
-                    onSelectSection={handleSelectSectionFromCanvas}
-                    onSelectBlock={handleSelectBlockFromCanvas}
                   />
                 </div>
               ) : (
@@ -3626,10 +2479,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     dbContext={liveDbContext}
                     viewport="desktop"
                     editMode={false}
-                    selectedSection={selectedSectionEditor}
-                    selectedBlockId={selectedBlockId}
-                    onSelectSection={handleSelectSectionFromCanvas}
-                    onSelectBlock={handleSelectBlockFromCanvas}
                   />
                 </div>
               )}
@@ -3697,7 +2546,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         </header>
 
         {/* Mobile Live Storefront Preview */}
-        <div className="flex-1 overflow-y-auto relative bg-white">
+        <div className="flex-1 overflow-y-auto relative bg-white transform-gpu">
           <StorefrontRenderer
             settings={settings}
             products={products}
@@ -3705,11 +2554,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             categoriesFull={draftCategories}
             dbContext={liveDbContext}
             viewport="mobile"
-            editMode
-            selectedSection={selectedSectionEditor}
-            selectedBlockId={selectedBlockId}
-            onSelectSection={handleSelectSectionFromCanvas}
-            onSelectBlock={handleSelectBlockFromCanvas}
+            editMode={false}
           />
           {showSectionHint && !mobileSheetTab && (
             <div className="sticky bottom-3 flex justify-center pointer-events-none">
@@ -3718,14 +2563,14 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 onClick={() => setShowSectionHint(false)}
                 className="pointer-events-auto px-4 py-1.5 rounded-full bg-slate-900/85 text-white text-[12px] font-medium shadow-lg"
               >
-                Toca una sección para editarla
+                Toca Secciones para editar bloques con Puck
               </button>
             </div>
           )}
         </div>
 
-        {/* Mobile Slide-Up Sheet */}
-        {mobileSheetTab && (
+        {/* Mobile Slide-Up Sheet (Diseño / Ajustes) */}
+        {mobileSheetTab && mobileSheetTab !== 'secciones' && (
           <div className="absolute inset-x-0 bottom-[60px] z-30 max-h-[64dvh] bg-white rounded-t-2xl shadow-2xl border-t border-slate-200 flex flex-col">
             <div className="pt-2 pb-1 flex justify-center shrink-0">
               <div className="w-10 h-1 rounded-full bg-slate-300" />
@@ -3743,15 +2588,21 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             { id: 'diseno' as RailTab, label: 'Diseño', Icon: IoColorPaletteOutline },
             { id: 'ajustes' as RailTab, label: 'Ajustes', Icon: IoSettingsOutline },
           ].map(({ id, label, Icon }) => {
-            const isAct = mobileSheetTab === id;
+            const isAct =
+              id === 'secciones' ? mobilePuckOpen : mobileSheetTab === id;
             return (
               <button
                 key={id}
                 type="button"
                 onClick={() => {
-                  setMobileSheetTab(isAct ? null : id);
                   setSettingsDrill(null);
-                  setSelectedSectionEditor(null);
+                  if (id === 'secciones') {
+                    setMobileSheetTab(null);
+                    setMobilePuckOpen(true);
+                  } else {
+                    setMobilePuckOpen(false);
+                    setMobileSheetTab(isAct ? null : id);
+                  }
                 }}
                 className={`flex-1 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
                   isAct ? 'bg-[#ecfdf5] text-[#164e43]' : 'text-slate-600'
@@ -3792,14 +2643,25 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               isAiFilling={isAiFilling}
               onAiFill={handleAiFill}
               onChangeData={handlePuckDataChange}
-              onApplyTemplate={handleApplyTemplate}
-              onSaveCustomTemplate={handleSaveCustomTemplate}
-              onDeleteCustomTemplate={handleDeleteCustomTemplate}
+              onOpenTemplateDeck={() => setTemplateDeckOpen(true)}
               onCloseMobile={() => setMobilePuckOpen(false)}
             />
           </div>
         )}
       </div>
+
+      <TemplateDeckModal
+        open={templateDeckOpen}
+        onClose={() => setTemplateDeckOpen(false)}
+        settings={settings}
+        products={products}
+        config={draft}
+        categoriesFull={draftCategories}
+        dbContext={liveDbContext}
+        onApplyTemplate={handleApplyTemplate}
+        onSaveCustomTemplate={(name, desc) => handleSaveCustomTemplate(name, desc)}
+        onDeleteCustomTemplate={handleDeleteCustomTemplate}
+      />
     </div>
   );
 };

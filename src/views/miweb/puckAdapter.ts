@@ -73,7 +73,6 @@ function blocksToPuckContent(
           props: {
             id,
             title: bp.title || 'Promociones vigentes',
-            allowCouponsInCart: bp.allowCouponsInCart ?? fieldsCfg.allowCouponsInCart,
             autoHideIfEmpty: blk.dbBinding?.autoHideIfEmpty ?? true,
           },
         });

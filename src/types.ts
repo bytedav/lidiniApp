@@ -401,6 +401,18 @@ export interface MiWebTemplate {
   id: string;
   name: string;
   description: string;
+  category?:
+    | 'Moda y Boutique'
+    | 'Comida y Bebidas'
+    | 'Tech y Gadgets'
+    | 'Belleza y Salud'
+    | 'Catálogo Express'
+    | 'Promociones'
+    | 'Personalizada';
+  tagline?: string;
+  accentColor?: string;
+  surfaceTone?: 'light' | 'dark' | 'warm' | 'slate';
+  structureSummary?: string[];
   isBuiltIn?: boolean;
   createdAt?: string;
   configSnapshot: {
