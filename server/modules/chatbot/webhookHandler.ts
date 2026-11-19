@@ -29,7 +29,7 @@ import {
 } from './chatbotRepo';
 import {
   FALLBACK_MEDIA_DEDUP_WINDOW_MS,
-  QR_RENEW_COOLDOWN_MS,
+  QR_WEBHOOK_TIMEOUT_COOLDOWN_MS,
   TEN_MINUTES_MS,
   TWENTY_FOUR_HOURS_MS,
   buildWebhookUrl,
@@ -41,7 +41,6 @@ import {
   getPublicBaseUrl,
   inferChatbotMediaExtension,
   isSameQrPayload,
-  sendDisconnectSingleAlert,
   type ChatbotRuntime,
 } from './chatbotRuntime';
 import { hasActiveStoreSubscribers } from '../../chatbot/chatbotRealtime';
@@ -421,7 +420,9 @@ export function createEvolutionWebhookHandler(
     cancelPendingDebounce,
     getStoreLiteBySlugOrId,
     enqueueCustomerMessage,
+    markStoreConnected,
     unlinkAndDeleteInstance,
+    verifyOrRecoverWhatsappConnection,
     renewStoreQrSession,
   } = runtime;
 
@@ -486,11 +487,23 @@ export function createEvolutionWebhookHandler(
         const qrPayload = qr.base64 || qr.code;
         if (qrPayload) {
           const cfg = await getOrCreateChatbotConfig(prisma, store.id);
-          if (cfg.connectionStatus === 'connected' && cfg.evolutionInstanceName) {
+          if (instanceName && cfg.evolutionInstanceName && instanceName !== cfg.evolutionInstanceName) {
+            return res.status(200).json({ received: true, ignored: 'instance_mismatch' });
+          }
+          if (!cfg.evolutionInstanceName || cfg.connectionStatus === 'disconnected') {
+            return res.status(200).json({ received: true, ignored: 'not_expecting_qr' });
+          }
+          if (cfg.connectionStatus === 'connected') {
             const liveState = await getEvolutionConnectionState(cfg.evolutionInstanceName).catch(
               () => null
             );
-            if (liveState?.ok && (liveState.state === 'open' || liveState.state === 'connecting')) {
+            if (
+              !liveState ||
+              !liveState.ok ||
+              liveState.state === 'open' ||
+              liveState.state === 'connecting' ||
+              liveState.loggedIn === true
+            ) {
               return res.status(200).json({ received: true, ignored: 'already_connected' });
             }
           }
@@ -507,7 +520,29 @@ export function createEvolutionWebhookHandler(
       }
       if (event === 'QRTIMEOUT' || event === 'QR_TIMEOUT') {
         const cfg = await getOrCreateChatbotConfig(prisma, store.id);
+        if (instanceName && cfg.evolutionInstanceName && instanceName !== cfg.evolutionInstanceName) {
+          return res.status(200).json({ received: true, ignored: 'instance_mismatch' });
+        }
         if (cfg.connectionStatus === 'qr' && cfg.evolutionInstanceName) {
+          const liveState = await getEvolutionConnectionState(cfg.evolutionInstanceName).catch(
+            () => null
+          );
+          if (liveState?.ok && liveState.state === 'open') {
+            markStoreConnected(store.id);
+            const connectedCfg = await updateChatbotConfig(prisma, store.id, {
+              connectionStatus: 'connected',
+              hasConnectedBefore: true,
+              connectedPhone: liveState.phone || cfg.connectedPhone || null,
+              lastQrCode: null,
+              disconnectNotifiedAt: null,
+            });
+            publishStoreEvent({ type: 'config:updated', storeId: store.id, config: connectedCfg });
+            return res.status(200).json({ received: true, synced: 'connected' });
+          }
+          if (liveState?.ok && (liveState.state === 'connecting' || liveState.loggedIn)) {
+            return res.status(200).json({ received: true, ignored: 'pairing_in_progress' });
+          }
+
           const clearedCfg = await updateChatbotConfig(prisma, store.id, {
             connectionStatus: 'qr',
             lastQrCode: null,
@@ -518,7 +553,7 @@ export function createEvolutionWebhookHandler(
           const lastResetMs = lastQrResetAttemptAtByStore.get(store.id) || 0;
           if (
             hasActiveStoreSubscribers(store.id) &&
-            Date.now() - lastResetMs >= QR_RENEW_COOLDOWN_MS
+            Date.now() - lastResetMs >= QR_WEBHOOK_TIMEOUT_COOLDOWN_MS
           ) {
             const { webhookUrl } = buildWebhookUrl(store.id, req);
             void renewStoreQrSession({
@@ -549,6 +584,9 @@ export function createEvolutionWebhookHandler(
           dataObj?.state || dataObj?.connection || dataObj?.status || ''
         ).toLowerCase();
         const cfg = await getOrCreateChatbotConfig(prisma, store.id);
+        if (instanceName && cfg.evolutionInstanceName && instanceName !== cfg.evolutionInstanceName) {
+          return res.status(200).json({ received: true, ignored: 'instance_mismatch' });
+        }
         const connectedBool = dataObj?.Connected === true && dataObj?.LoggedIn !== false;
         const isNowConnected =
           event === 'CONNECTED' ||
@@ -567,8 +605,12 @@ export function createEvolutionWebhookHandler(
           stateRaw === 'disconnected';
 
         if (isNowConnected) {
+          if (!cfg.evolutionInstanceName && cfg.connectionStatus === 'disconnected') {
+            return res.status(200).json({ received: true, ignored: 'disconnected_store' });
+          }
           const phoneRaw = dataObj?.jid || dataObj?.Jid || dataObj?.ID || dataObj?.phone || null;
           const detectedPhone = phoneRaw ? normalizeWhatsappNumber(String(phoneRaw)) : null;
+          markStoreConnected(store.id);
           const nextCfg = await updateChatbotConfig(prisma, store.id, {
             ...(cfg.evolutionInstanceName || instanceName
               ? { evolutionInstanceName: cfg.evolutionInstanceName || instanceName }
@@ -581,21 +623,41 @@ export function createEvolutionWebhookHandler(
           });
           publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
         } else if (isNowDisconnected) {
-          const wasConnected = cfg.connectionStatus === 'connected';
-          const isExplicitUnlink =
-            wasConnected ||
+          const reasonRaw = String(
+            dataObj?.reason || dataObj?.error || dataObj?.message || dataObj?.statusReason || ''
+          ).toLowerCase();
+          const loggedInExplicitFalse =
+            dataObj?.LoggedIn === false || dataObj?.loggedIn === false;
+          const isPermanentLogoutSignal =
             event === 'LOGGEDOUT' ||
             event === 'LOGGED_OUT' ||
-            event === 'DISCONNECTED' ||
-            stateRaw === 'refused';
-          if (isExplicitUnlink) {
-            const nextCfg = await unlinkAndDeleteInstance(
-              store.id,
-              cfg.evolutionInstanceName || instanceName
-            );
-            if (wasConnected) {
-              await sendDisconnectSingleAlert(prisma, store, nextCfg);
-            }
+            stateRaw === 'refused' ||
+            reasonRaw.includes('logged_out') ||
+            reasonRaw.includes('loggedout') ||
+            reasonRaw.includes('logout') ||
+            reasonRaw.includes('device_removed') ||
+            reasonRaw.includes('bad_session') ||
+            reasonRaw.includes('conflict') ||
+            reasonRaw.includes('replaced') ||
+            reasonRaw.includes('401') ||
+            reasonRaw.includes('403') ||
+            (event === 'DISCONNECTED' && loggedInExplicitFalse);
+
+          const targetInstance = cfg.evolutionInstanceName || instanceName;
+          if (cfg.connectionStatus === 'connected' && targetInstance) {
+            const { webhookUrl } = buildWebhookUrl(store.id, req);
+            await verifyOrRecoverWhatsappConnection({
+              store,
+              instanceName: targetInstance,
+              webhookUrl,
+              reason: 'webhook',
+              permanentSignal: isPermanentLogoutSignal,
+            });
+          } else if (
+            (cfg.connectionStatus === 'qr' || cfg.connectionStatus === 'connecting') &&
+            isPermanentLogoutSignal
+          ) {
+            await unlinkAndDeleteInstance(store.id, targetInstance);
           }
         }
         return res.status(200).json({ received: true });

@@ -217,9 +217,9 @@ function parseInstanceList(payload: any): EvolutionGoInstanceSummary[] {
       }
       const connected = Boolean(item?.connected);
       const jid = item?.jid ? String(item.jid).trim() || null : null;
-      // /instance/all does not return loggedIn separately; jid is only populated once logged in
+      // /instance/all may omit loggedIn; jid is only populated while the session is paired
       const loggedIn =
-        item?.loggedIn !== undefined ? Boolean(item.loggedIn) : Boolean(connected && jid);
+        item?.loggedIn !== undefined ? Boolean(item.loggedIn) : Boolean(jid);
       return {
         id: item?.id ? String(item.id) : undefined,
         name,
@@ -328,7 +328,8 @@ async function evoInstanceFetch<T = any>(
 
 export async function createOrFetchEvolutionInstance(
   instanceName: string,
-  webhookUrl: string
+  webhookUrl: string,
+  opts?: { preserveIfPaired?: boolean }
 ): Promise<{
   ok: boolean;
   qrBase64?: string | null;
@@ -356,7 +357,10 @@ export async function createOrFetchEvolutionInstance(
         phone: existing.jid ? normalizeWhatsappNumber(String(existing.jid)) : null,
       };
     }
-    // Delete stale/disconnected instance so the store can link ANY WhatsApp number cleanly
+    if (opts?.preserveIfPaired && existing.loggedIn) {
+      return connectEvolutionInstance(instanceName, webhookUrl);
+    }
+    // Delete stale/unpaired instance so the store can link ANY WhatsApp number cleanly
     await deleteEvolutionInstance(instanceName).catch(() => false);
   }
 
@@ -519,6 +523,8 @@ export async function getEvolutionConnectionState(instanceName: string): Promise
   status: number;
   notFound?: boolean;
   state?: 'open' | 'connecting' | 'close';
+  connected?: boolean;
+  loggedIn?: boolean;
   phone?: string | null;
   webhook?: string | null;
   error?: string;
@@ -529,40 +535,53 @@ export async function getEvolutionConnectionState(instanceName: string): Promise
 
   if (!res.ok) {
     // Fallback to global /instance/all inspection
-    const found = await findEvolutionGoInstance(instanceName).catch(() => null);
-    if (found) {
-      const state: 'open' | 'connecting' | 'close' = found.connected
-        ? found.loggedIn
-          ? 'open'
-          : 'connecting'
-        : 'close';
+    const listRes = await listAllEvolutionGoInstances().catch(() => null);
+    if (listRes?.ok) {
+      const found = listRes.instances.find((it) => it.name === instanceName) || null;
+      if (found) {
+        const state: 'open' | 'connecting' | 'close' = found.connected
+          ? found.loggedIn
+            ? 'open'
+            : 'connecting'
+          : 'close';
+        return {
+          ok: true,
+          status: 200,
+          state,
+          connected: Boolean(found.connected),
+          loggedIn: Boolean(found.loggedIn),
+          phone: found.jid ? normalizeWhatsappNumber(String(found.jid)) : null,
+          webhook: found.webhook || null,
+        };
+      }
       return {
-        ok: true,
-        status: 200,
-        state,
-        phone: found.jid ? normalizeWhatsappNumber(String(found.jid)) : null,
-        webhook: found.webhook || null,
+        ok: false,
+        status: 404,
+        notFound: true,
+        error: res.error || 'Instancia no encontrada en Evolution Go',
       };
     }
     return {
       ok: false,
       status: res.status,
-      notFound: res.status === 404,
-      error: res.error,
+      notFound: false,
+      error: res.error || listRes?.error,
     };
   }
 
   // Official GET /instance/status response: { data: { Connected, LoggedIn, Name }, message: "success" }
   const payload = res.data?.data || res.data || {};
-  const connected = payload?.Connected ?? payload?.connected;
-  const loggedIn = payload?.LoggedIn ?? payload?.loggedIn;
+  const connected = Boolean(payload?.Connected ?? payload?.connected);
+  const rawLoggedIn = payload?.LoggedIn ?? payload?.loggedIn;
+  const jid = payload?.Jid || payload?.jid || null;
+  const loggedIn =
+    rawLoggedIn !== undefined ? Boolean(rawLoggedIn) : jid ? true : connected ? true : undefined;
 
   let state: 'open' | 'connecting' | 'close' = 'close';
-  if (connected === true) {
-    state = loggedIn === false ? 'connecting' : 'open';
+  if (connected) {
+    state = rawLoggedIn === false ? 'connecting' : 'open';
   }
 
-  const jid = payload?.Jid || payload?.jid || null;
   let phone = jid ? normalizeWhatsappNumber(String(jid)) : null;
   let webhook: string | null = null;
   if (!phone && state === 'open') {
@@ -577,6 +596,8 @@ export async function getEvolutionConnectionState(instanceName: string): Promise
     ok: true,
     status: res.status,
     state,
+    connected,
+    loggedIn,
     phone,
     webhook,
   };

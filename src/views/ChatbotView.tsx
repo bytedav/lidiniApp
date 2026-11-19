@@ -977,6 +977,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           applyConversationPatch(event.conversationId, event.patch);
         } else if (event.type === 'config:updated') {
           statusSyncSeqRef.current += 1;
+          if (event.config?.connectionStatus === 'connected') {
+            setShowConnectionFlow(false);
+          }
           setConfig((prev) => {
             if (prev?.connectionStatus === 'connected' && event.config?.connectionStatus === 'qr') {
               return prev;
@@ -1090,6 +1093,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
         if (res.connected || res.config?.connectionStatus === 'connected') {
           statusSyncSeqRef.current += 1;
+          setShowConnectionFlow(false);
           setConfig((prev) =>
             res.config
               ? { ...res.config, connectionStatus: 'connected', lastQrCode: null }
@@ -1241,8 +1245,13 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     setConnectingNow(false);
     if (res.success && res.config) {
       statusSyncSeqRef.current += 1;
-      setConfig(res.config);
-      if (res.config.connectionStatus === 'connected') {
+      const mergedConfig = {
+        ...res.config,
+        lastQrCode: res.config.lastQrCode || res.qrBase64 || res.qrCode || null,
+      };
+      setConfig(mergedConfig);
+      if (mergedConfig.connectionStatus === 'connected') {
+        setShowConnectionFlow(false);
         showToast('WhatsApp conectado');
       }
     } else {
@@ -1306,6 +1315,10 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   };
 
   const handleCancelQrFlow = () => {
+    if (config?.connectionStatus === 'connected') {
+      setShowConnectionFlow(false);
+      return;
+    }
     void handleDisconnectWhatsapp();
   };
 

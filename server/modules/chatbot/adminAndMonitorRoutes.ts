@@ -2,7 +2,6 @@ import express from 'express';
 import {
   deleteEvolutionInstance,
   getEvolutionConfig,
-  getEvolutionConnectionState,
   listAllEvolutionGoInstances,
   normalizeWhatsappNumber,
   normalizeWhatsappTarget,
@@ -26,7 +25,7 @@ import {
 } from './chatbotRepo';
 import {
   STATUS_WA_TEMPLATES,
-  sendDisconnectSingleAlert,
+  buildWebhookUrl,
   type ChatbotRuntime,
 } from './chatbotRuntime';
 
@@ -39,7 +38,7 @@ export function registerChatbotAdminAndMonitor(
     prisma,
     runChatbotRetentionCleanup,
     clearDisconnectedInstanceConfig,
-    unlinkAndDeleteInstance,
+    verifyOrRecoverWhatsappConnection,
   } = runtime;
   const { getVerifiedAdminUser } = deps;
 
@@ -72,20 +71,20 @@ export function registerChatbotAdminAndMonitor(
               await clearDisconnectedInstanceConfig(r.storeId);
               continue;
             }
-            if (!evoInst.connected && r.connectionStatus === 'connected') {
-              await unlinkAndDeleteInstance(r.storeId, r.evolutionInstanceName);
-              continue;
-            }
 
             matchedInstanceNames.add(r.evolutionInstanceName);
             const livePhone = evoInst.jid ? normalizeWhatsappNumber(String(evoInst.jid)) : null;
             const liveStatus =
-              evoInst.connected && evoInst.loggedIn ? 'connected' : r.connectionStatus;
+              evoInst.connected && evoInst.loggedIn
+                ? 'connected'
+                : r.connectionStatus === 'connected' && evoInst.loggedIn
+                  ? 'connected'
+                  : r.connectionStatus;
 
             if (livePhone !== r.connectedPhone || liveStatus !== r.connectionStatus) {
               await updateChatbotConfig(prisma, r.storeId, {
                 connectionStatus: liveStatus,
-                connectedPhone: livePhone || null,
+                connectedPhone: livePhone || r.connectedPhone || null,
                 ...(liveStatus === 'connected'
                   ? { hasConnectedBefore: true, lastQrCode: null }
                   : {}),
@@ -269,12 +268,14 @@ export function registerChatbotAdminAndMonitor(
         const connectedConfigs = await findConnectedChatbotConfigsWithStoreInRepo(prisma);
         for (const row of connectedConfigs) {
           if (!row.evolutionInstanceName) continue;
-          const st = await getEvolutionConnectionState(row.evolutionInstanceName);
           await markChatbotHealthCheckAtInRepo(prisma, row.id);
-          if (st.notFound || (st.ok && st.state === 'close')) {
-            const updatedCfg = await unlinkAndDeleteInstance(row.storeId, row.evolutionInstanceName);
-            await sendDisconnectSingleAlert(prisma, row.store, updatedCfg);
-          }
+          const { webhookUrl } = buildWebhookUrl(row.storeId);
+          await verifyOrRecoverWhatsappConnection({
+            store: row.store,
+            instanceName: row.evolutionInstanceName,
+            webhookUrl,
+            reason: 'health_check',
+          });
         }
 
         const evoList = await listAllEvolutionGoInstances();

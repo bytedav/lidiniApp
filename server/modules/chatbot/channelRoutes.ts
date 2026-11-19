@@ -36,7 +36,6 @@ import {
   QR_STALE_RENEW_MS,
   buildWebhookUrl,
   isSameQrPayload,
-  sendDisconnectSingleAlert,
   type ChatbotRuntime,
 } from './chatbotRuntime';
 
@@ -49,8 +48,12 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
     invalidateStoreCache,
     runChatbotRetentionCleanup,
     cancelPendingDebounceForExcludedPhones,
+    markStoreConnected,
+    shouldSyncEvolutionWebhook,
+    markEvolutionWebhookSynced,
     clearDisconnectedInstanceConfig,
     unlinkAndDeleteInstance,
+    verifyOrRecoverWhatsappConnection,
     renewStoreQrSession,
     resolveAuthorizedStoreLite,
   } = runtime;
@@ -141,7 +144,16 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
             try {
               const liveState = await getEvolutionConnectionState(instanceName);
               if (liveState.notFound) {
-                await clearDisconnectedInstanceConfig(store.id);
+                if (cfg.connectionStatus === 'connected') {
+                  await verifyOrRecoverWhatsappConnection({
+                    store,
+                    instanceName,
+                    webhookUrl: webhookTarget.webhookUrl,
+                    reason: 'status_poll',
+                  });
+                } else {
+                  await clearDisconnectedInstanceConfig(store.id);
+                }
                 return;
               }
               if (liveState.ok && liveState.state) {
@@ -150,6 +162,9 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
                   const needsPhoneSync = Boolean(
                     liveState.phone && liveState.phone !== cfg.connectedPhone
                   );
+                  if (needsConnectUpdate) {
+                    markStoreConnected(store.id);
+                  }
                   if (needsConnectUpdate || needsPhoneSync) {
                     const nextCfg = await updateChatbotConfig(prisma, store.id, {
                       connectionStatus: 'connected',
@@ -161,7 +176,10 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
                     publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
                   }
                   const summary = await findEvolutionGoInstance(instanceName).catch(() => null);
-                  if (webhookTarget.isReachable) {
+                  if (
+                    webhookTarget.isReachable &&
+                    shouldSyncEvolutionWebhook(store.id, webhookTarget.webhookUrl)
+                  ) {
                     const registeredWebhook = summary?.webhook || liveState.webhook || null;
                     const missingEvents = summary
                       ? !hasAllRequiredEvolutionEvents(summary.events)
@@ -171,6 +189,7 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
                         () => {}
                       );
                     }
+                    markEvolutionWebhookSynced(store.id, webhookTarget.webhookUrl);
                   }
                   if (summary && (!summary.ignoreGroups || !summary.ignoreStatus)) {
                     await ensureEvolutionAdvancedSettings(instanceName, summary.id).catch(
@@ -178,8 +197,12 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
                     );
                   }
                 } else if (liveState.state === 'close' && cfg.connectionStatus === 'connected') {
-                  const nextCfg = await unlinkAndDeleteInstance(store.id, instanceName);
-                  await sendDisconnectSingleAlert(prisma, store, nextCfg);
+                  await verifyOrRecoverWhatsappConnection({
+                    store,
+                    instanceName,
+                    webhookUrl: webhookTarget.webhookUrl,
+                    reason: 'status_poll',
+                  });
                 }
               }
             } catch {
@@ -244,6 +267,7 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
       }
 
       if (evoRes.state === 'open') {
+        markStoreConnected(store.id);
         cfg = await updateChatbotConfig(prisma, store.id, {
           evolutionInstanceName: instanceName,
           connectionStatus: 'connected',
@@ -310,19 +334,34 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
         return res.json({ success: true, config: resetCfg, qrBase64: null, qrCode: null });
       }
       if (stateRes.ok && stateRes.state === 'open') {
-        cfg = await updateChatbotConfig(prisma, store.id, {
-          connectionStatus: 'connected',
-          hasConnectedBefore: true,
-          connectedPhone: stateRes.phone || cfg.connectedPhone || null,
-          lastQrCode: null,
-          disconnectNotifiedAt: null,
-        });
-        publishStoreEvent({ type: 'config:updated', storeId: store.id, config: cfg });
+        markStoreConnected(store.id);
+        if (
+          cfg.connectionStatus !== 'connected' ||
+          (stateRes.phone && stateRes.phone !== cfg.connectedPhone) ||
+          cfg.lastQrCode
+        ) {
+          cfg = await updateChatbotConfig(prisma, store.id, {
+            connectionStatus: 'connected',
+            hasConnectedBefore: true,
+            connectedPhone: stateRes.phone || cfg.connectedPhone || null,
+            lastQrCode: null,
+            disconnectNotifiedAt: null,
+          });
+          publishStoreEvent({ type: 'config:updated', storeId: store.id, config: cfg });
+        }
         return res.json({ success: true, config: cfg, connected: true });
       }
 
-      if (cfg.connectionStatus === 'connected' && (!stateRes.ok || stateRes.state === 'connecting')) {
+      if (cfg.connectionStatus === 'connected') {
         return res.json({ success: true, config: cfg, connected: true });
+      }
+
+      if (!stateRes.ok) {
+        return res.json({ success: true, config: cfg, qrBase64: null, qrCode: null });
+      }
+
+      if (stateRes.state === 'connecting' || stateRes.loggedIn) {
+        return res.json({ success: true, config: cfg, qrBase64: null, qrCode: null });
       }
 
       const qrRes = await fetchEvolutionQrCode(cfg.evolutionInstanceName);
@@ -334,6 +373,9 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
       const latestBeforeWrite = await getOrCreateChatbotConfig(prisma, store.id);
       if (latestBeforeWrite.connectionStatus === 'connected') {
         return res.json({ success: true, config: latestBeforeWrite, connected: true });
+      }
+      if (!latestBeforeWrite.evolutionInstanceName || latestBeforeWrite.connectionStatus === 'disconnected') {
+        return res.json({ success: true, config: latestBeforeWrite, qrBase64: null, qrCode: null });
       }
 
       const fetchedPayload = qrRes.qrBase64 || qrRes.qrCode || null;

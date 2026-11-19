@@ -61,8 +61,13 @@ export const FALLBACK_MEDIA_DEDUP_WINDOW_MS = 20_000;
 export const RETENTION_TRIGGER_COOLDOWN_MS = 15 * 60 * 1000;
 
 export const QR_STALE_RENEW_MS = 45_000;
-export const QR_RENEW_COOLDOWN_MS = 12_000;
+export const QR_RENEW_COOLDOWN_MS = 40_000;
+export const QR_WEBHOOK_TIMEOUT_COOLDOWN_MS = 12_000;
 export const LIVE_STATUS_CHECK_INTERVAL_MS = 60_000;
+export const POST_CONNECT_GRACE_MS = 90_000;
+export const DISCONNECT_STRIKE_WINDOW_MS = 45_000;
+export const RECONNECT_ATTEMPT_COOLDOWN_MS = 15_000;
+export const WEBHOOK_SYNC_COOLDOWN_MS = 10 * 60 * 1000;
 
 export const STATUS_WA_TEMPLATES: Record<string, (storeName: string) => string> = {
   Confirmado: (t) => `${t} confirmó tu pedido. Te avisaremos por aquí cuando salga.`,
@@ -650,6 +655,10 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
   }
 
   const lastQrResetAttemptAtByStore = new Map<string, number>();
+  const connectedAtByStore = new Map<string, number>();
+  const lastReconnectAttemptByStore = new Map<string, number>();
+  const transientDisconnectStrikesByStore = new Map<string, { count: number; firstAt: number }>();
+  const lastWebhookSyncByStore = new Map<string, { url: string; at: number }>();
   const qrRenewInFlightByStore = new Map<
     string,
     Promise<{
@@ -660,7 +669,34 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     }>
   >();
 
+  function clearConnectionTracking(storeId: string): void {
+    connectedAtByStore.delete(storeId);
+    lastReconnectAttemptByStore.delete(storeId);
+    transientDisconnectStrikesByStore.delete(storeId);
+    lastWebhookSyncByStore.delete(storeId);
+    lastQrResetAttemptAtByStore.delete(storeId);
+  }
+
+  function markStoreConnected(storeId: string): void {
+    const now = Date.now();
+    connectedAtByStore.set(storeId, now);
+    lastLiveStatusCheckByStore.set(storeId, now);
+    transientDisconnectStrikesByStore.delete(storeId);
+    lastReconnectAttemptByStore.delete(storeId);
+  }
+
+  function shouldSyncEvolutionWebhook(storeId: string, webhookUrl: string): boolean {
+    const entry = lastWebhookSyncByStore.get(storeId);
+    if (!entry) return true;
+    return entry.url !== webhookUrl || Date.now() - entry.at >= WEBHOOK_SYNC_COOLDOWN_MS;
+  }
+
+  function markEvolutionWebhookSynced(storeId: string, webhookUrl: string): void {
+    lastWebhookSyncByStore.set(storeId, { url: webhookUrl, at: Date.now() });
+  }
+
   async function clearDisconnectedInstanceConfig(storeId: string): Promise<ChatbotConfigRecord> {
+    clearConnectionTracking(storeId);
     const nextCfg = await updateChatbotConfig(prisma, storeId, {
       evolutionInstanceName: null,
       connectionStatus: 'disconnected',
@@ -694,6 +730,163 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     return clearDisconnectedInstanceConfig(storeId);
   }
 
+  async function verifyOrRecoverWhatsappConnection(params: {
+    store: {
+      id: string;
+      businessName: string;
+      personalPhone?: string | null;
+      whatsappNumber?: string | null;
+    };
+    instanceName: string;
+    webhookUrl?: string;
+    reason: 'webhook' | 'status_poll' | 'health_check';
+    permanentSignal?: boolean;
+  }): Promise<'connected' | 'reconnecting' | 'disconnected'> {
+    const { store, instanceName, webhookUrl, reason, permanentSignal = false } = params;
+    const cfg = await getOrCreateChatbotConfig(prisma, store.id);
+    if (cfg.connectionStatus !== 'connected' || cfg.evolutionInstanceName !== instanceName) {
+      return 'disconnected';
+    }
+    if (!getEvolutionConfig().isConfigured) {
+      return 'connected';
+    }
+
+    const liveState = await getEvolutionConnectionState(instanceName).catch(() => null);
+    if (!liveState) {
+      return 'connected';
+    }
+
+    if (liveState.notFound) {
+      const nextCfg = await clearDisconnectedInstanceConfig(store.id);
+      await sendDisconnectSingleAlert(prisma, store, nextCfg);
+      return 'disconnected';
+    }
+
+    if (!liveState.ok) {
+      return 'connected';
+    }
+
+    if (liveState.state === 'open') {
+      transientDisconnectStrikesByStore.delete(store.id);
+      if (liveState.phone && liveState.phone !== cfg.connectedPhone) {
+        const nextCfg = await updateChatbotConfig(prisma, store.id, {
+          connectedPhone: liveState.phone,
+        });
+        publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+      }
+      return 'connected';
+    }
+
+    if (liveState.state === 'connecting') {
+      transientDisconnectStrikesByStore.delete(store.id);
+      return 'reconnecting';
+    }
+
+    // liveState.state === 'close'
+    if (liveState.loggedIn === true && !permanentSignal) {
+      transientDisconnectStrikesByStore.delete(store.id);
+      const lastAttempt = lastReconnectAttemptByStore.get(store.id) || 0;
+      if (Date.now() - lastAttempt >= RECONNECT_ATTEMPT_COOLDOWN_MS) {
+        lastReconnectAttemptByStore.set(store.id, Date.now());
+        const connRes = await connectEvolutionInstance(instanceName, webhookUrl).catch(() => null);
+        if (connRes?.ok && connRes.state === 'open') {
+          markStoreConnected(store.id);
+          if (connRes.phone && connRes.phone !== cfg.connectedPhone) {
+            const nextCfg = await updateChatbotConfig(prisma, store.id, {
+              connectedPhone: connRes.phone,
+            });
+            publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+          }
+          return 'connected';
+        }
+      }
+      return 'reconnecting';
+    }
+
+    if (permanentSignal && liveState.loggedIn === false) {
+      const recheckCfg = await getOrCreateChatbotConfig(prisma, store.id);
+      if (recheckCfg.connectionStatus !== 'connected' || recheckCfg.evolutionInstanceName !== instanceName) {
+        return 'disconnected';
+      }
+      const nextCfg = await unlinkAndDeleteInstance(store.id, instanceName);
+      await sendDisconnectSingleAlert(prisma, store, nextCfg);
+      return 'disconnected';
+    }
+
+    const lastAttempt = lastReconnectAttemptByStore.get(store.id) || 0;
+    let recoveredOrQr: Awaited<ReturnType<typeof connectEvolutionInstance>> | null = null;
+    if (reason === 'health_check' || Date.now() - lastAttempt >= RECONNECT_ATTEMPT_COOLDOWN_MS) {
+      lastReconnectAttemptByStore.set(store.id, Date.now());
+      recoveredOrQr = await connectEvolutionInstance(instanceName, webhookUrl).catch(() => null);
+    }
+
+    if (recoveredOrQr?.ok) {
+      if (recoveredOrQr.state === 'open') {
+        markStoreConnected(store.id);
+        if (recoveredOrQr.phone && recoveredOrQr.phone !== cfg.connectedPhone) {
+          const nextCfg = await updateChatbotConfig(prisma, store.id, {
+            connectedPhone: recoveredOrQr.phone,
+          });
+          publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+        }
+        return 'connected';
+      }
+      if (recoveredOrQr.qrBase64 || recoveredOrQr.qrCode) {
+        // Evolution Go emitted a fresh QR code -> session credentials are genuinely logged out
+        const recheckCfg = await getOrCreateChatbotConfig(prisma, store.id);
+        if (recheckCfg.connectionStatus !== 'connected' || recheckCfg.evolutionInstanceName !== instanceName) {
+          return 'disconnected';
+        }
+        const nextCfg = await unlinkAndDeleteInstance(store.id, instanceName);
+        await sendDisconnectSingleAlert(prisma, store, nextCfg);
+        return 'disconnected';
+      }
+      if (recoveredOrQr.state === 'connecting') {
+        transientDisconnectStrikesByStore.delete(store.id);
+        return 'reconnecting';
+      }
+    }
+
+    const now = Date.now();
+    const connectedAt = connectedAtByStore.get(store.id) || 0;
+    const withinPostConnectGrace = connectedAt > 0 && now - connectedAt < POST_CONNECT_GRACE_MS;
+
+    if (reason === 'health_check' && !withinPostConnectGrace) {
+      await new Promise((r) => setTimeout(r, 2500));
+      const recheckState = await getEvolutionConnectionState(instanceName).catch(() => null);
+      if (!recheckState || !recheckState.ok || recheckState.state === 'open' || recheckState.state === 'connecting' || recheckState.loggedIn === true) {
+        transientDisconnectStrikesByStore.delete(store.id);
+        return recheckState?.state === 'open' ? 'connected' : 'reconnecting';
+      }
+      if (recheckState.notFound) {
+        const nextCfg = await clearDisconnectedInstanceConfig(store.id);
+        await sendDisconnectSingleAlert(prisma, store, nextCfg);
+        return 'disconnected';
+      }
+      const nextCfg = await unlinkAndDeleteInstance(store.id, instanceName);
+      await sendDisconnectSingleAlert(prisma, store, nextCfg);
+      return 'disconnected';
+    }
+
+    const prevStrike = transientDisconnectStrikesByStore.get(store.id);
+    const strikes = prevStrike
+      ? { count: prevStrike.count + 1, firstAt: prevStrike.firstAt }
+      : { count: 1, firstAt: now };
+    transientDisconnectStrikesByStore.set(store.id, strikes);
+
+    if (
+      !withinPostConnectGrace &&
+      strikes.count >= 2 &&
+      now - strikes.firstAt >= DISCONNECT_STRIKE_WINDOW_MS
+    ) {
+      const nextCfg = await unlinkAndDeleteInstance(store.id, instanceName);
+      await sendDisconnectSingleAlert(prisma, store, nextCfg);
+      return 'disconnected';
+    }
+
+    return 'reconnecting';
+  }
+
   async function renewStoreQrSession(params: {
     storeId: string;
     storeUsername?: string | null;
@@ -713,17 +906,37 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     }
 
     const task = (async () => {
+      const initialCfg = await getOrCreateChatbotConfig(prisma, storeId);
+      if (initialCfg.connectionStatus === 'connected') {
+        return {
+          config: initialCfg,
+          qrBase64: null,
+          qrCode: null,
+          connected: true,
+        };
+      }
+      if (!forceRecreate && (!initialCfg.evolutionInstanceName || initialCfg.connectionStatus === 'disconnected')) {
+        return {
+          config: initialCfg,
+          qrBase64: null,
+          qrCode: null,
+        };
+      }
+
       lastQrResetAttemptAtByStore.set(storeId, Date.now());
       const instanceName =
-        cfg.evolutionInstanceName || normalizeEvolutionInstanceName(storeUsername || storeId);
-      const previousQr = cfg.lastQrCode;
+        initialCfg.evolutionInstanceName ||
+        cfg.evolutionInstanceName ||
+        normalizeEvolutionInstanceName(storeUsername || storeId);
+      const previousQr = initialCfg.lastQrCode ?? cfg.lastQrCode;
 
       const markConnected = async (phone?: string | null) => {
+        markStoreConnected(storeId);
         const connectedCfg = await updateChatbotConfig(prisma, storeId, {
           evolutionInstanceName: instanceName,
           connectionStatus: 'connected',
           hasConnectedBefore: true,
-          connectedPhone: phone || cfg.connectedPhone || null,
+          connectedPhone: phone || initialCfg.connectedPhone || cfg.connectedPhone || null,
           lastQrCode: null,
           disconnectNotifiedAt: null,
         });
@@ -738,13 +951,34 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
 
       let evoQrBase64: string | null = null;
       let evoQrCode: string | null = null;
+      let preserveActiveHandshake = false;
+      let stateCheckFailedNetwork = false;
 
-      if (!forceRecreate && cfg.evolutionInstanceName) {
+      if (!forceRecreate && initialCfg.evolutionInstanceName) {
         const liveState = await getEvolutionConnectionState(instanceName);
         if (liveState.ok && liveState.state === 'open') {
           return markConnected(liveState.phone);
         }
-        if (!liveState.notFound) {
+        if (!liveState.ok && !liveState.notFound) {
+          stateCheckFailedNetwork = true;
+        } else if (liveState.ok && (liveState.state === 'connecting' || liveState.loggedIn === true)) {
+          preserveActiveHandshake = true;
+          if (liveState.state === 'close' && liveState.loggedIn === true) {
+            const connRes = await connectEvolutionInstance(instanceName, webhookUrl).catch(() => null);
+            if (connRes?.ok && connRes.state === 'open') {
+              return markConnected(connRes.phone);
+            }
+            if (
+              connRes?.ok &&
+              (connRes.qrBase64 || connRes.qrCode) &&
+              !isSameQrPayload(previousQr, connRes.qrBase64, connRes.qrCode)
+            ) {
+              evoQrBase64 = connRes.qrBase64 || null;
+              evoQrCode = connRes.qrCode || null;
+              preserveActiveHandshake = false;
+            }
+          }
+        } else if (!liveState.notFound) {
           const connRes = await connectEvolutionInstance(instanceName, webhookUrl);
           if (connRes.ok && connRes.state === 'open') {
             return markConnected(connRes.phone);
@@ -760,8 +994,27 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
         }
       }
 
+      if (stateCheckFailedNetwork || (preserveActiveHandshake && !evoQrBase64 && !evoQrCode)) {
+        const currentCfg = await getOrCreateChatbotConfig(prisma, storeId);
+        if (currentCfg.connectionStatus === 'connected') {
+          return {
+            config: currentCfg,
+            qrBase64: null,
+            qrCode: null,
+            connected: true,
+          };
+        }
+        return {
+          config: currentCfg,
+          qrBase64: null,
+          qrCode: null,
+        };
+      }
+
       if (!evoQrBase64 && !evoQrCode) {
-        const recreated = await createOrFetchEvolutionInstance(instanceName, webhookUrl);
+        const recreated = await createOrFetchEvolutionInstance(instanceName, webhookUrl, {
+          preserveIfPaired: !forceRecreate,
+        });
         if (!recreated.ok) {
           const resetCfg = await clearDisconnectedInstanceConfig(storeId);
           return { config: resetCfg, qrBase64: null, qrCode: null };
@@ -780,6 +1033,13 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
           qrBase64: null,
           qrCode: null,
           connected: true,
+        };
+      }
+      if (!forceRecreate && (!latestCfg.evolutionInstanceName || latestCfg.connectionStatus === 'disconnected')) {
+        return {
+          config: latestCfg,
+          qrBase64: null,
+          qrCode: null,
         };
       }
 
@@ -854,6 +1114,7 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     }
     fullStoreCache.delete(storeId);
     lastLiveStatusCheckByStore.delete(storeId);
+    clearConnectionTracking(storeId);
     for (const [k, v] of liteStoreCache.entries()) {
       if (v.data?.id === storeId) {
         liteStoreCache.delete(k);
@@ -885,8 +1146,12 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     getStoreLiteByOwner,
     getCachedFullStoreForChatbot,
     enqueueCustomerMessage,
+    markStoreConnected,
+    shouldSyncEvolutionWebhook,
+    markEvolutionWebhookSynced,
     clearDisconnectedInstanceConfig,
     unlinkAndDeleteInstance,
+    verifyOrRecoverWhatsappConnection,
     renewStoreQrSession,
     resolveAuthorizedStoreLite,
     cleanupStoreState,
