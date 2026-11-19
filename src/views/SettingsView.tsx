@@ -6,13 +6,23 @@ import {
   DaySchedule,
   ShippingZone,
   ShalomIntegrationConfig,
-  PaymentPageConfig
+  PaymentPageConfig,
+  Product
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { notifyAction } from '../components/ActionToast';
 import { TuNegocioView } from './settings/TuNegocioView';
 import { EnviosYPlazosView } from './settings/EnviosYPlazosView';
 import { MetodosDePagoView } from './settings/MetodosDePagoView';
+import {
+  AgentePersonalidadView,
+  AgenteMensajesView,
+  AgenteFlujosView,
+} from './settings/SellerAgentSubViews';
+import { SellerRecordatoriosView } from './settings/SellerRecordatoriosView';
+import { SellerFaqView, SellerPlantillasView } from './settings/SellerFaqTemplatesView';
+import { SellerOverviewView } from './settings/SellerOverviewView';
+import { BusinessConfigView } from './settings/BusinessConfigView';
 import { SaveSyncStatus, formatPublishedTimestamp } from './settings/SellerPageHeader';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { normalizeBusinessHoursSchedule, createDefaultShippingZones, createDefaultPaymentPageConfig } from '../mockData';
@@ -27,6 +37,9 @@ interface SettingsViewProps {
   defaultSubTab?: ConfiguracionSubTab;
   onActiveSubTabChange?: (tab: ConfiguracionSubTab) => void;
   productsCount?: number;
+  products?: Product[];
+  onLogout?: () => Promise<void> | void;
+  onOpenWhatsAppChannel?: () => void;
 }
 
 interface SettingsViewInnerProps extends SettingsViewProps {
@@ -42,6 +55,14 @@ const normalizeSettingsSubTab = (raw?: string): ConfiguracionSubTab => {
   if (raw === 'envios' || raw === 'envios-plazos') return 'envios-plazos';
   if (raw === 'metodos-pago') return 'metodos-pago';
   if (raw === 'cuenta') return 'cuenta';
+  if (raw === 'cuenta-api-keys') return 'cuenta-api-keys';
+  if (raw === 'agente-personalidad') return 'agente-personalidad';
+  if (raw === 'agente-mensajes') return 'agente-mensajes';
+  if (raw === 'agente-flujos') return 'agente-flujos';
+  if (raw === 'vendedor-resumen') return 'vendedor-resumen';
+  if (raw === 'vendedor-recordatorios') return 'vendedor-recordatorios';
+  if (raw === 'vendedor-faq') return 'vendedor-faq';
+  if (raw === 'vendedor-plantillas') return 'vendedor-plantillas';
   return 'informacion-general';
 };
 
@@ -69,6 +90,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   onSubTabChange,
   onResetForm,
   productsCount = 0,
+  products = [],
+  onLogout,
+  onOpenWhatsAppChannel,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(
     normalizeSettingsSubTab(defaultSubTab)
@@ -496,9 +520,18 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   });
 
   const isModernSellerPage =
+    activeSubTab === 'vendedor-resumen' ||
     activeSubTab === 'informacion-general' ||
     activeSubTab === 'envios-plazos' ||
-    activeSubTab === 'metodos-pago';
+    activeSubTab === 'metodos-pago' ||
+    activeSubTab === 'agente-personalidad' ||
+    activeSubTab === 'agente-mensajes' ||
+    activeSubTab === 'agente-flujos' ||
+    activeSubTab === 'vendedor-recordatorios' ||
+    activeSubTab === 'vendedor-faq' ||
+    activeSubTab === 'vendedor-plantillas' ||
+    activeSubTab === 'cuenta' ||
+    activeSubTab === 'cuenta-api-keys';
 
   return (
     <div
@@ -521,6 +554,19 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
             { id: 'metodos-pago', label: 'Métodos de pago' },
             { id: 'cuenta', label: 'Cuenta' },
           ]}
+        />
+      )}
+
+      {/* ========================================================
+          SUBTAB 0: RESUMEN DE VENDEDOR
+          ======================================================== */}
+      {activeSubTab === 'vendedor-resumen' && (
+        <SellerOverviewView
+          settings={{ ...settings, shippingZones, paymentConfig, lastPublishedAt }}
+          productsCount={productsCount}
+          onNavigateSubTab={handleSubTabChange}
+          onOpenWhatsAppChannel={onOpenWhatsAppChannel}
+          onPublishAll={handlePublishSellerSection}
         />
       )}
 
@@ -578,86 +624,91 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       )}
 
       {/* ========================================================
-          SUBTAB 2: CUENTA (screenshots image_a6da977e.png, image_a41cfbe3.png, image_e9bdd890.png)
+          SUBTAB 2: CUENTA & CONFIGURACIÓN DE EMPRESA (BusinessConfigView)
           ======================================================== */}
-      {activeSubTab === 'cuenta' && (
-        <div className="space-y-6 max-w-xl text-xs text-slate-800 animate-fade-in">
-          <div>
-            <h2 className="text-lg md:text-xl font-bold text-slate-900 mb-4">
-              Información de la cuenta
-            </h2>
-            <label className="block font-bold mb-1.5">
-              E-mail <span className="text-emerald-600 font-bold">*</span>
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="email"
-                value={email}
-                readOnly
-                className="flex-1 min-w-0 px-3 py-2 bg-[#edf2f7] rounded-md md:text-sm outline-none text-slate-700 font-normal"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  setEmailChangeNew('');
-                  setEmailChangePassword('');
-                  setEmailChangeError(null);
-                  setEmailChangeSentTo(null);
-                  setShowEmailModal(true);
-                }}
-                className="px-4 py-2 bg-[#1b4d3e] text-white text-xs font-semibold rounded hover:bg-[#164034] transition-colors cursor-pointer shrink-0"
-              >
-                Modificar
-              </button>
-            </div>
-          </div>
+      {(activeSubTab === 'cuenta' || activeSubTab === 'cuenta-api-keys') && (
+        <BusinessConfigView
+          key={activeSubTab}
+          settings={settings}
+          businessName={businessName}
+          setBusinessName={setBusinessName}
+          country={country}
+          setCountry={setCountry}
+          email={email}
+          isAccountDisabled={isAccountDisabled}
+          onOpenEmailModal={() => {
+            setEmailChangeNew('');
+            setEmailChangePassword('');
+            setEmailChangeError(null);
+            setEmailChangeSentTo(null);
+            setShowEmailModal(true);
+          }}
+          onToggleDisableModal={() => {
+            if (isAccountDisabled) {
+              setShowEnableAccountModal(true);
+            } else {
+              setShowDisableAccountModal(true);
+            }
+          }}
+          onSaveBusinessBasics={() => triggerSaveNotification('business-config')}
+          onLogoutEverywhere={onLogout}
+          initialTab={activeSubTab === 'cuenta-api-keys' ? 'api_keys' : 'cuenta'}
+        />
+      )}
 
-          <div className="border-t border-slate-200 pt-6 space-y-6">
-            {/* Warning banner matching image_a6da977e.png */}
-            {isAccountDisabled && (
-              <div className="bg-[#edf2f7] rounded-lg p-4 flex items-center gap-3 border border-slate-200">
-                <div className="w-5 h-5 rounded-full bg-amber-400 text-slate-900 font-bold flex items-center justify-center shrink-0 text-xs shadow-xs">
-                  !
-                </div>
-                <p className="text-xs font-bold text-slate-800 leading-snug">
-                  Tu cuenta se encuentra deshabilitada y tus clientes no pueden acceder a ella para hacer pedidos.
-                </p>
-              </div>
-            )}
+      {/* ========================================================
+          SUBTAB 3: AGENTE AI (PERSONALIDAD, MENSAJES, FLUJOS)
+          ======================================================== */}
+      {activeSubTab === 'agente-personalidad' && (
+        <AgentePersonalidadView
+          settings={settings}
+          products={products}
+          productsCount={productsCount}
+          onNavigateSubTab={handleSubTabChange}
+        />
+      )}
 
-            {/* Habilitar / Deshabilitar cuenta section matching image_a6da977e.png */}
-            <div className="space-y-2">
-              <h3 className="text-base font-bold text-slate-900">
-                {isAccountDisabled ? 'Habilitar cuenta' : 'Deshabilitar cuenta'}
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {isAccountDisabled
-                  ? 'Tu cuenta estará visible para tus clientes y podrás continuar accediendo al Panel Administrador.'
-                  : 'Al deshabilitar tu cuenta, tu tienda NO será visible para los clientes. Sin embargo, podrás continuar accediendo al Panel Administrador y volver a habilitarla cuando desees.'}
-              </p>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isAccountDisabled) {
-                      setShowEnableAccountModal(true);
-                    } else {
-                      setShowDisableAccountModal(true);
-                    }
-                  }}
-                  className={`px-5 py-2.5 rounded border text-xs font-semibold cursor-pointer transition-colors ${
-                    isAccountDisabled
-                      ? 'border-[#1b4d3e] text-[#1b4d3e] bg-white hover:bg-emerald-50'
-                      : 'border-rose-300 text-rose-700 bg-rose-50 hover:bg-rose-100'
-                  }`}
-                >
-                  {isAccountDisabled ? 'Habilitar cuenta' : 'Deshabilitar cuenta'}
-                </button>
-              </div>
-            </div>
-          </div>
+      {activeSubTab === 'agente-mensajes' && (
+        <AgenteMensajesView
+          settings={settings}
+          products={products}
+          productsCount={productsCount}
+          onNavigateSubTab={handleSubTabChange}
+        />
+      )}
 
-          {/* Modal Cambiar E-mail matching image_a41cfbe3.png */}
+      {activeSubTab === 'agente-flujos' && (
+        <AgenteFlujosView
+          settings={settings}
+          products={products}
+          productsCount={productsCount}
+          onNavigateSubTab={handleSubTabChange}
+        />
+      )}
+
+      {/* ========================================================
+          SUBTAB 4: VENDEDOR -> RECORDATORIOS, FAQ, PLANTILLAS
+          ======================================================== */}
+      {activeSubTab === 'vendedor-recordatorios' && (
+        <SellerRecordatoriosView
+          settings={settings}
+          productsCount={productsCount}
+          onNavigateSubTab={handleSubTabChange}
+        />
+      )}
+
+      {activeSubTab === 'vendedor-faq' && (
+        <SellerFaqView
+          settings={settings}
+          onNavigateSubTab={handleSubTabChange}
+        />
+      )}
+
+      {activeSubTab === 'vendedor-plantillas' && (
+        <SellerPlantillasView settings={settings} />
+      )}
+
+          {/* Modal Cambiar E-mail */}
           {showEmailModal && createPortal(
             <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
               <div className="bg-white rounded-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
@@ -903,9 +954,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
             </div>,
             document.body
           )}
-
-        </div>
-      )}
 
       {/* ========================================================
           SUBTAB 5: MÉTODOS DE PAGO

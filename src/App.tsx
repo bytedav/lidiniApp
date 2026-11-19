@@ -79,6 +79,12 @@ import { PromoteView } from './views/PromoteView';
 import { ChatbotView } from './views/ChatbotView';
 import { CampaignsView } from './views/CampaignsView';
 import { MiWebView } from './views/MiWebView';
+import { IntegrationsView } from './views/IntegrationsView';
+import {
+  CatalogoVisualView,
+  ExtraChannelKey,
+  ExtraChannelView,
+} from './views/ExtraChannelsAndCatalogView';
 import { LoginView } from './views/LoginView';
 import { SignupView } from './views/SignupView';
 import { WelcomeView } from './views/WelcomeView';
@@ -86,6 +92,9 @@ import { AuthResultView, AuthResultKind } from './views/AuthResultView';
 import { OrderTrackingView } from './views/OrderTrackingView';
 import { fetchSaasConfig } from './services/saasPublicService';
 import { fetchTeamModulesApi, updateTeamModulesApi } from './services/campaignService';
+import { ComentariosView } from './views/ComentariosView';
+import { TestSellerMayaWidget } from './components/TestSellerMayaWidget';
+import { loadWorkspaceConfig, saveWorkspaceConfigSection } from './services/workspaceConfigService';
 
 const AdminPortalView = React.lazy(() =>
   import('./views/admin/AdminPortalView').then((m) => ({ default: m.AdminPortalView }))
@@ -157,14 +166,16 @@ export default function App() {
   const [ordersInitialTab, setOrdersInitialTab] = useState<OrderTableTab>('por-confirmar');
   const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
   const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
+  const [productsSubTab, setProductsSubTab] = useState<'mis-productos' | 'catalogo-visual'>('mis-productos');
   const [promoteSubTab, setPromoteSubTab] = useState<PromocionarSubTab>('compartir');
-  const [chatbotSubTab, setChatbotSubTab] = useState<'inbox' | 'canal-whatsapp'>('inbox');
+  const [chatbotSubTab, setChatbotSubTab] = useState<'inbox' | 'canal-whatsapp' | ExtraChannelKey>('inbox');
   const [chatbotFilter, setChatbotFilter] = useState<'all' | 'unattended' | 'sales'>('all');
   const [targetChatPhone, setTargetChatPhone] = useState<string | null>(null);
   const [contactsSyncTick, setContactsSyncTick] = useState<number>(0);
   const [hideMobileBottomNav, setHideMobileBottomNav] = useState<boolean>(false);
   const [teamModules, setTeamModules] = useState<TeamModulesConfig>({
     sellerActive: true,
+    showCommentsModule: true,
     showCampaignsModule: true,
     showMiWebModule: true,
   });
@@ -212,6 +223,12 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [authNotice]);
 
+  useEffect(() => {
+    const onOpenFeedback = () => setIsFeedbackModalOpen(true);
+    window.addEventListener('lidini:open-feedback-modal', onOpenFeedback);
+    return () => window.removeEventListener('lidini:open-feedback-modal', onOpenFeedback);
+  }, []);
+
   const recoveryRef = useRef(false);
   const welcomeStoreRef = useRef<StoreSettings | null>(null);
   const settingsRef = useRef<StoreSettings>(settings);
@@ -232,6 +249,7 @@ export default function App() {
     setSettings({ ...initialSettings });
     setTeamModules({
       sellerActive: true,
+      showCommentsModule: true,
       showCampaignsModule: true,
       showMiWebModule: true,
     });
@@ -255,9 +273,17 @@ export default function App() {
     setCustomers(data.customers || []);
     setVisits(data.visits || []);
     setSubscription(data.subscription || null);
+    const wsComments = loadWorkspaceConfig(targetSlug).comments;
+    setTeamModules((prev) => ({
+      ...prev,
+      showCommentsModule: wsComments.showCommentsModule ?? true,
+    }));
     void fetchTeamModulesApi(targetSlug).then((tmRes) => {
       if (tmRes.success && tmRes.teamModules) {
-        setTeamModules(tmRes.teamModules);
+        setTeamModules({
+          ...tmRes.teamModules,
+          showCommentsModule: wsComments.showCommentsModule ?? true,
+        });
       }
     }).catch(() => {});
     return true;
@@ -266,19 +292,42 @@ export default function App() {
   const handleUpdateTeamModules = async (patch: Partial<TeamModulesConfig>) => {
     const targetSlug = settings.username || getActiveSession()?.slug || '';
     const prevModules = teamModules;
-    setTeamModules((prev) => ({ ...prev, ...patch }));
+    const nextModules = { ...teamModules, ...patch };
+    setTeamModules(nextModules);
+    if (patch.showCommentsModule !== undefined && targetSlug) {
+      const currentComments = loadWorkspaceConfig(targetSlug).comments;
+      saveWorkspaceConfigSection(targetSlug, 'comments', {
+        ...currentComments,
+        showCommentsModule: patch.showCommentsModule,
+      });
+    }
+    if (patch.showCommentsModule === false && activeTab === 'comentarios') {
+      setActiveTab('inicio');
+    }
     if (patch.showCampaignsModule === false && activeTab === 'campanas') {
       setActiveTab('inicio');
     }
+    if (patch.showMiWebModule === false && activeTab === 'mi-web') {
+      setActiveTab('inicio');
+    }
     if (!targetSlug) return;
-    const res = await updateTeamModulesApi(targetSlug, patch);
+    const backendPatch: Partial<TeamModulesConfig> = {};
+    if (patch.sellerActive !== undefined) backendPatch.sellerActive = patch.sellerActive;
+    if (patch.showCampaignsModule !== undefined) backendPatch.showCampaignsModule = patch.showCampaignsModule;
+    if (patch.showMiWebModule !== undefined) backendPatch.showMiWebModule = patch.showMiWebModule;
+    if (Object.keys(backendPatch).length === 0) return;
+
+    const res = await updateTeamModulesApi(targetSlug, backendPatch);
     if (!res.success) {
       setTeamModules(prevModules);
       notifyAction(res.error || 'No se pudo actualizar Tu equipo.', 'error');
       return;
     }
     if (res.teamModules) {
-      setTeamModules(res.teamModules);
+      setTeamModules({
+        ...res.teamModules,
+        showCommentsModule: nextModules.showCommentsModule ?? true,
+      });
     }
   };
 
@@ -983,12 +1032,27 @@ export default function App() {
       setActiveTab(tab);
       if (tab === 'inicio' && (subtab === 'general' || subtab === 'pedidos')) {
         setInicioSubTab(subtab);
+      } else if (tab === 'productos') {
+        setProductsSubTab(subtab === 'catalogo-visual' ? 'catalogo-visual' : 'mis-productos');
       } else if (tab === 'configuracion' && subtab) {
         setSettingsSubTab(subtab);
       } else if (tab === 'promocionar' && (subtab === 'compartir' || subtab === 'disenos-impresos')) {
         setPromoteSubTab(subtab);
       } else if (tab === 'chatbot') {
-        setChatbotSubTab(subtab === 'canal-whatsapp' ? 'canal-whatsapp' : 'inbox');
+        const validChannels = new Set([
+          'canal-whatsapp',
+          'canal-instagram',
+          'canal-messenger',
+          'canal-tiktok',
+          'canal-telegram',
+          'canal-chatweb',
+          'canal-metaads',
+        ]);
+        setChatbotSubTab(
+          subtab && validChannels.has(subtab)
+            ? (subtab as 'canal-whatsapp' | ExtraChannelKey)
+            : 'inbox'
+        );
       }
       setScreen('dashboard');
     });
@@ -1154,14 +1218,22 @@ export default function App() {
     return <DashboardShellSkeleton />;
   }
 
-  const isChatbotTab = screen === 'dashboard' && !isSystemSuspended && activeTab === 'chatbot';
+  const isChatbotTab =
+    screen === 'dashboard' &&
+    !isSystemSuspended &&
+    activeTab === 'chatbot' &&
+    chatbotSubTab === 'inbox';
   const isMiWebTab = screen === 'dashboard' && !isSystemSuspended && activeTab === 'mi-web';
   const isOrdersTab =
     screen === 'dashboard' &&
     !isSystemSuspended &&
     activeTab === 'inicio' &&
     inicioSubTab === 'pedidos';
-  const isProductsTab = screen === 'dashboard' && !isSystemSuspended && activeTab === 'productos';
+  const isProductsTab =
+    screen === 'dashboard' &&
+    !isSystemSuspended &&
+    activeTab === 'productos' &&
+    productsSubTab !== 'catalogo-visual';
 
   return (
     <div
@@ -1330,13 +1402,15 @@ export default function App() {
           activeSubTab={
             activeTab === 'inicio'
               ? inicioSubTab
-              : activeTab === 'configuracion'
-                ? settingsSubTab
-                : activeTab === 'promocionar'
-                  ? promoteSubTab
-                  : activeTab === 'chatbot'
-                    ? chatbotSubTab
-                    : undefined
+              : activeTab === 'productos'
+                ? productsSubTab
+                : activeTab === 'configuracion'
+                  ? settingsSubTab
+                  : activeTab === 'promocionar'
+                    ? promoteSubTab
+                    : activeTab === 'chatbot'
+                      ? chatbotSubTab
+                      : undefined
           }
           onTabChange={handleTabChange}
           onSubTabChange={handleSidebarSubTabChange}
@@ -1344,7 +1418,7 @@ export default function App() {
           onChatbotFilterChange={setChatbotFilter}
           hideMobileBottomNav={
             activeTab === 'mi-web' ||
-            (((activeTab === 'chatbot' && chatbotSubTab !== 'canal-whatsapp') ||
+            (((activeTab === 'chatbot' && chatbotSubTab === 'inbox') ||
               activeTab === 'contactos') &&
               hideMobileBottomNav)
           }
@@ -1424,13 +1498,13 @@ export default function App() {
             className={
               activeTab === 'mi-web'
                 ? 'flex-1 flex flex-col min-h-0 overflow-hidden pb-0'
-                : activeTab === 'chatbot' && chatbotSubTab !== 'canal-whatsapp'
+                : activeTab === 'chatbot' && chatbotSubTab === 'inbox'
                   ? 'flex-1 flex flex-col min-h-0 overflow-hidden pb-0'
-                  : activeTab === 'chatbot' && chatbotSubTab === 'canal-whatsapp'
-                    ? 'flex-1 flex flex-col min-h-0 overflow-y-auto pb-0'
+                  : activeTab === 'chatbot' && chatbotSubTab !== 'inbox'
+                    ? 'flex-1 flex flex-col min-h-0 overflow-y-auto pb-12'
                     : activeTab === 'inicio' && inicioSubTab === 'pedidos'
                       ? 'flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden pb-0 md:pb-2'
-                      : activeTab === 'productos'
+                      : activeTab === 'productos' && productsSubTab !== 'catalogo-visual'
                         ? 'flex-1 flex flex-col min-h-0 min-w-0 md:overflow-hidden pb-0 md:pb-2'
                         : 'flex-1 pb-16'
             }
@@ -1570,7 +1644,16 @@ export default function App() {
                 }}
               />
             )}
-            {activeTab === 'productos' && (
+            {activeTab === 'productos' && productsSubTab === 'catalogo-visual' && (
+              <CatalogoVisualView
+                products={products}
+                categories={categories}
+                settings={settings}
+                onBackToProducts={() => setProductsSubTab('mis-productos')}
+                onOpenMiWeb={() => handleNavigateToTab('mi-web')}
+              />
+            )}
+            {activeTab === 'productos' && productsSubTab !== 'catalogo-visual' && (
               <ProductsView
                 products={products}
                 categories={categories}
@@ -1590,7 +1673,13 @@ export default function App() {
               />
             )}
             {activeTab === 'reportes' && (
-              <ReportsView orders={orders} visits={visits} products={products} categories={categories} />
+              <ReportsView
+                orders={orders}
+                visits={visits}
+                products={products}
+                categories={categories}
+                storeSlug={settings.username}
+              />
             )}
             {activeTab === 'configuracion' && (
               <SettingsView
@@ -1599,7 +1688,13 @@ export default function App() {
                 defaultSubTab={settingsSubTab}
                 onActiveSubTabChange={setSettingsSubTab}
                 productsCount={products.length}
+                products={products}
+                onLogout={handleLogout}
+                onOpenWhatsAppChannel={() => handleNavigateToTab('chatbot', 'canal-whatsapp')}
               />
+            )}
+            {activeTab === 'comentarios' && (
+              <ComentariosView settings={settings} />
             )}
             {activeTab === 'promocionar' && (
               <PromoteView
@@ -1675,7 +1770,8 @@ export default function App() {
                 }}
               />
             )}
-            {activeTab === 'chatbot' && (
+            {activeTab === 'chatbot' &&
+              (chatbotSubTab === 'inbox' || chatbotSubTab === 'canal-whatsapp') && (
               <ChatbotView
                 settings={settings}
                 products={products}
@@ -1683,7 +1779,7 @@ export default function App() {
                 customers={customers}
                 onCreateOrder={handleCreateOrder}
                 viewMode={chatbotSubTab}
-                onViewModeChange={setChatbotSubTab}
+                onViewModeChange={(mode) => setChatbotSubTab(mode)}
                 inboxFilter={chatbotFilter}
                 onInboxFilterChange={setChatbotFilter}
                 onMobileThreadOpenChange={setHideMobileBottomNav}
@@ -1691,6 +1787,23 @@ export default function App() {
                 onNavigateToProducts={() => handleNavigateToTab('productos')}
                 initialConversationPhone={targetChatPhone}
                 onConsumeInitialConversationPhone={() => setTargetChatPhone(null)}
+              />
+            )}
+            {activeTab === 'chatbot' &&
+              chatbotSubTab !== 'inbox' &&
+              chatbotSubTab !== 'canal-whatsapp' && (
+              <ExtraChannelView
+                channelKey={chatbotSubTab}
+                settings={settings}
+                onOpenInbox={() => handleNavigateToTab('chatbot', 'inbox')}
+                onOpenSellerFlow={() => handleNavigateToTab('configuracion', 'agente-flujos')}
+              />
+            )}
+            {activeTab === 'integraciones' && (
+              <IntegrationsView
+                settings={settings}
+                onNavigateToTab={(t, st) => handleNavigateToTab(t, st)}
+                onOpenHelp={() => setIsHelpModalOpen(true)}
               />
             )}
             {activeTab === 'mi-web' && (
@@ -1880,23 +1993,32 @@ export default function App() {
         </div>,
         document.body
       )}
-      {/* Global Feedback Modal ("Danos tu opinión") */}
+      {/* Global Feedback Modal ("Comparte tu sugerencia") */}
       {isFeedbackModalOpen && createPortal(
-        <div className="fixed inset-0 z-[130] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-6 relative border border-slate-200 animate-scale-in">
+        <div
+          onClick={() => setIsFeedbackModalOpen(false)}
+          className="fixed inset-0 z-[150] bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="feedback-modal-title"
+            className="bg-white rounded-3xl shadow-2xl max-w-[500px] w-full max-h-[90dvh] overflow-y-auto p-6 sm:p-7 relative border border-slate-200/80 animate-scale-in"
+          >
             <button
               type="button"
               onClick={() => setIsFeedbackModalOpen(false)}
               aria-label="Cerrar"
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-full hover:bg-slate-100"
+              className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 cursor-pointer p-1.5 rounded-full hover:bg-slate-100 transition-colors"
             >
-              ✕
+              <IoCloseOutline className="w-5 h-5" />
             </button>
-            <h3 className="text-base font-bold text-slate-900 mb-1.5">
-              Danos tu opinión
+            <h3 id="feedback-modal-title" className="text-[19px] font-bold text-slate-900 pr-8">
+              Comparte tu sugerencia
             </h3>
-            <p className="text-xs text-slate-600 mb-4">
-              Comparte tus ideas para mejorar nuestra plataforma
+            <p className="text-[13.5px] text-slate-500 mt-1 mb-5 leading-relaxed">
+              ¡Ayúdanos a mejorar LIDINI! Leemos cada mensaje para seguir mejorando.
             </p>
             <form
               onSubmit={async (e) => {
@@ -1905,7 +2027,7 @@ export default function App() {
                 if (!text || globalFeedbackSent) return;
                 setGlobalFeedbackSent(true);
                 await submitFeedbackToSupabase(settings.username, text);
-                notifyAction('¡Gracias por tu opinión! La hemos recibido.', 'success');
+                notifyAction('¡Gracias por tu sugerencia! La hemos recibido.', 'success');
                 window.setTimeout(() => {
                   setGlobalFeedbackSent(false);
                   setIsFeedbackModalOpen(false);
@@ -1913,26 +2035,29 @@ export default function App() {
                 }, 300);
               }}
             >
+              <label className="block text-[13px] font-semibold text-slate-800 mb-2">
+                Tu sugerencia
+              </label>
               <textarea
                 value={globalFeedbackText}
                 onChange={(e) => setGlobalFeedbackText(e.target.value)}
-                placeholder="Escribe tu comentario o sugerencia aquí..."
+                placeholder="Cuéntanos qué te gustaría mejorar o qué te gustaría ver..."
                 rows={4}
-                className="w-full p-3 md:text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none resize-y text-slate-900"
+                className="w-full p-3.5 text-[13.5px] bg-white rounded-2xl border-2 border-[#164e43]/35 focus:border-[#164e43] focus:ring-2 focus:ring-[#10b981]/20 outline-none resize-y text-slate-900 placeholder:text-slate-400 transition-colors"
                 required
               />
-              <div className="flex justify-start gap-2.5 mt-4">
+              <div className="flex justify-end gap-2.5 mt-5">
                 <button
                   type="button"
                   onClick={() => setIsFeedbackModalOpen(false)}
-                  className="px-4 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors cursor-pointer"
+                  className="px-4 py-2 text-[13.5px] font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  disabled={globalFeedbackSent}
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded transition-colors cursor-pointer"
+                  disabled={globalFeedbackSent || !globalFeedbackText.trim()}
+                  className="px-5 py-2 text-[13.5px] font-semibold text-white bg-[#164e43] hover:bg-[#123e35] disabled:bg-[#164e43]/40 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer"
                 >
                   {globalFeedbackSent ? '¡Enviado!' : 'Enviar'}
                 </button>
@@ -1941,6 +2066,17 @@ export default function App() {
           </div>
         </div>,
         document.body
+      )}
+
+      {screen === 'dashboard' && !isSystemSuspended && (
+        <TestSellerMayaWidget
+          settings={settings}
+          products={products}
+          onPublishSettings={async () => {
+            await handleUpdateSettings({ lastPublishedAt: new Date().toISOString() });
+          }}
+          onNavigate={(tab, subTab) => handleNavigateToTab(tab, subTab)}
+        />
       )}
 
       <ActionToastHost />

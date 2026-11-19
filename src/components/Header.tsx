@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { playNotificationSound } from '../utils/notificationSound';
 import {
   MenuInicioIcon,
@@ -59,6 +60,7 @@ import {
   IoGlobeOutline,
   IoCloseOutline,
   IoDownloadOutline,
+  IoChatbubbleEllipsesOutline,
 } from './Icons';
 import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
 import { AnchoredPopover } from './AnchoredPopover';
@@ -336,11 +338,31 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   });
 
   const [expandedSubmenus, setExpandedSubmenus] = useState<Record<string, boolean>>(
-    (): Record<string, boolean> =>
-      activeTab === 'configuracion' &&
-      (activeSubTab === 'informacion-general' || activeSubTab === 'envios-plazos' || activeSubTab === 'metodos-pago')
-        ? { vendedor: true }
-        : {}
+    (): Record<string, boolean> => {
+      if (activeTab === 'configuracion') {
+        if (
+          activeSubTab === 'agente-personalidad' ||
+          activeSubTab === 'agente-mensajes' ||
+          activeSubTab === 'agente-flujos'
+        ) {
+          return { vendedor: true, 'agente-ai': true };
+        }
+        if (
+          activeSubTab === 'informacion-general' ||
+          activeSubTab === 'envios-plazos' ||
+          activeSubTab === 'metodos-pago' ||
+          activeSubTab === 'vendedor-recordatorios' ||
+          activeSubTab === 'vendedor-faq' ||
+          activeSubTab === 'vendedor-plantillas'
+        ) {
+          return { vendedor: true };
+        }
+      }
+      if (activeTab === 'chatbot' && activeSubTab?.startsWith('canal-')) {
+        return { canales: true };
+      }
+      return {};
+    }
   );
 
   const asideRef = useRef<HTMLElement>(null);
@@ -406,23 +428,56 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const [mobileShortcutStepsOpen, setMobileShortcutStepsOpen] = useState(false);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
+  const [pendingRemoveModule, setPendingRemoveModule] = useState<{
+    key: 'showCommentsModule' | 'showCampaignsModule' | 'showMiWebModule';
+    label: string;
+  } | null>(null);
+
   const effectiveTeamModules: TeamModulesConfig = {
     sellerActive: teamModules?.sellerActive ?? true,
+    showCommentsModule: teamModules?.showCommentsModule ?? true,
     showCampaignsModule: teamModules?.showCampaignsModule ?? true,
     showMiWebModule: teamModules?.showMiWebModule ?? true,
   };
 
-  const handleToggleTeamModule = (
+  const applyTeamModuleToggle = (
     key: keyof TeamModulesConfig,
     nextVal: boolean
   ) => {
     onUpdateTeamModules?.({ [key]: nextVal });
+    if (key === 'showCommentsModule' && !nextVal && activeTab === 'comentarios') {
+      navigateTo('inicio', 'general');
+    }
     if (key === 'showCampaignsModule' && !nextVal && activeTab === 'campanas') {
       navigateTo('inicio', 'general');
     }
     if (key === 'showMiWebModule' && !nextVal && activeTab === 'mi-web') {
       navigateTo('inicio', 'general');
     }
+  };
+
+  const handleToggleTeamModule = (
+    key: keyof TeamModulesConfig,
+    nextVal: boolean,
+    label?: string
+  ) => {
+    if (
+      !nextVal &&
+      (key === 'showCommentsModule' ||
+        key === 'showCampaignsModule' ||
+        key === 'showMiWebModule')
+    ) {
+      const fallbackLabel =
+        label ||
+        (key === 'showCommentsModule'
+          ? 'Comentarios'
+          : key === 'showCampaignsModule'
+            ? 'Campañas'
+            : 'Mi web');
+      setPendingRemoveModule({ key, label: fallbackLabel });
+      return;
+    }
+    applyTeamModuleToggle(key, nextVal);
   };
 
   const triggerComingSoon = (label: string) => {
@@ -442,13 +497,43 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     setMobileSheetSearchOpen(false);
     setMobileSheetSearchQuery('');
     setMobileAccountExpanded(false);
-    if (
-      activeTab === 'configuracion' &&
-      (activeSubTab === 'informacion-general' || activeSubTab === 'envios-plazos' || activeSubTab === 'metodos-pago')
-    ) {
-      setExpandedSubmenus((prev) => (prev.vendedor ? prev : { vendedor: true }));
+    if (activeTab === 'configuracion') {
+      if (
+        activeSubTab === 'agente-personalidad' ||
+        activeSubTab === 'agente-mensajes' ||
+        activeSubTab === 'agente-flujos'
+      ) {
+        setExpandedSubmenus((prev) =>
+          prev.vendedor && prev['agente-ai'] ? prev : { vendedor: true, 'agente-ai': true }
+        );
+      } else if (
+        activeSubTab === 'vendedor-resumen' ||
+        activeSubTab === 'informacion-general' ||
+        activeSubTab === 'envios-plazos' ||
+        activeSubTab === 'metodos-pago' ||
+        activeSubTab === 'vendedor-recordatorios' ||
+        activeSubTab === 'vendedor-faq' ||
+        activeSubTab === 'vendedor-plantillas'
+      ) {
+        setExpandedSubmenus((prev) => (prev.vendedor ? prev : { vendedor: true }));
+      }
+    } else if (activeTab === 'chatbot' && activeSubTab?.startsWith('canal-')) {
+      setExpandedSubmenus((prev) => (prev.canales ? prev : { canales: true }));
     }
   }, [activeTab, activeSubTab]);
+
+  useEffect(() => {
+    const handleSoundSync = () => {
+      try {
+        const saved = localStorage.getItem('lidini_notif_sound');
+        setNotificationSoundEnabled(saved === null ? true : saved === 'true');
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('lidini:notif-sound-changed', handleSoundSync);
+    return () => window.removeEventListener('lidini:notif-sound-changed', handleSoundSync);
+  }, []);
 
   useEffect(() => {
     if (isSearchOpen) {
@@ -631,22 +716,54 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   };
 
   const isDefaultStoreNav = !tabs;
+  const isSellerConfigSubTab =
+    activeSubTab === 'vendedor-resumen' ||
+    activeSubTab === 'informacion-general' ||
+    activeSubTab === 'envios-plazos' ||
+    activeSubTab === 'metodos-pago' ||
+    activeSubTab === 'agente-personalidad' ||
+    activeSubTab === 'agente-mensajes' ||
+    activeSubTab === 'agente-flujos' ||
+    activeSubTab === 'vendedor-recordatorios' ||
+    activeSubTab === 'vendedor-faq' ||
+    activeSubTab === 'vendedor-plantillas';
+  const isAccountConfigSubTab =
+    activeSubTab === 'cuenta' || activeSubTab === 'cuenta-api-keys';
+  const isExtraChannelSubTab =
+    activeTab === 'chatbot' && Boolean(activeSubTab && activeSubTab.startsWith('canal-'));
+  const isCatalogoVisualSubTab =
+    activeTab === 'productos' && activeSubTab === 'catalogo-visual';
+
   const isWhiteSellerCanvas =
     isDefaultStoreNav &&
     activeTab === 'configuracion' &&
-    (activeSubTab === 'informacion-general' ||
-      activeSubTab === 'envios-plazos' ||
-      activeSubTab === 'metodos-pago');
+    (isSellerConfigSubTab || isAccountConfigSubTab);
+
   const sellerMobileLabel =
-    activeSubTab === 'informacion-general'
-      ? 'Tu negocio'
-      : activeSubTab === 'envios-plazos'
-        ? 'Envíos y plazos'
-        : 'Métodos de pago';
+    activeSubTab === 'vendedor-resumen'
+      ? 'Vendedor'
+      : activeSubTab === 'informacion-general'
+        ? 'Tu negocio'
+        : activeSubTab === 'envios-plazos'
+          ? 'Envíos y plazos'
+          : activeSubTab === 'metodos-pago'
+            ? 'Métodos de pago'
+            : activeSubTab === 'agente-personalidad'
+              ? 'Personalidad'
+              : activeSubTab === 'agente-mensajes'
+                ? 'Mensajes'
+                : activeSubTab === 'agente-flujos'
+                  ? 'Flujos y Reglas'
+                  : activeSubTab === 'vendedor-recordatorios'
+                    ? 'Recordatorios'
+                    : activeSubTab === 'vendedor-faq'
+                      ? 'Preguntas frecuentes'
+                      : 'Plantillas';
+
   const hideUnifiedHeader =
-    (activeTab === 'chatbot' && activeSubTab !== 'canal-whatsapp') ||
+    (activeTab === 'chatbot' && !isExtraChannelSubTab) ||
     (activeTab === 'inicio' && activeSubTab === 'pedidos') ||
-    activeTab === 'productos' ||
+    (activeTab === 'productos' && !isCatalogoVisualSubTab) ||
     activeTab === 'caja' ||
     activeTab === 'contactos';
 
@@ -656,27 +773,76 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     title: string;
     expandSubmenuKey?: string;
   } = (() => {
-    if (isWhiteSellerCanvas) {
-      return {
-        parent: 'Vendedor',
-        mobileParentShort: 'Ve...',
-        title: sellerMobileLabel,
-        expandSubmenuKey: 'vendedor',
-      };
+    if (isDefaultStoreNav && activeTab === 'configuracion') {
+      if (
+        activeSubTab === 'agente-personalidad' ||
+        activeSubTab === 'agente-mensajes' ||
+        activeSubTab === 'agente-flujos'
+      ) {
+        return {
+          parent: 'Vendedor · Agente AI',
+          mobileParentShort: 'AI...',
+          title: sellerMobileLabel,
+          expandSubmenuKey: 'vendedor',
+        };
+      }
+      if (activeSubTab === 'vendedor-resumen') {
+        return {
+          title: 'Vendedor',
+          expandSubmenuKey: 'vendedor',
+        };
+      }
+      if (isSellerConfigSubTab) {
+        return {
+          parent: 'Vendedor',
+          mobileParentShort: 'Ve...',
+          title: sellerMobileLabel,
+          expandSubmenuKey: 'vendedor',
+        };
+      }
+      if (activeSubTab === 'cuenta-api-keys') {
+        return {
+          parent: 'Más',
+          mobileParentShort: 'Más',
+          title: 'Claves API',
+        };
+      }
+      if (activeSubTab === 'cuenta') {
+        return {
+          parent: 'Más',
+          mobileParentShort: 'Más',
+          title: 'Configuración',
+        };
+      }
     }
-    if (activeTab === 'configuracion' && activeSubTab === 'cuenta') {
-      return {
-        parent: 'Configuración',
-        mobileParentShort: 'Conf...',
-        title: 'Cuenta',
-      };
-    }
-    if (activeTab === 'chatbot' && activeSubTab === 'canal-whatsapp') {
+    if (isExtraChannelSubTab) {
+      const channelTitle =
+        activeSubTab === 'canal-whatsapp'
+          ? 'WhatsApp'
+          : activeSubTab === 'canal-instagram'
+            ? 'Instagram'
+            : activeSubTab === 'canal-messenger'
+              ? 'Messenger'
+              : activeSubTab === 'canal-tiktok'
+                ? 'TikTok'
+                : activeSubTab === 'canal-telegram'
+                  ? 'Telegram'
+                  : activeSubTab === 'canal-chatweb'
+                    ? 'Chat web'
+                    : 'Meta Ads';
       return {
         parent: 'Canales',
         mobileParentShort: 'Can...',
-        title: 'WhatsApp',
+        title: channelTitle,
         expandSubmenuKey: 'canales',
+      };
+    }
+    if (isCatalogoVisualSubTab) {
+      return {
+        parent: 'Productos',
+        mobileParentShort: 'Prod...',
+        title: 'Catálogo visual',
+        expandSubmenuKey: 'productos',
       };
     }
     if (activeTab === 'inicio' && activeSubTab === 'pedidos') {
@@ -686,15 +852,16 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     if (activeTab === 'chatbot') return { title: 'Conversaciones' };
     if (activeTab === 'productos') return { title: 'Productos' };
     if (activeTab === 'campanas') return { title: 'Campañas' };
+    if (activeTab === 'comentarios') return { title: 'Comentarios' };
     if (activeTab === 'promociones') return { title: 'Promociones' };
     if (activeTab === 'contactos') return { title: 'Contactos' };
     if (activeTab === 'reportes') return { title: 'Métricas' };
+    if (activeTab === 'integraciones') return { title: 'Integraciones' };
     if (activeTab === 'planes') return { title: 'Planes y precios' };
     if (activeTab === 'promocionar') return { title: 'Promocionar' };
     return { title: 'Inicio' };
   })();
 
-  // Estructura exacta del menú lateral según las capturas (solo conectado lo implementado literalmente; el resto en Pronto)
   const storeMenuGroups: {
     top: SidebarEntry[];
     equipo: SidebarEntry[];
@@ -712,7 +879,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         id: 'conversaciones',
         label: 'Conversaciones',
         icon: <MenuConversacionesIcon className="w-[21px] h-[21px]" />,
-        isActive: activeTab === 'chatbot' && activeSubTab !== 'canal-whatsapp',
+        isActive: activeTab === 'chatbot' && !isExtraChannelSubTab,
         onClick: () => {
           onChatbotFilterChange?.('all');
           navigateTo('chatbot', 'inbox');
@@ -722,7 +889,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             id: 'conv-todas',
             label: 'Todas',
             isActive:
-              activeTab === 'chatbot' && activeSubTab !== 'canal-whatsapp' && chatbotFilter === 'all',
+              activeTab === 'chatbot' && !isExtraChannelSubTab && chatbotFilter === 'all',
             onClick: () => {
               onChatbotFilterChange?.('all');
               navigateTo('chatbot', 'inbox');
@@ -733,7 +900,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             label: 'No atendidas',
             isActive:
               activeTab === 'chatbot' &&
-              activeSubTab !== 'canal-whatsapp' &&
+              !isExtraChannelSubTab &&
               chatbotFilter === 'unattended',
             onClick: () => {
               onChatbotFilterChange?.('unattended');
@@ -745,7 +912,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             label: 'Ventas',
             isActive:
               activeTab === 'chatbot' &&
-              activeSubTab !== 'canal-whatsapp' &&
+              !isExtraChannelSubTab &&
               chatbotFilter === 'sales',
             onClick: () => {
               onChatbotFilterChange?.('sales');
@@ -756,8 +923,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             id: 'conv-recordatorios',
             label: 'Recordatorios',
             icon: <MenuRecordatoriosIcon className="w-4 h-4" />,
-            badgeText: 'Pronto',
-            comingSoon: true,
+            isActive: activeTab === 'configuracion' && activeSubTab === 'vendedor-recordatorios',
+            onClick: () => navigateTo('configuracion', 'vendedor-recordatorios'),
           },
         ],
       },
@@ -791,21 +958,21 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         label: 'Productos',
         icon: <MenuProductosIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'productos',
-        onClick: () => navigateTo('productos'),
+        onClick: () => navigateTo('productos', 'mis-productos'),
         subItems: [
           {
             id: 'mis-productos',
             label: 'Mis productos',
             icon: <MenuProductosIcon className="w-4 h-4" />,
-            isActive: activeTab === 'productos',
-            onClick: () => navigateTo('productos'),
+            isActive: activeTab === 'productos' && !isCatalogoVisualSubTab,
+            onClick: () => navigateTo('productos', 'mis-productos'),
           },
           {
             id: 'catalogo-visual',
             label: 'Catálogo visual',
             icon: <IoImagesOutline className="w-4 h-4" />,
-            badgeText: 'Pronto',
-            comingSoon: true,
+            isActive: isCatalogoVisualSubTab,
+            onClick: () => navigateTo('productos', 'catalogo-visual'),
           },
         ],
       },
@@ -815,11 +982,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         id: 'vendedor',
         label: 'Vendedor',
         icon: <MenuVendedorIcon className="w-[21px] h-[21px]" />,
-        isActive:
-          activeTab === 'configuracion' &&
-          (activeSubTab === 'informacion-general' ||
-            activeSubTab === 'envios-plazos' ||
-            activeSubTab === 'metodos-pago'),
+        isActive: activeTab === 'configuracion' && isSellerConfigSubTab,
+        onClick: () => navigateTo('configuracion', 'vendedor-resumen'),
         subItems: [
           {
             id: 'tu-negocio',
@@ -846,25 +1010,32 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             id: 'agente-ai',
             label: 'Agente AI',
             icon: <MenuVendedorIcon className="w-4 h-4" />,
-            badgeText: 'Pronto',
+            isActive:
+              activeTab === 'configuracion' &&
+              (activeSubTab === 'agente-personalidad' ||
+                activeSubTab === 'agente-mensajes' ||
+                activeSubTab === 'agente-flujos'),
             subItems: [
               {
                 id: 'agente-ai-personalidad',
                 label: 'Personalidad',
-                badgeText: 'Pronto',
-                comingSoon: true,
+                isActive:
+                  activeTab === 'configuracion' && activeSubTab === 'agente-personalidad',
+                onClick: () => navigateTo('configuracion', 'agente-personalidad'),
               },
               {
                 id: 'agente-ai-mensajes',
                 label: 'Mensajes',
-                badgeText: 'Pronto',
-                comingSoon: true,
+                isActive:
+                  activeTab === 'configuracion' && activeSubTab === 'agente-mensajes',
+                onClick: () => navigateTo('configuracion', 'agente-mensajes'),
               },
               {
                 id: 'agente-ai-flujos',
                 label: 'Flujos y Reglas',
-                badgeText: 'Pronto',
-                comingSoon: true,
+                isActive:
+                  activeTab === 'configuracion' && activeSubTab === 'agente-flujos',
+                onClick: () => navigateTo('configuracion', 'agente-flujos'),
               },
             ],
           },
@@ -872,25 +1043,39 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             id: 'vendedor-recordatorios',
             label: 'Recordatorios',
             icon: <MenuRecordatoriosIcon className="w-4 h-4" />,
-            badgeText: 'Pronto',
-            comingSoon: true,
+            badgeText: 'Nuevo',
+            isActive:
+              activeTab === 'configuracion' && activeSubTab === 'vendedor-recordatorios',
+            onClick: () => navigateTo('configuracion', 'vendedor-recordatorios'),
           },
           {
             id: 'preguntas-frecuentes',
             label: 'Preguntas frecuentes',
             icon: <MenuPreguntasIcon className="w-4 h-4" />,
-            badgeText: 'Pronto',
-            comingSoon: true,
+            isActive: activeTab === 'configuracion' && activeSubTab === 'vendedor-faq',
+            onClick: () => navigateTo('configuracion', 'vendedor-faq'),
           },
           {
             id: 'plantillas',
             label: 'Plantillas',
             icon: <IoGridOutline className="w-4 h-4" />,
-            badgeText: 'Pronto',
-            comingSoon: true,
+            isActive: activeTab === 'configuracion' && activeSubTab === 'vendedor-plantillas',
+            onClick: () => navigateTo('configuracion', 'vendedor-plantillas'),
           },
         ],
       },
+      ...(effectiveTeamModules.showCommentsModule
+        ? [
+            {
+              id: 'comentarios',
+              label: 'Comentarios',
+              icon: <IoChatbubbleEllipsesOutline className="w-[21px] h-[21px]" />,
+              badgeText: 'Nuevo',
+              isActive: activeTab === 'comentarios',
+              onClick: () => navigateTo('comentarios'),
+            } satisfies SidebarEntry,
+          ]
+        : []),
       ...(effectiveTeamModules.showCampaignsModule
         ? [
             {
@@ -940,7 +1125,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         id: 'canales',
         label: 'Canales',
         icon: <MenuCanalesIcon className="w-[21px] h-[21px]" />,
-        isActive: activeTab === 'chatbot' && activeSubTab === 'canal-whatsapp',
+        isActive: isExtraChannelSubTab,
         rightIcon: <IoLogoWhatsapp className="w-4 h-4 text-[#16a34a]" />,
         subItems: [
           {
@@ -949,51 +1134,49 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             icon: <IoLogoWhatsapp className="w-4 h-4 text-[#16a34a]" />,
             rightDotColor: 'bg-[#10b981]',
             isActive: activeTab === 'chatbot' && activeSubTab === 'canal-whatsapp',
-            onClick: () => {
-              navigateTo('chatbot', 'canal-whatsapp');
-            },
+            onClick: () => navigateTo('chatbot', 'canal-whatsapp'),
           },
           {
             id: 'canal-instagram',
             label: 'Instagram',
             icon: <IoLogoInstagram className="w-4 h-4" />,
-            badgeText: 'Pronto',
-            comingSoon: true,
+            isActive: activeTab === 'chatbot' && activeSubTab === 'canal-instagram',
+            onClick: () => navigateTo('chatbot', 'canal-instagram'),
           },
           {
             id: 'canal-messenger',
             label: 'Messenger',
             icon: <MenuMessengerIcon className="w-4 h-4" />,
-            badgeText: 'Pronto',
-            comingSoon: true,
+            isActive: activeTab === 'chatbot' && activeSubTab === 'canal-messenger',
+            onClick: () => navigateTo('chatbot', 'canal-messenger'),
           },
           {
             id: 'canal-tiktok',
             label: 'TikTok',
             icon: <IoLogoTiktok className="w-4 h-4" />,
-            badgeText: 'Pronto',
-            comingSoon: true,
+            isActive: activeTab === 'chatbot' && activeSubTab === 'canal-tiktok',
+            onClick: () => navigateTo('chatbot', 'canal-tiktok'),
           },
           {
             id: 'canal-telegram',
             label: 'Telegram',
             icon: <IoPaperPlaneOutline className="w-4 h-4" />,
-            badgeText: 'Pronto',
-            comingSoon: true,
+            isActive: activeTab === 'chatbot' && activeSubTab === 'canal-telegram',
+            onClick: () => navigateTo('chatbot', 'canal-telegram'),
           },
           {
             id: 'canal-chatweb',
             label: 'Chat web',
             icon: <MenuChatWebIcon className="w-4 h-4" />,
-            badgeText: 'Pronto',
-            comingSoon: true,
+            isActive: activeTab === 'chatbot' && activeSubTab === 'canal-chatweb',
+            onClick: () => navigateTo('chatbot', 'canal-chatweb'),
           },
           {
             id: 'canal-metaads',
             label: 'Meta Ads',
             icon: <MenuMetaAdsIcon className="w-4 h-4" />,
-            badgeText: 'Pronto',
-            comingSoon: true,
+            isActive: activeTab === 'chatbot' && activeSubTab === 'canal-metaads',
+            onClick: () => navigateTo('chatbot', 'canal-metaads'),
           },
         ],
       },
@@ -1001,8 +1184,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         id: 'integraciones',
         label: 'Integraciones',
         icon: <MenuIntegracionesIcon className="w-[21px] h-[21px]" />,
-        badgeText: 'Pronto',
-        comingSoon: true,
+        isActive: activeTab === 'integraciones',
+        onClick: () => navigateTo('integraciones'),
       },
     ],
   };
@@ -1021,6 +1204,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       const next = !prev;
       try {
         localStorage.setItem('lidini_notif_sound', String(next));
+        window.dispatchEvent(new Event('lidini:notif-sound-changed'));
       } catch {
         // ignore
       }
@@ -1190,7 +1374,17 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         group: 'Más',
         icon: <IoSettingsOutline className="w-[18px] h-[18px]" />,
         onSelect: () => {
-          navigateTo('configuracion', 'informacion-general');
+          navigateTo('configuracion', 'cuenta');
+          setIsSearchOpen(false);
+        },
+      },
+      {
+        id: 'search-api-keys',
+        label: 'Claves API',
+        group: 'Más',
+        icon: <IoKeyOutline className="w-[18px] h-[18px]" />,
+        onSelect: () => {
+          navigateTo('configuracion', 'cuenta-api-keys');
           setIsSearchOpen(false);
         },
       },
@@ -1524,8 +1718,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     }}
                     className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
                       sub.isActive
-                        ? 'bg-white text-[#164e43] font-semibold shadow-2xs border border-slate-200/70'
-                        : sub.comingSoon || hasNested
+                        ? hasNested
+                          ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+                          : 'bg-white text-[#164e43] font-semibold shadow-2xs border border-slate-200/70'
+                        : sub.comingSoon
                           ? 'text-slate-400 hover:text-slate-600 hover:bg-white/60 font-medium'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-white/75 font-medium'
                     }`}
@@ -1536,7 +1732,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                           className={`shrink-0 ${
                             sub.isActive
                               ? 'text-[#164e43]'
-                              : sub.comingSoon || hasNested
+                              : sub.comingSoon
                                 ? 'text-slate-400'
                                 : 'text-slate-500'
                           }`}
@@ -2243,7 +2439,35 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </button>
             </div>
 
-            {/* Row 2: Campañas (Ca) */}
+            {/* Row 2: Comentarios (C) */}
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200/80 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0">
+                  C
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[13.5px] font-bold text-slate-900 leading-tight truncate">
+                    Comentarios
+                  </div>
+                  <div className="text-[12px] text-slate-500 truncate mt-0.5">
+                    Responde tus posts
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleToggleTeamModule('showCommentsModule', !effectiveTeamModules.showCommentsModule, 'Comentarios')}
+                className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold shrink-0 cursor-pointer transition-colors ${
+                  effectiveTeamModules.showCommentsModule
+                    ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                    : 'bg-[#164e43] hover:bg-[#123e35] text-white'
+                }`}
+              >
+                {effectiveTeamModules.showCommentsModule ? 'Quitar' : 'Sumar'}
+              </button>
+            </div>
+
+            {/* Row 3: Campañas (Ca) */}
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-full bg-amber-50 border border-amber-200/70 text-amber-800 text-xs font-bold flex items-center justify-center shrink-0">
@@ -2260,7 +2484,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => handleToggleTeamModule('showCampaignsModule', !effectiveTeamModules.showCampaignsModule)}
+                onClick={() => handleToggleTeamModule('showCampaignsModule', !effectiveTeamModules.showCampaignsModule, 'Campañas')}
                 className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold shrink-0 cursor-pointer transition-colors ${
                   effectiveTeamModules.showCampaignsModule
                     ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -2288,7 +2512,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => handleToggleTeamModule('showMiWebModule', !effectiveTeamModules.showMiWebModule)}
+                onClick={() => handleToggleTeamModule('showMiWebModule', !effectiveTeamModules.showMiWebModule, 'Mi web')}
                 className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold shrink-0 cursor-pointer transition-colors ${
                   effectiveTeamModules.showMiWebModule
                     ? 'bg-[#f0fdf4] border border-emerald-200/80 text-[#164e43] hover:bg-[#ecfdf5]'
@@ -2624,7 +2848,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] transition-colors cursor-pointer text-left ${
                       sub.isActive
                         ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
-                        : sub.comingSoon || hasNested
+                        : sub.comingSoon
                           ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 font-medium'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
                     }`}
@@ -2697,7 +2921,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <div className="space-y-0.5">
             <button
               type="button"
-              onClick={() => navigateTo('configuracion', 'informacion-general')}
+              onClick={() => navigateTo('configuracion', 'cuenta')}
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
             >
               <IoSettingsOutline className="w-4 h-4 text-slate-500 shrink-0" />
@@ -2705,14 +2929,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => triggerComingSoon('Claves API')}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+              onClick={() => navigateTo('configuracion', 'cuenta-api-keys')}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
             >
               <span className="flex items-center gap-2.5">
-                <IoKeyOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                <IoKeyOutline className="w-4 h-4 text-slate-500 shrink-0" />
                 <span>Claves API</span>
               </span>
-              {renderProntoBadge()}
             </button>
             <button
               type="button"
@@ -3057,9 +3280,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               ? 'bg-white'
               : 'bg-[#f8fafc]'
           } ${
-            activeTab === 'chatbot' || (activeTab === 'inicio' && activeSubTab === 'pedidos')
+            (activeTab === 'chatbot' && !isExtraChannelSubTab) ||
+            (activeTab === 'inicio' && activeSubTab === 'pedidos')
               ? 'overflow-hidden'
-              : activeTab === 'productos'
+              : activeTab === 'productos' && !isCatalogoVisualSubTab
                 ? 'md:overflow-hidden'
                 : 'md:overflow-x-clip'
           }`}
@@ -3096,7 +3320,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               navigateTo('chatbot', 'inbox');
             }}
             className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-colors cursor-pointer ${
-              activeTab === 'chatbot' && activeSubTab !== 'canal-whatsapp'
+              activeTab === 'chatbot' && !isExtraChannelSubTab
                 ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
@@ -3201,7 +3425,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                       onClick={() => {
                         setMobileMoreSubmenuOpen(false);
                         setIsMobileSheetOpen(false);
-                        navigateTo('configuracion', 'informacion-general');
+                        navigateTo('configuracion', 'cuenta');
                       }}
                       className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
                     >
@@ -3211,14 +3435,17 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => triggerComingSoon('Claves API')}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                      onClick={() => {
+                        setMobileMoreSubmenuOpen(false);
+                        setIsMobileSheetOpen(false);
+                        navigateTo('configuracion', 'cuenta-api-keys');
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
                     >
                       <span className="flex items-center gap-3">
-                        <IoKeyOutline className="w-5 h-5 text-slate-400 shrink-0" />
+                        <IoKeyOutline className="w-5 h-5 text-slate-500 shrink-0" />
                         <span>Claves API</span>
                       </span>
-                      {renderProntoBadge()}
                     </button>
 
                     <button
@@ -3560,44 +3787,91 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
                               {isSubOpen && entry.subItems && (
                                 <div className="ml-5 pl-3 py-1 border-l border-slate-200 space-y-1">
-                                  {entry.subItems.map((sub) => (
-                                    <button
-                                      key={sub.id}
-                                      type="button"
-                                      onClick={() => {
-                                        if (sub.comingSoon || !sub.onClick) {
-                                          triggerComingSoon(sub.label);
-                                          return;
-                                        }
-                                        sub.onClick();
-                                        setIsMobileSheetOpen(false);
-                                      }}
-                                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] text-left cursor-pointer ${
-                                        sub.isActive
-                                          ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
-                                          : sub.comingSoon
-                                            ? 'text-slate-400'
-                                            : 'text-slate-700 hover:bg-slate-50 font-medium'
-                                      }`}
-                                    >
-                                      <span className="flex items-center gap-2.5 min-w-0">
-                                        {sub.icon && (
-                                          <span className={`shrink-0 ${sub.isActive ? 'text-[#164e43]' : 'text-slate-500'}`}>
-                                            {sub.icon}
+                                  {entry.subItems.map((sub) => {
+                                    const hasNested = Boolean(sub.subItems && sub.subItems.length > 0);
+                                    const isNestedOpen = hasNested && Boolean(expandedSubmenus[sub.id]);
+                                    return (
+                                      <div key={sub.id} className="space-y-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            if (hasNested) {
+                                              setExpandedSubmenus((prev) => ({
+                                                [entry.id]: true,
+                                                [sub.id]: !prev[sub.id],
+                                              }));
+                                              return;
+                                            }
+                                            if (sub.comingSoon || !sub.onClick) {
+                                              triggerComingSoon(sub.label);
+                                              return;
+                                            }
+                                            sub.onClick();
+                                            setIsMobileSheetOpen(false);
+                                          }}
+                                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] text-left cursor-pointer ${
+                                            sub.isActive
+                                              ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+                                              : sub.comingSoon
+                                                ? 'text-slate-400'
+                                                : 'text-slate-700 hover:bg-slate-50 font-medium'
+                                          }`}
+                                        >
+                                          <span className="flex items-center gap-2.5 min-w-0">
+                                            {sub.icon && (
+                                              <span className={`shrink-0 ${sub.isActive ? 'text-[#164e43]' : 'text-slate-500'}`}>
+                                                {sub.icon}
+                                              </span>
+                                            )}
+                                            <span className="truncate">{sub.label}</span>
                                           </span>
-                                        )}
-                                        <span className="truncate">{sub.label}</span>
-                                      </span>
-                                      <span className="flex items-center gap-1.5 shrink-0">
-                                        {typeof sub.badge === 'number' && sub.badge > 0 && (
-                                          <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full">
-                                            {sub.badge}
+                                          <span className="flex items-center gap-1.5 shrink-0">
+                                            {typeof sub.badge === 'number' && sub.badge > 0 && (
+                                              <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full">
+                                                {sub.badge}
+                                              </span>
+                                            )}
+                                            {sub.badgeText && renderProntoBadge(sub.badgeText)}
+                                            {hasNested &&
+                                              (isNestedOpen ? (
+                                                <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
+                                              ) : (
+                                                <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
+                                              ))}
                                           </span>
+                                        </button>
+
+                                        {isNestedOpen && sub.subItems && (
+                                          <div className="ml-4 pl-2.5 py-0.5 border-l border-slate-200 space-y-1">
+                                            {sub.subItems.map((nested) => (
+                                              <button
+                                                key={nested.id}
+                                                type="button"
+                                                onClick={() => {
+                                                  if (nested.comingSoon || !nested.onClick) {
+                                                    triggerComingSoon(nested.label);
+                                                    return;
+                                                  }
+                                                  nested.onClick();
+                                                  setIsMobileSheetOpen(false);
+                                                }}
+                                                className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-[13px] text-left cursor-pointer ${
+                                                  nested.isActive
+                                                    ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+                                                    : nested.comingSoon
+                                                      ? 'text-slate-400'
+                                                      : 'text-slate-700 hover:bg-slate-50 font-medium'
+                                                }`}
+                                              >
+                                                <span className="truncate">{nested.label}</span>
+                                                {nested.badgeText && renderProntoBadge(nested.badgeText)}
+                                              </button>
+                                            ))}
+                                          </div>
                                         )}
-                                        {sub.badgeText && renderProntoBadge(sub.badgeText)}
-                                      </span>
-                                    </button>
-                                  ))}
+                                      </div>
+                                    );
+                                  })}
                                 </div>
                               )}
                             </div>
@@ -3674,6 +3948,35 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
                                     <div className="flex items-center justify-between gap-2.5">
                                       <div className="flex items-center gap-2.5 min-w-0">
+                                        <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold flex items-center justify-center shrink-0">
+                                          C
+                                        </div>
+                                        <div className="min-w-0">
+                                          <div className="text-xs font-bold text-slate-900 truncate">Comentarios</div>
+                                          <div className="text-[11px] text-slate-500 truncate">Responde tus posts</div>
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleToggleTeamModule(
+                                            'showCommentsModule',
+                                            !effectiveTeamModules.showCommentsModule,
+                                            'Comentarios'
+                                          )
+                                        }
+                                        className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                                          effectiveTeamModules.showCommentsModule
+                                            ? 'bg-white border border-slate-200 text-slate-700'
+                                            : 'bg-[#164e43] text-white'
+                                        }`}
+                                      >
+                                        {effectiveTeamModules.showCommentsModule ? 'Quitar' : 'Sumar'}
+                                      </button>
+                                    </div>
+
+                                    <div className="flex items-center justify-between gap-2.5">
+                                      <div className="flex items-center gap-2.5 min-w-0">
                                         <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold flex items-center justify-center shrink-0">
                                           Ca
                                         </div>
@@ -3687,7 +3990,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                                         onClick={() =>
                                           handleToggleTeamModule(
                                             'showCampaignsModule',
-                                            !effectiveTeamModules.showCampaignsModule
+                                            !effectiveTeamModules.showCampaignsModule,
+                                            'Campañas'
                                           )
                                         }
                                         className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
@@ -3713,7 +4017,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                                       <button
                                         type="button"
                                         onClick={() =>
-                                          handleToggleTeamModule('showMiWebModule', !effectiveTeamModules.showMiWebModule)
+                                          handleToggleTeamModule(
+                                            'showMiWebModule',
+                                            !effectiveTeamModules.showMiWebModule,
+                                            'Mi web'
+                                          )
                                         }
                                         className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
                                           effectiveTeamModules.showMiWebModule
@@ -3875,6 +4183,58 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
         </div>
       )}
+
+      {/* Confirmation Modal: "¿Quitar [Módulo] de tu equipo?" */}
+      {pendingRemoveModule &&
+        createPortal(
+          <div
+            onClick={() => setPendingRemoveModule(null)}
+            className="fixed inset-0 z-[150] bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="remove-team-module-title"
+              className="w-full max-w-[440px] bg-white rounded-3xl shadow-2xl border border-slate-200/80 p-6 sm:p-7 space-y-5 animate-scale-in"
+            >
+              <div className="space-y-1.5">
+                <h3
+                  id="remove-team-module-title"
+                  className="text-[18px] font-bold text-slate-900 leading-snug"
+                >
+                  ¿Quitar {pendingRemoveModule.label} de tu equipo?
+                </h3>
+                <p className="text-[13.5px] text-slate-500 leading-relaxed">
+                  Sale de tu menú. Lo que configuraste queda guardado.
+                </p>
+              </div>
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPendingRemoveModule(null)}
+                  className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-[13.5px] font-semibold text-slate-800 transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const mod = pendingRemoveModule;
+                    setPendingRemoveModule(null);
+                    setTeamPopover(null);
+                    setIsMobileTeamModalOpen(false);
+                    applyTeamModuleToggle(mod.key, false);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#b44c3f] hover:bg-[#9c3e32] text-white text-[13.5px] font-semibold transition-colors cursor-pointer shadow-2xs"
+                >
+                  Quitar
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

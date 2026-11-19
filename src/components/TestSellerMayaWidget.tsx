@@ -1,0 +1,938 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { MainTab, Product, StoreSettings } from '../types';
+import {
+  IoAddOutline,
+  IoAttachOutline,
+  IoChevronBackOutline,
+  IoCloseOutline,
+  IoCopyOutline,
+  IoEllipsisHorizontal,
+  IoHappyOutline,
+  IoInformationCircleOutline,
+  IoLocationOutline,
+  IoMicOutline,
+  IoSend,
+  IoSparklesOutline,
+  IoStarOutline,
+  IoTimeOutline,
+} from './Icons';
+import { notifyAction } from './ActionToast';
+import {
+  loadWorkspaceConfig,
+  MayaAssistantMessage,
+  MayaAssistantSession,
+  openGlobalFeedbackModal,
+  publishAgentSnapshot,
+  saveWorkspaceConfigSection,
+  SimulatorChatMessage,
+  SimulatorTestSession,
+} from '../services/workspaceConfigService';
+import { AgentConversationState, generateAgentResponse } from '../services/agentEngineService';
+import { formatPublishedTimestamp } from '../views/settings/SellerPageHeader';
+
+interface TestSellerMayaWidgetProps {
+  settings: StoreSettings;
+  products: Product[];
+  onPublishSettings?: () => Promise<void> | void;
+  onNavigate?: (tab: MainTab, subTab?: string) => void;
+}
+
+const MayaAvatarBadge: React.FC<{ size?: 'sm' | 'md' }> = ({ size = 'md' }) => (
+  <span
+    className={`rounded-full bg-gradient-to-br from-[#164e43] to-[#0f362e] border border-emerald-400/40 text-emerald-100 flex items-center justify-center shrink-0 shadow-2xs ${
+      size === 'sm' ? 'w-5 h-5' : 'w-8 h-8'
+    }`}
+  >
+    <IoSparklesOutline className={size === 'sm' ? 'w-3 h-3' : 'w-4 h-4'} />
+  </span>
+);
+
+const nowHHMM = () => {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+const QUICK_TEST_PROMPTS = [
+  '¿Qué producto tienes disponible?',
+  '¿Haces entregas a mi región?',
+  'No sé qué elegir, ¿puedes ayudarme?',
+];
+
+export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
+  settings,
+  products,
+  onPublishSettings,
+  onNavigate,
+}) => {
+  const slug = settings.username;
+  const [isOpen, setIsOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'test' | 'maya'>('test');
+  const [wsBundle, setWsBundle] = useState(() => loadWorkspaceConfig(slug));
+  const [testInput, setTestInput] = useState('');
+  const [mayaInput, setMayaInput] = useState('');
+  const [isTestTyping, setIsTestTyping] = useState(false);
+  const [isMayaTyping, setIsMayaTyping] = useState(false);
+  const [showModeInfo, setShowModeInfo] = useState(false);
+  const [showTestHistory, setShowTestHistory] = useState(false);
+  const [showMayaMenu, setShowMayaMenu] = useState(false);
+  const [agentConvState, setAgentConvState] = useState<AgentConversationState>({
+    currentNodeId: 'saludo',
+    turnCount: 0,
+    collectedData: {},
+  });
+
+  // Draggable launcher position (bottom-right default)
+  const [launcherPos, setLauncherPos] = useState<{ x: number; y: number } | null>(null);
+  const dragStateRef = useRef<{
+    dragging: boolean;
+    moved: boolean;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  }>({ dragging: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0 });
+  const launcherRef = useRef<HTMLDivElement>(null);
+  const testScrollRef = useRef<HTMLDivElement>(null);
+  const mayaScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const sync = () => setWsBundle(loadWorkspaceConfig(slug));
+    sync();
+    window.addEventListener('lidini:workspace-cfg-changed', sync);
+    return () => window.removeEventListener('lidini:workspace-cfg-changed', sync);
+  }, [slug]);
+
+  const simulator = wsBundle.simulator;
+  const activeTestSession: SimulatorTestSession = useMemo(() => {
+    return (
+      simulator.testSessions.find((s) => s.id === simulator.activeTestSessionId) ||
+      simulator.testSessions[0]
+    );
+  }, [simulator]);
+
+  const activeMayaSession: MayaAssistantSession = useMemo(() => {
+    return (
+      simulator.mayaSessions.find((s) => s.id === simulator.activeMayaSessionId) ||
+      simulator.mayaSessions[0]
+    );
+  }, [simulator]);
+
+  useEffect(() => {
+    testScrollRef.current?.scrollTo({
+      top: testScrollRef.current.scrollHeight,
+      behavior: 'smooth',
+    });
+  }, [activeTestSession.messages.length, isTestTyping, isOpen, activeTab]);
+
+  useEffect(() => {
+    mayaScrollRef.current?.scrollTo({
+      top: mayaScrollRef.current.scrollHeight,
+      behavior: 'smooth',
+    });
+  }, [activeMayaSession.messages.length, isMayaTyping, isOpen, activeTab]);
+
+  const updateSimulator = (nextSim: typeof simulator) => {
+    setWsBundle((prev) => ({ ...prev, simulator: nextSim }));
+    saveWorkspaceConfigSection(slug, 'simulator', nextSim);
+  };
+
+  // Drag handlers for floating launcher
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const ds = dragStateRef.current;
+      if (!ds.dragging) return;
+      const dx = e.clientX - ds.startX;
+      const dy = e.clientY - ds.startY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) ds.moved = true;
+      const el = launcherRef.current;
+      const w = el?.offsetWidth || 252;
+      const h = el?.offsetHeight || 52;
+      const clampedX = Math.max(10, Math.min(window.innerWidth - w - 10, ds.origX + dx));
+      const clampedY = Math.max(10, Math.min(window.innerHeight - h - 10, ds.origY + dy));
+      setLauncherPos({ x: clampedX, y: clampedY });
+    };
+    const onPointerUp = () => {
+      dragStateRef.current.dragging = false;
+    };
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
+  }, []);
+
+  const buildSellerSimulatedReply = (
+    promptText: string,
+    mode: 'publicado' | 'borrador'
+  ): { text: string; attachmentLabel?: string } => {
+    const latestBundle = loadWorkspaceConfig(slug);
+    const result = generateAgentResponse({
+      bundle: latestBundle,
+      settings,
+      products,
+      userMessage: promptText,
+      mode,
+      conversationState: agentConvState,
+    });
+    setAgentConvState(result.nextState);
+    return {
+      text: result.text,
+      attachmentLabel: result.attachmentLabel,
+    };
+  };
+
+  const sendTestMessage = (rawText?: string, locationLabel?: string) => {
+    const text = (rawText ?? testInput).trim();
+    if (!text && !locationLabel) return;
+    const customerMsg: SimulatorChatMessage = {
+      id: `sim-u-${Date.now()}`,
+      sender: 'customer',
+      text: text || 'Ubicación compartida',
+      time: nowHHMM(),
+      locationLabel,
+    };
+
+    const nextTitle =
+      activeTestSession.messages.length === 0 ? (text || 'Ubicación simulada').slice(0, 42) : activeTestSession.title;
+
+    const updatedSessions = simulator.testSessions.map((s) =>
+      s.id === activeTestSession.id
+        ? { ...s, title: nextTitle, updatedAt: 'Ahora', messages: [...s.messages, customerMsg] }
+        : s
+    );
+    updateSimulator({ ...simulator, testSessions: updatedSessions });
+    if (!rawText) setTestInput('');
+    setIsTestTyping(true);
+
+    window.setTimeout(() => {
+      const reply = buildSellerSimulatedReply(
+        text || 'envio ubicación',
+        simulator.testMode
+      );
+      const sellerMsg: SimulatorChatMessage = {
+        id: `sim-s-${Date.now()}`,
+        sender: 'seller',
+        text: reply.text,
+        time: nowHHMM(),
+        attachmentLabel: reply.attachmentLabel,
+      };
+      const cur = loadWorkspaceConfig(slug).simulator;
+      const afterSessions = cur.testSessions.map((s) =>
+        s.id === cur.activeTestSessionId
+          ? { ...s, updatedAt: 'Ahora', messages: [...s.messages, sellerMsg] }
+          : s
+      );
+      updateSimulator({ ...cur, testSessions: afterSessions });
+      setIsTestTyping(false);
+    }, 550);
+  };
+
+  const startNewTestSession = () => {
+    const newId = `sim-${Date.now()}`;
+    const newSess: SimulatorTestSession = {
+      id: newId,
+      title: 'Nueva prueba',
+      updatedAt: 'Ahora',
+      messages: [],
+    };
+    setAgentConvState({ currentNodeId: 'saludo', turnCount: 0, collectedData: {} });
+    updateSimulator({
+      ...simulator,
+      activeTestSessionId: newId,
+      testSessions: [newSess, ...simulator.testSessions].slice(0, 12),
+    });
+    setShowTestHistory(false);
+  };
+
+  const buildMayaCopilotReply = (promptText: string): string => {
+    const q = promptText.toLowerCase();
+    const availableCount = products.filter((p) => !p.isArchived && p.isAvailable).length;
+    const zonesCount = (settings.shippingZones || []).filter((z) => z.isActive).length;
+
+    if (q.includes('stock') || q.includes('producto')) {
+      return `Tienes ${products.length} productos registrados (${availableCount} disponibles para venta). Si deseas ajustar el stock o precios, puedes hacerlo desde la sección Productos y luego pulsar Publicar.`;
+    }
+    if (q.includes('envio') || q.includes('envío') || q.includes('zona')) {
+      return `Actualmente tienes ${zonesCount} ${zonesCount === 1 ? 'zona de envío activa' : 'zonas de envío activas'}. Puedes revisar tarifas y tiempos en Vendedor -> Envíos y plazos.`;
+    }
+    if (q.includes('catalogo') || q.includes('catálogo') || q.includes('pdf')) {
+      const filesCount = wsBundle.visualCatalog.draftItems.length;
+      return `Tu Catálogo visual tiene ${filesCount} ${filesCount === 1 ? 'archivo cargado' : 'archivos cargados'}. Cuando un cliente pida ver qué vendes, tu vendedor IA los enviará en orden.`;
+    }
+    if (q.includes('publicar') || q.includes('borrador')) {
+      return 'Cuando realizas cambios en tu vendedor, aparecen en modo borrador para que los pruebes antes. Al pulsar Publicar se activan inmediatamente para tus clientes.';
+    }
+    return `Entendido. Puedo ayudarte a revisar tu catálogo (${products.length} productos), tus zonas de envío (${zonesCount} activas) o responder dudas sobre tu configuración en LIDINI. ¿Qué deseas hacer?`;
+  };
+
+  const sendMayaMessage = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const text = mayaInput.trim();
+    if (!text) return;
+
+    const userMsg: MayaAssistantMessage = {
+      id: `maya-u-${Date.now()}`,
+      role: 'user',
+      text,
+      time: nowHHMM(),
+    };
+    const nextTitle =
+      activeMayaSession.messages.length <= 1 ? text.slice(0, 38) : activeMayaSession.title;
+    const updatedSessions = simulator.mayaSessions.map((s) =>
+      s.id === activeMayaSession.id
+        ? { ...s, title: nextTitle, messages: [...s.messages, userMsg] }
+        : s
+    );
+    updateSimulator({ ...simulator, mayaSessions: updatedSessions });
+    setMayaInput('');
+    setIsMayaTyping(true);
+
+    window.setTimeout(() => {
+      const replyMsg: MayaAssistantMessage = {
+        id: `maya-a-${Date.now()}`,
+        role: 'assistant',
+        text: buildMayaCopilotReply(text),
+        time: nowHHMM(),
+      };
+      const cur = loadWorkspaceConfig(slug).simulator;
+      const afterSessions = cur.mayaSessions.map((s) =>
+        s.id === cur.activeMayaSessionId
+          ? { ...s, messages: [...s.messages, replyMsg] }
+          : s
+      );
+      updateSimulator({ ...cur, mayaSessions: afterSessions });
+      setIsMayaTyping(false);
+    }, 450);
+  };
+
+  const startNewMayaSession = () => {
+    const newId = `maya-${Date.now()}`;
+    const d = new Date();
+    const dateLabel = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getFullYear()).slice(-2)}, ${nowHHMM()}`;
+    const newSess: MayaAssistantSession = {
+      id: newId,
+      title: 'Nueva conversación',
+      dateLabel,
+      messages: [],
+    };
+    updateSimulator({
+      ...simulator,
+      activeMayaSessionId: newId,
+      mayaSessions: [newSess, ...simulator.mayaSessions].slice(0, 12),
+    });
+    setShowMayaMenu(false);
+  };
+
+  const hasDraftPending = wsBundle.sellerOverview.hasUnpublishedDraft;
+
+  const handlePublishFromDrawer = async () => {
+    const ts = formatPublishedTimestamp(new Date());
+    publishAgentSnapshot(slug, ts);
+    await Promise.resolve(onPublishSettings?.());
+    notifyAction('Cambios publicados para tu vendedor IA', 'success');
+  };
+
+  return createPortal(
+    <>
+      {/* Draggable Floating Launcher Pill (when closed) */}
+      {!isOpen && (
+        <div
+          ref={launcherRef}
+          onPointerDown={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            dragStateRef.current = {
+              dragging: true,
+              moved: false,
+              startX: e.clientX,
+              startY: e.clientY,
+              origX: rect.left,
+              origY: rect.top,
+            };
+          }}
+          onClick={() => {
+            if (dragStateRef.current.moved) return;
+            setIsOpen(true);
+          }}
+          style={
+            launcherPos
+              ? { left: `${launcherPos.x}px`, top: `${launcherPos.y}px` }
+              : { right: '20px', bottom: '20px' }
+          }
+          className="hidden md:flex fixed z-[85] items-center gap-2.5 pl-2 pr-1.5 py-1.5 rounded-full bg-slate-800/80 hover:bg-slate-900/90 backdrop-blur-md text-white shadow-xl border border-white/15 cursor-pointer select-none transition-colors"
+        >
+          <MayaAvatarBadge size="md" />
+          <span
+            onClick={(e) => {
+              e.stopPropagation();
+              if (dragStateRef.current.moved) return;
+              setActiveTab('test');
+              setIsOpen(true);
+            }}
+            className="text-[13px] font-semibold tracking-tight px-1"
+          >
+            Prueba tu vendedor
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (dragStateRef.current.moved) return;
+              setActiveTab('maya');
+              setIsOpen(true);
+            }}
+            className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-[12.5px] font-semibold cursor-pointer transition-colors"
+          >
+            Maya
+          </button>
+
+          {/* Green active dot */}
+          <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#10b981] border-2 border-slate-900" />
+        </div>
+      )}
+
+      {/* Expandable Dual-Tab Phone Simulator Drawer */}
+      {isOpen && (
+        <div className="fixed right-3 sm:right-5 bottom-3 sm:bottom-5 z-[95] w-[372px] max-w-[calc(100vw-24px)] h-[650px] max-h-[calc(100dvh-28px)] rounded-[30px] border-[4px] border-slate-900 bg-white shadow-2xl flex flex-col overflow-hidden animate-scale-in">
+          {/* Top Switcher Bar */}
+          <div className="px-3 py-2.5 bg-white border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+            {activeTab === 'maya' ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab('test')}
+                aria-label="Volver"
+                className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer shrink-0"
+              >
+                <IoChevronBackOutline className="w-4 h-4" />
+              </button>
+            ) : (
+              <div className="w-1 shrink-0" />
+            )}
+
+            <div className="inline-flex items-center p-1 rounded-full bg-slate-100 border border-slate-200/70">
+              <button
+                type="button"
+                onClick={() => setActiveTab('test')}
+                className={`px-3 py-1 rounded-full text-[12.5px] font-semibold transition-all cursor-pointer ${
+                  activeTab === 'test'
+                    ? 'bg-white text-[#164e43] shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Prueba tu vendedor
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('maya')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12.5px] font-semibold transition-all cursor-pointer ${
+                  activeTab === 'maya'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <MayaAvatarBadge size="sm" />
+                <span>Maya</span>
+              </button>
+            </div>
+
+            {activeTab === 'maya' ? (
+              <div className="flex items-center gap-1 relative">
+                <button
+                  type="button"
+                  onClick={() => setShowMayaMenu((v) => !v)}
+                  aria-label="Opciones de Maya"
+                  className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer"
+                >
+                  <IoEllipsisHorizontal className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  aria-label="Cerrar simulador"
+                  className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer"
+                >
+                  <IoCloseOutline className="w-4.5 h-4.5" />
+                </button>
+
+                {showMayaMenu && (
+                  <div className="absolute right-0 top-full mt-2 w-64 bg-white rounded-2xl border border-slate-200 shadow-2xl p-2 z-50 text-[13px] animate-scale-in">
+                    <button
+                      type="button"
+                      onClick={startNewMayaSession}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-800 font-medium cursor-pointer text-left"
+                    >
+                      <IoAddOutline className="w-4 h-4 text-slate-500" />
+                      <span>Nueva conversación</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMayaMenu(false);
+                        openGlobalFeedbackModal();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-800 font-medium cursor-pointer text-left"
+                    >
+                      <IoStarOutline className="w-4 h-4 text-slate-500" />
+                      <span>Dar mi opinión</span>
+                    </button>
+
+                    <div className="my-1.5 border-t border-slate-100" />
+                    <div className="px-3 py-1 text-[11px] font-semibold text-slate-400">
+                      Conversaciones en este navegador
+                    </div>
+
+                    <div className="max-h-48 overflow-y-auto space-y-0.5">
+                      {simulator.mayaSessions.map((sess) => {
+                        const isActive = sess.id === activeMayaSession.id;
+                        return (
+                          <button
+                            key={sess.id}
+                            type="button"
+                            onClick={() => {
+                              updateSimulator({ ...simulator, activeMayaSessionId: sess.id });
+                              setShowMayaMenu(false);
+                            }}
+                            className="w-full flex items-start gap-2 px-3 py-2 rounded-xl hover:bg-slate-50 text-left cursor-pointer"
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${
+                                isActive ? 'bg-slate-900' : 'bg-transparent'
+                              }`}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[12.5px] font-semibold text-slate-900 truncate">
+                                {sess.title}
+                              </div>
+                              <div className="text-[11px] text-slate-400">{sess.dateLabel}</div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                aria-label="Cerrar simulador"
+                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
+              >
+                <IoCloseOutline className="w-4.5 h-4.5" />
+              </button>
+            )}
+          </div>
+
+          {/* ==============================================================
+              TAB 1: PRUEBA TU VENDEDOR (WhatsApp Live Store Simulator)
+             ============================================================== */}
+          {activeTab === 'test' && (
+            <>
+              {/* Emerald WhatsApp Header */}
+              <div className="bg-[#164e43] text-white px-3.5 py-2.5 space-y-2 shrink-0 relative">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-white/15 border border-white/20 flex items-center justify-center text-xs font-bold uppercase shrink-0">
+                      {(slug?.[0] || settings.businessName?.[0] || 'L').toUpperCase()}
+                    </div>
+                    <span className="text-[14px] font-bold truncate">
+                      {slug || settings.businessName || 'Mi tienda'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setShowTestHistory((v) => !v)}
+                      className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[11.5px] font-semibold cursor-pointer transition-colors"
+                    >
+                      Historial
+                    </button>
+                    <button
+                      type="button"
+                      onClick={startNewTestSession}
+                      className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[11.5px] font-semibold cursor-pointer transition-colors"
+                    >
+                      Nueva prueba
+                    </button>
+                  </div>
+                </div>
+
+                {/* Publicado | Borrador Switcher + Info */}
+                <div className="flex items-center gap-2 relative">
+                  <div className="inline-flex items-center p-0.5 rounded-full bg-black/20">
+                    {(['publicado', 'borrador'] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => {
+                          setAgentConvState({ currentNodeId: 'saludo', turnCount: 0, collectedData: {} });
+                          updateSimulator({ ...simulator, testMode: mode });
+                        }}
+                        className={`px-3 py-0.5 rounded-full text-[11.5px] font-semibold capitalize transition-colors cursor-pointer ${
+                          simulator.testMode === mode
+                            ? 'bg-white text-[#164e43]'
+                            : 'text-white/80 hover:text-white'
+                        }`}
+                      >
+                        {mode === 'publicado' ? 'Publicado' : 'Borrador'}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowModeInfo((v) => !v)}
+                    aria-label="Explicación Publicado y Borrador"
+                    className="text-white/80 hover:text-white cursor-pointer"
+                  >
+                    <IoInformationCircleOutline className="w-4 h-4" />
+                  </button>
+
+                  {showModeInfo && (
+                    <div className="absolute left-0 top-full mt-2 w-72 bg-white text-slate-700 rounded-2xl border border-slate-200 shadow-2xl p-4 z-50 space-y-2.5 text-[12px] animate-scale-in">
+                      <div>
+                        <p className="font-bold text-slate-900">Publicado</p>
+                        <p className="text-slate-500 mt-0.5">
+                          Tu vendedor responde igual que a tus clientes ahora mismo.
+                        </p>
+                      </div>
+                      <div>
+                        <p className="font-bold text-slate-900">Borrador</p>
+                        <p className="text-slate-500 mt-0.5">
+                          Responde con los cambios que todavía no publicas, para que los pruebes antes de activarlos.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Test History Popover */}
+                {showTestHistory && (
+                  <div className="absolute left-3 right-3 top-14 bg-white text-slate-800 rounded-2xl border border-slate-200 shadow-2xl py-1.5 z-50 max-h-64 overflow-y-auto animate-scale-in">
+                    {simulator.testSessions.map((sess) => (
+                      <button
+                        key={sess.id}
+                        type="button"
+                        onClick={() => {
+                          updateSimulator({ ...simulator, activeTestSessionId: sess.id });
+                          setShowTestHistory(false);
+                        }}
+                        className={`w-full px-4 py-2.5 text-left hover:bg-slate-50 transition-colors cursor-pointer ${
+                          sess.id === activeTestSession.id ? 'bg-[#ecfdf5]/70' : ''
+                        }`}
+                      >
+                        <div className="text-[13px] font-semibold text-slate-900 truncate">
+                          {sess.title}
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          {sess.updatedAt} · {sess.messages.length}{' '}
+                          {sess.messages.length === 1 ? 'msg' : 'msgs'}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Chat Canvas */}
+              <div
+                ref={testScrollRef}
+                onClick={() => {
+                  setShowModeInfo(false);
+                  setShowTestHistory(false);
+                }}
+                className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-[#f2f6f3]"
+                style={{
+                  backgroundImage:
+                    'radial-gradient(rgba(22, 78, 67, 0.06) 1px, transparent 1px)',
+                  backgroundSize: '18px 18px',
+                }}
+              >
+                {activeTestSession.messages.length === 0 ? (
+                  <div className="pt-4 flex flex-col items-center gap-2.5">
+                    {QUICK_TEST_PROMPTS.map((prompt) => (
+                      <button
+                        key={prompt}
+                        type="button"
+                        onClick={() => sendTestMessage(prompt)}
+                        className="px-4 py-2.5 rounded-2xl bg-white hover:bg-[#ecfdf5] border border-slate-200/80 text-[13px] font-medium text-slate-800 shadow-2xs transition-colors cursor-pointer text-center"
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <>
+                    {activeTestSession.messages.map((msg) => (
+                      <div
+                        key={msg.id}
+                        className={`flex ${
+                          msg.sender === 'customer' ? 'justify-end' : 'justify-start'
+                        }`}
+                      >
+                        <div
+                          className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed shadow-2xs whitespace-pre-line ${
+                            msg.sender === 'customer'
+                              ? 'bg-[#dcfce7] text-slate-900 rounded-tr-sm'
+                              : 'bg-white text-slate-800 border border-slate-200/70 rounded-tl-sm'
+                          }`}
+                        >
+                          {msg.locationLabel && (
+                            <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[#164e43] mb-1">
+                              <IoLocationOutline className="w-3.5 h-3.5" />
+                              <span>{msg.locationLabel}</span>
+                            </div>
+                          )}
+                          <div>{msg.text}</div>
+                          {msg.attachmentLabel && (
+                            <div className="mt-2 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11.5px] font-semibold text-[#164e43]">
+                              📎 {msg.attachmentLabel}
+                            </div>
+                          )}
+                          <div className="text-[10px] text-slate-400 text-right mt-1 tabular-nums">
+                            {msg.time}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                    {isTestTyping && (
+                      <div className="flex justify-start">
+                        <div className="px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200/70 rounded-tl-sm shadow-2xs flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.15s]" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.3s]" />
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Bottom Input Bar */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  sendTestMessage();
+                }}
+                className="p-2.5 bg-white border-t border-slate-100 flex items-center gap-2 shrink-0"
+              >
+                <div className="flex-1 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 focus-within:border-[#164e43] focus-within:bg-white">
+                  <IoHappyOutline className="w-4.5 h-4.5 text-slate-400 shrink-0" />
+                  <input
+                    type="text"
+                    value={testInput}
+                    onChange={(e) => setTestInput(e.target.value)}
+                    placeholder="Mensaje"
+                    className="flex-1 min-w-0 bg-transparent outline-none text-[13px] text-slate-900 placeholder:text-slate-400"
+                  />
+                  <button
+                    type="button"
+                    title="Simular ubicación"
+                    onClick={() =>
+                      sendTestMessage(
+                        '¿Haces envíos a esta ubicación?',
+                        'Lima, Miraflores (simulada)'
+                      )
+                    }
+                    className="p-1 rounded-full text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer shrink-0"
+                  >
+                    <IoLocationOutline className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    title="Adjuntar imagen de prueba"
+                    onClick={() =>
+                      sendTestMessage('Te envío una captura de referencia del producto que busco')
+                    }
+                    className="p-1 rounded-full text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
+                  >
+                    <IoAttachOutline className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <button
+                  type="submit"
+                  aria-label="Enviar mensaje de prueba"
+                  className="w-9 h-9 rounded-full bg-[#10b981] hover:bg-[#059669] text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors shadow-2xs"
+                >
+                  <IoSend className="w-4 h-4" />
+                </button>
+              </form>
+            </>
+          )}
+
+          {/* ==============================================================
+              TAB 2: MAYA COPILOT ASSISTANT
+             ============================================================== */}
+          {activeTab === 'maya' && (
+            <>
+              {/* Action Subbar */}
+              <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2 text-[12px] font-medium text-slate-600 shrink-0">
+                <button
+                  type="button"
+                  onClick={startNewMayaSession}
+                  className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
+                >
+                  <IoAddOutline className="w-3.5 h-3.5" />
+                  <span>Nueva conversación</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowMayaMenu((v) => !v)}
+                  className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
+                >
+                  <IoTimeOutline className="w-3.5 h-3.5" />
+                  <span>Historial</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openGlobalFeedbackModal()}
+                  className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
+                >
+                  <IoStarOutline className="w-3.5 h-3.5" />
+                  <span>Dar mi opinión</span>
+                </button>
+              </div>
+
+              {/* Draft Unpublished Banner */}
+              {hasDraftPending && (
+                <div className="px-3.5 py-2 bg-amber-50/90 border-b border-amber-200/70 flex items-center justify-between gap-2 shrink-0">
+                  <span className="text-[11.5px] font-medium text-amber-900 leading-tight">
+                    Cambios en borrador · tu vendedor aún no los usa
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handlePublishFromDrawer()}
+                    className="px-3 py-1 rounded-full bg-white border border-amber-300 hover:bg-amber-100/70 text-[11.5px] font-semibold text-amber-950 cursor-pointer shrink-0"
+                  >
+                    Publicar
+                  </button>
+                </div>
+              )}
+
+              {/* Copilot Chat Thread */}
+              <div ref={mayaScrollRef} className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-white">
+                {activeMayaSession.messages.length === 0 ? (
+                  <div className="py-10 text-center space-y-3">
+                    <div className="flex justify-center">
+                      <MayaAvatarBadge size="md" />
+                    </div>
+                    <p className="text-[13px] font-semibold text-slate-800">
+                      ¿En qué te ayudo hoy con tu tienda?
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-1.5">
+                      {[
+                        'Resumen de mi stock actual',
+                        '¿Cómo están mis zonas de envío?',
+                        'Revisar mi catálogo visual',
+                      ].map((suggestion) => (
+                        <button
+                          key={suggestion}
+                          type="button"
+                          onClick={() => {
+                            setMayaInput(suggestion);
+                          }}
+                          className="px-3 py-1.5 rounded-full bg-slate-50 hover:bg-[#ecfdf5] border border-slate-200 text-[12px] text-slate-700 cursor-pointer"
+                        >
+                          {suggestion}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  activeMayaSession.messages.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                    >
+                      <div
+                        className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
+                          msg.role === 'user'
+                            ? 'bg-slate-100 text-slate-900 rounded-tr-sm'
+                            : 'bg-white border border-slate-200/80 text-slate-800 rounded-tl-sm shadow-2xs'
+                        }`}
+                      >
+                        <div>{msg.text}</div>
+                        <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(msg.text);
+                              notifyAction('Texto copiado', 'info');
+                            }}
+                            title="Copiar"
+                            className="hover:text-slate-600 cursor-pointer"
+                          >
+                            <IoCopyOutline className="w-3 h-3" />
+                          </button>
+                          <span className="tabular-nums">{msg.time}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+
+                {isMayaTyping && (
+                  <div className="flex justify-start">
+                    <div className="px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200/80 rounded-tl-sm flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.15s]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.3s]" />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Bottom Copilot Input */}
+              <form
+                onSubmit={sendMayaMessage}
+                className="p-2.5 bg-white border-t border-slate-100 flex items-center gap-2 shrink-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onNavigate) {
+                      onNavigate('configuracion', 'vendedor-resumen');
+                      setIsOpen(false);
+                    }
+                  }}
+                  title="Ir al resumen de Vendedor"
+                  className="p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
+                >
+                  <IoEllipsisHorizontal className="w-4 h-4" />
+                </button>
+
+                <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 focus-within:border-[#164e43] focus-within:bg-white">
+                  <IoSparklesOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                  <input
+                    type="text"
+                    value={mayaInput}
+                    onChange={(e) => setMayaInput(e.target.value)}
+                    placeholder="¡Pregúntale algo a Maya!"
+                    className="flex-1 min-w-0 bg-transparent outline-none text-[13px] text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  aria-label={mayaInput.trim() ? 'Enviar pregunta a Maya' : 'Hablar con Maya'}
+                  className="w-9 h-9 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                >
+                  {mayaInput.trim() ? (
+                    <IoSend className="w-4 h-4" />
+                  ) : (
+                    <IoMicOutline className="w-4 h-4" />
+                  )}
+                </button>
+              </form>
+            </>
+          )}
+        </div>
+      )}
+    </>,
+    document.body
+  );
+};

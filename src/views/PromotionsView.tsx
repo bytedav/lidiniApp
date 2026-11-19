@@ -1580,6 +1580,15 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 <span>{whenText}</span>
               </div>
 
+              {(draft.maxUsesPerCustomer.trim() || draft.firstPurchaseOnly) && (
+                <>
+                  <div className="text-slate-400">Usos por cliente</div>
+                  <div className="sm:col-span-2 font-medium text-slate-900">
+                    {draft.maxUsesPerCustomer.trim() || (draft.firstPurchaseOnly ? '1' : 'Ilimitado')}
+                  </div>
+                </>
+              )}
+
               {draft.code.trim() && (
                 <>
                   <div className="text-slate-400">Código</div>

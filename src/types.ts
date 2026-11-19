@@ -4,13 +4,15 @@ export type MainTab =
   | 'productos' 
   | 'promociones'
   | 'contactos'
+  | 'comentarios'
   | 'campanas'
   | 'mi-web'
   | 'planes'
   | 'reportes' 
   | 'configuracion' 
   | 'promocionar'
-  | 'chatbot';
+  | 'chatbot'
+  | 'integraciones';
 
 export type AppScreen = 
   | 'dashboard' 
@@ -30,10 +32,18 @@ export type ReportesSubTab =
   | 'metodos-envio';
 
 export type ConfiguracionSubTab = 
+  | 'vendedor-resumen'
   | 'informacion-general' 
   | 'envios-plazos'
-  | 'cuenta' 
-  | 'metodos-pago';
+  | 'cuenta'
+  | 'cuenta-api-keys'
+  | 'metodos-pago'
+  | 'agente-personalidad'
+  | 'agente-mensajes'
+  | 'agente-flujos'
+  | 'vendedor-recordatorios'
+  | 'vendedor-faq'
+  | 'vendedor-plantillas';
 
 export type PromocionarSubTab = 
   | 'compartir' 
@@ -1166,6 +1176,7 @@ export interface CampaignCustomColumnDTO {
 
 export interface TeamModulesConfig {
   sellerActive: boolean;
+  showCommentsModule?: boolean;
   showCampaignsModule: boolean;
   showMiWebModule: boolean;
 }

@@ -25,6 +25,7 @@ interface SellerPageHeaderProps {
   settings: StoreSettings;
   productsCount?: number;
   onNavigateSubTab?: (tab: ConfiguracionSubTab) => void;
+  hideWebinar?: boolean;
   extraMenuItems?: Array<{
     label: string;
     onClick: () => void;
@@ -51,6 +52,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
   settings,
   productsCount = 0,
   onNavigateSubTab,
+  hideWebinar = false,
   extraMenuItems = [],
 }) => {
   const [menuSource, setMenuSource] = useState<'desktop' | 'mobile' | null>(null);
@@ -171,14 +173,16 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
 
           {/* Mobile pills (< md) */}
           <div className="md:hidden flex flex-wrap items-center gap-2 mt-2.5">
-            <button
-              type="button"
-              onClick={() => setWebinarModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#164e43] border border-[#bbf7d0]/80 text-[12.5px] font-medium transition-colors cursor-pointer"
-            >
-              <IoCalendarOutline className="w-4 h-4 shrink-0" />
-              <span>Webinar en vivo</span>
-            </button>
+            {!hideWebinar && (
+              <button
+                type="button"
+                onClick={() => setWebinarModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#164e43] border border-[#bbf7d0]/80 text-[12.5px] font-medium transition-colors cursor-pointer"
+              >
+                <IoCalendarOutline className="w-4 h-4 shrink-0" />
+                <span>Webinar en vivo</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -198,14 +202,16 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
         {/* Desktop actions (>= md) */}
         <div className="hidden md:flex flex-col items-start lg:items-end gap-1.5 shrink-0">
           <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-            <button
-              type="button"
-              onClick={() => setWebinarModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 min-h-[38px] rounded-xl bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#164e43] border border-[#bbf7d0]/80 text-[12.5px] sm:text-[13px] font-medium transition-colors cursor-pointer"
-            >
-              <IoCalendarOutline className="w-4 h-4 shrink-0" />
-              <span>Webinar en vivo</span>
-            </button>
+            {!hideWebinar && (
+              <button
+                type="button"
+                onClick={() => setWebinarModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 min-h-[38px] rounded-xl bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#164e43] border border-[#bbf7d0]/80 text-[12.5px] sm:text-[13px] font-medium transition-colors cursor-pointer"
+              >
+                <IoCalendarOutline className="w-4 h-4 shrink-0" />
+                <span>Webinar en vivo</span>
+              </button>
+            )}
 
             <button
               type="button"
