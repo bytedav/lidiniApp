@@ -370,10 +370,19 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
 
   return createPortal(
     <>
-      {/* Draggable Floating Launcher Pill (when closed) */}
+      {/* Draggable Floating Launcher (AI icon collapsed on mobile, full pill on desktop) */}
       {!isOpen && (
         <div
           ref={launcherRef}
+          role="button"
+          tabIndex={0}
+          aria-label="Prueba tu vendedor · Maya"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setIsOpen(true);
+            }
+          }}
           onPointerDown={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             dragStateRef.current = {
@@ -392,11 +401,18 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
           style={
             launcherPos
               ? { left: `${launcherPos.x}px`, top: `${launcherPos.y}px` }
-              : { right: '20px', bottom: '20px' }
+              : undefined
           }
-          className="hidden md:flex fixed z-[85] items-center gap-2.5 pl-2 pr-1.5 py-1.5 rounded-full bg-slate-800/80 hover:bg-slate-900/90 backdrop-blur-md text-white shadow-xl border border-white/15 cursor-pointer select-none transition-colors"
+          className={`flex fixed z-[85] items-center justify-center md:justify-start md:gap-2.5 w-12 h-12 md:w-auto md:h-auto p-1.5 md:pl-2 md:pr-1.5 md:py-1.5 rounded-full bg-slate-800/85 hover:bg-slate-900/95 backdrop-blur-md text-white shadow-xl border border-white/15 cursor-pointer select-none touch-none transition-colors ${
+            launcherPos ? '' : 'right-4 bottom-[86px] md:right-5 md:bottom-5'
+          }`}
         >
-          <MayaAvatarBadge size="md" />
+          <span className="md:hidden w-9 h-9 rounded-full bg-gradient-to-br from-[#164e43] to-[#0f362e] border border-emerald-400/40 text-emerald-100 flex items-center justify-center shrink-0">
+            <IoSparklesOutline className="w-[18px] h-[18px]" />
+          </span>
+          <span className="hidden md:inline-flex">
+            <MayaAvatarBadge size="md" />
+          </span>
           <span
             onClick={(e) => {
               e.stopPropagation();
@@ -404,7 +420,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
               setActiveTab('test');
               setIsOpen(true);
             }}
-            className="text-[13px] font-semibold tracking-tight px-1"
+            className="hidden md:inline-block text-[13px] font-semibold tracking-tight px-1"
           >
             Prueba tu vendedor
           </span>
@@ -416,7 +432,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
               setActiveTab('maya');
               setIsOpen(true);
             }}
-            className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-[12.5px] font-semibold cursor-pointer transition-colors"
+            className="hidden md:inline-flex px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-[12.5px] font-semibold cursor-pointer transition-colors"
           >
             Maya
           </button>

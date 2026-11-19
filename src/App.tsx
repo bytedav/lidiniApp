@@ -1244,6 +1244,13 @@ export default function App() {
     !isSystemSuspended &&
     activeTab === 'productos' &&
     productsSubTab !== 'catalogo-visual';
+  const isImmersiveWorkspace =
+    activeTab === 'chatbot' ||
+    activeTab === 'caja' ||
+    activeTab === 'mi-web' ||
+    activeTab === 'contactos' ||
+    (activeTab === 'inicio' && inicioSubTab === 'pedidos') ||
+    (activeTab === 'productos' && productsSubTab !== 'catalogo-visual');
 
   return (
     <div
@@ -2079,7 +2086,7 @@ export default function App() {
         document.body
       )}
 
-      {screen === 'dashboard' && !isSystemSuspended && (
+      {screen === 'dashboard' && !isSystemSuspended && !isImmersiveWorkspace && (
         <TestSellerMayaWidget
           settings={settings}
           products={products}
