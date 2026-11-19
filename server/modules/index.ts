@@ -11,6 +11,7 @@ import { reportsModule } from './reports';
 import { plansBillingModule } from './plans_billing';
 import { chatbotModule } from './chatbot';
 import { adminSaasModule } from './admin_saas';
+import { authModule } from './auth';
 import { mediaR2Module } from './media_r2';
 import { storeSettingsModule } from './store_settings';
 
@@ -22,6 +23,7 @@ let initialized = false;
  */
 export function registerAllPlatformModules() {
   if (!initialized) {
+    moduleRegistry.register(authModule);
     moduleRegistry.register(catalogModule);
     moduleRegistry.register(promotionsModule);
     moduleRegistry.register(ordersModule);
@@ -43,6 +45,7 @@ export function registerAllPlatformModules() {
 
 export {
   adminSaasModule,
+  authModule,
   cajaModule,
   campaignsModule,
   catalogModule,

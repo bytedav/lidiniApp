@@ -264,3 +264,30 @@ La aplicación corre sobre Express (`server.ts`, 3 900 líneas) + React 19 / Vit
 3. **Brecha principal para Fases 4–6**:
    - Normalizar en BD los hallazgos de `docs/AUDITORIA_DB.md` (sobre todo `chatbot_agent_configs`, bug `admin_delete_store`, unificación `StoreCustomer` vs `ChatbotConversation`, historial de precios/stock/acciones IA y secciones en `localStorage`).
    - Implementar `server/agent/` para conectar las 33 `tools` ya declaradas en los 12 módulos de `server/modules/*/index.ts` con Gemini function calling, diferenciando estrictamente el modo **VENTAS** (cliente final) del modo **ADMINISTRACIÓN** (dueño autenticado con vista previa y confirmación).
+
+---
+
+<!-- AUTO_GENERATED_MODULE_MAP_START -->
+## 5. Registro Vivo Generado desde `moduleRegistry`
+
+> Generado automáticamente por `scripts/generate_platform_map.ts` (**15 módulos**, **39 tools**, **39/39 con schema Zod**, **18 mutantes**, **18 con confirmación obligatoria**). No editar manualmente entre los marcadores.
+
+| # | Key | Nombre | Versión | Plan | Feature Flag | Tools | Emite Eventos | Suscrito a Eventos |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `auth` | Autenticación, Sesión y Control de Acceso | `1.0.0` | Todos (`gratuito`+) | — | `auth_get_store_access_summary` | — | — |
+| 2 | `catalog` | Catálogo y Variantes | `1.0.0` | Todos (`gratuito`+) | — | `catalog_list_products`<br/>`catalog_update_prices_percent` *(confirm)*<br/>`catalog_set_product_status_or_stock` *(confirm)* | `product.price_changed`<br/>`product.stock_changed` | — |
+| 3 | `promotions` | Promociones y Descuentos | `1.0.0` | Todos (`gratuito`+) | — | `promotions_list`<br/>`promotions_create_or_update` *(confirm)*<br/>`promotions_toggle_status` *(confirm)* | `promotion.activated` | — |
+| 4 | `orders` | Pedidos y Flujo Comercial | `1.0.0` | Todos (`gratuito`+) | — | `orders_list`<br/>`orders_get_detail`<br/>`orders_update_status` *(confirm)* | `order.created`<br/>`order.status_changed`<br/>`contact.updated` | — |
+| 5 | `caja` | Caja / Punto de Venta (POS) | `1.0.0` | Todos (`gratuito`+) | — | `caja_get_settings`<br/>`caja_update_settings` *(confirm)*<br/>`caja_sales_summary` | `contact.updated` | — |
+| 6 | `crm` | CRM, Contactos y Segmentos | `1.0.0` | Todos (`gratuito`+) | — | `crm_search_contacts`<br/>`crm_update_contact` *(confirm)*<br/>`crm_list_segments_and_tags` | `contact.updated` | — |
+| 7 | `campaigns` | Campañas y Plantillas | `1.0.0` | Todos (`gratuito`+) | `showCampaignsModule` | `campaigns_list`<br/>`campaigns_create_draft` *(confirm)*<br/>`campaigns_toggle_status` *(confirm)* | `agent.config_changed` | — |
+| 8 | `mi_web` | Mi Web / Storefront | `1.0.0` | Todos (`gratuito`+) | `showMiWebModule` | `mi_web_get_status`<br/>`mi_web_update_settings` *(confirm)*<br/>`mi_web_toggle_category_visibility` *(confirm)* | — | — |
+| 9 | `shipping_payments` | Envíos, Horarios y Métodos de Pago | `1.0.0` | Todos (`gratuito`+) | — | `shipping_payments_get_summary`<br/>`shipping_toggle_zone` *(confirm)*<br/>`payments_toggle_manual_method` *(confirm)*<br/>`shipping_update_min_order` *(confirm)* | — | — |
+| 10 | `reports` | Reportes, Métricas y Visitas | `1.0.0` | Todos (`gratuito`+) | — | `reports_sales_and_visits_summary`<br/>`reports_top_selling_products` | — | — |
+| 11 | `plans_billing` | Planes, Suscripciones y Saldo | `1.0.0` | Todos (`gratuito`+) | — | `billing_get_plan_and_balance`<br/>`billing_sync_product_limits` *(confirm)* | — | — |
+| 12 | `chatbot` | Chatbot, Inbox y Vendedor IA | `1.0.0` | Todos (`gratuito`+) | `sellerActive` | `chatbot_get_status`<br/>`chatbot_toggle_seller_or_bot` *(confirm)*<br/>`chatbot_set_conversation_mode` *(confirm)*<br/>`chatbot_list_tags_and_templates` | `agent.config_changed`<br/>`order.created`<br/>`contact.updated` | `agent.config_changed`<br/>`product.price_changed`<br/>`product.stock_changed`<br/>`promotion.activated`<br/>`contact.updated`<br/>`order.status_changed` |
+| 13 | `admin_saas` | Portal Admin SaaS y Auditoría | `1.0.0` | Todos (`gratuito`+) | — | `admin_saas_get_metrics`<br/>`admin_saas_list_pending_recharges` | — | — |
+| 14 | `media_r2` | Almacenamiento R2 y Medios Privados | `1.0.0` | Todos (`gratuito`+) | — | `media_r2_status` | — | — |
+| 15 | `store_settings` | Configuración de Tienda, Rubros y Storefront | `1.0.0` | Todos (`gratuito`+) | — | `store_settings_get_summary`<br/>`store_settings_update_profile` *(confirm)* | — | `product.price_changed`<br/>`product.stock_changed`<br/>`promotion.activated`<br/>`agent.config_changed`<br/>`order.status_changed` |
+
+<!-- AUTO_GENERATED_MODULE_MAP_END -->

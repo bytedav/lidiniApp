@@ -827,3 +827,83 @@ export async function updateProductStatusOrStockInRepo(
     },
   });
 }
+
+export async function recordProductPriceHistoryInRepo(
+  prisma: PrismaClient,
+  entries: Array<{
+    storeId: string;
+    productId: string;
+    variantOptionId?: string | null;
+    oldPrice: number;
+    newPrice: number;
+    actorType?: string;
+    actorLabel?: string;
+    reason?: string | null;
+    batchId?: string | null;
+  }>
+) {
+  if (
+    entries.length === 0 ||
+    !hasDatabaseUrl() ||
+    typeof (prisma as any)?.productPriceHistory?.createMany !== 'function'
+  ) {
+    return;
+  }
+  await (prisma as any).productPriceHistory
+    .createMany({
+      data: entries.map((e) => ({
+        storeId: e.storeId,
+        productId: e.productId,
+        variantOptionId: e.variantOptionId ?? null,
+        oldPrice: e.oldPrice,
+        newPrice: e.newPrice,
+        actorType: e.actorType || 'panel',
+        actorLabel: e.actorLabel || 'Tienda',
+        reason: e.reason ?? null,
+        batchId: e.batchId ?? null,
+      })),
+    })
+    .catch(() => {});
+}
+
+export async function recordStockMovementsInRepo(
+  prisma: PrismaClient,
+  entries: Array<{
+    storeId: string;
+    productId: string;
+    variantOptionId?: string | null;
+    orderId?: string | null;
+    delta: number;
+    previousQty?: number | null;
+    newQty?: number | null;
+    movementType: string;
+    actorType?: string;
+    actorLabel?: string;
+    notes?: string | null;
+  }>
+) {
+  if (
+    entries.length === 0 ||
+    !hasDatabaseUrl() ||
+    typeof (prisma as any)?.stockMovement?.createMany !== 'function'
+  ) {
+    return;
+  }
+  await (prisma as any).stockMovement
+    .createMany({
+      data: entries.map((e) => ({
+        storeId: e.storeId,
+        productId: e.productId,
+        variantOptionId: e.variantOptionId ?? null,
+        orderId: e.orderId ?? null,
+        delta: Math.trunc(e.delta),
+        previousQty: e.previousQty ?? null,
+        newQty: e.newQty ?? null,
+        movementType: e.movementType,
+        actorType: e.actorType || 'panel',
+        actorLabel: e.actorLabel || 'Tienda',
+        notes: e.notes ?? null,
+      })),
+    })
+    .catch(() => {});
+}

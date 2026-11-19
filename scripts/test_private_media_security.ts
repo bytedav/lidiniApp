@@ -319,19 +319,22 @@ async function runTests() {
     await new Promise<void>((resolve) => srv.close(() => resolve()));
   }
 
-  // 9. Source code invariants in server.ts and chatbotRouter.ts
+  // 9. Source code invariants across server.ts and modularized media/billing/chatbot services
   const serverSource = fs.readFileSync(path.resolve('server.ts'), 'utf8');
   const cryptoSource = fs.readFileSync(path.resolve('server/privateMediaCrypto.ts'), 'utf8');
+  const mediaServiceSource = fs.readFileSync(path.resolve('server/modules/media_r2/mediaR2Service.ts'), 'utf8');
+  const billingServiceSource = fs.readFileSync(path.resolve('server/modules/plans_billing/plansBillingService.ts'), 'utf8');
   const routerSource = fs.readFileSync(path.resolve('server/chatbot/chatbotRouter.ts'), 'utf8');
+  const webhookSource = fs.readFileSync(path.resolve('server/modules/chatbot/webhookHandler.ts'), 'utf8');
 
   assert.ok(cryptoSource.includes("crypto.hkdfSync("), 'Must derive encryption keys using HKDF-SHA256');
-  assert.ok(serverSource.includes("crypto.randomUUID()"), 'Uploads must use crypto.randomUUID()');
+  assert.ok(mediaServiceSource.includes("crypto.randomUUID()"), 'Uploads must use crypto.randomUUID()');
   assert.ok(serverSource.includes("validatePrivateMediaSecretConfig();"), 'Server must validate PRIVATE_MEDIA_SECRET on startup');
-  assert.ok(serverSource.includes("isValidPrivateMediaUrl(rawReceiptUrl)"), 'Balance transactions must validate private receiptUrl');
+  assert.ok(billingServiceSource.includes("isValidPrivateMediaUrl(rawReceiptUrl)"), 'Balance transactions must validate private receiptUrl');
   assert.equal(
-    routerSource.includes("mediaUrl = inlineMediaUrl"),
+    routerSource.includes("mediaUrl = inlineMediaUrl") || webhookSource.includes("mediaUrl = inlineMediaUrl"),
     false,
-    'chatbotRouter must never persist raw external inlineMediaUrl into DB'
+    'chatbotRouter/webhookHandler must never persist raw external inlineMediaUrl into DB'
   );
 
   console.log('ALL PRIVATE MEDIA HARDENING & ROTATION TESTS PASSED');

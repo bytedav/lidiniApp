@@ -1,4 +1,5 @@
 import {
+  buildCompactStoreSummaryForPrompt,
   ChatbotStoreContext,
   ChatbotStoreProduct,
   ChatbotStoreVariant,
@@ -1312,17 +1313,20 @@ async function classifyWithAi(
     `12. Si el cliente solo agradece o se despide ("gracias", "muchas gracias") sin pedir otra cosa -> thanks.`,
     `13. CRÍTICO (NÚMERO PERSONAL DEL EMPRENDEDOR): Responde SOLO cuando el mensaje aluda al negocio "${ctx.businessName}", productos, precios, catálogo, pedidos, FAQs o compras. Si el mensaje es charla personal/familiar/amigos ajena al negocio, clasifícalo SIEMPRE como intent="unknown". Reserva "greeting" para saludos neutros iniciales.`,
     `14. Multimedia y audios: interpreta descripciones/transcripciones ("[Imagen enviada por el cliente]: ..."). Comprobantes/vouchers -> intent="send_payment_receipt". Stickers casuales sin texto de compra -> intent="unknown" (sticker de gracias -> thanks).`,
+    `15. Memoria CRM y contexto operativo: si customerProfile trae memorySummary (preferencias o compras previas) o storeSummary trae puntos de recojo / horarios / pagos, úsalo con naturalidad para responder más rápido sin contradecir el carrito actual.`,
     ``,
     `Responde EXCLUSIVAMENTE con un único objeto JSON válido que cumpla este JSON Schema:`,
     JSON.stringify(PARSED_INTENT_JSON_SCHEMA),
   ].join('\n');
 
   const deliverySummary = buildDeterministicDeliveryAnswer(ctx);
+  const compactStoreSummary = buildCompactStoreSummaryForPrompt(ctx);
   const storeInfoPayload = {
     businessName: ctx.businessName,
     ...(ctx.description ? { description: ctx.description } : {}),
     ...(ctx.targetAudience ? { targetAudience: ctx.targetAudience } : {}),
     ...(ctx.address ? { address: ctx.address } : {}),
+    currencyCode: ctx.currencyCode,
     currencySymbol: ctx.currencySymbol,
     ...(ctx.categories.length > 0 ? { categories: ctx.categories } : {}),
     openStatus: ctx.openStatus,
@@ -1333,6 +1337,7 @@ async function classifyWithAi(
     minOrderDelivery: ctx.minOrderDelivery,
     storeUrl: ctx.storeUrl,
     ...(ctx.websiteUrl ? { websiteUrl: ctx.websiteUrl } : {}),
+    storeSummary: compactStoreSummary,
   };
 
   const mergedAiPaymentMethods = [
@@ -1366,9 +1371,11 @@ async function classifyWithAi(
     },
     catalog: catalogCompact,
     ...(unavailableCompact.length > 0 ? { unavailableProducts: unavailableCompact } : {}),
-    ...(ctx.activePromotions && ctx.activePromotions.length > 0
-      ? { activePromotions: ctx.activePromotions }
-      : {}),
+    ...(ctx.promotions && ctx.promotions.length > 0
+      ? { promotions: ctx.promotions, activePromotions: ctx.activePromotions || ctx.promotions }
+      : ctx.activePromotions && ctx.activePromotions.length > 0
+        ? { activePromotions: ctx.activePromotions }
+        : {}),
     ...(activeFaqs.length > 0
       ? {
           faqs: activeFaqs.slice(0, 30).map((f) => ({
@@ -3251,7 +3258,7 @@ export async function runChatbotAiTurn(params: {
     );
     return {
       replyText: statusResult.escalate
-        ? getTransferReplyText(ctx)
+        ? statusResult.text
         : pendingFieldForReply
           ? `${statusResult.text}\n\n${formatCheckoutFieldQuestion(pendingFieldForReply, ctx)}`
           : statusResult.text,

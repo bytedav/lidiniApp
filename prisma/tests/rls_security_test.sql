@@ -127,9 +127,9 @@ BEGIN
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_test_admin_id, 'role', 'authenticated')::text, true);
     
     INSERT INTO public.admin_audit_logs (id, "adminUserId", action, "targetEntity", "createdAt")
-    VALUES ('log-test-01', v_test_admin_id, 'TEST', 'System', NOW());
+    VALUES ('log-test-01', v_test_admin_id, 'EDITAR_CONFIG_SAAS'::"AdminAuditAction", 'SaasSetting'::"AdminAuditTargetEntity", NOW());
 
-    UPDATE public.admin_audit_logs SET action = 'HACKED' WHERE id = 'log-test-01';
+    UPDATE public.admin_audit_logs SET "targetName" = 'HACKED' WHERE id = 'log-test-01';
     RAISE NOTICE '❌ FALLÓ Caso 4: Se permitió UPDATE en admin_audit_logs.';
     v_failed := v_failed + 1;
   EXCEPTION WHEN OTHERS THEN
@@ -172,6 +172,55 @@ BEGIN
     DELETE FROM public.stores WHERE username = 'tiendanuevaatomic';
   EXCEPTION WHEN OTHERS THEN
     RAISE NOTICE '❌ FALLÓ Caso 5: Excepción en register_store (% - %)', SQLSTATE, SQLERRM;
+    v_failed := v_failed + 1;
+  END;
+
+  -- -----------------------------------------------------------------------
+  -- CASO 6: Verificar RLS habilitada en chatbot_agent_configs y tablas de trazabilidad
+  -- -----------------------------------------------------------------------
+  BEGIN
+    IF EXISTS (
+      SELECT 1 FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'chatbot_agent_configs' AND c.relrowsecurity = true
+    ) AND EXISTS (
+      SELECT 1 FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'ai_action_logs' AND c.relrowsecurity = true
+    ) AND EXISTS (
+      SELECT 1 FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'product_price_history' AND c.relrowsecurity = true
+    ) THEN
+      RAISE NOTICE '✅ PASÓ Caso 6: RLS habilitada en chatbot_agent_configs, ai_action_logs y product_price_history.';
+      v_passed := v_passed + 1;
+    ELSE
+      RAISE NOTICE '❌ FALLÓ Caso 6: Alguna tabla de agente o auditoría no tiene RLS habilitada.';
+      v_failed := v_failed + 1;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE '❌ FALLÓ Caso 6: Error verificando RLS (% - %)', SQLSTATE, SQLERRM;
+    v_failed := v_failed + 1;
+  END;
+
+  -- -----------------------------------------------------------------------
+  -- CASO 7: Verificar que admin_delete_store usa "pickupDayId" (sin bug dayScheduleId)
+  -- -----------------------------------------------------------------------
+  BEGIN
+    IF EXISTS (
+      SELECT 1 FROM pg_proc
+      WHERE proname = 'admin_delete_store'
+        AND prosrc LIKE '%pickupDayId%'
+        AND prosrc NOT LIKE '%dayScheduleId%'
+    ) THEN
+      RAISE NOTICE '✅ PASÓ Caso 7: admin_delete_store referencia correctamente "pickupDayId".';
+      v_passed := v_passed + 1;
+    ELSE
+      RAISE NOTICE '❌ FALLÓ Caso 7: admin_delete_store contiene referencia inválida a dayScheduleId.';
+      v_failed := v_failed + 1;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE '❌ FALLÓ Caso 7: Error inspeccionando admin_delete_store (% - %)', SQLSTATE, SQLERRM;
     v_failed := v_failed + 1;
   END;
 

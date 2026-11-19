@@ -12,6 +12,8 @@ import {
   findProductForStatusOrStockInRepo,
   findProductsForPriceAdjustmentInRepo,
   findProductVariantsSnapshotInRepo,
+  recordProductPriceHistoryInRepo,
+  recordStockMovementsInRepo,
   renameCategoryInRepo,
   reorderCatalogInRepo,
   syncProductPostOpsInRepo,
@@ -298,6 +300,17 @@ export async function syncCatalogProduct(
     existingProdOwner.price !== null &&
     Number(existingProdOwner.price) !== numericPrice
   ) {
+    void recordProductPriceHistoryInRepo(prisma, [
+      {
+        storeId,
+        productId: product.id,
+        oldPrice: Number(existingProdOwner.price),
+        newPrice: numericPrice,
+        actorType: actorLabel.toLowerCase().includes('ia') ? 'agent' : 'panel',
+        actorLabel,
+        reason: 'Edición de producto',
+      },
+    ]);
     void domainEventBus.emit(
       'product.price_changed',
       {
@@ -320,6 +333,20 @@ export async function syncCatalogProduct(
   ) {
     const oldStk = existingProdOwner.stockQuantity ?? null;
     const newStk = nextStockQty ?? null;
+    const delta = oldStk !== null && newStk !== null ? newStk - oldStk : Number(newStk || 0);
+    void recordStockMovementsInRepo(prisma, [
+      {
+        storeId,
+        productId: product.id,
+        delta,
+        previousQty: oldStk,
+        newQty: newStk,
+        movementType: 'manual_edit',
+        actorType: actorLabel.toLowerCase().includes('ia') ? 'agent' : 'panel',
+        actorLabel,
+        notes: 'Edición de producto',
+      },
+    ]);
     void domainEventBus.emit(
       'product.stock_changed',
       {
@@ -530,12 +557,26 @@ export async function bulkSyncCatalogProducts(
     }
 
     const nowIso = new Date().toISOString();
+    const bulkPriceLogs: Parameters<typeof recordProductPriceHistoryInRepo>[1] = [];
+    const bulkStockLogs: Parameters<typeof recordStockMovementsInRepo>[1] = [];
+    const bulkBatchId = `bulk_${Date.now()}`;
+
     for (const p of toUpdate) {
       const prev = existingById.get(String(p.id));
       if (!prev) continue;
       const oldPrice = Number(prev.price || 0);
       const newPrice = Number(p.price) || 0;
       if (oldPrice !== newPrice) {
+        bulkPriceLogs.push({
+          storeId,
+          productId: prev.id,
+          oldPrice,
+          newPrice,
+          actorType: actorLabel.toLowerCase().includes('ia') ? 'agent' : 'panel',
+          actorLabel,
+          reason: 'Sincronización masiva',
+          batchId: bulkBatchId,
+        });
         void domainEventBus.emit(
           'product.price_changed',
           {
@@ -556,6 +597,18 @@ export async function bulkSyncCatalogProducts(
       const newStk = tracksStock ? (p.stockQuantity ?? null) : null;
       const oldStk = prev.stockQuantity ?? null;
       if (oldStk !== newStk) {
+        const delta = oldStk !== null && newStk !== null ? newStk - oldStk : Number(newStk || 0);
+        bulkStockLogs.push({
+          storeId,
+          productId: prev.id,
+          delta,
+          previousQty: oldStk,
+          newQty: newStk,
+          movementType: 'bulk_sync',
+          actorType: actorLabel.toLowerCase().includes('ia') ? 'agent' : 'panel',
+          actorLabel,
+          notes: 'Sincronización masiva',
+        });
         void domainEventBus.emit(
           'product.stock_changed',
           {
@@ -572,6 +625,13 @@ export async function bulkSyncCatalogProducts(
           'catalog'
         );
       }
+    }
+
+    if (bulkPriceLogs.length > 0) {
+      void recordProductPriceHistoryInRepo(prisma, bulkPriceLogs);
+    }
+    if (bulkStockLogs.length > 0) {
+      void recordStockMovementsInRepo(prisma, bulkStockLogs);
     }
   }
 
@@ -764,8 +824,21 @@ export async function adjustCatalogPricesByPercent(
     invalidateStoreLookupCache(storeId);
 
     const nowIso = new Date().toISOString();
+    const batchId = `pct_${Date.now()}`;
+    const reasonText = `Ajuste masivo ${percentDelta > 0 ? '+' : ''}${percentDelta}%`;
+    const priceLogs: Parameters<typeof recordProductPriceHistoryInRepo>[1] = [];
     for (const c of changes) {
       if (c.oldPrice !== c.newPrice) {
+        priceLogs.push({
+          storeId,
+          productId: c.id,
+          oldPrice: c.oldPrice,
+          newPrice: c.newPrice,
+          actorType: actorLabel.toLowerCase().includes('ia') ? 'agent' : 'panel',
+          actorLabel,
+          reason: reasonText,
+          batchId,
+        });
         void domainEventBus.emit(
           'product.price_changed',
           {
@@ -774,13 +847,16 @@ export async function adjustCatalogPricesByPercent(
             productName: c.name,
             oldPrice: c.oldPrice,
             newPrice: c.newPrice,
-            reason: `Ajuste masivo ${percentDelta > 0 ? '+' : ''}${percentDelta}%`,
+            reason: reasonText,
             actor: actorLabel,
             changedAt: nowIso,
           },
           'catalog'
         );
       }
+    }
+    if (priceLogs.length > 0) {
+      void recordProductPriceHistoryInRepo(prisma, priceLogs);
     }
   }
 
@@ -840,18 +916,31 @@ export async function updateProductStatusOrStock(
   invalidateStoreLookupCache(storeId);
 
   if (updateData.stockQuantity !== undefined && prod.stockQuantity !== updated.stockQuantity) {
+    const oldStk = prod.stockQuantity ?? null;
+    const newStk = updated.stockQuantity ?? null;
+    const delta = oldStk !== null && newStk !== null ? newStk - oldStk : Number(newStk || 0);
+    void recordStockMovementsInRepo(prisma, [
+      {
+        storeId,
+        productId: prod.id,
+        delta,
+        previousQty: oldStk,
+        newQty: newStk,
+        movementType: 'agent_adjustment',
+        actorType: actorLabel.toLowerCase().includes('ia') ? 'agent' : 'panel',
+        actorLabel,
+        notes: 'Ajuste de stock / disponibilidad',
+      },
+    ]);
     void domainEventBus.emit(
       'product.stock_changed',
       {
         storeId,
         productId: prod.id,
         productName: prod.name,
-        oldStock: prod.stockQuantity ?? null,
-        newStock: updated.stockQuantity ?? null,
-        delta:
-          prod.stockQuantity !== null && updated.stockQuantity !== null
-            ? updated.stockQuantity - prod.stockQuantity
-            : null,
+        oldStock: oldStk,
+        newStock: newStk,
+        delta: oldStk !== null && newStk !== null ? newStk - oldStk : null,
         source: 'chatbot_agent',
         actor: actorLabel,
         changedAt: new Date().toISOString(),

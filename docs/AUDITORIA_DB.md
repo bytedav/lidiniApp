@@ -131,3 +131,47 @@ Actualmente solo existen dos tablas de historial en el dominio tenant (`OrderHis
 2. **Modelar `chatbot_agent_configs` en `schema.prisma`** (hallazgo `a1`) y reparar `prisma/tests/rls_security_test.sql` (hallazgo `e4`).
 3. **Cerrar remanentes de Fase 3**: extraer `POST /api/store/settings` (`server.ts:2525-2745`), dividir `chatbotRouter.ts`, eliminar el bypass de creación de pedidos en `chatbotRouter.ts:1988-2075` y unificar el evaluador de promociones (`ordersService.ts:1045-1075`).
 4. **En Fase 4**: agregar tablas de historial (`product_price_history`, `stock_movements`, `chatbot_agent_config_versions`, `ai_action_logs`), unificar contacto maestro en `StoreCustomer` (`c1`) y plantillas rápidas en `ChatbotTemplate` (`c5`).
+
+---
+
+## Arquitectura de Esquema Fase 4 — Antes vs Después
+
+```mermaid
+flowchart LR
+  subgraph ANTES["Antes (Pre-Fase 4)"]
+    direction TB
+    A_CAC["chatbot_agent_configs<br/>(DDL manual sin Prisma ni RLS)"]
+    A_CC["chatbot_conversations<br/>(customerId nullable + datos duplicados)"]
+    A_CT["chatbot_templates vs localStorage QuickTemplateItem"]
+    A_PROD["products<br/>(sobreescribe price/stock sin historial)"]
+    A_RPC["RPC admin_delete_store<br/>(bug columna dayScheduleId)"]
+  end
+
+  subgraph DESPUES["Después (Fase 4 Aplicada: 20261211000000)"]
+    direction TB
+    D_ST["stores (+currency)"]
+    D_CAC["chatbot_agent_configs<br/>(Prisma + FK Cascade + RLS)"]
+    D_CACV["chatbot_agent_config_versions<br/>(versionado + rollback)"]
+    D_SC["store_customers (+memorySummary, memoryUpdatedAt)<br/>Fuente única CRM tras backfill"]
+    D_CT["chatbot_templates (+shortcut, category, isActive, sortOrder)"]
+    D_PPH["product_price_history (bitácora precios + batchId)"]
+    D_SM["stock_movements (Kardex stock)"]
+    D_AI["ai_action_logs (auditoría tool IA + before/after + revert)"]
+    D_RPC["RPC admin_delete_store (fix pickupDayId + limpia tablas Fase 4)"]
+    D_ST --> D_CAC
+    D_ST --> D_CACV
+    D_ST --> D_SC
+    D_ST --> D_CT
+    D_ST --> D_PPH
+    D_ST --> D_SM
+    D_ST --> D_AI
+  end
+
+  ANTES -->|Expand · Backfill · RLS · Fix RPC| DESPUES
+```
+
+### Entregables Verificados en Fase 4
+- **`prisma/schema.prisma`**: modelados `ChatbotAgentConfig`, `ChatbotAgentConfigVersion`, `ProductPriceHistory`, `StockMovement`, `AiActionLog`; añadidos `Store.currency`, `StoreCustomer.memorySummary/memoryUpdatedAt`, columnas de consolidación en `ChatbotTemplate` y los 15 índices de rendimiento (`d5`).
+- **`prisma/migrations/20261211000000_fase4_normalization_rls_and_audit_tables/migration.sql`** (+ `rollback.sql` reversible): RLS y `GRANT` en `chatbot_agent_configs` y nuevas tablas, backfill idempotente `ChatbotConversation -> StoreCustomer`, corrección `"pickupDayId"` en `admin_delete_store()`.
+- **`prisma/tests/rls_security_test.sql` & `tenant_isolation_test.sql`**: corregido Caso 4 con enums válidos (`EDITAR_CONFIG_SAAS`, `SaasSetting`), añadidos Casos 6 y 7 (RLS + `pickupDayId`), y cobertura multi-tenant extendida a CRM, campañas, envíos, pagos, chatbot, agent-configs y bitácoras.
+

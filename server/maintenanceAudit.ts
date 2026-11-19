@@ -1716,7 +1716,28 @@ export async function runDatabaseOrphansAudit(
         ...paramArr
       );
 
-      // Delete leaf-to-root orphan tenant records
+      // Delete leaf-to-root orphan tenant records (incl. Fase 4 agent/audit tables)
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.ai_action_logs aal WHERE ${remainingStoreCheck('aal')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.chatbot_agent_config_versions cacv WHERE ${remainingStoreCheck('cacv')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.chatbot_agent_configs cac WHERE ${remainingStoreCheck('cac')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.stock_movements sm WHERE ${remainingStoreCheck('sm')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.product_price_history pph WHERE ${remainingStoreCheck('pph')}`,
+        ...paramArr
+      );
+
       rowsDeleted += await tx.$executeRawUnsafe(
         `DELETE FROM public.chatbot_messages cm
          WHERE NOT EXISTS (SELECT 1 FROM public.chatbot_conversations cc WHERE cc.id = cm."conversationId")

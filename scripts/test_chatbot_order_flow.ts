@@ -59,61 +59,49 @@ function makeKaelosStore() {
         instructions: 'Pago contra entrega',
       },
     ],
-    orderFields: [
+    shippingZones: [
       {
-        id: 'fld-nombre',
-        systemKey: 'nombre',
-        name: 'Nombre completo',
+        id: 'zone-kaelos',
+        name: 'Trujillo y alrededores',
         isActive: true,
-        isRequired: true,
-        type: 'text',
-        options: [],
-        optionNotes: [],
-      },
-      {
-        id: 'fld-pago',
-        systemKey: 'pago',
-        name: 'Forma de pago',
-        isActive: true,
-        isRequired: true,
-        type: 'radio',
-        options: [],
-        optionNotes: [],
-      },
-      {
-        id: 'fld-entrega',
-        systemKey: 'entrega',
-        name: 'Método de entrega',
-        isActive: true,
-        isRequired: true,
-        type: 'radio',
-        options: ['Envío a domicilio', 'Retiro en el comercio'],
-        optionNotes: [],
-        shippingService: 'a-coordinar',
-        fixedShippingCost: 0,
-      },
-      {
-        id: 'fld-direccion',
-        systemKey: 'direccion',
-        name: 'Dirección de envío',
-        isActive: true,
-        isRequired: true,
-        type: 'text',
-        options: [],
-        optionNotes: [],
-      },
-      {
-        id: 'fld-aclaraciones',
-        systemKey: 'aclaraciones',
-        name: 'Aclaraciones',
-        isActive: false,
-        isRequired: false,
-        type: 'textarea',
-        options: [],
-        optionNotes: [],
+        regions: ['La Libertad'],
+        deliveryTypes: [
+          {
+            id: 'dt-kaelos-dom',
+            template: 'personalizado',
+            customName: 'Envío a domicilio',
+            isReady: true,
+            costMode: 'gratis',
+            fixedCost: null,
+            minCost: null,
+            maxCost: null,
+            freeShippingFrom: null,
+            carrierReference: '',
+            pickupPointName: '',
+            pickupAddress: '',
+            requiredFields: ['nombre', 'direccion'],
+            deliverySchedules: [],
+          },
+          {
+            id: 'dt-kaelos-retiro',
+            template: 'recojo_tienda',
+            customName: 'Retiro en el comercio',
+            isReady: true,
+            costMode: 'gratis',
+            fixedCost: null,
+            minCost: null,
+            maxCost: null,
+            freeShippingFrom: null,
+            carrierReference: '',
+            pickupPointName: 'Tienda Principal',
+            pickupAddress: 'Av. Principal 500',
+            requiredFields: ['nombre'],
+            deliverySchedules: [],
+          },
+        ],
       },
     ],
-    coupons: [],
+    promotions: [],
   };
 }
 
@@ -180,41 +168,60 @@ function makeMultiStore() {
       { methodKey: 'cash', name: 'Efectivo', isActive: true },
       { methodKey: 'yapePlin', name: 'Yape / Plin', isActive: true, phone: '999888777' },
     ],
-    orderFields: [
-      { id: 'f1', systemKey: 'nombre', name: 'Nombre completo', isActive: true, isRequired: true, type: 'text' },
-      { id: 'f2', systemKey: 'pago', name: 'Forma de pago', isActive: true, isRequired: true, type: 'radio' },
+    shippingZones: [
       {
-        id: 'f3',
-        systemKey: 'entrega',
-        name: 'Método de entrega',
+        id: 'zone-multi',
+        name: 'Lima Metropolitana',
         isActive: true,
-        isRequired: true,
-        type: 'radio',
-        options: ['Retiro en el comercio', 'Envío a domicilio'],
-        shippingService: 'costo-fijo',
-        fixedShippingCost: 5,
-      },
-      { id: 'f4', systemKey: 'direccion', name: 'Dirección de envío', isActive: true, isRequired: true, type: 'text' },
-      {
-        id: 'f-custom',
-        systemKey: null,
-        name: 'Cubiertos',
-        isActive: true,
-        isRequired: true,
-        type: 'radio',
-        options: ['Con cubiertos', 'Sin cubiertos'],
-        optionNotes: ['Ecológicos', 'Cuidemos el planeta'],
-      },
-      {
-        id: 'f5',
-        systemKey: 'aclaraciones',
-        name: 'Aclaraciones',
-        isActive: true,
-        isRequired: false,
-        type: 'textarea',
+        regions: ['Lima'],
+        deliveryTypes: [
+          {
+            id: 'dt-multi-retiro',
+            template: 'recojo_tienda',
+            customName: 'Retiro en el comercio',
+            isReady: true,
+            costMode: 'gratis',
+            fixedCost: null,
+            minCost: null,
+            maxCost: null,
+            freeShippingFrom: null,
+            carrierReference: '',
+            pickupPointName: 'Burger House Local',
+            pickupAddress: 'Calle Pizza 123',
+            requiredFields: ['nombre'],
+            deliverySchedules: [],
+          },
+          {
+            id: 'dt-multi-dom',
+            template: 'motorizado',
+            customName: 'Envío a domicilio',
+            isReady: true,
+            costMode: 'fijo',
+            fixedCost: 5,
+            minCost: null,
+            maxCost: null,
+            freeShippingFrom: null,
+            carrierReference: '',
+            pickupPointName: '',
+            pickupAddress: '',
+            requiredFields: ['nombre', 'direccion'],
+            deliverySchedules: [],
+          },
+        ],
       },
     ],
-    coupons: [{ id: 'c1', code: 'PROMO10', type: 'percentage', value: 10, minPurchase: 20, isActive: true }],
+    promotions: [
+      {
+        id: 'c1',
+        name: 'Promo 10%',
+        type: 'descuento',
+        code: 'PROMO10',
+        discountMode: 'porcentaje',
+        discountValue: 10,
+        minPurchase: 20,
+        isActive: true,
+      },
+    ],
   };
 }
 
@@ -310,45 +317,55 @@ async function runTests() {
     recentHistory: [],
   });
   assert.equal(t5.nextState.checkout.customerName, 'David');
-  assert.ok(t5.replyText.includes('Forma de pago'));
-  assert.ok(t5.replyText.includes('1) Efectivo'));
+  assert.ok(t5.replyText.includes('Método de entrega'));
   state = t5.nextState;
 
   const t6 = await runChatbotAiTurn({
-    message: 'en efectivo',
-    customerPhone: '51945524929',
-    rawState: state,
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.equal(t6.nextState.checkout.paymentMethod, 'Efectivo');
-  assert.ok(t6.replyText.includes('Método de entrega'));
-  state = t6.nextState;
-
-  const t7 = await runChatbotAiTurn({
     message: '1',
     customerPhone: '51945524929',
     rawState: state,
     ctx: kaelosCtx,
     recentHistory: [],
   });
-  assert.equal(t7.nextState.checkout.deliveryMethod, 'Envío a domicilio');
-  assert.ok(t7.replyText.includes('Dirección de envío'));
-  state = t7.nextState;
+  assert.equal(t6.nextState.checkout.deliveryMethod, 'Envío a domicilio');
+  assert.ok(t6.replyText.includes('Dirección de envío'));
+  state = t6.nextState;
 
-  const t8 = await runChatbotAiTurn({
+  const t7 = await runChatbotAiTurn({
     message: 'Trujillo',
     customerPhone: '51945524929',
     rawState: state,
     ctx: kaelosCtx,
     recentHistory: [],
   });
-  // Inactive "Aclaraciones" must be skipped and go directly to summary
-  assert.equal(t8.nextState.step, 'confirming_order');
-  assert.ok(t8.replyText.includes('Resumen de tu pedido'));
-  assert.ok(t8.replyText.includes('Nombre: David'));
-  assert.ok(t8.replyText.includes('Dirección de envío: Trujillo'));
+  assert.equal(t7.nextState.checkout.shippingAddress, 'Trujillo');
+  assert.ok(t7.replyText.includes('Forma de pago'));
+  assert.ok(t7.replyText.includes('1) Efectivo'));
+  state = t7.nextState;
+
+  const t8 = await runChatbotAiTurn({
+    message: 'en efectivo',
+    customerPhone: '51945524929',
+    rawState: state,
+    ctx: kaelosCtx,
+    recentHistory: [],
+  });
+  assert.equal(t8.nextState.checkout.paymentMethod, 'Efectivo');
+  assert.ok(t8.replyText.includes('Aclaraciones'));
   state = t8.nextState;
+
+  const t8b = await runChatbotAiTurn({
+    message: 'ninguna',
+    customerPhone: '51945524929',
+    rawState: state,
+    ctx: kaelosCtx,
+    recentHistory: [],
+  });
+  assert.equal(t8b.nextState.step, 'confirming_order');
+  assert.ok(t8b.replyText.includes('Resumen de tu pedido'));
+  assert.ok(t8b.replyText.includes('Nombre: David'));
+  assert.ok(t8b.replyText.includes('Dirección de envío: Trujillo'));
+  state = t8b.nextState;
 
   const t9 = await runChatbotAiTurn({
     message: 'Si',
@@ -459,21 +476,17 @@ async function runTests() {
   mState = startMulti.nextState;
 
   mState = (await runChatbotAiTurn({ message: 'Ana', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] })).nextState;
-  const yapeQ = await runChatbotAiTurn({ message: 'con yape', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] });
-  assert.equal(yapeQ.nextState.checkout.paymentMethod, 'Yape / Plin');
-  mState = yapeQ.nextState;
 
-  // Choose pickup ("Retiro en el comercio") -> must skip Dirección de envío and jump straight to Cubiertos!
+  // Choose pickup ("Retiro en el comercio") -> must skip Dirección de envío and jump straight to Forma de pago!
   const pickupStep = await runChatbotAiTurn({ message: 'retiro en tienda', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] });
   assert.equal(pickupStep.nextState.checkout.deliveryMethod, 'Retiro en el comercio');
-  assert.ok(pickupStep.replyText.includes('Cubiertos'));
-  assert.ok(pickupStep.replyText.includes('Ecológicos'), 'Debe mostrar optionNotes del campo custom');
+  assert.ok(pickupStep.replyText.includes('Forma de pago'));
   mState = pickupStep.nextState;
 
-  const customStep = await runChatbotAiTurn({ message: '2', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] });
-  assert.equal(customStep.nextState.checkout.additionalFields?.['Cubiertos'], 'Sin cubiertos');
-  assert.ok(customStep.replyText.includes('Aclaraciones'));
-  mState = customStep.nextState;
+  const yapeQ = await runChatbotAiTurn({ message: 'con yape', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] });
+  assert.equal(yapeQ.nextState.checkout.paymentMethod, 'Yape / Plin');
+  assert.ok(yapeQ.replyText.includes('Aclaraciones'));
+  mState = yapeQ.nextState;
 
   const notesStep = await runChatbotAiTurn({ message: 'ninguna', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] });
   assert.equal(notesStep.nextState.step, 'confirming_order');
@@ -484,7 +497,6 @@ async function runTests() {
   // Subtotal = 2 * (20 + 8) + 1 * 10 = 66. 10% coupon PROMO10 = -6.6 -> 59.4
   assert.equal(confirmMulti.createOrderPayload.amount, 59.4);
   assert.equal(confirmMulti.createOrderPayload.shippingAddress, null);
-  assert.deepEqual(confirmMulti.createOrderPayload.additionalFieldValues, { Cubiertos: 'Sin cubiertos' });
 
   // -------------------------------------------------------------------------
   // 3. End-to-end Webhook -> prisma.order.create verification
@@ -655,16 +667,19 @@ async function runTests() {
     assert.ok(r4.includes('Nombre completo'));
 
     const r5 = await sendWhMsg('David', 5);
-    assert.ok(r5.includes('Forma de pago'));
+    assert.ok(r5.includes('Método de entrega'));
 
-    const r6 = await sendWhMsg('Efectivo', 6);
-    assert.ok(r6.includes('Método de entrega'));
+    const r6 = await sendWhMsg('1', 6);
+    assert.ok(r6.includes('Dirección de envío'));
 
-    const r7 = await sendWhMsg('1', 7);
-    assert.ok(r7.includes('Dirección de envío'));
+    const r7 = await sendWhMsg('Trujillo', 7);
+    assert.ok(r7.includes('Forma de pago'));
 
-    const r8 = await sendWhMsg('Trujillo', 8);
-    assert.ok(r8.includes('Resumen de tu pedido'));
+    const r8 = await sendWhMsg('Efectivo', 8);
+    assert.ok(r8.includes('Aclaraciones'));
+
+    const r8b = await sendWhMsg('ninguna', 88);
+    assert.ok(r8b.includes('Resumen de tu pedido'));
 
     const r9 = await sendWhMsg('Si', 9);
     assert.ok(r9.includes('¡Pedido confirmado!'), 'Debe confirmar el pedido');

@@ -1,0 +1,605 @@
+import express from 'express';
+import {
+  getEvolutionConfig,
+  normalizeEvolutionInstanceName,
+  createOrFetchEvolutionInstance,
+  fetchEvolutionQrCode,
+  getEvolutionConnectionState,
+  findEvolutionGoInstance,
+  ensureEvolutionAdvancedSettings,
+  hasAllRequiredEvolutionEvents,
+  setEvolutionWebhook,
+} from '../../chatbot/evolutionClient';
+import type { ChatbotConfigRecord } from '../../chatbot/chatbotStoreRepo';
+import { publishStoreEvent, subscribeStoreEvents } from '../../chatbot/chatbotRealtime';
+import { domainEventBus } from '../../core';
+import {
+  autoResumeExpiredConversations,
+  getAgentConfigForStore,
+  getOrCreateChatbotConfig,
+  listConversationsForStore,
+  listTagsForStore,
+  normalizeExcludedPhonesList,
+  reactivatePausedConversations,
+  saveAgentConfigForStore,
+  syncExcludedConversationsToPersonal,
+  updateChatbotConfig,
+  updateSellerConfig,
+} from './chatbotRepo';
+import {
+  updateExcludedPhonesRequestSchema,
+  updateSellerConfigRequestSchema,
+} from './chatbotSchemas';
+import {
+  LIVE_STATUS_CHECK_INTERVAL_MS,
+  QR_RENEW_COOLDOWN_MS,
+  QR_STALE_RENEW_MS,
+  buildWebhookUrl,
+  isSameQrPayload,
+  sendDisconnectSingleAlert,
+  type ChatbotRuntime,
+} from './chatbotRuntime';
+
+export function registerChatbotChannelRoutes(router: express.Router, runtime: ChatbotRuntime) {
+  const {
+    prisma,
+    lastLiveStatusCheckByStore,
+    lastQrResetAttemptAtByStore,
+    qrRenewInFlightByStore,
+    invalidateStoreCache,
+    runChatbotRetentionCleanup,
+    cancelPendingDebounceForExcludedPhones,
+    clearDisconnectedInstanceConfig,
+    unlinkAndDeleteInstance,
+    renewStoreQrSession,
+    resolveAuthorizedStoreLite,
+  } = runtime;
+
+  router.get('/events', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const unsubscribe = subscribeStoreEvents(authCtx.store.id, res);
+      req.on('close', () => {
+        unsubscribe();
+      });
+    } catch {
+      if (!res.headersSent) res.status(500).end();
+    }
+  });
+
+  router.get('/status', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+      const evoCfg = getEvolutionConfig();
+
+      void runChatbotRetentionCleanup(false).catch(() => {});
+
+      let [cfg, conversations, tags] = await Promise.all([
+        getOrCreateChatbotConfig(prisma, store.id),
+        listConversationsForStore(prisma, store.id),
+        listTagsForStore(prisma, store.id),
+      ]);
+
+      const autoResumedIds = await autoResumeExpiredConversations(
+        prisma,
+        store.id,
+        cfg.excludedPhones
+      );
+      if (autoResumedIds.length > 0) {
+        const resumedSet = new Set(autoResumedIds);
+        conversations = conversations.map((c) =>
+          resumedSet.has(c.id) ? { ...c, mode: 'IA', autoResumeAt: null } : c
+        );
+      }
+
+      if (cfg.excludedPhones.length > 0) {
+        const syncedIds = await syncExcludedConversationsToPersonal(
+          prisma,
+          store.id,
+          cfg.excludedPhones
+        );
+        if (syncedIds.length > 0) {
+          const syncedSet = new Set(syncedIds);
+          conversations = conversations.map((c) =>
+            syncedSet.has(c.id) ? { ...c, mode: 'PERSONAL' } : c
+          );
+        }
+      }
+
+      if (
+        cfg.connectionStatus === 'disconnected' &&
+        (cfg.evolutionInstanceName || cfg.connectedPhone)
+      ) {
+        const staleInstance = cfg.evolutionInstanceName;
+        cfg = {
+          ...cfg,
+          evolutionInstanceName: null,
+          connectedPhone: null,
+          lastQrCode: null,
+          lastQrAt: null,
+        };
+        void unlinkAndDeleteInstance(store.id, staleInstance).catch(() => {});
+      }
+
+      if (
+        evoCfg.isConfigured &&
+        cfg.evolutionInstanceName &&
+        cfg.connectionStatus !== 'disconnected'
+      ) {
+        const lastCheck = lastLiveStatusCheckByStore.get(store.id) || 0;
+        const shouldCheckLive =
+          cfg.connectionStatus !== 'connected' ||
+          Date.now() - lastCheck > LIVE_STATUS_CHECK_INTERVAL_MS;
+        if (shouldCheckLive) {
+          lastLiveStatusCheckByStore.set(store.id, Date.now());
+          const instanceName = cfg.evolutionInstanceName;
+          const webhookTarget = buildWebhookUrl(store.id, req);
+          void (async () => {
+            try {
+              const liveState = await getEvolutionConnectionState(instanceName);
+              if (liveState.notFound) {
+                await clearDisconnectedInstanceConfig(store.id);
+                return;
+              }
+              if (liveState.ok && liveState.state) {
+                if (liveState.state === 'open') {
+                  const needsConnectUpdate = cfg.connectionStatus !== 'connected';
+                  const needsPhoneSync = Boolean(
+                    liveState.phone && liveState.phone !== cfg.connectedPhone
+                  );
+                  if (needsConnectUpdate || needsPhoneSync) {
+                    const nextCfg = await updateChatbotConfig(prisma, store.id, {
+                      connectionStatus: 'connected',
+                      hasConnectedBefore: true,
+                      connectedPhone: liveState.phone || cfg.connectedPhone || null,
+                      lastQrCode: null,
+                      disconnectNotifiedAt: null,
+                    });
+                    publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+                  }
+                  const summary = await findEvolutionGoInstance(instanceName).catch(() => null);
+                  if (webhookTarget.isReachable) {
+                    const registeredWebhook = summary?.webhook || liveState.webhook || null;
+                    const missingEvents = summary
+                      ? !hasAllRequiredEvolutionEvents(summary.events)
+                      : false;
+                    if (registeredWebhook !== webhookTarget.webhookUrl || missingEvents) {
+                      await setEvolutionWebhook(instanceName, webhookTarget.webhookUrl).catch(
+                        () => {}
+                      );
+                    }
+                  }
+                  if (summary && (!summary.ignoreGroups || !summary.ignoreStatus)) {
+                    await ensureEvolutionAdvancedSettings(instanceName, summary.id).catch(
+                      () => false
+                    );
+                  }
+                } else if (liveState.state === 'close' && cfg.connectionStatus === 'connected') {
+                  const nextCfg = await unlinkAndDeleteInstance(store.id, instanceName);
+                  await sendDisconnectSingleAlert(prisma, store, nextCfg);
+                }
+              }
+            } catch {
+              /* ignore background check failure */
+            }
+          })();
+        }
+      }
+
+      return res.json({
+        success: true,
+        evolutionConfigured: evoCfg.isConfigured,
+        config: cfg,
+        conversations,
+        tags,
+      });
+    } catch (err: any) {
+      console.error('[Chatbot /status]', err);
+      return res
+        .status(500)
+        .json({ success: false, error: err?.message || 'Error cargando estado del chatbot' });
+    }
+  });
+
+  router.post('/connect', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+
+      let cfg = await getOrCreateChatbotConfig(prisma, store.id);
+      const evoCfg = getEvolutionConfig();
+
+      if (!evoCfg.isConfigured) {
+        return res.status(400).json({
+          success: false,
+          evolutionConfigured: false,
+          error:
+            'Evolution Go aún no está configurado en el servidor (EVOLUTION_GO_URL y EVOLUTION_GO_API_KEY).',
+        });
+      }
+
+      const instanceName =
+        cfg.evolutionInstanceName || normalizeEvolutionInstanceName(store.username || store.id);
+
+      const { webhookUrl, isReachable } = buildWebhookUrl(store.id, req);
+      if (!isReachable) {
+        console.warn(
+          `[Chatbot Webhook] Atención: no se detectó URL pública alcanzable para este backend (fallback actual: ${webhookUrl.split('?')[0]}). Configura WEBHOOK_BASE_URL o abre el panel desde el dominio desplegado de este servidor.`
+        );
+      }
+
+      lastQrResetAttemptAtByStore.set(store.id, Date.now());
+      const evoRes = await createOrFetchEvolutionInstance(instanceName, webhookUrl);
+
+      if (!evoRes.ok) {
+        await clearDisconnectedInstanceConfig(store.id);
+        return res.status(502).json({
+          success: false,
+          error: evoRes.error || 'No se pudo iniciar la instancia en Evolution Go',
+        });
+      }
+
+      if (evoRes.state === 'open') {
+        cfg = await updateChatbotConfig(prisma, store.id, {
+          evolutionInstanceName: instanceName,
+          connectionStatus: 'connected',
+          hasConnectedBefore: true,
+          connectedPhone: evoRes.phone || null,
+          lastQrCode: null,
+          disconnectNotifiedAt: null,
+        });
+        publishStoreEvent({ type: 'config:updated', storeId: store.id, config: cfg });
+        return res.json({ success: true, config: cfg, qr: null });
+      }
+
+      const qrPayload = evoRes.qrBase64 || evoRes.qrCode || null;
+      cfg = await updateChatbotConfig(prisma, store.id, {
+        evolutionInstanceName: instanceName,
+        connectionStatus: 'qr',
+        connectedPhone: null,
+        lastQrCode: qrPayload,
+        lastQrAt: qrPayload ? new Date() : null,
+      });
+      publishStoreEvent({ type: 'config:updated', storeId: store.id, config: cfg });
+
+      return res.json({
+        success: true,
+        config: cfg,
+        qrBase64: evoRes.qrBase64 || null,
+        qrCode: evoRes.qrCode || null,
+      });
+    } catch (err: any) {
+      console.error('[Chatbot /connect]', err);
+      return res
+        .status(500)
+        .json({ success: false, error: err?.message || 'Error al vincular WhatsApp' });
+    }
+  });
+
+  router.get('/qr', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+
+      let cfg = await getOrCreateChatbotConfig(prisma, store.id);
+      const evoCfg = getEvolutionConfig();
+      if (!evoCfg.isConfigured) {
+        return res.json({ success: true, config: cfg, qrBase64: null, qrCode: null });
+      }
+      if (!cfg.evolutionInstanceName) {
+        if (cfg.connectionStatus === 'qr' || cfg.connectionStatus === 'connecting') {
+          cfg = await clearDisconnectedInstanceConfig(store.id);
+        }
+        return res.json({ success: true, config: cfg, qrBase64: null, qrCode: null });
+      }
+
+      const inFlight = qrRenewInFlightByStore.get(store.id);
+      if (inFlight) {
+        const renewed = await inFlight;
+        return res.json({ success: true, ...renewed });
+      }
+
+      const stateRes = await getEvolutionConnectionState(cfg.evolutionInstanceName);
+      if (stateRes.notFound) {
+        const resetCfg = await clearDisconnectedInstanceConfig(store.id);
+        return res.json({ success: true, config: resetCfg, qrBase64: null, qrCode: null });
+      }
+      if (stateRes.ok && stateRes.state === 'open') {
+        cfg = await updateChatbotConfig(prisma, store.id, {
+          connectionStatus: 'connected',
+          hasConnectedBefore: true,
+          connectedPhone: stateRes.phone || cfg.connectedPhone || null,
+          lastQrCode: null,
+          disconnectNotifiedAt: null,
+        });
+        publishStoreEvent({ type: 'config:updated', storeId: store.id, config: cfg });
+        return res.json({ success: true, config: cfg, connected: true });
+      }
+
+      if (cfg.connectionStatus === 'connected' && (!stateRes.ok || stateRes.state === 'connecting')) {
+        return res.json({ success: true, config: cfg, connected: true });
+      }
+
+      const qrRes = await fetchEvolutionQrCode(cfg.evolutionInstanceName);
+      if (qrRes.notFound) {
+        const resetCfg = await clearDisconnectedInstanceConfig(store.id);
+        return res.json({ success: true, config: resetCfg, qrBase64: null, qrCode: null });
+      }
+
+      const latestBeforeWrite = await getOrCreateChatbotConfig(prisma, store.id);
+      if (latestBeforeWrite.connectionStatus === 'connected') {
+        return res.json({ success: true, config: latestBeforeWrite, connected: true });
+      }
+
+      const fetchedPayload = qrRes.qrBase64 || qrRes.qrCode || null;
+      const lastQrAtMs = latestBeforeWrite.lastQrAt
+        ? new Date(latestBeforeWrite.lastQrAt).getTime()
+        : 0;
+      const qrAgeMs =
+        Number.isFinite(lastQrAtMs) && lastQrAtMs > 0 ? Date.now() - lastQrAtMs : Infinity;
+      const sameAsExisting = isSameQrPayload(
+        latestBeforeWrite.lastQrCode,
+        qrRes.qrBase64,
+        qrRes.qrCode
+      );
+
+      if (fetchedPayload && !sameAsExisting) {
+        cfg = await updateChatbotConfig(prisma, store.id, {
+          connectionStatus: 'qr',
+          lastQrCode: fetchedPayload,
+          lastQrAt: new Date(),
+        });
+        publishStoreEvent({ type: 'config:updated', storeId: store.id, config: cfg });
+        return res.json({
+          success: true,
+          config: cfg,
+          qrBase64: qrRes.qrBase64 || null,
+          qrCode: qrRes.qrCode || null,
+        });
+      }
+
+      if (fetchedPayload && sameAsExisting && qrAgeMs < QR_STALE_RENEW_MS) {
+        if (latestBeforeWrite.connectionStatus !== 'qr') {
+          cfg = await updateChatbotConfig(prisma, store.id, { connectionStatus: 'qr' });
+        } else {
+          cfg = latestBeforeWrite;
+        }
+        return res.json({
+          success: true,
+          config: cfg,
+          qrBase64: qrRes.qrBase64 || null,
+          qrCode: qrRes.qrCode || null,
+        });
+      }
+
+      const lastResetMs = lastQrResetAttemptAtByStore.get(store.id) || 0;
+      if (Date.now() - lastResetMs >= QR_RENEW_COOLDOWN_MS) {
+        const { webhookUrl } = buildWebhookUrl(store.id, req);
+        const renewed = await renewStoreQrSession({
+          storeId: store.id,
+          storeUsername: store.username,
+          cfg: latestBeforeWrite,
+          webhookUrl,
+        });
+        return res.json({ success: true, ...renewed });
+      }
+
+      if (latestBeforeWrite.lastQrCode && (!fetchedPayload || qrAgeMs >= QR_STALE_RENEW_MS)) {
+        cfg = await updateChatbotConfig(prisma, store.id, {
+          connectionStatus: 'qr',
+          lastQrCode: null,
+          lastQrAt: null,
+        });
+        publishStoreEvent({ type: 'config:updated', storeId: store.id, config: cfg });
+      }
+
+      return res.json({ success: true, config: cfg, qrBase64: null, qrCode: null });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Error actualizando QR' });
+    }
+  });
+
+  router.post('/disconnect', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+
+      const cfg = await getOrCreateChatbotConfig(prisma, store.id);
+      const updated = await unlinkAndDeleteInstance(store.id, cfg.evolutionInstanceName);
+
+      return res.json({ success: true, config: updated });
+    } catch (err: any) {
+      return res
+        .status(500)
+        .json({ success: false, error: err?.message || 'Error al desvincular WhatsApp' });
+    }
+  });
+
+  router.put('/excluded-phones', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+
+      const parsed = updateExcludedPhonesRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: 'El formato de números excluidos no es válido',
+        });
+      }
+
+      const normalizedPhones = normalizeExcludedPhonesList(parsed.data.excludedPhones);
+      const nextCfg = await updateChatbotConfig(prisma, store.id, {
+        excludedPhones: normalizedPhones,
+      });
+
+      cancelPendingDebounceForExcludedPhones(store.id, normalizedPhones);
+      const personalConversationIds = await syncExcludedConversationsToPersonal(
+        prisma,
+        store.id,
+        normalizedPhones
+      );
+
+      publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+      for (const convId of personalConversationIds) {
+        publishStoreEvent({
+          type: 'conversation:updated',
+          storeId: store.id,
+          conversationId: convId,
+          patch: { mode: 'PERSONAL' },
+        });
+      }
+
+      return res.json({ success: true, config: nextCfg, personalConversationIds });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error guardando números excluidos',
+      });
+    }
+  });
+
+  router.put('/seller-config', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store, auth } = authCtx;
+
+      const parsedBody = updateSellerConfigRequestSchema.safeParse(req.body || {});
+      const body = parsedBody.success ? parsedBody.data : req.body || {};
+      const patchInput: {
+        sellerActive?: boolean;
+        channels?: Record<string, boolean>;
+        rules?: Record<string, string>;
+      } = {};
+
+      if (typeof body.sellerActive === 'boolean') {
+        patchInput.sellerActive = body.sellerActive;
+      }
+      if (body.channels && typeof body.channels === 'object') {
+        const cleanChannels: Record<string, boolean> = {};
+        for (const key of ['whatsapp', 'instagram', 'messenger', 'tiktok']) {
+          if (typeof body.channels[key] === 'boolean') {
+            cleanChannels[key] = body.channels[key];
+          }
+        }
+        patchInput.channels = cleanChannels;
+      }
+      if (body.rules && typeof body.rules === 'object') {
+        const cleanRules: Record<string, string> = {};
+        const allowedRuleKeys = [
+          'manualResumeMode',
+          'handoffWhenOccurs',
+          'handoffResumeMode',
+          'saleWhenOccurs',
+          'cellReplyWhenOccurs',
+          'cellReplyResumeMode',
+          'historyWhenOccurs',
+          'historyResumeMode',
+        ];
+        for (const key of allowedRuleKeys) {
+          if (typeof body.rules[key] === 'string' && body.rules[key].trim()) {
+            cleanRules[key] = body.rules[key].trim().slice(0, 120);
+          }
+        }
+        patchInput.rules = cleanRules;
+      }
+
+      const nextCfg: ChatbotConfigRecord = await updateSellerConfig(prisma, store.id, patchInput);
+      if (typeof patchInput.rules?.handoffWhenOccurs === 'string') {
+        try {
+          const currentBundle = await getAgentConfigForStore(prisma, store.id, store.businessName);
+          const nextPause = !patchInput.rules.handoffWhenOccurs
+            .toLowerCase()
+            .includes('no se pausa');
+          if (currentBundle.messages.pauseOnTransfer !== nextPause) {
+            await saveAgentConfigForStore(prisma, store.id, {
+              storeName: store.businessName,
+              patch: {
+                messages: {
+                  ...currentBundle.messages,
+                  pauseOnTransfer: nextPause,
+                },
+              },
+              publish: Boolean(currentBundle.publishedSnapshot),
+            });
+          }
+        } catch {
+          /* non-fatal sync */
+        }
+      }
+      invalidateStoreCache(store.id);
+      publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+
+      void domainEventBus.emit(
+        'agent.config_changed',
+        {
+          storeId: store.id,
+          scope: 'seller_config',
+          sellerActive: nextCfg.sellerActive,
+          actor: auth.user?.email || 'owner',
+          changedAt: new Date().toISOString(),
+        },
+        'chatbot'
+      );
+
+      return res.json({ success: true, config: nextCfg });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error guardando configuración del vendedor',
+      });
+    }
+  });
+
+  router.post('/seller-config/reactivate-paused', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store, auth } = authCtx;
+
+      const nextCfg = await updateSellerConfig(prisma, store.id, { sellerActive: true });
+      const reactivatedIds = await reactivatePausedConversations(
+        prisma,
+        store.id,
+        nextCfg.excludedPhones
+      );
+
+      publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+      for (const convId of reactivatedIds) {
+        publishStoreEvent({
+          type: 'conversation:updated',
+          storeId: store.id,
+          conversationId: convId,
+          patch: { mode: 'IA', autoResumeAt: null },
+        });
+      }
+
+      void domainEventBus.emit(
+        'agent.config_changed',
+        {
+          storeId: store.id,
+          scope: 'seller_config',
+          sellerActive: true,
+          actor: auth.user?.email || 'owner',
+          changedAt: new Date().toISOString(),
+        },
+        'chatbot'
+      );
+
+      return res.json({ success: true, config: nextCfg, reactivatedIds });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error reactivando conversaciones pausadas',
+      });
+    }
+  });
+}

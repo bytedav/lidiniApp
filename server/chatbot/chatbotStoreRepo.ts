@@ -2493,27 +2493,6 @@ export async function deleteStoreTemplate(
   return { deleted: (res.count || 0) > 0, templates };
 }
 
-async function ensureAgentConfigTable(prisma: PrismaClient): Promise<boolean> {
-  if (!useDb() || typeof (prisma as any)?.$executeRawUnsafe !== 'function') return false;
-  if (agentConfigTableEnsured) return true;
-  try {
-    await (prisma as any).$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "chatbot_agent_configs" (
-        "storeId" TEXT PRIMARY KEY,
-        "draftJson" JSONB NOT NULL DEFAULT '{}'::jsonb,
-        "publishedJson" JSONB,
-        "publishedAt" TEXT,
-        "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-    agentConfigTableEnsured = true;
-    return true;
-  } catch (err: any) {
-    console.warn('[Chatbot Repo] No se pudo asegurar tabla chatbot_agent_configs:', err?.message || err);
-    return false;
-  }
-}
-
 export function getCachedAgentConfigFast(storeId: string): AgentConfigBundle | null {
   return memAgentConfigByStore.get(storeId) || null;
 }
@@ -2546,30 +2525,48 @@ export async function getAgentConfigForStore(
   storeId: string,
   storeName = 'Tu Tienda'
 ): Promise<AgentConfigBundle> {
-  if (useDb() && typeof (prisma as any)?.$queryRawUnsafe === 'function') {
-    const ok = await ensureAgentConfigTable(prisma);
-    if (ok) {
-      try {
-        const rows = (await (prisma as any).$queryRawUnsafe(
-          `SELECT "draftJson", "publishedJson", "publishedAt" FROM "chatbot_agent_configs" WHERE "storeId" = $1 LIMIT 1`,
-          storeId
-        )) as Array<{ draftJson: any; publishedJson: any; publishedAt: string | null }>;
-        if (Array.isArray(rows) && rows.length > 0) {
-          const row = rows[0];
-          const combined = {
-            ...(row.draftJson && typeof row.draftJson === 'object' ? row.draftJson : {}),
-            ...(row.publishedJson ? { publishedSnapshot: row.publishedJson } : {}),
-          };
-          const normalized = sanitizeAgentConfigBundle(combined, storeName);
-          if (row.publishedAt && !normalized.sellerOverview.lastPublishedAt) {
-            normalized.sellerOverview.lastPublishedAt = row.publishedAt;
-          }
-          memAgentConfigByStore.set(storeId, normalized);
-          return normalized;
+  if (useDb() && typeof (prisma as any)?.chatbotAgentConfig?.findUnique === 'function') {
+    try {
+      const row = await (prisma as any).chatbotAgentConfig.findUnique({
+        where: { storeId },
+        select: { draftJson: true, publishedJson: true, publishedAt: true },
+      });
+      if (row) {
+        const combined = {
+          ...(row.draftJson && typeof row.draftJson === 'object' ? row.draftJson : {}),
+          ...(row.publishedJson ? { publishedSnapshot: row.publishedJson } : {}),
+        };
+        const normalized = sanitizeAgentConfigBundle(combined, storeName);
+        if (row.publishedAt && !normalized.sellerOverview.lastPublishedAt) {
+          normalized.sellerOverview.lastPublishedAt = row.publishedAt;
         }
-      } catch (err: any) {
-        console.warn('[Chatbot Repo] Error leyendo chatbot_agent_configs:', err?.message || err);
+        memAgentConfigByStore.set(storeId, normalized);
+        return normalized;
       }
+    } catch (err: any) {
+      console.warn('[Chatbot Repo] Error leyendo chatbot_agent_configs:', err?.message || err);
+    }
+  } else if (useDb() && typeof (prisma as any)?.$queryRawUnsafe === 'function') {
+    try {
+      const rows = (await (prisma as any).$queryRawUnsafe(
+        `SELECT "draftJson", "publishedJson", "publishedAt" FROM "chatbot_agent_configs" WHERE "storeId" = $1 LIMIT 1`,
+        storeId
+      )) as Array<{ draftJson: any; publishedJson: any; publishedAt: string | null }>;
+      if (Array.isArray(rows) && rows.length > 0) {
+        const row = rows[0];
+        const combined = {
+          ...(row.draftJson && typeof row.draftJson === 'object' ? row.draftJson : {}),
+          ...(row.publishedJson ? { publishedSnapshot: row.publishedJson } : {}),
+        };
+        const normalized = sanitizeAgentConfigBundle(combined, storeName);
+        if (row.publishedAt && !normalized.sellerOverview.lastPublishedAt) {
+          normalized.sellerOverview.lastPublishedAt = row.publishedAt;
+        }
+        memAgentConfigByStore.set(storeId, normalized);
+        return normalized;
+      }
+    } catch (err: any) {
+      console.warn('[Chatbot Repo] Error leyendo chatbot_agent_configs:', err?.message || err);
     }
   }
 
@@ -2589,6 +2586,8 @@ export async function saveAgentConfigForStore(
     patch?: Partial<Omit<AgentConfigBundle, 'publishedSnapshot'>>;
     publish?: boolean;
     publishedAt?: string;
+    actorLabel?: string;
+    changeSummary?: string;
   }
 ): Promise<AgentConfigBundle> {
   const storeName = params.storeName || 'Tu Tienda';
@@ -2615,7 +2614,6 @@ export async function saveAgentConfigForStore(
   if (params.publish) {
     const stamp =
       (params.publishedAt && params.publishedAt.trim()) ||
-      bundle.sellerOverview.lastPublishedAt ||
       new Date().toISOString();
     const snapshot = buildPublishedSnapshotFromBundle(bundle, stamp);
     bundle = {
@@ -2657,44 +2655,122 @@ export async function saveAgentConfigForStore(
 
   memAgentConfigByStore.set(storeId, bundle);
 
-  if (useDb() && typeof (prisma as any)?.$executeRawUnsafe === 'function') {
-    const ok = await ensureAgentConfigTable(prisma);
-    if (ok) {
-      const draftOnly = {
-        personality: bundle.personality,
-        messages: bundle.messages,
-        flows: bundle.flows,
-        reminders: bundle.reminders,
-        faqs: bundle.faqs,
-        visualCatalog: bundle.visualCatalog,
-        sellerOverview: bundle.sellerOverview,
-      };
-      const pubJson = bundle.publishedSnapshot ? JSON.stringify(bundle.publishedSnapshot) : null;
-      const pubAt = bundle.publishedSnapshot?.publishedAt || bundle.sellerOverview.lastPublishedAt || null;
+  if (useDb()) {
+    const draftOnly = {
+      personality: bundle.personality,
+      messages: bundle.messages,
+      flows: bundle.flows,
+      reminders: bundle.reminders,
+      faqs: bundle.faqs,
+      visualCatalog: bundle.visualCatalog,
+      sellerOverview: bundle.sellerOverview,
+    };
+    const pubJsonObj = bundle.publishedSnapshot ?? null;
+    const pubAt = bundle.publishedSnapshot?.publishedAt || bundle.sellerOverview.lastPublishedAt || null;
+
+    if (typeof (prisma as any)?.chatbotAgentConfig?.upsert === 'function') {
       try {
-        await (prisma as any).$executeRawUnsafe(
-          `
-            INSERT INTO "chatbot_agent_configs" ("storeId", "draftJson", "publishedJson", "publishedAt", "updatedAt")
-            VALUES ($1, $2::jsonb, $3::jsonb, $4, NOW())
-            ON CONFLICT ("storeId")
-            DO UPDATE SET
-              "draftJson" = EXCLUDED."draftJson",
-              "publishedJson" = COALESCE(EXCLUDED."publishedJson", "chatbot_agent_configs"."publishedJson"),
-              "publishedAt" = COALESCE(EXCLUDED."publishedAt", "chatbot_agent_configs"."publishedAt"),
-              "updatedAt" = NOW()
-          `,
-          storeId,
-          JSON.stringify(draftOnly),
-          pubJson,
-          pubAt
-        );
+        await (prisma as any).chatbotAgentConfig.upsert({
+          where: { storeId },
+          create: {
+            storeId,
+            draftJson: draftOnly as any,
+            ...(pubJsonObj ? { publishedJson: pubJsonObj as any } : {}),
+            ...(pubAt ? { publishedAt: pubAt } : {}),
+          },
+          update: {
+            draftJson: draftOnly as any,
+            ...(pubJsonObj ? { publishedJson: pubJsonObj as any } : {}),
+            ...(pubAt ? { publishedAt: pubAt } : {}),
+          },
+        });
       } catch (err: any) {
         console.warn('[Chatbot Repo] Error persistiendo chatbot_agent_configs:', err?.message || err);
+      }
+    }
+
+    if (
+      params.publish &&
+      pubJsonObj &&
+      typeof (prisma as any)?.chatbotAgentConfigVersion?.create === 'function'
+    ) {
+      try {
+        const latest = await (prisma as any).chatbotAgentConfigVersion.findFirst({
+          where: { storeId },
+          orderBy: { versionNumber: 'desc' },
+          select: { versionNumber: true },
+        });
+        const nextVersion = (Number(latest?.versionNumber) || 0) + 1;
+        await (prisma as any).chatbotAgentConfigVersion.create({
+          data: {
+            storeId,
+            versionNumber: nextVersion,
+            snapshotJson: pubJsonObj as any,
+            changeSummary: params.changeSummary || 'Publicación desde panel',
+            actorLabel: params.actorLabel || 'Tienda',
+            publishedAt: pubAt ? new Date(pubAt) : new Date(),
+          },
+        });
+      } catch {
+        // Non-fatal version logging
       }
     }
   }
 
   return bundle;
+}
+
+export async function listAgentConfigVersionsForStore(
+  prisma: PrismaClient,
+  storeId: string,
+  limit = 10
+) {
+  if (!useDb() || typeof (prisma as any)?.chatbotAgentConfigVersion?.findMany !== 'function') {
+    return [];
+  }
+  return (prisma as any).chatbotAgentConfigVersion.findMany({
+    where: { storeId },
+    orderBy: { versionNumber: 'desc' },
+    take: Math.min(Math.max(limit, 1), 30),
+    select: {
+      id: true,
+      versionNumber: true,
+      changeSummary: true,
+      actorLabel: true,
+      publishedAt: true,
+    },
+  });
+}
+
+export async function rollbackAgentConfigVersionForStore(
+  prisma: PrismaClient,
+  storeId: string,
+  versionNumber: number,
+  actorLabel = 'Agente IA (rollback)'
+): Promise<AgentConfigBundle | null> {
+  if (!useDb() || typeof (prisma as any)?.chatbotAgentConfigVersion?.findFirst !== 'function') {
+    return null;
+  }
+  const target = await (prisma as any).chatbotAgentConfigVersion.findFirst({
+    where: { storeId, versionNumber },
+  });
+  if (!target?.snapshotJson || typeof target.snapshotJson !== 'object') {
+    return null;
+  }
+  const snap = target.snapshotJson as Partial<AgentPublishedSnapshot>;
+  return saveAgentConfigForStore(prisma, storeId, {
+    patch: {
+      personality: snap.personality,
+      messages: snap.messages,
+      flows: snap.flows,
+      faqs: snap.faqs,
+      reminders: snap.reminders,
+      visualCatalog: snap.visualCatalog,
+    },
+    publish: true,
+    actorLabel,
+    changeSummary: `Rollback a versión #${versionNumber}`,
+  });
 }
 
 

@@ -9,7 +9,15 @@ import {
   updateChatbotConfig,
   updateConversationFields,
   updateSellerConfig,
-} from '../../chatbot/chatbotStoreRepo';
+} from './chatbotRepo';
+import {
+  chatbotGetStatusToolArgsSchema,
+  chatbotListTagsAndTemplatesToolArgsSchema,
+  chatbotSetConversationModeToolArgsSchema,
+  chatbotToggleSellerOrBotToolArgsSchema,
+} from './chatbotSchemas';
+import { invalidateAllChatbotRuntimeCaches } from './chatbotRuntime';
+import { invalidateStoreContextCache } from '../../chatbot/storeContext';
 import {
   getChatbotModuleSummaryForAgent,
   listChatbotTagsAndTemplatesForAgent,
@@ -63,6 +71,7 @@ export const chatbotModule: PlatformModule = {
       name: 'chatbot_get_status',
       description:
         'Consulta el estado actual del chatbot y vendedor IA de la tienda: conexión WhatsApp, canales activos, reglas de pausa, resumen de conversaciones (IA vs Personal y no leídos) y metadata del agente publicado.',
+      inputSchema: chatbotGetStatusToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {},
@@ -82,6 +91,7 @@ export const chatbotModule: PlatformModule = {
       name: 'chatbot_toggle_seller_or_bot',
       description:
         'Activa o desactiva el bot global, el Vendedor IA o canales específicos (WhatsApp, Instagram, Messenger, TikTok) de la tienda.',
+      inputSchema: chatbotToggleSellerOrBotToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {
@@ -153,6 +163,7 @@ export const chatbotModule: PlatformModule = {
       name: 'chatbot_set_conversation_mode',
       description:
         'Cambia el modo de atención de una conversación del Inbox entre IA (automático) y PERSONAL (pausado para atención humana).',
+      inputSchema: chatbotSetConversationModeToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {
@@ -196,6 +207,7 @@ export const chatbotModule: PlatformModule = {
       name: 'chatbot_list_tags_and_templates',
       description:
         'Lista las etiquetas del Inbox y las plantillas de respuesta rápida configuradas para la tienda.',
+      inputSchema: chatbotListTagsAndTemplatesToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {},
@@ -216,6 +228,27 @@ export const chatbotModule: PlatformModule = {
   subscribesTo: {
     'agent.config_changed': async (payload) => {
       invalidateStoreFeatureFlagsCache(payload.storeId);
+      invalidateAllChatbotRuntimeCaches(payload.storeId);
+      invalidateStoreContextCache(payload.storeId);
+    },
+    'product.price_changed': async (payload) => {
+      invalidateAllChatbotRuntimeCaches(payload.storeId);
+      invalidateStoreContextCache(payload.storeId);
+    },
+    'product.stock_changed': async (payload) => {
+      invalidateAllChatbotRuntimeCaches(payload.storeId);
+      invalidateStoreContextCache(payload.storeId);
+    },
+    'promotion.activated': async (payload) => {
+      invalidateAllChatbotRuntimeCaches(payload.storeId);
+      invalidateStoreContextCache(payload.storeId);
+    },
+    'contact.updated': async (payload) => {
+      invalidateAllChatbotRuntimeCaches(payload.storeId);
+      invalidateStoreContextCache(payload.storeId);
+    },
+    'order.status_changed': async (payload) => {
+      invalidateStoreContextCache(payload.storeId);
     },
   },
 };

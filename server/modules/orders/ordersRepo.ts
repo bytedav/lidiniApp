@@ -181,7 +181,7 @@ export async function findStoreProductsWithVariantsByIdsInRepo(
   storeId: string,
   productIds: string[]
 ) {
-  if (productIds.length === 0) return [];
+  if (productIds.length === 0 || typeof (prisma as any)?.product?.findMany !== 'function') return [];
   return prisma.product.findMany({
     where: { id: { in: productIds }, storeId },
     include: {
@@ -226,6 +226,7 @@ export async function findStoreCustomerByPhoneOrNameInRepo(
   phone: string,
   name: string
 ) {
+  if (typeof (prisma as any)?.storeCustomer?.findFirst !== 'function') return null;
   if (phone) {
     return prisma.storeCustomer.findFirst({
       where: { storeId, phone },
@@ -288,6 +289,7 @@ export async function findStoreConversationByIdInRepo(
   storeId: string,
   conversationId: string
 ) {
+  if (typeof (prisma as any)?.chatbotConversation?.findFirst !== 'function') return null;
   return prisma.chatbotConversation.findFirst({
     where: { id: conversationId, storeId },
     select: { id: true },

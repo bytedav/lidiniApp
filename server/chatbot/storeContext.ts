@@ -123,6 +123,25 @@ export interface ChatbotPaymentConfig {
   }>;
 }
 
+export interface ChatbotUnifiedPromotion {
+  id: string;
+  name: string;
+  type: string;
+  code: string | null;
+  discountMode: string | null;
+  discountValue: number | null;
+  buyQuantity: number | null;
+  payQuantity: number | null;
+  giftDescription: string | null;
+  scope: string;
+  minPurchase: number;
+  maxDiscountCap: number | null;
+  startDate: string | null;
+  endDate: string | null;
+  applyLabel: string | null;
+  isActive: boolean;
+}
+
 export interface ChatbotCustomerContext {
   name?: string | null;
   ordersCount?: number;
@@ -130,6 +149,8 @@ export interface ChatbotCustomerContext {
   lastOrderId?: string | null;
   lastOrderStatus?: string | null;
   notes?: string | null;
+  memorySummary?: string | null;
+  memoryUpdatedAt?: string | null;
 }
 
 export interface ChatbotStoreContext {
@@ -169,6 +190,7 @@ export interface ChatbotStoreContext {
   shippingZones: ChatbotShippingZone[];
   promoCodes: ChatbotPromoCode[];
   activePromotions?: ChatbotActivePromotion[];
+  promotions?: ChatbotUnifiedPromotion[];
   storeUrl: string;
   openStatus: {
     isOpen: boolean;
@@ -185,6 +207,77 @@ const DEFAULT_STORE_META = {
   symbol: 'S/',
   tz: 'America/Lima',
 };
+
+const CURRENCY_SYMBOL_MAP: Record<string, string> = {
+  PEN: 'S/',
+  USD: '$',
+  MXN: '$',
+  COP: '$',
+  CLP: '$',
+  ARS: '$',
+  UYU: '$U',
+  BOB: 'Bs',
+  PYG: '₲',
+  BRL: 'R$',
+  EUR: '€',
+  CRC: '₡',
+  GTQ: 'Q',
+  HNL: 'L',
+  NIO: 'C$',
+  DOP: 'RD$',
+  VES: 'Bs.',
+};
+
+export function resolveCurrencyMeta(rawCurrency?: string | null): { code: string; symbol: string } {
+  const code = String(rawCurrency || DEFAULT_STORE_META.currency)
+    .trim()
+    .toUpperCase();
+  if (!code) {
+    return { code: DEFAULT_STORE_META.currency, symbol: DEFAULT_STORE_META.symbol };
+  }
+  return {
+    code,
+    symbol: CURRENCY_SYMBOL_MAP[code] || code,
+  };
+}
+
+const STORE_CONTEXT_CACHE_TTL_MS = 60_000;
+const storeContextCache = new Map<string, { value: ChatbotStoreContext; expiresAt: number }>();
+
+export function getCachedStoreContext(storeId: string): ChatbotStoreContext | null {
+  const key = String(storeId || '').trim();
+  if (!key) return null;
+  const hit = storeContextCache.get(key);
+  if (!hit) return null;
+  if (hit.expiresAt <= Date.now()) {
+    storeContextCache.delete(key);
+    return null;
+  }
+  return hit.value;
+}
+
+export function setCachedStoreContext(
+  storeId: string,
+  ctx: ChatbotStoreContext,
+  ttlMs = STORE_CONTEXT_CACHE_TTL_MS
+): ChatbotStoreContext {
+  const key = String(storeId || '').trim();
+  if (key) {
+    storeContextCache.set(key, {
+      value: ctx,
+      expiresAt: Date.now() + Math.max(1_000, ttlMs),
+    });
+  }
+  return ctx;
+}
+
+export function invalidateStoreContextCache(storeId?: string): void {
+  if (!storeId) {
+    storeContextCache.clear();
+    return;
+  }
+  storeContextCache.delete(String(storeId).trim());
+}
 
 const DAY_INDEX_TO_NAMES: Array<{ keys: string[]; label: string }> = [
   { keys: ['domingo', 'sunday'], label: 'Domingo' },
@@ -559,6 +652,11 @@ export function buildStoreContextFromFullStore(
     });
   }
 
+  const unifiedPromotions: ChatbotUnifiedPromotion[] = activePromotions.map((p) => ({
+    ...p,
+    isActive: true,
+  }));
+
   const promoCodes: ChatbotPromoCode[] = Array.from(promoCodesByCode.values());
 
   const rawZones: any[] = Array.isArray(fullStore?.shippingZones) ? fullStore.shippingZones : [];
@@ -657,6 +755,7 @@ export function buildStoreContextFromFullStore(
   const tz = String(fullStore?.businessHoursTimezone || meta.tz);
   const hasHours = Boolean(fullStore?.hasBusinessHours);
   const openStatus = computeStoreOpenStatus(hasHours, tz, schedules);
+  const currencyMeta = resolveCurrencyMeta(fullStore?.currency);
 
   return {
     storeId: String(fullStore.id),
@@ -667,8 +766,8 @@ export function buildStoreContextFromFullStore(
     websiteUrl: String(fullStore.websiteUrl || '').trim(),
     country: String(fullStore.country || 'Perú'),
     language: meta.lang,
-    currencyCode: meta.currency,
-    currencySymbol: meta.symbol,
+    currencyCode: currencyMeta.code,
+    currencySymbol: currencyMeta.symbol,
     hideDecimals: Boolean(fullStore.hideDecimals),
     whatsappNumber: String(fullStore.whatsappNumber || '').trim(),
     personalPhone: String(fullStore.personalPhone || '').trim(),
@@ -697,10 +796,64 @@ export function buildStoreContextFromFullStore(
     shippingZones,
     promoCodes,
     activePromotions,
+    promotions: unifiedPromotions,
     storeUrl,
     openStatus,
     ...(options?.agentConfig !== undefined ? { agentConfig: options.agentConfig } : {}),
     ...(options?.customerContext !== undefined ? { customerContext: options.customerContext } : {}),
+  };
+}
+
+export function buildCompactStoreSummaryForPrompt(ctx: ChatbotStoreContext): {
+  currency: { code: string; symbol: string };
+  openStatus: ChatbotStoreContext['openStatus'];
+  pickupPoints: Array<{ name: string; address: string; promise: string; hoursCount: number }>;
+  paymentSummary: string[];
+  promotionsCount: number;
+  productsCount: number;
+  unavailableCount: number;
+  categoriesCount: number;
+  minOrders: {
+    general: number;
+    pickup: number | null;
+    delivery: number | null;
+  };
+} {
+  const pickupPoints: Array<{ name: string; address: string; promise: string; hoursCount: number }> = [];
+  for (const z of ctx.shippingZones || []) {
+    for (const dt of z.deliveryTypes || []) {
+      if (dt.template === 'recojo_tienda' || dt.pickupAddress || dt.pickupPointName) {
+        pickupPoints.push({
+          name: dt.pickupPointName || dt.label || z.name,
+          address: dt.pickupAddress || ctx.address || '',
+          promise: dt.pickupPromiseText || '',
+          hoursCount: Array.isArray(dt.pickupHours) ? dt.pickupHours.filter((h) => h.enabled).length : 0,
+        });
+      }
+    }
+  }
+
+  const paymentSummary: string[] = (ctx.paymentConfig?.manualMethods || []).map((m) =>
+    m.category ? `${m.name} (${m.category})` : m.name
+  );
+  if (ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected) {
+    paymentSummary.push('Pago en línea / Mercado Pago');
+  }
+
+  return {
+    currency: { code: ctx.currencyCode, symbol: ctx.currencySymbol },
+    openStatus: ctx.openStatus,
+    pickupPoints,
+    paymentSummary,
+    promotionsCount: (ctx.promotions || ctx.activePromotions || []).length,
+    productsCount: ctx.products.length,
+    unavailableCount: (ctx.unavailableProducts || []).length,
+    categoriesCount: ctx.categories.length,
+    minOrders: {
+      general: ctx.minOrderGeneral,
+      pickup: ctx.minOrderPickup,
+      delivery: ctx.minOrderDelivery,
+    },
   };
 }
 

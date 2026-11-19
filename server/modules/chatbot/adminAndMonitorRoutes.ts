@@ -1,0 +1,332 @@
+import express from 'express';
+import {
+  deleteEvolutionInstance,
+  getEvolutionConfig,
+  getEvolutionConnectionState,
+  listAllEvolutionGoInstances,
+  normalizeWhatsappNumber,
+  normalizeWhatsappTarget,
+  sendQueuedEvolutionAlert,
+} from '../../chatbot/evolutionClient';
+import type { ChatbotConversationRecord } from '../../chatbot/chatbotStoreRepo';
+import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
+import {
+  appendChatMessage,
+  findAdminChatbotConfigsWithStoreInRepo,
+  findAllChatbotConfigInstanceStatesInRepo,
+  findConnectedChatbotConfigsWithStoreInRepo,
+  findConversationIdByStoreAndPhoneCandidateInRepo,
+  findLatestConversationIdByRealPhoneInRepo,
+  findOrderWithStoreForNotificationInRepo,
+  getConversationById,
+  getOrCreateChatbotConfig,
+  markChatbotHealthCheckAtInRepo,
+  updateChatbotConfig,
+  updateConversationFields,
+} from './chatbotRepo';
+import {
+  STATUS_WA_TEMPLATES,
+  sendDisconnectSingleAlert,
+  type ChatbotRuntime,
+} from './chatbotRuntime';
+
+export function registerChatbotAdminAndMonitor(
+  adminRouter: express.Router,
+  runtime: ChatbotRuntime
+) {
+  const {
+    deps,
+    prisma,
+    runChatbotRetentionCleanup,
+    clearDisconnectedInstanceConfig,
+    unlinkAndDeleteInstance,
+  } = runtime;
+  const { getVerifiedAdminUser } = deps;
+
+  adminRouter.get('/overview', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res
+          .status(adminCheck.status || 403)
+          .json({ success: false, error: adminCheck.error });
+      }
+
+      const evoCfg = getEvolutionConfig();
+      const evoListRes = evoCfg.isConfigured
+        ? await listAllEvolutionGoInstances()
+        : { ok: false, instances: [] };
+      const evoByName = new Map(evoListRes.instances.map((it) => [it.name, it]));
+
+      const configs: any[] = [];
+      if (process.env.DATABASE_URL) {
+        const rows = await findAdminChatbotConfigsWithStoreInRepo(prisma);
+
+        const matchedInstanceNames = new Set<string>();
+        for (const r of rows) {
+          if (!r.evolutionInstanceName) continue;
+
+          if (evoListRes.ok) {
+            const evoInst = evoByName.get(r.evolutionInstanceName);
+            if (!evoInst) {
+              await clearDisconnectedInstanceConfig(r.storeId);
+              continue;
+            }
+            if (!evoInst.connected && r.connectionStatus === 'connected') {
+              await unlinkAndDeleteInstance(r.storeId, r.evolutionInstanceName);
+              continue;
+            }
+
+            matchedInstanceNames.add(r.evolutionInstanceName);
+            const livePhone = evoInst.jid ? normalizeWhatsappNumber(String(evoInst.jid)) : null;
+            const liveStatus =
+              evoInst.connected && evoInst.loggedIn ? 'connected' : r.connectionStatus;
+
+            if (livePhone !== r.connectedPhone || liveStatus !== r.connectionStatus) {
+              await updateChatbotConfig(prisma, r.storeId, {
+                connectionStatus: liveStatus,
+                connectedPhone: livePhone || null,
+                ...(liveStatus === 'connected'
+                  ? { hasConnectedBefore: true, lastQrCode: null }
+                  : {}),
+              });
+            }
+
+            configs.push({
+              id: r.id,
+              storeId: r.storeId,
+              storeName: r.store.businessName,
+              storeUsername: r.store.username,
+              connectedPhone: livePhone || null,
+              email: r.store.email,
+              connectionStatus: liveStatus,
+              evolutionInstanceName: r.evolutionInstanceName,
+            });
+          } else {
+            if (r.connectionStatus === 'disconnected') continue;
+            configs.push({
+              id: r.id,
+              storeId: r.storeId,
+              storeName: r.store.businessName,
+              storeUsername: r.store.username,
+              connectedPhone: r.connectedPhone || null,
+              email: r.store.email,
+              connectionStatus: r.connectionStatus,
+              evolutionInstanceName: r.evolutionInstanceName,
+            });
+          }
+        }
+
+        if (evoListRes.ok) {
+          for (const evoInst of evoListRes.instances) {
+            if (matchedInstanceNames.has(evoInst.name)) continue;
+            const livePhone = evoInst.jid ? normalizeWhatsappNumber(String(evoInst.jid)) : null;
+            configs.push({
+              id: `evo-${evoInst.id || evoInst.name}`,
+              storeId: '',
+              storeName: evoInst.name,
+              storeUsername: evoInst.name,
+              connectedPhone: livePhone || null,
+              email: '',
+              connectionStatus: evoInst.connected && evoInst.loggedIn ? 'connected' : 'qr',
+              evolutionInstanceName: evoInst.name,
+            });
+          }
+        }
+      }
+
+      return res.json({
+        success: true,
+        evolutionConfigured: evoCfg.isConfigured,
+        configs,
+      });
+    } catch (err: any) {
+      return res
+        .status(500)
+        .json({ success: false, error: err?.message || 'Error cargando chatbot admin' });
+    }
+  });
+
+  async function notifyOrderStatusChangeToWhatsapp(
+    orderId: string,
+    newStatus: string
+  ): Promise<void> {
+    try {
+      if (!process.env.DATABASE_URL) return;
+      const templateFn = STATUS_WA_TEMPLATES[newStatus];
+      if (!templateFn) return;
+
+      const order = await findOrderWithStoreForNotificationInRepo(prisma, orderId);
+      if (!order || !order.store) return;
+
+      const cfg = await getOrCreateChatbotConfig(prisma, order.store.id);
+      if (cfg.connectionStatus !== 'connected') {
+        return;
+      }
+
+      let conv: ChatbotConversationRecord | null = null;
+      if (order.chatbotConversationId) {
+        conv = await getConversationById(prisma, order.chatbotConversationId);
+      } else if (order.customerPhone) {
+        const cleanTarget = normalizeWhatsappTarget(order.customerPhone);
+        const cleanDigits = normalizeWhatsappNumber(order.customerPhone);
+        const candidates = Array.from(
+          new Set(
+            [
+              cleanTarget,
+              cleanDigits,
+              cleanDigits ? `${cleanDigits}@s.whatsapp.net` : '',
+              cleanDigits ? `${cleanDigits}@lid` : '',
+            ].filter(Boolean)
+          )
+        );
+        for (const candidate of candidates) {
+          const foundId = await findConversationIdByStoreAndPhoneCandidateInRepo(
+            prisma,
+            order.store.id,
+            candidate
+          );
+          if (foundId) {
+            conv = await getConversationById(prisma, foundId);
+            break;
+          }
+        }
+        if (!conv && cleanDigits) {
+          const foundId = await findLatestConversationIdByRealPhoneInRepo(
+            prisma,
+            order.store.id,
+            cleanDigits
+          );
+          if (foundId) {
+            conv = await getConversationById(prisma, foundId);
+          }
+        }
+      }
+
+      if (!conv) return;
+
+      const messageText = templateFn(order.store.businessName);
+      let externalMessageId: string | null = null;
+      let deliveryStatus: 'sent' | 'failed' = 'sent';
+      if (cfg.evolutionInstanceName && getEvolutionConfig().isConfigured) {
+        const sent = await sendQueuedEvolutionAlert(
+          cfg.evolutionInstanceName,
+          conv.customerPhone,
+          messageText,
+          conv.realPhone
+        );
+        if (sent.ok) {
+          if (sent.resolvedTarget && sent.resolvedTarget !== conv.customerPhone) {
+            await updateConversationFields(prisma, conv.id, {
+              customerPhone: sent.resolvedTarget,
+            }).catch(() => {});
+          }
+          externalMessageId = sent.externalMessageId || null;
+        } else {
+          deliveryStatus = 'failed';
+          console.error('[Chatbot] Error enviando aviso de estado por WhatsApp:', sent.error);
+        }
+      }
+
+      const savedMsg = await appendChatMessage(prisma, {
+        conversationId: conv.id,
+        sender: 'bot',
+        text: messageText,
+        externalMessageId,
+        deliveryStatus,
+      });
+      if (savedMsg) {
+        publishStoreEvent({
+          type: 'message:created',
+          storeId: order.store.id,
+          conversationId: conv.id,
+          message: savedMsg,
+          conversationPatch: {
+            lastMessageAt: savedMsg.createdAt,
+            lastMessagePreview: messageText.replace(/\n+/g, ' ').slice(0, 140),
+          },
+        });
+      }
+    } catch (err) {
+      console.warn(
+        '[Chatbot] No se pudo enviar aviso de estado de pedido:',
+        (err as any)?.message || err
+      );
+    }
+  }
+
+  function startChatbotHealthMonitor(): void {
+    const ONE_HOUR_MS = 60 * 60 * 1000;
+    const bootCleanupTimer = setTimeout(() => {
+      void runChatbotRetentionCleanup(true).catch(() => {});
+    }, 5000);
+    bootCleanupTimer.unref?.();
+
+    const runCheck = async () => {
+      await runChatbotRetentionCleanup(true);
+      if (!process.env.DATABASE_URL || !getEvolutionConfig().isConfigured) return;
+      try {
+        const connectedConfigs = await findConnectedChatbotConfigsWithStoreInRepo(prisma);
+        for (const row of connectedConfigs) {
+          if (!row.evolutionInstanceName) continue;
+          const st = await getEvolutionConnectionState(row.evolutionInstanceName);
+          await markChatbotHealthCheckAtInRepo(prisma, row.id);
+          if (st.notFound || (st.ok && st.state === 'close')) {
+            const updatedCfg = await unlinkAndDeleteInstance(row.storeId, row.evolutionInstanceName);
+            await sendDisconnectSingleAlert(prisma, row.store, updatedCfg);
+          }
+        }
+
+        const evoList = await listAllEvolutionGoInstances();
+        if (!evoList.ok) {
+          console.warn(
+            `[Chatbot HealthCheck] No se pudo listar instancias de Evolution GO (status=${evoList.status ?? 'N/A'}): ${evoList.error || 'Error desconocido'}`
+          );
+        } else {
+          const allConfigs = await findAllChatbotConfigInstanceStatesInRepo(prisma);
+          const configByInstanceName = new Map(
+            allConfigs
+              .filter((c) => Boolean(c.evolutionInstanceName))
+              .map((c) => [c.evolutionInstanceName as string, c])
+          );
+          const systemInstance = (process.env.EVOLUTION_SYSTEM_INSTANCE || '').trim();
+
+          for (const evoInst of evoList.instances) {
+            if (!evoInst.name || (systemInstance && evoInst.name === systemInstance)) {
+              continue;
+            }
+            const dbRow = configByInstanceName.get(evoInst.name);
+            const isOrphan = !dbRow || dbRow.connectionStatus === 'disconnected';
+            if (!isOrphan) {
+              continue;
+            }
+
+            console.warn(
+              `[Chatbot HealthCheck] Instancia huérfana detectada en Evolution GO ("${evoInst.name}", estadoDB=${dbRow?.connectionStatus || 'sin_config'}). Eliminando...`
+            );
+            const deleted = await deleteEvolutionInstance(evoInst.name);
+            if (!deleted) {
+              console.error(
+                `[Chatbot HealthCheck] No se pudo eliminar la instancia huérfana "${evoInst.name}" de Evolution GO.`
+              );
+            } else if (dbRow?.evolutionInstanceName) {
+              await clearDisconnectedInstanceConfig(dbRow.storeId);
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('[Chatbot HealthCheck]', (err as any)?.message || err);
+      }
+    };
+
+    const timer = setInterval(() => {
+      void runCheck();
+    }, ONE_HOUR_MS);
+    timer.unref?.();
+  }
+
+  return {
+    notifyOrderStatusChangeToWhatsapp,
+    startChatbotHealthMonitor,
+  };
+}

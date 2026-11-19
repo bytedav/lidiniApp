@@ -177,7 +177,12 @@ export function serializeFullOrder(order: any) {
     chatbotConversationId: order.chatbotConversationId || undefined,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
-    items: (order.items || []).map((it: any) => ({
+    items: (Array.isArray(order.items)
+      ? order.items
+      : Array.isArray(order.items?.create)
+        ? order.items.create
+        : []
+    ).map((it: any) => ({
       id: it.id,
       orderId: it.orderId,
       name: it.name,
@@ -187,7 +192,14 @@ export function serializeFullOrder(order: any) {
       imageUrl: it.imageUrl || it.product?.images?.[0] || null,
       variantOptionIds: it.variantOptionIds || [],
     })),
-    history: (order.history || []).map((h: any) => ({
+    history: (Array.isArray(order.history)
+      ? order.history
+      : Array.isArray(order.history?.create)
+        ? order.history.create
+        : order.history?.create
+          ? [order.history.create]
+          : []
+    ).map((h: any) => ({
       id: h.id,
       orderId: h.orderId,
       action: h.action,

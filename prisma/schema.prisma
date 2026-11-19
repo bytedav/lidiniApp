@@ -73,6 +73,7 @@ model Store {
   targetAudience          String               @default("")
   websiteUrl              String               @default("")
   lastPublishedAt         String               @default("")
+  currency                String               @default("PEN")
   webBuilderDraft         Json?
   webBuilderPublished     Json?
   transactions            BalanceTransaction[]
@@ -90,6 +91,8 @@ model Store {
   subscription            Subscription?
   news                    NewsItem[]
   chatbotConfig           ChatbotConfig?
+  chatbotAgentConfig      ChatbotAgentConfig?
+  chatbotAgentConfigVersions ChatbotAgentConfigVersion[]
   chatbotConversations    ChatbotConversation[]
   chatbotPaymentRequests  ChatbotPaymentRequest[]
   chatbotChannelConfigs   ChatbotChannelConfig[]
@@ -98,6 +101,9 @@ model Store {
   chatbotTemplates        ChatbotTemplate[]
   promotions              Promotion[]
   promotionHistory        PromotionHistory[]
+  productPriceHistory     ProductPriceHistory[]
+  stockMovements          StockMovement[]
+  aiActionLogs            AiActionLog[]
   shippingIntegrations    StoreShippingIntegration[]
   contactCustomFields     ContactCustomField[]
   contactSegments         ContactSegment[]
@@ -200,12 +206,16 @@ model Product {
   orderItems        OrderItem[]
   variants          ProductVariant[]
   promotionProducts PromotionProduct[]
+  priceHistory      ProductPriceHistory[]
+  stockMovements    StockMovement[]
   category          Category?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   store             Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, name])
   @@index([storeId, categoryId])
   @@index([storeId, isArchived])
+  @@index([storeId, isAvailable, isArchived])
+  @@index([storeId, sortOrder])
   @@index([storeId, barcode])
   @@index([storeId, sku])
   @@map("products")
@@ -243,6 +253,9 @@ model ProductVariantOption {
   variant       ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
 
   @@unique([variantId, name])
+  @@index([variantId])
+  @@index([sku])
+  @@index([barcode])
   @@map("product_variant_options")
 }
 
@@ -267,6 +280,7 @@ model BalanceTransaction {
   store         Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, status])
+  @@index([storeId, createdAt])
   @@index([storeId, operationCode])
   @@index([adminUserId])
   @@map("balance_transactions")
@@ -333,6 +347,10 @@ model Order {
   @@index([storeId, status])
   @@index([storeId, workflowStage])
   @@index([storeId, createdAt])
+  @@index([storeId, isTestOrder, createdAt])
+  @@index([storeId, customerPhone])
+  @@index([storeId, trackingCode])
+  @@index([storeId, status, createdAt])
   @@index([customerId])
   @@index([promotionId])
   @@index([chatbotConversationId])
@@ -362,6 +380,8 @@ model StoreCustomer {
   ordersCount         Int                       @default(0)
   totalSpent          Decimal                   @default(0.00) @db.Decimal(10, 2)
   lastOrderAt         DateTime?
+  memorySummary       String?
+  memoryUpdatedAt     DateTime?
   createdAt           DateTime                  @default(now())
   updatedAt           DateTime                  @default(now()) @updatedAt
   store               Store                     @relation(fields: [storeId], references: [id], onDelete: Cascade)
@@ -573,6 +593,8 @@ model Feedback {
   user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([storeId])
+  @@index([userId])
+  @@index([createdAt])
   @@map("feedbacks")
 }
 
@@ -593,6 +615,7 @@ model NewsItem {
 
   @@index([authorId])
   @@index([storeId])
+  @@index([isPublished, createdAt])
   @@map("news")
 }
 
@@ -994,11 +1017,16 @@ model ChatbotTemplate {
   storeId   String
   name      String
   content   String
+  shortcut  String?
+  category  String   @default("general")
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
   store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, createdAt])
+  @@index([storeId, isActive, sortOrder])
   @@map("chatbot_templates")
 }
 
@@ -1079,6 +1107,7 @@ model PromotionHistory {
   store             Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, createdAt(sort: Desc)], map: "promotion_history_store_idx")
+  @@index([storeId, targetPromotionId])
   @@index([targetPromotionId])
   @@map("promotion_history")
 }
@@ -1444,6 +1473,7 @@ model Campaign {
   recipients        CampaignRecipient[]
 
   @@index([storeId, type])
+  @@index([storeId, status])
   @@index([storeId, createdAt])
   @@index([segmentId])
   @@index([templateId])
@@ -1484,5 +1514,104 @@ model CampaignCustomColumn {
   @@unique([storeId, tableScope, key])
   @@index([storeId, tableScope, sortOrder])
   @@map("campaign_custom_columns")
+}
+
+/// TENANT: Configuración del Agente IA del Chatbot (borrador y snapshot publicado).
+model ChatbotAgentConfig {
+  storeId       String   @id
+  draftJson     Json     @default("{}")
+  publishedJson Json?
+  publishedAt   String?
+  updatedAt     DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  store         Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@map("chatbot_agent_configs")
+}
+
+/// TENANT: Versionado histórico de configuraciones publicadas del Agente IA para auditoría y rollback.
+model ChatbotAgentConfigVersion {
+  id            String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId       String
+  versionNumber Int
+  snapshotJson  Json
+  changeSummary String?
+  actorLabel    String   @default("Tienda")
+  publishedAt   DateTime @default(now()) @db.Timestamptz(6)
+  store         Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, versionNumber])
+  @@index([storeId, publishedAt(sort: Desc)])
+  @@map("chatbot_agent_config_versions")
+}
+
+/// TENANT: Bitácora persistente de cambios de precio por producto o variante (panel / masivo / Agente IA).
+model ProductPriceHistory {
+  id              String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId         String
+  productId       String
+  variantOptionId String?
+  oldPrice        Decimal  @db.Decimal(10, 2)
+  newPrice        Decimal  @db.Decimal(10, 2)
+  actorType       String   @default("panel")
+  actorLabel      String   @default("Tienda")
+  reason          String?
+  batchId         String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  store           Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt(sort: Desc)])
+  @@index([productId, createdAt(sort: Desc)])
+  @@index([batchId])
+  @@map("product_price_history")
+}
+
+/// TENANT: Libro mayor (Kardex) de movimientos de stock por producto o variante.
+model StockMovement {
+  id              String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId         String
+  productId       String
+  variantOptionId String?
+  orderId         String?
+  delta           Int
+  previousQty     Int?
+  newQty          Int?
+  movementType    String
+  actorType       String   @default("panel")
+  actorLabel      String   @default("Tienda")
+  notes           String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  store           Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt(sort: Desc)])
+  @@index([productId, createdAt(sort: Desc)])
+  @@index([orderId])
+  @@map("stock_movements")
+}
+
+/// TENANT: Bitácora persistente de ejecuciones de herramientas del Agente IA (preview, confirmación, rollback).
+model AiActionLog {
+  id             String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId        String
+  userId         String?
+  mode           String    @default("administracion")
+  channel        String    @default("panel")
+  conversationId String?
+  toolName       String
+  argsJson       Json      @default("{}")
+  beforeJson     Json?
+  afterJson      Json?
+  summary        String    @default("")
+  status         String    @default("executed")
+  reversible     Boolean   @default(false)
+  revertedAt     DateTime? @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  store          Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt(sort: Desc)])
+  @@index([storeId, toolName])
+  @@index([storeId, status])
+  @@map("ai_action_logs")
 }
 

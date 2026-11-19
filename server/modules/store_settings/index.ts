@@ -1,4 +1,5 @@
 import type { PlatformModule } from '../../core';
+import { invalidateStoreContextCache } from '../../chatbot/storeContext';
 import {
   storeSettingsGetSummaryToolArgsSchema,
   storeSettingsUpdateProfileToolArgsSchema,
@@ -138,5 +139,25 @@ export const storeSettingsModule: PlatformModule = {
     },
   ],
   emits: [],
-  subscribesTo: {},
+  subscribesTo: {
+    'product.price_changed': async (payload) => {
+      invalidateStoreLookupCache(payload.storeId);
+      invalidateStoreContextCache(payload.storeId);
+    },
+    'product.stock_changed': async (payload) => {
+      invalidateStoreLookupCache(payload.storeId);
+      invalidateStoreContextCache(payload.storeId);
+    },
+    'promotion.activated': async (payload) => {
+      invalidateStoreLookupCache(payload.storeId);
+      invalidateStoreContextCache(payload.storeId);
+    },
+    'agent.config_changed': async (payload) => {
+      invalidateStoreLookupCache(payload.storeId);
+      invalidateStoreContextCache(payload.storeId);
+    },
+    'order.status_changed': async (payload) => {
+      invalidateStoreContextCache(payload.storeId);
+    },
+  },
 };

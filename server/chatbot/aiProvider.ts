@@ -17,6 +17,7 @@ export interface AiProvider {
 type SupportedProviderName = 'openai-compatible' | 'anthropic' | 'gemini';
 
 const RETRY_DELAY_MS = 500;
+const MAX_BACKOFF_DELAY_MS = 8000;
 const ANTHROPIC_API_VERSION = '2023-06-01';
 const ANTHROPIC_MAX_TOKENS = 1024;
 const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1';
@@ -28,6 +29,24 @@ let missingConfigWarned = false;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function getConfiguredMaxRetries(): number {
+  const raw = Number(process.env.AI_MAX_RETRIES);
+  if (!Number.isFinite(raw) || raw < 0) return 1;
+  return Math.min(4, Math.trunc(raw));
+}
+
+function computeRetryDelayMs(attempt: number, retryAfterHeader?: string | null): number {
+  if (retryAfterHeader) {
+    const asNum = Number(retryAfterHeader.trim());
+    if (Number.isFinite(asNum) && asNum > 0) {
+      return Math.min(MAX_BACKOFF_DELAY_MS, Math.round(asNum * 1000));
+    }
+  }
+  const exp = RETRY_DELAY_MS * Math.pow(2, attempt);
+  const jitter = attempt > 0 ? Math.floor(Math.random() * 120) : 0;
+  return Math.min(MAX_BACKOFF_DELAY_MS, exp + jitter);
 }
 
 function normalizeProviderName(raw: string): SupportedProviderName | null {
@@ -46,6 +65,7 @@ interface HttpCallResult {
   ok: boolean;
   status: number;
   bodyText: string;
+  retryAfter?: string | null;
 }
 
 async function fetchJsonPost(
@@ -67,7 +87,12 @@ async function fetchJsonPost(
       signal: controller.signal,
     });
     const bodyText = await resp.text();
-    return { ok: resp.ok, status: resp.status, bodyText };
+    return {
+      ok: resp.ok,
+      status: resp.status,
+      bodyText,
+      retryAfter: resp.headers?.get?.('retry-after') || null,
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -80,9 +105,11 @@ async function executeWithRetry(params: {
   send: () => Promise<HttpCallResult>;
 }): Promise<HttpCallResult> {
   const startedAt = Date.now();
+  const maxRetries = getConfiguredMaxRetries();
+  const totalAttempts = maxRetries + 1;
   let lastErrorCode = 'UNKNOWN';
 
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < totalAttempts; attempt++) {
     try {
       const res = await params.send();
       const latencyMs = Date.now() - startedAt;
@@ -95,11 +122,12 @@ async function executeWithRetry(params: {
       }
 
       lastErrorCode = `HTTP_${res.status}`;
-      if (attempt === 0 && isRetryableStatus(res.status)) {
+      if (attempt < maxRetries && isRetryableStatus(res.status)) {
+        const delayMs = computeRetryDelayMs(attempt, res.retryAfter);
         console.warn(
-          `[Chatbot AI] Reintentando tras error transitorio: provider=${params.provider} model=${params.model} latencyMs=${latencyMs} code=${lastErrorCode}`
+          `[Chatbot AI] Reintentando (${attempt + 1}/${maxRetries}) en ${delayMs}ms tras error transitorio: provider=${params.provider} model=${params.model} latencyMs=${latencyMs} code=${lastErrorCode}`
         );
-        await sleep(RETRY_DELAY_MS);
+        await sleep(delayMs);
         continue;
       }
 
@@ -112,11 +140,12 @@ async function executeWithRetry(params: {
       const isTimeout = err?.name === 'AbortError' || err?.name === 'TimeoutError';
       lastErrorCode = isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR';
 
-      if (attempt === 0) {
+      if (attempt < maxRetries) {
+        const delayMs = computeRetryDelayMs(attempt);
         console.warn(
-          `[Chatbot AI] Reintentando tras fallo de red: provider=${params.provider} model=${params.model} latencyMs=${latencyMs} code=${lastErrorCode}`
+          `[Chatbot AI] Reintentando (${attempt + 1}/${maxRetries}) en ${delayMs}ms tras fallo de red: provider=${params.provider} model=${params.model} latencyMs=${latencyMs} code=${lastErrorCode}`
         );
-        await sleep(RETRY_DELAY_MS);
+        await sleep(delayMs);
         continue;
       }
 
@@ -412,12 +441,44 @@ export function getAiProvider(): AiProvider | null {
     return null;
   }
 
+  let primary: AiProvider;
   if (providerName === 'openai-compatible') {
-    cachedProvider = createOpenAiCompatibleProvider({ apiKey, model, baseUrl });
+    primary = createOpenAiCompatibleProvider({ apiKey, model, baseUrl });
   } else if (providerName === 'anthropic') {
-    cachedProvider = createAnthropicProvider({ apiKey, model, baseUrl });
+    primary = createAnthropicProvider({ apiKey, model, baseUrl });
   } else {
-    cachedProvider = createGeminiProvider({ apiKey, model, baseUrl });
+    primary = createGeminiProvider({ apiKey, model, baseUrl });
+  }
+
+  const fbProviderName = normalizeProviderName(process.env.AI_FALLBACK_PROVIDER || '');
+  const fbKey = (process.env.AI_FALLBACK_API_KEY || '').trim();
+  const fbModel = (process.env.AI_FALLBACK_MODEL || '').trim();
+  const fbBaseUrl = (process.env.AI_FALLBACK_BASE_URL || '').trim() || undefined;
+
+  if (fbProviderName && fbKey && fbModel) {
+    const secondary =
+      fbProviderName === 'openai-compatible'
+        ? createOpenAiCompatibleProvider({ apiKey: fbKey, model: fbModel, baseUrl: fbBaseUrl })
+        : fbProviderName === 'anthropic'
+          ? createAnthropicProvider({ apiKey: fbKey, model: fbModel, baseUrl: fbBaseUrl })
+          : createGeminiProvider({ apiKey: fbKey, model: fbModel, baseUrl: fbBaseUrl });
+
+    cachedProvider = {
+      name: primary.name,
+      async completeJson(req, opts) {
+        try {
+          return await primary.completeJson(req, opts);
+        } catch (primaryErr: any) {
+          console.warn(
+            `[Chatbot AI] Falló proveedor primario (${primary.name}); usando fallback (${secondary.name}):`,
+            primaryErr?.message || primaryErr
+          );
+          return secondary.completeJson(req, opts);
+        }
+      },
+    };
+  } else {
+    cachedProvider = primary;
   }
 
   return cachedProvider;

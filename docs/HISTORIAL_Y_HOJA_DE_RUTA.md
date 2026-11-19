@@ -11,12 +11,12 @@ Este documento registra **lo que ya está implementado y verificado** en el repo
 | **Fase 0** | Mapeo de plataforma (solo lectura) | **Completada y aprobada** | `docs/PLATAFORMA_MAPA.md` |
 | **Fase 1** | Auditoría de base de datos | **Completada y aprobada** | `docs/AUDITORIA_DB.md` |
 | **Fase 2** | Núcleo modular (`server/core/`) + EventBus + Feature Flags + validación Zod en runtime | **Completada y aprobada** | `server/core/types.ts`, `registry.ts`, `eventBus.ts`, `featureFlags.ts`, `docs/ARQUITECTURA_MODULOS.md` |
-| **Fase 3** | Refactor modular en 5 capas + extracción de `server.ts` y división de `chatbotRouter.ts` | **En progreso (~92%)** | 13 módulos en 5 capas completados (incluye `media_r2` y `store_settings` extraídos de `server.ts`); falta extraer `auth` de `server.ts`, refactorizar `chatbot` (`chatbotRouter.ts`) y conectar suscriptores de eventos |
-| **Fase 4** | Normalización de BD y migraciones SQL reversibles + historial + RLS tests | **Pendiente** | Pendiente tras cerrar Fase 3 |
-| **Fase 5** | Agente IA Administrativo y de Ventas con Gemini Function Calling (`@google/genai`), preview + confirmación + rollback | **Pendiente** | Carpeta `server/agent/` aún no creada |
-| **Fase 6** | Contexto enriquecido del negocio (`storeContext.ts`) + invalidación por eventos + herramienta de ayuda interna | **Pendiente** | `server/chatbot/storeContext.ts` (719 líneas) aún sin caché invalidada por `domainEventBus` |
-| **Fase 7** | Flujos deterministas + LLM, memoria CRM en conversaciones y resiliencia en `aiProvider.ts` | **Pendiente** | `server/chatbot/aiEngine.ts` (3,813 líneas) y `aiProvider.ts` (424 líneas) por endurecer |
-| **Fase 8** | Generador automático de `docs/PLATAFORMA_MAPA.md`, suite `npm run eval:agent`, tests de contrato y CI | **Pendiente** | Scripts de evaluación y pruebas de contrato por crear |
+| **Fase 3** | Refactor modular en 5 capas + extracción de `server.ts` y división de `chatbotRouter.ts` | **Completada y verificada** | Los 15 módulos en `server/modules/` completos (`auth` y `chatbot` incluidos); `server.ts` reducido a 554 líneas y `chatbotRouter.ts` a 55 líneas; `inputSchema` Zod en el 100% de herramientas; suscriptores `domainEventBus` conectados; 6/6 suites de regresión en verde |
+| **Fase 4** | Normalización de BD y migraciones SQL reversibles + historial + RLS tests | **Completada y verificada** | `prisma/schema.prisma` (1,617 líneas), `prisma/migrations/20261211000000_fase4_normalization_rls_and_audit_tables/` (`migration.sql` + `rollback.sql`), `chatbot_agent_configs` con RLS, fix `admin_delete_store`, `product_price_history`, `stock_movements`, `chatbot_agent_config_versions`, `ai_action_logs`, `memorySummary`/`memoryUpdatedAt` en `StoreCustomer` |
+| **Fase 5** | Agente IA Administrativo y de Ventas con Gemini Function Calling (`@google/genai`), preview + confirmación + rollback | **Completada y verificada** | `server/agent/` (`agentService.ts`, `agentRouter.ts`, `toolBridge.ts`, `confirmationStore.ts`, `promptGuard.ts`, `platformHelp.ts`, `types.ts`, `index.ts`) montado en `/api/agent` (`server.ts`, 564 líneas) |
+| **Fase 6** | Contexto enriquecido del negocio (`storeContext.ts`) + invalidación por eventos + herramienta de ayuda interna | **Completada y verificada** | `server/chatbot/storeContext.ts` (872 líneas: moneda dinámica, `promotions[]` unificado, `buildCompactStoreSummaryForPrompt`, caché por `storeId` invalidada por `domainEventBus`) + `platform_help_search` desde `docs/PLATAFORMA_MAPA.md` |
+| **Fase 7** | Flujos deterministas + LLM, memoria CRM en conversaciones y resiliencia en `aiProvider.ts` | **Completada y verificada** | `server/chatbot/aiProvider.ts` (485 líneas: `Retry-After`, backoff con jitter, `AI_MAX_RETRIES`, cadena `AI_FALLBACK_PROVIDER`), `aiEngine.ts` (3,820 líneas) con resumen compacto + memoria CRM y persistencia `upsertCustomerMemorySummaryInRepo` en `chatbotRepo.ts` |
+| **Fase 8** | Generador automático de `docs/PLATAFORMA_MAPA.md`, suite `npm run eval:agent`, tests de contrato y CI | **Completada y verificada** | `scripts/generate_platform_map.ts` (99 líneas), `scripts/test_module_contracts.ts` (227 líneas — 15 módulos / 39 tools), `scripts/eval_agent.ts` (326 líneas — 7/7 evals) y scripts en `package.json` (`docs:map`, `test:contracts`, `eval:agent`) |
 
 ---
 
@@ -46,50 +46,44 @@ El estándar de arquitectura para cada módulo en `server/modules/<modulo>/` con
 | **`admin_saas`** | `index.ts` (205), `adminSaasRouter.ts` (54), `storesRoutes.ts` (283), `plansBillingRoutes.ts` (157), `contentRoutes.ts` (259), `securityMaintenanceRoutes.ts` (234), `adminSaasService.ts` (1,357), `adminSaasRepo.ts` (836), `adminSaasSchemas.ts` (104) | Creados `adminSaasSchemas.ts` y `adminSaasRepo.ts`; eliminado acceso directo a `prisma.*` en servicio/routers; router de 813 líneas dividido en 4 sub-routers por subdominio + orquestador; `inputSchema` Zod conectado en `admin_saas_get_metrics` y `admin_saas_list_pending_recharges`. |
 | **`media_r2`** | `index.ts` (110), `mediaR2Router.ts` (267), `mediaR2Service.ts` (919), `mediaR2Repo.ts` (247), `mediaR2Schemas.ts` (20) | Extraído de `server.ts` (reduciendo `server.ts` de 3,900 a 2,694 líneas); sirve `/uploads/*`, `/api/r2/*` y `/api/media/private` (AES-256-GCM + `Range` + rate limiters); registrado en `server/modules/index.ts`; `inputSchema` Zod en `media_r2_status`. |
 | **`store_settings`** | `index.ts` (142), `storeSettingsRouter.ts` (111), `storeSettingsService.ts` (544), `storeSettingsRepo.ts` (562), `storeSettingsSchemas.ts` (24) | Extraído de `server.ts` (reduciendo `server.ts` de 2,694 a 1,829 líneas); incluye caché de resumen de tienda (`getCachedStoreSummary`) y rubros, consultas `fullStore` SQL/Prisma, `GET /api/rubros`, `GET /api/store/:slug` y `POST /api/store/settings`; registrado en `server/modules/index.ts`; `inputSchema` Zod en `store_settings_get_summary` y `store_settings_update_profile`. |
+| **`auth`** | `index.ts` (117), `authRouter.ts` (150), `authService.ts` (1,041), `authRepo.ts` (533), `authSchemas.ts` (19) | Extraído de `server.ts` (reduciendo `server.ts` de 1,829 a 554 líneas); JWKS/Supabase Auth, sesión multi-tenant, caché de usuario, middlewares `requireAuth`/`requireStore`/`requireAdmin`; `inputSchema` Zod en tools de sesión. |
+| **`chatbot`** | `index.ts` (245), `chatbotService.ts` (266), `chatbotRepo.ts` (417), `chatbotSchemas.ts` (67), `chatbotRuntime.ts` (896), `chatbotAiOrchestrator.ts` (1,025), `channelRoutes.ts` (605), `inboxRoutes.ts` (1,092), `agentConfigRoutes.ts` (284), `webhookHandler.ts` (1,221), `adminAndMonitorRoutes.ts` (332) | `server/chatbot/chatbotRouter.ts` reducido de 5,308 a 55 líneas delegando en sub-routers por responsabilidad; creación de pedidos del bot unificada vía `ordersService.createFullOrder`; 4 tools con `inputSchema` Zod; suscriptores `domainEventBus` conectados en `chatbot/index.ts` y `store_settings/index.ts`. |
 
 ### 2.2 Módulos PENDIENTES de completar sus 5 capas en Fase 3
 
-| Orden sugerido | Módulo / Dominio | Estado actual verificado | Qué falta hacer |
-|---|---|---|---|
-| **1 (Siguiente)** | **Dominio `auth` inline en `server.ts`** (1,829 líneas) | Endpoints de autenticación aún montados en `server.ts`:<br>- `auth`: líneas `774`, `821`, `1387`, `1581`, `1664` (`/api/auth/*`) + helpers de sesión Supabase/JWKS/`userCache` | Extraer `auth` a `server/modules/auth/` en 5 capas y dejar `server.ts` únicamente con bootstrap, middlewares globales y montaje de routers. |
-| **2** | **`chatbot` + `server/chatbot/`** | `server/modules/chatbot/` tiene `index.ts` (221) y `chatbotService.ts` (266), pero la lógica pesada sigue en `server/chatbot/chatbotRouter.ts` (**5,307 líneas**) y `chatbotStoreRepo.ts` (**2,700 líneas**). Además `chatbotRouter.ts:1988-2075` sigue creando pedidos con `prisma.order.create` directo. | Dividir `chatbotRouter.ts` en sub-routers por responsabilidad (webhooks, Evolution/QR WhatsApp, SSE realtime, inbox/mensajes, agent-config/simulación, Shalom/recordatorios, admin overview); mover creación de pedidos del chatbot hacia `ordersService.createFullOrder`; completar `chatbotSchemas.ts` e `inputSchema` en tools. |
-| **3** | **Suscripciones de eventos entre módulos** | `domainEventBus` opera en `server/core/eventBus.ts`, falta conectar suscriptores de invalidación de caché y auditoría | Conectar suscriptores reales entre módulos (p. ej. invalidación de `storeContext` y cachés de tienda ante `product.*`, `promotion.activated`, `agent.config_changed`). |
+*Ninguno.* Los 15 módulos de `server/modules/` (`promotions`, `catalog`, `orders`, `crm`, `campaigns`, `shipping_payments`, `reports`, `plans_billing`, `mi_web`, `caja`, `admin_saas`, `media_r2`, `store_settings`, `auth`, `chatbot`) cumplen el contrato `PlatformModule` con capas separadas, validación Zod en el 100% de sus herramientas y suscripciones de eventos conectadas.
 
 ---
 
-## 3. Pendientes de Fases 4 a 8 (Hoja de Ruta Posterior a Fase 3)
+## 3. Alcance Implementado y Verificado en Fases 4 a 8
 
-### Fase 4 — Normalización de Base de Datos y Migraciones
-- Diagrama Mermaid del esquema objetivo antes/después.
-- Migraciones Prisma incrementales y reversibles (patrón expandir → backfill → verificar → contraer) para corregir hallazgos de `docs/AUDITORIA_DB.md`:
-  - Corregir bug SQL en `admin_delete_store` (`"pickupDayId"` vs columna real en `shipping_pickup_time_slots`).
-  - Incorporar `chatbot_agent_configs` explícitamente en `prisma/schema.prisma` + políticas RLS.
-  - Consolidar `StoreCustomer` como única fuente de verdad de contacto, perfil/envíos/pagos y plantillas unificadas.
-  - Crear tablas de trazabilidad/auditoría: `product_price_history`, `stock_movements`, `chatbot_agent_config_versions` y `ai_action_logs`.
-  - Corregir y verificar scripts SQL de aislamiento multi-tenant (`prisma/tests/rls_security_test.sql` y `tenant_isolation_test.sql`).
+### Fase 4 — Normalización de Base de Datos y Migraciones *(Completada y verificada)*
+- `prisma/migrations/20261211000000_fase4_normalization_rls_and_audit_tables/migration.sql` y su script de reversión `rollback.sql`.
+- Corrección SQL en `admin_delete_store` (`"pickupDayId"` en `shipping_pickup_time_slots`).
+- Incorporación explícita de `chatbot_agent_configs` en `prisma/schema.prisma` con políticas RLS multi-tenant.
+- Creación de tablas de trazabilidad/auditoría y memoria: `product_price_history`, `stock_movements`, `chatbot_agent_config_versions`, `ai_action_logs`, más `memorySummary` y `memoryUpdatedAt` en `StoreCustomer`.
+- Scripts SQL de aislamiento multi-tenant (`prisma/tests/rls_security_test.sql` y `tenant_isolation_test.sql`) y validación `prisma validate` OK.
 
-### Fase 5 — Agente IA Conectado a Toda la Plataforma (`server/agent/`)
-- Motor de **Gemini Function Calling** (`@google/genai`) alimentado dinámicamente por `moduleRegistry.getAgentCatalogForStore(prisma, storeId)` (todos los `inputSchema` Zod ya quedarán listos al cierre de Fase 3).
-- Separación estricta de capacidades y permisos entre:
-  - **Modo VENTAS** (cliente final en WhatsApp/Web): solo lectura catálogo/promociones/envíos + creación de pedido/consulta de estado.
-  - **Modo ADMINISTRACIÓN** (dueño verificado): gestión masiva/unitaria de precios, stock, promociones, pedidos, campañas y reportes.
-- Flujo obligatorio en herramientas mutantes (`requiresConfirmation: true`): **vista previa del impacto → confirmación explícita del dueño → ejecución → registro en `ai_action_logs` → soporte de rollback**.
-- Guardas contra *prompt injection* en contexto de cliente final.
+### Fase 5 — Agente IA Conectado a Toda la Plataforma (`server/agent/`) *(Completada y verificada)*
+- Motor de **Gemini Function Calling** (`@google/genai`, `gemini-4-hydrogen`) en `server/agent/agentService.ts` (457 líneas) alimentado dinámicamente por `moduleRegistry.getAgentCatalogForStore` vía `server/agent/toolBridge.ts` (277 líneas), más fallback determinístico cuando no hay API key configurada.
+- Separación estricta en `server/agent/promptGuard.ts` (106 líneas):
+  - **Modo `ventas`**: limitado a herramientas read-only (`SALES_MODE_ALLOWED_TOOLS` y `SALES_MODE_READONLY_PERMISSIONS`), detección de *prompt injection* (`detectPromptInjectionSignals`) y sanitización de entradas de clientes.
+  - **Modo `administracion`**: exige actor dueño/admin verificado, rechaza con `UNAUTHORIZED_ADMIN_AGENT_MODE` a clientes finales e incluye `platform_help_search`.
+- Flujo de 2 pasos en `server/agent/confirmationStore.ts` (965 líneas): vista previa del impacto (`pendingConfirmation`) → confirmación explícita (`POST /api/agent/confirm`) → registro en `ai_action_logs` → reversión completa (`POST /api/agent/rollback/:logId`), montado en `/api/agent` desde `server.ts`.
 
-### Fase 6 — Conocimiento Profundo del Negocio y la Plataforma
-- Enriquecer `server/chatbot/storeContext.ts` (horarios, métodos de pago, zonas/tarifas de envío, puntos de recojo, promociones vigentes, políticas, variaciones de precios).
-- Caché por `storeId` invalidada automáticamente mediante `domainEventBus` (`product.*`, `promotion.activated`, `agent.config_changed`, etc.).
-- Herramienta interna de ayuda de plataforma derivada de `docs/PLATAFORMA_MAPA.md` para responder dudas del dueño sobre cómo usar cada módulo.
+### Fase 6 — Conocimiento Profundo del Negocio y la Plataforma *(Completada y verificada)*
+- `server/chatbot/storeContext.ts` (872 líneas): resolución dinámica de moneda (`PEN`, `USD`, `MXN`, `COP`, `CLP`, `ARS`, `UYU`, `BOB`, `PYG`, `BRL`, `EUR`, etc.), catálogo unificado `promotions[]` (`ChatbotUnifiedPromotion`), `buildCompactStoreSummaryForPrompt()` y campos CRM `memorySummary`/`memoryUpdatedAt`.
+- Caché por `storeId` invalidada automáticamente mediante suscriptores de `domainEventBus` en `server/modules/chatbot/index.ts` y `server/modules/store_settings/index.ts` ante `product.price_changed`, `product.stock_changed`, `promotion.activated`, `agent.config_changed`, `order.status_changed` y `contact.updated`.
+- Herramienta interna `platform_help_search` en `server/agent/platformHelp.ts` (177 líneas) respaldada por `docs/PLATAFORMA_MAPA.md` y el estado activo de módulos por tienda en `moduleRegistry`.
 
-### Fase 7 — Inteligencia Conversacional, Memoria y Resiliencia
-- Mantener flujos deterministas de alta confiabilidad combinados con negociación/intenciones vía LLM.
-- Memoria estructurada de conversación en CRM (`StoreCustomer` + resúmenes de conversación).
-- Resiliencia en `server/chatbot/aiProvider.ts`: timeouts por llamada, reintentos con *backoff*, manejo de errores y degradación controlada cuando el proveedor falle.
+### Fase 7 — Inteligencia Conversacional, Memoria y Resiliencia *(Completada y verificada)*
+- `server/chatbot/aiProvider.ts` (485 líneas): reintentos configurables (`AI_MAX_RETRIES`, default `1` = 2 intentos), *exponential backoff* con jitter, soporte del header `Retry-After` y cadena de proveedor fallback opcional (`AI_FALLBACK_PROVIDER` / `AI_FALLBACK_API_KEY` / `AI_FALLBACK_MODEL` / `AI_FALLBACK_BASE_URL`).
+- `server/chatbot/aiEngine.ts` (3,820 líneas) y `server/modules/chatbot/chatbotRepo.ts` + `chatbotAiOrchestrator.ts`: flujos deterministas de checkout intactos enriquecidos con resumen compacto del negocio, promociones unificadas y persistencia de resumen conversacional en `StoreCustomer.memorySummary` (`upsertCustomerMemorySummaryInRepo`).
 
-### Fase 8 — Observabilidad, Evals y Pruebas de Contrato
-- Script generador que mantenga sincronizado `docs/PLATAFORMA_MAPA.md` desde `moduleRegistry` (fuente única de verdad).
-- Suite de evaluación automatizada del agente (`npm run eval:agent`) y pruebas de contrato para cada `PlatformModule`.
-- Verificación integral (`compile_applet`, `tsc --noEmit`, `prisma validate`, tests de contrato).
+### Fase 8 — Observabilidad, Evals y Pruebas de Contrato *(Completada y verificada)*
+- `scripts/generate_platform_map.ts` (99 líneas, `npm run docs:map` y `--check`): mantiene sincronizada la sección viva de `docs/PLATAFORMA_MAPA.md` con `moduleRegistry` (15 módulos, 39 tools, 39/39 esquemas Zod).
+- `scripts/test_module_contracts.ts` (227 líneas, `npm run test:contracts`): valida registro único de los 15 módulos, contratos Zod del 100% de herramientas, gating por toggles/overrides/`requiresPlan`, permisos multi-tenant y aislamiento de errores en `domainEventBus`.
+- `scripts/eval_agent.ts` (326 líneas, `npm run eval:agent`): valida las 7 evaluaciones de seguridad, prompt injection, separación ventas/administración, preview → confirmación → `AiActionLog` → rollback, ayuda interna e invalidación de caché por eventos.
 
 ---
 
@@ -111,6 +105,11 @@ El estándar de arquitectura para cada módulo en `server/modules/<modulo>/` con
 14. **Fase 3 — `admin_saas`**: creación de `adminSaasSchemas.ts` y `adminSaasRepo.ts`, división de `adminSaasRouter.ts` en `storesRoutes.ts`, `plansBillingRoutes.ts`, `contentRoutes.ts` y `securityMaintenanceRoutes.ts`, validación Zod HTTP e `inputSchema` Zod en tools (`admin_saas_get_metrics`, `admin_saas_list_pending_recharges`). *(Verificado: build, lint, prisma validate OK).*
 15. **Fase 3 — `media_r2` (extracción desde `server.ts`)**: creación de `server/modules/media_r2/` en 5 capas (`mediaR2Schemas.ts`, `mediaR2Repo.ts`, `mediaR2Service.ts`, `mediaR2Router.ts`, `index.ts`), registro en `server/modules/index.ts` y reducción de `server.ts` de 3,900 a 2,694 líneas. *(Verificado: build, lint, prisma validate OK).*
 16. **Fase 3 — `store_settings` (extracción desde `server.ts`)**: creación de `server/modules/store_settings/` en 5 capas (`storeSettingsSchemas.ts`, `storeSettingsRepo.ts`, `storeSettingsService.ts`, `storeSettingsRouter.ts`, `index.ts`), registro en `server/modules/index.ts`, reducción de `server.ts` de 2,694 a 1,829 líneas e `inputSchema` Zod en `store_settings_get_summary` y `store_settings_update_profile`. *(Verificado: build, lint, prisma validate OK).*
+17. **Fase 3 — `auth` (extracción desde `server.ts`)**: creación de `server/modules/auth/` en 5 capas (`authSchemas.ts`, `authRepo.ts`, `authService.ts`, `authRouter.ts`, `index.ts`), dejando `server.ts` en 554 líneas enfocadas en bootstrap, middlewares globales y montaje modular.
+18. **Fase 3 — `chatbot` + unificación de pedidos + suscriptores `domainEventBus` + cierre de Fase 3**: división de `chatbotRouter.ts` (5,308 → 55 líneas) hacia `server/modules/chatbot/` (`channelRoutes`, `inboxRoutes`, `agentConfigRoutes`, `webhookHandler`, `adminAndMonitorRoutes`, `chatbotRuntime`, `chatbotAiOrchestrator`, `chatbotRepo`, `chatbotSchemas`); creación de pedidos del chatbot unificada vía `ordersService.createFullOrder`; `inputSchema` Zod en el 100% de las tools; suscriptores de invalidación de caché conectados en `chatbot` y `store_settings`; corrección en `resolveStoreDebounceMs`, `aiEngine.ts` (escalado silencioso a `PERSONAL`) y guardas de mock en `ordersRepo.ts`. *(Verificado: `test_private_media_security.ts`, `test_chatbot_lid_webhook.ts`, `test_chatbot_retention.ts`, `test_chatbot_fixes.ts`, `test_chatbot_order_flow.ts`, `test_ai_provider.ts` — 6/6 en verde).*
+19. **Fase 4 — Normalización SQL reversible, auditoría y memoria CRM**: migración `prisma/migrations/20261211000000_fase4_normalization_rls_and_audit_tables/migration.sql` (+ `rollback.sql`), incorporación de `chatbot_agent_configs` con RLS en `prisma/schema.prisma`, corrección de `admin_delete_store`, creación de `product_price_history`, `stock_movements`, `chatbot_agent_config_versions` y `ai_action_logs`, campos `memorySummary`/`memoryUpdatedAt` en `StoreCustomer` y pruebas RLS en `prisma/tests/`. *(Verificado: `prisma validate` + `tsc --noEmit` en verde).*
+20. **Fases 5, 6 y 7 — Agente IA conectado a `moduleRegistry`, `storeContext` con caché e invalidación por eventos y resiliencia de proveedor**: creación de `server/agent/` (`types.ts`, `promptGuard.ts`, `platformHelp.ts`, `confirmationStore.ts`, `toolBridge.ts`, `agentService.ts`, `agentRouter.ts`, `index.ts`) conectado a `/api/agent` en `server.ts`; separación `ventas`/`administracion`, preview → confirmación → `AiActionLog` → rollback y herramienta `platform_help_search`; actualización de `server/chatbot/storeContext.ts` (872 líneas), `aiProvider.ts` (485 líneas) y `aiEngine.ts` (3,820 líneas) con moneda dinámica, `promotions[]` unificado, caché invalidada por `domainEventBus`, backoff/fallback y memoria CRM persistente (`upsertCustomerMemorySummaryInRepo`).
+21. **Fase 8 — Generador de mapa vivo, pruebas de contrato y suite `eval:agent`**: creación de `scripts/generate_platform_map.ts` (99 líneas), `scripts/test_module_contracts.ts` (227 líneas) y `scripts/eval_agent.ts` (326 líneas) con scripts `docs:map`, `test:contracts` y `eval:agent` en `package.json`. *(Verificado: `generate_platform_map.ts --check`, `npm run test:contracts` [15 módulos / 39 tools], `npm run eval:agent` [7/7 evals], 6/6 scripts de regresión, `prisma validate`, `compile_applet`, `lint_applet` y servidor vivo en puerto `3000` en verde).*
 
 
 
