@@ -39,6 +39,7 @@ import {
   openGlobalFeedbackModal,
   publishAgentSnapshot,
   saveWorkspaceConfigSection,
+  serializeAgentBundleForBackend,
   SellerFlowsConfig,
   SellerMessagesConfig,
   SellerPersonalityConfig,
@@ -51,6 +52,7 @@ import {
   generateAgentResponse,
   interpretCopilotFlowCommand,
 } from '../../services/agentEngineService';
+import { simulateChatbotApi } from '../../services/chatbotService';
 import { SellerPageHeader, SaveSyncStatus, formatPublishedTimestamp } from './SellerPageHeader';
 import { notifyAction } from '../../components/ActionToast';
 import {
@@ -100,6 +102,7 @@ interface SharedSellerSubViewProps {
 
 export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
   settings,
+  products = [],
   productsCount = 0,
   onNavigateSubTab,
 }) => {
@@ -116,6 +119,23 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
   const [toneInfoOpen, setToneInfoOpen] = useState(false);
 
+  useEffect(() => {
+    const sync = (evt?: Event) => {
+      const detail = (evt as CustomEvent<{ section?: string }> | undefined)?.detail;
+      if (detail?.section === 'personality') return;
+      const latest = loadWorkspaceConfig(settings.username, {
+        storeName: settings.businessName,
+        email: settings.email,
+        phone: settings.whatsappNumber,
+        country: settings.country,
+      });
+      setConfig(latest.personality);
+      setHasPendingChanges(Boolean(latest.sellerOverview?.hasUnpublishedDraft));
+    };
+    window.addEventListener('lidini:workspace-cfg-changed', sync);
+    return () => window.removeEventListener('lidini:workspace-cfg-changed', sync);
+  }, [settings.username, settings.businessName, settings.email, settings.whatsappNumber, settings.country]);
+
   const patchConfig = (patch: Partial<SellerPersonalityConfig>) => {
     setConfig((prev) => {
       const next = { ...prev, ...patch };
@@ -127,20 +147,23 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
     setSaveStatus('unsaved');
   };
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     setSaveStatus('saving');
-    window.setTimeout(() => {
-      const stamp = formatPublishedTimestamp(new Date());
-      setConfig((prev) => {
-        const next = { ...prev, lastPublishedAt: stamp };
-        saveWorkspaceConfigSection(settings.username, 'personality', next);
-        return next;
-      });
-      publishAgentSnapshot(settings.username, stamp);
-      setHasPendingChanges(false);
-      setSaveStatus('saved-now');
-      notifyAction('Personalidad del vendedor publicada correctamente', 'success');
-    }, 250);
+    const stamp = formatPublishedTimestamp(new Date());
+    setConfig((prev) => {
+      const next = { ...prev, lastPublishedAt: stamp };
+      saveWorkspaceConfigSection(settings.username, 'personality', next);
+      return next;
+    });
+    const ok = await publishAgentSnapshot(settings.username, stamp, settings.id);
+    setHasPendingChanges(false);
+    setSaveStatus('saved-now');
+    notifyAction(
+      ok
+        ? 'Personalidad del vendedor publicada en vivo'
+        : 'Personalidad guardada localmente (reintenta publicar al reconectar)',
+      ok ? 'success' : 'info'
+    );
   };
 
   const toneOptions: Array<{
@@ -467,7 +490,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                   return generateAgentResponse({
                     bundle: { ...bundle, personality: config },
                     settings,
-                    products: [],
+                    products,
                     userMessage: 'Hola, ¿qué productos tienes?',
                     mode: 'borrador',
                   }).text;
@@ -521,6 +544,23 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
   const [showSituationsTooltip, setShowSituationsTooltip] = useState(false);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
 
+  useEffect(() => {
+    const sync = (evt?: Event) => {
+      const detail = (evt as CustomEvent<{ section?: string }> | undefined)?.detail;
+      if (detail?.section === 'messages') return;
+      const latest = loadWorkspaceConfig(settings.username, {
+        storeName: settings.businessName,
+        email: settings.email,
+        phone: settings.whatsappNumber,
+        country: settings.country,
+      });
+      setConfig(latest.messages);
+      setHasPendingChanges(Boolean(latest.sellerOverview?.hasUnpublishedDraft));
+    };
+    window.addEventListener('lidini:workspace-cfg-changed', sync);
+    return () => window.removeEventListener('lidini:workspace-cfg-changed', sync);
+  }, [settings.username, settings.businessName, settings.email, settings.whatsappNumber, settings.country]);
+
   const patchConfig = (patch: Partial<SellerMessagesConfig>) => {
     setConfig((prev) => {
       const next = { ...prev, ...patch };
@@ -532,20 +572,23 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
     setSaveStatus('unsaved');
   };
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     setSaveStatus('saving');
-    window.setTimeout(() => {
-      const stamp = formatPublishedTimestamp(new Date());
-      setConfig((prev) => {
-        const next = { ...prev, lastPublishedAt: stamp };
-        saveWorkspaceConfigSection(settings.username, 'messages', next);
-        return next;
-      });
-      publishAgentSnapshot(settings.username, stamp);
-      setHasPendingChanges(false);
-      setSaveStatus('saved-now');
-      notifyAction('Reglas y mensajes publicados correctamente', 'success');
-    }, 250);
+    const stamp = formatPublishedTimestamp(new Date());
+    setConfig((prev) => {
+      const next = { ...prev, lastPublishedAt: stamp };
+      saveWorkspaceConfigSection(settings.username, 'messages', next);
+      return next;
+    });
+    const ok = await publishAgentSnapshot(settings.username, stamp, settings.id);
+    setHasPendingChanges(false);
+    setSaveStatus('saved-now');
+    notifyAction(
+      ok
+        ? 'Reglas y mensajes publicados en vivo'
+        : 'Mensajes guardados localmente (reintenta publicar al reconectar)',
+      ok ? 'success' : 'info'
+    );
   };
 
   const toggleSituation = (label: string) => {
@@ -1757,6 +1800,8 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
 
   // Live Chat simulator state
   const [simInput, setSimInput] = useState('');
+  const [isSimTyping, setIsSimTyping] = useState(false);
+  const [simTestMode, setSimTestMode] = useState<'borrador' | 'publicado'>('borrador');
   const [simConvState, setSimConvState] = useState<AgentConversationState>({
     currentNodeId: 'saludo',
     turnCount: 0,
@@ -1764,7 +1809,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   });
   const [activeFlowLabel, setActiveFlowLabel] = useState<string>('Saludo');
   const [simMessages, setSimMessages] = useState<
-    Array<{ id: string; sender: 'user' | 'bot'; text: string; time: string; stepTitle?: string }>
+    Array<{ id: string; sender: 'user' | 'bot'; text: string; time: string; stepTitle?: string; sources?: string[] }>
   >([
     {
       id: 'm1',
@@ -1780,8 +1825,25 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   const copilotEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    const sync = (evt?: Event) => {
+      const detail = (evt as CustomEvent<{ section?: string }> | undefined)?.detail;
+      if (detail?.section === 'flows') return;
+      const latest = loadWorkspaceConfig(settings.username, {
+        storeName: settings.businessName,
+        email: settings.email,
+        phone: settings.whatsappNumber,
+        country: settings.country,
+      });
+      setConfig(latest.flows);
+      setHasUnsaved(Boolean(latest.sellerOverview?.hasUnpublishedDraft));
+    };
+    window.addEventListener('lidini:workspace-cfg-changed', sync);
+    return () => window.removeEventListener('lidini:workspace-cfg-changed', sync);
+  }, [settings.username, settings.businessName, settings.email, settings.whatsappNumber, settings.country]);
+
+  useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [simMessages]);
+  }, [simMessages, isSimTyping]);
 
   useEffect(() => {
     copilotEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -1859,13 +1921,18 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     return items;
   }, [config.nodes, config.edges, hasUnsaved]);
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     const stamp = formatPublishedTimestamp(new Date());
     updateFlows((prev) => ({ ...prev, lastPublishedAt: stamp }), false);
-    publishAgentSnapshot(settings.username, stamp);
+    const ok = await publishAgentSnapshot(settings.username, stamp, settings.id);
     setHasUnsaved(false);
     setSavedNowTick(true);
-    notifyAction('Flujos y reglas publicados para Maya', 'success');
+    notifyAction(
+      ok
+        ? 'Flujos y reglas publicados en vivo'
+        : 'Flujo guardado localmente (reintenta publicar al reconectar)',
+      ok ? 'success' : 'info'
+    );
   };
 
   const handleUndo = () => {
@@ -2158,13 +2225,21 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     notifyAction('Cambios descartados al flujo base');
   };
 
-  const handleSendSimMessage = (e?: React.FormEvent) => {
+  const handleSendSimMessage = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const q = simInput.trim();
-    if (!q) return;
+    if (!q || isSimTyping) return;
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const userMsg = { id: `u-${Date.now()}`, sender: 'user' as const, text: q, time: timeStr };
+    const recentHistory = simMessages.slice(-8).map((m) => ({
+      sender: m.sender === 'user' ? 'client' : 'ai',
+      text: m.text,
+    }));
+
+    setSimMessages((prev) => [...prev, userMsg]);
+    setSimInput('');
+    setIsSimTyping(true);
 
     const bundle = loadWorkspaceConfig(settings.username, {
       storeName: settings.businessName,
@@ -2172,22 +2247,57 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       phone: settings.whatsappNumber,
       country: settings.country,
     });
+    const draftBundle = { ...bundle, flows: config };
+
+    const apiRes = await simulateChatbotApi(
+      {
+        message: q,
+        mode: simTestMode,
+        draftOverride: simTestMode === 'borrador' ? serializeAgentBundleForBackend(draftBundle) : undefined,
+        conversationState: simConvState,
+        recentHistory,
+        customerName: 'Cliente de prueba',
+      },
+      settings.username,
+      settings.id
+    );
+
+    if (apiRes.success && apiRes.replyText) {
+      const nextNodeId = apiRes.activeNodeId || simConvState.currentNodeId;
+      const nextStepTitle = apiRes.activeNodeTitle || activeFlowLabel;
+      if (apiRes.nextState) setSimConvState(apiRes.nextState);
+      if (nextNodeId) setHighlightedNodeId(nextNodeId);
+      if (nextStepTitle) setActiveFlowLabel(nextStepTitle);
+
+      setSimMessages((prev) => [
+        ...prev,
+        {
+          id: `b-${Date.now() + 1}`,
+          sender: 'bot',
+          text: apiRes.replyText!,
+          time: timeStr,
+          stepTitle: nextStepTitle,
+          sources: apiRes.matchedSources,
+        },
+      ]);
+      setIsSimTyping(false);
+      return;
+    }
+
+    // Respaldo local en caso de estar desconectado del backend
     const res = generateAgentResponse({
-      bundle: { ...bundle, flows: config },
+      bundle: draftBundle,
       settings,
       products,
       userMessage: q,
-      mode: 'borrador',
+      mode: simTestMode,
       conversationState: simConvState,
     });
-
     setSimConvState(res.nextState);
     setHighlightedNodeId(res.activeNodeId);
     setActiveFlowLabel(res.activeNodeTitle);
-    setSimInput('');
     setSimMessages((prev) => [
       ...prev,
-      userMsg,
       {
         id: `b-${Date.now() + 1}`,
         sender: 'bot',
@@ -2196,6 +2306,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         stepTitle: res.activeNodeTitle,
       },
     ]);
+    setIsSimTyping(false);
   };
 
   const handleSendCopilot = (e: React.FormEvent) => {
@@ -2670,8 +2781,8 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         {/* Left Split Pane for Live Chat Mode */}
         {config.mode === 'chat' && (
           <div className="w-full lg:w-[43%] xl:w-[41%] border-b lg:border-b-0 lg:border-r border-slate-200/90 bg-white flex flex-col min-h-[280px] lg:min-h-0 shrink-0">
-            <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 text-[12.5px]">
-              <div className="flex items-center gap-3">
+            <div className="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -2684,17 +2795,33 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                         sender: 'bot',
                         text:
                           config.nodes.find((n) => n.id === 'saludo')?.messages?.[0] ||
-                          `¡Hola! Soy Maya de ${settings.businessName || 'la tienda'}. ¿En qué te ayudo?`,
+                          `¡Hola! Soy ${loadWorkspaceConfig(settings.username).personality.sellerName || 'Maya'} de ${settings.businessName || 'la tienda'}. ¿En qué te ayudo?`,
                         time: '09:50',
                         stepTitle: 'Saludo',
                       },
                     ]);
                   }}
-                  className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
+                  className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
                 >
                   <IoAddOutline className="w-4 h-4" />
-                  <span>Nueva conversación</span>
+                  <span>Nueva</span>
                 </button>
+                <div className="inline-flex items-center p-0.5 rounded-full bg-slate-100 border border-slate-200/70">
+                  {(['borrador', 'publicado'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setSimTestMode(m)}
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize cursor-pointer transition-colors ${
+                        simTestMode === m
+                          ? 'bg-[#164e43] text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
               </div>
               <span className="inline-flex items-center gap-1.5 text-slate-500">
                 <IoStarOutline className="w-3.5 h-3.5 text-[#164e43]" />
@@ -2716,6 +2843,11 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     }`}
                   >
                     <p className="leading-snug">{msg.text}</p>
+                    {msg.sender === 'bot' && msg.sources && msg.sources.length > 0 && (
+                      <p className="mt-1.5 text-[10.5px] text-slate-400">
+                        Fuentes: {msg.sources.join(' · ')}
+                      </p>
+                    )}
                     <div
                       className={`mt-1 flex items-center justify-between gap-3 text-[10.5px] ${
                         msg.sender === 'user' ? 'text-emerald-100' : 'text-slate-400'
@@ -2745,6 +2877,15 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   </div>
                 </div>
               ))}
+              {isSimTyping && (
+                <div className="flex justify-start">
+                  <div className="px-4 py-2.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.15s]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.3s]" />
+                  </div>
+                </div>
+              )}
               <div ref={chatEndRef} />
             </div>
 

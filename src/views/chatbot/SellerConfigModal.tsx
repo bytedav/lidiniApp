@@ -62,6 +62,7 @@ interface SellerConfigModalProps {
   excludedPhones: string[];
   onOpenExcludedModal: () => void;
   onRemoveExcludedPhone: (phone: string) => void;
+  onNavigateToAgentSection?: (subTab: 'agente-personalidad' | 'agente-mensajes' | 'agente-flujos' | 'vendedor-faq') => void;
 }
 
 const WHEN_OCCURS_OPTIONS = [
@@ -87,6 +88,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
   excludedPhones,
   onOpenExcludedModal,
   onRemoveExcludedPhone,
+  onNavigateToAgentSection,
 }) => {
   const [activeTab, setActiveTab] = useState<'general' | 'pausas'>('general');
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
@@ -303,6 +305,42 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                   })}
                 </div>
               </div>
+
+              {onNavigateToAgentSection && (
+                <>
+                  <div className="border-t border-slate-100" />
+                  <div className="space-y-2.5">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900">Agente AI y conocimiento</h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Configura cómo habla y vende tu agente junto con toda la base de datos de tu tienda.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(
+                        [
+                          ['agente-personalidad', 'Personalidad'],
+                          ['agente-mensajes', 'Mensajes'],
+                          ['agente-flujos', 'Flujos y Reglas'],
+                          ['vendedor-faq', 'Preguntas frecuentes'],
+                        ] as const
+                      ).map(([subTab, label]) => (
+                        <button
+                          key={subTab}
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onNavigateToAgentSection(subTab);
+                          }}
+                          className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-[#164e43] text-left text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+                        >
+                          {label} →
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
             </>
           ) : (
             <div className="space-y-3.5">

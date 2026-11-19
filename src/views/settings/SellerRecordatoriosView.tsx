@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ConfiguracionSubTab, StoreSettings } from '../../types';
 import {
@@ -11,6 +11,7 @@ import {
   saveWorkspaceConfigSection,
   SellerRemindersConfig,
 } from '../../services/workspaceConfigService';
+import { fetchRemindersPreviewApi } from '../../services/chatbotService';
 import { SellerPageHeader, SaveSyncStatus, formatPublishedTimestamp } from './SellerPageHeader';
 import { notifyAction } from '../../components/ActionToast';
 import {
@@ -34,7 +35,7 @@ const FIXED_REMINDER_RULES = [
   'Si el cliente dijo explícitamente que no está interesado ("no gracias", "no me interesa"), nunca se envía recordatorio.',
   'Si el cliente ya completó el pago o tiene un pedido confirmado en curso, el seguimiento se detiene automáticamente.',
   'Si un asesor humano intervino manualmente en el chat en las últimas 2 horas, Maya respeta la pausa.',
-  'Nunca se envía más de 1 primer recordatorio y 1 segundo recordatorio por conversación abierta.',
+  'Nunca se envía más de 1 primer recordatorio (y 1 segundo recordatorio solo para clientes Caliente) por conversación abierta.',
   'Siempre se respeta la ventana horaria permitida de mensajes de WhatsApp (24h).',
 ];
 
@@ -127,6 +128,40 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
   );
   const [saveStatus, setSaveStatus] = useState<SaveSyncStatus>('synced');
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
+  const [remindersPreview, setRemindersPreview] = useState<{
+    enabled?: boolean;
+    activeRulesCount?: number;
+    candidatesCount?: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const sync = () => {
+      setConfig(
+        loadWorkspaceConfig(settings.username, {
+          storeName: settings.businessName,
+          email: settings.email,
+          phone: settings.whatsappNumber,
+          country: settings.country,
+        }).reminders
+      );
+    };
+    sync();
+    window.addEventListener('lidini:workspace-cfg-changed', sync);
+    return () => window.removeEventListener('lidini:workspace-cfg-changed', sync);
+  }, [settings.username, settings.businessName, settings.email, settings.whatsappNumber, settings.country]);
+
+  useEffect(() => {
+    if (!settings.username && !settings.id) return;
+    void fetchRemindersPreviewApi(settings.username, settings.id).then((res) => {
+      if (res.success) {
+        setRemindersPreview({
+          enabled: res.enabled,
+          activeRulesCount: res.activeRulesCount,
+          candidatesCount: res.candidates?.length || 0,
+        });
+      }
+    }).catch(() => {});
+  }, [settings.username, settings.id, saveStatus]);
 
   // Interactive modals
   const [editingStyleTarget, setEditingStyleTarget] = useState<'first' | 'second' | null>(null);
@@ -145,6 +180,9 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
   const currentSteps = config.steps[activeTemp];
 
   const updateStep = (stepKey: 'first' | 'second', patch: Partial<ReminderStepConfig>) => {
+    if (stepKey === 'second' && activeTemp !== 'caliente') {
+      return;
+    }
     setConfig((prev) => {
       const next: SellerRemindersConfig = {
         ...prev,
@@ -167,29 +205,32 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
     setSaveStatus('unsaved');
   };
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     setSaveStatus('saving');
-    window.setTimeout(() => {
-      const stamp = formatPublishedTimestamp(new Date());
-      setConfig((prev) => {
-        const next = { ...prev, lastPublishedAt: stamp };
-        saveWorkspaceConfigSection(settings.username, 'reminders', next);
-        return next;
-      });
-      publishAgentSnapshot(settings.username, stamp);
-      setHasPendingChanges(false);
-      setSaveStatus('saved-now');
-      notifyAction('Configuración de recordatorios publicada', 'success');
-    }, 250);
+    const stamp = formatPublishedTimestamp(new Date());
+    setConfig((prev) => {
+      const next = { ...prev, lastPublishedAt: stamp };
+      saveWorkspaceConfigSection(settings.username, 'reminders', next);
+      return next;
+    });
+    await publishAgentSnapshot(settings.username, stamp, settings.id);
+    setHasPendingChanges(false);
+    setSaveStatus('saved-now');
+    notifyAction('Configuración de recordatorios publicada', 'success');
   };
 
   const renderStepCard = (stepKey: 'first' | 'second', indexNum: 1 | 2, title: string) => {
     const step = currentSteps[stepKey];
     const activeCasesCount = Object.values(step.sendCases).filter(Boolean).length;
-    const isColdSecondEmpty = activeTemp === 'frio' && stepKey === 'second' && !step.enabled;
+    const isSecondLockedForTemp = stepKey === 'second' && activeTemp !== 'caliente';
+    const isStepEnabled = !isSecondLockedForTemp && step.enabled;
 
     return (
-      <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs">
+      <div
+        className={`rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs ${
+          isSecondLockedForTemp ? 'opacity-75' : ''
+        }`}
+      >
         {/* Top Row */}
         <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -201,26 +242,44 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
 
           <div className="flex items-center gap-3">
             <span className="text-[12.5px] font-medium text-slate-400">
-              {isColdSecondEmpty ? 'Sin segundo recordatorio' : step.delayLabel}
+              {isSecondLockedForTemp
+                ? 'Solo disponible en Caliente'
+                : !isStepEnabled
+                  ? 'Sin segundo recordatorio'
+                  : step.delayLabel}
             </span>
             <button
               type="button"
-              onClick={() => updateStep(stepKey, { enabled: !step.enabled })}
-              className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
-                step.enabled ? 'bg-[#164e43]' : 'bg-slate-300'
+              disabled={isSecondLockedForTemp}
+              title={
+                isSecondLockedForTemp
+                  ? 'El segundo recordatorio solo está disponible en la opción Caliente'
+                  : `Activar ${title}`
+              }
+              onClick={() => {
+                if (isSecondLockedForTemp) return;
+                updateStep(stepKey, { enabled: !step.enabled });
+              }}
+              className={`w-11 h-6 rounded-full p-0.5 transition-colors ${
+                isSecondLockedForTemp
+                  ? 'bg-slate-200 cursor-not-allowed'
+                  : isStepEnabled
+                    ? 'bg-[#164e43] cursor-pointer'
+                    : 'bg-slate-300 cursor-pointer'
               }`}
               aria-label={`Activar ${title}`}
+              aria-disabled={isSecondLockedForTemp}
             >
               <span
                 className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                  step.enabled ? 'translate-x-5' : 'translate-x-0'
+                  isStepEnabled ? 'translate-x-5' : 'translate-x-0'
                 }`}
               />
             </button>
           </div>
         </div>
 
-        {step.enabled && (
+        {isStepEnabled && (
           <>
             {/* El vendedor escribe Toggle Row */}
             <div className="px-5 py-3 bg-[#ecfdf5]/80 border-b border-[#bbf7d0]/70 flex items-center justify-between gap-3">
@@ -510,8 +569,12 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
       />
 
       {/* 7-day metric banner */}
-      <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-3 text-[12.5px] text-slate-500">
-        Últimos 7 días · Todavía sin datos de envíos automáticos publicados.
+      <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-3 text-[12.5px] text-slate-600 flex flex-wrap items-center justify-between gap-2">
+        <span>
+          {remindersPreview && remindersPreview.activeRulesCount
+            ? `Reglas publicadas activas: ${remindersPreview.activeRulesCount} · Conversaciones elegibles ahora en bandeja IA: ${remindersPreview.candidatesCount || 0}`
+            : 'Publica tus reglas de seguimiento para evaluar conversaciones abiertas en tu bandeja IA.'}
+        </span>
       </div>
 
       {/* Temperature Tabs */}

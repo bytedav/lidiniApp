@@ -1,5 +1,12 @@
 import { PrismaClient } from '@prisma/client';
 import { createEmptyCartState } from './aiEngine';
+import {
+  AgentConfigBundle,
+  AgentPublishedSnapshot,
+  buildPublishedSnapshotFromBundle,
+  createDefaultAgentConfigBundle,
+  sanitizeAgentConfigBundle,
+} from './agentConfigTypes';
 
 export type ChatbotChannelType =
   | 'whatsapp'
@@ -259,6 +266,8 @@ const memConvTags = new Map<string, string[]>();
 const memConversations = new Map<string, ChatbotConversationRecord>();
 const memMessages = new Map<string, ChatbotMessageRecord[]>();
 const memTemplatesByStore = new Map<string, ChatbotTemplateRecord[]>();
+const memAgentConfigByStore = new Map<string, AgentConfigBundle>();
+let agentConfigTableEnsured = false;
 
 export function extractCrmMeta(cartData: any): {
   isSale: boolean;
@@ -321,6 +330,7 @@ export function purgeInMemoryChatbotStore(storeId: string): void {
   memConfigs.delete(storeId);
   memTagsByStore.delete(storeId);
   memTemplatesByStore.delete(storeId);
+  memAgentConfigByStore.delete(storeId);
   for (const [convId, conv] of memConversations.entries()) {
     if (conv.storeId === storeId) {
       memConversations.delete(convId);
@@ -2482,4 +2492,209 @@ export async function deleteStoreTemplate(
   const templates = await listTemplatesForStore(prisma, storeId);
   return { deleted: (res.count || 0) > 0, templates };
 }
+
+async function ensureAgentConfigTable(prisma: PrismaClient): Promise<boolean> {
+  if (!useDb() || typeof (prisma as any)?.$executeRawUnsafe !== 'function') return false;
+  if (agentConfigTableEnsured) return true;
+  try {
+    await (prisma as any).$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "chatbot_agent_configs" (
+        "storeId" TEXT PRIMARY KEY,
+        "draftJson" JSONB NOT NULL DEFAULT '{}'::jsonb,
+        "publishedJson" JSONB,
+        "publishedAt" TEXT,
+        "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    agentConfigTableEnsured = true;
+    return true;
+  } catch (err: any) {
+    console.warn('[Chatbot Repo] No se pudo asegurar tabla chatbot_agent_configs:', err?.message || err);
+    return false;
+  }
+}
+
+export function getCachedAgentConfigFast(storeId: string): AgentConfigBundle | null {
+  return memAgentConfigByStore.get(storeId) || null;
+}
+
+export function getEffectivePublishedAgentSnapshot(
+  bundle: AgentConfigBundle | null | undefined,
+  storeName = 'Tu Tienda',
+  mode: 'publicado' | 'borrador' = 'publicado'
+): AgentPublishedSnapshot {
+  const safe = sanitizeAgentConfigBundle(bundle || {}, storeName);
+  if (mode === 'borrador') {
+    return {
+      personality: safe.personality,
+      messages: safe.messages,
+      flows: safe.flows,
+      faqs: safe.faqs,
+      reminders: safe.reminders,
+      visualCatalog: safe.visualCatalog,
+      publishedAt: safe.sellerOverview.lastPublishedAt || '',
+    };
+  }
+  if (!safe.publishedSnapshot) {
+    return buildPublishedSnapshotFromBundle(createDefaultAgentConfigBundle(storeName), '');
+  }
+  return safe.publishedSnapshot;
+}
+
+export async function getAgentConfigForStore(
+  prisma: PrismaClient,
+  storeId: string,
+  storeName = 'Tu Tienda'
+): Promise<AgentConfigBundle> {
+  if (useDb() && typeof (prisma as any)?.$queryRawUnsafe === 'function') {
+    const ok = await ensureAgentConfigTable(prisma);
+    if (ok) {
+      try {
+        const rows = (await (prisma as any).$queryRawUnsafe(
+          `SELECT "draftJson", "publishedJson", "publishedAt" FROM "chatbot_agent_configs" WHERE "storeId" = $1 LIMIT 1`,
+          storeId
+        )) as Array<{ draftJson: any; publishedJson: any; publishedAt: string | null }>;
+        if (Array.isArray(rows) && rows.length > 0) {
+          const row = rows[0];
+          const combined = {
+            ...(row.draftJson && typeof row.draftJson === 'object' ? row.draftJson : {}),
+            ...(row.publishedJson ? { publishedSnapshot: row.publishedJson } : {}),
+          };
+          const normalized = sanitizeAgentConfigBundle(combined, storeName);
+          if (row.publishedAt && !normalized.sellerOverview.lastPublishedAt) {
+            normalized.sellerOverview.lastPublishedAt = row.publishedAt;
+          }
+          memAgentConfigByStore.set(storeId, normalized);
+          return normalized;
+        }
+      } catch (err: any) {
+        console.warn('[Chatbot Repo] Error leyendo chatbot_agent_configs:', err?.message || err);
+      }
+    }
+  }
+
+  let existing = memAgentConfigByStore.get(storeId);
+  if (!existing) {
+    existing = createDefaultAgentConfigBundle(storeName);
+    memAgentConfigByStore.set(storeId, existing);
+  }
+  return sanitizeAgentConfigBundle(existing, storeName);
+}
+
+export async function saveAgentConfigForStore(
+  prisma: PrismaClient,
+  storeId: string,
+  params: {
+    storeName?: string;
+    patch?: Partial<Omit<AgentConfigBundle, 'publishedSnapshot'>>;
+    publish?: boolean;
+    publishedAt?: string;
+  }
+): Promise<AgentConfigBundle> {
+  const storeName = params.storeName || 'Tu Tienda';
+  const cur = await getAgentConfigForStore(prisma, storeId, storeName);
+  const patch = params.patch || {};
+
+  const mergedRaw: Record<string, any> = {
+    personality: patch.personality ? { ...cur.personality, ...patch.personality } : cur.personality,
+    messages: patch.messages ? { ...cur.messages, ...patch.messages } : cur.messages,
+    flows: patch.flows ? { ...cur.flows, ...patch.flows } : cur.flows,
+    reminders: patch.reminders ? { ...cur.reminders, ...patch.reminders } : cur.reminders,
+    faqs: Array.isArray(patch.faqs) ? patch.faqs : cur.faqs,
+    visualCatalog: patch.visualCatalog
+      ? { ...cur.visualCatalog, ...patch.visualCatalog }
+      : cur.visualCatalog,
+    sellerOverview: patch.sellerOverview
+      ? { ...cur.sellerOverview, ...patch.sellerOverview }
+      : cur.sellerOverview,
+    publishedSnapshot: cur.publishedSnapshot,
+  };
+
+  let bundle = sanitizeAgentConfigBundle(mergedRaw, storeName);
+
+  if (params.publish) {
+    const stamp =
+      (params.publishedAt && params.publishedAt.trim()) ||
+      bundle.sellerOverview.lastPublishedAt ||
+      new Date().toISOString();
+    const snapshot = buildPublishedSnapshotFromBundle(bundle, stamp);
+    bundle = {
+      ...bundle,
+      personality: { ...bundle.personality, lastPublishedAt: stamp },
+      messages: { ...bundle.messages, lastPublishedAt: stamp },
+      flows: { ...bundle.flows, lastPublishedAt: stamp },
+      reminders: { ...bundle.reminders, lastPublishedAt: stamp },
+      visualCatalog: {
+        ...snapshot.visualCatalog,
+        lastPublishedAt: stamp,
+      },
+      sellerOverview: {
+        ...bundle.sellerOverview,
+        hasPublishedOnce: true,
+        hasUnsavedDraftChanges: false,
+        lastPublishedAt: stamp,
+      },
+      publishedSnapshot: snapshot,
+    };
+
+    // Keep ChatbotPauseRule 'handoff' synchronized with published pauseOnTransfer
+    await updateSellerConfig(prisma, storeId, {
+      rules: {
+        handoffWhenOccurs: snapshot.messages.pauseOnTransfer
+          ? 'El vendedor se pausa'
+          : 'No se pausa por este motivo',
+      },
+    }).catch(() => {});
+  } else if (patch.personality || patch.messages || patch.flows || patch.reminders || patch.faqs || patch.visualCatalog) {
+    bundle = {
+      ...bundle,
+      sellerOverview: {
+        ...bundle.sellerOverview,
+        hasUnsavedDraftChanges: true,
+      },
+    };
+  }
+
+  memAgentConfigByStore.set(storeId, bundle);
+
+  if (useDb() && typeof (prisma as any)?.$executeRawUnsafe === 'function') {
+    const ok = await ensureAgentConfigTable(prisma);
+    if (ok) {
+      const draftOnly = {
+        personality: bundle.personality,
+        messages: bundle.messages,
+        flows: bundle.flows,
+        reminders: bundle.reminders,
+        faqs: bundle.faqs,
+        visualCatalog: bundle.visualCatalog,
+        sellerOverview: bundle.sellerOverview,
+      };
+      const pubJson = bundle.publishedSnapshot ? JSON.stringify(bundle.publishedSnapshot) : null;
+      const pubAt = bundle.publishedSnapshot?.publishedAt || bundle.sellerOverview.lastPublishedAt || null;
+      try {
+        await (prisma as any).$executeRawUnsafe(
+          `
+            INSERT INTO "chatbot_agent_configs" ("storeId", "draftJson", "publishedJson", "publishedAt", "updatedAt")
+            VALUES ($1, $2::jsonb, $3::jsonb, $4, NOW())
+            ON CONFLICT ("storeId")
+            DO UPDATE SET
+              "draftJson" = EXCLUDED."draftJson",
+              "publishedJson" = COALESCE(EXCLUDED."publishedJson", "chatbot_agent_configs"."publishedJson"),
+              "publishedAt" = COALESCE(EXCLUDED."publishedAt", "chatbot_agent_configs"."publishedAt"),
+              "updatedAt" = NOW()
+          `,
+          storeId,
+          JSON.stringify(draftOnly),
+          pubJson,
+          pubAt
+        );
+      } catch (err: any) {
+        console.warn('[Chatbot Repo] Error persistiendo chatbot_agent_configs:', err?.message || err);
+      }
+    }
+  }
+
+  return bundle;
+}
+
 

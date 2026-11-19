@@ -1,13 +1,21 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ConfiguracionSubTab, StoreSettings } from '../../types';
 import {
   CustomFaqItem,
   FaqCategory,
   loadWorkspaceConfig,
+  markSellerDraftDirty,
+  publishAgentSnapshot,
   QuickTemplateItem,
   saveWorkspaceConfigSection,
 } from '../../services/workspaceConfigService';
+import {
+  createChatbotTemplateApi,
+  deleteChatbotTemplateApi,
+  fetchChatbotTemplates,
+} from '../../services/chatbotService';
+import { formatPublishedTimestamp } from './SellerPageHeader';
 import { notifyAction } from '../../components/ActionToast';
 import {
   IoAddOutline,
@@ -67,9 +75,40 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   const [formAnswer, setFormAnswer] = useState('');
   const [formCategory, setFormCategory] = useState<FaqCategory>('Otros');
 
+  const [isPublishingFaq, setIsPublishingFaq] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      setFaqs(
+        loadWorkspaceConfig(settings.username, {
+          storeName: settings.businessName,
+          email: settings.email,
+          phone: settings.whatsappNumber,
+          country: settings.country,
+        }).faqs
+      );
+    };
+    sync();
+    window.addEventListener('lidini:workspace-cfg-changed', sync);
+    return () => window.removeEventListener('lidini:workspace-cfg-changed', sync);
+  }, [settings.username, settings.businessName, settings.email, settings.whatsappNumber, settings.country]);
+
   const persistFaqs = (next: CustomFaqItem[]) => {
     setFaqs(next);
     saveWorkspaceConfigSection(settings.username, 'faqs', next);
+    markSellerDraftDirty(settings.username, true);
+  };
+
+  const handlePublishFaqs = async () => {
+    if (isPublishingFaq) return;
+    setIsPublishingFaq(true);
+    try {
+      const ts = formatPublishedTimestamp(new Date());
+      await publishAgentSnapshot(settings.username, ts, settings.id);
+      notifyAction('Preguntas frecuentes publicadas para tu vendedor IA', 'success');
+    } finally {
+      setIsPublishingFaq(false);
+    }
   };
 
   // Auto-generated shipping FAQs from real settings.shippingZones
@@ -245,14 +284,25 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openAddModal}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shadow-2xs cursor-pointer"
-        >
-          <IoAddOutline className="w-4 h-4" />
-          <span>Agregar instrucción</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={isPublishingFaq}
+            onClick={() => void handlePublishFaqs()}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-[#164e43]/30 bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#164e43] text-[13px] font-semibold cursor-pointer disabled:opacity-60"
+          >
+            <span>{isPublishingFaq ? 'Publicando...' : 'Publicar al vendedor'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shadow-2xs cursor-pointer"
+          >
+            <IoAddOutline className="w-4 h-4" />
+            <span>Agregar instrucción</span>
+          </button>
+        </div>
       </div>
 
       {/* Search Bar */}
@@ -782,6 +832,44 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
    VENDEDOR -> PLANTILLAS (Quick snippets for team & Maya)
    ============================================================================ */
 
+function mapBackendTemplateToQuickItem(dto: {
+  id: string;
+  name: string;
+  content: string;
+}): QuickTemplateItem {
+  const rawName = String(dto.name || '').trim();
+  let shortcut = '/nota';
+  let title = rawName || 'Plantilla';
+  let category: QuickTemplateItem['category'] = 'Ventas';
+
+  const catMatch = rawName.match(/\[(Ventas|Pagos|Envíos|Seguimiento)\]\s*$/i);
+  if (catMatch) {
+    category = (catMatch[1].charAt(0).toUpperCase() + catMatch[1].slice(1).toLowerCase()) as QuickTemplateItem['category'];
+  }
+  const strippedCat = rawName.replace(/\s*\[(Ventas|Pagos|Envíos|Seguimiento)\]\s*$/i, '').trim();
+  const slashMatch = strippedCat.match(/^(\/[a-z0-9_-]+)\s*[·\-:]\s*(.+)$/i);
+  if (slashMatch) {
+    shortcut = slashMatch[1];
+    title = slashMatch[2].trim();
+  } else if (strippedCat.startsWith('/')) {
+    shortcut = strippedCat.split(/\s+/)[0];
+    title = strippedCat.slice(shortcut.length).trim() || shortcut;
+  } else if (strippedCat) {
+    title = strippedCat;
+    shortcut = `/${strippedCat.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 12) || 'nota'}`;
+  }
+
+  return {
+    id: dto.id,
+    shortcut,
+    title,
+    category,
+    content: dto.content,
+    isActive: true,
+    updatedAt: 'Sincronizada',
+  };
+}
+
 export const SellerPlantillasView: React.FC<{ settings: StoreSettings }> = ({ settings }) => {
   const [templates, setTemplates] = useState<QuickTemplateItem[]>(
     () =>
@@ -799,11 +887,26 @@ export const SellerPlantillasView: React.FC<{ settings: StoreSettings }> = ({ se
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<QuickTemplateItem['category']>('Ventas');
   const [content, setContent] = useState('');
+  const [savingTpl, setSavingTpl] = useState(false);
 
   const persist = (next: QuickTemplateItem[]) => {
     setTemplates(next);
     saveWorkspaceConfigSection(settings.username, 'templates', next);
   };
+
+  useEffect(() => {
+    let active = true;
+    void fetchChatbotTemplates(settings.username, settings.id).then((res) => {
+      if (!active || !res.success || !Array.isArray(res.templates)) return;
+      if (res.templates.length > 0) {
+        const mapped = res.templates.map(mapBackendTemplateToQuickItem);
+        persist(mapped);
+      }
+    }).catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [settings.username, settings.id]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -816,44 +919,80 @@ export const SellerPlantillasView: React.FC<{ settings: StoreSettings }> = ({ se
     );
   }, [templates, search]);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !content.trim()) return;
+    if (!title.trim() || !content.trim() || savingTpl) return;
     const cleanShortcut = shortcut.trim().startsWith('/')
       ? shortcut.trim()
       : `/${shortcut.trim() || 'nota'}`;
-    if (editing) {
-      persist(
-        templates.map((t) =>
-          t.id === editing.id
-            ? {
-                ...t,
-                shortcut: cleanShortcut,
-                title: title.trim(),
-                category,
-                content: content.trim(),
-                updatedAt: 'Ahora',
-              }
-            : t
-        )
+    const serializedName = `${cleanShortcut} · ${title.trim()} [${category}]`;
+
+    setSavingTpl(true);
+    try {
+      const createdRes = await createChatbotTemplateApi(
+        serializedName,
+        content.trim(),
+        settings.username,
+        settings.id
       );
-      notifyAction('Plantilla actualizada', 'success');
-    } else {
-      persist([
-        {
-          id: `tpl-${Date.now()}`,
-          shortcut: cleanShortcut,
-          title: title.trim(),
-          category,
-          content: content.trim(),
-          isActive: true,
-          updatedAt: 'Ahora',
-        },
-        ...templates,
-      ]);
-      notifyAction('Plantilla creada', 'success');
+
+      if (editing && createdRes.success) {
+        await deleteChatbotTemplateApi(editing.id, settings.username, settings.id).catch(() => {});
+      }
+
+      if (createdRes.success && Array.isArray(createdRes.templates)) {
+        persist(createdRes.templates.map(mapBackendTemplateToQuickItem));
+      } else if (editing) {
+        persist(
+          templates.map((t) =>
+            t.id === editing.id
+              ? {
+                  ...t,
+                  shortcut: cleanShortcut,
+                  title: title.trim(),
+                  category,
+                  content: content.trim(),
+                  updatedAt: 'Ahora',
+                }
+              : t
+          )
+        );
+      } else {
+        persist([
+          {
+            id: createdRes.template?.id || `tpl-${Date.now()}`,
+            shortcut: cleanShortcut,
+            title: title.trim(),
+            category,
+            content: content.trim(),
+            isActive: true,
+            updatedAt: 'Ahora',
+          },
+          ...templates,
+        ]);
+      }
+
+      notifyAction(editing ? 'Plantilla actualizada en tu base de datos' : 'Plantilla guardada en tu base de datos', 'success');
+      setModalOpen(false);
+    } finally {
+      setSavingTpl(false);
     }
-    setModalOpen(false);
+  };
+
+  const handleDeleteTemplate = async (tplId: string) => {
+    const prev = templates;
+    persist(templates.filter((t) => t.id !== tplId));
+    const res = await deleteChatbotTemplateApi(tplId, settings.username, settings.id).catch(() => ({
+      success: false,
+      templates: undefined as any,
+    }));
+    if (res.success && Array.isArray(res.templates)) {
+      persist(res.templates.map(mapBackendTemplateToQuickItem));
+      notifyAction('Plantilla eliminada');
+    } else if (!tplId.startsWith('tpl-')) {
+      persist(prev);
+      notifyAction('No se pudo eliminar la plantilla del servidor', 'error');
+    }
   };
 
   return (
@@ -946,7 +1085,7 @@ export const SellerPlantillasView: React.FC<{ settings: StoreSettings }> = ({ se
                 </button>
                 <button
                   type="button"
-                  onClick={() => persist(templates.filter((t) => t.id !== tpl.id))}
+                  onClick={() => void handleDeleteTemplate(tpl.id)}
                   className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
                 >
                   <IoTrashOutline className="w-4 h-4" />

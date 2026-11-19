@@ -33,6 +33,7 @@ import { notifyAction } from '../components/ActionToast';
 import {
   loadWorkspaceConfig,
   markSellerDraftDirty,
+  publishAgentSnapshot,
   saveWorkspaceConfigSection,
   VisualCatalogItem,
   VisualCatalogItemType,
@@ -78,9 +79,14 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
   const imageInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const loaded = loadWorkspaceConfig(slug).visualCatalog;
-    setCatalogConfig(loaded);
-    setItems(loaded.draftItems);
+    const sync = () => {
+      const loaded = loadWorkspaceConfig(slug).visualCatalog;
+      setCatalogConfig(loaded);
+      setItems(loaded.draftItems);
+    };
+    sync();
+    window.addEventListener('lidini:workspace-cfg-changed', sync);
+    return () => window.removeEventListener('lidini:workspace-cfg-changed', sync);
   }, [slug]);
 
   useEffect(() => {
@@ -113,9 +119,11 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
     window.setTimeout(() => setSaveState('saved'), 220);
   };
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     persistDraftItems(items, items);
     markSellerDraftDirty(slug, false);
+    const ts = formatPublishedTimestamp(new Date());
+    await publishAgentSnapshot(slug, ts, settings.id);
     notifyAction('Catálogo visual publicado para tu vendedor IA', 'success');
   };
 

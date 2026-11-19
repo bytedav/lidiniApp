@@ -1,3 +1,5 @@
+import type { AgentPublishedSnapshot, SellerMessagesConfig } from './agentConfigTypes';
+
 export interface ChatbotStoreProductOption {
   id: string;
   name: string;
@@ -21,14 +23,45 @@ export interface ChatbotStoreProduct {
   id: string;
   name: string;
   price: number;
+  previousPrice?: number | null;
   category: string;
   description: string;
   productType: string;
   isAvailable: boolean;
+  isFeatured?: boolean;
+  badges?: string[];
+  sku?: string | null;
   hasStock: boolean;
   manageStock: boolean;
   stockQuantity: number | null;
   variants: ChatbotStoreVariant[];
+}
+
+export interface ChatbotUnavailableProduct {
+  id: string;
+  name: string;
+  price: number;
+  category: string;
+  description: string;
+  productType: string;
+}
+
+export interface ChatbotActivePromotion {
+  id: string;
+  name: string;
+  type: string;
+  code: string | null;
+  discountMode: string | null;
+  discountValue: number | null;
+  buyQuantity: number | null;
+  payQuantity: number | null;
+  giftDescription: string | null;
+  scope: string;
+  minPurchase: number;
+  maxDiscountCap: number | null;
+  startDate: string | null;
+  endDate: string | null;
+  applyLabel: string | null;
 }
 
 export interface ChatbotPromoCode {
@@ -58,8 +91,19 @@ export interface ChatbotShippingZone {
     maxCost: number | null;
     freeShippingFrom: number | null;
     carrierReference: string;
+    deliveryDaysMode?: string;
+    otherSchedulesNote?: string;
     pickupPointName: string;
     pickupAddress: string;
+    pickupMapsUrl?: string;
+    pickupPromiseText?: string;
+    pickupHours?: Array<{ day: string; enabled: boolean; from: string; to: string }>;
+    paymentAhead?: boolean;
+    paymentOnDelivery?: boolean;
+    allowPartialPayments?: boolean;
+    partialPaymentUnit?: string;
+    partialPaymentMin?: number | null;
+    additionalRules?: string;
     requiredFields: string[];
     deliverySchedules: Array<{ from: string; to: string; promise: string }>;
   }>;
@@ -69,12 +113,23 @@ export interface ChatbotPaymentConfig {
   onlinePaymentEnabled: boolean;
   mercadoPagoConnected: boolean;
   paymentTiming: string;
+  qrAttachmentEnabled?: boolean;
+  qrImagesCount?: number;
   manualMethods: Array<{
     id: string;
     name: string;
     instructions: string;
     category: string;
   }>;
+}
+
+export interface ChatbotCustomerContext {
+  name?: string | null;
+  ordersCount?: number;
+  totalSpent?: number;
+  lastOrderId?: string | null;
+  lastOrderStatus?: string | null;
+  notes?: string | null;
 }
 
 export interface ChatbotStoreContext {
@@ -107,16 +162,21 @@ export interface ChatbotStoreContext {
   minOrderPickup: number | null;
   minOrderDelivery: number | null;
   products: ChatbotStoreProduct[];
+  unavailableProducts?: ChatbotUnavailableProduct[];
   categories: string[];
+  allCategories?: Array<{ id: string; name: string; isVisible: boolean }>;
   paymentConfig: ChatbotPaymentConfig | null;
   shippingZones: ChatbotShippingZone[];
   promoCodes: ChatbotPromoCode[];
+  activePromotions?: ChatbotActivePromotion[];
   storeUrl: string;
   openStatus: {
     isOpen: boolean;
     nextOpeningText: string | null;
     summaryLines: string[];
   };
+  agentConfig?: AgentPublishedSnapshot | null;
+  customerContext?: ChatbotCustomerContext | null;
 }
 
 const DEFAULT_STORE_META = {
@@ -152,6 +212,28 @@ function parseHhMm(hhmm: string): number | null {
   const min = Number(m[2]);
   if (!Number.isFinite(h) || !Number.isFinite(min)) return null;
   return h * 60 + min;
+}
+
+function getZonedDayAndMinutes(tz: string): { dayIdx: number; minutes: number } {
+  let dayIdx = new Date().getDay();
+  let minutes = new Date().getHours() * 60 + new Date().getMinutes();
+  try {
+    const fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz || 'America/Lima',
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    const parts = fmt.formatToParts(new Date());
+    const wd = parts.find((p) => p.type === 'weekday')?.value?.toLowerCase() || '';
+    const hr = Number(parts.find((p) => p.type === 'hour')?.value || '0');
+    const mn = Number(parts.find((p) => p.type === 'minute')?.value || '0');
+    const wdMap: Record<string, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+    if (wdMap[wd] !== undefined) dayIdx = wdMap[wd];
+    minutes = (hr === 24 ? 0 : hr) * 60 + mn;
+  } catch {}
+  return { dayIdx, minutes };
 }
 
 export function computeStoreOpenStatus(
@@ -192,24 +274,9 @@ export function computeStoreOpenStatus(
     return { isOpen: true, nextOpeningText: null, summaryLines: ['• Abierto las 24 horas'] };
   }
 
-  let nowDayIdx = new Date().getDay();
-  let nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
-  try {
-    const fmt = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz,
-      weekday: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
-    const parts = fmt.formatToParts(new Date());
-    const wd = parts.find((p) => p.type === 'weekday')?.value?.toLowerCase() || '';
-    const hr = Number(parts.find((p) => p.type === 'hour')?.value || '0');
-    const mn = Number(parts.find((p) => p.type === 'minute')?.value || '0');
-    const wdMap: Record<string, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
-    if (wdMap[wd] !== undefined) nowDayIdx = wdMap[wd];
-    nowMinutes = (hr === 24 ? 0 : hr) * 60 + mn;
-  } catch {}
+  const zoned = getZonedDayAndMinutes(tz);
+  const nowDayIdx = zoned.dayIdx;
+  const nowMinutes = zoned.minutes;
 
   const today = dayMap.get(nowDayIdx);
   if (!today || today.mode === 'abierto_24h') {
@@ -277,6 +344,48 @@ export function computeStoreOpenStatus(
   return { isOpen: false, nextOpeningText: null, summaryLines };
 }
 
+export function evaluateOfflineSchedule(
+  messagesCfg: SellerMessagesConfig | null | undefined,
+  ctxOpenStatus: { isOpen: boolean; nextOpeningText: string | null },
+  timezone = 'America/Lima'
+): { isOffline: boolean; replyText: string | null } {
+  if (!messagesCfg || !messagesCfg.offlineEnabled) {
+    return { isOffline: false, replyText: null };
+  }
+
+  const rawMsg = String(messagesCfg.offlineMessage || '').trim();
+  if (!rawMsg) return { isOffline: false, replyText: null };
+
+  if (messagesCfg.offlineMode !== 'custom') {
+    if (!ctxOpenStatus.isOpen) {
+      return { isOffline: true, replyText: rawMsg };
+    }
+    return { isOffline: false, replyText: null };
+  }
+
+  const schedule = Array.isArray(messagesCfg.offlineSchedule) ? messagesCfg.offlineSchedule : [];
+  if (schedule.length === 0) return { isOffline: false, replyText: null };
+
+  const { dayIdx, minutes } = getZonedDayAndMinutes(timezone);
+  const todayEntry = schedule.find((d) => normalizeDayKey(d.day) === dayIdx);
+  if (!todayEntry || !todayEntry.active) {
+    return { isOffline: true, replyText: rawMsg };
+  }
+
+  const startMin = parseHhMm(todayEntry.start);
+  const endMin = parseHhMm(todayEntry.end);
+  if (startMin === null || endMin === null) {
+    return { isOffline: false, replyText: null };
+  }
+
+  const inRange =
+    endMin >= startMin
+      ? minutes >= startMin && minutes < endMin
+      : minutes >= startMin || minutes < endMin;
+
+  return inRange ? { isOffline: false, replyText: null } : { isOffline: true, replyText: rawMsg };
+}
+
 export function formatMoney(amount: number, symbol: string, hideDecimals: boolean): string {
   const num = Number(amount) || 0;
   const formatted = hideDecimals
@@ -287,7 +396,11 @@ export function formatMoney(amount: number, symbol: string, hideDecimals: boolea
 
 export function buildStoreContextFromFullStore(
   fullStore: any,
-  publicAppUrl?: string
+  publicAppUrl?: string,
+  options?: {
+    agentConfig?: AgentPublishedSnapshot | null;
+    customerContext?: ChatbotCustomerContext | null;
+  }
 ): ChatbotStoreContext {
   const meta = DEFAULT_STORE_META;
 
@@ -303,16 +416,26 @@ export function buildStoreContextFromFullStore(
   const storeUrl = username ? `${baseAppUrl}/${username}` : baseAppUrl;
 
   const rawProducts: any[] = Array.isArray(fullStore?.products) ? fullStore.products : [];
+  const unavailableProducts: ChatbotUnavailableProduct[] = [];
+
   const sellableProducts: ChatbotStoreProduct[] = rawProducts
     .filter((p) => {
       if (!p || p.isArchived) return false;
-      if (p.isAvailable === false) return false;
       const pType = String(p.productType || 'Disponible:');
-      if (pType === 'Oculto:' || pType === 'Sin stock:' || pType === 'A consultar:') return false;
-      if (
+      const outOfStock =
         p.manageStock &&
-        (p.hasStock === false || (typeof p.stockQuantity === 'number' && p.stockQuantity <= 0))
-      ) {
+        (p.hasStock === false || (typeof p.stockQuantity === 'number' && p.stockQuantity <= 0));
+      if (p.isAvailable === false || pType === 'Oculto:' || pType === 'Sin stock:' || pType === 'A consultar:' || outOfStock) {
+        if (pType !== 'Oculto:') {
+          unavailableProducts.push({
+            id: String(p.id),
+            name: String(p.name || '').trim(),
+            price: Number(p.price) || 0,
+            category: String(p.categoryName || p.category || 'General').trim() || 'General',
+            description: String(p.description || '').trim(),
+            productType: outOfStock && pType === 'Disponible:' ? 'Sin stock:' : pType,
+          });
+        }
         return false;
       }
       return true;
@@ -321,10 +444,15 @@ export function buildStoreContextFromFullStore(
       id: String(p.id),
       name: String(p.name || '').trim(),
       price: Number(p.price) || 0,
+      previousPrice:
+        p.previousPrice !== null && p.previousPrice !== undefined ? Number(p.previousPrice) : null,
       category: String(p.categoryName || p.category || 'General').trim() || 'General',
       description: String(p.description || '').trim(),
       productType: String(p.productType || 'Disponible:'),
       isAvailable: p.isAvailable !== false,
+      isFeatured: Boolean(p.isFeatured),
+      badges: Array.isArray(p.badges) ? p.badges.map(String) : [],
+      sku: p.sku ? String(p.sku) : null,
       hasStock: p.hasStock !== false,
       manageStock: Boolean(p.manageStock),
       stockQuantity: typeof p.stockQuantity === 'number' ? p.stockQuantity : null,
@@ -383,11 +511,38 @@ export function buildStoreContextFromFullStore(
     }
   }
 
+  const allCategories = (Array.isArray(fullStore?.categories) ? fullStore.categories : []).map(
+    (c: any) => ({
+      id: String(c.id || ''),
+      name: String(c.name || '').trim(),
+      isVisible: c.isVisible !== false,
+    })
+  );
+
   const rawPromotions: any[] = Array.isArray(fullStore?.promotions) ? fullStore.promotions : [];
   const promoCodesByCode = new Map<string, ChatbotPromoCode>();
+  const activePromotions: ChatbotActivePromotion[] = [];
 
   for (const p of rawPromotions) {
     if (!p || p.isActive === false) continue;
+    activePromotions.push({
+      id: String(p.id),
+      name: String(p.name || '').trim(),
+      type: String(p.type || 'descuento'),
+      code: p.code ? String(p.code).trim().toUpperCase() : null,
+      discountMode: p.discountMode ? String(p.discountMode) : null,
+      discountValue: p.discountValue != null ? Number(p.discountValue) : null,
+      buyQuantity: p.buyQuantity != null ? Number(p.buyQuantity) : null,
+      payQuantity: p.payQuantity != null ? Number(p.payQuantity) : null,
+      giftDescription: p.giftDescription ? String(p.giftDescription) : null,
+      scope: String(p.scope || 'tienda'),
+      minPurchase: Number(p.minPurchase) || 0,
+      maxDiscountCap: p.maxDiscountCap != null ? Number(p.maxDiscountCap) : null,
+      startDate: p.startDate ? String(p.startDate) : null,
+      endDate: p.endDate ? String(p.endDate) : null,
+      applyLabel: p.applyLabel ? String(p.applyLabel) : null,
+    });
+
     const upperCode = p.code ? String(p.code).trim().toUpperCase() : '';
     if (!upperCode || p.type !== 'descuento') continue;
     promoCodesByCode.set(upperCode, {
@@ -440,8 +595,19 @@ export function buildStoreContextFromFullStore(
             maxCost: dt.maxCost != null && String(dt.maxCost) !== '' ? Number(dt.maxCost) : null,
             freeShippingFrom: dt.freeShippingFrom != null && String(dt.freeShippingFrom) !== '' ? Number(dt.freeShippingFrom) : null,
             carrierReference: String(dt.carrierReference || '').trim(),
+            deliveryDaysMode: dt.deliveryDaysMode ? String(dt.deliveryDaysMode) : undefined,
+            otherSchedulesNote: String(dt.otherSchedulesNote || '').trim(),
             pickupPointName: String(dt.pickupPointName || '').trim(),
             pickupAddress: String(dt.pickupAddress || '').trim(),
+            pickupMapsUrl: String(dt.pickupMapsUrl || '').trim(),
+            pickupPromiseText: String(dt.pickupPromiseText || '').trim(),
+            pickupHours: Array.isArray(dt.pickupHours) ? dt.pickupHours : [],
+            paymentAhead: Boolean(dt.paymentAhead),
+            paymentOnDelivery: Boolean(dt.paymentOnDelivery),
+            allowPartialPayments: Boolean(dt.allowPartialPayments),
+            partialPaymentUnit: dt.partialPaymentUnit ? String(dt.partialPaymentUnit) : undefined,
+            partialPaymentMin: dt.partialPaymentMin != null ? Number(dt.partialPaymentMin) : null,
+            additionalRules: String(dt.additionalRules || '').trim(),
             requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields.map(String) : [],
             deliverySchedules: (Array.isArray(dt.deliverySchedules) ? dt.deliverySchedules : []).map((sp: any) => ({
               from: String(sp.from || ''),
@@ -454,22 +620,38 @@ export function buildStoreContextFromFullStore(
     .filter((z) => z.deliveryTypes.length > 0);
 
   const rawPayCfg = fullStore?.paymentConfig;
-  const paymentConfig: ChatbotPaymentConfig | null = rawPayCfg
-    ? {
-        onlinePaymentEnabled: Boolean(rawPayCfg.onlinePaymentEnabled),
-        mercadoPagoConnected: Boolean(rawPayCfg.mercadoPagoConnected),
-        paymentTiming: String(rawPayCfg.paymentTiming || 'al_confirmar'),
-        manualMethods: (Array.isArray(rawPayCfg.manualMethods) ? rawPayCfg.manualMethods : [])
-          .filter((m: any) => m && m.isActive !== false)
-          .map((m: any) => ({
-            id: String(m.id || ''),
-            name: String(m.name || '').trim(),
-            instructions: String(m.instructions || '').trim(),
-            category: String(m.category || '').trim(),
-          }))
-          .filter((m: any) => Boolean(m.name)),
-      }
-    : null;
+  const legacyManualMethods = (Array.isArray(fullStore?.paymentMethods) ? fullStore.paymentMethods : [])
+    .filter((m: any) => m && m.isActive !== false && m.name)
+    .map((m: any) => ({
+      id: String(m.id || m.methodKey || ''),
+      name: String(m.name || '').trim(),
+      instructions: String(m.instructions || '').trim(),
+      category: String(m.methodKey || m.category || '').trim(),
+    }));
+
+  const cfgManualMethods = rawPayCfg
+    ? (Array.isArray(rawPayCfg.manualMethods) ? rawPayCfg.manualMethods : [])
+        .filter((m: any) => m && m.isActive !== false)
+        .map((m: any) => ({
+          id: String(m.id || ''),
+          name: String(m.name || '').trim(),
+          instructions: String(m.instructions || '').trim(),
+          category: String(m.category || '').trim(),
+        }))
+        .filter((m: any) => Boolean(m.name))
+    : [];
+
+  const paymentConfig: ChatbotPaymentConfig | null =
+    rawPayCfg || legacyManualMethods.length > 0
+      ? {
+          onlinePaymentEnabled: Boolean(rawPayCfg?.onlinePaymentEnabled),
+          mercadoPagoConnected: Boolean(rawPayCfg?.mercadoPagoConnected),
+          paymentTiming: String(rawPayCfg?.paymentTiming || 'al_confirmar'),
+          qrAttachmentEnabled: Boolean(rawPayCfg?.qrAttachmentEnabled),
+          qrImagesCount: Array.isArray(rawPayCfg?.qrImages) ? rawPayCfg.qrImages.length : 0,
+          manualMethods: cfgManualMethods.length > 0 ? cfgManualMethods : legacyManualMethods,
+        }
+      : null;
 
   const schedules = Array.isArray(fullStore?.schedules) ? fullStore.schedules : [];
   const tz = String(fullStore?.businessHoursTimezone || meta.tz);
@@ -508,12 +690,17 @@ export function buildStoreContextFromFullStore(
         ? Number(fullStore.minOrderDelivery)
         : null,
     products: sellableProducts,
+    unavailableProducts,
     categories,
+    allCategories,
     paymentConfig,
     shippingZones,
     promoCodes,
+    activePromotions,
     storeUrl,
     openStatus,
+    ...(options?.agentConfig !== undefined ? { agentConfig: options.agentConfig } : {}),
+    ...(options?.customerContext !== undefined ? { customerContext: options.customerContext } : {}),
   };
 }
 

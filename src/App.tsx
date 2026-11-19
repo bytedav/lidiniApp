@@ -92,9 +92,14 @@ import { AuthResultView, AuthResultKind } from './views/AuthResultView';
 import { OrderTrackingView } from './views/OrderTrackingView';
 import { fetchSaasConfig } from './services/saasPublicService';
 import { fetchTeamModulesApi, updateTeamModulesApi } from './services/campaignService';
+import { fetchAgentConfigApi } from './services/chatbotService';
 import { ComentariosView } from './views/ComentariosView';
 import { TestSellerMayaWidget } from './components/TestSellerMayaWidget';
-import { loadWorkspaceConfig, saveWorkspaceConfigSection } from './services/workspaceConfigService';
+import {
+  hydrateWorkspaceConfigFromServer,
+  loadWorkspaceConfig,
+  saveWorkspaceConfigSection,
+} from './services/workspaceConfigService';
 
 const AdminPortalView = React.lazy(() =>
   import('./views/admin/AdminPortalView').then((m) => ({ default: m.AdminPortalView }))
@@ -284,6 +289,11 @@ export default function App() {
           ...tmRes.teamModules,
           showCommentsModule: wsComments.showCommentsModule ?? true,
         });
+      }
+    }).catch(() => {});
+    void fetchAgentConfigApi(targetSlug, data.settings.id).then((agentRes) => {
+      if (agentRes.success) {
+        hydrateWorkspaceConfigFromServer(targetSlug, agentRes.bundle, agentRes.dbSummary);
       }
     }).catch(() => {});
     return true;
@@ -1785,6 +1795,7 @@ export default function App() {
                 onMobileThreadOpenChange={setHideMobileBottomNav}
                 onOrderCreated={() => void syncCatalog()}
                 onNavigateToProducts={() => handleNavigateToTab('productos')}
+                onNavigateToAgentSection={(subTab) => handleNavigateToTab('configuracion', subTab)}
                 initialConversationPhone={targetChatPhone}
                 onConsumeInitialConversationPhone={() => setTargetChatPhone(null)}
               />

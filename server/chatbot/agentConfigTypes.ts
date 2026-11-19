@@ -1,0 +1,554 @@
+export type VoiceTonePreset = 'amigable' | 'profesional' | 'sofisticado' | 'directo';
+export type ResponseLengthPreset = 'corto' | 'medio' | 'largo';
+export type EmojiUsagePreset = 'minimo' | 'moderado' | 'expresivo';
+
+export interface SellerPersonalityConfig {
+  sellerName: string;
+  gender: 'femenino' | 'masculino' | 'neutro';
+  tone: VoiceTonePreset;
+  responseLength: ResponseLengthPreset;
+  emojiUsage: EmojiUsagePreset;
+  persuasionLevel: number;
+  useCustomerName: boolean;
+  avoidRobotPhrases: boolean;
+  customInstructions: string;
+  lastPublishedAt?: string;
+}
+
+export interface OfflineDaySchedule {
+  day: string;
+  active: boolean;
+  start: string;
+  end: string;
+}
+
+export interface SellerMessagesConfig {
+  handoffSituations: string;
+  pauseOnTransfer: boolean;
+  transferMessage: string;
+  offlineEnabled: boolean;
+  offlineMode: 'business_hours' | 'custom';
+  offlineSchedule: OfflineDaySchedule[];
+  offlineMessage: string;
+  antiSpamEnabled: boolean;
+  groupingDelaySeconds: number;
+  maxMessagesBeforeGrouping: number;
+  lastPublishedAt?: string;
+}
+
+export interface FlowDataSlot {
+  id: string;
+  name: string;
+  type: 'text' | 'number' | 'select' | 'boolean';
+  required: boolean;
+  options?: string[];
+}
+
+export interface FlowMediaAttachment {
+  id: string;
+  name: string;
+  type: 'image' | 'pdf' | 'video';
+  url?: string;
+}
+
+export type FlowConditionType =
+  | 'cuando_corresponda'
+  | 'siempre'
+  | 'si_usuario_dice'
+  | 'si_falta_dato'
+  | 'si_no_hay_stock';
+
+export interface FlowStructuredRule {
+  id: string;
+  type: FlowConditionType;
+  label: string;
+  description: string;
+  keywords?: string[];
+  slotName?: string;
+}
+
+export interface FlowNodeItem {
+  id: string;
+  kind: 'saludo' | 'asesoria' | 'recomendacion' | 'derivacion' | 'custom' | 'prearmado';
+  title: string;
+  subtitle: string;
+  isActive: boolean;
+  accessibleFromAnywhere: boolean;
+  prompt: string;
+  stepsInstructions: string;
+  additionalInstructions: string;
+  dataSlots: FlowDataSlot[];
+  mediaItems: FlowMediaAttachment[];
+  messages?: string[];
+  position: { x: number; y: number };
+  targetNodeId?: string;
+  conditionLabel?: string;
+  edgeStyle?: 'dashed' | 'solid';
+}
+
+export interface FlowEdgeItem {
+  id: string;
+  source: string;
+  target: string;
+  label: string;
+  conditionType: FlowConditionType;
+  description?: string;
+  style?: 'dashed' | 'solid';
+  structuredRules?: FlowStructuredRule[];
+}
+
+export interface SellerFlowsConfig {
+  canvasMode: 'canvas' | 'chat';
+  nodes: FlowNodeItem[];
+  edges: FlowEdgeItem[];
+  lastPublishedAt?: string;
+}
+
+export interface SellerReminderRule {
+  id: string;
+  label: string;
+  delayMinutes: number;
+  enabled: boolean;
+  message: string;
+}
+
+export interface SellerRemindersConfig {
+  enabled: boolean;
+  maxRemindersPerConversation: number;
+  quietHoursEnabled: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  rules: SellerReminderRule[];
+  lastPublishedAt?: string;
+}
+
+export interface SellerFaqItem {
+  id: string;
+  question: string;
+  answer: string;
+  category: string;
+  isActive: boolean;
+  updatedAt: string;
+  source?: 'custom' | 'auto-shipping';
+}
+
+export interface VisualCatalogItem {
+  id: string;
+  title: string;
+  type: 'pdf' | 'link' | 'image';
+  url: string;
+  category: string;
+  sizeLabel?: string;
+  status?: 'draft' | 'published';
+  updatedAt?: string;
+}
+
+export interface VisualCatalogConfig {
+  draftItems: VisualCatalogItem[];
+  publishedItems: VisualCatalogItem[];
+  lastPublishedAt?: string;
+}
+
+export interface SellerOverviewConfig {
+  isActive: boolean;
+  hasPublishedOnce: boolean;
+  hasUnsavedDraftChanges: boolean;
+  connectedWhatsAppNumber: string;
+  lastPublishedAt: string;
+}
+
+export interface AgentPublishedSnapshot {
+  personality: SellerPersonalityConfig;
+  messages: SellerMessagesConfig;
+  flows: SellerFlowsConfig;
+  faqs: SellerFaqItem[];
+  reminders: SellerRemindersConfig;
+  visualCatalog: VisualCatalogConfig;
+  publishedAt: string;
+}
+
+export interface AgentConfigBundle {
+  personality: SellerPersonalityConfig;
+  messages: SellerMessagesConfig;
+  flows: SellerFlowsConfig;
+  reminders: SellerRemindersConfig;
+  faqs: SellerFaqItem[];
+  visualCatalog: VisualCatalogConfig;
+  sellerOverview: SellerOverviewConfig;
+  publishedSnapshot: AgentPublishedSnapshot | null;
+}
+
+export const DEFAULT_OFFLINE_SCHEDULE: OfflineDaySchedule[] = [
+  { day: 'Lunes', active: true, start: '09:00', end: '18:00' },
+  { day: 'Martes', active: true, start: '09:00', end: '18:00' },
+  { day: 'Miércoles', active: true, start: '09:00', end: '18:00' },
+  { day: 'Jueves', active: true, start: '09:00', end: '18:00' },
+  { day: 'Viernes', active: true, start: '09:00', end: '18:00' },
+  { day: 'Sábado', active: false, start: '10:00', end: '14:00' },
+  { day: 'Domingo', active: false, start: '10:00', end: '14:00' },
+];
+
+export const DEFAULT_FLOW_NODES: FlowNodeItem[] = [
+  {
+    id: 'saludo',
+    kind: 'saludo',
+    title: 'Saludo',
+    subtitle: 'Mensaje inicial de bienvenida y opciones rápidas.',
+    isActive: true,
+    accessibleFromAnywhere: false,
+    prompt: 'Saluda con amabilidad usando el nombre de la tienda y ofrece ayuda inmediata.',
+    stepsInstructions: '1. Da la bienvenida.\n2. Resume brevemente cómo puedes ayudar.',
+    additionalInstructions: '',
+    dataSlots: [],
+    mediaItems: [],
+    messages: [
+      '¡Hola! Soy el asistente de tu tienda en línea. ¿En qué producto te puedo ayudar hoy?',
+    ],
+    position: { x: 40, y: 185 },
+    targetNodeId: 'asesoria',
+    conditionLabel: 'Cuando corresponda',
+    edgeStyle: 'dashed',
+  },
+  {
+    id: 'asesoria',
+    kind: 'asesoria',
+    title: 'Asesoría',
+    subtitle: 'Responde dudas de catálogo, precios, stock y envíos.',
+    isActive: true,
+    accessibleFromAnywhere: true,
+    prompt:
+      'Responde con claridad usando únicamente precios, zonas de envío y medios de pago reales configurados.',
+    stepsInstructions: '1. Identifica la necesidad del cliente.\n2. Responde con precisión.',
+    additionalInstructions: 'Nunca inventes precios, tallas ni tiempos de entrega.',
+    dataSlots: [
+      { id: 'slot-necesidad', name: 'Necesidad', type: 'text', required: false },
+    ],
+    mediaItems: [],
+    position: { x: 350, y: 185 },
+    targetNodeId: 'recomendacion',
+    conditionLabel: 'Cuando corresponda',
+    edgeStyle: 'dashed',
+  },
+  {
+    id: 'recomendacion',
+    kind: 'recomendacion',
+    title: 'Recomendación de productos',
+    subtitle: 'Sugiere los productos más relevantes del catálogo.',
+    isActive: true,
+    accessibleFromAnywhere: true,
+    prompt:
+      'Muestra hasta 3 opciones relevantes con precio real, stock y link directo para cerrar pedido.',
+    stepsInstructions: '1. Lista opciones disponibles.\n2. Invita a elegir variantes o cantidad.',
+    additionalInstructions: '',
+    dataSlots: [
+      { id: 'slot-producto', name: 'Producto', type: 'text', required: false },
+    ],
+    mediaItems: [],
+    position: { x: 660, y: 185 },
+    targetNodeId: 'derivacion',
+    conditionLabel: 'Cuando corresponda',
+    edgeStyle: 'dashed',
+  },
+  {
+    id: 'derivacion',
+    kind: 'derivacion',
+    title: 'Derivación humana',
+    subtitle: 'Pasa la conversación a un asesor humano cuando sea necesario.',
+    isActive: true,
+    accessibleFromAnywhere: true,
+    prompt: 'Informa al cliente que un asesor humano continuará atendiendo su caso.',
+    stepsInstructions:
+      '1. Confirma el motivo.\n2. Despídete cordialmente indicando espera breve.',
+    additionalInstructions: '',
+    dataSlots: [],
+    mediaItems: [],
+    position: { x: 970, y: 185 },
+  },
+];
+
+export const DEFAULT_FLOW_EDGES: FlowEdgeItem[] = [
+  {
+    id: 'edge-saludo-asesoria',
+    source: 'saludo',
+    target: 'asesoria',
+    label: 'Cuando corresponda',
+    conditionType: 'cuando_corresponda',
+    style: 'dashed',
+  },
+  {
+    id: 'edge-asesoria-recomendacion',
+    source: 'asesoria',
+    target: 'recomendacion',
+    label: 'Cuando corresponda',
+    conditionType: 'cuando_corresponda',
+    style: 'dashed',
+  },
+  {
+    id: 'edge-recomendacion-derivacion',
+    source: 'recomendacion',
+    target: 'derivacion',
+    label: 'Cuando corresponda',
+    conditionType: 'cuando_corresponda',
+    style: 'dashed',
+  },
+];
+
+export function createDefaultAgentConfigBundle(storeName = 'Tu Tienda'): AgentConfigBundle {
+  const personality: SellerPersonalityConfig = {
+    sellerName: 'Maya',
+    gender: 'femenino',
+    tone: 'amigable',
+    responseLength: 'medio',
+    emojiUsage: 'moderado',
+    persuasionLevel: 70,
+    useCustomerName: true,
+    avoidRobotPhrases: true,
+    customInstructions: '',
+  };
+
+  const messages: SellerMessagesConfig = {
+    handoffSituations:
+      'Cuando el cliente pida hablar con un humano, envíe comprobante para validar, consulte por un reembolso, reclamo o compra mayorista especial.',
+    pauseOnTransfer: true,
+    transferMessage:
+      'Te paso con una persona de nuestro equipo para atenderte mejor en un momento.',
+    offlineEnabled: false,
+    offlineMode: 'business_hours',
+    offlineSchedule: DEFAULT_OFFLINE_SCHEDULE.map((d) => ({ ...d })),
+    offlineMessage:
+      'Hola 👋 Gracias por escribirnos. En este momento estamos fuera de horario de atención, pero te responderemos apenas volvamos.',
+    antiSpamEnabled: true,
+    groupingDelaySeconds: 8,
+    maxMessagesBeforeGrouping: 5,
+  };
+
+  const flows: SellerFlowsConfig = {
+    canvasMode: 'canvas',
+    nodes: JSON.parse(JSON.stringify(DEFAULT_FLOW_NODES)).map((n: FlowNodeItem) =>
+      n.id === 'saludo'
+        ? {
+            ...n,
+            messages: [
+              `¡Hola! Soy Maya de ${storeName}. ¿Qué producto estás buscando hoy?`,
+            ],
+          }
+        : n
+    ),
+    edges: JSON.parse(JSON.stringify(DEFAULT_FLOW_EDGES)),
+  };
+
+  const reminders: SellerRemindersConfig = {
+    enabled: false,
+    maxRemindersPerConversation: 2,
+    quietHoursEnabled: true,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '08:00',
+    rules: [
+      {
+        id: 'rem-abandoned-1',
+        label: 'Seguimiento amable si dejó su consulta abierta',
+        delayMinutes: 120,
+        enabled: true,
+        message:
+          'Hola 👋 ¿Pudiste revisar las opciones que te compartí? Avísame si deseas que te ayude a cerrar tu pedido.',
+      },
+      {
+        id: 'rem-checkout-2',
+        label: 'Recordatorio antes de perder reserva de carrito',
+        delayMinutes: 1440,
+        enabled: false,
+        message:
+          '¡Hola! Aún tenemos disponibilidad de los productos que consultaste. ¿Te gustaría confirmar tu compra hoy?',
+      },
+    ],
+  };
+
+  const faqs: SellerFaqItem[] = [];
+  const visualCatalog: VisualCatalogConfig = {
+    draftItems: [],
+    publishedItems: [],
+  };
+
+  const sellerOverview: SellerOverviewConfig = {
+    isActive: true,
+    hasPublishedOnce: false,
+    hasUnsavedDraftChanges: false,
+    connectedWhatsAppNumber: '',
+    lastPublishedAt: '',
+  };
+
+  return {
+    personality,
+    messages,
+    flows,
+    reminders,
+    faqs,
+    visualCatalog,
+    sellerOverview,
+    publishedSnapshot: null,
+  };
+}
+
+export function sanitizeAgentConfigBundle(
+  raw: unknown,
+  storeName = 'Tu Tienda'
+): AgentConfigBundle {
+  const def = createDefaultAgentConfigBundle(storeName);
+  if (!raw || typeof raw !== 'object') return def;
+  const obj = raw as Record<string, any>;
+
+  const personality: SellerPersonalityConfig = {
+    ...def.personality,
+    ...(obj.personality && typeof obj.personality === 'object' ? obj.personality : {}),
+    persuasionLevel:
+      typeof obj.personality?.persuasionLevel === 'number'
+        ? Math.min(100, Math.max(0, Math.round(obj.personality.persuasionLevel)))
+        : def.personality.persuasionLevel,
+  };
+
+  const messages: SellerMessagesConfig = {
+    ...def.messages,
+    ...(obj.messages && typeof obj.messages === 'object' ? obj.messages : {}),
+    offlineSchedule:
+      Array.isArray(obj.messages?.offlineSchedule) && obj.messages.offlineSchedule.length > 0
+        ? obj.messages.offlineSchedule
+        : def.messages.offlineSchedule,
+    groupingDelaySeconds:
+      typeof obj.messages?.groupingDelaySeconds === 'number'
+        ? Math.min(30, Math.max(0, Math.round(obj.messages.groupingDelaySeconds)))
+        : def.messages.groupingDelaySeconds,
+    maxMessagesBeforeGrouping:
+      typeof obj.messages?.maxMessagesBeforeGrouping === 'number'
+        ? Math.min(20, Math.max(1, Math.round(obj.messages.maxMessagesBeforeGrouping)))
+        : def.messages.maxMessagesBeforeGrouping,
+  };
+
+  const flows: SellerFlowsConfig = {
+    canvasMode: obj.flows?.canvasMode === 'chat' ? 'chat' : 'canvas',
+    nodes:
+      Array.isArray(obj.flows?.nodes) && obj.flows.nodes.length > 0
+        ? obj.flows.nodes
+        : def.flows.nodes,
+    edges:
+      Array.isArray(obj.flows?.edges)
+        ? obj.flows.edges
+        : def.flows.edges,
+    ...(obj.flows?.lastPublishedAt ? { lastPublishedAt: String(obj.flows.lastPublishedAt) } : {}),
+  };
+
+  const reminders: SellerRemindersConfig = {
+    ...def.reminders,
+    ...(obj.reminders && typeof obj.reminders === 'object' ? obj.reminders : {}),
+    maxRemindersPerConversation:
+      typeof obj.reminders?.maxRemindersPerConversation === 'number'
+        ? Math.min(5, Math.max(1, Math.round(obj.reminders.maxRemindersPerConversation)))
+        : def.reminders.maxRemindersPerConversation,
+    rules: (
+      Array.isArray(obj.reminders?.rules) && obj.reminders.rules.length > 0
+        ? obj.reminders.rules
+        : def.reminders.rules
+    ).map((r: any) =>
+      r?.id === 'rem-frio-second' || r?.id === 'rem-tibio-second'
+        ? { ...r, enabled: false }
+        : r
+    ),
+  };
+
+  const faqs: SellerFaqItem[] = Array.isArray(obj.faqs) ? obj.faqs : def.faqs;
+
+  const visualCatalog: VisualCatalogConfig = {
+    draftItems: Array.isArray(obj.visualCatalog?.draftItems) ? obj.visualCatalog.draftItems : [],
+    publishedItems: Array.isArray(obj.visualCatalog?.publishedItems)
+      ? obj.visualCatalog.publishedItems
+      : [],
+    ...(obj.visualCatalog?.lastPublishedAt
+      ? { lastPublishedAt: String(obj.visualCatalog.lastPublishedAt) }
+      : {}),
+  };
+
+  const sellerOverview: SellerOverviewConfig = {
+    ...def.sellerOverview,
+    ...(obj.sellerOverview && typeof obj.sellerOverview === 'object' ? obj.sellerOverview : {}),
+  };
+
+  let publishedSnapshot: AgentPublishedSnapshot | null = null;
+  if (obj.publishedSnapshot && typeof obj.publishedSnapshot === 'object') {
+    const ps = obj.publishedSnapshot as Record<string, any>;
+    publishedSnapshot = {
+      personality: { ...personality, ...(ps.personality || {}) },
+      messages: {
+        ...messages,
+        ...(ps.messages || {}),
+        offlineSchedule:
+          Array.isArray(ps.messages?.offlineSchedule) && ps.messages.offlineSchedule.length > 0
+            ? ps.messages.offlineSchedule
+            : messages.offlineSchedule,
+      },
+      flows: {
+        canvasMode: ps.flows?.canvasMode === 'chat' ? 'chat' : 'canvas',
+        nodes:
+          Array.isArray(ps.flows?.nodes) && ps.flows.nodes.length > 0
+            ? ps.flows.nodes
+            : flows.nodes,
+        edges: Array.isArray(ps.flows?.edges) ? ps.flows.edges : flows.edges,
+        ...(ps.flows?.lastPublishedAt ? { lastPublishedAt: String(ps.flows.lastPublishedAt) } : {}),
+      },
+      faqs: Array.isArray(ps.faqs) ? ps.faqs : faqs,
+      reminders: {
+        ...reminders,
+        ...(ps.reminders || {}),
+        rules:
+          Array.isArray(ps.reminders?.rules) && ps.reminders.rules.length > 0
+            ? ps.reminders.rules
+            : reminders.rules,
+      },
+      visualCatalog: {
+        draftItems: Array.isArray(ps.visualCatalog?.draftItems)
+          ? ps.visualCatalog.draftItems
+          : visualCatalog.draftItems,
+        publishedItems: Array.isArray(ps.visualCatalog?.publishedItems)
+          ? ps.visualCatalog.publishedItems
+          : visualCatalog.publishedItems,
+        ...(ps.visualCatalog?.lastPublishedAt
+          ? { lastPublishedAt: String(ps.visualCatalog.lastPublishedAt) }
+          : {}),
+      },
+      publishedAt: String(ps.publishedAt || obj.lastPublishedAt || ''),
+    };
+  }
+
+  return {
+    personality,
+    messages,
+    flows,
+    reminders,
+    faqs,
+    visualCatalog,
+    sellerOverview,
+    publishedSnapshot,
+  };
+}
+
+export function buildPublishedSnapshotFromBundle(
+  bundle: AgentConfigBundle,
+  publishedAt: string
+): AgentPublishedSnapshot {
+  return {
+    personality: JSON.parse(JSON.stringify({ ...bundle.personality, lastPublishedAt: publishedAt })),
+    messages: JSON.parse(JSON.stringify({ ...bundle.messages, lastPublishedAt: publishedAt })),
+    flows: JSON.parse(JSON.stringify({ ...bundle.flows, lastPublishedAt: publishedAt })),
+    faqs: JSON.parse(JSON.stringify(bundle.faqs)),
+    reminders: JSON.parse(JSON.stringify({ ...bundle.reminders, lastPublishedAt: publishedAt })),
+    visualCatalog: JSON.parse(
+      JSON.stringify({
+        draftItems: bundle.visualCatalog.draftItems,
+        publishedItems: (bundle.visualCatalog.draftItems || []).map((it) => ({
+          ...it,
+          status: 'published' as const,
+        })),
+        lastPublishedAt: publishedAt,
+      })
+    ),
+    publishedAt,
+  };
+}

@@ -19,15 +19,18 @@ import {
 } from './Icons';
 import { notifyAction } from './ActionToast';
 import {
+  getStoredAgentDbSummary,
   loadWorkspaceConfig,
   MayaAssistantMessage,
   MayaAssistantSession,
   openGlobalFeedbackModal,
   publishAgentSnapshot,
   saveWorkspaceConfigSection,
+  serializeAgentBundleForBackend,
   SimulatorChatMessage,
   SimulatorTestSession,
 } from '../services/workspaceConfigService';
+import { simulateChatbotApi } from '../services/chatbotService';
 import { AgentConversationState, generateAgentResponse } from '../services/agentEngineService';
 import { formatPublishedTimestamp } from '../views/settings/SellerPageHeader';
 
@@ -163,29 +166,9 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
     };
   }, []);
 
-  const buildSellerSimulatedReply = (
-    promptText: string,
-    mode: 'publicado' | 'borrador'
-  ): { text: string; attachmentLabel?: string } => {
-    const latestBundle = loadWorkspaceConfig(slug);
-    const result = generateAgentResponse({
-      bundle: latestBundle,
-      settings,
-      products,
-      userMessage: promptText,
-      mode,
-      conversationState: agentConvState,
-    });
-    setAgentConvState(result.nextState);
-    return {
-      text: result.text,
-      attachmentLabel: result.attachmentLabel,
-    };
-  };
-
-  const sendTestMessage = (rawText?: string, locationLabel?: string) => {
+  const sendTestMessage = async (rawText?: string, locationLabel?: string) => {
     const text = (rawText ?? testInput).trim();
-    if (!text && !locationLabel) return;
+    if ((!text && !locationLabel) || isTestTyping) return;
     const customerMsg: SimulatorChatMessage = {
       id: `sim-u-${Date.now()}`,
       sender: 'customer',
@@ -197,6 +180,11 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
     const nextTitle =
       activeTestSession.messages.length === 0 ? (text || 'Ubicación simulada').slice(0, 42) : activeTestSession.title;
 
+    const recentHistory = activeTestSession.messages.slice(-8).map((m) => ({
+      sender: m.sender === 'customer' ? 'client' : 'ai',
+      text: m.text,
+    }));
+
     const updatedSessions = simulator.testSessions.map((s) =>
       s.id === activeTestSession.id
         ? { ...s, title: nextTitle, updatedAt: 'Ahora', messages: [...s.messages, customerMsg] }
@@ -206,27 +194,67 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
     if (!rawText) setTestInput('');
     setIsTestTyping(true);
 
-    window.setTimeout(() => {
-      const reply = buildSellerSimulatedReply(
-        text || 'envio ubicación',
-        simulator.testMode
-      );
-      const sellerMsg: SimulatorChatMessage = {
-        id: `sim-s-${Date.now()}`,
-        sender: 'seller',
-        text: reply.text,
-        time: nowHHMM(),
-        attachmentLabel: reply.attachmentLabel,
-      };
-      const cur = loadWorkspaceConfig(slug).simulator;
-      const afterSessions = cur.testSessions.map((s) =>
-        s.id === cur.activeTestSessionId
-          ? { ...s, updatedAt: 'Ahora', messages: [...s.messages, sellerMsg] }
-          : s
-      );
-      updateSimulator({ ...cur, testSessions: afterSessions });
-      setIsTestTyping(false);
-    }, 550);
+    const latestBundle = loadWorkspaceConfig(slug);
+    const promptForBot = locationLabel
+      ? `${text || 'Envío mi ubicación'} (${locationLabel})`
+      : text || 'envio ubicación';
+
+    const apiRes = await simulateChatbotApi(
+      {
+        message: promptForBot,
+        mode: simulator.testMode,
+        draftOverride:
+          simulator.testMode === 'borrador' ? serializeAgentBundleForBackend(latestBundle) : undefined,
+        conversationState: agentConvState,
+        recentHistory,
+        customerName: 'Cliente de prueba',
+      },
+      slug,
+      settings.id
+    );
+
+    let replyText: string;
+    let attachmentLabel: string | undefined;
+
+    if (apiRes.success && apiRes.replyText) {
+      replyText = apiRes.replyText;
+      if (apiRes.nextState) setAgentConvState(apiRes.nextState);
+      if (apiRes.activeNodeTitle) {
+        const sourcesText =
+          apiRes.matchedSources && apiRes.matchedSources.length > 0
+            ? ` · ${apiRes.matchedSources.join(', ')}`
+            : '';
+        attachmentLabel = `${apiRes.activeNodeTitle}${sourcesText}`;
+      }
+    } else {
+      const localRes = generateAgentResponse({
+        bundle: latestBundle,
+        settings,
+        products,
+        userMessage: promptForBot,
+        mode: simulator.testMode,
+        conversationState: agentConvState,
+      });
+      setAgentConvState(localRes.nextState);
+      replyText = localRes.text;
+      attachmentLabel = localRes.attachmentLabel;
+    }
+
+    const sellerMsg: SimulatorChatMessage = {
+      id: `sim-s-${Date.now()}`,
+      sender: 'seller',
+      text: replyText,
+      time: nowHHMM(),
+      attachmentLabel,
+    };
+    const cur = loadWorkspaceConfig(slug).simulator;
+    const afterSessions = cur.testSessions.map((s) =>
+      s.id === cur.activeTestSessionId
+        ? { ...s, updatedAt: 'Ahora', messages: [...s.messages, sellerMsg] }
+        : s
+    );
+    updateSimulator({ ...cur, testSessions: afterSessions });
+    setIsTestTyping(false);
   };
 
   const startNewTestSession = () => {
@@ -248,23 +276,26 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
 
   const buildMayaCopilotReply = (promptText: string): string => {
     const q = promptText.toLowerCase();
-    const availableCount = products.filter((p) => !p.isArchived && p.isAvailable).length;
-    const zonesCount = (settings.shippingZones || []).filter((z) => z.isActive).length;
+    const dbSummary = getStoredAgentDbSummary(slug);
+    const availableCount = dbSummary?.productsCount ?? products.filter((p) => !p.isArchived && p.isAvailable).length;
+    const unavailableCount = dbSummary?.unavailableProductsCount ?? products.filter((p) => !p.isArchived && !p.isAvailable).length;
+    const zonesCount = dbSummary?.shippingZonesCount ?? (settings.shippingZones || []).filter((z) => z.isActive).length;
+    const promosCount = dbSummary?.activePromotionsCount ?? 0;
 
     if (q.includes('stock') || q.includes('producto')) {
-      return `Tienes ${products.length} productos registrados (${availableCount} disponibles para venta). Si deseas ajustar el stock o precios, puedes hacerlo desde la sección Productos y luego pulsar Publicar.`;
+      return `En tu base de datos tienes ${availableCount} productos disponibles${unavailableCount > 0 ? ` y ${unavailableCount} agotados/no disponibles` : ''}${promosCount > 0 ? `, además de ${promosCount} promociones activas` : ''}. El vendedor IA consulta esto en tiempo real.`;
     }
     if (q.includes('envio') || q.includes('envío') || q.includes('zona')) {
-      return `Actualmente tienes ${zonesCount} ${zonesCount === 1 ? 'zona de envío activa' : 'zonas de envío activas'}. Puedes revisar tarifas y tiempos en Vendedor -> Envíos y plazos.`;
+      return `Tienes ${zonesCount} ${zonesCount === 1 ? 'zona de envío activa' : 'zonas de envío activas'} conectadas directamente al vendedor. Puedes editarlas en Vendedor -> Envíos y plazos.`;
     }
     if (q.includes('catalogo') || q.includes('catálogo') || q.includes('pdf')) {
       const filesCount = wsBundle.visualCatalog.draftItems.length;
-      return `Tu Catálogo visual tiene ${filesCount} ${filesCount === 1 ? 'archivo cargado' : 'archivos cargados'}. Cuando un cliente pida ver qué vendes, tu vendedor IA los enviará en orden.`;
+      return `Tu Catálogo visual tiene ${filesCount} ${filesCount === 1 ? 'archivo cargado' : 'archivos cargados'}. Cuando un cliente pida ver qué vendes, tu vendedor IA los enviará o resumirá junto con el catálogo de BD.`;
     }
     if (q.includes('publicar') || q.includes('borrador')) {
-      return 'Cuando realizas cambios en tu vendedor, aparecen en modo borrador para que los pruebes antes. Al pulsar Publicar se activan inmediatamente para tus clientes.';
+      return 'Los cambios en Personalidad, Mensajes y Flujos se prueban aquí en modo Borrador. Al pulsar Publicar se sincronizan al instante con tu WhatsApp real.';
     }
-    return `Entendido. Puedo ayudarte a revisar tu catálogo (${products.length} productos), tus zonas de envío (${zonesCount} activas) o responder dudas sobre tu configuración en LIDINI. ¿Qué deseas hacer?`;
+    return `Tu agente está conectado a toda la base de datos: ${availableCount} productos activos, ${zonesCount} zonas de envío y ${promosCount} promociones. ¿Qué configuración deseas revisar?`;
   };
 
   const sendMayaMessage = (e?: React.FormEvent) => {
@@ -329,9 +360,12 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
 
   const handlePublishFromDrawer = async () => {
     const ts = formatPublishedTimestamp(new Date());
-    publishAgentSnapshot(slug, ts);
+    const ok = await publishAgentSnapshot(slug, ts, settings.id);
     await Promise.resolve(onPublishSettings?.());
-    notifyAction('Cambios publicados para tu vendedor IA', 'success');
+    notifyAction(
+      ok ? 'Cambios publicados para tu vendedor IA' : 'Publicación guardada localmente',
+      ok ? 'success' : 'info'
+    );
   };
 
   return createPortal(

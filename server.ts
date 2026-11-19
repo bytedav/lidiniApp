@@ -240,6 +240,11 @@ function primeStoreLookupCache(s: { id: string; username?: string | null; userId
 }
 
 function invalidateStoreLookupCache(keyOrId?: string) {
+  try {
+    chatbotModule?.invalidateStoreCache?.(keyOrId);
+  } catch {
+    // ignore before initialization
+  }
   if (!keyOrId) {
     storeLookupCache.clear();
     return;
@@ -5285,6 +5290,10 @@ app.post('/api/products/delete', async (req, res) => {
       ).catch(() => {});
     }
 
+    if (resolvedStoreId || cleanSlug) {
+      invalidateStoreLookupCache(resolvedStoreId || cleanSlug);
+    }
+
     return res.json({ success: true, deleted: true, productId });
   } catch (err: any) {
     console.error('Error in /api/products/delete:', err);
@@ -5708,6 +5717,8 @@ app.post('/api/products/sync', async (req, res) => {
       }
     }
 
+    invalidateStoreLookupCache(store.id);
+
     return res.json({ success: true, product: { ...saved, categoryName } });
   } catch (err: any) {
     console.error('Error in /api/products/sync:', err);
@@ -5978,6 +5989,8 @@ app.post('/api/products/bulk-sync', async (req, res) => {
       }
     }
 
+    invalidateStoreLookupCache(store.id);
+
     return res.json({ success: true, count: filtered.length });
   } catch (err: any) {
     console.error('Error in /api/products/bulk-sync:', err);
@@ -6098,9 +6111,11 @@ app.post('/api/catalog/reorder', async (req, res) => {
         keepCatLowerList
       );
 
+      invalidateStoreLookupCache(store.id);
       return res.json({ success: true });
     }
 
+    invalidateStoreLookupCache(store.id);
     return res.json({ success: true });
   } catch (err: any) {
     console.error('Error in /api/catalog/reorder:', err);
@@ -6730,6 +6745,7 @@ app.post('/api/promotions', async (req, res) => {
       previousPromotion: existing,
     });
 
+    invalidateStoreLookupCache(store.id);
     const updated = await listStorePromotionsAndHistory(store.id);
     return res.json({ success: true, promotion: saved, ...updated });
   } catch (err: any) {
@@ -6787,6 +6803,7 @@ app.post('/api/promotions/undo', async (req, res) => {
       });
     }
 
+    invalidateStoreLookupCache(store.id);
     const updated = await listStorePromotionsAndHistory(store.id);
     return res.json({ success: true, ...updated });
   } catch (err: any) {
@@ -6823,6 +6840,7 @@ app.patch('/api/promotions/:id', async (req, res) => {
       previousPromotion: existing,
     });
 
+    invalidateStoreLookupCache(store.id);
     const updated = await listStorePromotionsAndHistory(store.id);
     return res.json({ success: true, ...updated });
   } catch (err: any) {
@@ -6870,6 +6888,7 @@ app.delete('/api/promotions/:id', async (req, res) => {
       previousPromotion: existing,
     });
 
+    invalidateStoreLookupCache(store.id);
     const updated = await listStorePromotionsAndHistory(store.id);
     return res.json({ success: true, ...updated });
   } catch (err: any) {

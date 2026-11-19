@@ -124,6 +124,7 @@ interface ChatbotViewProps {
   onInboxFilterChange?: (filter: 'all' | 'unattended' | 'sales') => void;
   onMobileThreadOpenChange?: (isOpen: boolean) => void;
   onNavigateToProducts?: () => void;
+  onNavigateToAgentSection?: (subTab: 'agente-personalidad' | 'agente-mensajes' | 'agente-flujos' | 'vendedor-faq') => void;
   initialConversationPhone?: string | null;
   onConsumeInitialConversationPhone?: () => void;
 }
@@ -437,6 +438,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   onInboxFilterChange,
   onMobileThreadOpenChange,
   onNavigateToProducts,
+  onNavigateToAgentSection,
   initialConversationPhone,
   onConsumeInitialConversationPhone,
 }) => {
@@ -3752,6 +3754,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
         excludedPhones={excludedPhones}
         onOpenExcludedModal={() => setIsExcludedModalOpen(true)}
         onRemoveExcludedPhone={(phone) => void handleRemoveExcludedPhone(phone)}
+        onNavigateToAgentSection={onNavigateToAgentSection}
       />
 
       {/* =================================================================

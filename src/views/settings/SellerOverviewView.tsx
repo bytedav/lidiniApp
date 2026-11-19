@@ -16,6 +16,7 @@ import {
 } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
 import {
+  getStoredAgentDbSummary,
   loadWorkspaceConfig,
   publishAgentSnapshot,
   saveWorkspaceConfigSection,
@@ -49,6 +50,8 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
     })
   );
 
+  const [dbSummary, setDbSummary] = useState(() => getStoredAgentDbSummary(slug));
+
   useEffect(() => {
     const sync = () => {
       setBundle(
@@ -59,6 +62,7 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
           country: settings.country,
         })
       );
+      setDbSummary(getStoredAgentDbSummary(slug));
     };
     sync();
     window.addEventListener('lidini:workspace-cfg-changed', sync);
@@ -134,7 +138,7 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
 
   const handlePublishSeller = async () => {
     const ts = formatPublishedTimestamp(new Date());
-    publishAgentSnapshot(slug, ts);
+    await publishAgentSnapshot(slug, ts, settings.id);
     setBundle(
       loadWorkspaceConfig(slug, {
         storeName: settings.businessName,
@@ -305,6 +309,7 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
                   <div className="text-[14px] font-bold text-slate-900">Tu negocio</div>
                   <div className="text-[12.5px] text-slate-500 truncate">
                     {settings.businessName || slug || 'Sin nombre'}
+                    {dbSummary ? ` · ${dbSummary.productsCount} productos · ${dbSummary.activePromotionsCount} promos` : ''}
                   </div>
                 </div>
               </div>

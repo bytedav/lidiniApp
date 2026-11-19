@@ -1,6 +1,8 @@
 // Persistent workspace configuration service for Seller AI, Business Settings,
 // Integrations, Channels, and Metrics Dashboard customization.
 
+import { AgentDbSummaryDTO, saveAgentConfigApi } from './chatbotService';
+
 export type VoiceTonePreset = 'amigable' | 'profesional' | 'sofisticado' | 'directo';
 export type ResponseLengthPreset = 'corto' | 'medio' | 'largo';
 export type EmojiUsagePreset = 'moderado' | 'minimo' | 'expresivo';
@@ -698,12 +700,12 @@ export function buildDefaultWorkspaceConfig(
             customRules: [],
           },
           second: {
-            enabled: true,
-            delayLabel: '22-23h',
-            sellerWrites: true,
-            writingStyle: 'Corto y con cariño. Como mucho 1 emoji. No insiste más de una vez.',
-            fixedMessage: '¡Hola! Quería confirmar si aún te interesa el pedido antes de cerrar el despacho de hoy.',
-            sendCases: { noPago: true, hizoPregunta: true, mostroInteres: true, loVaAPensar: false },
+            enabled: false,
+            delayLabel: 'Sin segundo recordatorio',
+            sellerWrites: false,
+            writingStyle: 'Solo disponible para clientes Caliente.',
+            fixedMessage: '',
+            sendCases: { noPago: false, hizoPregunta: false, mostroInteres: false, loVaAPensar: false },
             customRules: [],
           },
         },
@@ -993,6 +995,8 @@ export function loadWorkspaceConfig(
             second: {
               ...defaults.reminders.steps.frio.second,
               ...(parsed.reminders?.steps?.frio?.second || {}),
+              enabled: false,
+              delayLabel: 'Sin segundo recordatorio',
             },
           },
           tibio: {
@@ -1003,6 +1007,8 @@ export function loadWorkspaceConfig(
             second: {
               ...defaults.reminders.steps.tibio.second,
               ...(parsed.reminders?.steps?.tibio?.second || {}),
+              enabled: false,
+              delayLabel: 'Sin segundo recordatorio',
             },
           },
           caliente: {
@@ -1090,6 +1096,468 @@ export function loadWorkspaceConfig(
   }
 }
 
+const BACKEND_SYNC_SECTIONS = new Set<keyof WorkspaceConfigBundle>([
+  'personality',
+  'messages',
+  'flows',
+  'reminders',
+  'faqs',
+  'visualCatalog',
+  'sellerOverview',
+]);
+
+const dbSummaryBySlug = new Map<string, AgentDbSummaryDTO>();
+const syncTimersBySlug = new Map<string, number>();
+
+export function getStoredAgentDbSummary(slug?: string): AgentDbSummaryDTO | null {
+  const clean = (slug || '').toLowerCase().trim();
+  return clean ? dbSummaryBySlug.get(clean) || null : null;
+}
+
+function parseDelayMinutes(delayLabel: string): number {
+  const s = (delayLabel || '').toLowerCase();
+  const numMatch = s.match(/(\d+)/);
+  const num = numMatch ? Number(numMatch[1]) : 60;
+  if (s.includes('día') || s.includes('dia')) return num * 1440;
+  if (s.includes('hora')) return num * 60;
+  return num;
+}
+
+export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Record<string, any> {
+  const persuasionMap: Record<SellerPersonalityConfig['persuasionLevel'], number> = {
+    consultivo: 35,
+    equilibrado: 65,
+    directo: 90,
+  };
+  const genderMap: Record<SellerPersonalityConfig['gender'], string> = {
+    Femenino: 'femenino',
+    Masculino: 'masculino',
+    Neutro: 'neutro',
+  };
+
+  const mapBackendNodeKind = (n: FlowNodeItem): string => {
+    if (n.kind === 'greeting' || n.id === 'saludo') return 'saludo';
+    if (n.kind === 'handoff' || n.id === 'derivacion') return 'derivacion';
+    if (n.id === 'asesoria') return 'asesoria';
+    if (n.id === 'recomendacion' || n.id === 'recomendaciones') return 'recomendacion';
+    return 'custom';
+  };
+
+  const reminderRules: Array<{
+    id: string;
+    label: string;
+    delayMinutes: number;
+    enabled: boolean;
+    message: string;
+  }> = [];
+  (['frio', 'tibio', 'caliente'] as const).forEach((temp) => {
+    (['first', 'second'] as const).forEach((stepKey) => {
+      if (stepKey === 'second' && temp !== 'caliente') return;
+      const st = ws.reminders.steps[temp][stepKey];
+      reminderRules.push({
+        id: `rem-${temp}-${stepKey}`,
+        label: `Recordatorio ${stepKey === 'first' ? '1' : '2'} (${temp})`,
+        delayMinutes: parseDelayMinutes(st.delayLabel),
+        enabled: Boolean(st.enabled),
+        message: st.fixedMessage || st.writingStyle || '',
+      });
+    });
+  });
+
+  return {
+    personality: {
+      sellerName: ws.personality.sellerName,
+      gender: genderMap[ws.personality.gender] || 'femenino',
+      tone: ws.personality.tone,
+      responseLength: ws.personality.responseLength,
+      emojiUsage: ws.personality.emojiUsage,
+      persuasionLevel: persuasionMap[ws.personality.persuasionLevel] ?? 65,
+      useCustomerName: ws.personality.useCustomerName,
+      avoidRobotPhrases: ws.personality.avoidRobotPhrases,
+      customInstructions: ws.personality.customInstructions,
+      lastPublishedAt: ws.personality.lastPublishedAt,
+    },
+    messages: {
+      handoffSituations: (ws.messages.handoffSituations || []).join(', '),
+      handoffSituationsList: ws.messages.handoffSituations || [],
+      pauseOnTransfer: ws.messages.pauseOnTransfer,
+      transferMessage: ws.messages.transferMessage,
+      offlineEnabled: ws.messages.offlineEnabled,
+      offlineMode: ws.messages.offlineMode,
+      offlineSchedule: (ws.messages.offlineSchedule || []).map((d) => ({
+        day: d.day,
+        active: d.enabled,
+        enabled: d.enabled,
+        start: d.from,
+        from: d.from,
+        end: d.to,
+        to: d.to,
+      })),
+      offlineMessage: ws.messages.offlineMessage,
+      antiSpamEnabled: ws.messages.antiSpamEnabled,
+      groupingDelaySeconds: ws.messages.groupingDelaySeconds,
+      maxMessagesBeforeGrouping: 5,
+      lastPublishedAt: ws.messages.lastPublishedAt,
+    },
+    flows: {
+      canvasMode: ws.flows.mode === 'chat' ? 'chat' : 'canvas',
+      mode: ws.flows.mode,
+      copilotAutoApply: Boolean(ws.flows.copilotAutoApply),
+      nodes: (ws.flows.nodes || []).map((n) => ({
+        ...n,
+        uiKind: n.kind,
+        kind: mapBackendNodeKind(n),
+        isActive: n.active,
+        position: { x: n.x, y: n.y },
+        dataSlots: (n.dataSlots || []).map((slotName, idx) => ({
+          id: `slot-${n.id}-${idx}`,
+          name: slotName,
+          type: 'text',
+          required: false,
+        })),
+        uiDataSlots: n.dataSlots || [],
+        mediaItems: (n.mediaItems || []).map((m, idx) => ({
+          id: `media-${n.id}-${idx}`,
+          name: m,
+          type: 'image',
+        })),
+        uiMediaItems: n.mediaItems || [],
+      })),
+      edges: (ws.flows.edges || []).map((e) => ({
+        ...e,
+        source: e.from,
+        target: e.to,
+        label: e.condition || 'Cuando corresponda',
+        uiConditionType: e.conditionType || 'ai_conversation',
+        conditionType:
+          e.conditionType === 'all_instructions'
+            ? 'siempre'
+            : e.conditionType === 'structured_conditions'
+              ? 'si_usuario_dice'
+              : 'cuando_corresponda',
+      })),
+      lastPublishedAt: ws.flows.lastPublishedAt,
+    },
+    reminders: {
+      enabled: reminderRules.some((r) => r.enabled),
+      maxRemindersPerConversation: 2,
+      quietHoursEnabled: true,
+      quietHoursStart: '22:00',
+      quietHoursEnd: '08:00',
+      rules: reminderRules,
+      activeTemp: ws.reminders.activeTemp,
+      steps: ws.reminders.steps,
+      lastPublishedAt: ws.reminders.lastPublishedAt,
+    },
+    faqs: ws.faqs || [],
+    visualCatalog: {
+      draftItems: (ws.visualCatalog.draftItems || []).map((it) => ({
+        ...it,
+        category: (it as any).category || 'Catálogo',
+        sizeLabel: it.fileSizeLabel,
+      })),
+      publishedItems: (ws.visualCatalog.publishedItems || []).map((it) => ({
+        ...it,
+        category: (it as any).category || 'Catálogo',
+        sizeLabel: it.fileSizeLabel,
+      })),
+      lastPublishedAt: ws.visualCatalog.lastPublishedAt,
+    },
+    sellerOverview: {
+      isActive: true,
+      hasPublishedOnce: Boolean(ws.sellerOverview.lastPublishedAt),
+      hasUnsavedDraftChanges: ws.sellerOverview.hasUnpublishedDraft,
+      lastPublishedAt: ws.sellerOverview.lastPublishedAt || '',
+      checklist: ws.sellerOverview.checklist,
+      hasUnpublishedDraft: ws.sellerOverview.hasUnpublishedDraft,
+    },
+  };
+}
+
+export function hydrateWorkspaceConfigFromServer(
+  slug: string | undefined,
+  backendBundle: Record<string, any> | null | undefined,
+  dbSummary?: AgentDbSummaryDTO
+): WorkspaceConfigBundle {
+  const cleanSlug = (slug || '').toLowerCase().trim();
+  if (cleanSlug && dbSummary) {
+    dbSummaryBySlug.set(cleanSlug, dbSummary);
+  }
+  const current = loadWorkspaceConfig(slug);
+  if (!backendBundle || typeof backendBundle !== 'object') {
+    if (typeof window !== 'undefined' && dbSummary) {
+      window.dispatchEvent(new CustomEvent('lidini:workspace-cfg-changed', { detail: { section: 'dbSummary' } }));
+    }
+    return current;
+  }
+
+  const bPers = backendBundle.personality || {};
+  const persuasionLevel: SellerPersonalityConfig['persuasionLevel'] =
+    typeof bPers.persuasionLevel === 'string' &&
+    ['consultivo', 'equilibrado', 'directo'].includes(bPers.persuasionLevel)
+      ? bPers.persuasionLevel
+      : typeof bPers.persuasionLevel === 'number'
+        ? bPers.persuasionLevel <= 48
+          ? 'consultivo'
+          : bPers.persuasionLevel <= 78
+            ? 'equilibrado'
+            : 'directo'
+        : current.personality.persuasionLevel;
+
+  const rawGender = String(bPers.gender || '').toLowerCase();
+  const gender: SellerPersonalityConfig['gender'] =
+    rawGender === 'masculino'
+      ? 'Masculino'
+      : rawGender === 'neutro'
+        ? 'Neutro'
+        : rawGender === 'femenino'
+          ? 'Femenino'
+          : current.personality.gender;
+
+  const bMsg = backendBundle.messages || {};
+  const handoffSituations: string[] = Array.isArray(bMsg.handoffSituationsList)
+    ? bMsg.handoffSituationsList.filter(Boolean)
+    : Array.isArray(bMsg.handoffSituations)
+      ? bMsg.handoffSituations.filter(Boolean)
+      : typeof bMsg.handoffSituations === 'string' && bMsg.handoffSituations.trim()
+        ? bMsg.handoffSituations
+            .split(',')
+            .map((s: string) => s.trim())
+            .filter(Boolean)
+        : current.messages.handoffSituations;
+
+  const offlineSchedule: OfflineDayRule[] =
+    Array.isArray(bMsg.offlineSchedule) && bMsg.offlineSchedule.length > 0
+      ? bMsg.offlineSchedule.map((d: any) => ({
+          day: String(d.day || 'Lunes'),
+          enabled: Boolean(d.enabled ?? d.active),
+          from: String(d.from ?? d.start ?? '09:00'),
+          to: String(d.to ?? d.end ?? '18:00'),
+        }))
+      : current.messages.offlineSchedule;
+
+  const bFlows = backendBundle.flows || {};
+  const hasUiFlowNodes =
+    Array.isArray(bFlows.nodes) &&
+    bFlows.nodes.some((n: any) => n && (n.uiKind || n.x !== undefined || n.id === 'start'));
+
+  const mappedNodes: FlowNodeItem[] = hasUiFlowNodes
+    ? bFlows.nodes.map((n: any, idx: number): FlowNodeItem => {
+        const uiKind: FlowNodeItem['kind'] =
+          n.uiKind ||
+          (n.kind === 'saludo'
+            ? 'greeting'
+            : n.kind === 'derivacion'
+              ? 'handoff'
+              : n.id === 'start'
+                ? 'start'
+                : 'flow');
+        const dataSlots: string[] = Array.isArray(n.uiDataSlots)
+          ? n.uiDataSlots
+          : Array.isArray(n.dataSlots)
+            ? n.dataSlots.map((s: any) => (typeof s === 'string' ? s : String(s?.name || ''))).filter(Boolean)
+            : [];
+        const mediaItems: string[] = Array.isArray(n.uiMediaItems)
+          ? n.uiMediaItems
+          : Array.isArray(n.mediaItems)
+            ? n.mediaItems.map((m: any) => (typeof m === 'string' ? m : String(m?.name || ''))).filter(Boolean)
+            : [];
+        return {
+          id: String(n.id || `node-${idx}`),
+          kind: uiKind,
+          title: String(n.title || 'Paso'),
+          subtitle: String(n.subtitle || 'Flujo'),
+          categoryBadge: n.categoryBadge,
+          iconKind: n.iconKind,
+          accessibleFromAnywhere: Boolean(n.accessibleFromAnywhere),
+          prompt: String(n.prompt || ''),
+          stepsInstructions: n.stepsInstructions ? String(n.stepsInstructions) : '',
+          additionalInstructions: n.additionalInstructions ? String(n.additionalInstructions) : '',
+          active: n.active !== undefined ? Boolean(n.active) : n.isActive !== undefined ? Boolean(n.isActive) : true,
+          x: typeof n.x === 'number' ? n.x : typeof n.position?.x === 'number' ? n.position.x : 260,
+          y: typeof n.y === 'number' ? n.y : typeof n.position?.y === 'number' ? n.position.y : 160 + idx * 140,
+          sendMode: n.sendMode || 'texto',
+          messages: Array.isArray(n.messages) ? n.messages.map(String) : [],
+          dataSlots,
+          mediaItems,
+        };
+      })
+    : current.flows.nodes;
+
+  const hasUiFlowEdges =
+    Array.isArray(bFlows.edges) &&
+    bFlows.edges.some((e: any) => e && (e.from || e.uiConditionType));
+
+  const mappedEdges: FlowEdgeItem[] = hasUiFlowEdges
+    ? bFlows.edges.map((e: any, idx: number): FlowEdgeItem => ({
+        id: String(e.id || `edge-${idx}`),
+        from: String(e.from || e.source || ''),
+        to: String(e.to || e.target || ''),
+        condition: String(e.condition ?? e.label ?? ''),
+        conditionType: e.uiConditionType || 'ai_conversation',
+        structuredRules: Array.isArray(e.structuredRules) ? e.structuredRules : undefined,
+      }))
+    : current.flows.edges;
+
+  const bRem = backendBundle.reminders || {};
+  const nextReminders: SellerRemindersConfig = bRem.steps
+    ? {
+        activeTemp: bRem.activeTemp || current.reminders.activeTemp,
+        steps: {
+          frio: {
+            first: { ...current.reminders.steps.frio.first, ...(bRem.steps.frio?.first || {}) },
+            second: {
+              ...current.reminders.steps.frio.second,
+              ...(bRem.steps.frio?.second || {}),
+              enabled: false,
+              delayLabel: 'Sin segundo recordatorio',
+            },
+          },
+          tibio: {
+            first: { ...current.reminders.steps.tibio.first, ...(bRem.steps.tibio?.first || {}) },
+            second: {
+              ...current.reminders.steps.tibio.second,
+              ...(bRem.steps.tibio?.second || {}),
+              enabled: false,
+              delayLabel: 'Sin segundo recordatorio',
+            },
+          },
+          caliente: {
+            first: { ...current.reminders.steps.caliente.first, ...(bRem.steps.caliente?.first || {}) },
+            second: { ...current.reminders.steps.caliente.second, ...(bRem.steps.caliente?.second || {}) },
+          },
+        },
+        lastPublishedAt: bRem.lastPublishedAt || current.reminders.lastPublishedAt,
+      }
+    : current.reminders;
+
+  const bVis = backendBundle.visualCatalog || {};
+  const nextVisualCatalog: VisualCatalogConfig = {
+    draftItems: Array.isArray(bVis.draftItems)
+      ? bVis.draftItems.map((it: any) => ({
+          id: String(it.id),
+          type: (it.type === 'pdf' || it.type === 'image' || it.type === 'link' ? it.type : 'link') as VisualCatalogItemType,
+          title: String(it.title || 'Archivo'),
+          url: String(it.url || ''),
+          description: String(it.description || ''),
+          fileSizeLabel: it.fileSizeLabel || it.sizeLabel,
+        }))
+      : current.visualCatalog.draftItems,
+    publishedItems: Array.isArray(bVis.publishedItems)
+      ? bVis.publishedItems.map((it: any) => ({
+          id: String(it.id),
+          type: (it.type === 'pdf' || it.type === 'image' || it.type === 'link' ? it.type : 'link') as VisualCatalogItemType,
+          title: String(it.title || 'Archivo'),
+          url: String(it.url || ''),
+          description: String(it.description || ''),
+          fileSizeLabel: it.fileSizeLabel || it.sizeLabel,
+        }))
+      : current.visualCatalog.publishedItems,
+    lastPublishedAt: bVis.lastPublishedAt || current.visualCatalog.lastPublishedAt,
+  };
+
+  const bOverview = backendBundle.sellerOverview || {};
+  const nextOverview: SellerOverviewConfig = {
+    checklist: bOverview.checklist
+      ? { ...current.sellerOverview.checklist, ...bOverview.checklist }
+      : current.sellerOverview.checklist,
+    hasUnpublishedDraft:
+      typeof bOverview.hasUnpublishedDraft === 'boolean'
+        ? bOverview.hasUnpublishedDraft
+        : typeof bOverview.hasUnsavedDraftChanges === 'boolean'
+          ? bOverview.hasUnsavedDraftChanges
+          : current.sellerOverview.hasUnpublishedDraft,
+    lastPublishedAt: bOverview.lastPublishedAt || current.sellerOverview.lastPublishedAt,
+  };
+
+  const nextPersonality: SellerPersonalityConfig = {
+    ...current.personality,
+    ...(typeof bPers.sellerName === 'string' && bPers.sellerName.trim() ? { sellerName: bPers.sellerName } : {}),
+    gender,
+    tone: bPers.tone || current.personality.tone,
+    responseLength: bPers.responseLength || current.personality.responseLength,
+    emojiUsage: bPers.emojiUsage || current.personality.emojiUsage,
+    persuasionLevel,
+    useCustomerName:
+      typeof bPers.useCustomerName === 'boolean' ? bPers.useCustomerName : current.personality.useCustomerName,
+    avoidRobotPhrases:
+      typeof bPers.avoidRobotPhrases === 'boolean' ? bPers.avoidRobotPhrases : current.personality.avoidRobotPhrases,
+    customInstructions:
+      typeof bPers.customInstructions === 'string' ? bPers.customInstructions : current.personality.customInstructions,
+    lastPublishedAt: bPers.lastPublishedAt || current.personality.lastPublishedAt,
+  };
+
+  const nextMessages: SellerMessagesConfig = {
+    ...current.messages,
+    handoffSituations,
+    pauseOnTransfer:
+      typeof bMsg.pauseOnTransfer === 'boolean' ? bMsg.pauseOnTransfer : current.messages.pauseOnTransfer,
+    transferMessage:
+      typeof bMsg.transferMessage === 'string' ? bMsg.transferMessage : current.messages.transferMessage,
+    offlineEnabled:
+      typeof bMsg.offlineEnabled === 'boolean' ? bMsg.offlineEnabled : current.messages.offlineEnabled,
+    offlineMode:
+      bMsg.offlineMode === 'custom' || bMsg.offlineMode === 'business_hours'
+        ? bMsg.offlineMode
+        : current.messages.offlineMode,
+    offlineSchedule,
+    offlineMessage:
+      typeof bMsg.offlineMessage === 'string' ? bMsg.offlineMessage : current.messages.offlineMessage,
+    antiSpamEnabled:
+      typeof bMsg.antiSpamEnabled === 'boolean' ? bMsg.antiSpamEnabled : current.messages.antiSpamEnabled,
+    groupingDelaySeconds:
+      typeof bMsg.groupingDelaySeconds === 'number'
+        ? bMsg.groupingDelaySeconds
+        : current.messages.groupingDelaySeconds,
+    lastPublishedAt: bMsg.lastPublishedAt || current.messages.lastPublishedAt,
+  };
+
+  const nextFlows: SellerFlowsConfig = {
+    mode:
+      bFlows.mode === 'copiloto' || bFlows.mode === 'chat' || bFlows.mode === 'flujo'
+        ? bFlows.mode
+        : bFlows.canvasMode === 'chat'
+          ? 'chat'
+          : current.flows.mode,
+    nodes: mappedNodes,
+    edges: mappedEdges,
+    copilotAutoApply:
+      typeof bFlows.copilotAutoApply === 'boolean' ? bFlows.copilotAutoApply : current.flows.copilotAutoApply,
+    lastPublishedAt: bFlows.lastPublishedAt || current.flows.lastPublishedAt,
+  };
+
+  const nextBundle: WorkspaceConfigBundle = {
+    ...current,
+    personality: nextPersonality,
+    messages: nextMessages,
+    flows: nextFlows,
+    reminders: nextReminders,
+    faqs: Array.isArray(backendBundle.faqs) ? backendBundle.faqs : current.faqs,
+    visualCatalog: nextVisualCatalog,
+    sellerOverview: nextOverview,
+    publishedAgent: backendBundle.publishedSnapshot?.publishedAt
+      ? {
+          personality: nextPersonality,
+          messages: nextMessages,
+          flows: nextFlows,
+          publishedAt: String(backendBundle.publishedSnapshot.publishedAt),
+        }
+      : current.publishedAgent,
+  };
+
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(storageKey(slug), JSON.stringify(nextBundle));
+      window.dispatchEvent(
+        new CustomEvent('lidini:workspace-cfg-changed', { detail: { section: 'serverHydration' } })
+      );
+    } catch {
+      // ignore quota errors
+    }
+  }
+  return nextBundle;
+}
+
 export function saveWorkspaceConfigSection<K extends keyof WorkspaceConfigBundle>(
   slug: string | undefined,
   section: K,
@@ -1104,14 +1572,39 @@ export function saveWorkspaceConfigSection<K extends keyof WorkspaceConfigBundle
     };
     window.localStorage.setItem(storageKey(slug), JSON.stringify(next));
     window.dispatchEvent(new CustomEvent('lidini:workspace-cfg-changed', { detail: { section } }));
+
+    const cleanSlug = (slug || '').toLowerCase().trim();
+    if (cleanSlug && cleanSlug !== 'default' && BACKEND_SYNC_SECTIONS.has(section)) {
+      const existingTimer = syncTimersBySlug.get(cleanSlug);
+      if (existingTimer) window.clearTimeout(existingTimer);
+      const timerId = window.setTimeout(() => {
+        syncTimersBySlug.delete(cleanSlug);
+        const latest = loadWorkspaceConfig(cleanSlug);
+        void saveAgentConfigApi({ patch: serializeAgentBundleForBackend(latest), publish: false }, cleanSlug);
+      }, 550);
+      syncTimersBySlug.set(cleanSlug, timerId);
+    }
   } catch {
     // ignore quota errors
   }
 }
 
-export function publishAgentSnapshot(slug: string | undefined, publishedAt: string): void {
-  if (typeof window === 'undefined') return;
+export function publishAgentSnapshot(
+  slug: string | undefined,
+  publishedAt: string,
+  storeId?: string
+): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
   try {
+    const cleanSlug = (slug || '').toLowerCase().trim();
+    if (cleanSlug) {
+      const existingTimer = syncTimersBySlug.get(cleanSlug);
+      if (existingTimer) {
+        window.clearTimeout(existingTimer);
+        syncTimersBySlug.delete(cleanSlug);
+      }
+    }
+
     const existing = loadWorkspaceConfig(slug);
     const snapshot: PublishedAgentSnapshot = {
       personality: { ...existing.personality, lastPublishedAt: publishedAt },
@@ -1124,6 +1617,7 @@ export function publishAgentSnapshot(slug: string | undefined, publishedAt: stri
       personality: snapshot.personality,
       messages: snapshot.messages,
       flows: snapshot.flows,
+      reminders: { ...existing.reminders, lastPublishedAt: publishedAt },
       publishedAgent: snapshot,
       visualCatalog: {
         ...existing.visualCatalog,
@@ -1138,8 +1632,21 @@ export function publishAgentSnapshot(slug: string | undefined, publishedAt: stri
     };
     window.localStorage.setItem(storageKey(slug), JSON.stringify(next));
     window.dispatchEvent(new CustomEvent('lidini:workspace-cfg-changed', { detail: { section: 'publishedAgent' } }));
+
+    if (cleanSlug && cleanSlug !== 'default') {
+      return saveAgentConfigApi(
+        {
+          patch: serializeAgentBundleForBackend(next),
+          publish: true,
+          publishedAt,
+        },
+        cleanSlug,
+        storeId
+      ).then((res) => Boolean(res?.success));
+    }
+    return Promise.resolve(true);
   } catch {
-    // ignore quota errors
+    return Promise.resolve(false);
   }
 }
 

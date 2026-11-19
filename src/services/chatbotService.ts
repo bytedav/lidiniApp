@@ -731,3 +731,111 @@ export async function fetchAdminChatbotOverview(): Promise<{
   const res = await fetchWithAuthRetry('/api/admin/chatbot/overview');
   return res.json();
 }
+
+export interface AgentDbSummaryDTO {
+  productsCount: number;
+  unavailableProductsCount?: number;
+  categoriesCount?: number;
+  shippingZonesCount: number;
+  paymentMethodsCount: number;
+  activePromotionsCount: number;
+  hasAiProvider?: boolean;
+}
+
+export async function fetchAgentConfigApi(
+  storeSlug?: string,
+  storeId?: string
+): Promise<{
+  success: boolean;
+  bundle?: Record<string, any>;
+  dbSummary?: AgentDbSummaryDTO;
+  error?: string;
+}> {
+  try {
+    const res = await fetchWithAuthRetry(`/api/chatbot/agent-config${storeParam(storeSlug, storeId)}`);
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error cargando Agente AI' };
+  }
+}
+
+export async function saveAgentConfigApi(
+  params: {
+    patch?: Record<string, any>;
+    publish?: boolean;
+    publishedAt?: string;
+  },
+  storeSlug?: string,
+  storeId?: string
+): Promise<{
+  success: boolean;
+  bundle?: Record<string, any>;
+  error?: string;
+}> {
+  try {
+    const res = await fetchWithAuthRetry(`/api/chatbot/agent-config${storeParam(storeSlug, storeId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...params, storeSlug, storeId }),
+    });
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error guardando configuración del Agente AI' };
+  }
+}
+
+export interface ChatbotSimulationResponse {
+  success: boolean;
+  mode?: 'publicado' | 'borrador';
+  replyText?: string;
+  nextState?: any;
+  escalateToPersonal?: boolean;
+  activeNodeId?: string;
+  activeNodeTitle?: string;
+  matchedSources?: string[];
+  dbSummary?: AgentDbSummaryDTO;
+  error?: string;
+}
+
+export async function simulateChatbotApi(
+  params: {
+    message: string;
+    mode: 'publicado' | 'borrador';
+    draftOverride?: Record<string, any>;
+    conversationState?: any;
+    recentHistory?: Array<{ sender: string; text: string }>;
+    customerName?: string;
+  },
+  storeSlug?: string,
+  storeId?: string
+): Promise<ChatbotSimulationResponse> {
+  try {
+    const res = await fetchWithAuthRetry(`/api/chatbot/simulate${storeParam(storeSlug, storeId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...params, storeSlug, storeId }),
+    });
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error simulando respuesta del vendedor' };
+  }
+}
+
+export async function fetchRemindersPreviewApi(
+  storeSlug?: string,
+  storeId?: string
+): Promise<{
+  success: boolean;
+  enabled?: boolean;
+  activeRulesCount?: number;
+  candidates?: Array<{ conversationId: string; customerName: string; lastMessageAt: string }>;
+  error?: string;
+}> {
+  try {
+    const res = await fetchWithAuthRetry(`/api/chatbot/reminders-preview${storeParam(storeSlug, storeId)}`);
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error evaluando recordatorios' };
+  }
+}
+

@@ -364,22 +364,43 @@ export function getAiProvider(): AiProvider | null {
   }
 
   const rawProvider = (process.env.AI_PROVIDER || '').trim();
-  const apiKey = (process.env.AI_API_KEY || '').trim();
-  const model = (process.env.AI_MODEL || '').trim();
+  const explicitKey = (process.env.AI_API_KEY || '').trim();
+  const explicitModel = (process.env.AI_MODEL || '').trim();
   const baseUrl = (process.env.AI_BASE_URL || '').trim() || undefined;
+  const fallbackGeminiKey = (
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    ''
+  ).trim();
+
+  let apiKey = explicitKey;
+  let model = explicitModel;
+  let providerName = rawProvider ? normalizeProviderName(rawProvider) : null;
+
+  if (!apiKey && fallbackGeminiKey) {
+    apiKey = fallbackGeminiKey;
+    if (!providerName) providerName = 'gemini';
+    if (!model) model = 'gemini-4-hydrogen';
+  } else if (apiKey && !providerName && (!rawProvider || rawProvider === '')) {
+    if (fallbackGeminiKey && apiKey === fallbackGeminiKey) {
+      providerName = 'gemini';
+      if (!model) model = 'gemini-4-hydrogen';
+    }
+  } else if (providerName === 'gemini' && apiKey && !model) {
+    model = 'gemini-4-hydrogen';
+  }
 
   if (!apiKey || !model) {
     if (!missingConfigWarned) {
       missingConfigWarned = true;
       console.warn(
-        '[Chatbot AI] AI_API_KEY o AI_MODEL no están configurados; el chatbot funcionará en modo determinístico.'
+        '[Chatbot AI] AI_API_KEY/GEMINI_API_KEY o AI_MODEL no están configurados; el chatbot funcionará en modo determinístico.'
       );
     }
     cachedProvider = null;
     return null;
   }
 
-  const providerName = normalizeProviderName(rawProvider);
   if (!providerName) {
     if (!missingConfigWarned) {
       missingConfigWarned = true;
