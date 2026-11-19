@@ -3105,10 +3105,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {/* Unified Top Header across store dashboard routes (removed completely on Conversaciones, Pedidos, Productos, Contactos, and Mi web) */}
         {isDefaultStoreNav && activeTab !== 'mi-web' && !hideUnifiedHeader && (
           <header
-            className="sticky top-0 z-30 h-12 bg-white/95 backdrop-blur-xs border-b border-slate-200/70 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0"
+            className="sticky top-0 z-30 h-12 bg-white/95 backdrop-blur-xs border-b border-slate-200/70 px-3 sm:px-5 flex items-center justify-end md:justify-between gap-2 shrink-0"
           >
             {/* Left: Sidebar Toggle + Page Title or Breadcrumb */}
-            <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className="hidden md:flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={toggleSidebar}
@@ -3215,7 +3215,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 }}
                 aria-label="Notificaciones"
                 title="Notificaciones"
-                className={`relative w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                className={`relative w-8 h-8 rounded-full flex md:hidden items-center justify-center transition-colors cursor-pointer shrink-0 ${
                   isNotificationsOpen && notifAnchor === 'topbar'
                     ? 'bg-[#ecfdf5] text-[#164e43]'
                     : 'text-slate-700 hover:bg-slate-100'
