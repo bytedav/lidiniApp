@@ -442,11 +442,11 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
         </div>
       )}
 
-      {/* Expandable Dual-Tab Phone Simulator Drawer */}
+      {/* Expandable Dual-Tab Phone Simulator Drawer (full screen on mobile, phone card on md+) */}
       {isOpen && (
-        <div className="fixed right-3 sm:right-5 bottom-3 sm:bottom-5 z-[95] w-[372px] max-w-[calc(100vw-24px)] h-[650px] max-h-[calc(100dvh-28px)] rounded-[30px] border-[4px] border-slate-900 bg-white shadow-2xl flex flex-col overflow-hidden animate-scale-in">
+        <div className="fixed inset-0 md:inset-auto md:right-5 md:bottom-5 z-[95] w-full h-[100dvh] md:w-[372px] md:max-w-[calc(100vw-40px)] md:h-[650px] md:max-h-[calc(100dvh-28px)] rounded-none md:rounded-[30px] border-0 md:border-[4px] md:border-slate-900 bg-white md:shadow-2xl flex flex-col overflow-hidden overscroll-contain animate-scale-in">
           {/* Top Switcher Bar */}
-          <div className="px-3 py-2.5 bg-white border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+          <div className="px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:py-2.5 bg-white border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
             {activeTab === 'maya' ? (
               <button
                 type="button"
@@ -767,7 +767,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                   e.preventDefault();
                   sendTestMessage();
                 }}
-                className="p-2.5 bg-white border-t border-slate-100 flex items-center gap-2 shrink-0"
+                className="px-2.5 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] md:p-2.5 bg-white border-t border-slate-100 flex items-center gap-2 shrink-0"
               >
                 <div className="flex-1 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 focus-within:border-[#164e43] focus-within:bg-white">
                   <IoHappyOutline className="w-4.5 h-4.5 text-slate-400 shrink-0" />
@@ -939,7 +939,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
               {/* Bottom Copilot Input */}
               <form
                 onSubmit={sendMayaMessage}
-                className="p-2.5 bg-white border-t border-slate-100 flex items-center gap-2 shrink-0"
+                className="px-2.5 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] md:p-2.5 bg-white border-t border-slate-100 flex items-center gap-2 shrink-0"
               >
                 <button
                   type="button"
