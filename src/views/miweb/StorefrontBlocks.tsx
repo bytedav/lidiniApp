@@ -1,8 +1,11 @@
-import React, { createContext, useContext, useRef, useState } from 'react';
-import type { Config, CustomField, Slot } from '@measured/puck';
-import { FieldLabel } from '@measured/puck';
+import React, { useRef } from 'react';
 import { useStorefrontContext } from './StorefrontContext';
-import { uploadImageToR2 } from '../../services/r2Service';
+import { MiWebConfig, StoreSettings } from '../../types';
+import {
+  createDefaultBlocks,
+  DEFAULT_PROMISES,
+  DEFAULT_STOREFRONT_FIELDS,
+} from './miWebUtils';
 import { notifyAction } from '../../components/ActionToast';
 import {
   IoBagHandleOutline,
@@ -10,7 +13,6 @@ import {
   IoChevronDownOutline,
   IoChevronForwardOutline,
   IoChevronUpOutline,
-  IoCloudUploadOutline,
   IoLocationOutline,
   IoLogoInstagram,
   IoLogoTiktok,
@@ -25,82 +27,7 @@ import {
   MenuMessengerIcon,
 } from '../../components/Icons';
 
-const createImageField = (label: string): CustomField<string> => ({
-  type: 'custom',
-  label,
-  render: ({ value, onChange, field }) => {
-    const [uploading, setUploading] = useState(false);
-    const inputRef = useRef<HTMLInputElement | null>(null);
-
-    const handleFile = async (file: File) => {
-      setUploading(true);
-      try {
-        const res = await uploadImageToR2(file, 'design', value || undefined);
-        if (res.success && res.url) {
-          onChange(res.url);
-          notifyAction('Imagen cargada en el bloque');
-        } else {
-          notifyAction(res.error || 'No se pudo subir la imagen', 'error');
-        }
-      } catch {
-        notifyAction('Error al subir imagen', 'error');
-      } finally {
-        setUploading(false);
-      }
-    };
-
-    return (
-      <FieldLabel label={field.label || label}>
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-1.5">
-            <input
-              type="text"
-              value={value || ''}
-              onChange={(e) => onChange(e.target.value)}
-              placeholder="https://... o sube una imagen"
-              className="w-full px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-[12px] text-slate-800 outline-none focus:border-[#164e43]"
-            />
-            <button
-              type="button"
-              disabled={uploading}
-              onClick={() => inputRef.current?.click()}
-              title="Subir imagen"
-              className="px-2.5 py-1.5 rounded-md bg-[#ecfdf5] text-[#164e43] border border-emerald-200 hover:bg-emerald-100 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
-            >
-              <IoCloudUploadOutline className="w-3.5 h-3.5" />
-              <span>{uploading ? '...' : 'Subir'}</span>
-            </button>
-            <input
-              ref={inputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) handleFile(file);
-                e.target.value = '';
-              }}
-            />
-          </div>
-          {value && (
-            <div className="relative rounded-lg overflow-hidden border border-slate-200 h-20 bg-slate-50">
-              <img src={value} alt="Vista previa" className="w-full h-full object-cover" />
-              <button
-                type="button"
-                onClick={() => onChange('')}
-                className="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-black/65 text-white text-[10px] font-semibold cursor-pointer"
-              >
-                Quitar
-              </button>
-            </div>
-          )}
-        </div>
-      </FieldLabel>
-    );
-  },
-});
-
-export type LidiniPuckProps = {
+export type StorefrontBlockPropsMap = {
   StoreHeader: {
     showBanner: boolean;
     titleOverride: string;
@@ -160,56 +87,13 @@ export type LidiniPuckProps = {
       description: string;
     }>;
   };
-  RichBanner: {
-    eyebrow: string;
-    heading: string;
-    body: string;
-    imageUrl: string;
-    imagePosition: 'left' | 'right';
-    buttonText: string;
-  };
-  FaqAccordion: {
-    title: string;
-    items: Array<{
-      question: string;
-      answer: string;
-    }>;
-  };
-  ColumnsLayout: {
-    columns: 2 | 3;
-    gap: 'sm' | 'md' | 'lg';
-    colA: Slot;
-    colB: Slot;
-    colC: Slot;
-  };
-  Spacer: {
-    height: number;
-    showDivider: boolean;
-  };
   SocialChannels: {
     showChannelPills: boolean;
     customFooterNote: string;
   };
 };
 
-export type LidiniRootProps = {
-  title?: string;
-};
-
-export type LidiniPuckConfig = Config<
-  LidiniPuckProps,
-  LidiniRootProps,
-  'tienda' | 'contenido' | 'cierre'
->;
-
-const YES_NO_OPTIONS = [
-  { label: 'Mostrar', value: true },
-  { label: 'Ocultar', value: false },
-];
-
-const ColumnSlotContext = createContext(false);
-
-const StoreHeaderBlock: React.FC<LidiniPuckProps['StoreHeader']> = ({
+const StoreHeaderBlock: React.FC<StorefrontBlockPropsMap['StoreHeader']> = ({
   showBanner,
   titleOverride,
   subtitleOverride,
@@ -229,12 +113,34 @@ const StoreHeaderBlock: React.FC<LidiniPuckProps['StoreHeader']> = ({
     titleFontCss,
     mutedText,
     setBuyerColorOverride,
+    visibleProducts,
+    featuredProducts,
+    openProductModal,
+    formatPrice,
   } = useStorefrontContext();
 
   const isMobileFrame = viewport === 'mobile';
-  const bannerSrc = isMobileFrame
+  const isRevista = config.design.storefrontStyle === 'revista';
+  const coverMode = config.sections.cover.mode || (config.sections.cover.visible === false ? 'sin_portada' : 'campana');
+  const spotlightProd =
+    (coverMode === 'producto' && config.sections.cover.productId
+      ? visibleProducts.find((p) => p.id === config.sections.cover.productId)
+      : undefined) ||
+    featuredProducts[0] ||
+    visibleProducts[0];
+
+  const rawBannerSrc = isMobileFrame
     ? config.sections.cover.mobileBannerUrl || config.sections.cover.desktopBannerUrl
     : config.sections.cover.desktopBannerUrl || config.sections.cover.mobileBannerUrl;
+
+  const bannerSrc =
+    coverMode === 'campana'
+      ? rawBannerSrc
+      : coverMode === 'producto'
+        ? spotlightProd?.imageUrl || spotlightProd?.images?.[0] || rawBannerSrc
+        : coverMode === 'novedades'
+          ? rawBannerSrc || spotlightProd?.imageUrl || spotlightProd?.images?.[0] || ''
+          : '';
 
   const storeInitials = (settings.businessName || settings.username || 'LI')
     .trim()
@@ -249,13 +155,22 @@ const StoreHeaderBlock: React.FC<LidiniPuckProps['StoreHeader']> = ({
     titleOverride?.trim() || settings.businessName || settings.username || 'Mi tienda';
   const displaySubtitle =
     subtitleOverride?.trim() || config.sections.cover.subtitle || settings.description;
-  const bannerVisible = showBanner && config.sections.cover.visible !== false;
+  const bannerVisible =
+    coverMode !== 'sin_portada' && showBanner && config.sections.cover.visible !== false;
 
   return (
     <section className="w-full overflow-x-hidden">
       {bannerVisible && (
         <div
-          className={`relative w-full overflow-hidden ${isMobileFrame ? 'h-[116px]' : 'h-[168px]'}`}
+          className={`relative w-full overflow-hidden ${
+            isRevista
+              ? isMobileFrame
+                ? 'h-[168px]'
+                : 'h-[240px]'
+              : isMobileFrame
+                ? 'h-[116px]'
+                : 'h-[168px]'
+          }`}
           style={{
             background: bannerSrc
               ? '#e2e8f0'
@@ -270,6 +185,59 @@ const StoreHeaderBlock: React.FC<LidiniPuckProps['StoreHeader']> = ({
               className="w-full h-full object-cover"
             />
           )}
+
+          {(coverMode === 'producto' && spotlightProd) || (coverMode === 'campana' && config.sections.cover.title) || coverMode === 'novedades' ? (
+            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent flex items-end p-4 md:p-6">
+              <div className="text-white max-w-lg space-y-1">
+                {coverMode === 'novedades' && (
+                  <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-200">
+                    Novedades de la tienda
+                  </p>
+                )}
+                {coverMode === 'producto' && spotlightProd && (
+                  <>
+                    <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-200">
+                      {spotlightProd.category || 'Producto destacado'} · {formatPrice(spotlightProd.price)}
+                    </p>
+                    <h2 style={{ fontFamily: titleFontCss }} className="text-[17px] md:text-[21px] font-extrabold leading-tight">
+                      {spotlightProd.name}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openProductModal(spotlightProd);
+                      }}
+                      className="mt-1 inline-flex items-center px-3 py-1 rounded-full bg-white text-slate-900 text-[11px] font-bold cursor-pointer hover:bg-slate-100"
+                    >
+                      Ver producto
+                    </button>
+                  </>
+                )}
+                {coverMode === 'campana' && (config.sections.cover.title || config.sections.cover.ctaText) && (
+                  <>
+                    {config.sections.cover.title && (
+                      <h2 style={{ fontFamily: titleFontCss }} className="text-[17px] md:text-[21px] font-extrabold leading-tight">
+                        {config.sections.cover.title}
+                      </h2>
+                    )}
+                    {config.sections.cover.ctaText && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          document.getElementById('storefront-catalog')?.scrollIntoView({ behavior: 'smooth' });
+                        }}
+                        className="mt-1 inline-flex items-center px-3 py-1 rounded-full bg-white text-slate-900 text-[11px] font-bold cursor-pointer hover:bg-slate-100"
+                      >
+                        {config.sections.cover.ctaText}
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          ) : null}
 
           {showDarkModeToggle && (
             <button
@@ -422,7 +390,7 @@ const StoreHeaderBlock: React.FC<LidiniPuckProps['StoreHeader']> = ({
   );
 };
 
-const AnnouncementBarBlock: React.FC<LidiniPuckProps['AnnouncementBar']> = ({
+const AnnouncementBarBlock: React.FC<StorefrontBlockPropsMap['AnnouncementBar']> = ({
   badge,
   text,
   align,
@@ -456,7 +424,7 @@ const AnnouncementBarBlock: React.FC<LidiniPuckProps['AnnouncementBar']> = ({
   );
 };
 
-const PromoBannerBlock: React.FC<LidiniPuckProps['PromoBanner']> = ({
+const PromoBannerBlock: React.FC<StorefrontBlockPropsMap['PromoBanner']> = ({
   title,
   autoHideIfEmpty,
 }) => {
@@ -549,7 +517,7 @@ const PromoBannerBlock: React.FC<LidiniPuckProps['PromoBanner']> = ({
   );
 };
 
-const FeaturedCarouselBlock: React.FC<LidiniPuckProps['FeaturedCarousel']> = ({
+const FeaturedCarouselBlock: React.FC<StorefrontBlockPropsMap['FeaturedCarousel']> = ({
   title,
   maxItems,
   showBadges,
@@ -616,7 +584,7 @@ const FeaturedCarouselBlock: React.FC<LidiniPuckProps['FeaturedCarousel']> = ({
   );
 };
 
-const CatalogGridBlock: React.FC<LidiniPuckProps['CatalogGrid']> = ({
+const CatalogGridBlock: React.FC<StorefrontBlockPropsMap['CatalogGrid']> = ({
   title,
   columnsDesktop,
   filterCategory,
@@ -673,8 +641,10 @@ const CatalogGridBlock: React.FC<LidiniPuckProps['CatalogGrid']> = ({
         })
       : filteredAndSortedProducts;
 
-  const showSearchAndCats = !blockCategoryFilter && showSearchBar && showCategoryFilter;
+  const categoriesVisible = config.sections.categoriesVisible !== false;
+  const showSearchAndCats = !blockCategoryFilter && showSearchBar && showCategoryFilter && categoriesVisible;
   const useAccordionGroups =
+    categoriesVisible &&
     !blockCategoryFilter &&
     !onlyDiscounted &&
     activeCategory === 'Todo' &&
@@ -746,7 +716,8 @@ const CatalogGridBlock: React.FC<LidiniPuckProps['CatalogGrid']> = ({
         </div>
       )}
 
-      {!blockCategoryFilter &&
+      {categoriesVisible &&
+        !blockCategoryFilter &&
         resolvedCategories.length > 0 &&
         config.display.categoryDisplay !== 'sellos' && (
           <div className="mt-3.5 overflow-x-auto pb-1 no-scrollbar">
@@ -952,7 +923,7 @@ const CatalogGridBlock: React.FC<LidiniPuckProps['CatalogGrid']> = ({
   );
 };
 
-const ShippingPaymentsBlock: React.FC<LidiniPuckProps['ShippingPaymentsInfo']> = ({
+const ShippingPaymentsBlock: React.FC<StorefrontBlockPropsMap['ShippingPaymentsInfo']> = ({
   title,
   autoHideIfEmpty,
 }) => {
@@ -966,16 +937,11 @@ const ShippingPaymentsBlock: React.FC<LidiniPuckProps['ShippingPaymentsInfo']> =
     manualMethods.length > 0 ||
     Boolean(settings.paymentConfig?.mercadoPagoConnected);
 
-  const inColumnSlot = useContext(ColumnSlotContext);
   if (autoHideIfEmpty && !hasCfg && !editMode) return null;
 
   return (
     <section
-      className={
-        inColumnSlot
-          ? 'w-full h-full min-w-0'
-          : `w-full max-w-5xl mx-auto px-4 pb-5 ${isMobileFrame ? '' : 'md:px-6'}`
-      }
+      className={`w-full max-w-5xl mx-auto px-4 pb-5 ${isMobileFrame ? '' : 'md:px-6'}`}
     >
       <div className={`border p-4 space-y-3 h-full overflow-hidden ${surfaceBg} ${radius.card}`}>
         <h4 style={{ fontFamily: titleFontCss }} className="text-[13.5px] font-extrabold break-words">
@@ -1033,7 +999,7 @@ const ShippingPaymentsBlock: React.FC<LidiniPuckProps['ShippingPaymentsInfo']> =
   );
 };
 
-const CustomHeroBlock: React.FC<LidiniPuckProps['CustomHero']> = ({
+const CustomHeroBlock: React.FC<StorefrontBlockPropsMap['CustomHero']> = ({
   badge,
   title,
   subtitle,
@@ -1132,7 +1098,7 @@ const CustomHeroBlock: React.FC<LidiniPuckProps['CustomHero']> = ({
   );
 };
 
-const PromisesGridBlock: React.FC<LidiniPuckProps['PromisesGrid']> = ({ columns, items }) => {
+const PromisesGridBlock: React.FC<StorefrontBlockPropsMap['PromisesGrid']> = ({ columns, items }) => {
   const { viewport, surfaceBg, radius, primaryColor, titleFontCss, mutedText } =
     useStorefrontContext();
   const isMobileFrame = viewport === 'mobile';
@@ -1178,205 +1144,182 @@ const PromisesGridBlock: React.FC<LidiniPuckProps['PromisesGrid']> = ({ columns,
   );
 };
 
-const RichBannerBlock: React.FC<LidiniPuckProps['RichBanner']> = ({
-  eyebrow,
-  heading,
-  body,
-  imageUrl,
-  imagePosition,
-  buttonText,
-}) => {
-  const { viewport, surfaceBg, radius, primaryColor, titleFontCss, mutedText } =
-    useStorefrontContext();
-  const inColumnSlot = useContext(ColumnSlotContext);
-  const isMobileFrame = viewport === 'mobile';
-  const stackImage = inColumnSlot || isMobileFrame;
-
-  return (
-    <section
-      className={
-        inColumnSlot
-          ? 'w-full h-full min-w-0'
-          : `w-full max-w-5xl mx-auto px-4 pb-5 ${isMobileFrame ? '' : 'md:px-6'}`
-      }
-    >
-      <div
-        className={`border overflow-hidden grid min-w-0 ${
-          stackImage ? 'grid-cols-1 h-full' : 'grid-cols-1 md:grid-cols-2'
-        } ${surfaceBg} ${radius.card}`}
-      >
-        {imageUrl && (imagePosition === 'left' || inColumnSlot) && (
-          <div
-            className={`${
-              inColumnSlot ? 'h-36' : 'h-44 md:h-auto min-h-[160px]'
-            } bg-slate-100 overflow-hidden`}
-          >
-            <img
-              src={imageUrl}
-              alt={heading}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
-            />
-          </div>
-        )}
-        <div className="p-4 sm:p-5 flex flex-col justify-center space-y-2 min-w-0">
-          {eyebrow && (
-            <span
-              className="text-[10.5px] font-extrabold uppercase tracking-wider break-words"
-              style={{ color: primaryColor }}
-            >
-              {eyebrow}
-            </span>
-          )}
-          <h3
-            style={{ fontFamily: titleFontCss }}
-            className="text-[16px] font-extrabold leading-snug break-words"
-          >
-            {heading || 'Nuestra historia'}
-          </h3>
-          {body && <p className={`text-[12px] leading-relaxed break-words ${mutedText}`}>{body}</p>}
-          {buttonText && (
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={() =>
-                  document.getElementById('storefront-catalog')?.scrollIntoView({ behavior: 'smooth' })
-                }
-                style={{ backgroundColor: primaryColor }}
-                className={`px-3.5 py-2 text-white text-[12px] font-bold cursor-pointer hover:brightness-110 max-w-full truncate ${radius.button}`}
-              >
-                {buttonText}
-              </button>
-            </div>
-          )}
-        </div>
-        {imageUrl && !inColumnSlot && imagePosition === 'right' && (
-          <div className="h-44 md:h-auto min-h-[160px] bg-slate-100 overflow-hidden">
-            <img
-              src={imageUrl}
-              alt={heading}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
-            />
-          </div>
-        )}
-      </div>
-    </section>
-  );
-};
-
-const FaqAccordionBlock: React.FC<LidiniPuckProps['FaqAccordion']> = ({ title, items }) => {
-  const { viewport, surfaceBg, radius, titleFontCss, mutedText } = useStorefrontContext();
-  const [openIdx, setOpenIdx] = useState<number | null>(0);
-  const isMobileFrame = viewport === 'mobile';
-
-  return (
-    <section className={`w-full max-w-5xl mx-auto px-4 pb-5 ${isMobileFrame ? '' : 'md:px-6'}`}>
-      <div className={`border p-4 space-y-2.5 ${surfaceBg} ${radius.card}`}>
-        <h3 style={{ fontFamily: titleFontCss }} className="text-[14px] font-extrabold">
-          {title || 'Preguntas frecuentes'}
-        </h3>
-        <div className="divide-y divide-slate-200/70">
-          {(items || []).map((item, idx) => {
-            const isOpen = openIdx === idx;
-            return (
-              <div key={idx} className="py-2 first:pt-0 last:pb-0">
-                <button
-                  type="button"
-                  onClick={() => setOpenIdx(isOpen ? null : idx)}
-                  className="w-full flex items-center justify-between gap-2 text-left text-[12.5px] font-bold cursor-pointer py-1"
-                >
-                  <span>{item.question}</span>
-                  {isOpen ? (
-                    <IoChevronUpOutline className="w-4 h-4 shrink-0 opacity-60" />
-                  ) : (
-                    <IoChevronDownOutline className="w-4 h-4 shrink-0 opacity-60" />
-                  )}
-                </button>
-                {isOpen && (
-                  <p className={`text-[11.5px] leading-relaxed pb-1 ${mutedText}`}>{item.answer}</p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </section>
-  );
-};
-
-const SocialChannelsBlock: React.FC<LidiniPuckProps['SocialChannels']> = ({
+const SocialChannelsBlock: React.FC<StorefrontBlockPropsMap['SocialChannels']> = ({
   showChannelPills,
   customFooterNote,
 }) => {
-  const { settings, config, effectiveDark } = useStorefrontContext();
+  const { settings, config, effectiveDark, surfaceBg, radius, titleFontCss, primaryColor, mutedText } =
+    useStorefrontContext();
   const cleanWaPhone = (settings.whatsappNumber || '').replace(/\D/g, '');
+  const aboutText = (config.sections.about?.text || '').trim();
+  const resellerText = (config.sections.reseller?.text || '').trim();
+  const howToBuySteps = config.sections.howToBuy?.steps || [];
+  const contactAddress = (config.sections.contact?.address || '').trim();
+
+  const renderStepIcon = (icon: string) => {
+    switch (icon) {
+      case 'bag':
+        return <IoBagHandleOutline className="w-4 h-4" />;
+      case 'chat':
+        return <MenuChatWebIcon className="w-4 h-4" />;
+      case 'truck':
+        return <IoCarOutline className="w-4 h-4" />;
+      case 'card':
+        return <IoShieldCheckmarkOutline className="w-4 h-4" />;
+      case 'pin':
+        return <IoLocationOutline className="w-4 h-4" />;
+      case 'search':
+      default:
+        return <IoSearchOutline className="w-4 h-4" />;
+    }
+  };
 
   return (
-    <footer
-      className={`mt-auto border-t px-4 py-5 text-center text-[11px] ${
-        effectiveDark
-          ? 'border-emerald-950/70 bg-[#080e0c] text-slate-400'
-          : 'border-slate-200/70 bg-white text-slate-500'
-      }`}
-    >
-      <div className="max-w-5xl mx-auto flex flex-col items-center gap-2.5">
-        {showChannelPills &&
-        ((config.channels.instagram && settings.instagramUser) ||
-          (config.channels.tiktok && settings.tiktokUser) ||
-          (config.channels.whatsapp && cleanWaPhone) ||
-          config.channels.webChat ||
-          config.channels.messenger) ? (
-          <div className="flex items-center justify-center gap-2 flex-wrap">
-            {config.channels.whatsapp && cleanWaPhone && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-medium">
-                <IoLogoWhatsapp className="w-3.5 h-3.5 text-[#25D366]" />
-                <span>WhatsApp</span>
-              </span>
-            )}
-            {config.channels.webChat && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-medium">
-                <MenuChatWebIcon className="w-3.5 h-3.5 text-[#164e43]" />
-                <span>Chat web</span>
-              </span>
-            )}
-            {config.channels.messenger && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-medium">
-                <MenuMessengerIcon className="w-3.5 h-3.5 text-sky-600" />
-                <span>Messenger</span>
-              </span>
-            )}
-            {config.channels.instagram && settings.instagramUser && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-medium">
-                <IoLogoInstagram className="w-3.5 h-3.5 text-rose-500" />
-                <span>@{settings.instagramUser.replace(/^@/, '')}</span>
-              </span>
-            )}
-            {config.channels.tiktok && settings.tiktokUser && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-medium">
-                <IoLogoTiktok className="w-3.5 h-3.5" />
-                <span>@{settings.tiktokUser.replace(/^@/, '')}</span>
-              </span>
-            )}
-          </div>
-        ) : null}
+    <div className="mt-auto">
+      {(aboutText || resellerText || howToBuySteps.length > 0 || contactAddress) && (
+        <div className="max-w-5xl mx-auto px-4 md:px-6 pb-6 space-y-4">
+          {howToBuySteps.length > 0 && (
+            <div className={`border p-4 space-y-3 ${surfaceBg} ${radius.card}`}>
+              <h3 style={{ fontFamily: titleFontCss }} className="text-[14px] font-extrabold">
+                {config.sections.howToBuy?.title || 'Cómo comprar'}
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                {howToBuySteps.map((step, i) => (
+                  <div key={step.id || i} className="flex items-start gap-2.5">
+                    <span
+                      style={{ backgroundColor: `${primaryColor}15`, color: primaryColor }}
+                      className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                    >
+                      {renderStepIcon(step.icon)}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[12px] font-bold leading-snug">
+                        {step.title || `Paso ${i + 1}`}
+                      </p>
+                      {step.description && (
+                        <p className={`text-[11px] leading-snug mt-0.5 ${mutedText}`}>
+                          {step.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
-        <p className="font-medium max-w-full break-words">
-          {customFooterNote?.trim() ||
-            `${settings.businessName || settings.username} · lidini.com/${
-              settings.username || 'tienda'
-            }`}
-        </p>
-      </div>
-    </footer>
+          {aboutText && (
+            <div className={`border p-4 space-y-1.5 ${surfaceBg} ${radius.card}`}>
+              <h3 style={{ fontFamily: titleFontCss }} className="text-[14px] font-extrabold">
+                Nosotros
+              </h3>
+              <p className={`text-[12px] leading-relaxed whitespace-pre-line ${mutedText}`}>
+                {aboutText}
+              </p>
+            </div>
+          )}
+
+          {resellerText && (
+            <div className={`border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${surfaceBg} ${radius.card}`}>
+              <div className="space-y-1 min-w-0">
+                <h3 style={{ fontFamily: titleFontCss }} className="text-[14px] font-extrabold">
+                  {config.sections.reseller?.title || 'Sé revendedor'}
+                </h3>
+                <p className={`text-[12px] leading-relaxed whitespace-pre-line ${mutedText}`}>
+                  {resellerText}
+                </p>
+              </div>
+              {cleanWaPhone && (
+                <button
+                  type="button"
+                  onClick={() => notifyAction('Abrirá WhatsApp para consultas de reventa')}
+                  style={{ backgroundColor: primaryColor }}
+                  className={`px-3.5 py-2 text-white text-[12px] font-bold flex items-center gap-1.5 shrink-0 cursor-pointer ${radius.button}`}
+                >
+                  <IoLogoWhatsapp className="w-4 h-4" />
+                  <span>Escribir por WhatsApp</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {contactAddress && (
+            <div className={`border p-4 flex items-start gap-2.5 ${surfaceBg} ${radius.card}`}>
+              <IoLocationOutline className="w-4 h-4 shrink-0 mt-0.5" style={{ color: primaryColor }} />
+              <div className="min-w-0">
+                <p className="text-[12.5px] font-bold">Dónde estamos</p>
+                <p className={`text-[11.5px] mt-0.5 ${mutedText}`}>{contactAddress}</p>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <footer
+        className={`border-t px-4 py-5 text-center text-[11px] ${
+          effectiveDark
+            ? 'border-emerald-950/70 bg-[#080e0c] text-slate-400'
+            : 'border-slate-200/70 bg-white/80 text-slate-500'
+        }`}
+      >
+        <div className="max-w-5xl mx-auto flex flex-col items-center gap-2.5">
+          {showChannelPills &&
+          ((config.channels.instagram && settings.instagramUser) ||
+            (config.channels.tiktok && settings.tiktokUser) ||
+            (config.channels.whatsapp && cleanWaPhone) ||
+            config.channels.webChat ||
+            config.channels.messenger) ? (
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              {config.channels.whatsapp && cleanWaPhone && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-medium">
+                  <IoLogoWhatsapp className="w-3.5 h-3.5 text-[#25D366]" />
+                  <span>WhatsApp</span>
+                </span>
+              )}
+              {config.channels.webChat && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-medium">
+                  <MenuChatWebIcon className="w-3.5 h-3.5 text-[#164e43]" />
+                  <span>Chat web</span>
+                </span>
+              )}
+              {config.channels.messenger && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-medium">
+                  <MenuMessengerIcon className="w-3.5 h-3.5 text-sky-600" />
+                  <span>Messenger</span>
+                </span>
+              )}
+              {config.channels.instagram && settings.instagramUser && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-medium">
+                  <IoLogoInstagram className="w-3.5 h-3.5 text-rose-500" />
+                  <span>@{settings.instagramUser.replace(/^@/, '')}</span>
+                </span>
+              )}
+              {config.channels.tiktok && settings.tiktokUser && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-medium">
+                  <IoLogoTiktok className="w-3.5 h-3.5" />
+                  <span>@{settings.tiktokUser.replace(/^@/, '')}</span>
+                </span>
+              )}
+            </div>
+          ) : null}
+
+          <p className="font-medium max-w-full break-words">
+            {customFooterNote?.trim() ||
+              `${settings.businessName || settings.username} · lidini.com/${
+                settings.username || 'tienda'
+              } · Hecho con LIDINI`}
+          </p>
+        </div>
+      </footer>
+    </div>
   );
 };
 
 const RootShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { pageBg, bodyFontCss } = useStorefrontContext();
+  const { pageBg, surfaceTint, bodyFontCss } = useStorefrontContext();
   return (
     <div
-      style={{ fontFamily: bodyFontCss }}
+      style={{ fontFamily: bodyFontCss, backgroundColor: surfaceTint }}
       className={`min-h-full w-full max-w-full overflow-x-hidden flex flex-col relative transition-colors ${pageBg}`}
     >
       <main className="flex-1 min-w-0 w-full flex flex-col">{children}</main>
@@ -1384,491 +1327,159 @@ const RootShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   );
 };
 
-export function createLidiniPuckConfig(categoryNames: string[]): LidiniPuckConfig {
-  const categoryOptions = [
-    { label: 'Todas las categorías', value: '' },
-    ...categoryNames.filter(Boolean).map((name) => ({ label: name, value: name })),
-  ];
-
-  return {
-    categories: {
-      tienda: {
-        title: 'Tienda y Catálogo (BD)',
-        defaultExpanded: true,
-        components: [
-          'StoreHeader',
-          'AnnouncementBar',
-          'PromoBanner',
-          'FeaturedCarousel',
-          'CatalogGrid',
-          'ShippingPaymentsInfo',
-        ],
-      },
-      contenido: {
-        title: 'Contenido y Marketing',
-        defaultExpanded: true,
-        components: [
-          'CustomHero',
-          'PromisesGrid',
-          'RichBanner',
-          'FaqAccordion',
-          'ColumnsLayout',
-          'Spacer',
-        ],
-      },
-      cierre: {
-        title: 'Canales y Pie',
-        defaultExpanded: false,
-        components: ['SocialChannels'],
-      },
-    },
-    root: {
-      fields: {
-        title: {
-          type: 'text',
-          label: 'Título de la página',
-        },
-      },
-      defaultProps: {
-        title: 'Mi tienda online',
-      },
-      render: ({ children }) => <RootShell>{children}</RootShell>,
-    },
-    components: {
-      StoreHeader: {
-        label: 'Cabecera y Portada',
-        defaultProps: {
-          showBanner: true,
-          titleOverride: '',
-          subtitleOverride: '',
-          showStatusBadge: true,
-          showDescription: true,
-          showLocation: true,
-          showWhatsappButton: true,
-          showDarkModeToggle: true,
-        },
-        fields: {
-          showBanner: { type: 'radio', label: 'Imagen de portada', options: YES_NO_OPTIONS },
-          titleOverride: { type: 'text', label: 'Título personalizado (opcional)' },
-          subtitleOverride: { type: 'textarea', label: 'Descripción personalizada (opcional)' },
-          showStatusBadge: { type: 'radio', label: 'Estado horario BD', options: YES_NO_OPTIONS },
-          showDescription: { type: 'radio', label: 'Mostrar descripción', options: YES_NO_OPTIONS },
-          showLocation: { type: 'radio', label: 'Mostrar país / ubicación', options: YES_NO_OPTIONS },
-          showWhatsappButton: { type: 'radio', label: 'Botón WhatsApp', options: YES_NO_OPTIONS },
-          showDarkModeToggle: {
-            type: 'radio',
-            label: 'Botón modo claro/oscuro',
-            options: YES_NO_OPTIONS,
-          },
-        },
-        render: (props) => <StoreHeaderBlock {...props} />,
-      },
-
-      AnnouncementBar: {
-        label: 'Barra de avisos',
-        defaultProps: {
-          badge: '',
-          text: '¡Bienvenido a nuestra tienda online!',
-          align: 'center',
-        },
-        fields: {
-          badge: { type: 'text', label: 'Etiqueta (ej: NUEVO)' },
-          text: { type: 'textarea', label: 'Mensaje del aviso' },
-          align: {
-            type: 'radio',
-            label: 'Alineación',
-            options: [
-              { label: 'Centrado', value: 'center' },
-              { label: 'Izquierda', value: 'left' },
-            ],
-          },
-        },
-        render: (props) => <AnnouncementBarBlock {...props} />,
-      },
-
-      PromoBanner: {
-        label: 'Promociones y cupones (BD)',
-        defaultProps: {
-          title: 'Promociones vigentes',
-          autoHideIfEmpty: true,
-        },
-        fields: {
-          title: { type: 'text', label: 'Título de la banda' },
-          autoHideIfEmpty: {
-            type: 'radio',
-            label: 'Auto-ocultar si no hay promos',
-            options: [
-              { label: 'Sí', value: true },
-              { label: 'No', value: false },
-            ],
-          },
-        },
-        render: (props) => <PromoBannerBlock {...props} />,
-      },
-
-      FeaturedCarousel: {
-        label: 'Carrusel Destacado (BD)',
-        defaultProps: {
-          title: 'Destacado',
-          maxItems: 10,
-          showBadges: true,
-          autoHideIfEmpty: true,
-        },
-        fields: {
-          title: { type: 'text', label: 'Título del carrusel' },
-          maxItems: { type: 'number', label: 'Máximo de productos', min: 2, max: 24 },
-          showBadges: { type: 'radio', label: 'Badges en tarjetas', options: YES_NO_OPTIONS },
-          autoHideIfEmpty: {
-            type: 'radio',
-            label: 'Auto-ocultar si no hay destacados',
-            options: [
-              { label: 'Sí', value: true },
-              { label: 'No', value: false },
-            ],
-          },
-        },
-        render: (props) => <FeaturedCarouselBlock {...props} />,
-      },
-
-      CatalogGrid: {
-        label: 'Catálogo de productos',
-        defaultProps: {
-          title: 'Nuestros productos',
-          columnsDesktop: 4,
-          filterCategory: '',
-          onlyDiscounted: false,
-          showSearchBar: true,
-          showCategoryFilter: true,
-          showBadges: true,
-          showPreviousPrice: true,
-          showStockWarning: true,
-          showShortDescription: true,
-          showCategoryHeaderImage: true,
-        },
-        fields: {
-          title: { type: 'text', label: 'Título del catálogo' },
-          columnsDesktop: {
-            type: 'select',
-            label: 'Columnas en computadora',
-            options: [
-              { label: '2 columnas', value: 2 },
-              { label: '3 columnas', value: 3 },
-              { label: '4 columnas', value: 4 },
-            ],
-          },
-          filterCategory: {
-            type: 'select',
-            label: 'Filtrar categoría (BD)',
-            options: categoryOptions,
-          },
-          onlyDiscounted: {
-            type: 'radio',
-            label: 'Solo productos con descuento',
-            options: [
-              { label: 'Todos', value: false },
-              { label: 'Solo ofertas', value: true },
-            ],
-          },
-          showSearchBar: { type: 'radio', label: 'Buscador', options: YES_NO_OPTIONS },
-          showCategoryFilter: {
-            type: 'radio',
-            label: 'Selector de categorías',
-            options: YES_NO_OPTIONS,
-          },
-          showBadges: { type: 'radio', label: 'Badges (Nuevo, % DTO)', options: YES_NO_OPTIONS },
-          showPreviousPrice: {
-            type: 'radio',
-            label: 'Precio anterior tachado',
-            options: YES_NO_OPTIONS,
-          },
-          showStockWarning: { type: 'radio', label: 'Alertas de stock', options: YES_NO_OPTIONS },
-          showShortDescription: {
-            type: 'radio',
-            label: 'Descripción corta',
-            options: YES_NO_OPTIONS,
-          },
-          showCategoryHeaderImage: {
-            type: 'radio',
-            label: 'Miniatura en categorías',
-            options: YES_NO_OPTIONS,
-          },
-        },
-        render: (props) => <CatalogGridBlock {...props} />,
-      },
-
-      ShippingPaymentsInfo: {
-        label: 'Envíos y medios de pago (BD)',
-        defaultProps: {
-          title: 'Envíos y medios de pago',
-          autoHideIfEmpty: true,
-        },
-        fields: {
-          title: { type: 'text', label: 'Título de sección' },
-          autoHideIfEmpty: {
-            type: 'radio',
-            label: 'Auto-ocultar si está vacío',
-            options: [
-              { label: 'Sí', value: true },
-              { label: 'No', value: false },
-            ],
-          },
-        },
-        render: (props) => <ShippingPaymentsBlock {...props} />,
-      },
-
-      CustomHero: {
-        label: 'Banner CTA / Campaña',
-        defaultProps: {
-          badge: 'NUEVO',
-          title: 'Nueva colección disponible',
-          subtitle: 'Pide directo por WhatsApp con envío rápido a todo el país.',
-          ctaText: 'Ver productos',
-          ctaHref: '#storefront-catalog',
-          imageUrl: '',
-          styleVariant: 'brand',
-        },
-        fields: {
-          badge: { type: 'text', label: 'Etiqueta' },
-          title: { type: 'text', label: 'Título principal' },
-          subtitle: { type: 'textarea', label: 'Subtítulo' },
-          ctaText: { type: 'text', label: 'Texto del botón' },
-          ctaHref: { type: 'text', label: 'Enlace del botón' },
-          imageUrl: createImageField('Imagen de fondo (opcional)'),
-          styleVariant: {
-            type: 'select',
-            label: 'Estilo visual',
-            options: [
-              { label: 'Color de marca', value: 'brand' },
-              { label: 'Oscuro elegante', value: 'dark' },
-              { label: 'Suave tintado', value: 'soft' },
-            ],
-          },
-        },
-        render: (props) => <CustomHeroBlock {...props} />,
-      },
-
-      PromisesGrid: {
-        label: 'Promesas y confianza',
-        defaultProps: {
-          columns: 3,
-          items: [
-            {
-              icon: 'shipping',
-              title: 'Envíos rápidos',
-              description: 'Despachamos tu pedido con seguimiento claro hasta tu puerta.',
-            },
-            {
-              icon: 'whatsapp',
-              title: 'Atención por WhatsApp',
-              description: 'Resolvemos tus dudas y confirmamos stock al instante.',
-            },
-            {
-              icon: 'shield',
-              title: 'Compra protegida',
-              description: 'Medios de pago verificados y atención directa con nuestra tienda.',
-            },
-          ],
-        },
-        fields: {
-          columns: {
-            type: 'select',
-            label: 'Columnas',
-            options: [
-              { label: '1 columna', value: 1 },
-              { label: '2 columnas', value: 2 },
-              { label: '3 columnas', value: 3 },
-            ],
-          },
-          items: {
-            type: 'array',
-            label: 'Tarjetas de confianza',
-            getItemSummary: (item) => item.title || 'Promesa',
-            defaultItemProps: {
-              icon: 'sparkles',
-              title: 'Garantía de calidad',
-              description: 'Productos seleccionados con atención personalizada.',
-            },
-            arrayFields: {
-              icon: {
-                type: 'select',
-                label: 'Icono',
-                options: [
-                  { label: 'Envío', value: 'shipping' },
-                  { label: 'WhatsApp', value: 'whatsapp' },
-                  { label: 'Seguridad', value: 'shield' },
-                  { label: 'Calidad', value: 'sparkles' },
-                ],
-              },
-              title: { type: 'text', label: 'Título' },
-              description: { type: 'textarea', label: 'Descripción' },
-            },
-          },
-        },
-        render: (props) => <PromisesGridBlock {...props} />,
-      },
-
-      RichBanner: {
-        label: 'Texto e Imagen',
-        defaultProps: {
-          eyebrow: 'SOBRE NOSOTROS',
-          heading: 'Calidad y atención directa',
-          body: 'Seleccionamos cada producto para brindarte la mejor experiencia de compra con envíos seguros.',
-          imageUrl: '',
-          imagePosition: 'right',
-          buttonText: 'Explorar catálogo',
-        },
-        fields: {
-          eyebrow: { type: 'text', label: 'Antetítulo' },
-          heading: { type: 'text', label: 'Título' },
-          body: { type: 'textarea', label: 'Contenido' },
-          imageUrl: createImageField('Imagen'),
-          imagePosition: {
-            type: 'radio',
-            label: 'Posición de imagen',
-            options: [
-              { label: 'Izquierda', value: 'left' },
-              { label: 'Derecha', value: 'right' },
-            ],
-          },
-          buttonText: { type: 'text', label: 'Texto del botón (opcional)' },
-        },
-        render: (props) => <RichBannerBlock {...props} />,
-      },
-
-      FaqAccordion: {
-        label: 'Preguntas frecuentes (FAQ)',
-        defaultProps: {
-          title: 'Preguntas frecuentes',
-          items: [
-            {
-              question: '¿Cuánto demora el envío?',
-              answer: 'Despachamos en 24 a 48 horas hábiles según tu distrito o provincia.',
-            },
-            {
-              question: '¿Qué medios de pago aceptan?',
-              answer: 'Aceptamos Yape, Plin, transferencia y pagos en línea según disponibilidad.',
-            },
-          ],
-        },
-        fields: {
-          title: { type: 'text', label: 'Título' },
-          items: {
-            type: 'array',
-            label: 'Preguntas',
-            getItemSummary: (item) => item.question || 'Pregunta',
-            defaultItemProps: {
-              question: '¿Cómo hago mi pedido?',
-              answer: 'Agrega los productos al carrito y finaliza directo por WhatsApp.',
-            },
-            arrayFields: {
-              question: { type: 'text', label: 'Pregunta' },
-              answer: { type: 'textarea', label: 'Respuesta' },
-            },
-          },
-        },
-        render: (props) => <FaqAccordionBlock {...props} />,
-      },
-
-      ColumnsLayout: {
-        label: 'Columnas flexibles',
-        defaultProps: {
-          columns: 2,
-          gap: 'md',
-          colA: [],
-          colB: [],
-          colC: [],
-        },
-        fields: {
-          columns: {
-            type: 'radio',
-            label: 'Número de columnas',
-            options: [
-              { label: '2 columnas', value: 2 },
-              { label: '3 columnas', value: 3 },
-            ],
-          },
-          gap: {
-            type: 'select',
-            label: 'Espaciado',
-            options: [
-              { label: 'Compacto', value: 'sm' },
-              { label: 'Normal', value: 'md' },
-              { label: 'Amplio', value: 'lg' },
-            ],
-          },
-          colA: { type: 'slot', label: 'Columna 1' },
-          colB: { type: 'slot', label: 'Columna 2' },
-          colC: { type: 'slot', label: 'Columna 3' },
-        },
-        render: ({ columns, gap, colA: ColA, colB: ColB, colC: ColC }) => {
-          const gapClass = gap === 'sm' ? 'gap-2' : gap === 'lg' ? 'gap-5' : 'gap-3';
-          const gridClass =
-            columns === 3 ? 'grid-cols-1 md:grid-cols-3' : 'grid-cols-1 md:grid-cols-2';
-          return (
-            <ColumnSlotContext.Provider value={true}>
-              <section className="w-full max-w-5xl mx-auto px-4 md:px-6 pb-4 overflow-hidden">
-                <div className={`grid ${gridClass} ${gapClass} min-w-0`}>
-                  <div className="min-w-0 overflow-hidden" data-lidini-slot="true">
-                    <ColA />
-                  </div>
-                  <div className="min-w-0 overflow-hidden" data-lidini-slot="true">
-                    <ColB />
-                  </div>
-                  {columns === 3 && (
-                    <div className="min-w-0 overflow-hidden" data-lidini-slot="true">
-                      <ColC />
-                    </div>
-                  )}
-                </div>
-              </section>
-            </ColumnSlotContext.Provider>
-          );
-        },
-      },
-
-      Spacer: {
-        label: 'Espaciador / Separador',
-        defaultProps: {
-          height: 24,
-          showDivider: false,
-        },
-        fields: {
-          height: { type: 'number', label: 'Altura (px)', min: 8, max: 120 },
-          showDivider: {
-            type: 'radio',
-            label: 'Línea divisora',
-            options: [
-              { label: 'Sí', value: true },
-              { label: 'No', value: false },
-            ],
-          },
-        },
-        render: ({ height, showDivider }) => (
-          <div
-            style={{ height: `${Math.max(8, height || 24)}px` }}
-            className="w-full max-w-5xl mx-auto px-4 md:px-6 flex items-center"
-          >
-            {showDivider && <div className="w-full border-t border-slate-200/80" />}
-          </div>
-        ),
-      },
-
-      SocialChannels: {
-        label: 'Canales de atención',
-        defaultProps: {
-          showChannelPills: true,
-          customFooterNote: '',
-        },
-        fields: {
-          showChannelPills: {
-            type: 'radio',
-            label: 'Mostrar botones de redes y chat',
-            options: YES_NO_OPTIONS,
-          },
-          customFooterNote: { type: 'text', label: 'Texto de pie personalizado (opcional)' },
-        },
-        render: (props) => <SocialChannelsBlock {...props} />,
-      },
-    },
+export const StorefrontBlocksView: React.FC<{
+  config: MiWebConfig;
+  settings: StoreSettings;
+}> = ({ config, settings }) => {
+  const fieldsCfg = {
+    ...DEFAULT_STOREFRONT_FIELDS,
+    ...(config.storefrontFields || {}),
   };
-}
+
+  const baseBlocks =
+    Array.isArray(config.blocks) && config.blocks.length > 0
+      ? config.blocks
+      : createDefaultBlocks(settings);
+
+  const enabledBlocks = baseBlocks.filter((b) => b.enabled);
+  const blocksToRender =
+    enabledBlocks.length > 0 ? enabledBlocks : createDefaultBlocks(settings).filter((b) => b.enabled);
+
+  return (
+    <RootShell>
+      {blocksToRender.map((blk, idx) => {
+        const bp = blk.props || {};
+        const key = blk.id || `blk-${blk.type}-${idx}`;
+
+        switch (blk.type) {
+          case 'store_header':
+            return (
+              <StoreHeaderBlock
+                key={key}
+                showBanner={bp.showBanner ?? config.sections.cover.visible !== false}
+                titleOverride=""
+                subtitleOverride=""
+                showStatusBadge={bp.showStatusBadge ?? fieldsCfg.showStatusBadge}
+                showDescription={bp.showDescription ?? fieldsCfg.showDescription}
+                showLocation={bp.showLocation ?? fieldsCfg.showLocation}
+                showWhatsappButton={bp.showWhatsappButton ?? fieldsCfg.showWhatsappButton}
+                showDarkModeToggle={bp.showDarkModeToggle ?? fieldsCfg.showDarkModeToggle}
+              />
+            );
+
+          case 'announcement_bar':
+            if (config.sections.announcement.visible === false) return null;
+            return (
+              <AnnouncementBarBlock
+                key={key}
+                badge={bp.badge ?? config.sections.announcement.badge ?? ''}
+                text={
+                  bp.title ??
+                  config.sections.announcement.text ??
+                  '¡Bienvenido a nuestra tienda online!'
+                }
+                align="center"
+              />
+            );
+
+          case 'promo_banner':
+            return (
+              <PromoBannerBlock
+                key={key}
+                title={bp.title || 'Promociones vigentes'}
+                autoHideIfEmpty={blk.dbBinding?.autoHideIfEmpty ?? true}
+              />
+            );
+
+          case 'featured_carousel':
+            if (fieldsCfg.showDestacado === false) return null;
+            return (
+              <FeaturedCarouselBlock
+                key={key}
+                title={bp.title || 'Destacado'}
+                maxItems={blk.dbBinding?.maxItems ?? 10}
+                showBadges={bp.showBadges ?? fieldsCfg.showBadges}
+                autoHideIfEmpty={blk.dbBinding?.autoHideIfEmpty ?? true}
+              />
+            );
+
+          case 'catalog_grid':
+            return (
+              <CatalogGridBlock
+                key={key}
+                title={bp.title || config.sections.catalog.title || 'Nuestros productos'}
+                columnsDesktop={
+                  bp.columnsDesktop ||
+                  fieldsCfg.desktopColumns ||
+                  (config.display.layoutBlock === 'vertical' ? 4 : 2)
+                }
+                filterCategory={blk.dbBinding?.filterCategory || ''}
+                onlyDiscounted={Boolean(blk.dbBinding?.onlyDiscounted)}
+                showSearchBar={bp.showSearchBar ?? true}
+                showCategoryFilter={bp.showCategoryFilter ?? true}
+                showBadges={bp.showBadges ?? fieldsCfg.showBadges}
+                showPreviousPrice={bp.showPreviousPrice ?? fieldsCfg.showPreviousPrice}
+                showStockWarning={bp.showStockWarning ?? fieldsCfg.showStockWarning}
+                showShortDescription={bp.showDescription ?? fieldsCfg.showShortDescription}
+                showCategoryHeaderImage={bp.showCategoryHeaderImage ?? fieldsCfg.showCategoryThumb}
+              />
+            );
+
+          case 'shipping_payments_info':
+            return (
+              <ShippingPaymentsBlock
+                key={key}
+                title={bp.title || 'Envíos y medios de pago'}
+                autoHideIfEmpty={blk.dbBinding?.autoHideIfEmpty ?? true}
+              />
+            );
+
+          case 'custom_hero':
+            return (
+              <CustomHeroBlock
+                key={key}
+                badge={bp.badge || 'NUEVO'}
+                title={bp.title || 'Nueva colección disponible'}
+                subtitle={
+                  bp.subtitle || 'Pide directo por WhatsApp con envío rápido a todo el país.'
+                }
+                ctaText={bp.ctaText || 'Ver productos'}
+                ctaHref="#storefront-catalog"
+                imageUrl={bp.imageUrl || ''}
+                styleVariant={config.design.colorMode === 'oscuro' ? 'dark' : 'brand'}
+              />
+            );
+
+          case 'promises_grid':
+            return (
+              <PromisesGridBlock
+                key={key}
+                columns={3}
+                items={(config.sections.promises.items?.length
+                  ? config.sections.promises.items
+                  : DEFAULT_PROMISES
+                ).map((it) => ({
+                  icon: it.icon,
+                  title: it.title,
+                  description: it.description,
+                }))}
+              />
+            );
+
+          case 'social_channels':
+            return (
+              <SocialChannelsBlock
+                key={key}
+                showChannelPills={true}
+                customFooterNote=""
+              />
+            );
+
+          default:
+            return null;
+        }
+      })}
+    </RootShell>
+  );
+};
+

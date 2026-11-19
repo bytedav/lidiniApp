@@ -3071,7 +3071,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       </div>
 
       {/* Fixed Floating Mobile Bottom Navigation Capsule (< md) */}
-      {isDefaultStoreNav && !hideMobileBottomNav && !isWhiteSellerCanvas && (
+      {isDefaultStoreNav && activeTab !== 'mi-web' && !hideMobileBottomNav && !isWhiteSellerCanvas && (
         <nav
           aria-label="Navegación móvil"
           className="md:hidden fixed bottom-3 inset-x-3 z-40 bg-white/95 backdrop-blur-md border border-slate-200/85 rounded-full shadow-[0_8px_30px_rgba(15,23,42,0.13)] px-2 py-1.5 grid grid-cols-5 items-center gap-1"

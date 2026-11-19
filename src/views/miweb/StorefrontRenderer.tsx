@@ -1,5 +1,4 @@
-import React, { useMemo } from 'react';
-import { Render } from '@measured/puck';
+import React from 'react';
 import {
   MiWebBlock,
   MiWebConfig,
@@ -10,8 +9,7 @@ import {
   StoreSettings,
 } from '../../types';
 import { StorefrontProvider } from './StorefrontContext';
-import { createLidiniPuckConfig } from './puckConfig';
-import { miWebConfigToPuckData } from './puckAdapter';
+import { StorefrontBlocksView } from './StorefrontBlocks';
 
 interface StorefrontRendererProps {
   settings: StoreSettings;
@@ -36,29 +34,6 @@ export const StorefrontRenderer: React.FC<StorefrontRendererProps> = ({
   viewport = 'mobile',
   editMode = false,
 }) => {
-  const categoryNames = useMemo(() => {
-    const names = new Set<string>();
-    (categoriesFull || []).forEach((c) => {
-      if (c.isVisible !== false && c.name?.trim()) names.add(c.name.trim());
-    });
-    products.forEach((p) => {
-      if (!p.isArchived && p.productType !== 'Oculto:' && p.category?.trim()) {
-        names.add(p.category.trim());
-      }
-    });
-    return Array.from(names);
-  }, [categoriesFull, products]);
-
-  const puckConfig = useMemo(
-    () => createLidiniPuckConfig(categoryNames),
-    [categoryNames]
-  );
-
-  const puckData = useMemo(
-    () => miWebConfigToPuckData(config, settings),
-    [config, settings]
-  );
-
   return (
     <StorefrontProvider
       settings={settings}
@@ -69,7 +44,8 @@ export const StorefrontRenderer: React.FC<StorefrontRendererProps> = ({
       viewport={viewport}
       editMode={editMode}
     >
-      <Render config={puckConfig} data={puckData} />
+      <StorefrontBlocksView config={config} settings={settings} />
     </StorefrontProvider>
   );
 };
+

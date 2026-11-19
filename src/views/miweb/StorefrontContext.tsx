@@ -73,6 +73,7 @@ export interface StorefrontContextValue {
   titleFontCss: string;
   bodyFontCss: string;
   pageBg: string;
+  surfaceTint: string;
   surfaceBg: string;
   mutedText: string;
   inputBg: string;
@@ -528,6 +529,7 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
   };
 
   const pageBg = effectiveDark ? 'bg-[#0b1210] text-slate-100' : 'bg-[#f8fafc] text-slate-900';
+  const surfaceTint = effectiveDark ? '#0b1210' : (config.design.surfaceTint || '#f8fafc');
   const surfaceBg = effectiveDark
     ? 'bg-[#121d19] border-emerald-900/50 text-slate-100'
     : 'bg-white border-slate-200/90 text-slate-900';
@@ -899,6 +901,7 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
     titleFontCss,
     bodyFontCss,
     pageBg,
+    surfaceTint,
     surfaceBg,
     mutedText,
     inputBg,

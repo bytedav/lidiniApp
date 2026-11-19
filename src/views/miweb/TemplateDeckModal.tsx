@@ -205,8 +205,8 @@ const RealDataThemeMiniPreview: React.FC<RealDataPreviewProps> = ({
     ...((settings.paymentConfig?.manualMethods || []).filter((m) => m.isActive).map((m) => m.name)),
   ];
 
-  const puckHeader = snap.puckData?.content?.find((c) => c.type === 'StoreHeader');
-  const showBanner = puckHeader ? puckHeader.props?.showBanner !== false : true;
+  const headerBlock = snap.blocks?.find((b) => b.type === 'store_header');
+  const showBanner = headerBlock ? headerBlock.enabled !== false && headerBlock.props?.showBanner !== false : true;
   const colsDesktop = snap.storefrontFields?.desktopColumns || 3;
 
   const bgCanvas = isDark
@@ -780,14 +780,7 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
 
   const previewConfig = useMemo(() => {
     if (!previewTemplate) return null;
-    const base = applyTemplateToConfig(config, previewTemplate);
-    if (previewTemplate.configSnapshot.puckData) {
-      return {
-        ...base,
-        puckData: JSON.parse(JSON.stringify(previewTemplate.configSnapshot.puckData)),
-      };
-    }
-    return base;
+    return applyTemplateToConfig(config, previewTemplate);
   }, [config, previewTemplate]);
 
   if (!open) return null;
@@ -1025,9 +1018,7 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {filteredTemplates.map((tpl) => {
                   const isActive = config.activeTemplateId === tpl.id;
-                  const blockCount =
-                    tpl.configSnapshot.puckData?.content?.length ??
-                    tpl.configSnapshot.blocks.filter((b) => b.enabled).length;
+                  const blockCount = tpl.configSnapshot.blocks.filter((b) => b.enabled).length;
                   const layoutLabel =
                     tpl.configSnapshot.display?.layoutBlock === 'vertical'
                       ? 'Vertical'

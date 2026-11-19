@@ -291,6 +291,7 @@ export interface MiWebBlockProps {
   showStockWarning?: boolean;
   showCategoryHeaderImage?: boolean;
   allowCouponsInCart?: boolean;
+  showBanner?: boolean;
 }
 
 export interface MiWebBlock {
@@ -329,7 +330,6 @@ export interface MiWebTemplate {
   createdAt?: string;
   configSnapshot: {
     blocks: MiWebBlock[];
-    puckData?: MiWebPuckData | null;
     design?: Partial<MiWebConfig['design']>;
     display?: Partial<MiWebConfig['display']>;
     storefrontFields?: Partial<MiWebStorefrontFields>;
@@ -393,25 +393,15 @@ export interface MiWebLiveDbContext {
   };
 }
 
-export interface MiWebPuckComponentItem {
-  type: string;
-  props: {
-    id: string;
-    [key: string]: any;
-  };
-  readOnly?: Partial<Record<string, boolean>>;
-}
+export type MiWebCoverMode = 'novedades' | 'producto' | 'campana' | 'sin_portada';
+export type MiWebStorefrontStyle = 'vitrina' | 'revista';
+export type MiWebHowToBuyIcon = 'search' | 'bag' | 'chat' | 'truck' | 'card' | 'pin';
 
-export interface MiWebPuckData {
-  root: {
-    props?: {
-      title?: string;
-      [key: string]: any;
-    };
-    [key: string]: any;
-  };
-  content: MiWebPuckComponentItem[];
-  zones?: Record<string, MiWebPuckComponentItem[]>;
+export interface MiWebHowToBuyStep {
+  id: string;
+  icon: MiWebHowToBuyIcon;
+  title: string;
+  description: string;
 }
 
 export interface MiWebConfig {
@@ -424,6 +414,8 @@ export interface MiWebConfig {
     };
     cover: {
       visible: boolean;
+      mode?: MiWebCoverMode;
+      productId?: string;
       title: string;
       subtitle: string;
       ctaText: string;
@@ -438,12 +430,34 @@ export interface MiWebConfig {
       visible: boolean;
       items: MiWebPromiseItem[];
     };
+    categoriesVisible?: boolean;
+    bestSellersVisible?: boolean;
+    about?: {
+      visible?: boolean;
+      text: string;
+    };
+    reseller?: {
+      visible?: boolean;
+      title: string;
+      text: string;
+    };
+    howToBuy?: {
+      visible?: boolean;
+      title: string;
+      steps: MiWebHowToBuyStep[];
+    };
+    contact?: {
+      address: string;
+    };
   };
   design: {
     logoUrl: string;
     longLogoUrl: string;
     logoPosition: 'left' | 'center';
     primaryColor: string;
+    storefrontStyle?: MiWebStorefrontStyle;
+    colorPresetId?: string;
+    surfaceTint?: string;
     titleFont: MiWebFontPreset;
     bodyFont: MiWebFontPreset;
     borders: MiWebBorderStyle;
@@ -477,7 +491,6 @@ export interface MiWebConfig {
     layoutBlock?: LayoutBlock;
   };
   blocks?: MiWebBlock[];
-  puckData?: MiWebPuckData | null;
   savedTemplates?: MiWebTemplate[];
   activeTemplateId?: string;
   storefrontFields?: MiWebStorefrontFields;
