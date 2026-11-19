@@ -151,6 +151,7 @@ export interface DomainEventMap {
     salesChannel: string;
     orderOrigin: string;
     customerId?: string | null;
+    customerName?: string | null;
     chatbotConversationId?: string | null;
     promotionId?: string | null;
     itemsCount: number;

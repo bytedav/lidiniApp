@@ -1476,6 +1476,7 @@ export async function createFullOrder(
       salesChannel: resolvedChannel,
       orderOrigin: resolvedOrigin,
       customerId: resolvedCustomerId,
+      customerName: createdOrder.customerName ?? null,
       chatbotConversationId: validConversationId,
       promotionId: validPromotionId,
       itemsCount: normalizedItems.reduce((sum, it) => sum + it.quantity, 0),

@@ -100,6 +100,7 @@ import {
   loadWorkspaceConfig,
   saveWorkspaceConfigSection,
 } from './services/workspaceConfigService';
+import { syncExistingPushSubscription } from './services/pushNotificationService';
 
 const AdminPortalView = React.lazy(() =>
   import('./views/admin/AdminPortalView').then((m) => ({ default: m.AdminPortalView }))
@@ -194,6 +195,15 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     if (params.get('chat')) {
       setActiveTab('chatbot');
+    } else if (params.get('tab') === 'inicio' && params.get('subtab') === 'pedidos') {
+      setActiveTab('inicio');
+      setInicioSubTab('pedidos');
+      setOrdersInitialTab('por-confirmar');
+      const targetOrderId = params.get('orderId');
+      if (targetOrderId) {
+        setFocusOrderId(targetOrderId);
+      }
+      window.history.replaceState(null, '', window.location.pathname || '/');
     }
   }, []);
 
@@ -740,6 +750,35 @@ export default function App() {
     pollMs: 8000,
     safetyPollMs: 30000,
   });
+
+  useEffect(() => {
+    if (!liveEnabled || !storeId) return;
+    void syncExistingPushSubscription(storeId);
+  }, [liveEnabled, storeId]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      const msg = event.data;
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'LIDINI_PUSH_RECEIVED') {
+        void syncCatalog();
+      } else if (msg.type === 'LIDINI_PUSH_NOTIFICATION_CLICK') {
+        setActiveTab('inicio');
+        setInicioSubTab('pedidos');
+        setOrdersInitialTab('por-confirmar');
+        if (msg.payload?.orderId) {
+          setFocusOrderId(String(msg.payload.orderId));
+        }
+        void syncCatalog();
+      } else if (msg.type === 'LIDINI_PUSH_SUBSCRIPTION_CHANGED' && storeId) {
+        void syncExistingPushSubscription(storeId);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeId]);
 
   // Al cambiar de pestaña del panel o volver desde /admin, se refresca al instante lo que se va a mostrar
   useEffect(() => {

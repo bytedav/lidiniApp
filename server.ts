@@ -58,6 +58,8 @@ import {
   isValidPrivateMediaUrl,
   validatePrivateMediaSecretConfig,
 } from './server/privateMediaCrypto';
+import { createPushRouter } from './server/push/pushRouter';
+import { getOrInitVapidKeys, registerOrderPushEventListener } from './server/push/pushService';
 
 dotenv.config();
 
@@ -465,10 +467,19 @@ app.use(
     isStoreAdminSuspended,
   })
 );
+app.use(
+  createPushRouter({
+    prisma,
+    getVerifiedAuth,
+    isStoreOwnerOrAdmin,
+  })
+);
 
 // Vite Middleware & SPA serving
 async function startServer() {
   registerAllPlatformModules();
+  registerOrderPushEventListener(prisma);
+  void getOrInitVapidKeys(prisma).catch(() => {});
   try {
     validatePrivateMediaSecretConfig();
   } catch (err: any) {
@@ -527,6 +538,7 @@ async function startServer() {
     const NO_CACHE_FILES = new Set([
       'index.html',
       'sw.js',
+      'sw-push.js',
       'registerSW.js',
       'manifest.webmanifest',
       'version.json',

@@ -37,9 +37,22 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       },
     });
   } else {
-    navigator.serviceWorker.getRegistrations().then((regs) => {
-      regs.forEach((r) => r.unregister().catch(() => {}));
-    }).catch(() => {});
+    navigator.serviceWorker
+      .getRegistrations()
+      .then(async (regs) => {
+        await Promise.all(
+          regs.map((r) => {
+            const scriptUrl =
+              r.active?.scriptURL || r.waiting?.scriptURL || r.installing?.scriptURL || '';
+            if (scriptUrl.endsWith('/sw-push.js')) {
+              return r.update().catch(() => {});
+            }
+            return r.unregister().catch(() => {});
+          })
+        );
+        return navigator.serviceWorker.register('/sw-push.js', { scope: '/' }).catch(() => {});
+      })
+      .catch(() => {});
   }
 }
 

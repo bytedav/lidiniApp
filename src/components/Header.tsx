@@ -2,6 +2,16 @@ import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { playNotificationSound } from '../utils/notificationSound';
 import {
+  PUSH_STATE_CHANGED_EVENT,
+  disableStorePushNotifications,
+  enableStorePushNotifications,
+  getBrowserNotificationPermission,
+  getPushStatusSnapshot,
+  isPushNotificationSupported,
+  sendTestPushNotification,
+  showOrderNotificationViaSW,
+} from '../services/pushNotificationService';
+import {
   MenuInicioIcon,
   MenuConversacionesIcon,
   MenuRecordatoriosIcon,
@@ -402,10 +412,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   });
   const [browserNotifPermission, setBrowserNotifPermission] = useState<
     'default' | 'granted' | 'denied' | 'unsupported'
-  >(() => {
-    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
-    return Notification.permission;
-  });
+  >(() => getBrowserNotificationPermission());
+  const [pushSupported] = useState<boolean>(() => isPushNotificationSupported());
+  const [pushSubscribed, setPushSubscribed] = useState<boolean>(false);
+  const [pushBusy, setPushBusy] = useState<boolean>(false);
+  const [pushTestBusy, setPushTestBusy] = useState<boolean>(false);
+  const lastSwPushReceivedAtRef = useRef<number>(0);
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [menuSearchQuery, setMenuSearchQuery] = useState('');
@@ -1215,6 +1227,45 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     });
   };
 
+  const refreshPushState = async () => {
+    const snap = await getPushStatusSnapshot(accountId);
+    setBrowserNotifPermission(snap.permission);
+    setPushSubscribed(snap.subscribed);
+  };
+
+  useEffect(() => {
+    void refreshPushState();
+    const onPushChanged = () => {
+      void refreshPushState();
+    };
+    window.addEventListener(PUSH_STATE_CHANGED_EVENT, onPushChanged);
+
+    let onSwMessage: ((ev: MessageEvent) => void) | undefined;
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      onSwMessage = (ev: MessageEvent) => {
+        if (ev.data?.type === 'LIDINI_PUSH_RECEIVED' && ev.data?.payload?.type === 'order.created') {
+          lastSwPushReceivedAtRef.current = Date.now();
+        }
+      };
+      navigator.serviceWorker.addEventListener('message', onSwMessage);
+    }
+
+    return () => {
+      window.removeEventListener(PUSH_STATE_CHANGED_EVENT, onPushChanged);
+      if (onSwMessage && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', onSwMessage);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountId]);
+
+  useEffect(() => {
+    if (isNotificationsOpen) {
+      void refreshPushState();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNotificationsOpen]);
+
   const prevOrdersCountRef = useRef<number | null>(null);
   const prevPendingCountRef = useRef<number | null>(null);
   useEffect(() => {
@@ -1225,18 +1276,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       if (notificationSoundEnabled) {
         playNotificationSound('order');
       }
-      if (
-        typeof window !== 'undefined' &&
-        'Notification' in window &&
-        Notification.permission === 'granted'
-      ) {
-        try {
-          new Notification('Nuevo pedido pendiente en Lidini', {
-            body: `Tienes ${pendingOrdersCount} pedido${pendingOrdersCount === 1 ? '' : 's'} por validar.`,
-          });
-        } catch {
-          // ignore
-        }
+      const receivedPushRecently = Date.now() - lastSwPushReceivedAtRef.current < 15_000;
+      if (!receivedPushRecently && browserNotifPermission === 'granted') {
+        void showOrderNotificationViaSW({
+          title: 'Nuevo pedido pendiente en Lidini',
+          body: `Tienes ${pendingOrdersCount} pedido${pendingOrdersCount === 1 ? '' : 's'} por validar.`,
+          tag: `lidini-pending-orders-${accountId || 'panel'}`,
+          url: '/?tab=inicio&subtab=pedidos',
+        });
       }
     } else {
       prevOrdersCountRef.current = pendingOrdersCount;
@@ -1252,18 +1299,64 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     } else {
       prevPendingCountRef.current = pendingCount;
     }
-  }, [pendingOrdersCount, pendingCount, notificationSoundEnabled]);
+  }, [pendingOrdersCount, pendingCount, notificationSoundEnabled, browserNotifPermission, accountId]);
 
-  const requestBrowserNotifications = async () => {
-    if (typeof window === 'undefined' || !('Notification' in window)) {
+  const handleToggleBrowserPush = async () => {
+    if (pushBusy) return;
+    if (!pushSupported) {
       setBrowserNotifPermission('unsupported');
       return;
     }
+    setPushBusy(true);
     try {
-      const result = await Notification.requestPermission();
-      setBrowserNotifPermission(result);
-    } catch {
-      // ignore
+      if (browserNotifPermission === 'granted' && pushSubscribed) {
+        await disableStorePushNotifications(accountId);
+        setPushSubscribed(false);
+        notifyAction('Notificaciones push desactivadas en este dispositivo', 'info');
+        return;
+      }
+
+      if (!accountId) {
+        const result = await Notification.requestPermission();
+        setBrowserNotifPermission(result);
+        return;
+      }
+
+      const snap = await enableStorePushNotifications(accountId);
+      setBrowserNotifPermission(snap.permission);
+      setPushSubscribed(snap.subscribed);
+      if (snap.permission === 'granted' && snap.subscribed) {
+        notifyAction('Alertas push de nuevos pedidos activadas', 'success');
+      } else if (snap.permission === 'denied') {
+        notifyAction('Permiso de notificaciones bloqueado en el navegador', 'error');
+      }
+    } catch (err: any) {
+      notifyAction(err?.message || 'No se pudieron activar las notificaciones push', 'error');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    if (!accountId || pushTestBusy) return;
+    setPushTestBusy(true);
+    try {
+      const res = await sendTestPushNotification(accountId, true);
+      if (res.sent > 0) {
+        notifyAction('Notificación push de prueba enviada', 'success');
+      } else {
+        await showOrderNotificationViaSW({
+          title: `Prueba de alertas · ${storeName || 'Lidini'}`,
+          body: 'Las notificaciones en tiempo real para nuevos pedidos están activas en este dispositivo.',
+          tag: `lidini-push-test-${accountId}`,
+          url: '/?tab=inicio&subtab=pedidos',
+        });
+        notifyAction('Aviso local enviado mediante el Service Worker', 'info');
+      }
+    } catch (err: any) {
+      notifyAction(err?.message || 'No se pudo enviar la notificación de prueba', 'error');
+    } finally {
+      setPushTestBusy(false);
     }
   };
 
@@ -2619,26 +2712,48 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
             <div className="flex items-center justify-between gap-3">
               <span className="flex items-center gap-2 text-[13px] font-medium text-slate-700">
-                {browserNotifPermission === 'granted' ? (
+                {browserNotifPermission === 'granted' && (pushSubscribed || !accountId) ? (
                   <IoNotificationsOutline className="w-4 h-4 text-[#164e43] shrink-0" />
                 ) : (
                   <IoNotificationsOffOutline className="w-4 h-4 text-slate-500 shrink-0" />
                 )}
-                <span>Avisos del navegador</span>
+                <span>Notificaciones push</span>
               </span>
-              {browserNotifPermission === 'granted' ? (
-                <span className="text-[12px] font-semibold text-[#164e43]">Activado</span>
+              {!pushSupported || browserNotifPermission === 'unsupported' ? (
+                <span className="text-[12px] font-medium text-slate-400">No disponible</span>
               ) : browserNotifPermission === 'denied' ? (
                 <span className="text-[12px] font-medium text-slate-400">Bloqueado</span>
-              ) : browserNotifPermission === 'unsupported' ? (
-                <span className="text-[12px] font-medium text-slate-400">No disponible</span>
+              ) : browserNotifPermission === 'granted' && (pushSubscribed || !accountId) ? (
+                <div className="flex items-center gap-2 shrink-0">
+                  {accountId && (
+                    <button
+                      type="button"
+                      disabled={pushTestBusy}
+                      onClick={handleSendTestPush}
+                      className="text-[11.5px] font-semibold text-[#164e43] hover:text-[#10b981] disabled:opacity-50 cursor-pointer transition-colors"
+                    >
+                      {pushTestBusy ? 'Enviando...' : 'Probar'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={true}
+                    disabled={pushBusy}
+                    onClick={handleToggleBrowserPush}
+                    className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-[#164e43] transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <span className="inline-block h-4 w-4 translate-x-[18px] transform rounded-full bg-white shadow-xs transition-transform" />
+                  </button>
+                </div>
               ) : (
                 <button
                   type="button"
-                  onClick={requestBrowserNotifications}
-                  className="text-[12.5px] font-semibold text-[#164e43] hover:text-[#10b981] cursor-pointer transition-colors"
+                  disabled={pushBusy}
+                  onClick={handleToggleBrowserPush}
+                  className="text-[12.5px] font-semibold text-[#164e43] hover:text-[#10b981] disabled:opacity-50 cursor-pointer transition-colors"
                 >
-                  Activar
+                  {pushBusy ? 'Activando...' : 'Activar'}
                 </button>
               )}
             </div>

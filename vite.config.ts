@@ -42,6 +42,7 @@ export default defineConfig(({command}) => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'sw-push.js',
         ],
         manifest: {
           id: '/',
@@ -81,6 +82,7 @@ export default defineConfig(({command}) => {
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           navigateFallback: null,
+          importScripts: ['/sw-push.js'],
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/index.html', '**/version.json'],

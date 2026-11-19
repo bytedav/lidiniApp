@@ -9,6 +9,7 @@ import {
   IoEyeOffOutline,
   IoEyeOutline,
   IoKeyOutline,
+  IoNotificationsOutline,
   IoOpenOutline,
   IoPeopleOutline,
   IoPhonePortraitOutline,
@@ -21,6 +22,16 @@ import { StoreSettings } from '../../types';
 import { notifyAction } from '../../components/ActionToast';
 import { supabase } from '../../utils/supabase';
 import { playNotificationSound } from '../../utils/notificationSound';
+import {
+  PUSH_STATE_CHANGED_EVENT,
+  disableStorePushNotifications,
+  enableStorePushNotifications,
+  getBrowserNotificationPermission,
+  getPushStatusSnapshot,
+  isPushNotificationSupported,
+  sendTestPushNotification,
+  showOrderNotificationViaSW,
+} from '../../services/pushNotificationService';
 import {
   BusinessApiKeyItem,
   BusinessBillingCard,
@@ -114,6 +125,23 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   const [deleteBusinessModalOpen, setDeleteBusinessModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [logoutEverywhereModalOpen, setLogoutEverywhereModalOpen] = useState(false);
+
+  const [pushSupported] = useState<boolean>(() => isPushNotificationSupported());
+  const [pushPermission, setPushPermission] = useState(() => getBrowserNotificationPermission());
+  const [pushSubscribed, setPushSubscribed] = useState<boolean>(false);
+  const [pushBusy, setPushBusy] = useState<boolean>(false);
+  const [pushTestBusy, setPushTestBusy] = useState<boolean>(false);
+
+  useEffect(() => {
+    const syncPush = async () => {
+      const snap = await getPushStatusSnapshot(settings.id);
+      setPushPermission(snap.permission);
+      setPushSubscribed(snap.subscribed);
+    };
+    void syncPush();
+    window.addEventListener(PUSH_STATE_CHANGED_EVENT, syncPush);
+    return () => window.removeEventListener(PUSH_STATE_CHANGED_EVENT, syncPush);
+  }, [settings.id]);
 
   // Members tab
   const [inviteEmail, setInviteEmail] = useState('');
@@ -752,6 +780,99 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                     }`}
                   />
                 </button>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <IoNotificationsOutline className="w-5 h-5 text-[#164e43] shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-[13.5px] font-semibold text-slate-900">
+                    Notificaciones push de nuevos pedidos
+                  </p>
+                  <p className="text-[12px] text-slate-500">
+                    Recibe alertas en tiempo real en este dispositivo incluso con el navegador en segundo plano.
+                  </p>
+                  {pushPermission === 'denied' && (
+                    <p className="text-[11.5px] font-medium text-amber-600 mt-1">
+                      Permiso bloqueado en tu navegador. Habilítalo desde el candado de la barra de direcciones.
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {pushSupported && pushPermission === 'granted' && pushSubscribed && (
+                  <button
+                    type="button"
+                    disabled={pushTestBusy}
+                    onClick={async () => {
+                      if (!settings.id || pushTestBusy) return;
+                      setPushTestBusy(true);
+                      try {
+                        const res = await sendTestPushNotification(settings.id, true);
+                        if (res.sent > 0) {
+                          notifyAction('Notificación push de prueba enviada', 'success');
+                        } else {
+                          await showOrderNotificationViaSW({
+                            title: `Prueba de alertas · ${settings.businessName || 'Lidini'}`,
+                            body: 'Las alertas push para nuevos pedidos están activas.',
+                            tag: `lidini-push-test-${settings.id}`,
+                            url: '/?tab=inicio&subtab=pedidos',
+                          });
+                          notifyAction('Aviso de prueba emitido mediante Service Worker', 'info');
+                        }
+                      } catch (err: any) {
+                        notifyAction(err?.message || 'Error al probar notificaciones push', 'error');
+                      } finally {
+                        setPushTestBusy(false);
+                      }
+                    }}
+                    className="px-3 py-1 rounded-lg border border-slate-200 text-[11.5px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                  >
+                    {pushTestBusy ? 'Enviando...' : 'Probar'}
+                  </button>
+                )}
+                {!pushSupported || pushPermission === 'unsupported' ? (
+                  <span className="text-[12px] font-medium text-slate-400">No compatible</span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={pushBusy || pushPermission === 'denied'}
+                    onClick={async () => {
+                      if (!settings.id || pushBusy) return;
+                      setPushBusy(true);
+                      try {
+                        if (pushPermission === 'granted' && pushSubscribed) {
+                          await disableStorePushNotifications(settings.id);
+                          setPushSubscribed(false);
+                          notifyAction('Notificaciones push desactivadas', 'info');
+                        } else {
+                          const snap = await enableStorePushNotifications(settings.id);
+                          setPushPermission(snap.permission);
+                          setPushSubscribed(snap.subscribed);
+                          if (snap.permission === 'granted' && snap.subscribed) {
+                            notifyAction('Notificaciones push activadas para nuevos pedidos', 'success');
+                          } else if (snap.permission === 'denied') {
+                            notifyAction('Permiso bloqueado en el navegador', 'error');
+                          }
+                        }
+                      } catch (err: any) {
+                        notifyAction(err?.message || 'No se pudo actualizar la suscripción push', 'error');
+                      } finally {
+                        setPushBusy(false);
+                      }
+                    }}
+                    className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer disabled:opacity-50 ${
+                      pushPermission === 'granted' && pushSubscribed ? 'bg-[#164e43]' : 'bg-slate-300'
+                    }`}
+                  >
+                    <span
+                      className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                        pushPermission === 'granted' && pushSubscribed ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                )}
               </div>
             </div>
           </div>

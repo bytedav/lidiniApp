@@ -1,0 +1,299 @@
+import express from 'express';
+import type { PrismaClient } from '@prisma/client';
+import { z } from 'zod';
+import {
+  getOrInitVapidKeys,
+  removePushSubscription,
+  sendPushNotificationToStore,
+  upsertPushSubscription,
+} from './pushService';
+
+export interface PushRouterDeps {
+  prisma: PrismaClient;
+  getVerifiedAuth: (req: express.Request, res: express.Response) => Promise<any>;
+  isStoreOwnerOrAdmin: (auth: any, ownerUserId?: string | null) => boolean;
+}
+
+const subscribeBodySchema = z.object({
+  storeId: z.string().trim().min(1).optional(),
+  storeSlug: z.string().trim().min(1).optional(),
+  deviceLabel: z.string().trim().max(120).optional(),
+  subscription: z.object({
+    endpoint: z.string().trim().url().max(2000),
+    expirationTime: z.number().nullable().optional(),
+    keys: z.object({
+      p256dh: z.string().trim().min(8).max(512),
+      auth: z.string().trim().min(4).max(256),
+    }),
+  }),
+});
+
+const unsubscribeBodySchema = z.object({
+  storeId: z.string().trim().min(1).optional(),
+  storeSlug: z.string().trim().min(1).optional(),
+  endpoint: z.string().trim().url().max(2000).optional(),
+});
+
+const testPushBodySchema = z.object({
+  storeId: z.string().trim().min(1).optional(),
+  storeSlug: z.string().trim().min(1).optional(),
+  endpoint: z.string().trim().url().max(2000).optional(),
+});
+
+async function resolveTargetStore(
+  prisma: PrismaClient,
+  auth: any,
+  storeIdOrSlug?: string
+) {
+  const cleanTarget = String(storeIdOrSlug || '').trim();
+  if (cleanTarget) {
+    return prisma.store.findFirst({
+      where: {
+        deletedAt: null,
+        OR: [{ id: cleanTarget }, { username: cleanTarget }],
+      },
+      select: {
+        id: true,
+        userId: true,
+        username: true,
+        businessName: true,
+      },
+    });
+  }
+
+  const authUserId = auth?.dbUser?.id || auth?.user?.id;
+  if (!authUserId) return null;
+
+  return prisma.store.findFirst({
+    where: {
+      deletedAt: null,
+      userId: authUserId,
+    },
+    select: {
+      id: true,
+      userId: true,
+      username: true,
+      businessName: true,
+    },
+  });
+}
+
+export function createPushRouter(deps: PushRouterDeps): express.Router {
+  const router = express.Router();
+  const { prisma, getVerifiedAuth, isStoreOwnerOrAdmin } = deps;
+
+  router.get('/api/push/vapid-public-key', async (req, res) => {
+    try {
+      const auth = await getVerifiedAuth(req, res);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
+      const vapid = await getOrInitVapidKeys(prisma);
+      return res.json({
+        success: true,
+        publicKey: vapid.publicKey,
+      });
+    } catch (err: any) {
+      console.error('[PushRouter] Error obteniendo VAPID public key:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error obteniendo clave pública VAPID',
+      });
+    }
+  });
+
+  router.get('/api/push/status', async (req, res) => {
+    try {
+      const auth = await getVerifiedAuth(req, res);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
+
+      const targetKey = String(req.query.storeId || req.query.storeSlug || '').trim();
+      const store = await resolveTargetStore(prisma, auth, targetKey || undefined);
+      if (!store) {
+        return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      }
+      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      }
+
+      const vapid = await getOrInitVapidKeys(prisma);
+      const endpointQuery = String(req.query.endpoint || '').trim();
+
+      const [activeSubscriptionsCount, matchingEndpoint] = await Promise.all([
+        prisma.pushSubscription.count({
+          where: { storeId: store.id, isActive: true },
+        }),
+        endpointQuery
+          ? prisma.pushSubscription.findFirst({
+              where: { storeId: store.id, endpoint: endpointQuery, isActive: true },
+              select: { id: true, lastSuccessAt: true },
+            })
+          : Promise.resolve(null),
+      ]);
+
+      return res.json({
+        success: true,
+        publicKey: vapid.publicKey,
+        storeId: store.id,
+        activeSubscriptionsCount,
+        endpointSubscribed: Boolean(matchingEndpoint),
+      });
+    } catch (err: any) {
+      console.error('[PushRouter] Error en GET /api/push/status:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error consultando estado de notificaciones push',
+      });
+    }
+  });
+
+  router.post('/api/push/subscribe', async (req, res) => {
+    try {
+      const auth = await getVerifiedAuth(req, res);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
+
+      const parsed = subscribeBodySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: 'Suscripción Web Push inválida',
+        });
+      }
+
+      const { storeId, storeSlug, deviceLabel, subscription } = parsed.data;
+      const store = await resolveTargetStore(prisma, auth, storeId || storeSlug);
+      if (!store) {
+        return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      }
+      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      }
+
+      const saved = await upsertPushSubscription(prisma, {
+        storeId: store.id,
+        userId: auth.dbUser?.id || auth.user?.id || null,
+        subscription,
+        userAgent: String(req.headers['user-agent'] || ''),
+        deviceLabel: deviceLabel || null,
+      });
+
+      const activeSubscriptionsCount = await prisma.pushSubscription.count({
+        where: { storeId: store.id, isActive: true },
+      });
+
+      return res.json({
+        success: true,
+        subscriptionId: saved.id,
+        storeId: store.id,
+        activeSubscriptionsCount,
+      });
+    } catch (err: any) {
+      console.error('[PushRouter] Error en POST /api/push/subscribe:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'No se pudo guardar la suscripción push',
+      });
+    }
+  });
+
+  const handleUnsubscribe: express.RequestHandler = async (req, res) => {
+    try {
+      const auth = await getVerifiedAuth(req, res);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
+
+      const parsed = unsubscribeBodySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Solicitud inválida' });
+      }
+
+      const { storeId, storeSlug, endpoint } = parsed.data;
+      const store = await resolveTargetStore(prisma, auth, storeId || storeSlug);
+      if (!store) {
+        return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      }
+      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      }
+
+      const removed = await removePushSubscription(prisma, {
+        storeId: store.id,
+        endpoint,
+        userId: endpoint ? undefined : auth.dbUser?.id || auth.user?.id || null,
+      });
+
+      return res.json({
+        success: true,
+        removed,
+      });
+    } catch (err: any) {
+      console.error('[PushRouter] Error desuscribiendo push:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error desactivando notificaciones push',
+      });
+    }
+  };
+
+  router.delete('/api/push/subscribe', handleUnsubscribe);
+  router.post('/api/push/unsubscribe', handleUnsubscribe);
+
+  router.post('/api/push/test', async (req, res) => {
+    try {
+      const auth = await getVerifiedAuth(req, res);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
+
+      const parsed = testPushBodySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Solicitud inválida' });
+      }
+
+      const { storeId, storeSlug, endpoint } = parsed.data;
+      const store = await resolveTargetStore(prisma, auth, storeId || storeSlug);
+      if (!store) {
+        return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      }
+      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      }
+
+      const summary = await sendPushNotificationToStore(
+        prisma,
+        store.id,
+        {
+          type: 'order.test',
+          title: `Prueba de alertas · ${store.businessName}`,
+          body: 'Las notificaciones push en tiempo real para nuevos pedidos están funcionando correctamente.',
+          icon: '/pwa-192x192.png',
+          badge: '/pwa-192x192.png',
+          tag: `lidini-push-test-${store.id}`,
+          url: '/?tab=inicio&subtab=pedidos',
+          requireInteraction: false,
+          storeId: store.id,
+          createdAt: new Date().toISOString(),
+        },
+        endpoint ? { endpointFilter: endpoint } : undefined
+      );
+
+      return res.json({
+        success: true,
+        ...summary,
+      });
+    } catch (err: any) {
+      console.error('[PushRouter] Error en POST /api/push/test:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error enviando notificación push de prueba',
+      });
+    }
+  });
+
+  return router;
+}

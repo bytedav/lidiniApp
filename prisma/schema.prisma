@@ -22,6 +22,7 @@ model User {
   authoredNews            NewsItem[]
   stores                  Store[]
   reviewedChatbotPayments ChatbotPaymentRequest[] @relation("ReviewedChatbotPayments")
+  pushSubscriptions       PushSubscription[]
 
   @@map("users")
 }
@@ -111,6 +112,7 @@ model Store {
   campaignTemplates          CampaignTemplate[]
   campaignCustomColumns      CampaignCustomColumn[]
   customerEvents             StoreCustomerEvent[]
+  pushSubscriptions          PushSubscription[]
 
   @@index([userId])
   @@index([deletedAt])
@@ -1614,3 +1616,40 @@ model AiActionLog {
   @@index([storeId, status])
   @@map("ai_action_logs")
 }
+
+/// TENANT: Suscripciones Web Push (Service Worker) para alertar al administrador sobre nuevos pedidos en tiempo real.
+model PushSubscription {
+  id             String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId        String
+  userId         String?
+  endpoint       String    @unique
+  p256dh         String
+  auth           String
+  expirationTime BigInt?
+  userAgent      String?
+  deviceLabel    String?
+  isActive       Boolean   @default(true)
+  lastSuccessAt  DateTime? @db.Timestamptz(6)
+  lastError      String?
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  store          Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user           User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, isActive])
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+/// GLOBAL: Par de claves VAPID para Web Push (acceso exclusivo del backend; RLS sin acceso público).
+model PushVapidConfig {
+  id         String   @id @default("default")
+  publicKey  String
+  privateKey String
+  subject    String   @default("mailto:soporte@lidini.com")
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("push_vapid_configs")
+}
+
