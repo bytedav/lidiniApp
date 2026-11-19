@@ -12,6 +12,36 @@ import {
 } from '../../chatbot/evolutionClient';
 import { getOrCreateChatbotConfig, updateChatbotConfig } from '../../chatbot/chatbotStoreRepo';
 import { domainEventBus, invalidateStoreFeatureFlagsCache } from '../../core';
+import {
+  countCampaignCustomColumnsByScope,
+  countCampaignTemplates,
+  createCampaignRecipientLogs,
+  createCampaignRow,
+  createCampaignTemplateRecord,
+  createDefaultOrderConfirmTemplate,
+  createDefaultShalomCampaign,
+  deleteCampaignCustomColumnRecord,
+  deleteCampaignRow,
+  deleteCampaignTemplateById,
+  fetchCampaignsDashboardRecords,
+  findCampaignById,
+  findCampaignByIdentifier,
+  findCampaignTemplateById,
+  findCampaignTemplateByMetaName,
+  findCampaignTemplateWithRelationsById,
+  findCampaignWithTemplateVarsById,
+  findContactSegmentWithConditionsById,
+  findReachableCustomersForSend,
+  findShalomCampaign,
+  markCampaignSent,
+  updateCampaignRow,
+  updateCampaignTemplateMetaSyncById,
+  updateCampaignTemplateStatusById,
+  updateCampaignTemplateWithRelations,
+  upsertCampaignCustomColumnRecord,
+  type CampaignTemplateButtonInput,
+  type CampaignTemplateVariableInput,
+} from './campaignsRepo';
 
 export const META_REASON_UNCONFIGURED = 'Las credenciales de WhatsApp/Meta aún no están configuradas.';
 
@@ -217,57 +247,14 @@ export function serializeCampaign(row: any) {
 }
 
 export async function ensureStoreCampaignDefaults(prisma: PrismaClient, storeId: string) {
-  const existingShalom = await prisma.campaign.findFirst({
-    where: { storeId, triggerKey: 'shalom_tracking' },
-  });
+  const existingShalom = await findShalomCampaign(prisma, storeId);
   if (!existingShalom) {
-    await prisma.campaign.create({
-      data: {
-        storeId,
-        name: 'Seguimiento de envíos Shalom',
-        type: 'automatizacion',
-        triggerKey: 'shalom_tracking',
-        status: 'apagado',
-        whenLabel: 'Al entregar el paquete a Shalom y al llegar a la agencia',
-        configJson: {
-          notifyOnDispatch: true,
-          notifyOnArrival: true,
-          dispatchMessage:
-            'Hola {{name}}, tu pedido #{{order_number}} ya fue entregado a Shalom. Código de seguimiento: {{tracking_code}}.',
-          arrivalMessage:
-            'Hola {{name}}, tu pedido #{{order_number}} ya llegó a la agencia Shalom de destino. Recuerda llevar tu DNI para recogerlo.',
-        },
-      },
-    });
+    await createDefaultShalomCampaign(prisma, storeId);
   }
 
-  const templateCount = await prisma.campaignTemplate.count({ where: { storeId } });
+  const templateCount = await countCampaignTemplates(prisma, storeId);
   if (templateCount === 0) {
-    await prisma.campaignTemplate.create({
-      data: {
-        storeId,
-        presetKey: 'order_confirm',
-        name: 'Confirmación de pedido',
-        metaName: 'confirmacion_de_pedido',
-        status: 'no_enviada',
-        statusReason: META_REASON_UNCONFIGURED,
-        category: 'utilidad',
-        language: 'es',
-        headerType: 'none',
-        headerText: '',
-        bodyText:
-          'Hola, {{name}}. Recibimos tu pedido {{order_name}}: {{products}} Total: {{total_price}} Te avisamos apenas salga el envío 📦',
-        footerText: '',
-        variables: {
-          create: [
-            { varKey: 'name', source: 'contact_name', fallbackAction: 'use_fallback', fallbackValue: 'cliente', sampleValue: 'María', sortOrder: 0 },
-            { varKey: 'order_name', source: 'external_api', fallbackAction: 'use_fallback', fallbackValue: '#1001', sampleValue: '#1042', sortOrder: 1 },
-            { varKey: 'products', source: 'external_api', fallbackAction: 'use_fallback', fallbackValue: 'tus productos', sampleValue: '2x Camiseta básica', sortOrder: 2 },
-            { varKey: 'total_price', source: 'external_api', fallbackAction: 'use_fallback', fallbackValue: 'S/ 0.00', sampleValue: 'S/ 120.00', sortOrder: 3 },
-          ],
-        },
-      },
-    });
+    await createDefaultOrderConfirmTemplate(prisma, storeId, META_REASON_UNCONFIGURED);
   }
 }
 
@@ -276,43 +263,7 @@ export async function getCampaignsDashboardPayload(prisma: PrismaClient, storeId
   const chatbotCfg = await getOrCreateChatbotConfig(prisma, storeId);
 
   const [campaigns, templates, customColumns, segments, shalomRow, optInCount, totalCustomers] =
-    await Promise.all([
-      prisma.campaign.findMany({
-        where: { storeId },
-        include: {
-          segment: { select: { id: true, name: true } },
-          template: { select: { id: true, name: true, status: true } },
-        },
-        orderBy: [{ triggerKey: 'asc' }, { createdAt: 'desc' }],
-      }),
-      prisma.campaignTemplate.findMany({
-        where: { storeId },
-        include: {
-          buttons: { orderBy: { sortOrder: 'asc' } },
-          variables: { orderBy: { sortOrder: 'asc' } },
-        },
-        orderBy: { createdAt: 'desc' },
-      }),
-      prisma.campaignCustomColumn.findMany({
-        where: { storeId },
-        orderBy: { sortOrder: 'asc' },
-      }),
-      prisma.contactSegment.findMany({
-        where: { storeId },
-        select: { id: true, name: true },
-        orderBy: { createdAt: 'desc' },
-      }),
-      prisma.storeShippingIntegration.findUnique({
-        where: { storeId_provider: { storeId, provider: 'shalom' } },
-        select: { isConnected: true, accountUser: true, originAgency: true },
-      }),
-      prisma.storeCustomer.count({
-        where: { storeId, optInStatus: { not: 'de_baja' } },
-      }),
-      prisma.storeCustomer.count({
-        where: { storeId },
-      }),
-    ]);
+    await fetchCampaignsDashboardRecords(prisma, storeId);
 
   return {
     campaigns: campaigns.map(serializeCampaign),
@@ -399,6 +350,37 @@ export async function updateTeamModulesState(
   };
 }
 
+function normalizeButtonsInput(rawButtons: any[]): CampaignTemplateButtonInput[] {
+  return rawButtons.map((b: any, idx: number) => ({
+    buttonType: String(b.buttonType || 'quick_reply'),
+    text: String(b.text || ''),
+    url: b.url ? String(b.url) : null,
+    phoneNumber: b.phoneNumber ? String(b.phoneNumber) : null,
+    exampleValue: b.exampleValue ? String(b.exampleValue) : null,
+    sortOrder: idx,
+  }));
+}
+
+function normalizeVariablesInput(rawVars: any[]): CampaignTemplateVariableInput[] {
+  const cleanVars = rawVars
+    .map((v: any, idx: number) => ({
+      varKey: String(v.varKey || '').trim(),
+      source: String(v.source || 'external_api'),
+      fallbackAction: String(v.fallbackAction || 'use_fallback'),
+      fallbackValue: String(v.fallbackValue || ''),
+      sampleValue: String(v.sampleValue || ''),
+      sortOrder: idx,
+    }))
+    .filter((v) => Boolean(v.varKey));
+
+  const seenKeys = new Set<string>();
+  return cleanVars.filter((v) => {
+    if (seenKeys.has(v.varKey)) return false;
+    seenKeys.add(v.varKey);
+    return true;
+  });
+}
+
 export async function createCampaignTemplate(prisma: PrismaClient, storeId: string, body: any) {
   const name = String(body.name || 'Nueva plantilla').trim() || 'Nueva plantilla';
   const metaName = slugifyMetaName(body.metaName || name);
@@ -408,50 +390,22 @@ export async function createCampaignTemplate(prisma: PrismaClient, storeId: stri
   const headerText = String(body.headerText || '');
   const bodyText = String(body.bodyText || '');
   const footerText = String(body.footerText || '');
-  const buttonsInput = Array.isArray(body.buttons) ? body.buttons : [];
-  const variablesInput = Array.isArray(body.variables) ? body.variables : [];
+  const buttons = normalizeButtonsInput(Array.isArray(body.buttons) ? body.buttons : []);
+  const variables = normalizeVariablesInput(Array.isArray(body.variables) ? body.variables : []);
 
-  const created = await prisma.campaignTemplate.create({
-    data: {
-      storeId,
-      presetKey: body.presetKey ? String(body.presetKey) : null,
-      name,
-      metaName,
-      status: 'borrador',
-      statusReason: null,
-      category,
-      language,
-      headerType,
-      headerText,
-      bodyText,
-      footerText,
-      buttons: {
-        create: buttonsInput.map((b: any, idx: number) => ({
-          buttonType: String(b.buttonType || 'quick_reply'),
-          text: String(b.text || ''),
-          url: b.url ? String(b.url) : null,
-          phoneNumber: b.phoneNumber ? String(b.phoneNumber) : null,
-          exampleValue: b.exampleValue ? String(b.exampleValue) : null,
-          sortOrder: idx,
-        })),
-      },
-      variables: {
-        create: variablesInput
-          .map((v: any, idx: number) => ({
-            varKey: String(v.varKey || '').trim(),
-            source: String(v.source || 'external_api'),
-            fallbackAction: String(v.fallbackAction || 'use_fallback'),
-            fallbackValue: String(v.fallbackValue || ''),
-            sampleValue: String(v.sampleValue || ''),
-            sortOrder: idx,
-          }))
-          .filter((v: any) => Boolean(v.varKey)),
-      },
-    },
-    include: {
-      buttons: { orderBy: { sortOrder: 'asc' } },
-      variables: { orderBy: { sortOrder: 'asc' } },
-    },
+  const created = await createCampaignTemplateRecord(prisma, {
+    storeId,
+    presetKey: body.presetKey ? String(body.presetKey) : null,
+    name,
+    metaName,
+    category,
+    language,
+    headerType,
+    headerText,
+    bodyText,
+    footerText,
+    buttons,
+    variables,
   });
 
   return serializeTemplate(created);
@@ -463,91 +417,42 @@ export async function updateCampaignTemplate(
   templateId: string,
   body: any
 ) {
-  const existing = await prisma.campaignTemplate.findFirst({
-    where: { id: templateId, storeId },
-  });
+  const existing = await findCampaignTemplateById(prisma, storeId, templateId);
   if (!existing) {
     return null;
   }
 
-  const updated = await prisma.$transaction(async (tx) => {
-    if (Array.isArray(body.buttons)) {
-      await tx.campaignTemplateButton.deleteMany({ where: { templateId } });
-      if (body.buttons.length > 0) {
-        await tx.campaignTemplateButton.createMany({
-          data: body.buttons.map((b: any, idx: number) => ({
-            templateId,
-            buttonType: String(b.buttonType || 'quick_reply'),
-            text: String(b.text || ''),
-            url: b.url ? String(b.url) : null,
-            phoneNumber: b.phoneNumber ? String(b.phoneNumber) : null,
-            exampleValue: b.exampleValue ? String(b.exampleValue) : null,
-            sortOrder: idx,
-          })),
-        });
-      }
-    }
+  const patchData: Record<string, any> = {
+    ...(body.name !== undefined ? { name: String(body.name || 'Sin nombre').trim() || 'Sin nombre' } : {}),
+    ...(body.metaName !== undefined ? { metaName: slugifyMetaName(body.metaName) } : {}),
+    ...(body.category === 'marketing' || body.category === 'utilidad'
+      ? { category: body.category }
+      : {}),
+    ...(body.language !== undefined ? { language: String(body.language || 'es') } : {}),
+    ...(body.headerType !== undefined
+      ? { headerType: body.headerType === 'text' ? 'text' : 'none' }
+      : {}),
+    ...(body.headerText !== undefined ? { headerText: String(body.headerText || '') } : {}),
+    ...(body.bodyText !== undefined ? { bodyText: String(body.bodyText || '') } : {}),
+    ...(body.footerText !== undefined ? { footerText: String(body.footerText || '') } : {}),
+  };
 
-    if (Array.isArray(body.variables)) {
-      await tx.campaignTemplateVariable.deleteMany({ where: { templateId } });
-      const cleanVars = body.variables
-        .map((v: any, idx: number) => ({
-          templateId,
-          varKey: String(v.varKey || '').trim(),
-          source: String(v.source || 'external_api'),
-          fallbackAction: String(v.fallbackAction || 'use_fallback'),
-          fallbackValue: String(v.fallbackValue || ''),
-          sampleValue: String(v.sampleValue || ''),
-          sortOrder: idx,
-        }))
-        .filter((v: any) => Boolean(v.varKey));
-
-      const seenKeys = new Set<string>();
-      const dedupedVars = cleanVars.filter((v: any) => {
-        if (seenKeys.has(v.varKey)) return false;
-        seenKeys.add(v.varKey);
-        return true;
-      });
-
-      if (dedupedVars.length > 0) {
-        await tx.campaignTemplateVariable.createMany({ data: dedupedVars });
-      }
-    }
-
-    return tx.campaignTemplate.update({
-      where: { id: templateId },
-      data: {
-        ...(body.name !== undefined ? { name: String(body.name || 'Sin nombre').trim() || 'Sin nombre' } : {}),
-        ...(body.metaName !== undefined ? { metaName: slugifyMetaName(body.metaName) } : {}),
-        ...(body.category === 'marketing' || body.category === 'utilidad'
-          ? { category: body.category }
-          : {}),
-        ...(body.language !== undefined ? { language: String(body.language || 'es') } : {}),
-        ...(body.headerType !== undefined
-          ? { headerType: body.headerType === 'text' ? 'text' : 'none' }
-          : {}),
-        ...(body.headerText !== undefined ? { headerText: String(body.headerText || '') } : {}),
-        ...(body.bodyText !== undefined ? { bodyText: String(body.bodyText || '') } : {}),
-        ...(body.footerText !== undefined ? { footerText: String(body.footerText || '') } : {}),
-      },
-      include: {
-        buttons: { orderBy: { sortOrder: 'asc' } },
-        variables: { orderBy: { sortOrder: 'asc' } },
-      },
-    });
+  const updated = await updateCampaignTemplateWithRelations(prisma, {
+    templateId,
+    ...(Array.isArray(body.buttons) ? { buttons: normalizeButtonsInput(body.buttons) } : {}),
+    ...(Array.isArray(body.variables) ? { variables: normalizeVariablesInput(body.variables) } : {}),
+    patchData,
   });
 
   return serializeTemplate(updated);
 }
 
 export async function deleteCampaignTemplate(prisma: PrismaClient, storeId: string, templateId: string) {
-  const existing = await prisma.campaignTemplate.findFirst({
-    where: { id: templateId, storeId },
-  });
+  const existing = await findCampaignTemplateById(prisma, storeId, templateId);
   if (!existing) {
     return false;
   }
-  await prisma.campaignTemplate.delete({ where: { id: templateId } });
+  await deleteCampaignTemplateById(prisma, templateId);
   return true;
 }
 
@@ -560,13 +465,7 @@ export async function submitCampaignTemplateToMeta(
   | { kind: 'validation_error'; errors: string[] }
   | { kind: 'ok'; payload: Record<string, any> }
 > {
-  const tpl = await prisma.campaignTemplate.findFirst({
-    where: { id: templateId, storeId },
-    include: {
-      buttons: { orderBy: { sortOrder: 'asc' } },
-      variables: { orderBy: { sortOrder: 'asc' } },
-    },
-  });
+  const tpl = await findCampaignTemplateWithRelationsById(prisma, storeId, templateId);
   if (!tpl) {
     return { kind: 'not_found' };
   }
@@ -580,16 +479,9 @@ export async function submitCampaignTemplateToMeta(
   const wabaId = (process.env.META_WABA_ID || process.env.WHATSAPP_META_WABA_ID || '').trim();
 
   if (!metaToken || !wabaId) {
-    const updated = await prisma.campaignTemplate.update({
-      where: { id: templateId },
-      data: {
-        status: 'no_enviada',
-        statusReason: META_REASON_UNCONFIGURED,
-      },
-      include: {
-        buttons: { orderBy: { sortOrder: 'asc' } },
-        variables: { orderBy: { sortOrder: 'asc' } },
-      },
+    const updated = await updateCampaignTemplateStatusById(prisma, templateId, {
+      status: 'no_enviada',
+      statusReason: META_REASON_UNCONFIGURED,
     });
     return {
       kind: 'ok',
@@ -659,13 +551,9 @@ export async function submitCampaignTemplateToMeta(
   const metaJson: any = await metaResp.json().catch(() => ({}));
   if (!metaResp.ok) {
     const reason = metaJson?.error?.message || `Meta HTTP ${metaResp.status}`;
-    const updated = await prisma.campaignTemplate.update({
-      where: { id: templateId },
-      data: { status: 'no_enviada', statusReason: reason },
-      include: {
-        buttons: { orderBy: { sortOrder: 'asc' } },
-        variables: { orderBy: { sortOrder: 'asc' } },
-      },
+    const updated = await updateCampaignTemplateStatusById(prisma, templateId, {
+      status: 'no_enviada',
+      statusReason: reason,
     });
     return {
       kind: 'ok',
@@ -682,13 +570,9 @@ export async function submitCampaignTemplateToMeta(
   const nextStatus: CampaignTemplateStatus =
     String(metaJson?.status || '').toUpperCase() === 'APPROVED' ? 'aprobada' : 'pendiente';
 
-  const updated = await prisma.campaignTemplate.update({
-    where: { id: templateId },
-    data: { status: nextStatus, statusReason: null },
-    include: {
-      buttons: { orderBy: { sortOrder: 'asc' } },
-      variables: { orderBy: { sortOrder: 'asc' } },
-    },
+  const updated = await updateCampaignTemplateStatusById(prisma, templateId, {
+    status: nextStatus,
+    statusReason: null,
   });
 
   return {
@@ -755,17 +639,12 @@ export async function syncCampaignTemplatesWithMeta(
     const quality =
       qUpper === 'GREEN' ? 'Alta' : qUpper === 'YELLOW' ? 'Media' : qUpper === 'RED' ? 'Baja' : null;
 
-    const existing = await prisma.campaignTemplate.findFirst({
-      where: { storeId, metaName: remoteName },
-    });
+    const existing = await findCampaignTemplateByMetaName(prisma, storeId, remoteName);
     if (existing) {
-      await prisma.campaignTemplate.update({
-        where: { id: existing.id },
-        data: {
-          status: mappedStatus,
-          statusReason: mappedStatus === 'rechazada' ? remote.rejected_reason || 'Rechazada por Meta' : null,
-          quality,
-        },
+      await updateCampaignTemplateMetaSyncById(prisma, existing.id, {
+        status: mappedStatus,
+        statusReason: mappedStatus === 'rechazada' ? remote.rejected_reason || 'Rechazada por Meta' : null,
+        quality,
       });
       synced += 1;
     }
@@ -786,25 +665,19 @@ export async function createCampaignRecord(prisma: PrismaClient, storeId: string
       : 'borrador';
   const whenLabel = String(body.whenLabel || (type === 'automatizacion' ? 'Automática' : 'Envío inmediato')).trim();
 
-  const created = await prisma.campaign.create({
-    data: {
-      storeId,
-      name,
-      type,
-      triggerKey: body.triggerKey ? String(body.triggerKey) : null,
-      status,
-      whenLabel,
-      segmentId: body.segmentId ? String(body.segmentId) : null,
-      builtinSegmentKey: body.builtinSegmentKey ? String(body.builtinSegmentKey) : null,
-      templateId: body.templateId ? String(body.templateId) : null,
-      customMessage: body.customMessage ? String(body.customMessage) : null,
-      configJson: body.configJson && typeof body.configJson === 'object' ? body.configJson : {},
-      scheduledAt: body.scheduledAt ? new Date(body.scheduledAt) : null,
-    },
-    include: {
-      segment: { select: { id: true, name: true } },
-      template: { select: { id: true, name: true, status: true } },
-    },
+  const created = await createCampaignRow(prisma, {
+    storeId,
+    name,
+    type,
+    triggerKey: body.triggerKey ? String(body.triggerKey) : null,
+    status,
+    whenLabel,
+    segmentId: body.segmentId ? String(body.segmentId) : null,
+    builtinSegmentKey: body.builtinSegmentKey ? String(body.builtinSegmentKey) : null,
+    templateId: body.templateId ? String(body.templateId) : null,
+    customMessage: body.customMessage ? String(body.customMessage) : null,
+    configJson: body.configJson && typeof body.configJson === 'object' ? body.configJson : {},
+    scheduledAt: body.scheduledAt ? new Date(body.scheduledAt) : null,
   });
 
   return serializeCampaign(created);
@@ -816,32 +689,23 @@ export async function updateCampaignRecord(
   campaignId: string,
   body: any
 ) {
-  const existing = await prisma.campaign.findFirst({
-    where: { id: campaignId, storeId },
-  });
+  const existing = await findCampaignById(prisma, storeId, campaignId);
   if (!existing) {
     return null;
   }
 
-  const updated = await prisma.campaign.update({
-    where: { id: campaignId },
-    data: {
-      ...(body.name !== undefined ? { name: String(body.name || existing.name).trim() } : {}),
-      ...(body.status !== undefined ? { status: body.status } : {}),
-      ...(body.whenLabel !== undefined ? { whenLabel: String(body.whenLabel || '') } : {}),
-      ...(body.segmentId !== undefined ? { segmentId: body.segmentId || null } : {}),
-      ...(body.builtinSegmentKey !== undefined ? { builtinSegmentKey: body.builtinSegmentKey || null } : {}),
-      ...(body.templateId !== undefined ? { templateId: body.templateId || null } : {}),
-      ...(body.customMessage !== undefined ? { customMessage: body.customMessage || null } : {}),
-      ...(body.configJson !== undefined ? { configJson: body.configJson || {} } : {}),
-      ...(body.scheduledAt !== undefined
-        ? { scheduledAt: body.scheduledAt ? new Date(body.scheduledAt) : null }
-        : {}),
-    },
-    include: {
-      segment: { select: { id: true, name: true } },
-      template: { select: { id: true, name: true, status: true } },
-    },
+  const updated = await updateCampaignRow(prisma, campaignId, {
+    ...(body.name !== undefined ? { name: String(body.name || existing.name).trim() } : {}),
+    ...(body.status !== undefined ? { status: body.status } : {}),
+    ...(body.whenLabel !== undefined ? { whenLabel: String(body.whenLabel || '') } : {}),
+    ...(body.segmentId !== undefined ? { segmentId: body.segmentId || null } : {}),
+    ...(body.builtinSegmentKey !== undefined ? { builtinSegmentKey: body.builtinSegmentKey || null } : {}),
+    ...(body.templateId !== undefined ? { templateId: body.templateId || null } : {}),
+    ...(body.customMessage !== undefined ? { customMessage: body.customMessage || null } : {}),
+    ...(body.configJson !== undefined ? { configJson: body.configJson || {} } : {}),
+    ...(body.scheduledAt !== undefined
+      ? { scheduledAt: body.scheduledAt ? new Date(body.scheduledAt) : null }
+      : {}),
   });
 
   return serializeCampaign(updated);
@@ -852,17 +716,197 @@ export async function deleteCampaignRecord(
   storeId: string,
   campaignId: string
 ): Promise<'not_found' | 'shalom_protected' | 'deleted'> {
-  const existing = await prisma.campaign.findFirst({
-    where: { id: campaignId, storeId },
-  });
+  const existing = await findCampaignById(prisma, storeId, campaignId);
   if (!existing) {
     return 'not_found';
   }
   if (existing.triggerKey === 'shalom_tracking') {
     return 'shalom_protected';
   }
-  await prisma.campaign.delete({ where: { id: campaignId } });
+  await deleteCampaignRow(prisma, campaignId);
   return 'deleted';
+}
+
+// ---------------------------------------------------------------------------
+// Evaluador compartido de segmentos (equivalente a src/views/contacts/segmentEngine.ts)
+// ---------------------------------------------------------------------------
+
+type SegmentEvalCustomer = Awaited<ReturnType<typeof findReachableCustomersForSend>>[number];
+
+function evaluateSingleSegmentCondition(
+  customer: SegmentEvalCustomer,
+  cond: { fieldKey: string; operator: string; value: string }
+): boolean {
+  const op = cond.operator;
+  const valRaw = String(cond.value || '').trim();
+  const valLower = valRaw.toLowerCase();
+
+  if (cond.fieldKey === 'tag') {
+    const tagNames = (customer.tags || []).map((t) => String(t.tag?.name || '').toLowerCase());
+    if (op === 'has_value') return tagNames.length > 0;
+    if (op === 'empty') return tagNames.length === 0;
+    if (!valLower) return true;
+    if (op === 'contains') return tagNames.some((n) => n.includes(valLower));
+    if (op === 'not_contains') return !tagNames.some((n) => n.includes(valLower));
+    return true;
+  }
+
+  if (cond.fieldKey === 'optInStatus') {
+    const status = customer.optInStatus || 'sin_confirmar';
+    if (op === 'is') return status === valRaw;
+    if (op === 'is_not') return status !== valRaw;
+    return true;
+  }
+
+  if (cond.fieldKey === 'ordersCount' || cond.fieldKey === 'avgTicket') {
+    const ordersCount = Number(customer.ordersCount || 0);
+    const totalSpent = Number(customer.totalSpent || 0);
+    const actual = cond.fieldKey === 'avgTicket' ? (ordersCount > 0 ? totalSpent / ordersCount : 0) : ordersCount;
+    const target = Number(valRaw);
+    if (!Number.isFinite(target)) return false;
+    if (op === 'gte') return actual >= target;
+    if (op === 'lte') return actual <= target;
+    if (op === 'eq') return actual === target;
+    if (op === 'gt') return actual > target;
+    if (op === 'lt') return actual < target;
+    return true;
+  }
+
+  if (cond.fieldKey === 'lastOrderAt' || cond.fieldKey === 'lastActivityAt') {
+    const rawDate = cond.fieldKey === 'lastOrderAt' ? customer.lastOrderAt : customer.lastActivityAt;
+    const hasVal = Boolean(rawDate);
+    if (op === 'has_value') return hasVal;
+    if (op === 'empty') return !hasVal;
+    if (!rawDate) return false;
+    const ms = new Date(rawDate).getTime();
+    if (Number.isNaN(ms)) return false;
+    const days = Math.max(0, Number(valRaw || 0));
+    const cutoff = Date.now() - days * 86_400_000;
+    if (op === 'last_n_days') return ms >= cutoff;
+    if (op === 'older_than_days') return ms < cutoff;
+    return true;
+  }
+
+  if (cond.fieldKey === 'nextRepurchaseAt') {
+    const rawDate = customer.nextRepurchaseAt;
+    const hasVal = Boolean(rawDate);
+    if (op === 'has_value') return hasVal;
+    if (op === 'empty') return !hasVal;
+    if (!rawDate) return false;
+    const ms = new Date(rawDate).getTime();
+    if (Number.isNaN(ms)) return false;
+    const days = Math.max(0, Number(valRaw || 0));
+    if (op === 'next_n_days') return ms <= Date.now() + days * 86_400_000;
+    return true;
+  }
+
+  let rawText = '';
+  if (cond.fieldKey.startsWith('custom:')) {
+    const fieldId = cond.fieldKey.slice('custom:'.length);
+    const fv = (customer.fieldValues || []).find((v) => v.fieldId === fieldId);
+    rawText = String(fv?.value ?? '').trim();
+    if (['gte', 'lte', 'eq', 'gt', 'lt'].includes(op)) {
+      const actualNum = Number(rawText);
+      const targetNum = Number(valRaw);
+      if (!rawText || !Number.isFinite(actualNum) || !Number.isFinite(targetNum)) return false;
+      if (op === 'gte') return actualNum >= targetNum;
+      if (op === 'lte') return actualNum <= targetNum;
+      if (op === 'eq') return actualNum === targetNum;
+      if (op === 'gt') return actualNum > targetNum;
+      if (op === 'lt') return actualNum < targetNum;
+    }
+  } else {
+    rawText = String((customer as any)[cond.fieldKey] ?? '').trim();
+  }
+
+  if (op === 'has_value') return rawText.length > 0;
+  if (op === 'empty') return rawText.length === 0;
+  const actualLower = rawText.toLowerCase();
+  if (op === 'contains') return actualLower.includes(valLower);
+  if (op === 'not_contains') return !actualLower.includes(valLower);
+  if (op === 'equals') return actualLower === valLower;
+  return true;
+}
+
+function evaluateSegmentFilterGroups(
+  customer: SegmentEvalCustomer,
+  groups: Array<{
+    logicOp: string;
+    conditions: Array<{ fieldKey: string; operator: string; value: string; logicOp: string }>;
+  }>,
+  groupOperator = 'AND'
+): boolean {
+  if (!groups || groups.length === 0) return true;
+
+  const groupResults = groups.map((g) => {
+    if (!g.conditions || g.conditions.length === 0) return true;
+    let acc = evaluateSingleSegmentCondition(customer, g.conditions[0]);
+    for (let i = 1; i < g.conditions.length; i += 1) {
+      const cond = g.conditions[i];
+      const res = evaluateSingleSegmentCondition(customer, cond);
+      acc = cond.logicOp === 'OR' ? acc || res : acc && res;
+    }
+    return acc;
+  });
+
+  if (groupResults.length === 1) return groupResults[0];
+  let finalAcc = groupResults[0];
+  for (let i = 1; i < groupResults.length; i += 1) {
+    const op = groups[i]?.logicOp || groupOperator;
+    finalAcc = op === 'OR' ? finalAcc || groupResults[i] : finalAcc && groupResults[i];
+  }
+  return finalAcc;
+}
+
+function matchesBuiltinCampaignSegment(
+  customer: SegmentEvalCustomer,
+  builtinKey: string,
+  nowMs: number
+): boolean {
+  const ordersCount = Number(customer.ordersCount || 0);
+  const totalSpent = Number(customer.totalSpent || 0);
+  const lastOrderMs = customer.lastOrderAt ? new Date(customer.lastOrderAt).getTime() : NaN;
+  const createdMs = customer.createdAt ? new Date(customer.createdAt).getTime() : NaN;
+  const nextRepurchaseMs = customer.nextRepurchaseAt
+    ? new Date(customer.nextRepurchaseAt).getTime()
+    : NaN;
+  const hasVipTag = (customer.tags || []).some(
+    (t) => String(t.tag?.name || '').trim().toLowerCase() === 'vip'
+  );
+
+  switch (builtinKey) {
+    case 'compraron_30d':
+      return Boolean(Number.isFinite(lastOrderMs) && nowMs - lastOrderMs <= 30 * 86_400_000);
+    case 'frecuentes':
+    case 'recurrentes':
+      return ordersCount >= 2;
+    case 'sin_confirmar':
+      return customer.optInStatus === 'sin_confirmar';
+    case 'tus_mejores_clientes':
+      return ordersCount >= 3 || totalSpent >= 300;
+    case 'vence_ciclo':
+      return (
+        ordersCount >= 2 &&
+        Number.isFinite(nextRepurchaseMs) &&
+        nextRepurchaseMs <= nowMs + 7 * 86_400_000
+      );
+    case 'aun_no_compran':
+      return ordersCount === 0;
+    case 'clientes_nuevos':
+      return (
+        (Number.isFinite(createdMs) && createdMs >= nowMs - 30 * 86_400_000) ||
+        (ordersCount === 1 && Number.isFinite(lastOrderMs) && lastOrderMs >= nowMs - 30 * 86_400_000)
+      );
+    case 'los_que_no_vuelven':
+      return ordersCount >= 1 && Number.isFinite(lastOrderMs) && lastOrderMs < nowMs - 60 * 86_400_000;
+    case 'compraron_una_vez_reciente':
+      return ordersCount === 1 && Number.isFinite(lastOrderMs) && lastOrderMs >= nowMs - 30 * 86_400_000;
+    case 'vip':
+      return hasVipTag || ordersCount >= 5 || totalSpent >= 500;
+    case 'todos':
+    default:
+      return true;
+  }
 }
 
 export async function sendCampaignNow(
@@ -870,14 +914,7 @@ export async function sendCampaignNow(
   store: { id: string; username: string },
   campaignId: string
 ): Promise<{ ok: true; campaign: ReturnType<typeof serializeCampaign> } | { ok: false; statusCode: number; error: string }> {
-  const campaign = await prisma.campaign.findFirst({
-    where: { id: campaignId, storeId: store.id },
-    include: {
-      template: {
-        include: { variables: true },
-      },
-    },
-  });
+  const campaign = await findCampaignWithTemplateVarsById(prisma, store.id, campaignId);
   if (!campaign) {
     return { ok: false, statusCode: 404, error: 'Campaña no encontrada' };
   }
@@ -902,30 +939,22 @@ export async function sendCampaignNow(
     };
   }
 
-  const customers = await prisma.storeCustomer.findMany({
-    where: {
-      storeId: store.id,
-      optInStatus: { not: 'de_baja' },
-    },
-    select: { id: true, name: true, phone: true, ordersCount: true, lastOrderAt: true, optInStatus: true },
-    take: 500,
-  });
+  const [customers, customSegment] = await Promise.all([
+    findReachableCustomersForSend(prisma, store.id),
+    campaign.segmentId
+      ? findContactSegmentWithConditionsById(prisma, store.id, campaign.segmentId)
+      : Promise.resolve(null),
+  ]);
 
   const builtinKey = campaign.builtinSegmentKey || 'todos';
   const now = Date.now();
   const targetCustomers = customers.filter((c) => {
     const digits = String(c.phone || '').replace(/\D/g, '');
     if (digits.length < 8) return false;
-    if (builtinKey === 'compraron_30d') {
-      return Boolean(c.lastOrderAt && now - new Date(c.lastOrderAt).getTime() <= 30 * 86400000);
+    if (customSegment) {
+      return evaluateSegmentFilterGroups(c, customSegment.groups, customSegment.groupOperator);
     }
-    if (builtinKey === 'frecuentes') {
-      return Number(c.ordersCount || 0) >= 2;
-    }
-    if (builtinKey === 'sin_confirmar') {
-      return c.optInStatus === 'sin_confirmar';
-    }
-    return true;
+    return matchesBuiltinCampaignSegment(c, builtinKey, now);
   });
 
   const baseText = (campaign.template?.bodyText || campaign.customMessage || '').trim();
@@ -972,23 +1001,13 @@ export async function sendCampaignNow(
     }
   }
 
-  if (recipientLogs.length > 0) {
-    await prisma.campaignRecipient.createMany({ data: recipientLogs });
-  }
+  await createCampaignRecipientLogs(prisma, recipientLogs);
 
-  const updated = await prisma.campaign.update({
-    where: { id: campaignId },
-    data: {
-      status: 'enviado',
-      recipientCount: targetCustomers.length,
-      sentCount,
-      failedCount,
-      sentAt: new Date(),
-    },
-    include: {
-      segment: { select: { id: true, name: true } },
-      template: { select: { id: true, name: true, status: true } },
-    },
+  const updated = await markCampaignSent(prisma, {
+    campaignId,
+    recipientCount: targetCustomers.length,
+    sentCount,
+    failedCount,
   });
 
   return { ok: true, campaign: serializeCampaign(updated) };
@@ -1001,27 +1020,14 @@ export async function upsertCampaignCustomColumn(
   tableScope: 'campaigns' | 'templates'
 ) {
   const key = slugifyColumnKey(label);
-  const count = await prisma.campaignCustomColumn.count({
-    where: { storeId, tableScope },
-  });
+  const count = await countCampaignCustomColumnsByScope(prisma, storeId, tableScope);
 
-  return prisma.campaignCustomColumn.upsert({
-    where: {
-      storeId_tableScope_key: {
-        storeId,
-        tableScope,
-        key,
-      },
-    },
-    create: {
-      storeId,
-      tableScope,
-      key,
-      label,
-      isVisible: true,
-      sortOrder: count,
-    },
-    update: { label, isVisible: true },
+  return upsertCampaignCustomColumnRecord(prisma, {
+    storeId,
+    tableScope,
+    key,
+    label,
+    sortOrder: count,
   });
 }
 
@@ -1030,9 +1036,7 @@ export async function deleteCampaignCustomColumn(
   storeId: string,
   colId: string
 ) {
-  await prisma.campaignCustomColumn.deleteMany({
-    where: { id: colId, storeId },
-  });
+  await deleteCampaignCustomColumnRecord(prisma, storeId, colId);
 }
 
 // ---------------------------------------------------------------------------
@@ -1049,6 +1053,8 @@ export async function listCampaignsAndTemplatesForAgent(prisma: PrismaClient, st
       status: c.status,
       triggerKey: c.triggerKey,
       whenLabel: c.whenLabel,
+      segmentId: c.segmentId,
+      segmentName: c.segmentName,
       builtinSegmentKey: c.builtinSegmentKey,
       templateName: c.templateName,
       recipientCount: c.recipientCount,
@@ -1102,17 +1108,7 @@ export async function toggleCampaignStatusForAgent(
   const identifier = String(params.campaignIdentifier || '').trim();
   if (!identifier) return null;
 
-  const existing =
-    (await prisma.campaign.findFirst({
-      where: { id: identifier, storeId: params.storeId },
-    })) ||
-    (await prisma.campaign.findFirst({
-      where: {
-        storeId: params.storeId,
-        name: { equals: identifier, mode: 'insensitive' },
-      },
-    }));
-
+  const existing = await findCampaignByIdentifier(prisma, params.storeId, identifier);
   if (!existing) return null;
 
   return updateCampaignRecord(prisma, params.storeId, existing.id, {

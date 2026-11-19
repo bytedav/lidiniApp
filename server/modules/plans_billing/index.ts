@@ -10,19 +10,31 @@ import {
   syncStoreProductLimits,
 } from './plansBillingService';
 import {
+  billingGetPlanAndBalanceToolArgsSchema,
+  billingSyncProductLimitsToolArgsSchema,
+  createBalanceTransactionRequestSchema,
+  payPlanWithBalanceRequestSchema,
+  storeSlugActionRequestSchema,
+} from './plansBillingSchemas';
+import {
   createPlansBillingRouter,
   type PlansBillingRouterDeps,
 } from './plansBillingRouter';
 
 export {
+  billingGetPlanAndBalanceToolArgsSchema,
+  billingSyncProductLimitsToolArgsSchema,
   cancelSubscriptionToFreePlan,
   createBalanceTransaction,
+  createBalanceTransactionRequestSchema,
   createPlansBillingRouter,
   getStoreBalanceAndTransactions,
   getStorePlanAndBalanceForAgent,
   invalidatePlansCache,
   listActivePlans,
   payPlanWithBalance,
+  payPlanWithBalanceRequestSchema,
+  storeSlugActionRequestSchema,
   syncStoreProductLimits,
   type PlansBillingRouterDeps,
 };
@@ -55,6 +67,7 @@ export const plansBillingModule: PlatformModule = {
         type: 'object',
         properties: {},
       },
+      inputSchema: billingGetPlanAndBalanceToolArgsSchema,
       requiredPermissions: ['billing:read'],
       isMutating: false,
       execute: async (ctx) => {
@@ -85,6 +98,7 @@ export const plansBillingModule: PlatformModule = {
         type: 'object',
         properties: {},
       },
+      inputSchema: billingSyncProductLimitsToolArgsSchema,
       requiredPermissions: ['billing:write'],
       isMutating: true,
       requiresConfirmation: true,

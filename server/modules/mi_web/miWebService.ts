@@ -1,5 +1,18 @@
 import { PrismaClient } from '@prisma/client';
 import { GoogleGenAI, Type } from '@google/genai';
+import {
+  fetchMiWebLiveContextSnapshot,
+  findCategoriesOrderedByStoreId,
+  findCategoryByIdentifierForMiWeb,
+  findStoreAndSampleProductsForAiFill,
+  findStoreBasicForLiveContext,
+  findStoreThemeSummaryById,
+  findStoreUsernameById,
+  updateCategoriesBatchForMiWeb,
+  updateCategoryVisibilityById,
+  updateStoreAppearanceById,
+  updateStoreForMiWebPublish,
+} from './miWebRepo';
 
 export interface MiWebServiceDeps {
   prisma: PrismaClient;
@@ -155,37 +168,32 @@ export async function publishMiWebStorefront(
     }
   }
 
-  const updatedStore = await prisma.store
-    .update({
-      where: { id: store.id },
-      data: storeUpdate,
-    })
-    .catch((e: any) => {
-      if (e?.code === 'P2002') {
-        const dupErr: any = new Error(`El enlace "${targetUsername}" ya está en uso por otra tienda.`);
-        dupErr.statusCode = 400;
-        throw dupErr;
-      }
-      throw e;
-    });
+  const updatedStore = await updateStoreForMiWebPublish(prisma, store.id, storeUpdate).catch((e: any) => {
+    if (e?.code === 'P2002') {
+      const dupErr: any = new Error(`El enlace "${targetUsername}" ya está en uso por otra tienda.`);
+      dupErr.statusCode = 400;
+      throw dupErr;
+    }
+    throw e;
+  });
 
   if (Array.isArray(incomingCategories) && incomingCategories.length > 0) {
-    await Promise.all(
-      incomingCategories.map((cat: any, idx: number) =>
+    const validUpdates = incomingCategories
+      .map((cat: any, idx: number) =>
         cat?.id
-          ? prisma.category
-              .updateMany({
-                where: { id: String(cat.id), storeId: store.id },
-                data: {
-                  sortOrder: typeof cat.sortOrder === 'number' ? cat.sortOrder : idx,
-                  isVisible: cat.isVisible !== false,
-                  imageUrl: cat.imageUrl ? sanitizeMiWebMediaUrl(cat.imageUrl) || null : null,
-                },
-              })
-              .catch(() => null)
-          : Promise.resolve(null)
+          ? {
+              id: String(cat.id),
+              sortOrder: typeof cat.sortOrder === 'number' ? cat.sortOrder : idx,
+              isVisible: cat.isVisible !== false,
+              imageUrl: cat.imageUrl ? sanitizeMiWebMediaUrl(cat.imageUrl) || null : null,
+            }
+          : null
       )
-    );
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    if (validUpdates.length > 0) {
+      await updateCategoriesBatchForMiWeb(prisma, store.id, validUpdates, true);
+    }
   }
 
   invalidateStoreLookupCache(cleanSlug);
@@ -207,46 +215,34 @@ export async function updateMiWebCategories(
   const { prisma, invalidateStoreLookupCache } = deps;
   const { storeId, cleanSlug, categories } = params;
 
-  await Promise.all(
-    categories.map((cat: any, idx: number) =>
+  const validUpdates = categories
+    .map((cat: any, idx: number) =>
       cat?.id
-        ? prisma.category.updateMany({
-            where: { id: String(cat.id), storeId },
-            data: {
-              sortOrder: typeof cat.sortOrder === 'number' ? cat.sortOrder : idx,
-              isVisible: cat.isVisible !== false,
-              imageUrl:
-                cat.imageUrl && !String(cat.imageUrl).startsWith('blob:')
-                  ? String(cat.imageUrl).trim()
-                  : null,
-            },
-          })
-        : Promise.resolve(null)
+        ? {
+            id: String(cat.id),
+            sortOrder: typeof cat.sortOrder === 'number' ? cat.sortOrder : idx,
+            isVisible: cat.isVisible !== false,
+            imageUrl:
+              cat.imageUrl && !String(cat.imageUrl).startsWith('blob:')
+                ? String(cat.imageUrl).trim()
+                : null,
+          }
+        : null
     )
-  );
+    .filter((x): x is NonNullable<typeof x> => Boolean(x));
 
-  const updatedCats = await prisma.category.findMany({
-    where: { storeId },
-    orderBy: { sortOrder: 'asc' },
-  });
+  if (validUpdates.length > 0) {
+    await updateCategoriesBatchForMiWeb(prisma, storeId, validUpdates, false);
+  }
+
+  const updatedCats = await findCategoriesOrderedByStoreId(prisma, storeId);
   invalidateStoreLookupCache(cleanSlug);
   invalidateStoreLookupCache(storeId);
   return updatedCats;
 }
 
 export async function getMiWebLiveContext(prisma: PrismaClient, storeId: string) {
-  const store = await prisma.store.findUnique({
-    where: { id: storeId },
-    select: {
-      id: true,
-      username: true,
-      userId: true,
-      hasBusinessHours: true,
-      whatsappNumber: true,
-      instagramUser: true,
-      tiktokUser: true,
-    },
-  });
+  const store = await findStoreBasicForLiveContext(prisma, storeId);
   if (!store) return null;
 
   const [
@@ -257,43 +253,7 @@ export async function getMiWebLiveContext(prisma: PrismaClient, storeId: string)
     manualPaymentMethodsList,
     paymentConfigRow,
     schedulesList,
-  ] = await Promise.all([
-    prisma.product.findMany({
-      where: { storeId: store.id, isArchived: false },
-      select: {
-        id: true,
-        isAvailable: true,
-        isFeatured: true,
-        price: true,
-        previousPrice: true,
-        productType: true,
-      },
-    }),
-    prisma.category.findMany({
-      where: { storeId: store.id },
-      select: { id: true, isVisible: true },
-    }),
-    prisma.promotion.findMany({
-      where: { storeId: store.id, isActive: true },
-      select: { id: true, name: true, code: true, discountMode: true, discountValue: true },
-    }),
-    prisma.shippingZone.findMany({
-      where: { storeId: store.id, isActive: true },
-      include: { deliveryTypes: { where: { isReady: true }, select: { id: true } } },
-    }),
-    prisma.storeManualPaymentMethod.findMany({
-      where: { storeId: store.id, isActive: true },
-      select: { id: true, name: true },
-    }),
-    prisma.storePaymentConfig.findUnique({
-      where: { storeId: store.id },
-      select: { onlinePaymentEnabled: true, mercadoPagoConnected: true },
-    }),
-    prisma.daySchedule.findMany({
-      where: { storeId: store.id },
-      include: { ranges: true },
-    }),
-  ]);
+  ] = await fetchMiWebLiveContextSnapshot(prisma, store.id);
 
   const visibleProds = productsList.filter((p) => p.productType !== 'Oculto:');
   const featuredCount = visibleProds.filter((p) => p.isFeatured).length;
@@ -399,17 +359,7 @@ export async function generateMiWebAiFill(
   if (deps.fetchFullStoreBySlug) {
     fullStore = await deps.fetchFullStoreBySlug(cleanSlug);
   } else {
-    const [storeRow, prods] = await Promise.all([
-      deps.prisma.store.findUnique({
-        where: { id: store.id },
-        select: { businessName: true, category: true, description: true, targetAudience: true },
-      }),
-      deps.prisma.product.findMany({
-        where: { storeId: store.id, isArchived: false, isAvailable: true },
-        take: 12,
-        include: { category: { select: { name: true } } },
-      }),
-    ]);
+    const [storeRow, prods] = await findStoreAndSampleProductsForAiFill(deps.prisma, store.id);
     fullStore = storeRow
       ? {
           ...storeRow,
@@ -517,24 +467,7 @@ export async function generateMiWebAiFill(
 
 export async function getMiWebSummaryForAgent(prisma: PrismaClient, storeId: string) {
   const [storeRow, liveContext] = await Promise.all([
-    prisma.store.findUnique({
-      where: { id: storeId },
-      select: {
-        id: true,
-        username: true,
-        businessName: true,
-        websiteUrl: true,
-        primaryColor: true,
-        isDarkMode: true,
-        hideDecimals: true,
-        highlightMessage: true,
-        groupingMode: true,
-        layoutBlock: true,
-        lastPublishedAt: true,
-        isDisabled: true,
-        disabledReason: true,
-      },
-    }),
+    findStoreThemeSummaryById(prisma, storeId),
     getMiWebLiveContext(prisma, storeId),
   ]);
 
@@ -575,10 +508,7 @@ export async function updateMiWebAppearanceForAgent(
   const { prisma, invalidateStoreLookupCache } = deps;
   const selfPauseReason = deps.selfPauseReason || 'Tienda pausada temporalmente';
 
-  const existing = await prisma.store.findUnique({
-    where: { id: params.storeId },
-    select: { id: true, username: true },
-  });
+  const existing = await findStoreUsernameById(prisma, params.storeId);
   if (!existing) return null;
 
   const updateData: Record<string, any> = {};
@@ -603,19 +533,7 @@ export async function updateMiWebAppearanceForAgent(
     return null;
   }
 
-  const updated = await prisma.store.update({
-    where: { id: params.storeId },
-    data: updateData,
-    select: {
-      id: true,
-      username: true,
-      primaryColor: true,
-      isDarkMode: true,
-      hideDecimals: true,
-      highlightMessage: true,
-      isDisabled: true,
-    },
-  });
+  const updated = await updateStoreAppearanceById(prisma, params.storeId, updateData);
 
   invalidateStoreLookupCache(existing.id);
   invalidateStoreLookupCache(existing.username);
@@ -638,28 +556,12 @@ export async function toggleMiWebCategoryVisibilityForAgent(
   const identifier = String(params.categoryIdentifier || '').trim();
   if (!identifier) return null;
 
-  const existing =
-    (await prisma.category.findFirst({
-      where: { id: identifier, storeId: params.storeId },
-    })) ||
-    (await prisma.category.findFirst({
-      where: {
-        storeId: params.storeId,
-        name: { equals: identifier, mode: 'insensitive' },
-      },
-    }));
-
+  const existing = await findCategoryByIdentifierForMiWeb(prisma, params.storeId, identifier);
   if (!existing) return null;
 
-  const updated = await prisma.category.update({
-    where: { id: existing.id },
-    data: { isVisible: params.isVisible },
-  });
+  const updated = await updateCategoryVisibilityById(prisma, existing.id, params.isVisible);
+  const store = await findStoreUsernameById(prisma, params.storeId);
 
-  const store = await prisma.store.findUnique({
-    where: { id: params.storeId },
-    select: { username: true },
-  });
   invalidateStoreLookupCache(params.storeId);
   if (store?.username) invalidateStoreLookupCache(store.username);
 

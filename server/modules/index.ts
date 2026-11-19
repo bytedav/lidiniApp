@@ -11,6 +11,8 @@ import { reportsModule } from './reports';
 import { plansBillingModule } from './plans_billing';
 import { chatbotModule } from './chatbot';
 import { adminSaasModule } from './admin_saas';
+import { mediaR2Module } from './media_r2';
+import { storeSettingsModule } from './store_settings';
 
 let initialized = false;
 
@@ -32,6 +34,8 @@ export function registerAllPlatformModules() {
     moduleRegistry.register(plansBillingModule);
     moduleRegistry.register(chatbotModule);
     moduleRegistry.register(adminSaasModule);
+    moduleRegistry.register(mediaR2Module);
+    moduleRegistry.register(storeSettingsModule);
     initialized = true;
   }
   return moduleRegistry.listAllModules();
@@ -44,10 +48,12 @@ export {
   catalogModule,
   chatbotModule,
   crmModule,
+  mediaR2Module,
   miWebModule,
   ordersModule,
   plansBillingModule,
   promotionsModule,
   reportsModule,
   shippingPaymentsModule,
+  storeSettingsModule,
 };

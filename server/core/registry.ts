@@ -304,8 +304,24 @@ export class PlatformModuleRegistry {
       activeModuleKeys: activeKeys,
     };
 
+    let validatedArgs: any = params.args;
+    if (targetTool.inputSchema) {
+      const parsed = targetTool.inputSchema.safeParse(params.args ?? {});
+      if (!parsed.success) {
+        const issueMsg = parsed.error.issues
+          .map((i) => `${i.path.join('.') || 'args'}: ${i.message}`)
+          .join('; ');
+        return {
+          success: false,
+          summary: `Parámetros inválidos para "${params.toolName}": ${issueMsg}`,
+          error: 'INVALID_TOOL_ARGS',
+        };
+      }
+      validatedArgs = parsed.data;
+    }
+
     try {
-      return await targetTool.execute(ctx, params.args);
+      return await targetTool.execute(ctx, validatedArgs);
     } catch (err: any) {
       console.error(
         `[ModuleRegistry] Error ejecutando tool "${params.toolName}" (module=${targetModule.key}, store=${params.storeId}):`,

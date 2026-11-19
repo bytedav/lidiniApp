@@ -1,6 +1,12 @@
 import express, { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
-import { listStoreVisits, recordPublicStoreVisit } from './reportsService';
+import {
+  listStoreVisits,
+  recordPublicStoreVisit,
+  resolveProtectedVisitsStore,
+  resolvePublicVisitStore,
+} from './reportsService';
+import { recordPublicVisitRequestSchema } from './reportsSchemas';
 
 export interface ReportsRouterDeps {
   prisma: PrismaClient;
@@ -57,38 +63,17 @@ export function createReportsRouter(deps: ReportsRouterDeps) {
           body = {};
         }
       }
-      const { storeSlug, storeId: providedStoreId, sessionKey: rawSessionKey } = body || {};
 
-      let targetStore: {
-        id: string;
-        userId: string;
-        isDisabled: boolean;
-        deletedAt: Date | null;
-      } | null = null;
-      if (providedStoreId) {
-        targetStore = await prisma.store.findUnique({
-          where: { id: String(providedStoreId) },
-          select: { id: true, userId: true, isDisabled: true, deletedAt: true },
-        });
-      } else if (storeSlug) {
-        const cleanSlug = String(storeSlug)
-          .toLowerCase()
-          .trim()
-          .replace(/[^a-z0-9_-]/g, '');
-        if (cleanSlug) {
-          targetStore = await prisma.store.findFirst({
-            where: {
-              deletedAt: null,
-              OR: [
-                { username: cleanSlug },
-                { id: cleanSlug },
-                { businessName: { equals: cleanSlug, mode: 'insensitive' } },
-              ],
-            },
-            select: { id: true, userId: true, isDisabled: true, deletedAt: true },
-          });
-        }
+      const parsed = recordPublicVisitRequestSchema.safeParse(body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Datos de visita inválidos' });
       }
+      const { storeSlug, storeId: providedStoreId, sessionKey: rawSessionKey } = parsed.data;
+
+      const targetStore = await resolvePublicVisitStore(prisma, {
+        storeId: providedStoreId,
+        storeSlug,
+      });
 
       if (!targetStore || targetStore.deletedAt) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
@@ -173,20 +158,11 @@ export function createReportsRouter(deps: ReportsRouterDeps) {
       const storeSlug = String(req.query.storeSlug || '').toLowerCase().trim();
       const providedStoreId = String(req.query.storeId || '').trim();
 
-      const targetStore = providedStoreId
-        ? await prisma.store.findUnique({
-            where: { id: providedStoreId },
-            select: { id: true, userId: true },
-          })
-        : storeSlug
-          ? await prisma.store.findFirst({
-              where: { username: storeSlug, deletedAt: null },
-              select: { id: true, userId: true },
-            })
-          : await prisma.store.findFirst({
-              where: { userId: auth.dbUser?.id || auth.user.id, deletedAt: null },
-              select: { id: true, userId: true },
-            });
+      const targetStore = await resolveProtectedVisitsStore(prisma, {
+        storeId: providedStoreId || undefined,
+        storeSlug: storeSlug || undefined,
+        ownerId: auth.dbUser?.id || auth.user.id,
+      });
 
       if (!targetStore) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });

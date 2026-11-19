@@ -14,6 +14,48 @@ import {
   runDatabaseOrphansAudit,
   runR2AndMediaAudit,
 } from '../../maintenanceAudit';
+import {
+  adjustStoreBalanceInTransaction,
+  approveRechargeTransaction,
+  createFeedbackRecord,
+  createNewsItemRecord,
+  deleteBusinessCategoryById,
+  deleteNewsItemById,
+  findAdminAuditLogs,
+  findAdminFeedbacks,
+  findAdminMetricsSnapshot,
+  findAdminRecharges,
+  findAdminStoresWithPlanCounts,
+  findAdminUsers,
+  findAllAdminNewsItems,
+  findAllBusinessCategories,
+  findAllPlanConfigs,
+  findBusinessCategoryById,
+  findChatbotMessagesMediaByStore,
+  findDuplicateBusinessCategory,
+  findNewsItemById,
+  findPlanConfigByKey,
+  findPublicNewsItems,
+  findRechargeForReview,
+  findSaasSettingDefault,
+  findSharedUrlsAcrossOtherStores,
+  findStoreForDelete,
+  findStoreForSubscription,
+  findStoreHistorySnapshot,
+  findUserRoleRecord,
+  hardDeleteStoreGraphInTransaction,
+  insertAdminAuditLog,
+  rejectRechargeTransaction,
+  softDeleteStoreRecord,
+  updateNewsItemRecord,
+  updatePlanConfigById,
+  updateStoreAdminNotesRecord,
+  updateStoreDisabledStatus,
+  updateUserRoleRecord,
+  upsertBusinessCategory,
+  upsertSaasSettingDefault,
+  upsertStoreSubscription,
+} from './adminSaasRepo';
 
 export {
   extractOwnedStorageKey,
@@ -106,20 +148,16 @@ export function recordAdminAuditLog(
     details?: any;
   }
 ) {
-  void prisma.adminAuditLog
-    .create({
-      data: {
-        adminUserId: params.audit?.adminUserId,
-        action: params.action,
-        targetEntity: params.targetEntity,
-        targetId: params.targetId ?? undefined,
-        targetName: params.targetName ?? undefined,
-        details: params.details,
-        ip: params.audit?.ip || '127.0.0.1',
-        userAgent: params.audit?.userAgent || undefined,
-      },
-    })
-    .catch((e: any) => console.warn('Could not record audit log:', e?.message));
+  void insertAdminAuditLog(prisma, {
+    adminUserId: params.audit?.adminUserId,
+    action: params.action,
+    targetEntity: params.targetEntity,
+    targetId: params.targetId ?? undefined,
+    targetName: params.targetName ?? undefined,
+    details: params.details,
+    ip: params.audit?.ip || '127.0.0.1',
+    userAgent: params.audit?.userAgent || undefined,
+  }).catch((e: any) => console.warn('Could not record audit log:', e?.message));
 }
 
 export async function getPublicSaasConfig(prisma: PrismaClient, forceFresh = false) {
@@ -127,7 +165,7 @@ export async function getPublicSaasConfig(prisma: PrismaClient, forceFresh = fal
     if (!forceFresh && saasConfigCache && saasConfigCache.expiresAt > Date.now()) {
       return saasConfigCache.data;
     }
-    const row = await prisma.saasSetting.findUnique({ where: { id: 'default' } });
+    const row = await findSaasSettingDefault(prisma);
     const serialized = serializeSaasConfig(row);
     saasConfigCache = { data: serialized, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
     return serialized;
@@ -170,11 +208,7 @@ export async function updateAdminSaasConfig(
     supportWhatsapp: String(body?.supportWhatsapp ?? '').trim(),
   };
 
-  const saved = await prisma.saasSetting.upsert({
-    where: { id: 'default' },
-    update: data,
-    create: { id: 'default', ...data },
-  });
+  const saved = await upsertSaasSettingDefault(prisma, data);
 
   const serialized = serializeSaasConfig(saved);
   saasConfigCache = { data: serialized, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
@@ -196,12 +230,10 @@ export async function createStoreFeedback(
   prisma: PrismaClient,
   params: { storeId: string | null; userId: string; message: string }
 ) {
-  return prisma.feedback.create({
-    data: {
-      storeId: params.storeId,
-      userId: params.userId,
-      message: params.message,
-    },
+  return createFeedbackRecord(prisma, {
+    storeId: params.storeId,
+    userId: params.userId,
+    message: params.message,
   });
 }
 
@@ -213,19 +245,7 @@ export async function getPublicNews(
     return newsGlobalCache.data;
   }
 
-  const news = await prisma.newsItem.findMany({
-    where: {
-      isPublished: true,
-      ...(params.targetStoreId
-        ? {
-            OR: [{ storeId: null }, { storeId: params.targetStoreId }],
-          }
-        : {
-            storeId: null,
-          }),
-    },
-    orderBy: { createdAt: 'desc' },
-  });
+  const news = await findPublicNewsItems(prisma, params.targetStoreId);
 
   if (!params.targetStoreId) {
     newsGlobalCache = { data: news, expiresAt: Date.now() + NEWS_GLOBAL_CACHE_TTL_MS };
@@ -235,12 +255,7 @@ export async function getPublicNews(
 }
 
 export async function listAdminNews(prisma: PrismaClient) {
-  const newsRows = await prisma.newsItem.findMany({
-    orderBy: { createdAt: 'desc' },
-    include: {
-      store: { select: { username: true, businessName: true } },
-    },
-  });
+  const newsRows = await findAllAdminNewsItems(prisma);
 
   const defaultBadges = [
     'NUEVO',
@@ -298,8 +313,8 @@ export async function upsertAdminNews(
   };
 
   const saved = body.id
-    ? await prisma.newsItem.update({ where: { id: String(body.id) }, data: payload })
-    : await prisma.newsItem.create({ data: payload });
+    ? await updateNewsItemRecord(prisma, String(body.id), payload)
+    : await createNewsItemRecord(prisma, payload);
 
   newsGlobalCache = null;
 
@@ -332,9 +347,9 @@ export async function deleteAdminNews(
   newsId: string,
   audit?: AdminAuditContext
 ) {
-  const newsItem = await prisma.newsItem.findUnique({ where: { id: newsId } });
+  const newsItem = await findNewsItemById(prisma, newsId);
   if (newsItem) {
-    await prisma.newsItem.delete({ where: { id: newsId } });
+    await deleteNewsItemById(prisma, newsId);
     newsGlobalCache = null;
 
     recordAdminAuditLog(prisma, {
@@ -381,50 +396,7 @@ export async function getAdminSaasMetrics(
     return { y: Number(parts[0]), m: Number(parts[1]) };
   };
 
-  const [stores, txs, newsCount] = await Promise.all([
-    prisma.store.findMany({
-      where: { deletedAt: null },
-      select: {
-        id: true,
-        username: true,
-        businessName: true,
-        whatsappNumber: true,
-        email: true,
-        balance: true,
-        isDisabled: true,
-        disabledReason: true,
-        createdAt: true,
-        subscription: {
-          select: {
-            planName: true,
-            billingCycle: true,
-            planExpiryDate: true,
-            planIsActive: true,
-            isCancelled: true,
-          },
-        },
-        _count: {
-          select: { products: true },
-        },
-      },
-    }),
-    prisma.balanceTransaction.findMany({
-      where: {
-        store: { deletedAt: null },
-      },
-      select: {
-        id: true,
-        type: true,
-        title: true,
-        amount: true,
-        bonusAmount: true,
-        status: true,
-        approvedAt: true,
-        createdAt: true,
-      },
-    }),
-    prisma.newsItem.count(),
-  ]);
+  const { stores, txs, newsCount } = await findAdminMetricsSnapshot(prisma);
 
   const totalStores = stores.length;
   const activeStores = stores.filter((s) => !s.isDisabled).length;
@@ -580,44 +552,7 @@ export async function listAdminStores(
   const search = String(params.q || '').trim().toLowerCase();
   const statusFilter = String(params.filter || 'todas').trim();
 
-  const [stores, plans] = await Promise.all([
-    prisma.store.findMany({
-      where: {
-        deletedAt: null,
-        ...(statusFilter === 'activas' ? { isDisabled: false } : {}),
-        ...(statusFilter === 'inactivas' || statusFilter === 'deshabilitadas' ? { isDisabled: true } : {}),
-      },
-      orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        userId: true,
-        username: true,
-        businessName: true,
-        category: true,
-        country: true,
-        whatsappNumber: true,
-        email: true,
-        balance: true,
-        isDisabled: true,
-        disabledReason: true,
-        adminNotes: true,
-        createdAt: true,
-        subscription: {
-          select: {
-            planName: true,
-            billingCycle: true,
-            planExpiryDate: true,
-            planIsActive: true,
-            isCancelled: true,
-          },
-        },
-        _count: {
-          select: { products: true, orders: true },
-        },
-      },
-    }),
-    prisma.planConfig.findMany({ select: { planKey: true, productLimit: true } }),
-  ]);
+  const { stores, plans } = await findAdminStoresWithPlanCounts(prisma, statusFilter);
 
   const plansLimitMap: Record<string, number | null> = {};
   for (const p of plans) {
@@ -688,17 +623,7 @@ export async function listAdminStores(
 }
 
 export async function getAdminStoreHistory(prisma: PrismaClient, storeId: string) {
-  const [transactions, subscription] = await Promise.all([
-    prisma.balanceTransaction.findMany({
-      where: { storeId },
-      orderBy: { createdAt: 'desc' },
-      take: 40,
-    }),
-    prisma.subscription.findUnique({
-      where: { storeId },
-      include: { planConfig: { select: { name: true, productLimit: true, planKey: true } } },
-    }),
-  ]);
+  const [transactions, subscription] = await findStoreHistorySnapshot(prisma, storeId);
 
   return {
     transactions: transactions.map((t) => ({
@@ -715,11 +640,7 @@ export async function updateAdminStoreNotes(
   params: { storeId: string; adminNotes: string; audit?: AdminAuditContext }
 ) {
   const cleanNotes = typeof params.adminNotes === 'string' ? params.adminNotes.trim() : '';
-  const updated = await prisma.store.update({
-    where: { id: params.storeId },
-    data: { adminNotes: cleanNotes || null },
-    select: { id: true, username: true, adminNotes: true },
-  });
+  const updated = await updateStoreAdminNotesRecord(prisma, params.storeId, cleanNotes || null);
 
   recordAdminAuditLog(prisma, {
     audit: params.audit,
@@ -748,46 +669,14 @@ export async function adjustAdminStoreBalance(
   const numericBonus = Math.max(0, Number(params.bonusAmount) || 0);
   const delta = isDebit ? -params.amount : params.amount + numericBonus;
 
-  const result = await prisma.$transaction(async (txPrisma) => {
-    const store = await txPrisma.store.findUnique({
-      where: { id: params.storeId },
-      select: { id: true, username: true, balance: true },
-    });
-    if (!store) {
-      throw new Error('Tienda no encontrada');
-    }
-
-    const currentBalance = Number(store.balance) || 0;
-    const nextBalance = Number((currentBalance + delta).toFixed(2));
-    if (nextBalance < 0) {
-      throw new Error(`El descuento excede el saldo actual (S/ ${currentBalance.toFixed(2)})`);
-    }
-
-    await txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`);
-    const updatedStore = await txPrisma.store.update({
-      where: { id: params.storeId },
-      data: { balance: nextBalance },
-      select: { id: true, username: true, balance: true },
-    });
-
-    const txRecord = await txPrisma.balanceTransaction.create({
-      data: {
-        id: `tx_${isDebit ? 'adj' : 'adm'}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        storeId: params.storeId,
-        type: isDebit ? 'ajuste_admin' : 'recarga_manual_admin',
-        title: isDebit
-          ? `Ajuste administrativo: ${params.reason}`
-          : `Acreditación manual: ${params.reason}`,
-        amount: isDebit ? -params.amount : params.amount,
-        bonusAmount: !isDebit && numericBonus > 0 ? numericBonus : null,
-        status: 'completado',
-        approvedAt: new Date().toISOString(),
-        adminNotes: params.reason,
-        adminUserId: params.audit?.adminUserId,
-      },
-    });
-
-    return { updatedStore, txRecord, previousBalance: currentBalance, nextBalance };
+  const result = await adjustStoreBalanceInTransaction(prisma, {
+    storeId: params.storeId,
+    isDebit,
+    delta,
+    amount: params.amount,
+    numericBonus,
+    reason: params.reason,
+    adminUserId: params.audit?.adminUserId,
   });
 
   recordAdminAuditLog(prisma, {
@@ -823,17 +712,11 @@ export async function updateAdminStoreSubscription(
   }
 ) {
   const isFree = params.normalizedPlan === 'PLAN_GRATUITO';
-  const store = await prisma.store.findUnique({
-    where: { id: params.storeId },
-    select: { id: true, username: true },
-  });
+  const store = await findStoreForSubscription(prisma, params.storeId);
   if (!store) return null;
 
   const planKey = params.normalizedPlan.replace('PLAN_', '').toLowerCase();
-  const planCfg = await prisma.planConfig.findFirst({
-    where: { planKey },
-    select: { id: true, name: true },
-  });
+  const planCfg = await findPlanConfigByKey(prisma, planKey);
 
   let normalizedExpiry: string | null = null;
   if (!isFree && params.planExpiryDate) {
@@ -847,26 +730,15 @@ export async function updateAdminStoreSubscription(
     normalizedExpiry = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
   }
 
-  const sub = await prisma.subscription.upsert({
-    where: { storeId: params.storeId },
-    update: {
-      planName: params.normalizedPlan as any,
-      billingCycle: params.normalizedCycle as any,
-      planExpiryDate: normalizedExpiry,
-      planIsActive: isFree ? true : Boolean(params.planIsActive),
-      isCancelled: false,
-      ...(planCfg?.id ? { planConfigId: planCfg.id } : {}),
-    },
-    create: {
-      id: `sub_${params.storeId}`,
-      storeId: params.storeId,
-      planName: params.normalizedPlan as any,
-      billingCycle: params.normalizedCycle as any,
-      planExpiryDate: normalizedExpiry,
-      planIsActive: isFree ? true : Boolean(params.planIsActive),
-      isCancelled: false,
-      planConfigId: planCfg?.id || `plan_${planKey}`,
-    },
+  const sub = await upsertStoreSubscription(prisma, {
+    storeId: params.storeId,
+    normalizedPlan: params.normalizedPlan,
+    normalizedCycle: params.normalizedCycle,
+    normalizedExpiry,
+    isFree,
+    planIsActive: params.planIsActive,
+    planConfigId: planCfg?.id,
+    planKey,
   });
 
   invalidateStoreFeatureFlagsCache(params.storeId);
@@ -902,13 +774,10 @@ export async function toggleAdminStoreStatus(
 ) {
   const nextDisabled = Boolean(params.isDisabled);
   const cleanReason = typeof params.reason === 'string' ? params.reason.trim() : '';
-  const updated = await prisma.store.update({
-    where: { id: params.storeId },
-    data: {
-      isDisabled: nextDisabled,
-      disabledReason: nextDisabled ? cleanReason || 'Desactivado por el administrador' : null,
-    },
-    select: { id: true, username: true, isDisabled: true, disabledReason: true },
+  const updated = await updateStoreDisabledStatus(prisma, {
+    storeId: params.storeId,
+    isDisabled: nextDisabled,
+    disabledReason: nextDisabled ? cleanReason || 'Desactivado por el administrador' : null,
   });
 
   params.invalidateStoreLookupCache(updated.id);
@@ -951,17 +820,7 @@ export async function deleteAdminStore(
       evolutionInstancesDeleted: number;
     }
 > {
-  const store = await prisma.store.findUnique({
-    where: { id: params.storeId },
-    include: {
-      user: true,
-      products: { select: { id: true, images: true } },
-      transactions: { select: { receiptUrl: true } },
-      chatbotConfig: { select: { evolutionInstanceName: true } },
-      chatbotPaymentRequests: { select: { receiptUrl: true } },
-    },
-  });
-
+  const store = await findStoreForDelete(prisma, params.storeId);
   if (!store) return { found: false };
 
   const targetUserId = store.userId;
@@ -989,13 +848,7 @@ export async function deleteAdminStore(
   for (const reqPay of store.chatbotPaymentRequests) {
     if (reqPay.receiptUrl) rawUrls.push(reqPay.receiptUrl);
   }
-  const storeChatbotMedia = await prisma.chatbotMessage.findMany({
-    where: {
-      conversation: { storeId: store.id },
-      mediaUrl: { not: null },
-    },
-    select: { mediaUrl: true },
-  });
+  const storeChatbotMedia = await findChatbotMessagesMediaByStore(prisma, store.id);
   for (const cm of storeChatbotMedia) {
     if (cm.mediaUrl) rawUrls.push(cm.mediaUrl);
   }
@@ -1009,14 +862,7 @@ export async function deleteAdminStore(
   );
 
   if (!params.hardDelete) {
-    await prisma.store.update({
-      where: { id: store.id },
-      data: {
-        deletedAt: new Date(),
-        isDisabled: true,
-        disabledReason: 'Eliminada por el administrador',
-      },
-    });
+    await softDeleteStoreRecord(prisma, store.id);
     deps.invalidateStoreLookupCache(store.id);
     deps.invalidateStoreLookupCache(store.username);
     return { found: true, softDeleted: true, storeId: store.id };
@@ -1029,47 +875,7 @@ export async function deleteAdminStore(
   let urlsToDelete = uniqueCandidateUrls;
   if (uniqueCandidateUrls.length > 0) {
     const [otherStores, otherProducts, otherTxs, otherChatbotReceipts, otherChatbotMedia] =
-      await Promise.all([
-        prisma.store.findMany({
-          where: {
-            id: { not: store.id },
-            OR: [
-              { logoUrl: { in: uniqueCandidateUrls } },
-              { bannerUrl: { in: uniqueCandidateUrls } },
-              { mobileBannerUrl: { in: uniqueCandidateUrls } },
-            ],
-          },
-          select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
-        }),
-        prisma.product.findMany({
-          where: {
-            storeId: { not: store.id },
-            images: { hasSome: uniqueCandidateUrls },
-          },
-          select: { images: true },
-        }),
-        prisma.balanceTransaction.findMany({
-          where: {
-            storeId: { not: store.id },
-            receiptUrl: { in: uniqueCandidateUrls },
-          },
-          select: { receiptUrl: true },
-        }),
-        prisma.chatbotPaymentRequest.findMany({
-          where: {
-            storeId: { not: store.id },
-            receiptUrl: { in: uniqueCandidateUrls },
-          },
-          select: { receiptUrl: true },
-        }),
-        prisma.chatbotMessage.findMany({
-          where: {
-            conversation: { storeId: { not: store.id } },
-            mediaUrl: { in: uniqueCandidateUrls },
-          },
-          select: { mediaUrl: true },
-        }),
-      ]);
+      await findSharedUrlsAcrossOtherStores(prisma, store.id, uniqueCandidateUrls);
 
     const sharedUrls = new Set<string>();
     for (const os of otherStores) {
@@ -1097,177 +903,12 @@ export async function deleteAdminStore(
     }
   }
 
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  let userDeleted = false;
-
-  await prisma.$transaction(
-    async (tx) => {
-      await tx.$executeRawUnsafe(
-        `DELETE FROM public.chatbot_messages WHERE "conversationId" IN (
-          SELECT id FROM public.chatbot_conversations WHERE "storeId" = $1
-        )`,
-        store.id
-      );
-      await tx.chatbotConversation.deleteMany({ where: { storeId: store.id } });
-      await tx.chatbotPaymentRequest.deleteMany({ where: { storeId: store.id } });
-      await tx.chatbotConfig.deleteMany({ where: { storeId: store.id } });
-
-      await tx.storeVisit.deleteMany({ where: { storeId: store.id } });
-
-      await tx.feedback.deleteMany({
-        where: {
-          OR: [
-            { storeId: store.id },
-            ...(targetUserId && !isOwnerAdmin ? [{ userId: targetUserId }] : []),
-          ],
-        },
-      });
-
-      await tx.newsItem.deleteMany({
-        where: {
-          OR: [
-            { storeId: store.id },
-            ...(targetUserId && !isOwnerAdmin ? [{ authorId: targetUserId }] : []),
-          ],
-        },
-      });
-
-      await tx.$executeRawUnsafe(
-        `UPDATE public.order_items
-         SET "productId" = NULL
-         WHERE "productId" IN (SELECT id FROM public.products WHERE "storeId" = $1)`,
-        store.id
-      );
-
-      await tx.$executeRawUnsafe(
-        `DELETE FROM public.order_items WHERE "orderId" IN (SELECT id FROM public.orders WHERE "storeId" = $1)`,
-        store.id
-      );
-
-      await tx.order.deleteMany({ where: { storeId: store.id } });
-
-      await tx.$executeRawUnsafe(
-        `DELETE FROM public.product_variant_options WHERE "variantId" IN (
-          SELECT pv.id FROM public.product_variants pv
-          JOIN public.products p ON pv."productId" = p.id
-          WHERE p."storeId" = $1
-        )`,
-        store.id
-      );
-
-      await tx.$executeRawUnsafe(
-        `DELETE FROM public.product_variants WHERE "productId" IN (
-          SELECT id FROM public.products WHERE "storeId" = $1
-        )`,
-        store.id
-      );
-
-      await tx.product.deleteMany({ where: { storeId: store.id } });
-      await tx.category.deleteMany({ where: { storeId: store.id } });
-
-      await tx.$executeRawUnsafe(
-        `DELETE FROM public.time_ranges WHERE "scheduleId" IN (
-          SELECT id FROM public.day_schedules WHERE "storeId" = $1
-        )`,
-        store.id
-      );
-
-      await tx.daySchedule.deleteMany({ where: { storeId: store.id } });
-      await tx.subscription.deleteMany({ where: { storeId: store.id } });
-      await tx.balanceTransaction.deleteMany({ where: { storeId: store.id } });
-      await tx.promotionHistory.deleteMany({ where: { storeId: store.id } });
-      await tx.promotion.deleteMany({ where: { storeId: store.id } });
-      await tx.shippingZone.deleteMany({ where: { storeId: store.id } });
-      await tx.storeShippingIntegration.deleteMany({ where: { storeId: store.id } });
-      await tx.storeManualPaymentMethod.deleteMany({ where: { storeId: store.id } });
-      await tx.storePaymentConfig.deleteMany({ where: { storeId: store.id } });
-
-      await tx.store.delete({ where: { id: store.id } });
-
-      if (targetUserId && !isOwnerAdmin) {
-        const remainingStores = await tx.store.count({
-          where: { userId: targetUserId },
-        });
-
-        if (remainingStores === 0) {
-          console.log(
-            `[API /api/admin/stores/delete] Eliminando usuario ${targetUserEmail || targetUserId} (${targetUserId}) de public.users y auth.users...`
-          );
-
-          await tx.balanceTransaction.updateMany({
-            where: { adminUserId: targetUserId },
-            data: { adminUserId: null },
-          });
-          await tx.chatbotPaymentRequest.updateMany({
-            where: { reviewedByUserId: targetUserId },
-            data: { reviewedByUserId: null },
-          });
-          await tx.adminAuditLog.updateMany({
-            where: { adminUserId: targetUserId },
-            data: { adminUserId: null },
-          });
-
-          if (uuidRegex.test(targetUserId)) {
-            await tx.$executeRawUnsafe(
-              `DO $$ BEGIN DELETE FROM auth.users WHERE id = $1::uuid; EXCEPTION WHEN OTHERS THEN NULL; END $$;`,
-              targetUserId
-            );
-          }
-
-          await tx.user.deleteMany({ where: { id: targetUserId } });
-
-          if (targetUserEmail) {
-            const residualUsers = await tx.user.findMany({
-              where: {
-                email: { equals: targetUserEmail, mode: 'insensitive' },
-                role: 'user',
-              },
-              select: { id: true, _count: { select: { stores: true } } },
-            });
-            for (const ru of residualUsers) {
-              if (ru._count.stores === 0) {
-                await tx.feedback.deleteMany({ where: { userId: ru.id } });
-                await tx.newsItem.deleteMany({ where: { authorId: ru.id } });
-                await tx.balanceTransaction.updateMany({
-                  where: { adminUserId: ru.id },
-                  data: { adminUserId: null },
-                });
-                await tx.chatbotPaymentRequest.updateMany({
-                  where: { reviewedByUserId: ru.id },
-                  data: { reviewedByUserId: null },
-                });
-                await tx.adminAuditLog.updateMany({
-                  where: { adminUserId: ru.id },
-                  data: { adminUserId: null },
-                });
-                if (uuidRegex.test(ru.id)) {
-                  await tx.$executeRawUnsafe(
-                    `DO $$ BEGIN DELETE FROM auth.users WHERE id = $1::uuid; EXCEPTION WHEN OTHERS THEN NULL; END $$;`,
-                    ru.id
-                  );
-                }
-                await tx.user.deleteMany({ where: { id: ru.id } });
-              }
-            }
-
-            const [leftUsers, leftStores] = await Promise.all([
-              tx.user.count({ where: { email: { equals: targetUserEmail, mode: 'insensitive' } } }),
-              tx.store.count({ where: { email: { equals: targetUserEmail, mode: 'insensitive' } } }),
-            ]);
-            if (leftUsers === 0 && leftStores === 0) {
-              await tx.$executeRawUnsafe(
-                `DO $$ BEGIN DELETE FROM auth.users WHERE LOWER(email) = LOWER($1); EXCEPTION WHEN OTHERS THEN NULL; END $$;`,
-                targetUserEmail
-              );
-            }
-          }
-
-          userDeleted = true;
-        }
-      }
-    },
-    { timeout: 30000 }
-  );
+  const userDeleted = await hardDeleteStoreGraphInTransaction(prisma, {
+    storeId: store.id,
+    targetUserId,
+    targetUserEmail,
+    isOwnerAdmin,
+  });
 
   deps.invalidateStoreLookupCache(store.id);
   deps.invalidateStoreLookupCache(store.username);
@@ -1369,19 +1010,7 @@ export async function deleteAdminStore(
 
 export async function listAdminRecharges(prisma: PrismaClient, filter = 'todas') {
   const cleanFilter = String(filter || 'todas').trim();
-  const where: any = {};
-  if (cleanFilter === 'pendientes') where.status = 'pendiente_verificacion';
-  else if (cleanFilter === 'completados') where.status = 'completado';
-  else if (cleanFilter === 'rechazados') where.status = 'rechazado';
-
-  const txs = await prisma.balanceTransaction.findMany({
-    where,
-    orderBy: { createdAt: 'desc' },
-    take: 250,
-    include: {
-      store: { select: { username: true, businessName: true, email: true } },
-    },
-  });
+  const txs = await findAdminRecharges(prisma, cleanFilter);
 
   return txs.map((t) => ({
     ...t,
@@ -1406,12 +1035,7 @@ export async function reviewAdminRecharge(
   | { ok: false; status: number; error: string }
   | { ok: true; status: 'completado' | 'rechazado'; newBalance: number; newsId: string | null }
 > {
-  const tx = await prisma.balanceTransaction.findUnique({
-    where: { id: params.txId },
-    include: {
-      store: { select: { id: true, username: true, businessName: true, balance: true } },
-    },
-  });
+  const tx = await findRechargeForReview(prisma, params.txId);
 
   if (!tx) {
     return { ok: false, status: 404, error: 'Transacción no encontrada' };
@@ -1430,25 +1054,12 @@ export async function reviewAdminRecharge(
 
   if (isApprove) {
     const creditToAdd = Number(tx.amount) + Number(tx.bonusAmount || 0);
-    const updatedStore = await prisma.$transaction(async (txPrisma) => {
-      await txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`);
-      return txPrisma.store.update({
-        where: { id: tx.storeId },
-        data: {
-          balance: { increment: creditToAdd },
-        },
-      });
-    });
-    newBalance = Number(updatedStore.balance);
-
-    await prisma.balanceTransaction.update({
-      where: { id: params.txId },
-      data: {
-        status: 'completado',
-        approvedAt: new Date().toISOString(),
-        adminNotes: cleanNotes || undefined,
-        adminUserId: params.audit?.adminUserId,
-      },
+    newBalance = await approveRechargeTransaction(prisma, {
+      txId: params.txId,
+      storeId: tx.storeId,
+      creditToAdd,
+      cleanNotes,
+      adminUserId: params.audit?.adminUserId,
     });
 
     recordAdminAuditLog(prisma, {
@@ -1470,28 +1081,15 @@ export async function reviewAdminRecharge(
       ? `Tu comprobante de recarga por S/ ${Number(tx.amount).toFixed(2)}${tx.operationCode ? ` (Operación: ${tx.operationCode})` : ''} fue rechazado.\n\nMotivo / Observación: ${cleanNotes}\n\nPor favor verifica los datos o sube un nuevo comprobante legible desde la sección de Saldo.`
       : `Tu comprobante de recarga por S/ ${Number(tx.amount).toFixed(2)}${tx.operationCode ? ` (Operación: ${tx.operationCode})` : ''} fue rechazado por el administrador.\n\nPor favor verifica tus datos o envía un nuevo comprobante legible desde la sección de Saldo.`;
 
-    const [, newsItem] = await Promise.all([
-      prisma.balanceTransaction.update({
-        where: { id: params.txId },
-        data: {
-          status: 'rechazado',
-          adminNotes: cleanNotes || undefined,
-          adminUserId: params.audit?.adminUserId,
-        },
-      }),
-      prisma.newsItem.create({
-        data: {
-          badge: effectiveBadge as any,
-          title: `Recarga Rechazada (S/ ${Number(tx.amount).toFixed(2)})`,
-          description: newsDesc,
-          targetAudience: 'todos',
-          isPublished: true,
-          authorId: params.audit?.adminUserId,
-          storeId: tx.storeId,
-        },
-      }),
-    ]);
-    createdNewsId = newsItem.id;
+    createdNewsId = await rejectRechargeTransaction(prisma, {
+      txId: params.txId,
+      storeId: tx.storeId,
+      amount: Number(tx.amount),
+      cleanNotes,
+      effectiveBadge,
+      newsDesc,
+      adminUserId: params.audit?.adminUserId,
+    });
 
     recordAdminAuditLog(prisma, {
       audit: params.audit,
@@ -1518,9 +1116,7 @@ export async function reviewAdminRecharge(
 }
 
 export async function listAdminPlans(prisma: PrismaClient) {
-  const plans = await prisma.planConfig.findMany({
-    orderBy: { sortOrder: 'asc' },
-  });
+  const plans = await findAllPlanConfigs(prisma);
 
   return plans.map((p) => {
     const trimTotal = Number(p.trimestralTotalPricePEN) || 0;
@@ -1579,10 +1175,7 @@ export async function updateAdminPlan(
   if (Array.isArray(planData.features)) updatePayload.features = planData.features;
   if (planData.isActive !== undefined) updatePayload.isActive = Boolean(planData.isActive);
 
-  const updated = await prisma.planConfig.update({
-    where: { id: String(planId) },
-    data: updatePayload,
-  });
+  const updated = await updatePlanConfigById(prisma, String(planId), updatePayload);
 
   invalidatePlansCache();
   invalidateStoreFeatureFlagsCache();
@@ -1600,9 +1193,7 @@ export async function updateAdminPlan(
 }
 
 export async function listAdminRubros(prisma: PrismaClient) {
-  return prisma.businessCategory.findMany({
-    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-  });
+  return findAllBusinessCategories(prisma);
 }
 
 export async function upsertAdminRubro(
@@ -1627,29 +1218,20 @@ export async function upsertAdminRubro(
           .replace(/[^a-z0-9]+/g, '_')
           .replace(/^_+|_+$/g, '')}`;
 
-  const duplicate = await prisma.businessCategory.findFirst({
-    where: {
-      name: { equals: cleanName, mode: 'insensitive' },
-      ...(params.id ? { id: { not: String(params.id) } } : {}),
-    },
-  });
+  const duplicate = await findDuplicateBusinessCategory(
+    prisma,
+    cleanName,
+    params.id ? String(params.id) : undefined
+  );
   if (duplicate) {
     return { ok: false, status: 400, error: `Ya existe un rubro llamado "${duplicate.name}"` };
   }
 
-  const saved = await prisma.businessCategory.upsert({
-    where: { id: slugId },
-    update: {
-      name: cleanName,
-      ...(params.sortOrder !== undefined ? { sortOrder: Number(params.sortOrder) || 0 } : {}),
-      ...(params.isActive !== undefined ? { isActive: Boolean(params.isActive) } : {}),
-    },
-    create: {
-      id: slugId,
-      name: cleanName,
-      sortOrder: Number(params.sortOrder) || 0,
-      isActive: params.isActive !== false,
-    },
+  const saved = await upsertBusinessCategory(prisma, {
+    slugId,
+    name: cleanName,
+    sortOrder: params.sortOrder,
+    isActive: params.isActive,
   });
 
   params.invalidateRubrosCache?.();
@@ -1674,10 +1256,10 @@ export async function deleteAdminRubro(
     audit?: AdminAuditContext;
   }
 ) {
-  const existing = await prisma.businessCategory.findUnique({ where: { id: params.id } });
+  const existing = await findBusinessCategoryById(prisma, params.id);
   if (!existing) return null;
 
-  await prisma.businessCategory.delete({ where: { id: params.id } });
+  await deleteBusinessCategoryById(prisma, params.id);
   params.invalidateRubrosCache?.();
 
   recordAdminAuditLog(prisma, {
@@ -1693,13 +1275,7 @@ export async function deleteAdminRubro(
 }
 
 export async function listAdminFeedbacks(prisma: PrismaClient) {
-  const rows = await prisma.feedback.findMany({
-    orderBy: { createdAt: 'desc' },
-    take: 150,
-    include: {
-      store: { select: { businessName: true, username: true } },
-    },
-  });
+  const rows = await findAdminFeedbacks(prisma);
 
   return rows.map((f) => ({
     id: f.id,
@@ -1721,10 +1297,7 @@ export async function listAdminFeedbacks(prisma: PrismaClient) {
 
 export async function listAdminAuditLogs(prisma: PrismaClient, limit = 100) {
   const safeLimit = Math.min(200, Math.max(10, Number(limit) || 100));
-  return prisma.adminAuditLog.findMany({
-    orderBy: { createdAt: 'desc' },
-    take: safeLimit,
-  });
+  return findAdminAuditLogs(prisma, safeLimit);
 }
 
 export async function listAdminUsers(
@@ -1733,45 +1306,7 @@ export async function listAdminUsers(
 ) {
   const q = String(params.q || '').trim();
   const roleFilter = String(params.role || 'admins').trim();
-
-  const where: any = {};
-  if (roleFilter === 'admins') {
-    where.role = { in: ['admin', 'superadmin'] };
-  } else if (roleFilter === 'users') {
-    where.role = 'user';
-  }
-  if (q) {
-    where.OR = [
-      { email: { contains: q, mode: 'insensitive' } },
-      {
-        stores: {
-          some: {
-            OR: [
-              { username: { contains: q, mode: 'insensitive' } },
-              { businessName: { contains: q, mode: 'insensitive' } },
-            ],
-          },
-        },
-      },
-    ];
-  }
-
-  return prisma.user.findMany({
-    where,
-    orderBy: [{ role: 'desc' }, { createdAt: 'desc' }],
-    take: 80,
-    select: {
-      id: true,
-      email: true,
-      role: true,
-      isActive: true,
-      createdAt: true,
-      stores: {
-        where: { deletedAt: null },
-        select: { id: true, username: true, businessName: true },
-      },
-    },
-  });
+  return findAdminUsers(prisma, { q, roleFilter });
 }
 
 export async function updateAdminUserRole(
@@ -1784,10 +1319,7 @@ export async function updateAdminUserRole(
     audit?: AdminAuditContext;
   }
 ): Promise<{ ok: true; user: any } | { ok: false; status: number; error: string }> {
-  const target = await prisma.user.findUnique({
-    where: { id: params.targetUserId },
-    select: { id: true, email: true, role: true, isActive: true },
-  });
+  const target = await findUserRoleRecord(prisma, params.targetUserId);
   if (!target) {
     return { ok: false, status: 404, error: 'Usuario no encontrado' };
   }
@@ -1803,11 +1335,7 @@ export async function updateAdminUserRole(
     updateData.isActive = Boolean(params.isActive);
   }
 
-  const updated = await prisma.user.update({
-    where: { id: params.targetUserId },
-    data: updateData,
-    select: { id: true, email: true, role: true, isActive: true },
-  });
+  const updated = await updateUserRoleRecord(prisma, params.targetUserId, updateData);
 
   params.invalidateUserCache(updated.id);
 

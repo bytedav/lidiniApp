@@ -1,6 +1,18 @@
 import express from 'express';
 import type { PrismaClient } from '@prisma/client';
 import {
+  findProductForDeleteInRepo,
+  findStoreAndExistingProductForSyncInRepo,
+} from './catalogRepo';
+import {
+  bulkSyncProductsRequestSchema,
+  createCategoryRequestSchema,
+  deleteProductRequestSchema,
+  renameCategoryRequestSchema,
+  reorderCatalogRequestSchema,
+  syncProductRequestSchema,
+} from './catalogSchemas';
+import {
   bulkSyncCatalogProducts,
   createCategory,
   deleteCatalogProduct,
@@ -54,10 +66,11 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
   // Database API: Product Deletion with Server Role Verification & Cascade Cleanup
   router.post('/api/products/delete', async (req, res) => {
     try {
-      const { productId, storeSlug } = req.body;
-      if (!productId) {
+      const parsed = deleteProductRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Falta productId' });
       }
+      const { productId, storeSlug } = parsed.data;
 
       const auth = await getVerifiedAuth(req, res);
       if (!auth.authenticated || !auth.user) {
@@ -69,14 +82,7 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
 
       const cleanSlug = storeSlug ? String(storeSlug).toLowerCase().trim() : '';
       const [prod, targetStore] = await Promise.all([
-        prisma.product.findUnique({
-          where: { id: productId },
-          select: {
-            storeId: true,
-            images: true,
-            store: { select: { userId: true, isDisabled: true, disabledReason: true } },
-          },
-        }),
+        findProductForDeleteInRepo(prisma, productId),
         cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
       ]);
 
@@ -128,107 +134,21 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
   // Database API: Product Upsert with Server Role Verification (CTE + Bulk Variant SQL)
   router.post('/api/products/sync', async (req, res) => {
     try {
-      const { product, storeSlug } = req.body;
-      if (!product || !product.id) {
+      const parsed = syncProductRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Falta producto o id' });
       }
+      const { product, storeSlug } = parsed.data;
 
       if (deletedProductIds.has(product.id)) {
         return res.json({ success: true, ignored: true, reason: 'deleted' });
       }
 
       const cleanSlug = (storeSlug || '').toLowerCase().trim();
-      const hasDatabase = Boolean(process.env.DATABASE_URL);
-
-      let store: {
-        id: string;
-        userId: string;
-        isDisabled: boolean;
-        disabledReason: string | null;
-      } | null = null;
-      let existingProdOwner: {
-        id: string;
-        storeId: string;
-        sortOrder: number;
-        images: string[];
-        price: number | null;
-        stockQuantity: number | null;
-      } | null = null;
-
-      const [combinedRows, auth] = await Promise.all([
-        hasDatabase
-          ? prisma.$queryRawUnsafe<any[]>(
-              `SELECT
-                 s.id, s."userId", s."isDisabled", s."disabledReason",
-                 p.id AS "existingProdId", p."storeId" AS "existingProdStoreId",
-                 p."sortOrder" AS "existingSortOrder", p."images" AS "existingImages",
-                 p."price" AS "existingPrice", p."stockQuantity" AS "existingStockQuantity"
-               FROM stores s
-               LEFT JOIN products p ON p.id = $2
-               WHERE s.username = $1 OR s.id = $1
-               LIMIT 1`,
-              cleanSlug,
-              product.id
-            )
-          : Promise.all([
-              prisma.store.findFirst({
-                where: { OR: [{ username: cleanSlug }, { id: cleanSlug }] },
-                select: { id: true, userId: true, isDisabled: true, disabledReason: true },
-              }),
-              prisma.product.findUnique({
-                where: { id: product.id },
-                select: {
-                  id: true,
-                  storeId: true,
-                  sortOrder: true,
-                  images: true,
-                  price: true,
-                  stockQuantity: true,
-                },
-              }),
-            ]).then(([s, p]) =>
-              s
-                ? [
-                    {
-                      ...s,
-                      existingProdId: p?.id || null,
-                      existingProdStoreId: p?.storeId || null,
-                      existingSortOrder: p?.sortOrder ?? 0,
-                      existingImages: p?.images || [],
-                      existingPrice: p?.price !== undefined && p?.price !== null ? Number(p.price) : null,
-                      existingStockQuantity: p?.stockQuantity ?? null,
-                    },
-                  ]
-                : []
-            ),
+      const [{ store, existingProdOwner }, auth] = await Promise.all([
+        findStoreAndExistingProductForSyncInRepo(prisma, cleanSlug, product.id),
         getVerifiedAuth(req, res),
       ]);
-
-      const row = combinedRows?.[0];
-      if (row) {
-        store = {
-          id: row.id,
-          userId: row.userId,
-          isDisabled: Boolean(row.isDisabled),
-          disabledReason: row.disabledReason || null,
-        };
-        if (row.existingProdId) {
-          existingProdOwner = {
-            id: row.existingProdId,
-            storeId: row.existingProdStoreId,
-            sortOrder: Number(row.existingSortOrder) || 0,
-            images: Array.isArray(row.existingImages) ? row.existingImages : [],
-            price:
-              row.existingPrice !== undefined && row.existingPrice !== null
-                ? Number(row.existingPrice)
-                : null,
-            stockQuantity:
-              row.existingStockQuantity !== undefined && row.existingStockQuantity !== null
-                ? Number(row.existingStockQuantity)
-                : null,
-          };
-        }
-      }
 
       if (!store) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
@@ -281,8 +201,9 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
   // Database API: Sincronización masiva de productos en 1-2 consultas SQL
   router.post('/api/products/bulk-sync', async (req, res) => {
     try {
-      const { products: incomingProducts, storeSlug } = req.body || {};
-      const cleanSlug = (storeSlug || '').toLowerCase().trim();
+      const parsed = bulkSyncProductsRequestSchema.safeParse(req.body || {});
+      const incomingProducts = parsed.success ? parsed.data.products || [] : [];
+      const cleanSlug = (parsed.success ? parsed.data.storeSlug || '' : '').toLowerCase().trim();
       const [auth, store] = await Promise.all([
         getVerifiedAuth(req, res),
         cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
@@ -326,13 +247,13 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
   // Database API: Persiste orden de categorías y orden/categoría de productos en 1 sola consulta SQL CTE
   router.post('/api/catalog/reorder', async (req, res) => {
     try {
-      const { storeSlug, categories: orderedCategories, products: orderedProducts } =
-        req.body || {};
-      if (!storeSlug || (!Array.isArray(orderedCategories) && !Array.isArray(orderedProducts))) {
+      const parsed = reorderCatalogRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Faltan datos de ordenamiento' });
       }
+      const { storeSlug, categories: orderedCategories, products: orderedProducts } = parsed.data;
 
-      const cleanSlug = String(storeSlug).toLowerCase().trim();
+      const cleanSlug = storeSlug.toLowerCase();
       const [store, auth] = await Promise.all([
         getCachedStoreSummary(cleanSlug),
         getVerifiedAuth(req, res),
@@ -379,12 +300,12 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
 
-      const { storeSlug, name } = req.body || {};
-      const cleanName = String(name || '').trim();
-      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
-      if (!cleanName || !cleanSlug) {
+      const parsed = createCategoryRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
+      const cleanName = parsed.data.name;
+      const cleanSlug = parsed.data.storeSlug.toLowerCase();
 
       const store = await getCachedStoreSummary(cleanSlug);
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
@@ -414,13 +335,13 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
 
-      const { storeSlug, oldName, newName } = req.body || {};
-      const cleanOld = String(oldName || '').trim();
-      const cleanNew = String(newName || '').trim();
-      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
-      if (!cleanOld || !cleanNew || !cleanSlug) {
+      const parsed = renameCategoryRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
+      const cleanOld = parsed.data.oldName;
+      const cleanNew = parsed.data.newName;
+      const cleanSlug = parsed.data.storeSlug.toLowerCase();
 
       const store = await getCachedStoreSummary(cleanSlug);
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });

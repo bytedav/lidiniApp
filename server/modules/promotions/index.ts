@@ -2,6 +2,7 @@ import type { PlatformModule } from '../../core';
 import {
   appendPromotionHistory,
   deletePromotionRecord,
+  evaluatePromotionForOrder,
   listStorePromotionsAndHistory,
   listStorePromotionsForAgent,
   mapDbHistoryRow,
@@ -11,12 +12,18 @@ import {
   undoPromotionHistoryEntry,
   upsertPromotionRecord,
 } from './promotionsService';
+import {
+  promotionsCreateOrUpdateToolArgsSchema,
+  promotionsListToolArgsSchema,
+  promotionsToggleToolArgsSchema,
+} from './promotionsSchemas';
 import { createPromotionsRouter, type PromotionsRouterDeps } from './promotionsRouter';
 
 export {
   appendPromotionHistory,
   createPromotionsRouter,
   deletePromotionRecord,
+  evaluatePromotionForOrder,
   listStorePromotionsAndHistory,
   listStorePromotionsForAgent,
   mapDbHistoryRow,
@@ -41,6 +48,7 @@ export const promotionsModule: PlatformModule = {
     listStorePromotionsAndHistory,
     upsertPromotionRecord,
     appendPromotionHistory,
+    evaluatePromotionForOrder,
     savePromotionWithHistory,
     undoPromotionHistoryEntry,
     togglePromotionActiveStatus,
@@ -52,6 +60,7 @@ export const promotionsModule: PlatformModule = {
       name: 'promotions_list',
       description:
         'Lista las promociones configuradas en la tienda, con filtro opcional por estado activo o texto/código.',
+      inputSchema: promotionsListToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {
@@ -83,6 +92,7 @@ export const promotionsModule: PlatformModule = {
       name: 'promotions_create_or_update',
       description:
         'Crea o actualiza una promoción (ej. 2x1, descuento porcentual/fijo, envío gratis, cupón con código, alcance por categoría o todo el catálogo) guardando historial reversible.',
+      inputSchema: promotionsCreateOrUpdateToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {
@@ -192,6 +202,7 @@ export const promotionsModule: PlatformModule = {
     {
       name: 'promotions_toggle_status',
       description: 'Activa o desactiva una promoción existente por ID o por nombre.',
+      inputSchema: promotionsToggleToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {

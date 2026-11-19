@@ -1,0 +1,836 @@
+import type { AdminAuditAction, AdminAuditTargetEntity, PrismaClient } from '@prisma/client';
+
+export async function insertAdminAuditLog(
+  prisma: PrismaClient,
+  data: {
+    adminUserId?: string;
+    action: AdminAuditAction;
+    targetEntity: AdminAuditTargetEntity;
+    targetId?: string;
+    targetName?: string;
+    details?: any;
+    ip: string;
+    userAgent?: string;
+  }
+) {
+  return prisma.adminAuditLog.create({ data });
+}
+
+export async function findSaasSettingDefault(prisma: PrismaClient) {
+  return prisma.saasSetting.findUnique({ where: { id: 'default' } });
+}
+
+export async function upsertSaasSettingDefault(prisma: PrismaClient, data: any) {
+  return prisma.saasSetting.upsert({
+    where: { id: 'default' },
+    update: data,
+    create: { id: 'default', ...data },
+  });
+}
+
+export async function createFeedbackRecord(
+  prisma: PrismaClient,
+  data: { storeId: string | null; userId: string; message: string }
+) {
+  return prisma.feedback.create({ data });
+}
+
+export async function findPublicNewsItems(prisma: PrismaClient, targetStoreId: string | null) {
+  return prisma.newsItem.findMany({
+    where: {
+      isPublished: true,
+      ...(targetStoreId
+        ? {
+            OR: [{ storeId: null }, { storeId: targetStoreId }],
+          }
+        : {
+            storeId: null,
+          }),
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function findAllAdminNewsItems(prisma: PrismaClient) {
+  return prisma.newsItem.findMany({
+    orderBy: { createdAt: 'desc' },
+    include: {
+      store: { select: { username: true, businessName: true } },
+    },
+  });
+}
+
+export async function createNewsItemRecord(prisma: PrismaClient, data: any) {
+  return prisma.newsItem.create({ data });
+}
+
+export async function updateNewsItemRecord(prisma: PrismaClient, id: string, data: any) {
+  return prisma.newsItem.update({ where: { id }, data });
+}
+
+export async function findNewsItemById(prisma: PrismaClient, id: string) {
+  return prisma.newsItem.findUnique({ where: { id } });
+}
+
+export async function deleteNewsItemById(prisma: PrismaClient, id: string) {
+  return prisma.newsItem.delete({ where: { id } });
+}
+
+export async function findAdminMetricsSnapshot(prisma: PrismaClient) {
+  const [stores, txs, newsCount] = await Promise.all([
+    prisma.store.findMany({
+      where: { deletedAt: null },
+      select: {
+        id: true,
+        username: true,
+        businessName: true,
+        whatsappNumber: true,
+        email: true,
+        balance: true,
+        isDisabled: true,
+        disabledReason: true,
+        createdAt: true,
+        subscription: {
+          select: {
+            planName: true,
+            billingCycle: true,
+            planExpiryDate: true,
+            planIsActive: true,
+            isCancelled: true,
+          },
+        },
+        _count: {
+          select: { products: true },
+        },
+      },
+    }),
+    prisma.balanceTransaction.findMany({
+      where: {
+        store: { deletedAt: null },
+      },
+      select: {
+        id: true,
+        type: true,
+        title: true,
+        amount: true,
+        bonusAmount: true,
+        status: true,
+        approvedAt: true,
+        createdAt: true,
+      },
+    }),
+    prisma.newsItem.count(),
+  ]);
+
+  return { stores, txs, newsCount };
+}
+
+export async function findAdminStoresWithPlanCounts(
+  prisma: PrismaClient,
+  statusFilter: string
+) {
+  const [stores, plans] = await Promise.all([
+    prisma.store.findMany({
+      where: {
+        deletedAt: null,
+        ...(statusFilter === 'activas' ? { isDisabled: false } : {}),
+        ...(statusFilter === 'inactivas' || statusFilter === 'deshabilitadas'
+          ? { isDisabled: true }
+          : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        userId: true,
+        username: true,
+        businessName: true,
+        category: true,
+        country: true,
+        whatsappNumber: true,
+        email: true,
+        balance: true,
+        isDisabled: true,
+        disabledReason: true,
+        adminNotes: true,
+        createdAt: true,
+        subscription: {
+          select: {
+            planName: true,
+            billingCycle: true,
+            planExpiryDate: true,
+            planIsActive: true,
+            isCancelled: true,
+          },
+        },
+        _count: {
+          select: { products: true, orders: true },
+        },
+      },
+    }),
+    prisma.planConfig.findMany({ select: { planKey: true, productLimit: true } }),
+  ]);
+
+  return { stores, plans };
+}
+
+export async function findStoreHistorySnapshot(prisma: PrismaClient, storeId: string) {
+  return Promise.all([
+    prisma.balanceTransaction.findMany({
+      where: { storeId },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+    }),
+    prisma.subscription.findUnique({
+      where: { storeId },
+      include: { planConfig: { select: { name: true, productLimit: true, planKey: true } } },
+    }),
+  ]);
+}
+
+export async function updateStoreAdminNotesRecord(
+  prisma: PrismaClient,
+  storeId: string,
+  adminNotes: string | null
+) {
+  return prisma.store.update({
+    where: { id: storeId },
+    data: { adminNotes },
+    select: { id: true, username: true, adminNotes: true },
+  });
+}
+
+export async function adjustStoreBalanceInTransaction(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    isDebit: boolean;
+    delta: number;
+    amount: number;
+    numericBonus: number;
+    reason: string;
+    adminUserId?: string;
+  }
+) {
+  return prisma.$transaction(async (txPrisma) => {
+    const store = await txPrisma.store.findUnique({
+      where: { id: params.storeId },
+      select: { id: true, username: true, balance: true },
+    });
+    if (!store) {
+      throw new Error('Tienda no encontrada');
+    }
+
+    const currentBalance = Number(store.balance) || 0;
+    const nextBalance = Number((currentBalance + params.delta).toFixed(2));
+    if (nextBalance < 0) {
+      throw new Error(`El descuento excede el saldo actual (S/ ${currentBalance.toFixed(2)})`);
+    }
+
+    await txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`);
+    const updatedStore = await txPrisma.store.update({
+      where: { id: params.storeId },
+      data: { balance: nextBalance },
+      select: { id: true, username: true, balance: true },
+    });
+
+    const txRecord = await txPrisma.balanceTransaction.create({
+      data: {
+        id: `tx_${params.isDebit ? 'adj' : 'adm'}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        storeId: params.storeId,
+        type: params.isDebit ? 'ajuste_admin' : 'recarga_manual_admin',
+        title: params.isDebit
+          ? `Ajuste administrativo: ${params.reason}`
+          : `Acreditación manual: ${params.reason}`,
+        amount: params.isDebit ? -params.amount : params.amount,
+        bonusAmount: !params.isDebit && params.numericBonus > 0 ? params.numericBonus : null,
+        status: 'completado',
+        approvedAt: new Date().toISOString(),
+        adminNotes: params.reason,
+        adminUserId: params.adminUserId,
+      },
+    });
+
+    return { updatedStore, txRecord, previousBalance: currentBalance, nextBalance };
+  });
+}
+
+export async function findStoreForSubscription(prisma: PrismaClient, storeId: string) {
+  return prisma.store.findUnique({
+    where: { id: storeId },
+    select: { id: true, username: true },
+  });
+}
+
+export async function findPlanConfigByKey(prisma: PrismaClient, planKey: string) {
+  return prisma.planConfig.findFirst({
+    where: { planKey },
+    select: { id: true, name: true },
+  });
+}
+
+export async function upsertStoreSubscription(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    normalizedPlan: string;
+    normalizedCycle: string;
+    normalizedExpiry: string | null;
+    isFree: boolean;
+    planIsActive: boolean;
+    planConfigId?: string;
+    planKey: string;
+  }
+) {
+  return prisma.subscription.upsert({
+    where: { storeId: params.storeId },
+    update: {
+      planName: params.normalizedPlan as any,
+      billingCycle: params.normalizedCycle as any,
+      planExpiryDate: params.normalizedExpiry,
+      planIsActive: params.isFree ? true : Boolean(params.planIsActive),
+      isCancelled: false,
+      ...(params.planConfigId ? { planConfigId: params.planConfigId } : {}),
+    },
+    create: {
+      id: `sub_${params.storeId}`,
+      storeId: params.storeId,
+      planName: params.normalizedPlan as any,
+      billingCycle: params.normalizedCycle as any,
+      planExpiryDate: params.normalizedExpiry,
+      planIsActive: params.isFree ? true : Boolean(params.planIsActive),
+      isCancelled: false,
+      planConfigId: params.planConfigId || `plan_${params.planKey}`,
+    },
+  });
+}
+
+export async function updateStoreDisabledStatus(
+  prisma: PrismaClient,
+  params: { storeId: string; isDisabled: boolean; disabledReason: string | null }
+) {
+  return prisma.store.update({
+    where: { id: params.storeId },
+    data: {
+      isDisabled: params.isDisabled,
+      disabledReason: params.disabledReason,
+    },
+    select: { id: true, username: true, isDisabled: true, disabledReason: true },
+  });
+}
+
+export async function findStoreForDelete(prisma: PrismaClient, storeId: string) {
+  return prisma.store.findUnique({
+    where: { id: storeId },
+    include: {
+      user: true,
+      products: { select: { id: true, images: true } },
+      transactions: { select: { receiptUrl: true } },
+      chatbotConfig: { select: { evolutionInstanceName: true } },
+      chatbotPaymentRequests: { select: { receiptUrl: true } },
+    },
+  });
+}
+
+export async function findChatbotMessagesMediaByStore(prisma: PrismaClient, storeId: string) {
+  return prisma.chatbotMessage.findMany({
+    where: {
+      conversation: { storeId },
+      mediaUrl: { not: null },
+    },
+    select: { mediaUrl: true },
+  });
+}
+
+export async function softDeleteStoreRecord(prisma: PrismaClient, storeId: string) {
+  return prisma.store.update({
+    where: { id: storeId },
+    data: {
+      deletedAt: new Date(),
+      isDisabled: true,
+      disabledReason: 'Eliminada por el administrador',
+    },
+  });
+}
+
+export async function findSharedUrlsAcrossOtherStores(
+  prisma: PrismaClient,
+  storeId: string,
+  uniqueCandidateUrls: string[]
+) {
+  return Promise.all([
+    prisma.store.findMany({
+      where: {
+        id: { not: storeId },
+        OR: [
+          { logoUrl: { in: uniqueCandidateUrls } },
+          { bannerUrl: { in: uniqueCandidateUrls } },
+          { mobileBannerUrl: { in: uniqueCandidateUrls } },
+        ],
+      },
+      select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
+    }),
+    prisma.product.findMany({
+      where: {
+        storeId: { not: storeId },
+        images: { hasSome: uniqueCandidateUrls },
+      },
+      select: { images: true },
+    }),
+    prisma.balanceTransaction.findMany({
+      where: {
+        storeId: { not: storeId },
+        receiptUrl: { in: uniqueCandidateUrls },
+      },
+      select: { receiptUrl: true },
+    }),
+    prisma.chatbotPaymentRequest.findMany({
+      where: {
+        storeId: { not: storeId },
+        receiptUrl: { in: uniqueCandidateUrls },
+      },
+      select: { receiptUrl: true },
+    }),
+    prisma.chatbotMessage.findMany({
+      where: {
+        conversation: { storeId: { not: storeId } },
+        mediaUrl: { in: uniqueCandidateUrls },
+      },
+      select: { mediaUrl: true },
+    }),
+  ]);
+}
+
+export async function hardDeleteStoreGraphInTransaction(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    targetUserId: string | null;
+    targetUserEmail: string;
+    isOwnerAdmin: boolean;
+  }
+): Promise<boolean> {
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  let userDeleted = false;
+
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRawUnsafe(
+        `DELETE FROM public.chatbot_messages WHERE "conversationId" IN (
+          SELECT id FROM public.chatbot_conversations WHERE "storeId" = $1
+        )`,
+        params.storeId
+      );
+      await tx.chatbotConversation.deleteMany({ where: { storeId: params.storeId } });
+      await tx.chatbotPaymentRequest.deleteMany({ where: { storeId: params.storeId } });
+      await tx.chatbotConfig.deleteMany({ where: { storeId: params.storeId } });
+
+      await tx.storeVisit.deleteMany({ where: { storeId: params.storeId } });
+
+      await tx.feedback.deleteMany({
+        where: {
+          OR: [
+            { storeId: params.storeId },
+            ...(params.targetUserId && !params.isOwnerAdmin
+              ? [{ userId: params.targetUserId }]
+              : []),
+          ],
+        },
+      });
+
+      await tx.newsItem.deleteMany({
+        where: {
+          OR: [
+            { storeId: params.storeId },
+            ...(params.targetUserId && !params.isOwnerAdmin
+              ? [{ authorId: params.targetUserId }]
+              : []),
+          ],
+        },
+      });
+
+      await tx.$executeRawUnsafe(
+        `UPDATE public.order_items
+         SET "productId" = NULL
+         WHERE "productId" IN (SELECT id FROM public.products WHERE "storeId" = $1)`,
+        params.storeId
+      );
+
+      await tx.$executeRawUnsafe(
+        `DELETE FROM public.order_items WHERE "orderId" IN (SELECT id FROM public.orders WHERE "storeId" = $1)`,
+        params.storeId
+      );
+
+      await tx.order.deleteMany({ where: { storeId: params.storeId } });
+
+      await tx.$executeRawUnsafe(
+        `DELETE FROM public.product_variant_options WHERE "variantId" IN (
+          SELECT pv.id FROM public.product_variants pv
+          JOIN public.products p ON pv."productId" = p.id
+          WHERE p."storeId" = $1
+        )`,
+        params.storeId
+      );
+
+      await tx.$executeRawUnsafe(
+        `DELETE FROM public.product_variants WHERE "productId" IN (
+          SELECT id FROM public.products WHERE "storeId" = $1
+        )`,
+        params.storeId
+      );
+
+      await tx.product.deleteMany({ where: { storeId: params.storeId } });
+      await tx.category.deleteMany({ where: { storeId: params.storeId } });
+
+      await tx.$executeRawUnsafe(
+        `DELETE FROM public.time_ranges WHERE "scheduleId" IN (
+          SELECT id FROM public.day_schedules WHERE "storeId" = $1
+        )`,
+        params.storeId
+      );
+
+      await tx.daySchedule.deleteMany({ where: { storeId: params.storeId } });
+      await tx.subscription.deleteMany({ where: { storeId: params.storeId } });
+      await tx.balanceTransaction.deleteMany({ where: { storeId: params.storeId } });
+      await tx.promotionHistory.deleteMany({ where: { storeId: params.storeId } });
+      await tx.promotion.deleteMany({ where: { storeId: params.storeId } });
+      await tx.shippingZone.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storeShippingIntegration.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storeManualPaymentMethod.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storePaymentConfig.deleteMany({ where: { storeId: params.storeId } });
+
+      await tx.store.delete({ where: { id: params.storeId } });
+
+      if (params.targetUserId && !params.isOwnerAdmin) {
+        const remainingStores = await tx.store.count({
+          where: { userId: params.targetUserId },
+        });
+
+        if (remainingStores === 0) {
+          console.log(
+            `[API /api/admin/stores/delete] Eliminando usuario ${params.targetUserEmail || params.targetUserId} (${params.targetUserId}) de public.users y auth.users...`
+          );
+
+          await tx.balanceTransaction.updateMany({
+            where: { adminUserId: params.targetUserId },
+            data: { adminUserId: null },
+          });
+          await tx.chatbotPaymentRequest.updateMany({
+            where: { reviewedByUserId: params.targetUserId },
+            data: { reviewedByUserId: null },
+          });
+          await tx.adminAuditLog.updateMany({
+            where: { adminUserId: params.targetUserId },
+            data: { adminUserId: null },
+          });
+
+          if (uuidRegex.test(params.targetUserId)) {
+            await tx.$executeRawUnsafe(
+              `DO $$ BEGIN DELETE FROM auth.users WHERE id = $1::uuid; EXCEPTION WHEN OTHERS THEN NULL; END $$;`,
+              params.targetUserId
+            );
+          }
+
+          await tx.user.deleteMany({ where: { id: params.targetUserId } });
+
+          if (params.targetUserEmail) {
+            const residualUsers = await tx.user.findMany({
+              where: {
+                email: { equals: params.targetUserEmail, mode: 'insensitive' },
+                role: 'user',
+              },
+              select: { id: true, _count: { select: { stores: true } } },
+            });
+            for (const ru of residualUsers) {
+              if (ru._count.stores === 0) {
+                await tx.feedback.deleteMany({ where: { userId: ru.id } });
+                await tx.newsItem.deleteMany({ where: { authorId: ru.id } });
+                await tx.balanceTransaction.updateMany({
+                  where: { adminUserId: ru.id },
+                  data: { adminUserId: null },
+                });
+                await tx.chatbotPaymentRequest.updateMany({
+                  where: { reviewedByUserId: ru.id },
+                  data: { reviewedByUserId: null },
+                });
+                await tx.adminAuditLog.updateMany({
+                  where: { adminUserId: ru.id },
+                  data: { adminUserId: null },
+                });
+                if (uuidRegex.test(ru.id)) {
+                  await tx.$executeRawUnsafe(
+                    `DO $$ BEGIN DELETE FROM auth.users WHERE id = $1::uuid; EXCEPTION WHEN OTHERS THEN NULL; END $$;`,
+                    ru.id
+                  );
+                }
+                await tx.user.deleteMany({ where: { id: ru.id } });
+              }
+            }
+
+            const [leftUsers, leftStores] = await Promise.all([
+              tx.user.count({
+                where: { email: { equals: params.targetUserEmail, mode: 'insensitive' } },
+              }),
+              tx.store.count({
+                where: { email: { equals: params.targetUserEmail, mode: 'insensitive' } },
+              }),
+            ]);
+            if (leftUsers === 0 && leftStores === 0) {
+              await tx.$executeRawUnsafe(
+                `DO $$ BEGIN DELETE FROM auth.users WHERE LOWER(email) = LOWER($1); EXCEPTION WHEN OTHERS THEN NULL; END $$;`,
+                params.targetUserEmail
+              );
+            }
+          }
+
+          userDeleted = true;
+        }
+      }
+    },
+    { timeout: 30000 }
+  );
+
+  return userDeleted;
+}
+
+export async function findAdminRecharges(prisma: PrismaClient, cleanFilter: string) {
+  const where: any = {};
+  if (cleanFilter === 'pendientes') where.status = 'pendiente_verificacion';
+  else if (cleanFilter === 'completados') where.status = 'completado';
+  else if (cleanFilter === 'rechazados') where.status = 'rechazado';
+
+  return prisma.balanceTransaction.findMany({
+    where,
+    orderBy: { createdAt: 'desc' },
+    take: 250,
+    include: {
+      store: { select: { username: true, businessName: true, email: true } },
+    },
+  });
+}
+
+export async function findRechargeForReview(prisma: PrismaClient, txId: string) {
+  return prisma.balanceTransaction.findUnique({
+    where: { id: txId },
+    include: {
+      store: { select: { id: true, username: true, businessName: true, balance: true } },
+    },
+  });
+}
+
+export async function approveRechargeTransaction(
+  prisma: PrismaClient,
+  params: {
+    txId: string;
+    storeId: string;
+    creditToAdd: number;
+    cleanNotes: string;
+    adminUserId?: string;
+  }
+) {
+  const updatedStore = await prisma.$transaction(async (txPrisma) => {
+    await txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`);
+    return txPrisma.store.update({
+      where: { id: params.storeId },
+      data: {
+        balance: { increment: params.creditToAdd },
+      },
+    });
+  });
+
+  await prisma.balanceTransaction.update({
+    where: { id: params.txId },
+    data: {
+      status: 'completado',
+      approvedAt: new Date().toISOString(),
+      adminNotes: params.cleanNotes || undefined,
+      adminUserId: params.adminUserId,
+    },
+  });
+
+  return Number(updatedStore.balance);
+}
+
+export async function rejectRechargeTransaction(
+  prisma: PrismaClient,
+  params: {
+    txId: string;
+    storeId: string;
+    amount: number;
+    cleanNotes: string;
+    effectiveBadge: string;
+    newsDesc: string;
+    adminUserId?: string;
+  }
+) {
+  const [, newsItem] = await Promise.all([
+    prisma.balanceTransaction.update({
+      where: { id: params.txId },
+      data: {
+        status: 'rechazado',
+        adminNotes: params.cleanNotes || undefined,
+        adminUserId: params.adminUserId,
+      },
+    }),
+    prisma.newsItem.create({
+      data: {
+        badge: params.effectiveBadge as any,
+        title: `Recarga Rechazada (S/ ${params.amount.toFixed(2)})`,
+        description: params.newsDesc,
+        targetAudience: 'todos',
+        isPublished: true,
+        authorId: params.adminUserId,
+        storeId: params.storeId,
+      },
+    }),
+  ]);
+  return newsItem.id;
+}
+
+export async function findAllPlanConfigs(prisma: PrismaClient) {
+  return prisma.planConfig.findMany({
+    orderBy: { sortOrder: 'asc' },
+  });
+}
+
+export async function updatePlanConfigById(
+  prisma: PrismaClient,
+  planId: string,
+  updatePayload: any
+) {
+  return prisma.planConfig.update({
+    where: { id: planId },
+    data: updatePayload,
+  });
+}
+
+export async function findAllBusinessCategories(prisma: PrismaClient) {
+  return prisma.businessCategory.findMany({
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+  });
+}
+
+export async function findDuplicateBusinessCategory(
+  prisma: PrismaClient,
+  cleanName: string,
+  excludeId?: string
+) {
+  return prisma.businessCategory.findFirst({
+    where: {
+      name: { equals: cleanName, mode: 'insensitive' },
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+    },
+  });
+}
+
+export async function upsertBusinessCategory(
+  prisma: PrismaClient,
+  params: {
+    slugId: string;
+    name: string;
+    sortOrder?: number;
+    isActive?: boolean;
+  }
+) {
+  return prisma.businessCategory.upsert({
+    where: { id: params.slugId },
+    update: {
+      name: params.name,
+      ...(params.sortOrder !== undefined ? { sortOrder: Number(params.sortOrder) || 0 } : {}),
+      ...(params.isActive !== undefined ? { isActive: Boolean(params.isActive) } : {}),
+    },
+    create: {
+      id: params.slugId,
+      name: params.name,
+      sortOrder: Number(params.sortOrder) || 0,
+      isActive: params.isActive !== false,
+    },
+  });
+}
+
+export async function findBusinessCategoryById(prisma: PrismaClient, id: string) {
+  return prisma.businessCategory.findUnique({ where: { id } });
+}
+
+export async function deleteBusinessCategoryById(prisma: PrismaClient, id: string) {
+  return prisma.businessCategory.delete({ where: { id } });
+}
+
+export async function findAdminFeedbacks(prisma: PrismaClient) {
+  return prisma.feedback.findMany({
+    orderBy: { createdAt: 'desc' },
+    take: 150,
+    include: {
+      store: { select: { businessName: true, username: true } },
+    },
+  });
+}
+
+export async function findAdminAuditLogs(prisma: PrismaClient, safeLimit: number) {
+  return prisma.adminAuditLog.findMany({
+    orderBy: { createdAt: 'desc' },
+    take: safeLimit,
+  });
+}
+
+export async function findAdminUsers(
+  prisma: PrismaClient,
+  params: { q: string; roleFilter: string }
+) {
+  const where: any = {};
+  if (params.roleFilter === 'admins') {
+    where.role = { in: ['admin', 'superadmin'] };
+  } else if (params.roleFilter === 'users') {
+    where.role = 'user';
+  }
+  if (params.q) {
+    where.OR = [
+      { email: { contains: params.q, mode: 'insensitive' } },
+      {
+        stores: {
+          some: {
+            OR: [
+              { username: { contains: params.q, mode: 'insensitive' } },
+              { businessName: { contains: params.q, mode: 'insensitive' } },
+            ],
+          },
+        },
+      },
+    ];
+  }
+
+  return prisma.user.findMany({
+    where,
+    orderBy: [{ role: 'desc' }, { createdAt: 'desc' }],
+    take: 80,
+    select: {
+      id: true,
+      email: true,
+      role: true,
+      isActive: true,
+      createdAt: true,
+      stores: {
+        where: { deletedAt: null },
+        select: { id: true, username: true, businessName: true },
+      },
+    },
+  });
+}
+
+export async function findUserRoleRecord(prisma: PrismaClient, targetUserId: string) {
+  return prisma.user.findUnique({
+    where: { id: targetUserId },
+    select: { id: true, email: true, role: true, isActive: true },
+  });
+}
+
+export async function updateUserRoleRecord(
+  prisma: PrismaClient,
+  targetUserId: string,
+  updateData: any
+) {
+  return prisma.user.update({
+    where: { id: targetUserId },
+    data: updateData,
+    select: { id: true, email: true, role: true, isActive: true },
+  });
+}

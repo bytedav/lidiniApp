@@ -6,15 +6,27 @@ import {
   updateCajaSettings,
   upsertCajaCustomer,
 } from './cajaService';
+import {
+  cajaGetSettingsToolArgsSchema,
+  cajaSalesSummaryToolArgsSchema,
+  cajaUpdateSettingsToolArgsSchema,
+  updateCajaSettingsRequestSchema,
+  upsertCajaCustomerRequestSchema,
+} from './cajaSchemas';
 import { createCajaRouter, type CajaRouterDeps } from './cajaRouter';
 
 export {
+  cajaGetSettingsToolArgsSchema,
+  cajaSalesSummaryToolArgsSchema,
+  cajaUpdateSettingsToolArgsSchema,
   createCajaRouter,
   getCajaSalesSummaryForAgent,
   getCajaSettings,
   listCajaCustomers,
   updateCajaSettings,
+  updateCajaSettingsRequestSchema,
   upsertCajaCustomer,
+  upsertCajaCustomerRequestSchema,
   type CajaRouterDeps,
 };
 
@@ -43,6 +55,7 @@ export const cajaModule: PlatformModule = {
         type: 'object',
         properties: {},
       },
+      inputSchema: cajaGetSettingsToolArgsSchema,
       requiredPermissions: ['caja:operate'],
       isMutating: false,
       execute: async (ctx) => {
@@ -73,6 +86,7 @@ export const cajaModule: PlatformModule = {
           observacion: { type: 'boolean', description: 'Solicitar observación/nota.' },
         },
       },
+      inputSchema: cajaUpdateSettingsToolArgsSchema,
       requiredPermissions: ['caja:operate'],
       isMutating: true,
       requiresConfirmation: true,
@@ -98,6 +112,7 @@ export const cajaModule: PlatformModule = {
           },
         },
       },
+      inputSchema: cajaSalesSummaryToolArgsSchema,
       requiredPermissions: ['caja:operate'],
       isMutating: false,
       execute: async (ctx, args) => {

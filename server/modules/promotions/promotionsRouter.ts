@@ -7,6 +7,11 @@ import {
   togglePromotionActiveStatus,
   undoPromotionHistoryEntry,
 } from './promotionsService';
+import {
+  savePromotionRequestSchema,
+  togglePromotionRequestSchema,
+  undoPromotionRequestSchema,
+} from './promotionsSchemas';
 
 export interface PromotionsRouterDeps {
   prisma: PrismaClient;
@@ -76,11 +81,12 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
-      const { storeSlug, promotion, historySummary, action } = req.body || {};
-      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
-      if (!cleanSlug || !promotion) {
+      const parsed = savePromotionRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
+      const cleanSlug = parsed.data.storeSlug.toLowerCase();
+      const { promotion, historySummary, action } = parsed.data;
       const store = await getCachedStoreSummary(cleanSlug);
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       if (!isStoreOwnerOrAdmin(auth, store.userId)) {
@@ -109,11 +115,12 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
-      const { storeSlug, historyId } = req.body || {};
-      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
-      if (!cleanSlug || !historyId) {
+      const parsed = undoPromotionRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
+      const cleanSlug = parsed.data.storeSlug.toLowerCase();
+      const { historyId } = parsed.data;
       const store = await getCachedStoreSummary(cleanSlug);
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       if (!isStoreOwnerOrAdmin(auth, store.userId)) {
@@ -122,7 +129,7 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
 
       const result = await undoPromotionHistoryEntry(serviceDeps, {
         storeId: store.id,
-        historyId: String(historyId),
+        historyId,
       });
       if (!result.found) {
         return res.status(404).json({ success: false, error: 'Cambio no encontrado' });
@@ -145,11 +152,12 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
       const promoId = String(req.params.id || '').trim();
-      const { storeSlug, isActive, historySummary } = req.body || {};
-      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
-      if (!cleanSlug || !promoId || typeof isActive !== 'boolean') {
+      const parsed = togglePromotionRequestSchema.safeParse(req.body || {});
+      if (!promoId || !parsed.success) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
+      const cleanSlug = parsed.data.storeSlug.toLowerCase();
+      const { isActive, historySummary } = parsed.data;
       const store = await getCachedStoreSummary(cleanSlug);
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       if (!isStoreOwnerOrAdmin(auth, store.userId)) {

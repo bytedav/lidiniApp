@@ -6,6 +6,11 @@ import {
   publishMiWebStorefront,
   updateMiWebCategories,
 } from './miWebService';
+import {
+  miWebAiFillRequestSchema,
+  publishMiWebRequestSchema,
+  updateMiWebCategoriesRequestSchema,
+} from './miWebSchemas';
 
 export interface MiWebRouterDeps {
   prisma: PrismaClient;
@@ -49,6 +54,33 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
     selfPauseReason,
   };
 
+  async function resolveAuthAndStore(
+    req: Request,
+    res: Response,
+    cleanSlug: string,
+    options: { checkSuspension?: boolean; unauthMsg?: string } = {}
+  ) {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      res.status(401).json({ success: false, error: options.unauthMsg || 'No autenticado' });
+      return null;
+    }
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) {
+      res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      return null;
+    }
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      res.status(403).json({ success: false, error: 'Acceso denegado' });
+      return null;
+    }
+    if (options.checkSuspension && !auth.isAdmin && isStoreAdminSuspended(store)) {
+      res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+      return null;
+    }
+    return { auth, store };
+  }
+
   // Mi web: Publicar configuración visual + sincronizar campos relacionales compartidos
   router.post('/api/mi-web/publish', async (req: Request, res: Response) => {
     try {
@@ -57,7 +89,12 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
         return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
       }
 
-      const { storeSlug, config, storePatch, categories: incomingCategories } = req.body || {};
+      const parsed = publishMiWebRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+      }
+
+      const { storeSlug, config, storePatch, categories: incomingCategories } = parsed.data;
       const cleanSlug = String(storeSlug || '').toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
       if (!cleanSlug || !config || typeof config !== 'object') {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
@@ -94,23 +131,25 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
   // Mi web: Actualizar orden, visibilidad e imagen de categorías
   router.post('/api/mi-web/categories', async (req: Request, res: Response) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
-      if (!auth.authenticated || !auth.user) {
-        return res.status(401).json({ success: false, error: 'No autenticado' });
-      }
-      const { storeSlug, categories } = req.body || {};
-      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
-      if (!cleanSlug || !Array.isArray(categories)) {
+      const parsed = updateMiWebCategoriesRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
-      const store = await getCachedStoreSummary(cleanSlug);
-      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      const { storeSlug, categories } = parsed.data;
+      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+      if (!cleanSlug || !Array.isArray(categories)) {
+        const auth = await getVerifiedAuth(req, res);
+        if (!auth.authenticated || !auth.user) {
+          return res.status(401).json({ success: false, error: 'No autenticado' });
+        }
+        return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
 
+      const ctx = await resolveAuthAndStore(req, res, cleanSlug);
+      if (!ctx) return;
+
       const updatedCats = await updateMiWebCategories(serviceDeps, {
-        storeId: store.id,
+        storeId: ctx.store.id,
         cleanSlug,
         categories,
       });
@@ -124,21 +163,19 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
   // Mi web: Contexto vivo de base de datos para automatizar reglas de activación en cada bloque
   router.get('/api/mi-web/live-context', async (req: Request, res: Response) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
-      if (!auth.authenticated || !auth.user) {
-        return res.status(401).json({ success: false, error: 'No autenticado' });
-      }
       const cleanSlug = String(req.query.storeSlug || '').toLowerCase().trim();
       if (!cleanSlug) {
+        const auth = await getVerifiedAuth(req, res);
+        if (!auth.authenticated || !auth.user) {
+          return res.status(401).json({ success: false, error: 'No autenticado' });
+        }
         return res.status(400).json({ success: false, error: 'Falta storeSlug' });
       }
-      const storeSummary = await getCachedStoreSummary(cleanSlug);
-      if (!storeSummary) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!isStoreOwnerOrAdmin(auth, storeSummary.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
-      }
 
-      const context = await getMiWebLiveContext(prisma, storeSummary.id);
+      const ctx = await resolveAuthAndStore(req, res, cleanSlug);
+      if (!ctx) return;
+
+      const context = await getMiWebLiveContext(prisma, ctx.store.id);
       if (!context) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
 
       return res.json({ success: true, context });
@@ -151,22 +188,23 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
   // Mi web: Rellenar secciones con Gemini AI (server-side @google/genai)
   router.post('/api/mi-web/ai-fill', async (req: Request, res: Response) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
-      if (!auth.authenticated || !auth.user) {
-        return res.status(401).json({ success: false, error: 'No autenticado' });
+      const parsed = miWebAiFillRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Datos inválidos' });
       }
-      const { storeSlug } = req.body || {};
-      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+      const cleanSlug = String(parsed.data.storeSlug || '').toLowerCase().trim();
       if (!cleanSlug) {
+        const auth = await getVerifiedAuth(req, res);
+        if (!auth.authenticated || !auth.user) {
+          return res.status(401).json({ success: false, error: 'No autenticado' });
+        }
         return res.status(400).json({ success: false, error: 'Falta storeSlug' });
       }
-      const store = await getCachedStoreSummary(cleanSlug);
-      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
-      }
 
-      const result = await generateMiWebAiFill(serviceDeps, store, cleanSlug);
+      const ctx = await resolveAuthAndStore(req, res, cleanSlug);
+      if (!ctx) return;
+
+      const result = await generateMiWebAiFill(serviceDeps, ctx.store, cleanSlug);
       if (!result.ok) {
         return res.status(result.statusCode).json({ success: false, error: result.error });
       }

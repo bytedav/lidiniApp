@@ -5,6 +5,10 @@ import {
   updateCajaSettings,
   upsertCajaCustomer,
 } from './cajaService';
+import {
+  updateCajaSettingsRequestSchema,
+  upsertCajaCustomerRequestSchema,
+} from './cajaSchemas';
 
 export interface CajaRouterDeps {
   prisma: PrismaClient;
@@ -37,31 +41,54 @@ export function createCajaRouter(deps: CajaRouterDeps): express.Router {
     isStoreAdminSuspended,
   } = deps;
 
+  async function resolveStoreAndAuth(
+    req: express.Request,
+    res: express.Response,
+    rawSlug: unknown,
+    options: { checkSuspension?: boolean } = {}
+  ) {
+    if (!rawSlug) {
+      res.status(400).json({ success: false, error: 'Falta storeSlug' });
+      return null;
+    }
+    const cleanSlug = String(rawSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+    const [store, auth] = await Promise.all([
+      getCachedStoreSummary(cleanSlug),
+      getVerifiedAuth(req, res),
+    ]);
+    if (!store) {
+      res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      return null;
+    }
+    if (!auth.authenticated || !auth.user) {
+      res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+      return null;
+    }
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      res.status(403).json({ success: false, error: 'Acceso denegado' });
+      return null;
+    }
+    if (options.checkSuspension && !auth.isAdmin && isStoreAdminSuspended(store)) {
+      res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+      return null;
+    }
+    return { store, auth };
+  }
+
   // CAJA POS: Guardar configuración compartida de campos del pedido ("Vale para todos en esta tienda")
   router.patch('/api/caja/settings', async (req, res) => {
     try {
+      const parsed = updateCajaSettingsRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Datos inválidos para Caja' });
+      }
       const { storeSlug, nombre, correo, observacion, cajaAskName, cajaAskEmail, cajaAskNote } =
-        req.body || {};
-      if (!storeSlug) {
-        return res.status(400).json({ success: false, error: 'Falta storeSlug' });
-      }
-      const cleanSlug = String(storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
-      const [store, auth] = await Promise.all([
-        getCachedStoreSummary(cleanSlug),
-        getVerifiedAuth(req, res),
-      ]);
-      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!auth.authenticated || !auth.user) {
-        return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
-      }
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
-      }
-      if (!auth.isAdmin && isStoreAdminSuspended(store)) {
-        return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
-      }
+        parsed.data;
 
-      const cajaFields = await updateCajaSettings(prisma, store.id, {
+      const ctx = await resolveStoreAndAuth(req, res, storeSlug, { checkSuspension: true });
+      if (!ctx) return;
+
+      const cajaFields = await updateCajaSettings(prisma, ctx.store.id, {
         nombre,
         correo,
         observacion,
@@ -86,22 +113,10 @@ export function createCajaRouter(deps: CajaRouterDeps): express.Router {
   router.get('/api/caja/customers', async (req, res) => {
     try {
       const rawSlug = String(req.query.storeSlug || '');
-      if (!rawSlug) return res.status(400).json({ success: false, error: 'Falta storeSlug' });
-      const cleanSlug = rawSlug.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+      const ctx = await resolveStoreAndAuth(req, res, rawSlug);
+      if (!ctx) return;
 
-      const [store, auth] = await Promise.all([
-        getCachedStoreSummary(cleanSlug),
-        getVerifiedAuth(req, res),
-      ]);
-      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!auth.authenticated || !auth.user) {
-        return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
-      }
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
-      }
-
-      const customers = await listCajaCustomers(prisma, store.id);
+      const customers = await listCajaCustomers(prisma, ctx.store.id);
 
       return res.json({
         success: true,
@@ -118,10 +133,13 @@ export function createCajaRouter(deps: CajaRouterDeps): express.Router {
   // CAJA POS: Crear o actualizar cliente en la base de datos
   router.post('/api/caja/customers', async (req, res) => {
     try {
+      const parsed = upsertCajaCustomerRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Datos inválidos de cliente' });
+      }
       const { storeSlug, name, phone, countryCode, email, docType, docNumber, notes } =
-        req.body || {};
+        parsed.data;
       if (!storeSlug) return res.status(400).json({ success: false, error: 'Falta storeSlug' });
-      const cleanSlug = String(storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
 
       const cleanName = String(name || '').trim();
       const cleanPhone = String(phone || '').replace(/\D/g, '');
@@ -132,22 +150,10 @@ export function createCajaRouter(deps: CajaRouterDeps): express.Router {
         });
       }
 
-      const [store, auth] = await Promise.all([
-        getCachedStoreSummary(cleanSlug),
-        getVerifiedAuth(req, res),
-      ]);
-      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!auth.authenticated || !auth.user) {
-        return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
-      }
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
-      }
-      if (!auth.isAdmin && isStoreAdminSuspended(store)) {
-        return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
-      }
+      const ctx = await resolveStoreAndAuth(req, res, storeSlug, { checkSuspension: true });
+      if (!ctx) return;
 
-      const result = await upsertCajaCustomer(prisma, store.id, {
+      const result = await upsertCajaCustomer(prisma, ctx.store.id, {
         name,
         phone,
         countryCode,
@@ -155,6 +161,7 @@ export function createCajaRouter(deps: CajaRouterDeps): express.Router {
         docType,
         docNumber,
         notes,
+        actorLabel: ctx.auth.user?.email || ctx.auth.user?.id || 'Caja POS',
       });
 
       return res.status(result.isUpdate ? 200 : 201).json({

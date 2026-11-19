@@ -6,6 +6,7 @@ import {
   applyOrderStatusTransition,
   bulkApplyOrdersStatusTransition,
   createFullOrder,
+  deleteAuthorizedOrder,
   generateNextStoreOrderNumber,
   getOrderDetailForAgent,
   listStoreOrdersForAgent,
@@ -13,10 +14,16 @@ import {
   mapStageToDbStatus,
   patchFullOrder,
   serializeFullOrder,
+  trackOrderPublic,
   updateOrderStatusForAgent,
   type ServerPaymentCondition,
   type ServerWorkflowStage,
 } from './ordersService';
+import {
+  ordersGetDetailToolArgsSchema,
+  ordersListToolArgsSchema,
+  ordersUpdateStatusToolArgsSchema,
+} from './ordersSchemas';
 import { createOrdersRouter, type OrdersRouterDeps } from './ordersRouter';
 
 export {
@@ -27,6 +34,7 @@ export {
   bulkApplyOrdersStatusTransition,
   createFullOrder,
   createOrdersRouter,
+  deleteAuthorizedOrder,
   generateNextStoreOrderNumber,
   getOrderDetailForAgent,
   listStoreOrdersForAgent,
@@ -34,6 +42,7 @@ export {
   mapStageToDbStatus,
   patchFullOrder,
   serializeFullOrder,
+  trackOrderPublic,
   updateOrderStatusForAgent,
   type OrdersRouterDeps,
   type ServerPaymentCondition,
@@ -56,6 +65,8 @@ export const ordersModule: PlatformModule = {
     bulkApplyOrdersStatusTransition,
     patchFullOrder,
     createFullOrder,
+    deleteAuthorizedOrder,
+    trackOrderPublic,
     listStoreOrdersForAgent,
     getOrderDetailForAgent,
     updateOrderStatusForAgent,
@@ -65,6 +76,7 @@ export const ordersModule: PlatformModule = {
       name: 'orders_list',
       description:
         'Busca y lista pedidos de la tienda por número, cliente, teléfono, estado o filtro del día de hoy.',
+      inputSchema: ordersListToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {
@@ -130,6 +142,7 @@ export const ordersModule: PlatformModule = {
       name: 'orders_get_detail',
       description:
         'Obtiene el detalle completo (productos, cliente, entrega, pagos e historial) de un pedido por ID o número (#123).',
+      inputSchema: ordersGetDetailToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {
@@ -163,6 +176,7 @@ export const ordersModule: PlatformModule = {
       name: 'orders_update_status',
       description:
         'Cambia el estado o etapa de flujo de un pedido existente (por ejemplo: Confirmado, Enviado, Entregado, Cancelado) y registra la auditoría en el historial.',
+      inputSchema: ordersUpdateStatusToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {

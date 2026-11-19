@@ -4,8 +4,16 @@ import {
   getTopSellingProductsReport,
   listStoreVisits,
   recordPublicStoreVisit,
+  resolveProtectedVisitsStore,
+  resolvePublicVisitStore,
   type ReportPeriod,
 } from './reportsService';
+import {
+  recordPublicVisitRequestSchema,
+  reportPeriodValues,
+  reportsSalesAndVisitsToolArgsSchema,
+  reportsTopSellingToolArgsSchema,
+} from './reportsSchemas';
 import { createReportsRouter, type ReportsRouterDeps } from './reportsRouter';
 
 export {
@@ -14,6 +22,12 @@ export {
   getTopSellingProductsReport,
   listStoreVisits,
   recordPublicStoreVisit,
+  recordPublicVisitRequestSchema,
+  reportPeriodValues,
+  reportsSalesAndVisitsToolArgsSchema,
+  reportsTopSellingToolArgsSchema,
+  resolveProtectedVisitsStore,
+  resolvePublicVisitStore,
   type ReportPeriod,
   type ReportsRouterDeps,
 };
@@ -32,6 +46,8 @@ export const reportsModule: PlatformModule = {
     listStoreVisits,
     getStoreSalesAndVisitsReport,
     getTopSellingProductsReport,
+    resolvePublicVisitStore,
+    resolveProtectedVisitsStore,
   },
   tools: [
     {
@@ -52,6 +68,7 @@ export const reportsModule: PlatformModule = {
           },
         },
       },
+      inputSchema: reportsSalesAndVisitsToolArgsSchema,
       requiredPermissions: ['reports:read'],
       isMutating: false,
       execute: async (ctx, args) => {
@@ -90,6 +107,7 @@ export const reportsModule: PlatformModule = {
           },
         },
       },
+      inputSchema: reportsTopSellingToolArgsSchema,
       requiredPermissions: ['reports:read'],
       isMutating: false,
       execute: async (ctx, args) => {

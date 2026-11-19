@@ -10,6 +10,14 @@ import {
   updateMiWebAppearanceForAgent,
   updateMiWebCategories,
 } from './miWebService';
+import {
+  miWebAiFillRequestSchema,
+  miWebGetStatusToolArgsSchema,
+  miWebToggleCategoryVisibilityToolArgsSchema,
+  miWebUpdateSettingsToolArgsSchema,
+  publishMiWebRequestSchema,
+  updateMiWebCategoriesRequestSchema,
+} from './miWebSchemas';
 import { createMiWebRouter, type MiWebRouterDeps } from './miWebRouter';
 
 export {
@@ -17,12 +25,18 @@ export {
   generateMiWebAiFill,
   getMiWebLiveContext,
   getMiWebSummaryForAgent,
+  miWebAiFillRequestSchema,
+  miWebGetStatusToolArgsSchema,
+  miWebToggleCategoryVisibilityToolArgsSchema,
+  miWebUpdateSettingsToolArgsSchema,
+  publishMiWebRequestSchema,
   publishMiWebStorefront,
   sanitizeMiWebMediaUrl,
   serializePublicStorefront,
   toggleMiWebCategoryVisibilityForAgent,
   updateMiWebAppearanceForAgent,
   updateMiWebCategories,
+  updateMiWebCategoriesRequestSchema,
   type MiWebRouterDeps,
 };
 
@@ -55,6 +69,7 @@ export const miWebModule: PlatformModule = {
         type: 'object',
         properties: {},
       },
+      inputSchema: miWebGetStatusToolArgsSchema,
       requiredPermissions: ['mi_web:read'],
       isMutating: false,
       execute: async (ctx) => {
@@ -87,6 +102,7 @@ export const miWebModule: PlatformModule = {
           isDisabled: { type: 'boolean', description: 'true para pausar temporalmente la web; false para reactivarla.' },
         },
       },
+      inputSchema: miWebUpdateSettingsToolArgsSchema,
       requiredPermissions: ['mi_web:write'],
       isMutating: true,
       requiresConfirmation: true,
@@ -132,6 +148,7 @@ export const miWebModule: PlatformModule = {
         },
         required: ['categoryIdentifier', 'isVisible'],
       },
+      inputSchema: miWebToggleCategoryVisibilityToolArgsSchema,
       requiredPermissions: ['mi_web:write'],
       isMutating: true,
       requiresConfirmation: true,

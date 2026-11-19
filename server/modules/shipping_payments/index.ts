@@ -12,6 +12,13 @@ import {
   updateMinOrderSettingsForAgent,
 } from './shippingPaymentsService';
 import {
+  paymentsToggleManualMethodToolArgsSchema,
+  shalomIntegrationRequestSchema,
+  shippingPaymentsSummaryToolArgsSchema,
+  shippingToggleZoneToolArgsSchema,
+  shippingUpdateMinOrderToolArgsSchema,
+} from './shippingPaymentsSchemas';
+import {
   createShippingPaymentsRouter,
   type ShippingPaymentsRouterDeps,
 } from './shippingPaymentsRouter';
@@ -22,9 +29,14 @@ export {
   createShippingPaymentsRouter,
   getShippingAndPaymentsSummaryForAgent,
   normalizeServerSchedules,
+  paymentsToggleManualMethodToolArgsSchema,
   saveStoreBusinessHoursSchedule,
   saveStorePaymentConfig,
   saveStoreShippingZones,
+  shalomIntegrationRequestSchema,
+  shippingPaymentsSummaryToolArgsSchema,
+  shippingToggleZoneToolArgsSchema,
+  shippingUpdateMinOrderToolArgsSchema,
   toggleManualPaymentMethodForAgent,
   toggleShippingZoneStatusForAgent,
   updateMinOrderSettingsForAgent,
@@ -60,6 +72,7 @@ export const shippingPaymentsModule: PlatformModule = {
         type: 'object',
         properties: {},
       },
+      inputSchema: shippingPaymentsSummaryToolArgsSchema,
       requiredPermissions: ['shipping:read', 'payments:read'],
       isMutating: false,
       execute: async (ctx) => {
@@ -91,6 +104,7 @@ export const shippingPaymentsModule: PlatformModule = {
         },
         required: ['zoneIdentifier', 'isActive'],
       },
+      inputSchema: shippingToggleZoneToolArgsSchema,
       requiredPermissions: ['shipping:write'],
       isMutating: true,
       requiresConfirmation: true,
@@ -130,6 +144,7 @@ export const shippingPaymentsModule: PlatformModule = {
         },
         required: ['methodIdentifier', 'isActive'],
       },
+      inputSchema: paymentsToggleManualMethodToolArgsSchema,
       requiredPermissions: ['payments:write'],
       isMutating: true,
       requiresConfirmation: true,
@@ -169,6 +184,7 @@ export const shippingPaymentsModule: PlatformModule = {
           delivery: { type: 'number', description: 'Monto mínimo específico para delivery.' },
         },
       },
+      inputSchema: shippingUpdateMinOrderToolArgsSchema,
       requiredPermissions: ['shipping:write'],
       isMutating: true,
       requiresConfirmation: true,

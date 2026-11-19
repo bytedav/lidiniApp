@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import type { ZodTypeAny } from 'zod';
 
 /**
  * Niveles de plan soportados en `PlanConfig.planKey` (prisma/schema.prisma).
@@ -40,6 +41,9 @@ export type ModulePermission =
   | 'reports:read'
   | 'billing:read'
   | 'billing:write'
+  | 'media:read'
+  | 'media:write'
+  | 'auth:read'
   | 'admin:all';
 
 export type ModuleActorRole =
@@ -97,6 +101,7 @@ export interface ModuleToolDefinition<
   name: string;
   description: string;
   parameters: ModuleToolParametersSchema;
+  inputSchema?: ZodTypeAny;
   requiredPermissions: ModulePermission[];
   /** Si es true, muta estado de negocio y puede requerir confirmación previa del dueño. */
   isMutating?: boolean;

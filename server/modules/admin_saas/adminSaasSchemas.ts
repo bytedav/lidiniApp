@@ -1,0 +1,104 @@
+import { z } from 'zod';
+
+export const createFeedbackRequestSchema = z.object({
+  storeSlug: z.string().optional().nullable(),
+  message: z.string().trim().min(1, 'Falta el mensaje'),
+});
+
+export const deleteAdminNewsRequestSchema = z.object({
+  newsId: z.string().trim().min(1, 'Falta newsId'),
+});
+
+export const deleteAdminStoreRequestSchema = z.object({
+  storeId: z.string().trim().min(1, 'Falta storeId'),
+  hardDelete: z.boolean().optional(),
+});
+
+export const reviewAdminRechargeRequestSchema = z.object({
+  txId: z.string().trim().min(1, 'Faltan parámetros requeridos (txId, newStatus)'),
+  newStatus: z.enum(['completado', 'rechazado']),
+  adminNotes: z.string().optional().nullable(),
+  badge: z.string().optional().nullable(),
+});
+
+export const updateAdminSaasConfigRequestSchema = z.object({}).passthrough();
+
+export const updateAdminStoreNotesRequestSchema = z.object({
+  storeId: z.string().trim().min(1, 'Falta storeId'),
+  adminNotes: z.string().optional().nullable(),
+});
+
+export const adjustAdminStoreBalanceRequestSchema = z.object({
+  storeId: z.string().trim().min(1, 'Falta storeId'),
+  mode: z.enum(['credit', 'debit']).optional().default('credit'),
+  amount: z
+    .any()
+    .transform((v) => Number(v))
+    .refine((n) => Number.isFinite(n) && n > 0, { message: 'El monto debe ser mayor a 0' }),
+  bonusAmount: z
+    .any()
+    .optional()
+    .transform((v) => (v === undefined || v === null || v === '' ? 0 : Number(v)))
+    .refine((n) => Number.isFinite(n), { message: 'Bono inválido' }),
+  reason: z.string().trim().min(1, 'Debes indicar el motivo del movimiento'),
+});
+
+export const updateAdminStoreSubscriptionRequestSchema = z.object({
+  storeId: z.string().trim().min(1, 'Faltan parámetros requeridos (storeId, planName)'),
+  planName: z.string().trim().min(1, 'Faltan parámetros requeridos (storeId, planName)'),
+  billingCycle: z.string().optional().nullable(),
+  planExpiryDate: z.string().optional().nullable(),
+  planIsActive: z.boolean().optional().default(true),
+  reason: z.string().optional().nullable(),
+});
+
+export const upsertAdminRubroRequestSchema = z.object({
+  id: z.string().optional().nullable(),
+  name: z.string().trim().min(1, 'El nombre del rubro es obligatorio'),
+  sortOrder: z.coerce.number().optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const toggleAdminStoreStatusRequestSchema = z.object({
+  storeId: z.string().trim().min(1, 'Falta storeId'),
+  isDisabled: z.unknown().optional(),
+  reason: z.string().optional().nullable(),
+});
+
+export const updateAdminPlanRequestSchema = z.object({
+  planId: z.string().trim().min(1, 'Falta planId o planData'),
+  planData: z.record(z.string(), z.any()),
+});
+
+export const upsertAdminNewsRequestSchema = z.object({
+  id: z.string().optional().nullable(),
+  badge: z.string().optional().nullable(),
+  title: z.string().trim().min(1, 'El título y la descripción son obligatorios'),
+  description: z.string().trim().min(1, 'El título y la descripción son obligatorios'),
+  targetAudience: z.string().optional().nullable(),
+  isPublished: z.boolean().optional(),
+  storeId: z.string().optional().nullable(),
+});
+
+export const updateAdminUserRoleRequestSchema = z.object({
+  userId: z.string().trim().min(1, 'Falta userId'),
+  role: z.string().optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const runR2AuditRequestSchema = z.object({
+  dryRun: z.boolean().optional(),
+  graceMinutes: z.number().finite().optional(),
+  checkExternalUrls: z.boolean().optional(),
+});
+
+export const runDbOrphansAuditRequestSchema = z.object({
+  dryRun: z.boolean().optional(),
+  cleanSoftDeletedStores: z.boolean().optional(),
+  cleanOrphanUsers: z.boolean().optional(),
+  cleanAuthOrphanUsers: z.boolean().optional(),
+});
+
+export const adminSaasGetMetricsToolArgsSchema = z.object({});
+
+export const adminSaasListPendingRechargesToolArgsSchema = z.object({});

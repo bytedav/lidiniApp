@@ -1,125 +1,43 @@
 import type { PrismaClient } from '@prisma/client';
 import { domainEventBus } from '../../core';
+import {
+  countPromotionOrderUses,
+  createPromotionHistoryInRepo,
+  deletePromotionFromRepo,
+  deletePromotionHistoryFromRepo,
+  findActivePromotionByCodeOrId,
+  findPromotionsAndHistoryByStore,
+  mapDbHistoryRow,
+  mapDbPromotionRow,
+  upsertPromotionInStoreRepo,
+} from './promotionsRepo';
+
+export { mapDbHistoryRow, mapDbPromotionRow };
 
 export interface PromotionsServiceDeps {
   prisma: PrismaClient;
   invalidateStoreLookupCache: (keyOrId?: string) => void;
 }
 
-const memoryPromotionsByStore = new Map<string, any[]>();
-const memoryPromotionHistoryByStore = new Map<string, any[]>();
-
-function hasDatabaseUrl(): boolean {
-  return Boolean(process.env.DATABASE_URL);
+export interface EvaluableOrderItem {
+  productId: string | null;
+  categoryId?: string | null;
+  price: number;
+  quantity: number;
 }
 
-export function mapDbPromotionRow(row: any) {
-  if (!row) return null;
-  const productIds: string[] = Array.isArray(row.promotionProducts)
-    ? row.promotionProducts.filter((pp: any) => !pp.isExcluded).map((pp: any) => String(pp.productId))
-    : Array.isArray(row.normalizedProductIds)
-      ? row.normalizedProductIds.map(String)
-      : [];
-  const excludedProductIds: string[] = Array.isArray(row.promotionProducts)
-    ? row.promotionProducts.filter((pp: any) => pp.isExcluded).map((pp: any) => String(pp.productId))
-    : Array.isArray(row.normalizedExcludedProductIds)
-      ? row.normalizedExcludedProductIds.map(String)
-      : [];
-  const categoryNames: string[] = Array.isArray(row.promotionCategories)
-    ? row.promotionCategories.map((pc: any) => String(pc?.category?.name || '')).filter(Boolean)
-    : Array.isArray(row.normalizedCategoryNames)
-      ? row.normalizedCategoryNames.map(String).filter(Boolean)
-      : [];
-
-  return {
-    id: String(row.id),
-    storeId: String(row.storeId || ''),
-    name: String(row.name || ''),
-    type: String(row.type || 'descuento'),
-    discountMode: row.discountMode ? String(row.discountMode) : 'porcentaje',
-    discountValue: row.discountValue != null ? Number(row.discountValue) : 0,
-    minPurchase: row.minPurchase != null ? Number(row.minPurchase) : null,
-    maxDiscountCap: row.maxDiscountCap != null ? Number(row.maxDiscountCap) : null,
-    buyQuantity: row.buyQuantity != null ? Number(row.buyQuantity) : undefined,
-    payQuantity: row.payQuantity != null ? Number(row.payQuantity) : undefined,
-    giftDescription: row.giftDescription != null ? String(row.giftDescription) : undefined,
-    scope: String(row.scope || 'todo_catalogo'),
-    productIds,
-    tagFilterMode: String(row.tagFilterMode || 'todos'),
-    categoryNames,
-    excludedProductIds,
-    firstPurchaseOnly: Boolean(row.firstPurchaseOnly),
-    code: row.code ? String(row.code) : null,
-    startDate: row.startDate ? String(row.startDate) : null,
-    endDate: row.endDate ? String(row.endDate) : null,
-    maxTotalUses: row.maxTotalUses != null ? Number(row.maxTotalUses) : null,
-    maxUsesPerCustomer: row.maxUsesPerCustomer != null ? Number(row.maxUsesPerCustomer) : null,
-    isActive: row.isActive !== false,
-    createdAt:
-      row.createdAt instanceof Date
-        ? row.createdAt.toISOString()
-        : String(row.createdAt || new Date().toISOString()),
-    updatedAt:
-      row.updatedAt instanceof Date
-        ? row.updatedAt.toISOString()
-        : String(row.updatedAt || new Date().toISOString()),
-  };
-}
-
-export function mapDbHistoryRow(row: any) {
-  if (!row) return null;
-  let prevPromo: any = null;
-  if (row.previousPromotion) {
-    if (typeof row.previousPromotion === 'string') {
-      try {
-        prevPromo = JSON.parse(row.previousPromotion);
-      } catch {
-        prevPromo = null;
-      }
-    } else {
-      prevPromo = row.previousPromotion;
-    }
-  }
-  return {
-    id: String(row.id),
-    action: String(row.action || 'create'),
-    summary: String(row.summary || ''),
-    actorLabel: String(row.actorLabel || 'Tú · desde el panel'),
-    targetPromotionId: String(row.targetPromotionId || ''),
-    previousPromotion: prevPromo,
-    createdAt:
-      row.createdAt instanceof Date
-        ? row.createdAt.toISOString()
-        : String(row.createdAt || new Date().toISOString()),
-  };
+export interface PromotionEvaluationResult {
+  applied: boolean;
+  promotionId: string | null;
+  promotionName: string | null;
+  discountAmount: number;
+  freeShipping: boolean;
+  giftDescription: string | null;
+  reason?: string;
 }
 
 export async function listStorePromotionsAndHistory(prisma: PrismaClient, storeId: string) {
-  if (!hasDatabaseUrl()) {
-    return {
-      promotions: [...(memoryPromotionsByStore.get(storeId) || [])],
-      history: [...(memoryPromotionHistoryByStore.get(storeId) || [])],
-    };
-  }
-  const [promoRows, histRows] = await Promise.all([
-    prisma.promotion.findMany({
-      where: { storeId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        promotionProducts: { select: { productId: true, isExcluded: true } },
-        promotionCategories: { include: { category: { select: { name: true } } } },
-      },
-    }),
-    prisma.promotionHistory.findMany({
-      where: { storeId },
-      orderBy: { createdAt: 'desc' },
-      take: 10,
-    }),
-  ]);
-  return {
-    promotions: (promoRows || []).map(mapDbPromotionRow).filter(Boolean),
-    history: (histRows || []).map(mapDbHistoryRow).filter(Boolean),
-  };
+  return findPromotionsAndHistoryByStore(prisma, storeId);
 }
 
 export async function upsertPromotionRecord(prisma: PrismaClient, storeId: string, p: any) {
@@ -174,126 +92,7 @@ export async function upsertPromotionRecord(prisma: PrismaClient, storeId: strin
     updatedAt: nowIso,
   };
 
-  if (!hasDatabaseUrl()) {
-    const list = memoryPromotionsByStore.get(storeId) || [];
-    const idx = list.findIndex((item) => item.id === normalized.id);
-    if (idx >= 0) {
-      list[idx] = { ...normalized, createdAt: list[idx].createdAt };
-    } else {
-      list.unshift(normalized);
-    }
-    memoryPromotionsByStore.set(storeId, list);
-    return normalized;
-  }
-
-  const updateFields = {
-    name: normalized.name,
-    type: normalized.type,
-    discountMode: normalized.discountMode,
-    discountValue: normalized.discountValue,
-    minPurchase: normalized.minPurchase,
-    maxDiscountCap: normalized.maxDiscountCap,
-    buyQuantity: normalized.buyQuantity,
-    payQuantity: normalized.payQuantity,
-    giftDescription: normalized.giftDescription,
-    scope: normalized.scope,
-    tagFilterMode: normalized.tagFilterMode,
-    firstPurchaseOnly: normalized.firstPurchaseOnly,
-    code: normalized.code,
-    startDate: normalized.startDate,
-    endDate: normalized.endDate,
-    maxTotalUses: normalized.maxTotalUses,
-    maxUsesPerCustomer: normalized.maxUsesPerCustomer,
-    isActive: normalized.isActive,
-  };
-
-  const requestedProductIds = Array.from(
-    new Set<string>((normalized.productIds as unknown[]).map((id) => String(id)).filter(Boolean))
-  );
-  const requestedExcludedIds = Array.from(
-    new Set<string>(
-      (normalized.excludedProductIds as unknown[])
-        .map((id) => String(id))
-        .filter((id) => Boolean(id) && !requestedProductIds.includes(id))
-    )
-  );
-  const allCandidateProdIds = [...requestedProductIds, ...requestedExcludedIds];
-
-  const [validProdRows, storeCats] = await Promise.all([
-    allCandidateProdIds.length > 0
-      ? prisma.product.findMany({
-          where: { storeId, id: { in: allCandidateProdIds } },
-          select: { id: true },
-        })
-      : Promise.resolve([]),
-    normalized.categoryNames.length > 0
-      ? prisma.category.findMany({
-          where: { storeId },
-          select: { id: true, name: true },
-        })
-      : Promise.resolve([]),
-  ]);
-
-  const validProdSet = new Set(validProdRows.map((pr) => pr.id));
-  const syncedProductIds = requestedProductIds.filter((id) => validProdSet.has(id));
-  const syncedExcludedIds = requestedExcludedIds.filter((id) => validProdSet.has(id));
-
-  const catByLowerName = new Map(storeCats.map((c) => [c.name.trim().toLowerCase(), c]));
-  const matchedCatRows: Array<{ id: string; name: string }> = [];
-  const seenCatIds = new Set<string>();
-  for (const rawName of normalized.categoryNames) {
-    const matched = catByLowerName.get(String(rawName || '').trim().toLowerCase());
-    if (matched && !seenCatIds.has(matched.id)) {
-      seenCatIds.add(matched.id);
-      matchedCatRows.push(matched);
-    }
-  }
-
-  const syncedCategoryNames = matchedCatRows.length > 0 ? matchedCatRows.map((c) => c.name) : [];
-
-  const createdDate = new Date(normalized.createdAt);
-  await prisma.$transaction(async (tx) => {
-    await tx.promotion.upsert({
-      where: { id: normalized.id },
-      create: {
-        id: normalized.id,
-        storeId,
-        ...updateFields,
-        createdAt: Number.isNaN(createdDate.getTime()) ? new Date() : createdDate,
-      },
-      update: updateFields,
-    });
-    await tx.promotionProduct.deleteMany({ where: { promotionId: normalized.id } });
-    await tx.promotionCategory.deleteMany({ where: { promotionId: normalized.id } });
-    const ppRows = [
-      ...syncedProductIds.map((productId) => ({
-        promotionId: normalized.id,
-        productId,
-        isExcluded: false,
-      })),
-      ...syncedExcludedIds.map((productId) => ({
-        promotionId: normalized.id,
-        productId,
-        isExcluded: true,
-      })),
-    ];
-    if (ppRows.length > 0) {
-      await tx.promotionProduct.createMany({ data: ppRows, skipDuplicates: true });
-    }
-    if (matchedCatRows.length > 0) {
-      await tx.promotionCategory.createMany({
-        data: matchedCatRows.map((c) => ({ promotionId: normalized.id, categoryId: c.id })),
-        skipDuplicates: true,
-      });
-    }
-  });
-
-  return {
-    ...normalized,
-    productIds: syncedProductIds,
-    excludedProductIds: syncedExcludedIds,
-    categoryNames: syncedCategoryNames,
-  };
+  return upsertPromotionInStoreRepo(prisma, storeId, normalized);
 }
 
 export async function appendPromotionHistory(
@@ -318,25 +117,148 @@ export async function appendPromotionHistory(
     createdAt: new Date().toISOString(),
   };
 
-  if (!hasDatabaseUrl()) {
-    const list = memoryPromotionHistoryByStore.get(storeId) || [];
-    list.unshift(histEntry);
-    memoryPromotionHistoryByStore.set(storeId, list.slice(0, 10));
-    return histEntry;
+  return createPromotionHistoryInRepo(prisma, storeId, histEntry);
+}
+
+/**
+ * Evaluador único y determinístico de promociones y cupones para Web, Caja y Chatbot.
+ * Soporta `descuento` (porcentaje/monto fijo + tope), `2x1`/NxM, `envio_gratis`, `regalo`,
+ * alcance (`todo_catalogo`, `productos`, `categorias`), exclusiones, vigencia y límites de uso.
+ */
+export async function evaluatePromotionForOrder(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    couponCode?: string | null;
+    promotionId?: string | null;
+    items: EvaluableOrderItem[];
+    itemsSubtotal: number;
+    customerId?: string | null;
+    customerPhone?: string | null;
+  }
+): Promise<PromotionEvaluationResult> {
+  const empty: PromotionEvaluationResult = {
+    applied: false,
+    promotionId: null,
+    promotionName: null,
+    discountAmount: 0,
+    freeShipping: false,
+    giftDescription: null,
+  };
+
+  const promo = await findActivePromotionByCodeOrId(prisma, params.storeId, {
+    couponCode: params.couponCode,
+    promotionId: params.promotionId,
+  });
+  if (!promo || promo.isActive === false) {
+    return { ...empty, reason: 'PROMOTION_NOT_FOUND' };
   }
 
-  await prisma.promotionHistory.create({
-    data: {
-      id: histEntry.id,
-      storeId,
-      action: histEntry.action,
-      summary: histEntry.summary,
-      actorLabel: histEntry.actorLabel,
-      targetPromotionId: histEntry.targetPromotionId,
-      previousPromotion: histEntry.previousPromotion ?? undefined,
-    },
+  const nowMs = Date.now();
+  if (promo.startDate && !Number.isNaN(Date.parse(promo.startDate)) && Date.parse(promo.startDate) > nowMs) {
+    return { ...empty, reason: 'PROMOTION_NOT_STARTED' };
+  }
+  if (promo.endDate && !Number.isNaN(Date.parse(promo.endDate)) && Date.parse(promo.endDate) < nowMs) {
+    return { ...empty, reason: 'PROMOTION_EXPIRED' };
+  }
+
+  if (promo.maxTotalUses != null || promo.maxUsesPerCustomer != null || promo.firstPurchaseOnly) {
+    const usage = await countPromotionOrderUses(
+      prisma,
+      params.storeId,
+      promo.id,
+      params.customerId,
+      params.customerPhone
+    );
+    if (promo.firstPurchaseOnly && usage.customerHasPreviousOrders) {
+      return { ...empty, reason: 'FIRST_PURCHASE_ONLY' };
+    }
+    if (promo.maxTotalUses != null && usage.totalUses >= Number(promo.maxTotalUses)) {
+      return { ...empty, reason: 'MAX_TOTAL_USES_REACHED' };
+    }
+    if (promo.maxUsesPerCustomer != null && usage.customerUses >= Number(promo.maxUsesPerCustomer)) {
+      return { ...empty, reason: 'MAX_CUSTOMER_USES_REACHED' };
+    }
+  }
+
+  const excludedSet = new Set<string>(Array.isArray(promo.excludedProductIds) ? promo.excludedProductIds : []);
+  const targetProdSet = new Set<string>(Array.isArray(promo.productIds) ? promo.productIds : []);
+  const targetCatSet = new Set<string>(Array.isArray(promo.categoryIds) ? promo.categoryIds : []);
+
+  const isScopedToProducts =
+    (promo.scope === 'productos' || promo.scope === 'productos_especificos') && targetProdSet.size > 0;
+  const isScopedToCategories =
+    (promo.scope === 'categorias' || promo.scope === 'categorias_especificas') && targetCatSet.size > 0;
+
+  const eligibleItems = (params.items || []).filter((it) => {
+    if (it.productId && excludedSet.has(it.productId)) return false;
+    if (isScopedToProducts) {
+      return Boolean(it.productId && targetProdSet.has(it.productId));
+    }
+    if (isScopedToCategories) {
+      return Boolean(it.categoryId && targetCatSet.has(it.categoryId));
+    }
+    return true;
   });
-  return histEntry;
+
+  if (eligibleItems.length === 0) {
+    return { ...empty, reason: 'NO_ELIGIBLE_ITEMS' };
+  }
+
+  const eligibleSubtotal = eligibleItems.reduce(
+    (sum, it) => sum + Math.max(0, Number(it.price) || 0) * Math.max(1, Number(it.quantity) || 1),
+    0
+  );
+  const minPurchase = Number(promo.minPurchase || 0);
+  if (params.itemsSubtotal < minPurchase) {
+    return { ...empty, reason: 'MIN_PURCHASE_NOT_MET' };
+  }
+
+  let discountAmount = 0;
+  let freeShipping = false;
+  let giftDescription: string | null = null;
+
+  if (promo.type === '2x1') {
+    const buyQty = Math.max(2, Number(promo.buyQuantity || 2));
+    const payQty = Math.min(buyQty - 1, Math.max(1, Number(promo.payQuantity || 1)));
+    const freePerGroup = buyQty - payQty;
+    const expandedUnitPrices: number[] = [];
+    for (const it of eligibleItems) {
+      const unitPrice = Math.max(0, Number(it.price) || 0);
+      const qty = Math.max(1, Math.floor(Number(it.quantity) || 1));
+      for (let i = 0; i < qty; i++) {
+        expandedUnitPrices.push(unitPrice);
+      }
+    }
+    expandedUnitPrices.sort((a, b) => a - b);
+    const totalFreeUnits = Math.floor(expandedUnitPrices.length / buyQty) * freePerGroup;
+    for (let i = 0; i < totalFreeUnits; i++) {
+      discountAmount += expandedUnitPrices[i] || 0;
+    }
+  } else if (promo.type === 'envio_gratis') {
+    freeShipping = true;
+  } else if (promo.type === 'regalo') {
+    giftDescription = promo.giftDescription ? String(promo.giftDescription) : promo.name;
+  } else {
+    const val = Math.max(0, Number(promo.discountValue || 0));
+    const base = isScopedToProducts || isScopedToCategories ? eligibleSubtotal : params.itemsSubtotal;
+    let calc = promo.discountMode === 'porcentaje' ? (base * val) / 100 : val;
+    if (promo.maxDiscountCap != null && Number(promo.maxDiscountCap) > 0) {
+      calc = Math.min(calc, Number(promo.maxDiscountCap));
+    }
+    discountAmount = Math.min(params.itemsSubtotal, Math.max(0, Number(calc.toFixed(2))));
+  }
+
+  discountAmount = Math.min(params.itemsSubtotal, Math.max(0, Number(discountAmount.toFixed(2))));
+
+  return {
+    applied: discountAmount > 0 || freeShipping || Boolean(giftDescription),
+    promotionId: promo.id,
+    promotionName: promo.name,
+    discountAmount,
+    freeShipping,
+    giftDescription,
+  };
 }
 
 /**
@@ -406,32 +328,12 @@ export async function undoPromotionHistoryEntry(
   }
 
   if (entry.action === 'create' || entry.action === 'duplicate') {
-    if (!hasDatabaseUrl()) {
-      const list = memoryPromotionsByStore.get(storeId) || [];
-      memoryPromotionsByStore.set(
-        storeId,
-        list.filter((item) => item.id !== entry.targetPromotionId)
-      );
-    } else {
-      await prisma.promotion.deleteMany({
-        where: { storeId, id: entry.targetPromotionId },
-      });
-    }
+    await deletePromotionFromRepo(prisma, storeId, entry.targetPromotionId);
   } else if (entry.previousPromotion) {
     await upsertPromotionRecord(prisma, storeId, entry.previousPromotion);
   }
 
-  if (!hasDatabaseUrl()) {
-    const hist = memoryPromotionHistoryByStore.get(storeId) || [];
-    memoryPromotionHistoryByStore.set(
-      storeId,
-      hist.filter((h) => h.id !== historyId)
-    );
-  } else {
-    await prisma.promotionHistory.deleteMany({
-      where: { storeId, id: historyId },
-    });
-  }
+  await deletePromotionHistoryFromRepo(prisma, storeId, historyId);
 
   invalidateStoreLookupCache(storeId);
   const updated = await listStorePromotionsAndHistory(prisma, storeId);
@@ -517,17 +419,7 @@ export async function deletePromotionRecord(
   const existing = currentData.promotions.find((item: any) => item && item.id === promoId);
   if (!existing) return null;
 
-  if (!hasDatabaseUrl()) {
-    const list = memoryPromotionsByStore.get(storeId) || [];
-    memoryPromotionsByStore.set(
-      storeId,
-      list.filter((item) => item.id !== promoId)
-    );
-  } else {
-    await prisma.promotion.deleteMany({
-      where: { storeId, id: promoId },
-    });
-  }
+  await deletePromotionFromRepo(prisma, storeId, promoId);
 
   await appendPromotionHistory(prisma, storeId, {
     action: 'delete',

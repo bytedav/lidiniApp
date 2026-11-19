@@ -1,5 +1,29 @@
 import type { PrismaClient } from '@prisma/client';
 import { domainEventBus } from '../../core';
+import { evaluatePromotionForOrder } from '../promotions';
+import {
+  applyOrderPatchTransactionInRepo,
+  createOrderRecordInRepo,
+  createStoreCustomerEventSafeInRepo,
+  createStoreCustomerInRepo,
+  deleteOrderAtomicSqlInRepo,
+  deleteOrderByIdInRepo,
+  findActiveShippingZonesWithTypesInRepo,
+  findOrderByIdentifierInRepo,
+  findOrderForDeleteFallbackInRepo,
+  findOrderForPublicTrackingInRepo,
+  findPublicAvailableStoreProductsInRepo,
+  findStoreConversationByIdInRepo,
+  findStoreCustomerByIdInRepo,
+  findStoreCustomerByPhoneOrNameInRepo,
+  findStoreOrdersForAgentInRepo,
+  findStoreProductsImagesByIdsInRepo,
+  findStoreProductsWithVariantsByIdsInRepo,
+  findStorePromotionByIdInRepo,
+  generateNextStoreOrderNumberInRepo,
+  updateOrderWithHistoryInRepo,
+  updateStoreCustomerActivityInRepo,
+} from './ordersRepo';
 
 export type ServerWorkflowStage =
   | 'en_validacion'
@@ -99,17 +123,7 @@ export async function generateNextStoreOrderNumber(
   prisma: PrismaClient,
   storeId: string
 ): Promise<string> {
-  try {
-    const rows = await prisma.$queryRawUnsafe<Array<{ maxnum: string | null }>>(
-      `SELECT COALESCE(MAX(CASE WHEN "orderNumber" ~ '^\\d+$' THEN "orderNumber"::bigint ELSE 0 END), 0)::text AS maxnum
-       FROM "orders" WHERE "storeId" = $1`,
-      storeId
-    );
-    const maxNum = Number(rows?.[0]?.maxnum || 0);
-    return String(Math.max(177500, maxNum) + 1);
-  } catch {
-    return String(Math.floor(177500 + Math.random() * 80000));
-  }
+  return generateNextStoreOrderNumberInRepo(prisma, storeId);
 }
 
 export function serializeFullOrder(order: any) {
@@ -290,32 +304,26 @@ export async function applyOrderStatusTransition(
       ? `${STAGE_LABELS_ES[prevStage] || existing.status} → ${STAGE_LABELS_ES[nextStage] || cleanStatus}`
       : `Estado: ${cleanStatus}`);
 
-  const updated = await prisma.order.update({
-    where: { id: existing.id },
+  const updated = await updateOrderWithHistoryInRepo(prisma, {
+    orderId: existing.id,
     data: {
       status: cleanStatus as any,
       workflowStage: nextStage as any,
       ...(cleanReason ? { rejectionReason: cleanReason } : {}),
       ...(cleanComment ? { rejectionComment: cleanComment } : {}),
-      history: {
-        create: {
-          action:
-            nextStage === 'rechazado'
-              ? 'rejected'
-              : nextStage === 'cancelado'
-                ? 'cancelled'
-                : 'status_changed',
-          fromStage: prevStage,
-          toStage: nextStage,
-          title: historyTitle,
-          details: historyDetails,
-          actor: resolvedActor,
-        },
-      },
     },
-    include: {
-      items: true,
-      history: { orderBy: { createdAt: 'desc' } },
+    historyEntry: {
+      action:
+        nextStage === 'rechazado'
+          ? 'rejected'
+          : nextStage === 'cancelado'
+            ? 'cancelled'
+            : 'status_changed',
+      fromStage: prevStage,
+      toStage: nextStage,
+      title: historyTitle,
+      details: historyDetails,
+      actor: resolvedActor,
     },
   });
 
@@ -405,8 +413,8 @@ export async function bulkApplyOrdersStatusTransition(
     const prevStage =
       (o.workflowStage as ServerWorkflowStage) || mapDbStatusToDefaultStage(o.status);
 
-    const upd = await prisma.order.update({
-      where: { id: o.id },
+    const upd = await updateOrderWithHistoryInRepo(prisma, {
+      orderId: o.id,
       data: {
         status: resolvedStatus as any,
         workflowStage: resolvedStage as any,
@@ -416,20 +424,14 @@ export async function bulkApplyOrdersStatusTransition(
         ...(typeof rejectionComment === 'string' && rejectionComment.trim()
           ? { rejectionComment: rejectionComment.trim() }
           : {}),
-        history: {
-          create: {
-            action: resolvedStage === 'rechazado' ? 'rejected' : 'status_changed',
-            fromStage: prevStage,
-            toStage: resolvedStage,
-            title: `Actualización masiva: ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
-            details: `${STAGE_LABELS_ES[prevStage] || o.status} → ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
-            actor: 'Tienda',
-          },
-        },
       },
-      include: {
-        items: true,
-        history: { orderBy: { createdAt: 'desc' } },
+      historyEntry: {
+        action: resolvedStage === 'rechazado' ? 'rejected' : 'status_changed',
+        fromStage: prevStage,
+        toStage: resolvedStage,
+        title: `Actualización masiva: ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
+        details: `${STAGE_LABELS_ES[prevStage] || o.status} → ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
+        actor: 'Tienda',
       },
     });
     updatedOrders.push(serializeFullOrder(upd));
@@ -602,10 +604,11 @@ export async function patchFullOrder(
       : Number(existing.discountAmount || 0);
 
   if (updateData.promotionId) {
-    const validPromo = await prisma.promotion.findFirst({
-      where: { id: String(updateData.promotionId), storeId: existing.storeId },
-      select: { id: true, name: true },
-    });
+    const validPromo = await findStorePromotionByIdInRepo(
+      prisma,
+      existing.storeId,
+      String(updateData.promotionId)
+    );
     if (!validPromo) {
       updateData.promotionId = null;
     } else if (body.promotionName === undefined && !existing.promotionName) {
@@ -646,12 +649,7 @@ export async function patchFullOrder(
           .filter(Boolean)
       )
     );
-    const dbProds = pIds.length
-      ? await prisma.product.findMany({
-          where: { id: { in: pIds }, storeId: existing.storeId },
-          select: { id: true, images: true },
-        })
-      : [];
+    const dbProds = await findStoreProductsImagesByIdsInRepo(prisma, existing.storeId, pIds);
     const imgMap = new Map<string, string | null>();
     for (const p of dbProds) {
       imgMap.set(p.id, Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null);
@@ -766,35 +764,11 @@ export async function patchFullOrder(
     );
   }
 
-  const updatedOrder = await prisma.$transaction(async (tx) => {
-    if (replacementItems) {
-      await tx.orderItem.deleteMany({ where: { orderId } });
-    }
-    return tx.order.update({
-      where: { id: orderId },
-      data: {
-        ...updateData,
-        ...(replacementItems ? { items: { create: replacementItems } } : {}),
-        ...(historyEvents.length > 0
-          ? {
-              history: {
-                create: historyEvents.map((ev) => ({
-                  action: ev.action,
-                  fromStage: ev.fromStage || null,
-                  toStage: ev.toStage || null,
-                  title: ev.title,
-                  details: ev.details || null,
-                  actor: 'Tienda',
-                })),
-              },
-            }
-          : {}),
-      },
-      include: {
-        items: true,
-        history: { orderBy: { createdAt: 'desc' } },
-      },
-    });
+  const updatedOrder = await applyOrderPatchTransactionInRepo(prisma, {
+    orderId,
+    updateData,
+    replacementItems,
+    historyEvents,
   });
 
   if (stageChanged || (updateData.status && updateData.status !== existing.status)) {
@@ -889,6 +863,8 @@ export async function createFullOrder(
   let calculatedAmount = 0;
   let resolvedShippingCost = Math.max(0, Number(providedShippingCost) || 0);
   let resolvedDiscountAmount = Math.max(0, Number(providedDiscountAmount) || 0);
+  let evaluatedPromotionId: string | null = null;
+  let evaluatedPromotionName: string | null = null;
 
   if (process.env.DATABASE_URL && !isOwnerOrAdminCaller) {
     const productIds: string[] = Array.from(
@@ -909,20 +885,11 @@ export async function createFullOrder(
       };
     }
 
-    const dbProducts = await prisma.product.findMany({
-      where: {
-        id: { in: productIds },
-        storeId: targetStoreId,
-        isArchived: false,
-      },
-      include: {
-        variants: {
-          include: {
-            options: true,
-          },
-        },
-      },
-    });
+    const dbProducts = await findPublicAvailableStoreProductsInRepo(
+      prisma,
+      targetStoreId,
+      productIds
+    );
     const productMap = new Map<string, (typeof dbProducts)[number]>();
     for (const p of dbProducts) {
       productMap.set(p.id, p);
@@ -930,6 +897,12 @@ export async function createFullOrder(
 
     const requestedProductTotals = new Map<string, number>();
     const requestedOptionTotals = new Map<string, { qty: number; productId: string }>();
+    const evaluableItems: Array<{
+      productId: string | null;
+      categoryId: string | null;
+      price: number;
+      quantity: number;
+    }> = [];
     let itemsSubtotal = 0;
 
     for (const it of items) {
@@ -991,6 +964,12 @@ export async function createFullOrder(
       const unitPrice = Math.max(0, Number(dbProduct.price) + optionsDelta);
 
       itemsSubtotal += unitPrice * qty;
+      evaluableItems.push({
+        productId: dbProduct.id,
+        categoryId: dbProduct.categoryId ?? null,
+        price: unitPrice,
+        quantity: qty,
+      });
       normalizedItems.push({
         name: String(it.name || dbProduct.name).trim(),
         price: unitPrice,
@@ -1041,36 +1020,24 @@ export async function createFullOrder(
     }
 
     let discountAmount = 0;
+    let freeShippingFromPromo = false;
     const cleanCouponCode = typeof couponCode === 'string' ? couponCode.trim() : '';
-    if (cleanCouponCode) {
-      const promoMatch = await prisma.promotion.findFirst({
-        where: {
-          storeId: targetStoreId,
-          code: { equals: cleanCouponCode, mode: 'insensitive' },
-          type: 'descuento',
-          isActive: true,
-        },
+    const cleanPromoId = typeof promotionId === 'string' ? promotionId.trim() : '';
+    if (cleanCouponCode || cleanPromoId) {
+      const promoEval = await evaluatePromotionForOrder(prisma, {
+        storeId: targetStoreId,
+        couponCode: cleanCouponCode || null,
+        promotionId: cleanPromoId || null,
+        items: evaluableItems,
+        itemsSubtotal,
+        customerId: typeof providedCustomerId === 'string' ? providedCustomerId.trim() : null,
+        customerPhone: customerPhone ? String(customerPhone).trim() : null,
       });
-      if (promoMatch) {
-        const nowMs = Date.now();
-        const minPurchase = Number(promoMatch.minPurchase || 0);
-        const notStarted =
-          promoMatch.startDate &&
-          !isNaN(Date.parse(promoMatch.startDate)) &&
-          Date.parse(promoMatch.startDate) > nowMs;
-        const isExpired =
-          promoMatch.endDate &&
-          !isNaN(Date.parse(promoMatch.endDate)) &&
-          Date.parse(promoMatch.endDate) < nowMs;
-        if (!notStarted && !isExpired && itemsSubtotal >= minPurchase) {
-          const val = Number(promoMatch.discountValue || 0);
-          let calc =
-            promoMatch.discountMode === 'porcentaje' ? (itemsSubtotal * val) / 100 : val;
-          if (promoMatch.maxDiscountCap != null && Number(promoMatch.maxDiscountCap) > 0) {
-            calc = Math.min(calc, Number(promoMatch.maxDiscountCap));
-          }
-          discountAmount = Math.min(itemsSubtotal, Math.max(0, Number(calc.toFixed(2))));
-        }
+      if (promoEval.applied) {
+        discountAmount = promoEval.discountAmount;
+        freeShippingFromPromo = promoEval.freeShipping;
+        evaluatedPromotionId = promoEval.promotionId;
+        evaluatedPromotionName = promoEval.promotionName;
       }
     }
     resolvedDiscountAmount = discountAmount;
@@ -1091,22 +1058,14 @@ export async function createFullOrder(
       normalizedDelivery.includes('tienda');
 
     if (
+      !freeShippingFromPromo &&
       !isPickupSelected &&
       (normalizedDelivery.includes('envio') ||
         normalizedDelivery.includes('domicilio') ||
         normalizedCarrier ||
         normalizedDelivery)
     ) {
-      const activeZones = await prisma.shippingZone.findMany({
-        where: { storeId: targetStoreId, isActive: true },
-        orderBy: { sortOrder: 'asc' },
-        include: {
-          deliveryTypes: {
-            where: { isReady: true },
-            orderBy: { sortOrder: 'asc' },
-          },
-        },
-      });
+      const activeZones = await findActiveShippingZonesWithTypesInRepo(prisma, targetStoreId);
       const allReadyTypes = activeZones.flatMap((z) => z.deliveryTypes || []);
       const matchedDeliveryType = allReadyTypes.find((dt) => {
         const tplName = normalizeStr(dt.template);
@@ -1148,18 +1107,7 @@ export async function createFullOrder(
           .filter(Boolean)
       )
     );
-    const dbProds = pIds.length
-      ? await prisma.product.findMany({
-          where: { id: { in: pIds }, storeId: targetStoreId },
-          include: {
-            variants: {
-              include: {
-                options: true,
-              },
-            },
-          },
-        })
-      : [];
+    const dbProds = await findStoreProductsWithVariantsByIdsInRepo(prisma, targetStoreId, pIds);
     const imgMap = new Map<string, string | null>();
     const ownerProductMap = new Map<string, (typeof dbProds)[number]>();
     for (const p of dbProds) {
@@ -1325,20 +1273,19 @@ export async function createFullOrder(
   if (process.env.DATABASE_URL && !isTestOrder) {
     try {
       if (providedCustomerId && typeof providedCustomerId === 'string') {
-        const matchedById = await prisma.storeCustomer.findFirst({
-          where: { id: providedCustomerId.trim(), storeId: targetStoreId },
-        });
+        const matchedById = await findStoreCustomerByIdInRepo(
+          prisma,
+          targetStoreId,
+          providedCustomerId.trim()
+        );
         if (matchedById) {
           resolvedCustomerId = matchedById.id;
-          await prisma.storeCustomer.update({
-            where: { id: matchedById.id },
-            data: {
-              lastActivityAt: new Date(),
-              ...(cleanCustName && !isGenericCounterName && !matchedById.name
-                ? { name: cleanCustName }
-                : {}),
-              ...(cleanCustEmail && !matchedById.email ? { email: cleanCustEmail } : {}),
-            },
+          await updateStoreCustomerActivityInRepo(prisma, matchedById.id, {
+            lastActivityAt: new Date(),
+            ...(cleanCustName && !isGenericCounterName && !matchedById.name
+              ? { name: cleanCustName }
+              : {}),
+            ...(cleanCustEmail && !matchedById.email ? { email: cleanCustEmail } : {}),
           });
         }
       }
@@ -1347,89 +1294,73 @@ export async function createFullOrder(
         !resolvedCustomerId &&
         (cleanCustPhone.length >= 5 || (cleanCustName && !isGenericCounterName))
       ) {
-        const existingCust = cleanCustPhone
-          ? await prisma.storeCustomer.findFirst({
-              where: { storeId: targetStoreId, phone: cleanCustPhone },
-            })
-          : await prisma.storeCustomer.findFirst({
-              where: {
-                storeId: targetStoreId,
-                phone: '',
-                name: { equals: cleanCustName, mode: 'insensitive' },
-              },
-            });
+        const existingCust = await findStoreCustomerByPhoneOrNameInRepo(
+          prisma,
+          targetStoreId,
+          cleanCustPhone,
+          cleanCustName
+        );
 
         if (existingCust) {
           resolvedCustomerId = existingCust.id;
-          await prisma.storeCustomer.update({
-            where: { id: existingCust.id },
-            data: {
-              lastActivityAt: new Date(),
-              ...(cleanCustName &&
-              !isGenericCounterName &&
-              (!existingCust.name || existingCust.name === existingCust.phone)
-                ? { name: cleanCustName }
-                : {}),
-              ...(cleanCustEmail && !existingCust.email ? { email: cleanCustEmail } : {}),
-            },
+          await updateStoreCustomerActivityInRepo(prisma, existingCust.id, {
+            lastActivityAt: new Date(),
+            ...(cleanCustName &&
+            !isGenericCounterName &&
+            (!existingCust.name || existingCust.name === existingCust.phone)
+              ? { name: cleanCustName }
+              : {}),
+            ...(cleanCustEmail && !existingCust.email ? { email: cleanCustEmail } : {}),
           });
         } else {
           const nowCust = new Date();
-          const newCust = await prisma.storeCustomer.create({
-            data: {
-              storeId: targetStoreId,
-              name: isGenericCounterName ? '' : cleanCustName,
-              phone: cleanCustPhone,
-              countryCode: '+51',
-              email: cleanCustEmail || null,
-              docType: customerDocType ? String(customerDocType).trim() : null,
-              docNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
-              ordersCount: 0,
-              totalSpent: 0,
-              lastOrderAt: null,
-              lastActivityAt: nowCust,
-            },
+          const newCust = await createStoreCustomerInRepo(prisma, {
+            storeId: targetStoreId,
+            name: isGenericCounterName ? '' : cleanCustName,
+            phone: cleanCustPhone,
+            countryCode: '+51',
+            email: cleanCustEmail || null,
+            docType: customerDocType ? String(customerDocType).trim() : null,
+            docNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
+            ordersCount: 0,
+            totalSpent: 0,
+            lastOrderAt: null,
+            lastActivityAt: nowCust,
           });
           resolvedCustomerId = newCust.id;
-          await prisma.storeCustomerEvent
-            .create({
-              data: {
-                storeId: targetStoreId,
-                customerId: newCust.id,
-                eventType: 'contacto_creado',
-                title: 'Contacto creado',
-                occurredAt: nowCust,
-              },
-            })
-            .catch(() => {});
+          await createStoreCustomerEventSafeInRepo(prisma, {
+            storeId: targetStoreId,
+            customerId: newCust.id,
+            eventType: 'contacto_creado',
+            title: 'Contacto creado',
+            occurredAt: nowCust,
+          });
         }
       }
 
       if (resolvedCustomerId) {
-        await prisma.storeCustomerEvent
-          .create({
-            data: {
-              storeId: targetStoreId,
-              customerId: resolvedCustomerId,
-              eventType: 'compra',
-              title: 'Última compra',
-              occurredAt: new Date(),
-            },
-          })
-          .catch(() => {});
+        await createStoreCustomerEventSafeInRepo(prisma, {
+          storeId: targetStoreId,
+          customerId: resolvedCustomerId,
+          eventType: 'compra',
+          title: 'Última compra',
+          occurredAt: new Date(),
+        });
       }
     } catch (custErr) {
       console.warn('No se pudo vincular store_customer en pedido:', custErr);
     }
   }
 
-  let validPromotionId: string | null = null;
-  let resolvedPromotionName: string | null = promotionName ? String(promotionName).trim() : null;
-  if (promotionId && typeof promotionId === 'string' && promotionId.trim()) {
-    const matchedPromo = await prisma.promotion.findFirst({
-      where: { id: promotionId.trim(), storeId: targetStoreId },
-      select: { id: true, name: true },
-    });
+  let validPromotionId: string | null = evaluatedPromotionId;
+  let resolvedPromotionName: string | null =
+    evaluatedPromotionName || (promotionName ? String(promotionName).trim() : null);
+  if (!validPromotionId && promotionId && typeof promotionId === 'string' && promotionId.trim()) {
+    const matchedPromo = await findStorePromotionByIdInRepo(
+      prisma,
+      targetStoreId,
+      promotionId.trim()
+    );
     if (matchedPromo) {
       validPromotionId = matchedPromo.id;
       if (!resolvedPromotionName) resolvedPromotionName = matchedPromo.name;
@@ -1442,17 +1373,17 @@ export async function createFullOrder(
     typeof chatbotConversationId === 'string' &&
     chatbotConversationId.trim()
   ) {
-    const matchedConv = await prisma.chatbotConversation.findFirst({
-      where: { id: chatbotConversationId.trim(), storeId: targetStoreId },
-      select: { id: true },
-    });
+    const matchedConv = await findStoreConversationByIdInRepo(
+      prisma,
+      targetStoreId,
+      chatbotConversationId.trim()
+    );
     if (matchedConv) {
       validConversationId = matchedConv.id;
     }
   }
 
-  const createdOrder = await prisma.order.create({
-    data: {
+  const createdOrder = await createOrderRecordInRepo(prisma, {
       ...(cleanOrderId ? { id: cleanOrderId } : {}),
       storeId: targetStoreId,
       orderNumber,
@@ -1505,11 +1436,6 @@ export async function createFullOrder(
           actor: resolvedOrigin,
         },
       },
-    },
-    include: {
-      items: true,
-      history: { orderBy: { createdAt: 'desc' } },
-    },
   });
 
   if (resolvedCustomerId) {
@@ -1595,14 +1521,7 @@ export async function listStoreOrdersForAgent(
     ];
   }
 
-  const rows = await prisma.order.findMany({
-    where,
-    orderBy: { createdAt: 'desc' },
-    take: limit,
-    include: {
-      items: true,
-    },
-  });
+  const rows = await findStoreOrdersForAgentInRepo(prisma, where, limit);
 
   return rows.map((o) => ({
     id: o.id,
@@ -1634,17 +1553,7 @@ export async function getOrderDetailForAgent(
   const clean = String(orderIdentifier || '').trim().replace(/^#/, '');
   if (!clean) return null;
 
-  const order = await prisma.order.findFirst({
-    where: {
-      storeId,
-      OR: [{ id: clean }, { orderNumber: clean }],
-    },
-    include: {
-      items: true,
-      history: { orderBy: { createdAt: 'desc' }, take: 15 },
-    },
-  });
-
+  const order = await findOrderByIdentifierInRepo(prisma, storeId, clean, true);
   return serializeFullOrder(order);
 }
 
@@ -1668,20 +1577,14 @@ export async function updateOrderStatusForAgent(
     return { ok: false as const, httpStatus: 400, error: 'Falta identificador de pedido' };
   }
 
-  const existing = await deps.prisma.order.findFirst({
-    where: {
-      storeId: params.storeId,
-      OR: [{ id: clean }, { orderNumber: clean }],
-    },
-    select: {
-      id: true,
-      storeId: true,
-      orderNumber: true,
-      status: true,
-      workflowStage: true,
-      paymentCondition: true,
-    },
-  });
+  const existing = (await findOrderByIdentifierInRepo(deps.prisma, params.storeId, clean, false)) as {
+    id: string;
+    storeId: string;
+    orderNumber: string | null;
+    status: string;
+    workflowStage: string;
+    paymentCondition: string;
+  } | null;
 
   if (!existing) {
     return { ok: false as const, httpStatus: 404, error: `Pedido "${params.orderIdentifier}" no encontrado` };
@@ -1695,4 +1598,134 @@ export async function updateOrderStatusForAgent(
     rejectionComment: params.rejectionComment,
     actor: params.actorLabel || 'Agente IA',
   });
+}
+
+/**
+ * Elimina un pedido verificando permisos de dueño/admin, suspensión y que no esté finalizado.
+ */
+export async function deleteAuthorizedOrder(
+  prisma: PrismaClient,
+  params: {
+    orderId: string;
+    auth: { isAdmin: boolean; user: { id: string }; dbUser?: { id: string } | null };
+    selfPauseReason: string;
+    isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+    isStoreAdminSuspended: (store: any) => boolean;
+  }
+): Promise<{ ok: false; httpStatus: number; error: string } | { ok: true }> {
+  const { orderId, auth, selfPauseReason, isStoreOwnerOrAdmin, isStoreAdminSuspended } = params;
+
+  if (process.env.DATABASE_URL) {
+    const r = await deleteOrderAtomicSqlInRepo(prisma, {
+      orderId,
+      isAdmin: auth.isAdmin,
+      authUserId: auth.user.id,
+      selfPauseReasonLower: selfPauseReason.toLowerCase(),
+      resolvedDbUserId: auth.dbUser?.id || auth.user.id,
+    });
+    if (!r || !r.found) {
+      return { ok: false, httpStatus: 404, error: 'Pedido no encontrado' };
+    }
+    if (!isStoreOwnerOrAdmin(auth, r.userId)) {
+      return { ok: false, httpStatus: 403, error: 'Acceso denegado' };
+    }
+    if (
+      !auth.isAdmin &&
+      isStoreAdminSuspended({ isDisabled: r.isDisabled, disabledReason: r.disabledReason })
+    ) {
+      return { ok: false, httpStatus: 403, error: 'Cuenta suspendida por el administrador.' };
+    }
+    if (r.workflowStage === 'finalizado') {
+      return {
+        ok: false,
+        httpStatus: 400,
+        error: 'Un pedido finalizado es de solo vista y no se puede eliminar.',
+      };
+    }
+    return { ok: true };
+  }
+
+  const order = await findOrderForDeleteFallbackInRepo(prisma, orderId);
+  if (!order) {
+    return { ok: false, httpStatus: 404, error: 'Pedido no encontrado' };
+  }
+  if (!isStoreOwnerOrAdmin(auth, order.store.userId)) {
+    return { ok: false, httpStatus: 403, error: 'Acceso denegado' };
+  }
+  if (order.workflowStage === 'finalizado') {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: 'Un pedido finalizado es de solo vista y no se puede eliminar.',
+    };
+  }
+  if (!auth.isAdmin && isStoreAdminSuspended(order.store)) {
+    return { ok: false, httpStatus: 403, error: 'Cuenta suspendida por el administrador.' };
+  }
+
+  await deleteOrderByIdInRepo(prisma, orderId);
+  return { ok: true };
+}
+
+/**
+ * Consulta pública de seguimiento de pedido con enmascaramiento de PII.
+ */
+export async function trackOrderPublic(
+  prisma: PrismaClient,
+  orderId: string,
+  maskers: {
+    maskPersonName: (name: string | null | undefined) => string | null;
+    maskPhoneNumber: (phone: string | null | undefined) => string | null;
+    maskShippingAddress: (address: string | null | undefined) => string | null;
+  }
+) {
+  const order = await findOrderForPublicTrackingInRepo(prisma, orderId);
+  if (!order) {
+    return null;
+  }
+
+  const statusProgression: { [key: string]: number } = {
+    Pendiente: 1,
+    Confirmado: 2,
+    Cobrado: 3,
+    Enviado: 4,
+    Entregado: 5,
+    Cancelado: -1,
+    Rechazado: -1,
+    Historico: 5,
+  };
+
+  const currentStep = statusProgression[order.status] ?? 1;
+
+  return {
+    id: order.id,
+    status: order.status === 'Historico' ? 'Histórico' : order.status,
+    rawStatus: order.status,
+    step: currentStep,
+    isTerminal:
+      order.status === 'Entregado' ||
+      order.status === 'Cancelado' ||
+      order.status === 'Rechazado' ||
+      order.status === 'Historico',
+    isCancelled: order.status === 'Cancelado' || order.status === 'Rechazado',
+    amount: Number(order.amount),
+    currency: order.currency || 'PEN',
+    customerName: maskers.maskPersonName(order.customerName),
+    customerPhone: maskers.maskPhoneNumber(order.customerPhone),
+    paymentMethod: order.paymentMethod,
+    deliveryMethod: order.deliveryMethod,
+    shippingAddress: maskers.maskShippingAddress(order.shippingAddress),
+    notes: order.notes,
+    additionalFieldValues: null,
+    createdAt: order.createdAt,
+    items: order.items.map((it) => ({
+      id: it.id,
+      name: it.name,
+      price: Number(it.price),
+      quantity: it.quantity,
+      productId: it.productId,
+      variantOptionIds: it.variantOptionIds,
+    })),
+    store: order.store,
+  };
 }

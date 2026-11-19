@@ -12,6 +12,11 @@ import {
   syncCatalogProduct,
   updateProductStatusOrStock,
 } from './catalogService';
+import {
+  catalogListProductsToolArgsSchema,
+  catalogSetProductStatusOrStockToolArgsSchema,
+  catalogUpdatePricesPercentToolArgsSchema,
+} from './catalogSchemas';
 import { createCatalogRouter, type CatalogRouterDeps } from './catalogRouter';
 
 export { createCatalogRouter, deletedProductIds, sanitizeProductImageUrl, type CatalogRouterDeps };
@@ -41,6 +46,7 @@ export const catalogModule: PlatformModule = {
       name: 'catalog_list_products',
       description:
         'Busca y lista productos del catálogo de la tienda por nombre, categoría, SKU o código de barras.',
+      inputSchema: catalogListProductsToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {
@@ -82,6 +88,7 @@ export const catalogModule: PlatformModule = {
       name: 'catalog_update_prices_percent',
       description:
         'Aumenta o reduce porcentualmente el precio de productos (de una categoría o IDs específicos). Soporta modo simulación (dryRun=true).',
+      inputSchema: catalogUpdatePricesPercentToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {
@@ -137,6 +144,7 @@ export const catalogModule: PlatformModule = {
       name: 'catalog_set_product_status_or_stock',
       description:
         'Activa/desactiva un producto (`isAvailable`) o actualiza su cantidad de stock (`stockQuantity`).',
+      inputSchema: catalogSetProductStatusOrStockToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {

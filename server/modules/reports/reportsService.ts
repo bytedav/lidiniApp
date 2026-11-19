@@ -1,6 +1,49 @@
 import { PrismaClient } from '@prisma/client';
+import {
+  fetchOrderItemsForTopProducts,
+  fetchStoreSalesAndVisitsSnapshot,
+  findStoreForPublicVisitById,
+  findStoreForPublicVisitBySlug,
+  findStoreForVisitsAuthById,
+  findStoreForVisitsAuthByOwner,
+  findStoreForVisitsAuthBySlug,
+  findStoreVisitsByStoreId,
+  insertUniqueStoreVisit,
+} from './reportsRepo';
 
 export type ReportPeriod = 'today' | '7d' | '30d' | 'month' | 'all';
+
+export async function resolvePublicVisitStore(
+  prisma: PrismaClient,
+  params: { storeId?: unknown; storeSlug?: unknown }
+) {
+  if (params.storeId) {
+    return findStoreForPublicVisitById(prisma, String(params.storeId));
+  }
+  if (params.storeSlug) {
+    const cleanSlug = String(params.storeSlug)
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9_-]/g, '');
+    if (cleanSlug) {
+      return findStoreForPublicVisitBySlug(prisma, cleanSlug);
+    }
+  }
+  return null;
+}
+
+export async function resolveProtectedVisitsStore(
+  prisma: PrismaClient,
+  params: { storeId?: string; storeSlug?: string; ownerId: string }
+) {
+  if (params.storeId) {
+    return findStoreForVisitsAuthById(prisma, params.storeId);
+  }
+  if (params.storeSlug) {
+    return findStoreForVisitsAuthBySlug(prisma, params.storeSlug);
+  }
+  return findStoreForVisitsAuthByOwner(prisma, params.ownerId);
+}
 
 export async function recordPublicStoreVisit(
   prisma: PrismaClient,
@@ -10,25 +53,12 @@ export async function recordPublicStoreVisit(
   if (!process.env.DATABASE_URL) {
     return { recorded: false, id: null };
   }
-  const inserted = await prisma.$queryRawUnsafe<{ id: string }[]>(
-    `INSERT INTO public.store_visits ("storeId", "sessionKey", "visitedAt")
-     VALUES ($1, $2, NOW())
-     ON CONFLICT ("storeId", "sessionKey") WHERE "sessionKey" IS NOT NULL DO NOTHING
-     RETURNING id`,
-    storeId,
-    sessionKey
-  );
-  const visitId = inserted?.[0]?.id || null;
+  const visitId = await insertUniqueStoreVisit(prisma, storeId, sessionKey);
   return { recorded: Boolean(visitId), id: visitId };
 }
 
 export async function listStoreVisits(prisma: PrismaClient, storeId: string) {
-  const visits = await prisma.storeVisit.findMany({
-    where: { storeId },
-    orderBy: { visitedAt: 'desc' },
-    take: 10000,
-    select: { id: true, visitedAt: true },
-  });
+  const visits = await findStoreVisitsByStoreId(prisma, storeId);
 
   return visits.map((v) => ({
     id: v.id,
@@ -82,38 +112,11 @@ export async function getStoreSalesAndVisitsReport(
   const period: ReportPeriod = opts.period || 'today';
   const since = resolvePeriodStart(period, opts.days);
 
-  const [store, allOrders, visitsCount] = await Promise.all([
-    prisma.store.findUnique({
-      where: { id: storeId },
-      select: { id: true, username: true, businessName: true, currency: true },
-    }),
-    prisma.order.findMany({
-      where: {
-        storeId,
-        isTestOrder: false,
-        ...(since ? { createdAt: { gte: since } } : {}),
-      },
-      select: {
-        id: true,
-        orderNumber: true,
-        amount: true,
-        currency: true,
-        status: true,
-        workflowStage: true,
-        salesChannel: true,
-        orderOrigin: true,
-        paymentMethod: true,
-        createdAt: true,
-      },
-      orderBy: { createdAt: 'desc' },
-    }),
-    prisma.storeVisit.count({
-      where: {
-        storeId,
-        ...(since ? { visitedAt: { gte: since } } : {}),
-      },
-    }),
-  ]);
+  const [store, allOrders, visitsCount] = await fetchStoreSalesAndVisitsSnapshot(
+    prisma,
+    storeId,
+    since
+  );
 
   if (!store) return null;
 
@@ -197,23 +200,7 @@ export async function getTopSellingProductsReport(
   const since = new Date();
   since.setDate(since.getDate() - safeDays);
 
-  const items = await prisma.orderItem.findMany({
-    where: {
-      order: {
-        storeId,
-        isTestOrder: false,
-        createdAt: { gte: since },
-        status: { notIn: ['Cancelado', 'Rechazado'] },
-        workflowStage: { notIn: ['cancelado', 'rechazado'] },
-      },
-    },
-    select: {
-      productId: true,
-      name: true,
-      quantity: true,
-      price: true,
-    },
-  });
+  const items = await fetchOrderItemsForTopProducts(prisma, storeId, since);
 
   const agg = new Map<
     string,

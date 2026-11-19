@@ -1,5 +1,15 @@
 import type { PrismaClient } from '@prisma/client';
 import { domainEventBus } from '../../core';
+import {
+  createCajaCustomer,
+  findCajaCustomerByNameWithoutPhone,
+  findCajaCustomerByPhone,
+  findCajaCustomersByStoreId,
+  findCajaOrdersSince,
+  findCajaStoreSettingsById,
+  updateCajaCustomerById,
+  updateCajaStoreSettingsById,
+} from './cajaRepo';
 
 export interface CajaSettingsResult {
   nombre: boolean;
@@ -11,10 +21,7 @@ export async function getCajaSettings(
   prisma: PrismaClient,
   storeId: string
 ): Promise<CajaSettingsResult | null> {
-  const store = await prisma.store.findUnique({
-    where: { id: storeId },
-    select: { cajaAskName: true, cajaAskEmail: true, cajaAskNote: true },
-  });
+  const store = await findCajaStoreSettingsById(prisma, storeId);
   if (!store) return null;
   return {
     nombre: store.cajaAskName,
@@ -43,11 +50,7 @@ export async function updateCajaSettings(
   if (nextEmail !== undefined) updateData.cajaAskEmail = Boolean(nextEmail);
   if (nextNote !== undefined) updateData.cajaAskNote = Boolean(nextNote);
 
-  const updated = await prisma.store.update({
-    where: { id: storeId },
-    data: updateData,
-    select: { id: true, cajaAskName: true, cajaAskEmail: true, cajaAskNote: true },
-  });
+  const updated = await updateCajaStoreSettingsById(prisma, storeId, updateData);
 
   return {
     nombre: updated.cajaAskName,
@@ -57,11 +60,7 @@ export async function updateCajaSettings(
 }
 
 export async function listCajaCustomers(prisma: PrismaClient, storeId: string) {
-  const customers = await prisma.storeCustomer.findMany({
-    where: { storeId },
-    orderBy: [{ ordersCount: 'desc' }, { updatedAt: 'desc' }],
-    take: 500,
-  });
+  const customers = await findCajaCustomersByStoreId(prisma, storeId);
 
   return customers.map((c: any) => ({
     ...c,
@@ -89,50 +88,37 @@ export async function upsertCajaCustomer(
 
   let existing: any = null;
   if (cleanPhone) {
-    existing = await prisma.storeCustomer.findFirst({
-      where: { storeId, phone: cleanPhone },
-    });
+    existing = await findCajaCustomerByPhone(prisma, storeId, cleanPhone);
   } else if (cleanName) {
-    existing = await prisma.storeCustomer.findFirst({
-      where: {
-        storeId,
-        phone: '',
-        name: { equals: cleanName, mode: 'insensitive' },
-      },
-    });
+    existing = await findCajaCustomerByNameWithoutPhone(prisma, storeId, cleanName);
   }
 
   const saved = existing
-    ? await prisma.storeCustomer.update({
-        where: { id: existing.id },
-        data: {
-          name: cleanName || existing.name,
-          countryCode: cleanDial || existing.countryCode,
-          ...(params.email !== undefined
-            ? { email: params.email ? String(params.email).trim() : null }
-            : {}),
-          ...(params.docType !== undefined
-            ? { docType: params.docType ? String(params.docType).trim() : null }
-            : {}),
-          ...(params.docNumber !== undefined
-            ? { docNumber: params.docNumber ? String(params.docNumber).trim() : null }
-            : {}),
-          ...(params.notes !== undefined
-            ? { notes: params.notes ? String(params.notes).trim() : null }
-            : {}),
-        },
+    ? await updateCajaCustomerById(prisma, existing.id, {
+        name: cleanName || existing.name,
+        countryCode: cleanDial || existing.countryCode,
+        ...(params.email !== undefined
+          ? { email: params.email ? String(params.email).trim() : null }
+          : {}),
+        ...(params.docType !== undefined
+          ? { docType: params.docType ? String(params.docType).trim() : null }
+          : {}),
+        ...(params.docNumber !== undefined
+          ? { docNumber: params.docNumber ? String(params.docNumber).trim() : null }
+          : {}),
+        ...(params.notes !== undefined
+          ? { notes: params.notes ? String(params.notes).trim() : null }
+          : {}),
       })
-    : await prisma.storeCustomer.create({
-        data: {
-          storeId,
-          name: cleanName || cleanPhone,
-          phone: cleanPhone,
-          countryCode: cleanDial,
-          email: params.email ? String(params.email).trim() : null,
-          docType: params.docType ? String(params.docType).trim() : null,
-          docNumber: params.docNumber ? String(params.docNumber).trim() : null,
-          notes: params.notes ? String(params.notes).trim() : null,
-        },
+    : await createCajaCustomer(prisma, {
+        storeId,
+        name: cleanName || cleanPhone,
+        phone: cleanPhone,
+        countryCode: cleanDial,
+        email: params.email ? String(params.email).trim() : null,
+        docType: params.docType ? String(params.docType).trim() : null,
+        docNumber: params.docNumber ? String(params.docNumber).trim() : null,
+        notes: params.notes ? String(params.notes).trim() : null,
       });
 
   const changedFields = ['name', 'countryCode']
@@ -179,24 +165,7 @@ export async function getCajaSalesSummaryForAgent(
     since.setDate(since.getDate() - safeDays);
   }
 
-  const orders = await prisma.order.findMany({
-    where: {
-      storeId,
-      orderOrigin: 'Caja',
-      isTestOrder: false,
-      createdAt: { gte: since },
-      status: { notIn: ['Cancelado', 'Rechazado'] },
-    },
-    select: {
-      id: true,
-      orderNumber: true,
-      amount: true,
-      currency: true,
-      paymentMethod: true,
-      createdAt: true,
-    },
-    orderBy: { createdAt: 'desc' },
-  });
+  const orders = await findCajaOrdersSince(prisma, storeId, since);
 
   const byMethod: Record<string, { count: number; total: number }> = {};
   let totalAmount = 0;

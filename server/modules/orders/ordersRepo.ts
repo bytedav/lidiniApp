@@ -1,0 +1,460 @@
+import type { PrismaClient } from '@prisma/client';
+
+export async function generateNextStoreOrderNumberInRepo(
+  prisma: PrismaClient,
+  storeId: string
+): Promise<string> {
+  try {
+    const rows = await prisma.$queryRawUnsafe<Array<{ maxnum: string | null }>>(
+      `SELECT COALESCE(MAX(CASE WHEN "orderNumber" ~ '^\\d+$' THEN "orderNumber"::bigint ELSE 0 END), 0)::text AS maxnum
+       FROM "orders" WHERE "storeId" = $1`,
+      storeId
+    );
+    const maxNum = Number(rows?.[0]?.maxnum || 0);
+    return String(Math.max(177500, maxNum) + 1);
+  } catch {
+    return String(Math.floor(177500 + Math.random() * 80000));
+  }
+}
+
+export async function findOrderWithStoreForStatusInRepo(prisma: PrismaClient, orderId: string) {
+  return prisma.order.findUnique({
+    where: { id: orderId },
+    include: {
+      store: { select: { userId: true, isDisabled: true, disabledReason: true } },
+    },
+  });
+}
+
+export async function findOrdersWithStoreByIdsInRepo(prisma: PrismaClient, orderIds: string[]) {
+  return prisma.order.findMany({
+    where: { id: { in: orderIds } },
+    include: {
+      store: { select: { userId: true, isDisabled: true, disabledReason: true } },
+    },
+  });
+}
+
+export async function findOrderWithItemsAndStoreByIdInRepo(
+  prisma: PrismaClient,
+  orderId: string
+) {
+  return prisma.order.findUnique({
+    where: { id: orderId },
+    include: {
+      items: true,
+      store: { select: { id: true, userId: true, isDisabled: true, disabledReason: true } },
+    },
+  });
+}
+
+export async function updateOrderWithHistoryInRepo(
+  prisma: PrismaClient,
+  params: {
+    orderId: string;
+    data: Record<string, any>;
+    historyEntry: {
+      action: string;
+      fromStage: string;
+      toStage: string;
+      title: string;
+      details: string;
+      actor: string;
+    };
+  }
+) {
+  return prisma.order.update({
+    where: { id: params.orderId },
+    data: {
+      ...params.data,
+      history: {
+        create: params.historyEntry,
+      },
+    },
+    include: {
+      items: true,
+      history: { orderBy: { createdAt: 'desc' } },
+    },
+  });
+}
+
+export async function findStorePromotionByIdInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  promotionId: string
+) {
+  return prisma.promotion.findFirst({
+    where: { id: promotionId, storeId },
+    select: { id: true, name: true },
+  });
+}
+
+export async function findStoreProductsImagesByIdsInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  productIds: string[]
+) {
+  if (productIds.length === 0) return [];
+  return prisma.product.findMany({
+    where: { id: { in: productIds }, storeId },
+    select: { id: true, images: true },
+  });
+}
+
+export async function applyOrderPatchTransactionInRepo(
+  prisma: PrismaClient,
+  params: {
+    orderId: string;
+    updateData: Record<string, any>;
+    replacementItems: Array<{
+      name: string;
+      price: number;
+      quantity: number;
+      productId: string | null;
+      imageUrl: string | null;
+      variantOptionIds: string[];
+    }> | null;
+    historyEvents: Array<{
+      action: string;
+      fromStage?: string | null;
+      toStage?: string | null;
+      title: string;
+      details?: string | null;
+    }>;
+  }
+) {
+  return prisma.$transaction(async (tx) => {
+    if (params.replacementItems) {
+      await tx.orderItem.deleteMany({ where: { orderId: params.orderId } });
+    }
+    return tx.order.update({
+      where: { id: params.orderId },
+      data: {
+        ...params.updateData,
+        ...(params.replacementItems ? { items: { create: params.replacementItems } } : {}),
+        ...(params.historyEvents.length > 0
+          ? {
+              history: {
+                create: params.historyEvents.map((ev) => ({
+                  action: ev.action,
+                  fromStage: ev.fromStage || null,
+                  toStage: ev.toStage || null,
+                  title: ev.title,
+                  details: ev.details || null,
+                  actor: 'Tienda',
+                })),
+              },
+            }
+          : {}),
+      },
+      include: {
+        items: true,
+        history: { orderBy: { createdAt: 'desc' } },
+      },
+    });
+  });
+}
+
+export async function findPublicAvailableStoreProductsInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  productIds: string[]
+) {
+  return prisma.product.findMany({
+    where: {
+      id: { in: productIds },
+      storeId,
+      isArchived: false,
+    },
+    include: {
+      variants: {
+        include: {
+          options: true,
+        },
+      },
+    },
+  });
+}
+
+export async function findStoreProductsWithVariantsByIdsInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  productIds: string[]
+) {
+  if (productIds.length === 0) return [];
+  return prisma.product.findMany({
+    where: { id: { in: productIds }, storeId },
+    include: {
+      variants: {
+        include: {
+          options: true,
+        },
+      },
+    },
+  });
+}
+
+export async function findActiveShippingZonesWithTypesInRepo(
+  prisma: PrismaClient,
+  storeId: string
+) {
+  return prisma.shippingZone.findMany({
+    where: { storeId, isActive: true },
+    orderBy: { sortOrder: 'asc' },
+    include: {
+      deliveryTypes: {
+        where: { isReady: true },
+        orderBy: { sortOrder: 'asc' },
+      },
+    },
+  });
+}
+
+export async function findStoreCustomerByIdInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  customerId: string
+) {
+  return prisma.storeCustomer.findFirst({
+    where: { id: customerId, storeId },
+  });
+}
+
+export async function findStoreCustomerByPhoneOrNameInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  phone: string,
+  name: string
+) {
+  if (phone) {
+    return prisma.storeCustomer.findFirst({
+      where: { storeId, phone },
+    });
+  }
+  return prisma.storeCustomer.findFirst({
+    where: {
+      storeId,
+      phone: '',
+      name: { equals: name, mode: 'insensitive' },
+    },
+  });
+}
+
+export async function updateStoreCustomerActivityInRepo(
+  prisma: PrismaClient,
+  customerId: string,
+  data: Record<string, any>
+) {
+  return prisma.storeCustomer.update({
+    where: { id: customerId },
+    data,
+  });
+}
+
+export async function createStoreCustomerInRepo(
+  prisma: PrismaClient,
+  data: {
+    storeId: string;
+    name: string;
+    phone: string;
+    countryCode: string;
+    email: string | null;
+    docType: string | null;
+    docNumber: string | null;
+    ordersCount: number;
+    totalSpent: number;
+    lastOrderAt: Date | null;
+    lastActivityAt: Date;
+  }
+) {
+  return prisma.storeCustomer.create({ data });
+}
+
+export async function createStoreCustomerEventSafeInRepo(
+  prisma: PrismaClient,
+  data: {
+    storeId: string;
+    customerId: string;
+    eventType: string;
+    title: string;
+    occurredAt: Date;
+  }
+) {
+  return prisma.storeCustomerEvent.create({ data }).catch(() => {});
+}
+
+export async function findStoreConversationByIdInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  conversationId: string
+) {
+  return prisma.chatbotConversation.findFirst({
+    where: { id: conversationId, storeId },
+    select: { id: true },
+  });
+}
+
+export async function createOrderRecordInRepo(prisma: PrismaClient, data: any) {
+  return prisma.order.create({
+    data,
+    include: {
+      items: true,
+      history: { orderBy: { createdAt: 'desc' } },
+    },
+  });
+}
+
+export async function deleteOrderAtomicSqlInRepo(
+  prisma: PrismaClient,
+  params: {
+    orderId: string;
+    isAdmin: boolean;
+    authUserId: string;
+    selfPauseReasonLower: string;
+    resolvedDbUserId: string;
+  }
+) {
+  const rows = await prisma.$queryRawUnsafe<any[]>(
+    `WITH target AS (
+       SELECT o.id, o."workflowStage", s."userId", s."isDisabled", s."disabledReason"
+       FROM "orders" o
+       JOIN "stores" s ON s.id = o."storeId"
+       WHERE o.id = $1
+     ),
+     del AS (
+       DELETE FROM "orders" o
+       USING target t
+       WHERE o.id = t.id
+         AND t."workflowStage" <> 'finalizado'
+         AND ($2::boolean OR t."userId" = $3 OR t."userId" = $5)
+         AND ($2::boolean OR NOT (t."isDisabled" = true AND LOWER(COALESCE(t."disabledReason", '')) <> $4))
+       RETURNING o.id
+     )
+     SELECT
+       (SELECT COUNT(*)::int FROM target) AS found,
+       (SELECT "workflowStage"::text FROM target LIMIT 1) AS "workflowStage",
+       (SELECT "userId" FROM target LIMIT 1) AS "userId",
+       (SELECT "isDisabled" FROM target LIMIT 1) AS "isDisabled",
+       (SELECT "disabledReason" FROM target LIMIT 1) AS "disabledReason",
+       (SELECT id FROM del LIMIT 1) AS "deletedId"`,
+    params.orderId,
+    params.isAdmin,
+    params.authUserId,
+    params.selfPauseReasonLower,
+    params.resolvedDbUserId
+  );
+  return rows?.[0] || null;
+}
+
+export async function findOrderForDeleteFallbackInRepo(prisma: PrismaClient, orderId: string) {
+  return prisma.order.findUnique({
+    where: { id: orderId },
+    select: {
+      id: true,
+      workflowStage: true,
+      store: { select: { userId: true, isDisabled: true, disabledReason: true } },
+    },
+  });
+}
+
+export async function deleteOrderByIdInRepo(prisma: PrismaClient, orderId: string) {
+  return prisma.order.delete({ where: { id: orderId } });
+}
+
+export async function findOrderForPublicTrackingInRepo(prisma: PrismaClient, orderId: string) {
+  return prisma.order.findUnique({
+    where: { id: orderId },
+    include: {
+      items: true,
+      store: {
+        select: {
+          id: true,
+          username: true,
+          businessName: true,
+          whatsappNumber: true,
+          primaryColor: true,
+          logoUrl: true,
+        },
+      },
+    },
+  });
+}
+
+export async function resolveTargetStoreForOrderInRepo(
+  prisma: PrismaClient,
+  params: { storeId?: unknown; storeSlug?: unknown }
+): Promise<{ id: string; userId: string; isDisabled: boolean } | null> {
+  if (params.storeId) {
+    return prisma.store.findUnique({
+      where: { id: String(params.storeId) },
+      select: { id: true, userId: true, isDisabled: true },
+    });
+  }
+  if (params.storeSlug) {
+    const cleanSlug = String(params.storeSlug)
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9_-]/g, '');
+    return prisma.store.findFirst({
+      where: {
+        deletedAt: null,
+        OR: [
+          { username: cleanSlug },
+          { id: cleanSlug },
+          { businessName: { equals: cleanSlug, mode: 'insensitive' } },
+        ],
+      },
+      select: { id: true, userId: true, isDisabled: true },
+    });
+  }
+  return null;
+}
+
+export async function findStoreOrdersForAgentInRepo(
+  prisma: PrismaClient,
+  where: Record<string, any>,
+  limit: number
+) {
+  return prisma.order.findMany({
+    where,
+    orderBy: { createdAt: 'desc' },
+    take: limit,
+    include: {
+      items: true,
+    },
+  });
+}
+
+export async function findOrderByIdentifierInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  identifier: string,
+  includeDetails: boolean
+) {
+  if (includeDetails) {
+    return prisma.order.findFirst({
+      where: {
+        storeId,
+        OR: [{ id: identifier }, { orderNumber: identifier }],
+      },
+      include: {
+        items: true,
+        history: { orderBy: { createdAt: 'desc' }, take: 15 },
+      },
+    });
+  }
+  return prisma.order.findFirst({
+    where: {
+      storeId,
+      OR: [{ id: identifier }, { orderNumber: identifier }],
+    },
+    select: {
+      id: true,
+      storeId: true,
+      orderNumber: true,
+      status: true,
+      workflowStage: true,
+      paymentCondition: true,
+    },
+  });
+}

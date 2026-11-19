@@ -1,0 +1,562 @@
+import type { PrismaClient } from '@prisma/client';
+
+export const FULL_STORE_SUBQUERIES_SQL = `
+  (to_jsonb(s) - 'adminNotes') AS store,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', pr.id,
+        'storeId', pr."storeId",
+        'categoryId', pr."categoryId",
+        'name', pr.name,
+        'price', pr.price,
+        'categoryName', COALESCE(cat.name, 'General'),
+        'description', pr.description,
+        'images', pr.images,
+        'productType', pr."productType",
+        'isAvailable', pr."isAvailable",
+        'hasStock', pr."hasStock",
+        'stockQuantity', pr."stockQuantity",
+        'manageStock', pr."manageStock",
+        'previousPrice', pr."previousPrice",
+        'isFeatured', pr."isFeatured",
+        'badges', pr.badges,
+        'isArchived', pr."isArchived",
+        'weight', pr.weight,
+        'depth', pr.depth,
+        'height', pr.height,
+        'width', pr.width,
+        'sku', pr.sku,
+        'barcode', pr.barcode,
+        'createdAt', to_char(pr."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'sortOrder', pr."sortOrder",
+        'variants', COALESCE((
+          SELECT json_agg(
+            json_build_object(
+              'id', pv.id,
+              'title', pv.title,
+              'isRequired', pv."isRequired",
+              'selectionType', pv."selectionType",
+              'minSelections', pv."minSelections",
+              'maxSelections', pv."maxSelections",
+              'sortOrder', pv."sortOrder",
+              'options', COALESCE((
+                SELECT json_agg(row_to_json(pvo) ORDER BY pvo."sortOrder" ASC)
+                FROM product_variant_options pvo
+                WHERE pvo."variantId" = pv.id
+              ), '[]'::json)
+            ) ORDER BY pv."sortOrder" ASC
+          )
+          FROM product_variants pv
+          WHERE pv."productId" = pr.id
+        ), '[]'::json)
+      ) ORDER BY pr."sortOrder" ASC, pr."createdAt" ASC
+    )
+    FROM products pr
+    LEFT JOIN categories cat ON cat.id = pr."categoryId"
+    WHERE pr."storeId" = s.id
+  ), '[]'::json) AS products,
+  COALESCE((SELECT json_agg(row_to_json(c) ORDER BY c."sortOrder" ASC) FROM categories c WHERE c."storeId" = s.id), '[]'::json) AS categories,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', ds.id,
+        'day', ds.day,
+        'mode', ds.mode,
+        'ranges', COALESCE((SELECT json_agg(row_to_json(tr)) FROM time_ranges tr WHERE tr."scheduleId" = ds.id), '[]'::json)
+      )
+      ORDER BY CASE ds.day
+        WHEN 'Lunes' THEN 1
+        WHEN 'Martes' THEN 2
+        WHEN 'Miercoles' THEN 3
+        WHEN 'Jueves' THEN 4
+        WHEN 'Viernes' THEN 5
+        WHEN 'Sabado' THEN 6
+        WHEN 'Domingo' THEN 7
+        ELSE 8
+      END
+    )
+    FROM day_schedules ds WHERE ds."storeId" = s.id
+  ), '[]'::json) AS schedules,
+  COALESCE((
+    SELECT json_agg(
+      (to_jsonb(prmt) || jsonb_build_object(
+        'normalizedProductIds', COALESCE((SELECT json_agg(pp."productId") FROM promotion_products pp WHERE pp."promotionId" = prmt.id AND pp."isExcluded" = false), '[]'::json),
+        'normalizedExcludedProductIds', COALESCE((SELECT json_agg(pp."productId") FROM promotion_products pp WHERE pp."promotionId" = prmt.id AND pp."isExcluded" = true), '[]'::json),
+        'normalizedCategoryNames', COALESCE((SELECT json_agg(cat.name) FROM promotion_categories pc JOIN categories cat ON cat.id = pc."categoryId" WHERE pc."promotionId" = prmt.id), '[]'::json)
+      ))
+      ORDER BY prmt."createdAt" DESC
+    )
+    FROM promotions prmt WHERE prmt."storeId" = s.id
+  ), '[]'::json) AS promotions,
+  (
+    SELECT json_build_object(
+      'id', sub.id,
+      'storeId', sub."storeId",
+      'planName', sub."planName"::text,
+      'billingCycle', sub."billingCycle"::text,
+      'planExpiryDate', CASE WHEN sub."planName"::text = 'PLAN_GRATUITO' THEN NULL ELSE sub."planExpiryDate" END,
+      'planIsActive', sub."planIsActive",
+      'isCancelled', sub."isCancelled",
+      'productLimit', p."productLimit",
+      'planConfigId', COALESCE(p.id, sub."planConfigId"),
+      'planConfigName', p.name,
+      'planKey', p."planKey"
+    )
+    FROM subscriptions sub
+    LEFT JOIN plans p ON (
+      p.id = sub."planConfigId"
+      OR LOWER(p."planKey") = LOWER(REPLACE(sub."planName"::text, 'PLAN_', ''))
+    )
+    WHERE sub."storeId" = s.id
+    ORDER BY CASE WHEN p.id = sub."planConfigId" THEN 0 ELSE 1 END
+    LIMIT 1
+  ) AS subscription,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', bt.id,
+        'storeId', bt."storeId",
+        'type', bt.type,
+        'title', bt.title,
+        'amount', bt.amount,
+        'bonusAmount', bt."bonusAmount",
+        'status', bt.status,
+        'receiptUrl', bt."receiptUrl",
+        'receiptName', bt."receiptName",
+        'operationCode', bt."operationCode",
+        'planName', bt."planName",
+        'approvedAt', bt."approvedAt",
+        'createdAt', to_char(bt."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      ) ORDER BY bt."createdAt" DESC
+    )
+    FROM (SELECT * FROM balance_transactions WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 50) bt
+  ), '[]'::json) AS transactions,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', o.id,
+        'storeId', o."storeId",
+        'orderNumber', o."orderNumber",
+        'amount', o.amount,
+        'currency', o.currency,
+        'status', o.status::text,
+        'workflowStage', o."workflowStage"::text,
+        'paymentCondition', o."paymentCondition"::text,
+        'pendingPaymentAmount', o."pendingPaymentAmount",
+        'paidAmount', o."paidAmount",
+        'salesChannel', o."salesChannel",
+        'orderOrigin', o."orderOrigin",
+        'isTestOrder', o."isTestOrder",
+        'customerId', o."customerId",
+        'customerName', o."customerName",
+        'customerPhone', o."customerPhone",
+        'customerEmail', o."customerEmail",
+        'customerDocType', o."customerDocType",
+        'customerDocNumber', o."customerDocNumber",
+        'paymentMethod', o."paymentMethod",
+        'deliveryMethod', o."deliveryMethod",
+        'shippingCarrier', o."shippingCarrier",
+        'shippingCost', o."shippingCost",
+        'trackingCode', o."trackingCode",
+        'trackingStatus', o."trackingStatus",
+        'trackingUrl', o."trackingUrl",
+        'shippingAddress', o."shippingAddress",
+        'shippingDistrict', o."shippingDistrict",
+        'shippingCity', o."shippingCity",
+        'shippingRegion', o."shippingRegion",
+        'deliveryInstructions', o."deliveryInstructions",
+        'billingType', o."billingType",
+        'billingCountry', o."billingCountry",
+        'billingName', o."billingName",
+        'billingDocType', o."billingDocType",
+        'billingDocNumber', o."billingDocNumber",
+        'promotionId', o."promotionId",
+        'promotionName', o."promotionName",
+        'discountAmount', o."discountAmount",
+        'rejectionReason', o."rejectionReason",
+        'rejectionComment', o."rejectionComment",
+        'notes', o.notes,
+        'additionalFieldValues', o."additionalFieldValues",
+        'stockCommitted', o."stockCommitted",
+        'chatbotConversationId', o."chatbotConversationId",
+        'createdAt', to_char(o."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'updatedAt', to_char(o."updatedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'items', COALESCE((
+          SELECT json_agg(
+            json_build_object(
+              'id', oi.id,
+              'orderId', oi."orderId",
+              'name', oi.name,
+              'price', oi.price,
+              'quantity', oi.quantity,
+              'productId', oi."productId",
+              'imageUrl', COALESCE(NULLIF(oi."imageUrl", ''), pr.images[1]),
+              'variantOptionIds', oi."variantOptionIds"
+            )
+          )
+          FROM order_items oi
+          LEFT JOIN products pr ON pr.id = oi."productId"
+          WHERE oi."orderId" = o.id
+        ), '[]'::json),
+        'history', COALESCE((
+          SELECT json_agg(
+            json_build_object(
+              'id', oh.id,
+              'orderId', oh."orderId",
+              'action', oh.action,
+              'fromStage', oh."fromStage",
+              'toStage', oh."toStage",
+              'title', oh.title,
+              'details', oh.details,
+              'actor', oh.actor,
+              'createdAt', to_char(oh."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+            ) ORDER BY oh."createdAt" DESC
+          )
+          FROM order_history oh
+          WHERE oh."orderId" = o.id
+        ), '[]'::json)
+      ) ORDER BY o."createdAt" DESC
+    )
+    FROM (SELECT * FROM orders WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 200) o
+  ), '[]'::json) AS orders,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', sv.id,
+        'visitedAt', to_char(sv."visitedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      ) ORDER BY sv."visitedAt" DESC
+    )
+    FROM (SELECT id, "visitedAt" FROM store_visits WHERE "storeId" = s.id ORDER BY "visitedAt" DESC LIMIT 10000) sv
+  ), '[]'::json) AS visits,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', sc.id,
+        'storeId', sc."storeId",
+        'name', sc.name,
+        'phone', sc.phone,
+        'countryCode', sc."countryCode",
+        'email', sc.email,
+        'docType', sc."docType",
+        'docNumber', sc."docNumber",
+        'notes', sc.notes,
+        'optInStatus', sc."optInStatus"::text,
+        'optInSource', sc."optInSource",
+        'lastActivityAt', CASE WHEN sc."lastActivityAt" IS NOT NULL THEN to_char(sc."lastActivityAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
+        'ordersCount', sc."ordersCount",
+        'totalSpent', sc."totalSpent",
+        'lastOrderAt', CASE WHEN sc."lastOrderAt" IS NOT NULL THEN to_char(sc."lastOrderAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
+        'createdAt', to_char(sc."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      ) ORDER BY sc."ordersCount" DESC, sc."updatedAt" DESC
+    )
+    FROM (SELECT * FROM store_customers WHERE "storeId" = s.id ORDER BY "ordersCount" DESC, "updatedAt" DESC LIMIT 500) sc
+  ), '[]'::json) AS customers,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'provider', ssi.provider,
+        'isConnected', ssi."isConnected",
+        'accountUser', ssi."accountUser",
+        'originAgency', ssi."originAgency",
+        'connectedAt', CASE WHEN ssi."connectedAt" IS NOT NULL THEN to_char(ssi."connectedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
+        'config', CASE WHEN ssi.provider = 'shalom' THEN '{}'::jsonb ELSE ssi.config END
+      )
+    )
+    FROM store_shipping_integrations ssi
+    WHERE ssi."storeId" = s.id
+      AND ssi.provider NOT IN ('tu_negocio_profile', 'envios_plazos', 'metodos_pago')
+  ), '[]'::json) AS "shippingIntegrations",
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', sz.id,
+        'name', sz.name,
+        'isActive', sz."isActive",
+        'regions', COALESCE(sz.regions, ARRAY[]::TEXT[]),
+        'deliveryTypes', COALESCE((
+          SELECT json_agg(
+            json_build_object(
+              'id', sdt.id,
+              'template', sdt.template::text,
+              'customName', sdt."customName",
+              'isReady', sdt."isReady",
+              'costMode', sdt."costMode"::text,
+              'fixedCost', sdt."fixedCost",
+              'minCost', sdt."minCost",
+              'maxCost', sdt."maxCost",
+              'freeShippingFrom', sdt."freeShippingFrom",
+              'carrierReference', sdt."carrierReference",
+              'deliveryDaysMode', sdt."deliveryDaysMode",
+              'otherSchedulesNote', sdt."otherSchedulesNote",
+              'pickupPointName', sdt."pickupPointName",
+              'pickupAddress', sdt."pickupAddress",
+              'pickupMapsUrl', sdt."pickupMapsUrl",
+              'pickupReadyValue', sdt."pickupReadyValue",
+              'pickupReadyUnit', sdt."pickupReadyUnit",
+              'pickupCutoffTime', sdt."pickupCutoffTime",
+              'pickupPromiseText', sdt."pickupPromiseText",
+              'pickupPromiseAuto', sdt."pickupPromiseAuto",
+              'paymentAhead', sdt."paymentAhead",
+              'paymentOnDelivery', sdt."paymentOnDelivery",
+              'allowPartialPayments', sdt."allowPartialPayments",
+              'partialPaymentUnit', sdt."partialPaymentUnit",
+              'partialPaymentMin', sdt."partialPaymentMin",
+              'requiredFields', COALESCE(sdt."requiredFields", ARRAY[]::TEXT[]),
+              'customGuideField', sdt."customGuideField",
+              'additionalRules', sdt."additionalRules",
+              'deliverySchedules', COALESCE((
+                SELECT json_agg(
+                  json_build_object(
+                    'id', sp.id,
+                    'from', sp."from",
+                    'to', sp."to",
+                    'promise', sp.promise
+                  ) ORDER BY sp."sortOrder" ASC
+                )
+                FROM shipping_schedule_promises sp
+                WHERE sp."deliveryTypeId" = sdt.id
+              ), '[]'::json),
+              'pickupHours', COALESCE((
+                SELECT json_agg(
+                  json_build_object(
+                    'day', spds.day,
+                    'isOpen', spds."isOpen",
+                    'slots', COALESCE((
+                      SELECT json_agg(
+                        json_build_object(
+                          'open', spts.open,
+                          'close', spts.close
+                        ) ORDER BY spts."sortOrder" ASC
+                      )
+                      FROM shipping_pickup_time_slots spts
+                      WHERE spts."pickupDayId" = spds.id
+                    ), '[]'::json)
+                  ) ORDER BY spds."sortOrder" ASC
+                )
+                FROM shipping_pickup_day_schedules spds
+                WHERE spds."deliveryTypeId" = sdt.id
+              ), '[]'::json)
+            ) ORDER BY sdt."sortOrder" ASC, sdt."createdAt" ASC
+          )
+          FROM shipping_delivery_types sdt
+          WHERE sdt."zoneId" = sz.id
+        ), '[]'::json)
+      ) ORDER BY sz."sortOrder" ASC, sz."createdAt" ASC
+    )
+    FROM shipping_zones sz
+    WHERE sz."storeId" = s.id
+  ), '[]'::json) AS "shippingZones",
+  (
+    SELECT json_build_object(
+      'id', spc.id,
+      'onlinePaymentEnabled', spc."onlinePaymentEnabled",
+      'mercadoPagoConnected', spc."mercadoPagoConnected",
+      'mercadoPagoAccountLabel', spc."mercadoPagoAccountLabel",
+      'mercadoPagoConnectedAt', spc."mercadoPagoConnectedAt",
+      'paymentTiming', spc."paymentTiming"::text,
+      'qrAttachmentEnabled', spc."qrAttachmentEnabled",
+      'qrImages', COALESCE(spc."qrImages", ARRAY[]::TEXT[]),
+      'notifyNewReceipts', spc."notifyNewReceipts",
+      'notifyBuyerRejection', spc."notifyBuyerRejection",
+      'manualMethods', COALESCE((
+        SELECT json_agg(
+          json_build_object(
+            'id', sm.id,
+            'name', sm.name,
+            'instructions', sm.instructions,
+            'category', sm.category,
+            'isActive', sm."isActive"
+          ) ORDER BY sm."sortOrder" ASC, sm."createdAt" ASC
+        )
+        FROM store_manual_payment_methods sm
+        WHERE sm."storeId" = s.id
+      ), '[]'::json)
+    )
+    FROM store_payment_configs spc
+    WHERE spc."storeId" = s.id
+    LIMIT 1
+  ) AS "paymentConfig"
+`;
+
+export async function findStoreSummaryBySlugOrId(prisma: PrismaClient, cleanSlug: string) {
+  return prisma.store.findFirst({
+    where: {
+      deletedAt: null,
+      OR: [{ username: cleanSlug }, { id: cleanSlug }],
+    },
+    select: {
+      id: true,
+      username: true,
+      userId: true,
+      isDisabled: true,
+      disabledReason: true,
+    },
+  });
+}
+
+export async function findActiveBusinessCategories(prisma: PrismaClient) {
+  return prisma.businessCategory.findMany({
+    where: { isActive: true },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+  });
+}
+
+export async function findFullStoreBySlugRaw(prisma: PrismaClient, cleanSlug: string) {
+  const rows = await prisma.$queryRawUnsafe<any[]>(
+    `SELECT ${FULL_STORE_SUBQUERIES_SQL}
+     FROM stores s
+     WHERE s.username = $1 OR s.id = $1 OR LOWER(s."businessName") = LOWER($1)
+     ORDER BY CASE WHEN s.username = $1 THEN 0 WHEN s.id = $1 THEN 1 ELSE 2 END ASC
+     LIMIT 1`,
+    cleanSlug
+  );
+  return rows?.[0] || null;
+}
+
+export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cleanSlug: string) {
+  return prisma.store.findFirst({
+    where: {
+      OR: [
+        { username: cleanSlug },
+        { id: cleanSlug },
+        { businessName: { equals: cleanSlug, mode: 'insensitive' } },
+      ],
+    },
+    include: {
+      products: {
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        include: {
+          category: { select: { name: true } },
+          variants: {
+            orderBy: { sortOrder: 'asc' },
+            include: { options: { orderBy: { sortOrder: 'asc' } } },
+          },
+        },
+      },
+      categories: { orderBy: { sortOrder: 'asc' } },
+      schedules: { include: { ranges: true } },
+      promotions: {
+        orderBy: { createdAt: 'desc' },
+        include: {
+          promotionProducts: { select: { productId: true, isExcluded: true } },
+          promotionCategories: { include: { category: { select: { name: true } } } },
+        },
+      },
+      subscription: { include: { planConfig: true } },
+      transactions: { orderBy: { createdAt: 'desc' }, take: 50 },
+      orders: {
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        include: {
+          items: true,
+          history: { orderBy: { createdAt: 'desc' } },
+        },
+      },
+      visits: { orderBy: { visitedAt: 'desc' }, take: 10000, select: { id: true, visitedAt: true } },
+      customers: { orderBy: [{ ordersCount: 'desc' }, { updatedAt: 'desc' }], take: 500 },
+      shippingIntegrations: {
+        where: { provider: { notIn: ['tu_negocio_profile', 'envios_plazos', 'metodos_pago'] } },
+      },
+      shippingZones: {
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        include: {
+          deliveryTypes: {
+            orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+            include: {
+              deliverySchedules: { orderBy: { sortOrder: 'asc' } },
+              pickupHours: {
+                orderBy: { sortOrder: 'asc' },
+                include: { slots: { orderBy: { sortOrder: 'asc' } } },
+              },
+            },
+          },
+        },
+      },
+      paymentConfig: {
+        include: {
+          manualMethods: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
+        },
+      },
+    },
+  });
+}
+
+export async function findFullStoreByOwnerRaw(
+  prisma: PrismaClient,
+  userId: string,
+  cleanEmail: string,
+  extraUserId?: string
+) {
+  const rows = await prisma.$queryRawUnsafe<any[]>(
+    `SELECT ${FULL_STORE_SUBQUERIES_SQL}
+     FROM stores s
+     WHERE s."userId" = $1
+        OR (NULLIF($2, '') IS NOT NULL AND LOWER(s.email) = LOWER($2))
+        OR (NULLIF($3, '') IS NOT NULL AND s."userId" = $3)
+     ORDER BY CASE WHEN s."userId" = $1 THEN 0 ELSE 1 END ASC
+     LIMIT 1`,
+    userId,
+    cleanEmail || '',
+    extraUserId || ''
+  );
+  return rows?.[0] || null;
+}
+
+export async function findStoreMediaUrlsById(prisma: PrismaClient, storeId: string) {
+  return prisma.store.findUnique({
+    where: { id: storeId },
+    select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
+  });
+}
+
+export async function updateStoreSettingsRecord(
+  prisma: PrismaClient,
+  storeId: string,
+  storeUpdateData: any,
+  targetUsername: string
+) {
+  return prisma.store
+    .update({
+      where: { id: storeId },
+      data: storeUpdateData,
+    })
+    .catch((e: any) => {
+      if (e?.code === 'P2002') {
+        const dupErr: any = new Error(
+          `El nombre de usuario "${targetUsername}" ya está en uso por otra tienda.`
+        );
+        dupErr.statusCode = 400;
+        throw dupErr;
+      }
+      throw e;
+    });
+}
+
+export async function findStoreProfileSummaryById(prisma: PrismaClient, storeId: string) {
+  return prisma.store.findUnique({
+    where: { id: storeId },
+    select: {
+      id: true,
+      username: true,
+      businessName: true,
+      description: true,
+      category: true,
+      country: true,
+      whatsappNumber: true,
+      email: true,
+      address: true,
+      highlightMessage: true,
+      primaryColor: true,
+      isDarkMode: true,
+      hideDecimals: true,
+      isDisabled: true,
+      disabledReason: true,
+      hasBusinessHours: true,
+      businessHoursTimezone: true,
+      minOrderGeneral: true,
+      minOrderPickup: true,
+      minOrderDelivery: true,
+    },
+  });
+}

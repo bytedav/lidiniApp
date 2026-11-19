@@ -1,5 +1,16 @@
 import { PrismaClient } from '@prisma/client';
 import { invalidateStoreFeatureFlagsCache } from '../../core';
+import {
+  createBalanceTransactionRecord,
+  executeCancelAndDowngradeRpc,
+  executePayPlanWithBalanceRpc,
+  executeSyncStoreProductLimitsRpc,
+  fetchStorePlanAndBalanceSnapshot,
+  findActivePlanConfigByKey,
+  findActivePlanConfigs,
+  findDuplicateBalanceTransactionByOpCode,
+  queryStoreBalanceAndTransactionsRow,
+} from './plansBillingRepo';
 
 const PUBLIC_CACHE_TTL_MS = 20_000;
 let plansCache: { data: any[]; expiresAt: number } | null = null;
@@ -13,10 +24,7 @@ export async function listActivePlans(prisma: PrismaClient, forceFresh = false) 
     return plansCache.data;
   }
 
-  const plans = await prisma.planConfig.findMany({
-    where: { isActive: true },
-    orderBy: { sortOrder: 'asc' },
-  });
+  const plans = await findActivePlanConfigs(prisma);
   const formatted = plans.map((p) => {
     const trimTotal = Number(p.trimestralTotalPricePEN) || 0;
     const anualTotal = Number(p.anualTotalPricePEN) || 0;
@@ -40,41 +48,7 @@ export async function getStoreBalanceAndTransactions(prisma: PrismaClient, clean
     return null;
   }
 
-  const rows = await prisma.$queryRawUnsafe<any[]>(
-    `SELECT
-       s.id AS "storeId",
-       s."userId" AS "userId",
-       s.balance::numeric AS "balance",
-       COALESCE((
-         SELECT json_agg(
-           json_build_object(
-             'id', bt.id,
-             'storeId', bt."storeId",
-             'type', bt.type,
-             'title', bt.title,
-             'amount', bt.amount,
-             'bonusAmount', bt."bonusAmount",
-             'status', bt.status,
-             'receiptUrl', bt."receiptUrl",
-             'receiptName', bt."receiptName",
-             'operationCode', bt."operationCode",
-             'planName', bt."planName",
-             'approvedAt', bt."approvedAt",
-             'createdAt', to_char(bt."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-           ) ORDER BY bt."createdAt" DESC
-         )
-         FROM (
-           SELECT * FROM balance_transactions WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 50
-         ) bt
-       ), '[]'::json) AS transactions
-     FROM stores s
-     WHERE s.username = $1 OR s.id = $1 OR LOWER(s."businessName") = LOWER($1)
-     ORDER BY CASE WHEN s.username = $1 THEN 0 WHEN s.id = $1 THEN 1 ELSE 2 END ASC
-     LIMIT 1`,
-    cleanSlug
-  );
-
-  const row = rows?.[0];
+  const row = await queryStoreBalanceAndTransactionsRow(prisma, cleanSlug);
   if (!row) return null;
 
   return {
@@ -126,14 +100,7 @@ export async function createBalanceTransaction(
     (transaction.type === 'recarga_yape' || transaction.type === 'recarga_transferencia') &&
     process.env.DATABASE_URL
   ) {
-    const duplicateTx = await prisma.balanceTransaction.findFirst({
-      where: {
-        storeId,
-        operationCode: { equals: cleanOpCode, mode: 'insensitive' },
-        status: { in: ['pendiente_verificacion', 'completado'] },
-      },
-      select: { id: true, status: true },
-    });
+    const duplicateTx = await findDuplicateBalanceTransactionByOpCode(prisma, storeId, cleanOpCode);
     if (duplicateTx) {
       return {
         ok: false,
@@ -143,21 +110,19 @@ export async function createBalanceTransaction(
     }
   }
 
-  const created = await prisma.balanceTransaction.create({
-    data: {
-      id: String(transaction.id),
-      storeId,
-      type: transaction.type,
-      title: String(transaction.title || 'Movimiento'),
-      amount: Number(transaction.amount) || 0,
-      bonusAmount: transaction.bonusAmount != null ? Number(transaction.bonusAmount) : null,
-      status: isAdmin && transaction.status ? transaction.status : 'pendiente_verificacion',
-      receiptUrl: rawReceiptUrl,
-      receiptName: transaction.receiptName || null,
-      operationCode: cleanOpCode,
-      planName: transaction.planName || null,
-      approvedAt: isAdmin && transaction.approvedAt ? transaction.approvedAt : null,
-    },
+  const created = await createBalanceTransactionRecord(prisma, {
+    id: String(transaction.id),
+    storeId,
+    type: transaction.type,
+    title: String(transaction.title || 'Movimiento'),
+    amount: Number(transaction.amount) || 0,
+    bonusAmount: transaction.bonusAmount != null ? Number(transaction.bonusAmount) : null,
+    status: isAdmin && transaction.status ? transaction.status : 'pendiente_verificacion',
+    receiptUrl: rawReceiptUrl,
+    receiptName: transaction.receiptName || null,
+    operationCode: cleanOpCode,
+    planName: transaction.planName || null,
+    approvedAt: isAdmin && transaction.approvedAt ? transaction.approvedAt : null,
   });
 
   return { ok: true, transaction: created };
@@ -203,9 +168,7 @@ export async function payPlanWithBalance(
 
   let authoritativeAmount = Number(amountPEN) || 0;
   if (process.env.DATABASE_URL) {
-    const dbPlan = await prisma.planConfig.findFirst({
-      where: { planKey: { equals: planKey, mode: 'insensitive' }, isActive: true },
-    });
+    const dbPlan = await findActivePlanConfigByKey(prisma, planKey);
     if (!dbPlan) {
       return {
         ok: false,
@@ -232,24 +195,17 @@ export async function payPlanWithBalance(
       ? txId.trim()
       : `TX-${Date.now()}`;
 
-  const rows = await prisma.$transaction(async (tx) => {
-    await tx.$executeRawUnsafe(
-      `SELECT set_config('request.jwt.claim.sub', $1, true)`,
-      verifiedCallerId
-    );
-    return tx.$queryRawUnsafe<Array<{ result: any }>>(
-      `SELECT public.pay_plan_with_balance($1::text, $2::numeric, $3::text, $4::text, $5::text, $6::text, $7::timestamptz) AS result`,
-      storeUsername || cleanSlug,
-      authoritativeAmount,
-      resolvedTxId,
-      `Pago ${planName} (Saldo)`,
-      planName,
-      normalizedCycle,
-      resolvedExpiry
-    );
+  const rpcRes = await executePayPlanWithBalanceRpc(prisma, {
+    verifiedCallerId,
+    storeSlugOrUsername: storeUsername || cleanSlug,
+    amount: authoritativeAmount,
+    txId: resolvedTxId,
+    txTitle: `Pago ${planName} (Saldo)`,
+    planName,
+    billingCycle: normalizedCycle,
+    resolvedExpiry,
   });
 
-  const rpcRes = rows?.[0]?.result;
   if (!rpcRes?.success) {
     return {
       ok: false,
@@ -273,27 +229,14 @@ export async function cancelSubscriptionToFreePlan(
   storeId: string,
   verifiedCallerId: string
 ) {
-  const rows = await prisma.$transaction(async (tx) => {
-    await tx.$executeRawUnsafe(
-      `SELECT set_config('request.jwt.claim.sub', $1, true)`,
-      verifiedCallerId
-    );
-    return tx.$queryRawUnsafe<Array<{ result: any }>>(
-      `SELECT public.cancel_and_downgrade_to_free_plan($1::text) AS result`,
-      storeId
-    );
-  });
+  const result = await executeCancelAndDowngradeRpc(prisma, storeId, verifiedCallerId);
   invalidateStoreFeatureFlagsCache(storeId);
-  return rows?.[0]?.result || null;
+  return result;
 }
 
 export async function syncStoreProductLimits(prisma: PrismaClient, storeId: string) {
   if (!process.env.DATABASE_URL) return null;
-  const rows = await prisma.$queryRawUnsafe<Array<{ result: any }>>(
-    `SELECT public.sync_store_product_limits($1::text) AS result`,
-    storeId
-  );
-  return rows?.[0]?.result ?? null;
+  return executeSyncStoreProductLimitsRpc(prisma, storeId);
 }
 
 // ---------------------------------------------------------------------------
@@ -301,27 +244,9 @@ export async function syncStoreProductLimits(prisma: PrismaClient, storeId: stri
 // ---------------------------------------------------------------------------
 
 export async function getStorePlanAndBalanceForAgent(prisma: PrismaClient, storeId: string) {
-  const [store, subscription, activeProductsCount, archivedProductsCount, recentTxs, availablePlans] =
+  const [[store, subscription, activeProductsCount, archivedProductsCount, recentTxs], availablePlans] =
     await Promise.all([
-      prisma.store.findUnique({
-        where: { id: storeId },
-        select: { id: true, username: true, balance: true, currency: true },
-      }),
-      prisma.subscription.findUnique({
-        where: { storeId },
-        include: { planConfig: true },
-      }),
-      prisma.product.count({
-        where: { storeId, isArchived: false },
-      }),
-      prisma.product.count({
-        where: { storeId, isArchived: true },
-      }),
-      prisma.balanceTransaction.findMany({
-        where: { storeId },
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-      }),
+      fetchStorePlanAndBalanceSnapshot(prisma, storeId),
       listActivePlans(prisma),
     ]);
 

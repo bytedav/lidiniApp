@@ -8,6 +8,11 @@ import {
   payPlanWithBalance,
   syncStoreProductLimits,
 } from './plansBillingService';
+import {
+  createBalanceTransactionRequestSchema,
+  payPlanWithBalanceRequestSchema,
+  storeSlugActionRequestSchema,
+} from './plansBillingSchemas';
 
 export interface PlansBillingRouterDeps {
   prisma: PrismaClient;
@@ -40,6 +45,40 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
   } = deps;
 
   const router = express.Router();
+
+  async function resolveStoreAndAuth(
+    req: Request,
+    res: Response,
+    rawSlug: unknown,
+    options: { checkSuspension?: boolean; unauthMsg?: string } = {}
+  ) {
+    const auth = await getVerifiedAuth(req, res);
+    if (!auth.authenticated || !auth.user) {
+      res.status(401).json({ success: false, error: options.unauthMsg || 'No autenticado' });
+      return null;
+    }
+
+    const cleanSlug = String(rawSlug || '').toLowerCase().trim();
+    if (!cleanSlug) {
+      res.status(400).json({ success: false, error: 'Falta storeSlug' });
+      return null;
+    }
+
+    const store = await getCachedStoreSummary(cleanSlug);
+    if (!store) {
+      res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      return null;
+    }
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      res.status(403).json({ success: false, error: 'Acceso denegado' });
+      return null;
+    }
+    if (options.checkSuspension && !auth.isAdmin && isStoreAdminSuspended(store)) {
+      res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+      return null;
+    }
+    return { store, auth, cleanSlug };
+  }
 
   // API: Lista global de planes vigentes desde PostgreSQL (con cache en memoria de 20s)
   router.get('/api/plans', async (req: Request, res: Response) => {
@@ -90,12 +129,17 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
 
   router.post('/api/balance/transactions', async (req: Request, res: Response) => {
     try {
+      const parsed = createBalanceTransactionRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Parámetros de transacción inválidos' });
+      }
+
       const auth = await getVerifiedAuth(req, res);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
 
-      const { storeSlug, transaction } = req.body || {};
+      const { storeSlug, transaction } = parsed.data;
       const cleanSlug = String(storeSlug || '').toLowerCase().trim();
       if (!cleanSlug || !transaction || !transaction.id || !transaction.type) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
@@ -128,12 +172,17 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
 
   router.post('/api/plans/pay-balance', async (req: Request, res: Response) => {
     try {
+      const parsed = payPlanWithBalanceRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Parámetros de pago inválidos' });
+      }
+
       const auth = await getVerifiedAuth(req, res);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
 
-      const { storeSlug, amountPEN, planName, billingCycle, txId } = req.body || {};
+      const { storeSlug, amountPEN, planName, billingCycle, txId } = parsed.data;
       const cleanSlug = String(storeSlug || '').toLowerCase().trim();
       if (!cleanSlug || !planName || !billingCycle) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
@@ -177,23 +226,19 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
 
   router.post('/api/plans/cancel', async (req: Request, res: Response) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
-      if (!auth.authenticated || !auth.user) {
-        return res.status(401).json({ success: false, error: 'No autenticado' });
+      const parsed = storeSlugActionRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Datos inválidos' });
       }
+      const ctx = await resolveStoreAndAuth(req, res, parsed.data.storeSlug);
+      if (!ctx) return;
 
-      const { storeSlug } = req.body || {};
-      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
-      if (!cleanSlug) return res.status(400).json({ success: false, error: 'Falta storeSlug' });
-
-      const store = await getCachedStoreSummary(cleanSlug);
-      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
-      }
-
-      const verifiedCallerId = auth.dbUser?.id || auth.user.id;
-      const subscription = await cancelSubscriptionToFreePlan(prisma, store.id, verifiedCallerId);
+      const verifiedCallerId = ctx.auth.dbUser?.id || ctx.auth.user!.id;
+      const subscription = await cancelSubscriptionToFreePlan(
+        prisma,
+        ctx.store.id,
+        verifiedCallerId
+      );
       return res.json({ success: true, subscription });
     } catch (err: any) {
       console.error('Error in POST /api/plans/cancel:', err);
@@ -203,24 +248,14 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
 
   router.post('/api/store/sync-limits', async (req: Request, res: Response) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
-      if (!auth.authenticated || !auth.user) {
-        return res.status(401).json({ success: false, error: 'No autenticado' });
+      const parsed = storeSlugActionRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Datos inválidos' });
       }
+      const ctx = await resolveStoreAndAuth(req, res, parsed.data.storeSlug);
+      if (!ctx) return;
 
-      const { storeSlug } = req.body || {};
-      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
-      if (!cleanSlug) {
-        return res.status(400).json({ success: false, error: 'Falta storeSlug' });
-      }
-
-      const store = await getCachedStoreSummary(cleanSlug);
-      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
-      }
-
-      const syncResult = await syncStoreProductLimits(prisma, store.id);
+      const syncResult = await syncStoreProductLimits(prisma, ctx.store.id);
       return res.json({ success: true, result: syncResult });
     } catch (err: any) {
       console.error('Error in POST /api/store/sync-limits:', err);

@@ -1,6 +1,7 @@
 import express, { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { connectOrDisconnectShalom } from './shippingPaymentsService';
+import { shalomIntegrationRequestSchema } from './shippingPaymentsSchemas';
 
 export interface ShippingPaymentsRouterDeps {
   prisma: PrismaClient;
@@ -27,7 +28,11 @@ export function createShippingPaymentsRouter(deps: ShippingPaymentsRouterDeps) {
   // Integración Shalom Pro (Conectar / Desconectar)
   router.post('/api/store/integrations/shalom', async (req: Request, res: Response) => {
     try {
-      const { storeSlug, action, accountUser, password, originAgency } = req.body || {};
+      const parsed = shalomIntegrationRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Datos inválidos para Shalom Pro' });
+      }
+      const { storeSlug, action, accountUser, password, originAgency } = parsed.data;
       if (!storeSlug) {
         return res.status(400).json({ success: false, error: 'Falta storeSlug' });
       }

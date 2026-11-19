@@ -1,30 +1,59 @@
 import type { PlatformModule } from '../../core';
 import {
+  addTagToCrmContact,
   buildEnrichedContactPayload,
+  bulkCrmContactAction,
+  createCrmContact,
+  createCrmCustomField,
+  deleteCrmContact,
+  deleteCrmCustomField,
+  deleteCrmSegment,
   ensureUnlinkedConversationsSynced,
+  importCrmContacts,
   listCrmSegmentsAndTags,
   normalizePhoneTail,
   parseInternationalPhone,
+  patchCrmContact,
+  removeTagFromCrmContact,
   resolveOrCreateTagsByNames,
+  saveCrmSegment,
   searchCrmContactsForAgent,
   slugifyFieldKey,
   syncCustomerTagsToConversations,
   updateCrmContactForAgent,
+  updateCrmCustomField,
 } from './crmService';
+import {
+  crmListSegmentsAndTagsToolArgsSchema,
+  crmSearchContactsToolArgsSchema,
+  crmUpdateContactToolArgsSchema,
+} from './crmSchemas';
 import { createCrmRouter, type CrmRouterDeps } from './crmRouter';
 
 export {
+  addTagToCrmContact,
   buildEnrichedContactPayload,
+  bulkCrmContactAction,
+  createCrmContact,
+  createCrmCustomField,
   createCrmRouter,
+  deleteCrmContact,
+  deleteCrmCustomField,
+  deleteCrmSegment,
   ensureUnlinkedConversationsSynced,
+  importCrmContacts,
   listCrmSegmentsAndTags,
   normalizePhoneTail,
   parseInternationalPhone,
+  patchCrmContact,
+  removeTagFromCrmContact,
   resolveOrCreateTagsByNames,
+  saveCrmSegment,
   searchCrmContactsForAgent,
   slugifyFieldKey,
   syncCustomerTagsToConversations,
   updateCrmContactForAgent,
+  updateCrmCustomField,
   type CrmRouterDeps,
 };
 
@@ -52,6 +81,7 @@ export const crmModule: PlatformModule = {
       name: 'crm_search_contacts',
       description:
         'Busca contactos en el CRM de la tienda por nombre, teléfono, correo, etiqueta o estado de opt-in.',
+      inputSchema: crmSearchContactsToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {
@@ -94,6 +124,7 @@ export const crmModule: PlatformModule = {
       name: 'crm_update_contact',
       description:
         'Actualiza datos, notas, estado de permiso (opt-in) o agrega una etiqueta a un contacto existente.',
+      inputSchema: crmUpdateContactToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {
@@ -148,6 +179,7 @@ export const crmModule: PlatformModule = {
     {
       name: 'crm_list_segments_and_tags',
       description: 'Lista las etiquetas y segmentos de clientes configurados en el CRM.',
+      inputSchema: crmListSegmentsAndTagsToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {},

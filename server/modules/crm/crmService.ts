@@ -1,5 +1,47 @@
 import { PrismaClient, ContactOptInStatus } from '@prisma/client';
 import { domainEventBus } from '../../core';
+import {
+  countStoreCustomFieldsInRepo,
+  createCustomerEventInRepo,
+  createCustomerTagsManyInRepo,
+  createCustomFieldInRepo,
+  createSegmentWithGroupsInRepo,
+  createStoreCustomerInRepo,
+  createStoreTagInRepo,
+  deleteCustomerTagsByPairInRepo,
+  deleteCustomFieldByIdInRepo,
+  deleteSegmentByIdInRepo,
+  deleteStoreCustomerByIdInRepo,
+  deleteStoreCustomersManyInRepo,
+  findCustomerByIdInStoreRepo,
+  findCustomerByIdentifierInStoreRepo,
+  findCustomerByPhonePairInRepo,
+  findCustomFieldByIdInRepo,
+  findCustomFieldByKeyInRepo,
+  findLinkedConversationsInRepo,
+  findOwnedCustomerIdsInRepo,
+  findSegmentByIdInRepo,
+  findSegmentByNameInRepo,
+  findStoreCustomFieldIdsInRepo,
+  findStoreCustomersForImportInRepo,
+  findStoreCustomersPhonesInRepo,
+  findStoreTagByIdInRepo,
+  findStoreTagsInRepo,
+  findUnlinkedConversationsInRepo,
+  linkConversationCustomerInRepo,
+  linkConversationsByPhoneTailInRepo,
+  listTagsAndSegmentsSummaryInRepo,
+  loadEnrichedContactsSnapshotInRepo,
+  searchStoreCustomersInRepo,
+  syncConversationTagLinksInRepo,
+  updateBulkConversationsByCustomerIdsInRepo,
+  updateCustomFieldByIdInRepo,
+  updateLinkedConversationsPatchInRepo,
+  updateStoreCustomerByIdInRepo,
+  updateStoreCustomersManyInRepo,
+  upsertCustomerCustomFieldValueInRepo,
+  upsertCustomerTagInRepo,
+} from './crmRepo';
 
 const KNOWN_DIAL_CODES = [
   '+593',
@@ -92,30 +134,10 @@ export async function ensureUnlinkedConversationsSynced(
   storeId: string
 ) {
   try {
-    const unlinkedConvs = await prisma.chatbotConversation.findMany({
-      where: { storeId, customerId: null },
-      select: {
-        id: true,
-        channel: true,
-        customerPhone: true,
-        realPhone: true,
-        customerName: true,
-        contactEmail: true,
-        contactCountry: true,
-        contactLanguage: true,
-        unsubscribed: true,
-        lastMessageAt: true,
-        createdAt: true,
-        tags: { select: { tagId: true } },
-      },
-      take: 250,
-    });
+    const unlinkedConvs = await findUnlinkedConversationsInRepo(prisma, storeId);
     if (unlinkedConvs.length === 0) return;
 
-    const existingCustomers = await prisma.storeCustomer.findMany({
-      where: { storeId },
-      select: { id: true, phone: true },
-    });
+    const existingCustomers = await findStoreCustomersPhonesInRepo(prisma, storeId);
     const byExactDigits = new Map<string, string>();
     const byTail = new Map<string, string>();
     for (const sc of existingCustomers) {
@@ -136,55 +158,37 @@ export async function ensureUnlinkedConversationsSynced(
 
       let customerId = byExactDigits.get(digits) || (tail ? byTail.get(tail) : undefined);
       if (!customerId) {
-        const created = await prisma.storeCustomer.create({
-          data: {
-            storeId,
-            name: (cc.customerName || '').trim(),
-            phone: digits,
-            countryCode: '+51',
-            email: cc.contactEmail || null,
-            channel: cc.channel || 'whatsapp',
-            country: cc.contactCountry || null,
-            language: cc.contactLanguage || null,
-            optInStatus: cc.unsubscribed ? 'de_baja' : 'sin_confirmar',
-            optInSource: cc.unsubscribed ? 'whatsapp' : null,
-            lastActivityAt: cc.lastMessageAt || cc.createdAt || new Date(),
-            createdAt: cc.createdAt || new Date(),
-          },
-          select: { id: true },
+        const created = await createStoreCustomerInRepo(prisma, {
+          storeId,
+          name: (cc.customerName || '').trim(),
+          phone: digits,
+          countryCode: '+51',
+          email: cc.contactEmail || null,
+          channel: cc.channel || 'whatsapp',
+          country: cc.contactCountry || null,
+          language: cc.contactLanguage || null,
+          optInStatus: cc.unsubscribed ? 'de_baja' : 'sin_confirmar',
+          optInSource: cc.unsubscribed ? 'whatsapp' : null,
+          lastActivityAt: cc.lastMessageAt || cc.createdAt || new Date(),
+          createdAt: cc.createdAt || new Date(),
         });
         customerId = created.id;
         byExactDigits.set(digits, customerId);
         if (tail) byTail.set(tail, customerId);
-        await prisma.storeCustomerEvent
-          .create({
-            data: {
-              storeId,
-              customerId,
-              eventType: 'contacto_creado',
-              title: 'Contacto creado',
-              occurredAt: cc.createdAt || new Date(),
-            },
-          })
-          .catch(() => {});
+        await createCustomerEventInRepo(prisma, {
+          storeId,
+          customerId,
+          eventType: 'contacto_creado',
+          title: 'Contacto creado',
+          occurredAt: cc.createdAt || new Date(),
+        }).catch(() => {});
       }
 
-      await prisma.chatbotConversation
-        .update({
-          where: { id: cc.id },
-          data: { customerId },
-        })
-        .catch(() => {});
+      await linkConversationCustomerInRepo(prisma, cc.id, customerId).catch(() => {});
 
       if (cc.tags && cc.tags.length > 0) {
         for (const t of cc.tags) {
-          await prisma.storeCustomerTag
-            .upsert({
-              where: { customerId_tagId: { customerId, tagId: t.tagId } },
-              create: { customerId, tagId: t.tagId },
-              update: {},
-            })
-            .catch(() => {});
+          await upsertCustomerTagInRepo(prisma, customerId, t.tagId).catch(() => {});
         }
       }
     }
@@ -206,9 +210,7 @@ export async function resolveOrCreateTagsByNames(
     )
   );
   if (cleanNames.length === 0) return [];
-  const existing = await prisma.chatbotTag.findMany({
-    where: { storeId },
-  });
+  const existing = await findStoreTagsInRepo(prisma, storeId);
   const byLower = new Map<string, string>();
   for (const t of existing) {
     byLower.set(t.name.trim().toLowerCase(), t.id);
@@ -219,13 +221,12 @@ export async function resolveOrCreateTagsByNames(
     const lower = name.toLowerCase();
     let tid = byLower.get(lower);
     if (!tid) {
-      const created = await prisma.chatbotTag.create({
-        data: {
-          storeId,
-          name,
-          color: CRM_TAG_PALETTE[colorCursor % CRM_TAG_PALETTE.length],
-        },
-      });
+      const created = await createStoreTagInRepo(
+        prisma,
+        storeId,
+        name,
+        CRM_TAG_PALETTE[colorCursor % CRM_TAG_PALETTE.length]
+      );
       tid = created.id;
       byLower.set(lower, tid);
       colorCursor += 1;
@@ -242,33 +243,16 @@ export async function syncCustomerTagsToConversations(
   publishStoreEvent?: (event: any) => void
 ) {
   try {
-    const [custTags, linkedConvs] = await Promise.all([
-      prisma.storeCustomerTag.findMany({
-        where: { customerId },
-        select: { tagId: true },
-      }),
-      prisma.chatbotConversation.findMany({
-        where: { storeId, customerId },
-        select: { id: true },
-      }),
-    ]);
-    const tagIds = custTags.map((t) => t.tagId);
-    for (const conv of linkedConvs) {
-      await prisma.$transaction([
-        prisma.chatbotConversationTag.deleteMany({ where: { conversationId: conv.id } }),
-        ...(tagIds.length > 0
-          ? [
-              prisma.chatbotConversationTag.createMany({
-                data: tagIds.map((tagId) => ({ conversationId: conv.id, tagId })),
-                skipDuplicates: true,
-              }),
-            ]
-          : []),
-      ]);
+    const { tagIds, linkedConvIds } = await syncConversationTagLinksInRepo(
+      prisma,
+      customerId,
+      storeId
+    );
+    for (const convId of linkedConvIds) {
       publishStoreEvent?.({
         type: 'conversation:updated',
         storeId,
-        conversationId: conv.id,
+        conversationId: convId,
         patch: { tagIds },
       });
     }
@@ -277,89 +261,11 @@ export async function syncCustomerTagsToConversations(
   }
 }
 
-export async function buildEnrichedContactPayload(
-  prisma: PrismaClient,
-  storeId: string
-) {
+export async function buildEnrichedContactPayload(prisma: PrismaClient, storeId: string) {
   await ensureUnlinkedConversationsSynced(prisma, storeId);
 
   const [storeRecord, rawCustomers, rawOrders, tags, customFields, segments, chatbotConfig] =
-    await Promise.all([
-      prisma.store.findUnique({
-        where: { id: storeId },
-        select: { id: true, balance: true, country: true, username: true, businessName: true },
-      }),
-      prisma.storeCustomer.findMany({
-        where: { storeId },
-        include: {
-          tags: { include: { tag: true } },
-          events: { orderBy: { occurredAt: 'desc' }, take: 25 },
-          fieldValues: true,
-          conversations: {
-            select: {
-              id: true,
-              channel: true,
-              customerPhone: true,
-              realPhone: true,
-              lastMessageAt: true,
-              unsubscribed: true,
-              contactPermission: true,
-            },
-            orderBy: { lastMessageAt: 'desc' },
-            take: 3,
-          },
-        },
-        orderBy: [{ lastActivityAt: 'desc' }, { ordersCount: 'desc' }, { createdAt: 'desc' }],
-      }),
-      prisma.order.findMany({
-        where: { storeId, isTestOrder: false },
-        select: {
-          id: true,
-          orderNumber: true,
-          amount: true,
-          currency: true,
-          status: true,
-          workflowStage: true,
-          customerId: true,
-          customerPhone: true,
-          createdAt: true,
-          items: {
-            select: { name: true, quantity: true, price: true },
-          },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 2500,
-      }),
-      prisma.chatbotTag.findMany({
-        where: { storeId },
-        orderBy: { createdAt: 'asc' },
-      }),
-      prisma.contactCustomField.findMany({
-        where: { storeId },
-        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-      }),
-      prisma.contactSegment.findMany({
-        where: { storeId },
-        include: {
-          groups: {
-            orderBy: { sortOrder: 'asc' },
-            include: {
-              conditions: { orderBy: { sortOrder: 'asc' } },
-            },
-          },
-        },
-        orderBy: { createdAt: 'asc' },
-      }),
-      prisma.chatbotConfig.findUnique({
-        where: { storeId },
-        select: {
-          connectionStatus: true,
-          connectedPhone: true,
-          isEnabled: true,
-          hasConnectedBefore: true,
-        },
-      }),
-    ]);
+    await loadEnrichedContactsSnapshotInRepo(prisma, storeId);
 
   const ordersByCustId = new Map<string, typeof rawOrders>();
   const ordersByTail = new Map<string, typeof rawOrders>();
@@ -558,6 +464,628 @@ export async function buildEnrichedContactPayload(
   };
 }
 
+export async function createCrmContact(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    body: Record<string, any>;
+    publishStoreEvent?: (event: any) => void;
+  }
+): Promise<{ ok: false; httpStatus: number; error: string } | { ok: true; customerId: string }> {
+  const { storeId, body, publishStoreEvent } = params;
+  const { phone, name, email, tags, country, language, optInStatus, optInSource } = body || {};
+
+  const parsedPhone = parseInternationalPhone(phone);
+  if (!parsedPhone.valid) {
+    return { ok: false, httpStatus: 400, error: parsedPhone.error || 'Teléfono inválido' };
+  }
+
+  const existing = await findCustomerByPhonePairInRepo(
+    prisma,
+    storeId,
+    parsedPhone.digits,
+    parsedPhone.e164
+  );
+  if (existing) {
+    return {
+      ok: false,
+      httpStatus: 409,
+      error: 'Ya existe un contacto registrado con este número de teléfono.',
+    };
+  }
+
+  const tagNames = Array.isArray(tags)
+    ? tags
+    : typeof tags === 'string'
+      ? tags.split(/[|,]/g).map((s) => s.trim())
+      : [];
+  const tagIds = await resolveOrCreateTagsByNames(prisma, storeId, tagNames);
+
+  const nextOptIn: ContactOptInStatus =
+    optInStatus === 'confirmado' || optInStatus === 'de_baja' ? optInStatus : 'sin_confirmar';
+  const now = new Date();
+
+  const created = await createStoreCustomerInRepo(prisma, {
+    storeId,
+    name: String(name || '').trim(),
+    phone: parsedPhone.digits,
+    countryCode: parsedPhone.countryCode,
+    email: email ? String(email).trim() : null,
+    country: country ? String(country).trim() : null,
+    language: language ? String(language).trim() : null,
+    channel: 'whatsapp',
+    optInStatus: nextOptIn,
+    optInSource: nextOptIn === 'confirmado' ? String(optInSource || 'formulario') : null,
+    optInAt: nextOptIn === 'confirmado' ? now : null,
+    lastActivityAt: now,
+  });
+
+  if (tagIds.length > 0) {
+    await createCustomerTagsManyInRepo(
+      prisma,
+      tagIds.map((tagId) => ({ customerId: created.id, tagId }))
+    );
+  }
+
+  await createCustomerEventInRepo(prisma, {
+    storeId,
+    customerId: created.id,
+    eventType: 'contacto_creado',
+    title: 'Contacto creado',
+    occurredAt: now,
+  });
+
+  const convTail = normalizePhoneTail(parsedPhone.digits);
+  if (convTail) {
+    await linkConversationsByPhoneTailInRepo(prisma, storeId, created.id, convTail).catch(() => {});
+    await syncCustomerTagsToConversations(prisma, created.id, storeId, publishStoreEvent);
+  }
+
+  void domainEventBus.emit(
+    'contact.updated',
+    {
+      storeId,
+      customerId: created.id,
+      changedFields: ['created', 'phone', 'name'],
+      optInStatus: nextOptIn,
+      source: 'crm',
+      actor: 'Panel CRM',
+      updatedAt: now.toISOString(),
+    },
+    'crm'
+  );
+
+  return { ok: true, customerId: created.id };
+}
+
+export async function importCrmContacts(
+  prisma: PrismaClient,
+  storeId: string,
+  rows: any[]
+): Promise<
+  | { ok: false; httpStatus: number; error: string }
+  | {
+      ok: true;
+      imported: number;
+      updated: number;
+      skipped: number;
+      errors: Array<{ row: number; phone: string; error: string }>;
+    }
+> {
+  if (rows.length === 0) {
+    return { ok: false, httpStatus: 400, error: 'No hay filas válidas para importar.' };
+  }
+  if (rows.length > 1000) {
+    return { ok: false, httpStatus: 400, error: 'Máximo 1000 contactos por importación.' };
+  }
+
+  let imported = 0;
+  let updated = 0;
+  const errors: Array<{ row: number; phone: string; error: string }> = [];
+
+  const existingCustomers = await findStoreCustomersForImportInRepo(prisma, storeId);
+  const phoneMap = new Map<string, (typeof existingCustomers)[number]>();
+  for (const c of existingCustomers) {
+    const d = String(c.phone || '').replace(/\D/g, '');
+    if (d) phoneMap.set(d, c);
+  }
+
+  const now = new Date();
+  for (let idx = 0; idx < rows.length; idx += 1) {
+    const r = rows[idx] || {};
+    const parsed = parseInternationalPhone(String(r.phone || r.telefono || ''));
+    if (!parsed.valid) {
+      errors.push({
+        row: idx + 1,
+        phone: String(r.phone || r.telefono || ''),
+        error: parsed.error || 'Teléfono inválido',
+      });
+      continue;
+    }
+
+    const cleanName = String(r.name || r.nombre || '').trim();
+    const cleanEmail = String(r.email || r.correo || '').trim() || null;
+    const cleanCountry = String(r.country || r.pais || '').trim() || null;
+    const cleanLang = String(r.language || r.idioma || '').trim() || null;
+    const rawTags = String(r.tags || r.etiquetas || '');
+    const tagIds = await resolveOrCreateTagsByNames(
+      prisma,
+      storeId,
+      rawTags
+        .split(/[|,]/g)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    );
+
+    const match = phoneMap.get(parsed.digits);
+    let custId = '';
+    if (match) {
+      await updateStoreCustomerByIdInRepo(prisma, match.id, {
+        ...(cleanName && !match.name ? { name: cleanName } : {}),
+        ...(cleanEmail && !match.email ? { email: cleanEmail } : {}),
+        ...(cleanCountry && !match.country ? { country: cleanCountry } : {}),
+        ...(cleanLang && !match.language ? { language: cleanLang } : {}),
+      });
+      custId = match.id;
+      updated += 1;
+    } else {
+      const created = await createStoreCustomerInRepo(prisma, {
+        storeId,
+        name: cleanName,
+        phone: parsed.digits,
+        countryCode: parsed.countryCode,
+        email: cleanEmail,
+        country: cleanCountry,
+        language: cleanLang,
+        optInStatus: 'sin_confirmar',
+        lastActivityAt: now,
+      });
+      custId = created.id;
+      phoneMap.set(parsed.digits, {
+        id: custId,
+        phone: parsed.digits,
+        name: cleanName,
+        email: cleanEmail,
+        country: cleanCountry,
+        language: cleanLang,
+      });
+      await createCustomerEventInRepo(prisma, {
+        storeId,
+        customerId: custId,
+        eventType: 'contacto_creado',
+        title: 'Contacto creado',
+        details: 'Importación CSV',
+        occurredAt: now,
+      }).catch(() => {});
+      imported += 1;
+    }
+
+    if (tagIds.length > 0 && custId) {
+      await createCustomerTagsManyInRepo(
+        prisma,
+        tagIds.map((tagId) => ({ customerId: custId, tagId }))
+      );
+    }
+  }
+
+  return { ok: true, imported, updated, skipped: errors.length, errors };
+}
+
+export async function patchCrmContact(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    customerId: string;
+    body: Record<string, any>;
+    publishStoreEvent?: (event: any) => void;
+  }
+): Promise<{ ok: false; httpStatus: number; error: string } | { ok: true }> {
+  const { storeId, customerId, body, publishStoreEvent } = params;
+  const cust = await findCustomerByIdInStoreRepo(prisma, storeId, customerId);
+  if (!cust) {
+    return { ok: false, httpStatus: 404, error: 'Contacto no encontrado' };
+  }
+
+  const data: any = {};
+  const convPatch: any = {};
+  const now = new Date();
+
+  if ('name' in body) {
+    data.name = String(body.name || '').trim().slice(0, 120);
+    convPatch.customerName = data.name || null;
+  }
+  if ('email' in body) {
+    data.email = body.email ? String(body.email).trim().slice(0, 160) : null;
+    convPatch.contactEmail = data.email;
+  }
+  if ('country' in body) {
+    data.country = body.country ? String(body.country).trim().slice(0, 100) : null;
+    convPatch.contactCountry = data.country;
+  }
+  if ('language' in body) {
+    data.language = body.language ? String(body.language).trim().slice(0, 80) : null;
+    convPatch.contactLanguage = data.language;
+  }
+  if ('notes' in body) {
+    data.notes = body.notes ? String(body.notes).trim().slice(0, 1000) : null;
+  }
+  if ('repurchaseCycleDays' in body) {
+    const val = body.repurchaseCycleDays;
+    data.repurchaseCycleDays =
+      val === null || val === '' ? null : Math.max(1, Math.min(3650, Math.round(Number(val))));
+  }
+
+  let statusEvent: { eventType: string; title: string; details?: string } | null = null;
+  if ('optInStatus' in body) {
+    const nextStatus = body.optInStatus as ContactOptInStatus;
+    if (
+      nextStatus === 'confirmado' ||
+      nextStatus === 'de_baja' ||
+      nextStatus === 'sin_confirmar'
+    ) {
+      data.optInStatus = nextStatus;
+      if (nextStatus === 'confirmado') {
+        data.optInSource = String(body.optInSource || cust.optInSource || 'formulario');
+        data.optInAt = now;
+        convPatch.unsubscribed = false;
+        convPatch.contactPermission = true;
+        if (cust.optInStatus !== 'confirmado') {
+          statusEvent = {
+            eventType: 'permiso_otorgado',
+            title: 'Permiso otorgado',
+            details: data.optInSource,
+          };
+        }
+      } else if (nextStatus === 'de_baja') {
+        convPatch.unsubscribed = true;
+        convPatch.contactPermission = false;
+        if (cust.optInStatus !== 'de_baja') {
+          statusEvent = {
+            eventType: 'dado_de_baja',
+            title: 'Dado de baja',
+          };
+        }
+      } else {
+        data.optInSource = null;
+        data.optInAt = null;
+        convPatch.unsubscribed = false;
+        convPatch.contactPermission = true;
+        if (cust.optInStatus !== 'sin_confirmar') {
+          statusEvent = {
+            eventType: 'permiso_sin_confirmar',
+            title: 'Permiso sin confirmar',
+          };
+        }
+      }
+    }
+  }
+
+  if (Object.keys(data).length > 0) {
+    await updateStoreCustomerByIdInRepo(prisma, cust.id, data);
+  }
+
+  if (statusEvent) {
+    await createCustomerEventInRepo(prisma, {
+      storeId,
+      customerId: cust.id,
+      eventType: statusEvent.eventType,
+      title: statusEvent.title,
+      details: statusEvent.details || null,
+      occurredAt: now,
+    }).catch(() => {});
+  }
+
+  if (body.fieldValues && typeof body.fieldValues === 'object') {
+    const storeFields = await findStoreCustomFieldIdsInRepo(prisma, storeId);
+    const validFieldIds = new Set(storeFields.map((f) => f.id));
+    for (const [fieldId, val] of Object.entries(body.fieldValues)) {
+      if (!validFieldIds.has(fieldId)) continue;
+      const cleanVal = String(val ?? '').trim().slice(0, 500);
+      await upsertCustomerCustomFieldValueInRepo(prisma, cust.id, fieldId, cleanVal);
+    }
+  }
+
+  if (Object.keys(convPatch).length > 0) {
+    const linkedConvs = await findLinkedConversationsInRepo(prisma, storeId, cust.id);
+    if (linkedConvs.length > 0) {
+      await updateLinkedConversationsPatchInRepo(prisma, storeId, cust.id, convPatch);
+      for (const lc of linkedConvs) {
+        publishStoreEvent?.({
+          type: 'conversation:updated',
+          storeId,
+          conversationId: lc.id,
+          patch: convPatch,
+        });
+      }
+    }
+  }
+
+  const changedFields = Object.keys(data).concat(
+    body.fieldValues && typeof body.fieldValues === 'object' ? ['fieldValues'] : []
+  );
+  if (changedFields.length > 0) {
+    void domainEventBus.emit(
+      'contact.updated',
+      {
+        storeId,
+        customerId: cust.id,
+        changedFields,
+        optInStatus: data.optInStatus || cust.optInStatus,
+        source: 'crm',
+        actor: 'Panel CRM',
+        updatedAt: now.toISOString(),
+      },
+      'crm'
+    );
+  }
+
+  return { ok: true };
+}
+
+export async function deleteCrmContact(
+  prisma: PrismaClient,
+  storeId: string,
+  customerId: string
+): Promise<{ ok: false; httpStatus: number; error: string } | { ok: true }> {
+  const cust = await findCustomerByIdInStoreRepo(prisma, storeId, customerId);
+  if (!cust) {
+    return { ok: false, httpStatus: 404, error: 'Contacto no encontrado' };
+  }
+  await deleteStoreCustomerByIdInRepo(prisma, cust.id);
+  return { ok: true };
+}
+
+export async function bulkCrmContactAction(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    customerIds: unknown[];
+    action?: string;
+    tagName?: unknown;
+    tagId?: unknown;
+    publishStoreEvent?: (event: any) => void;
+  }
+): Promise<{ ok: false; httpStatus: number; error: string } | { ok: true; affected: number }> {
+  const { storeId, customerIds, action, tagName, tagId, publishStoreEvent } = params;
+  const ids: string[] = Array.isArray(customerIds)
+    ? customerIds.map((x: any) => String(x || '').trim()).filter(Boolean)
+    : [];
+  if (ids.length === 0) {
+    return { ok: false, httpStatus: 400, error: 'Selecciona al menos un contacto.' };
+  }
+
+  const owned = await findOwnedCustomerIdsInRepo(prisma, storeId, ids);
+  const validIds = owned.map((c) => c.id);
+  if (validIds.length === 0) {
+    return { ok: false, httpStatus: 404, error: 'No se encontraron contactos válidos.' };
+  }
+
+  const now = new Date();
+  if (action === 'delete') {
+    await deleteStoreCustomersManyInRepo(prisma, storeId, validIds);
+  } else if (action === 'grant_optin') {
+    await updateStoreCustomersManyInRepo(prisma, storeId, validIds, {
+      optInStatus: 'confirmado',
+      optInSource: 'formulario',
+      optInAt: now,
+    });
+    await updateBulkConversationsByCustomerIdsInRepo(prisma, storeId, validIds, {
+      unsubscribed: false,
+      contactPermission: true,
+    });
+  } else if (action === 'unsubscribe') {
+    await updateStoreCustomersManyInRepo(prisma, storeId, validIds, {
+      optInStatus: 'de_baja',
+    });
+    await updateBulkConversationsByCustomerIdsInRepo(prisma, storeId, validIds, {
+      unsubscribed: true,
+      contactPermission: false,
+    });
+  } else if (action === 'add_tag') {
+    let resolvedTagId = tagId ? String(tagId).trim() : '';
+    if (!resolvedTagId && tagName) {
+      const [createdId] = await resolveOrCreateTagsByNames(prisma, storeId, [String(tagName)]);
+      resolvedTagId = createdId || '';
+    }
+    if (!resolvedTagId) {
+      return { ok: false, httpStatus: 400, error: 'Etiqueta requerida.' };
+    }
+    await createCustomerTagsManyInRepo(
+      prisma,
+      validIds.map((customerId) => ({ customerId, tagId: resolvedTagId }))
+    );
+    await Promise.all(
+      validIds.map((cid) => syncCustomerTagsToConversations(prisma, cid, storeId, publishStoreEvent))
+    );
+  } else if (action === 'remove_tag' && tagId) {
+    await deleteCustomerTagsByPairInRepo(prisma, validIds, String(tagId));
+    await Promise.all(
+      validIds.map((cid) => syncCustomerTagsToConversations(prisma, cid, storeId, publishStoreEvent))
+    );
+  }
+
+  return { ok: true, affected: validIds.length };
+}
+
+export async function addTagToCrmContact(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    customerId: string;
+    tagId?: unknown;
+    label?: unknown;
+    publishStoreEvent?: (event: any) => void;
+  }
+): Promise<
+  | { ok: false; httpStatus: number; error: string }
+  | { ok: true; tag: { id: string; storeId: string; name: string; color: string } }
+> {
+  const { storeId, customerId, tagId, label, publishStoreEvent } = params;
+  const cust = await findCustomerByIdInStoreRepo(prisma, storeId, customerId);
+  if (!cust) {
+    return { ok: false, httpStatus: 404, error: 'Contacto no encontrado' };
+  }
+
+  let targetTagId = tagId ? String(tagId).trim() : '';
+  const cleanLabel = label ? String(label).trim() : '';
+  if (!targetTagId && cleanLabel) {
+    const [tid] = await resolveOrCreateTagsByNames(prisma, storeId, [cleanLabel]);
+    targetTagId = tid || '';
+  }
+  if (!targetTagId) {
+    return { ok: false, httpStatus: 400, error: 'Falta etiqueta' };
+  }
+
+  const validTag = await findStoreTagByIdInRepo(prisma, storeId, targetTagId);
+  if (!validTag) {
+    return { ok: false, httpStatus: 404, error: 'Etiqueta no encontrada' };
+  }
+
+  await upsertCustomerTagInRepo(prisma, cust.id, validTag.id);
+  await syncCustomerTagsToConversations(prisma, cust.id, storeId, publishStoreEvent);
+
+  return {
+    ok: true,
+    tag: {
+      id: validTag.id,
+      storeId: validTag.storeId,
+      name: validTag.name,
+      color: validTag.color,
+    },
+  };
+}
+
+export async function removeTagFromCrmContact(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    customerId: string;
+    tagId: string;
+    publishStoreEvent?: (event: any) => void;
+  }
+): Promise<{ ok: false; httpStatus: number; error: string } | { ok: true }> {
+  const { storeId, customerId, tagId, publishStoreEvent } = params;
+  const cust = await findCustomerByIdInStoreRepo(prisma, storeId, customerId);
+  if (!cust) {
+    return { ok: false, httpStatus: 404, error: 'Contacto no encontrado' };
+  }
+
+  await deleteCustomerTagsByPairInRepo(prisma, [cust.id], tagId);
+  await syncCustomerTagsToConversations(prisma, cust.id, storeId, publishStoreEvent);
+  return { ok: true };
+}
+
+export async function createCrmCustomField(
+  prisma: PrismaClient,
+  storeId: string,
+  body: Record<string, any>
+): Promise<{ ok: false; httpStatus: number; error: string } | { ok: true; column: any }> {
+  const label = String(body?.label || '').trim().slice(0, 60);
+  const fieldType = ['text', 'number', 'date'].includes(body?.fieldType) ? body.fieldType : 'text';
+  if (!label) {
+    return { ok: false, httpStatus: 400, error: 'Ingresa un nombre para la columna.' };
+  }
+
+  const key = slugifyFieldKey(label) || `campo_${Date.now()}`;
+  const existing = await findCustomFieldByKeyInRepo(prisma, storeId, key);
+  if (existing) {
+    return { ok: false, httpStatus: 409, error: 'Ya existe una columna con ese nombre.' };
+  }
+
+  const maxOrder = await countStoreCustomFieldsInRepo(prisma, storeId);
+  const created = await createCustomFieldInRepo(prisma, {
+    storeId,
+    key,
+    label,
+    fieldType,
+    isVisible: true,
+    sortOrder: maxOrder,
+  });
+  return { ok: true, column: created };
+}
+
+export async function updateCrmCustomField(
+  prisma: PrismaClient,
+  storeId: string,
+  colId: string,
+  body: Record<string, any>
+): Promise<{ ok: false; httpStatus: number; error: string } | { ok: true; column: any }> {
+  const col = await findCustomFieldByIdInRepo(prisma, storeId, colId);
+  if (!col) {
+    return { ok: false, httpStatus: 404, error: 'Columna no encontrada' };
+  }
+
+  const data: any = {};
+  if ('label' in (body || {})) {
+    const lbl = String(body.label || '').trim().slice(0, 60);
+    if (lbl) data.label = lbl;
+  }
+  if ('isVisible' in (body || {})) {
+    data.isVisible = Boolean(body.isVisible);
+  }
+  if ('sortOrder' in (body || {})) {
+    data.sortOrder = Number(body.sortOrder || 0);
+  }
+
+  const updated = await updateCustomFieldByIdInRepo(prisma, col.id, data);
+  return { ok: true, column: updated };
+}
+
+export async function deleteCrmCustomField(
+  prisma: PrismaClient,
+  storeId: string,
+  colId: string
+): Promise<{ ok: false; httpStatus: number; error: string } | { ok: true }> {
+  const col = await findCustomFieldByIdInRepo(prisma, storeId, colId);
+  if (!col) {
+    return { ok: false, httpStatus: 404, error: 'Columna no encontrada' };
+  }
+  await deleteCustomFieldByIdInRepo(prisma, col.id);
+  return { ok: true };
+}
+
+export async function saveCrmSegment(
+  prisma: PrismaClient,
+  storeId: string,
+  body: Record<string, any>
+): Promise<{ ok: false; httpStatus: number; error: string } | { ok: true; segment: any }> {
+  const name = String(body?.name || '').trim().slice(0, 80);
+  const groupOperator = body?.groupOperator === 'OR' ? 'OR' : 'AND';
+  const groups = Array.isArray(body?.groups) ? body.groups : [];
+  if (!name) {
+    return { ok: false, httpStatus: 400, error: 'Ingresa el nombre del segmento.' };
+  }
+  if (groups.length === 0) {
+    return { ok: false, httpStatus: 400, error: 'Agrega al menos una condición.' };
+  }
+
+  const existing = await findSegmentByNameInRepo(prisma, storeId, name);
+  if (existing) {
+    await deleteSegmentByIdInRepo(prisma, existing.id);
+  }
+
+  const created = await createSegmentWithGroupsInRepo(prisma, {
+    storeId,
+    name,
+    groupOperator,
+    groups,
+  });
+  return { ok: true, segment: created };
+}
+
+export async function deleteCrmSegment(
+  prisma: PrismaClient,
+  storeId: string,
+  segId: string
+): Promise<{ ok: false; httpStatus: number; error: string } | { ok: true }> {
+  const seg = await findSegmentByIdInRepo(prisma, storeId, segId);
+  if (!seg) {
+    return { ok: false, httpStatus: 404, error: 'Segmento no encontrado' };
+  }
+  await deleteSegmentByIdInRepo(prisma, seg.id);
+  return { ok: true };
+}
+
 /**
  * Busca contactos del CRM para herramientas del agente IA.
  */
@@ -572,39 +1100,11 @@ export async function searchCrmContactsForAgent(
   }
 ) {
   const limit = Math.min(100, Math.max(1, Number(options?.limit) || 25));
-  const where: any = { storeId };
-
-  if (
-    options?.optInStatus &&
-    ['confirmado', 'sin_confirmar', 'de_baja'].includes(options.optInStatus)
-  ) {
-    where.optInStatus = options.optInStatus;
-  }
-  if (options?.search && options.search.trim()) {
-    const q = options.search.trim();
-    where.OR = [
-      { name: { contains: q, mode: 'insensitive' } },
-      { phone: { contains: q.replace(/\D/g, '') || q } },
-      { email: { contains: q, mode: 'insensitive' } },
-    ];
-  }
-  if (options?.tagName && options.tagName.trim()) {
-    where.tags = {
-      some: {
-        tag: {
-          name: { equals: options.tagName.trim(), mode: 'insensitive' },
-        },
-      },
-    };
-  }
-
-  const rows = await prisma.storeCustomer.findMany({
-    where,
-    include: {
-      tags: { include: { tag: { select: { id: true, name: true } } } },
-    },
-    orderBy: [{ ordersCount: 'desc' }, { lastActivityAt: 'desc' }],
-    take: limit,
+  const rows = await searchStoreCustomersInRepo(prisma, storeId, {
+    search: options?.search,
+    tagName: options?.tagName,
+    optInStatus: options?.optInStatus,
+    limit,
   });
 
   return rows.map((c) => ({
@@ -641,16 +1141,12 @@ export async function updateCrmContactForAgent(
   if (!clean) return null;
   const cleanDigits = clean.replace(/\D/g, '');
 
-  const cust = await prisma.storeCustomer.findFirst({
-    where: {
-      storeId: params.storeId,
-      OR: [
-        { id: clean },
-        ...(cleanDigits.length >= 5 ? [{ phone: { contains: cleanDigits } }] : []),
-        { name: { equals: clean, mode: 'insensitive' } },
-      ],
-    },
-  });
+  const cust = await findCustomerByIdentifierInStoreRepo(
+    prisma,
+    params.storeId,
+    clean,
+    cleanDigits
+  );
   if (!cust) return null;
 
   const data: any = {};
@@ -680,10 +1176,7 @@ export async function updateCrmContactForAgent(
   }
 
   if (Object.keys(data).length > 0) {
-    await prisma.storeCustomer.update({
-      where: { id: cust.id },
-      data,
-    });
+    await updateStoreCustomerByIdInRepo(prisma, cust.id, data);
   }
 
   if (params.addTagName && params.addTagName.trim()) {
@@ -691,11 +1184,7 @@ export async function updateCrmContactForAgent(
       params.addTagName.trim(),
     ]);
     if (tagId) {
-      await prisma.storeCustomerTag.upsert({
-        where: { customerId_tagId: { customerId: cust.id, tagId } },
-        create: { customerId: cust.id, tagId },
-        update: {},
-      });
+      await upsertCustomerTagInRepo(prisma, cust.id, tagId);
       await syncCustomerTagsToConversations(prisma, cust.id, params.storeId);
       changedFields.push('tags');
     }
@@ -731,17 +1220,5 @@ export async function updateCrmContactForAgent(
  * Lista segmentos y etiquetas disponibles en el CRM para herramientas del agente IA.
  */
 export async function listCrmSegmentsAndTags(prisma: PrismaClient, storeId: string) {
-  const [tags, segments] = await Promise.all([
-    prisma.chatbotTag.findMany({
-      where: { storeId },
-      orderBy: { createdAt: 'asc' },
-      select: { id: true, name: true, color: true },
-    }),
-    prisma.contactSegment.findMany({
-      where: { storeId },
-      orderBy: { createdAt: 'asc' },
-      select: { id: true, name: true, groupOperator: true },
-    }),
-  ]);
-  return { tags, segments };
+  return listTagsAndSegmentsSummaryInRepo(prisma, storeId);
 }
